@@ -1,3 +1,4 @@
+#include "job_args.hpp"
 #include "first_use.hpp"
 #include "cli_impl.hpp"
 #include "sub0squad/engine_ladder.hpp"
@@ -33,12 +34,6 @@ namespace fs = std::filesystem;
 
 namespace {
 
-std::string option(const std::vector<std::string>& a, const std::string& key, const std::string& d = {})
-{
-    for (std::size_t i = 0; i + 1 < a.size(); ++i) if (a[i] == "--" + key) return a[i + 1];
-    return d;
-}
-bool flag(const std::vector<std::string>& a, const std::string& key) { for (const auto& x : a) if (x == "--" + key) return true; return false; }
 
 /// Collect every requested profile for both readiness and slot checks.
 std::vector<std::string> engineArgs(const std::vector<std::string>& args)
@@ -115,7 +110,7 @@ constexpr int kStartTenths = 100;
 
 int portalPort(const std::vector<std::string>& args)
 {
-    if (const std::string p = option(args, "portal-port"); !p.empty()) return std::atoi(p.c_str());
+    if (const std::string p = jobArg(args, "portal-port"); !p.empty()) return std::atoi(p.c_str());
     if (const char* env = std::getenv("SUB0SQUAD_PORTAL_PORT"); env && *env) return std::atoi(env);
     return 8780;
 }
@@ -206,7 +201,7 @@ int runUp(const std::vector<std::string>& args, const std::string& exe)
         else std::printf("daemon: already running\n");
     }
     else {
-        std::vector<std::string> argv = {exe, "serve", "--max-jobs", option(args, "max-jobs", "4"), "--frontier", option(args, "frontier", "stub")};
+        std::vector<std::string> argv = {exe, "serve", "--max-jobs", jobArg(args, "max-jobs", "4"), "--frontier", jobArg(args, "frontier", "stub")};
         for (std::size_t i = 0; i + 1 < args.size(); ++i)
             if (args[i].starts_with("--approve-")) argv.insert(argv.end(), {args[i], args[i + 1]});
         if (const auto started = startDetached(argv, upDir / "daemon.log"); !started) { std::fprintf(stderr, "up: %s\n", started.error().c_str()); return 1; }
@@ -217,7 +212,7 @@ int runUp(const std::vector<std::string>& args, const std::string& exe)
     }
     const auto host = parsePortalHost(args, paths.stateDir);
     if (!host) { std::fprintf(stderr, "up: %s\n", host.error().c_str()); return 2; }
-    if (flag(args, "no-portal")) std::printf("portal: not started (--no-portal)\n");
+    if (jobFlag(args, "no-portal")) std::printf("portal: not started (--no-portal)\n");
     else {
         const int port = portalPort(args);   // 0: the system picks a free pair, so parallel instances never collide
         const std::string& bindHost = *host;
@@ -428,7 +423,7 @@ std::vector<DoctorCheck> doctorChecks(const std::vector<std::string>& args, cons
             ok("engine", "the engine at " + profile->endpoint + " answers" + (slots ? " (" + std::to_string(slots->idle) + " of " + std::to_string(slots->total) + " slots idle)" : std::string{}));
         } else fix("engine", "the engine at " + profile->endpoint + " does not answer (" + (r ? "HTTP " + std::to_string(r->status) : r.error()) + "): start the model server, or use the mock agent (the default)");
     }
-    if (!flag(args, "engine")) note("engine", "no --engine given: projects run with the mock agent (reference deliverables, no model); pass --engine NAME=http://127.0.0.1:PORT/v1 to check a model server");
+    if (!jobFlag(args, "engine")) note("engine", "no --engine given: projects run with the mock agent (reference deliverables, no model); pass --engine NAME=http://127.0.0.1:PORT/v1 to check a model server");
     return checks;
 }
 
@@ -474,7 +469,7 @@ int runPreflight(const std::vector<std::string>& args, const std::string& exe, c
     for (const auto& engine : engineArgs(args)) {
         auto profile = EngineProfile::parse(engine);
         if (profile && !profile->isCli()) {
-            const int waitSec = std::atoi(option(args, "wait", "0").c_str());
+            const int waitSec = std::atoi(jobArg(args, "wait", "0").c_str());
             const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(waitSec);
             auto slots = engineSlots(*profile);
             while (slots && slots->idle == 0 && std::chrono::steady_clock::now() < deadline) {

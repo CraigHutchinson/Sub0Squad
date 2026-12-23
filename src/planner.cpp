@@ -1,7 +1,9 @@
+#include "job_args.hpp"
 #include "sub0squad/design.hpp"
 #include "sub0squad/planner.hpp"
 
 #include "agent_impl.hpp"
+#include "model_calls.hpp"
 #include "file_util.hpp"
 #include "json_util.hpp"
 #include "sub0squad/engine.hpp"
@@ -40,11 +42,6 @@ namespace {
 
 using files::slurp;
 using files::writeFile;
-std::string arg(const std::vector<std::string>& a, const std::string& key, const std::string& d = {})
-{
-    for (std::size_t i = 0; i + 1 < a.size(); ++i) if (a[i] == "--" + key) return a[i + 1];
-    return d;
-}
 
 constexpr std::string_view kKitReadPath = "kit-catalogue";
 constexpr std::string_view kKitDetailPath = "kit-catalogue/";
@@ -97,11 +94,12 @@ std::string readKitCatalogue(const KitCatalogue& kits, const ReadRequest& read)
 
 }  // namespace
 
-std::vector<PlanFile> extractFileBlocks(const std::string& reply, std::string& rest)
+std::vector<PlanFile> extractFileBlocks(const std::string& reply, std::string& rest, bool* cut)
 {
     // `=== FILE: path ===` ... `=== END FILE ===`: source code written as plain text, not as an escaped JSON string (a small model corrupts the escaping).
     std::vector<PlanFile> files;
     rest.clear();
+    if (cut) *cut = false;
     std::size_t at = 0;
     const auto header = [&](std::size_t from) {   // at line start, or immediately after a closing JSON brace (`]}=== FILE: ... ===`)
         auto found = reply.find("=== FILE: ", from);
@@ -119,7 +117,7 @@ std::vector<PlanFile> extractFileBlocks(const std::string& reply, std::string& r
         const auto close = reply.find("=== END FILE ===", bodyStart);
         const std::string body = reply.substr(bodyStart + 1, (close == std::string::npos ? reply.size() : close) - bodyStart - 1);
         files.push_back({reply.substr(open + 10, nameEnd - open - 10), body});
-        if (close == std::string::npos) break;
+        if (close == std::string::npos) { if (cut) *cut = true; break; }
         at = close + 16;
     }
     return files;
@@ -353,21 +351,21 @@ std::vector<std::size_t> leavesForFinding(const std::string& item, const std::ve
 int runLlmPlanner(const std::vector<std::string>& args)
 {
     std::setvbuf(stdout, nullptr, _IOLBF, 0);
-    const fs::path dir = arg(args, "workflow-dir");
-    const std::string request = arg(args, "request");
-    const int maxTurns = std::atoi(arg(args, "max-turns", "32").c_str());   // generous runaway failsafe; stagnation stops stuck loops early
-    const int timeoutSec = std::atoi(arg(args, "timeout", "3300").c_str());   // one engine call; a small model on a CPU writes a plan at a few tokens a second
-    const int maxTokensArg = std::atoi(arg(args, "max-tokens", "0").c_str());
-    const int wallSec = std::atoi(arg(args, "wall", "7000").c_str());
+    const fs::path dir = jobArg(args, "workflow-dir");
+    const std::string request = jobArg(args, "request");
+    const int maxTurns = std::atoi(jobArg(args, "max-turns", "32").c_str());   // generous runaway failsafe; stagnation stops stuck loops early
+    const int timeoutSec = std::atoi(jobArg(args, "timeout", "3300").c_str());   // one engine call; a small model on a CPU writes a plan at a few tokens a second
+    const int maxTokensArg = std::atoi(jobArg(args, "max-tokens", "0").c_str());
+    const int wallSec = std::atoi(jobArg(args, "wall", "7000").c_str());
     // The parallelism bar (owner: iterate the plan until the nodes can keep the slots busy): a plan that passes every check but whose expected speedup on the
     // engine's slots (plan-lint's Monte Carlo over unknown item sizes) is below this goes back to the planner like any other problem. 0 = no bar.
-    const double minSpeedup = std::atof(arg(args, "min-speedup", "0").c_str());
+    const double minSpeedup = std::atof(jobArg(args, "min-speedup", "0").c_str());
     std::string bestPlanJson, bestLintText;
     double bestSpeedup = -1, lastSpeedup = 0;
     bool barMet = minSpeedup <= 0;           // the whole job: no turn is started that cannot finish inside it
     const auto started = std::chrono::steady_clock::now();
     if (dir.empty() || request.empty()) { std::fprintf(stderr, "llm-planner: --workflow-dir and --request are required\n"); return 64; }
-    const std::string stance = arg(args, "stance", "baseline");   // stance.hpp: an arm of docs/proving/experiments.md E1 for the planner
+    const std::string stance = jobArg(args, "stance", "baseline");   // stance.hpp: an arm of docs/proving/experiments.md E1 for the planner
     if (!isKnownStance(stance)) { std::fprintf(stderr, "llm-planner: --stance must be baseline or specialist\n"); return 64; }
     // The planner offers, and the plan is held to, the kits of the workflow's snapshot.
     const auto read = KitCatalogue::readSnapshot(kitSnapshotDir(dir));
@@ -402,12 +400,11 @@ int runLlmPlanner(const std::vector<std::string>& args)
         std::printf("using the supplied plan: %zu item(s)\n", supplied->items.size());
         return 0;
     }
-    auto engine = EngineProfile::parse(arg(args, "engine"));
+    auto engine = EngineProfile::parse(jobArg(args, "engine"));
     if (!engine) { std::fprintf(stderr, "llm-planner: %s\n", engine.error().c_str()); return 64; }
-    const fs::path storeDir = dir / "store";
-    const std::string docName = dir.filename().string();
-    std::unique_ptr<RunStoreWriter> runStore;
-    runStore = std::make_unique<RunStoreWriter>(RunStoreWriter::segmentPath(storeDir, "planner"), docName, "planner");
+    agent::ModelCalls model(dir, "planner");
+    const fs::path& storeDir = model.storeDir();
+    RunStoreWriter* const runStore = model.store();
     int callSeq = 0;
     // READ requests (the repair prompt offers them): answered from the plan document as it stands, and a reply that only reads is not a turn. The read allowance,
     // a cost guard, is as many free reads as the run has turns; past it a reply that only reads is a turn like any other.
@@ -438,11 +435,10 @@ int runLlmPlanner(const std::vector<std::string>& args)
     // prose is kept on disk (planner/prose.md): it is the layer a formatting or a building problem is raised to.
     std::string prose;
     std::string proseReads;
-    long promptTokens = 0, completionTokens = 0;
     if (std::find(args.begin(), args.end(), "--prose") != args.end()) {
         events::progress(0, 1, "writing the plan in prose");
         const auto capacity = engineSlots(*engine);
-        const int configured = std::atoi(arg(args, "slots", std::to_string(engine->maxConcurrent)).c_str());
+        const int configured = std::atoi(jobArg(args, "slots", std::to_string(engine->maxConcurrent)).c_str());
         const int available = capacity ? std::min(configured, capacity->total) : configured;
         const std::string proseSystem = prosePlannerPrompt(std::max(1, available), kits, discoveryRequest);
         for (int call = 0; ; ++call) {
@@ -454,19 +450,9 @@ int runLlmPlanner(const std::vector<std::string>& args)
             const std::vector<ChatMessage> proseMessages = {{"system", proseSystem}, {"user", std::move(prompt)}};
             const int proseBudget = budgetFor(0, proseMessages);
             const std::string key = "call/planner/a1/prose/t" + std::to_string(call);
-            std::unique_ptr<LiveFeedWriter> proseFeed;
-            if (runStore) proseFeed = std::make_unique<LiveFeedWriter>(storeDir, key, "planner prose", "control/" + key, proseBudget);
-            auto lead = chatCompleteMessages(*engine, proseMessages, proseBudget, std::min(timeoutSec, left), proseFeed ? proseFeed->deltaSink() : DeltaSink{});
-            if (proseFeed) proseFeed->finish(docName, "control", key, lead ? lead->promptTokens + lead->completionTokens : 0);
+            auto lead = model.ask(*engine, proseMessages, {key, "planner prose", "planner", "prose", "planner", 1, call}, proseBudget, std::min(timeoutSec, left));
             if (!lead) { std::fprintf(stderr, "llm-planner: the prose step failed: %s\n", lead.error().c_str()); return 2; }
-            agent::recordTurnInStore(runStore.get(), storeDir,
-                                     {docName, "planner", "prose", "", "planner", 1, call, *engine, engine->seed,
-                                      agent::formatMessagesForStore(proseMessages), *lead, lead->finishReason, ""});
-            if (!discoveryRequest.empty()) {
-                recordCall(dir / "planner", 0, engine->name, *lead);
-                promptTokens += lead->promptTokens;
-                completionTokens += lead->completionTokens;
-            }
+            if (!discoveryRequest.empty()) recordCall(dir / "planner", 0, engine->name, *lead);
             auto reads = discoveryRequest.empty() ? std::vector<ReadRequest>{} : parseReadRequests(lead->content);
             if (reads.empty() || lead->content.contains("PROJECT:") ||
                 !std::ranges::all_of(reads, isKitRead)) {
@@ -484,17 +470,39 @@ int runLlmPlanner(const std::vector<std::string>& args)
         if (!proseReads.empty()) user += "\nThe planning lead inspected these kits in the workflow snapshot:\n" + proseReads;
     }
     const bool planReviewEnabled = std::find(args.begin(), args.end(), "--plan-review") != args.end();
-    const std::string planReviewStrictness = arg(args, "plan-review-strictness", "standard");   // standard | strict
+    const std::string planReviewStrictness = jobArg(args, "plan-review-strictness", "standard");   // standard | strict
     const bool planReviewStrict = (planReviewStrictness == "strict");
     const bool planPolishFlag = std::find(args.begin(), args.end(), "--plan-polish") != args.end();
-    const ScopeLevel scope = scopeLevel(arg(args, "scope-level"));
-    const int planPolishRounds = std::min(scope.planPolishRounds, std::max(0, std::atoi(arg(args, "plan-polish-rounds", planPolishFlag ? "2" : "0").c_str())));
+    const ScopeLevel scope = scopeLevel(jobArg(args, "scope-level"));
+    const int planPolishRounds = std::min(scope.planPolishRounds, std::max(0, std::atoi(jobArg(args, "plan-polish-rounds", planPolishFlag ? "2" : "0").c_str())));
     const bool planPolishEnabled = planPolishRounds > 0;
-    const int maxPlanReviews = std::max(1, std::atoi(arg(args, "max-plan-reviews", "6").c_str()));   // runaway failsafe; stops early on accept or repeated findings
-    const std::string reviewEngineArg = arg(args, "review-engine");
+    const int maxPlanReviews = std::max(1, std::atoi(jobArg(args, "max-plan-reviews", "6").c_str()));   // runaway failsafe; stops early on accept or repeated findings
+    const std::string reviewEngineArg = jobArg(args, "review-engine");
     using PlanReviewFinding = PlanFinding;
     struct PlanReviewRound { int round = 0, turn = 0; std::string verdict, raw; std::vector<PlanReviewFinding> findings; };
     std::vector<PlanReviewRound> planReviewRounds;
+    EngineProfile reviewEngineBase = *engine;
+    if (!reviewEngineArg.empty()) {
+        auto parsed = EngineProfile::parse(reviewEngineArg);
+        if (!parsed) { std::fprintf(stderr, "llm-planner: --review-engine: %s\n", parsed.error().c_str()); return 64; }
+        reviewEngineBase = std::move(*parsed);
+    }
+    /// `plan-review.json`: every round so far, as the portal and the plan benchmark read it.
+    const auto writePlanReview = [&]() -> std::string {
+        json::Writer rw;
+        rw.beginObject().kv("schema", "plan-review-1").key("rounds").beginArray();
+        for (const auto& rd : planReviewRounds) {
+            rw.beginObject().kv("round", static_cast<std::int64_t>(rd.round)).kv("turn", static_cast<std::int64_t>(rd.turn))
+                .kv("verdict", rd.verdict).key("findings").beginArray();
+            for (const auto& f : rd.findings)
+                rw.beginObject().kv("category", f.category).kv("item", f.item).kv("severity", f.severity).kv("text", f.text).endObject();
+            rw.endArray().endObject();
+        }
+        rw.endArray().endObject();
+        const std::string text = rw.take() + "\n";
+        writeFile(dir / "plan-review.json", text);
+        return text;
+    };
     int planReviewsDone = 0;
     bool unmetCallsShown = false;
     std::string designBriefText;
@@ -523,7 +531,7 @@ int runLlmPlanner(const std::vector<std::string>& args)
     }
     user += "\nWrite the plan.";
 
-    const int configuredSlots = std::atoi(arg(args, "slots", std::to_string(engine->maxConcurrent)).c_str());
+    const int configuredSlots = std::atoi(jobArg(args, "slots", std::to_string(engine->maxConcurrent)).c_str());
     const auto capacity = engineSlots(*engine);
     const int slots = std::max(1, capacity ? std::min(configuredSlots, capacity->total) : configuredSlots);   // only llama-server reports its slots
     // The bar the plan is held to is never one these slots cannot reach: no speedup beats the slot count, a perfect fill needs sizes nobody knows, and on one
@@ -537,12 +545,9 @@ int runLlmPlanner(const std::vector<std::string>& args)
     std::vector<std::string> kindByTurn;                       ///< how each turn's reply was taken: "plan" (a first or whole plan), "edit" (edits to the document), "unreadable"
     std::vector<std::pair<int, std::string>> mendsMade;        ///< the mechanical mends, by turn: shown by the portal, and the evidence of what the model did not have to fix
     const auto record = [&](bool valid, int turns) {
-        // The ledger reads these when the job ends: without them a planner job that ran for minutes counted 0 tokens (GW3).
-        events::metric("tokens.in", static_cast<double>(promptTokens));
-        events::metric("tokens.out", static_cast<double>(completionTokens));
         json::Writer w;
         w.beginObject().kv("schema", "planner-1").kv("request", request).kvBool("valid", valid).kv("turns", static_cast<std::int64_t>(turns))
-            .kv("promptTokens", static_cast<std::int64_t>(promptTokens)).kv("completionTokens", static_cast<std::int64_t>(completionTokens)).key("problems").beginArray();
+            .kv("promptTokens", static_cast<std::int64_t>(model.promptTokens())).kv("completionTokens", static_cast<std::int64_t>(model.completionTokens())).key("problems").beginArray();
         for (const auto& turn : problemsByTurn) { w.beginArray(); for (const auto& p : turn) w.str(p); w.endArray(); }
         w.endArray().key("kinds").beginArray();
         for (const auto& k : kindByTurn) w.str(k);
@@ -559,7 +564,7 @@ int runLlmPlanner(const std::vector<std::string>& args)
 
     const bool perModule = std::find(args.begin(), args.end(), "--per-module") != args.end();
     if (perModule && design && !design->leaves.empty()) {
-        std::string kitId = arg(args, "kit");
+        std::string kitId = jobArg(args, "kit");
         if (kitId.empty()) {
             // Prefer the Designer's reasoned kit choice from design-brief.md (`Kit: <id>`).
             const std::string briefForKit = files::slurp(dir / "design-brief.md");
@@ -705,20 +710,7 @@ int runLlmPlanner(const std::vector<std::string>& args)
                 int callNum = 0;
                 { std::scoped_lock lk(sharedMu); callNum = ++totalCalls; }
                 const std::string cid = "call/planner/mod-" + slug + "/a" + std::to_string(attempt);
-                std::unique_ptr<LiveFeedWriter> feed;
-                { std::scoped_lock lk(sharedMu); if (runStore) feed = std::make_unique<LiveFeedWriter>(storeDir, cid, "planner " + m.id, "control/" + cid, b.tokens); }
-                const auto reply = chatCompleteMessages(*engine, msgs, b.tokens, timeoutSec, feed ? feed->deltaSink() : DeltaSink{});
-                {
-                    std::scoped_lock lk(sharedMu);
-                    if (feed) feed->finish(docName, "control", cid, reply ? reply->promptTokens + reply->completionTokens : 0);
-                    if (reply) {
-                        promptTokens += reply->promptTokens;
-                        completionTokens += reply->completionTokens;
-                        agent::recordTurnInStore(runStore.get(), storeDir,
-                                                 {docName, "planner", m.id, "", "planner", attempt, callNum, *engine, engine->seed,
-                                                  agent::formatMessagesForStore(msgs), *reply, reply->finishReason, ""});
-                    }
-                }
+                const auto reply = model.ask(*engine, msgs, {cid, "planner " + m.id, "planner", m.id, "planner", attempt, callNum}, b.tokens, timeoutSec);
                 const auto failAttempt = [&](const std::string& reason) {
                     if (reason == prevErr) ++sameErrCount; else { prevErr = reason; sameErrCount = 1; }
                     err = reason;
@@ -908,12 +900,7 @@ int runLlmPlanner(const std::vector<std::string>& args)
 
         bool unresolvedBlocking = false;
         if (planReviewEnabled) {
-            EngineProfile reviewEngine = *engine;
-            if (!reviewEngineArg.empty()) {
-                auto parsedRev = EngineProfile::parse(reviewEngineArg);
-                if (!parsedRev) { std::fprintf(stderr, "llm-planner: --review-engine: %s\n", parsedRev.error().c_str()); return 64; }
-                reviewEngine = std::move(*parsedRev);
-            }
+            EngineProfile reviewEngine = reviewEngineBase;
             std::string prevFindingSig;
             // A round that judged nothing (the engine failed, or the reply was cut off) is retried once, without thinking; twice running holds the plan.
             int unjudged = 0;
@@ -947,20 +934,12 @@ int runLlmPlanner(const std::vector<std::string>& args)
                 const ReplyBudget rb = replyBudget(reviewEngine, revMsgs, reviewCap(maxTokensArg));
                 ++totalCalls;
                 const std::string cid = "call/plan-reviewer/r" + std::to_string(r);
-                std::unique_ptr<LiveFeedWriter> feed;
-                if (runStore) feed = std::make_unique<LiveFeedWriter>(storeDir, cid, "plan-reviewer r" + std::to_string(r), "control/" + cid, rb.tokens);
-                const auto revReply = chatCompleteMessages(reviewEngine, revMsgs, rb.tokens, timeoutSec, feed ? feed->deltaSink() : DeltaSink{});
-                if (feed) feed->finish(docName, "control", cid, revReply ? revReply->promptTokens + revReply->completionTokens : 0);
+                const auto revReply = model.ask(reviewEngine, revMsgs, {cid, "plan-reviewer r" + std::to_string(r), "plan-reviewer", "", "reviewer", r, totalCalls}, rb.tokens, timeoutSec);
                 if (!revReply) {
                     std::fprintf(stderr, "llm-planner: plan-review round %d failed: %s\n", r, revReply.error().c_str());
                     if (++unjudged > 1) break;
                     continue;
                 }
-                promptTokens += revReply->promptTokens;
-                completionTokens += revReply->completionTokens;
-                agent::recordTurnInStore(runStore.get(), storeDir,
-                                         {docName, "plan-reviewer", "", "", "reviewer", r, totalCalls, reviewEngine, reviewEngine.seed,
-                                          agent::formatMessagesForStore(revMsgs), *revReply, revReply->finishReason, ""});
                 const PlanReply said = readPlanReply(revReply->content);   // the verdict is worked out from the findings, not taken on trust
                 PlanReviewRound rr{.round = r, .turn = totalCalls, .verdict = said.verdict, .raw = revReply->content, .findings = said.findings};
                 if (std::erase_if(rr.findings, asksTesterToAwaitItsCode) > 0) {   // test-first: what only makes a cycle is no finding
@@ -969,18 +948,7 @@ int runLlmPlanner(const std::vector<std::string>& args)
                 }
                 writeFile(dir / ("plan-trace-r" + std::to_string(r) + ".md"), revReply->content + "\n");   // what was traced, for whoever checks the review
                 planReviewRounds.push_back(rr);
-                json::Writer rw;
-                rw.beginObject().kv("schema", "plan-review-1").key("rounds").beginArray();
-                for (const auto& rd : planReviewRounds) {
-                    rw.beginObject().kv("round", static_cast<std::int64_t>(rd.round)).kv("turn", static_cast<std::int64_t>(rd.turn))
-                        .kv("verdict", rd.verdict).key("findings").beginArray();
-                    for (const auto& f : rd.findings)
-                        rw.beginObject().kv("category", f.category).kv("item", f.item).kv("severity", f.severity).kv("text", f.text).endObject();
-                    rw.endArray().endObject();
-                }
-                rw.endArray().endObject();
-                const std::string reviewJsonText = rw.take() + "\n";
-                writeFile(dir / "plan-review.json", reviewJsonText);
+                const std::string reviewJsonText = writePlanReview();
                 (void)publishPlanning("plan-review", r, "plan-review.json", reviewJsonText, "plan-reviewer", r > 1 ? "planning/plan-review@r" + std::to_string(r - 1) : std::string{}, curPlanKey);
 
                 if (rr.verdict == "none") {
@@ -1079,17 +1047,8 @@ int runLlmPlanner(const std::vector<std::string>& args)
                     const ReplyBudget db = replyBudget(reviewEngine, msgs, reviewCap(maxTokensArg));
                     ++totalCalls;
                     const std::string did = "call/plan-decide/r" + std::to_string(r);
-                    std::unique_ptr<LiveFeedWriter> dfeed;
-                    if (runStore) dfeed = std::make_unique<LiveFeedWriter>(storeDir, did, "plan-decide r" + std::to_string(r), "control/" + did, db.tokens);
-                    const auto decided = chatCompleteMessages(reviewEngine, msgs, db.tokens, timeoutSec, dfeed ? dfeed->deltaSink() : DeltaSink{});
-                    if (dfeed) dfeed->finish(docName, "control", did, decided ? decided->promptTokens + decided->completionTokens : 0);
-                    if (decided)
-                        agent::recordTurnInStore(runStore.get(), storeDir,
-                                                 {docName, "plan-reviewer", "", "", "reviewer", r, totalCalls, reviewEngine, reviewEngine.seed,
-                                                  agent::formatMessagesForStore(msgs), *decided, decided->finishReason, ""});
+                    const auto decided = model.ask(reviewEngine, msgs, {did, "plan-decide r" + std::to_string(r), "plan-reviewer", "", "reviewer", r, totalCalls}, db.tokens, timeoutSec);
                     if (decided) {
-                        promptTokens += decided->promptTokens;
-                        completionTokens += decided->completionTokens;
                         std::string rules;
                         std::istringstream in(decided->content);
                         for (std::string line; std::getline(in, line);)
@@ -1166,28 +1125,12 @@ int runLlmPlanner(const std::vector<std::string>& args)
                     const ReplyBudget pb = replyBudget(reviewEngine, polMsgs, reviewCap(maxTokensArg));
                     ++totalCalls;
                     const std::string cid = "call/plan-polish/r" + std::to_string(pr);
-                    std::unique_ptr<LiveFeedWriter> feed;
-                    if (runStore) feed = std::make_unique<LiveFeedWriter>(storeDir, cid, "plan-polish r" + std::to_string(pr), "control/" + cid, pb.tokens);
-                    const auto polReply = chatCompleteMessages(reviewEngine, polMsgs, pb.tokens, timeoutSec, feed ? feed->deltaSink() : DeltaSink{});
-                    if (feed) feed->finish(docName, "control", cid, polReply ? polReply->promptTokens + polReply->completionTokens : 0);
+                    const auto polReply = model.ask(reviewEngine, polMsgs, {cid, "plan-polish r" + std::to_string(pr), "plan-reviewer", "", "reviewer", pr, totalCalls}, pb.tokens, timeoutSec);
                     if (!polReply) break;
-                    promptTokens += polReply->promptTokens;
-                    completionTokens += polReply->completionTokens;
                     const PlanReply polished = readPlanReply(polReply->content);
                     PlanReviewRound prr{.round = static_cast<int>(planReviewRounds.size()) + 1, .turn = totalCalls, .verdict = polished.verdict, .raw = polReply->content, .findings = polished.findings};
                     planReviewRounds.push_back(prr);
-                    json::Writer rw;
-                    rw.beginObject().kv("schema", "plan-review-1").key("rounds").beginArray();
-                    for (const auto& rd : planReviewRounds) {
-                        rw.beginObject().kv("round", static_cast<std::int64_t>(rd.round)).kv("turn", static_cast<std::int64_t>(rd.turn))
-                            .kv("verdict", rd.verdict).key("findings").beginArray();
-                        for (const auto& f : rd.findings)
-                            rw.beginObject().kv("category", f.category).kv("item", f.item).kv("severity", f.severity).kv("text", f.text).endObject();
-                        rw.endArray().endObject();
-                    }
-                    rw.endArray().endObject();
-                    const std::string reviewJsonText = rw.take() + "\n";
-                    writeFile(dir / "plan-review.json", reviewJsonText);
+                    const std::string reviewJsonText = writePlanReview();
                     (void)publishPlanning("plan-review", prr.round, "plan-review.json", reviewJsonText, "plan-polish", "planning/plan-review@r" + std::to_string(prr.round - 1), curPlanKey);
                     if (prr.verdict != "revise" || prr.findings.empty()) break;
                     std::string polSig;
@@ -1260,7 +1203,7 @@ int runLlmPlanner(const std::vector<std::string>& args)
         barMet = true;
         lintText = lint.toText();
         if (!writeFile(dir / "plan.json", finalPlan.toJson())) { std::fprintf(stderr, "llm-planner: cannot write plan.json\n"); return 1; }
-        agent::recordVerdictInStore(runStore.get(), storeDir, "planner", "", 1, totalCalls,
+        model.verdict({"", "", "planner", "", "planner", 1, totalCalls},
                                     "accepted: planned " + std::to_string(finalPlan.items.size()) + " item(s) per-module in " + std::to_string(totalCalls) + " call(s)");
         events::metric("plan.items", static_cast<double>(finalPlan.items.size()));
         events::metric("plan.turns", static_cast<double>(totalCalls));
@@ -1327,15 +1270,9 @@ int runLlmPlanner(const std::vector<std::string>& args)
         const int turnBudget = budgetFor(turn, askedMessages);
         const int callId = ++callSeq;
         const std::string callKey = "call/planner/a1/t" + std::to_string(callId);
-        std::unique_ptr<LiveFeedWriter> feed;
-        if (runStore) feed = std::make_unique<LiveFeedWriter>(storeDir, callKey, "planner turn " + std::to_string(turn), "control/" + callKey, turnBudget);
-        auto reply = chatCompleteMessages(*engine, askedMessages, turnBudget, std::min(timeoutSec, left), feed ? feed->deltaSink() : DeltaSink{});
-        if (feed) feed->finish(docName, "control", callKey, reply ? reply->promptTokens + reply->completionTokens : 0);
+        const agent::ModelCall call{callKey, "planner turn " + std::to_string(turn), "planner", "", "planner", 1, callId};
+        auto reply = model.ask(*engine, askedMessages, call, turnBudget, std::min(timeoutSec, left));
         if (!reply) { std::fprintf(stderr, "llm-planner: engine call failed: %s\n", reply.error().c_str()); record(false, turn - 1); return 2; }
-        agent::recordTurnInStore(runStore.get(), storeDir,
-                                 {docName, "planner", "", "", "planner", 1, callId, *engine, engine->seed,
-                                  agent::formatMessagesForStore(askedMessages), *reply, reply->finishReason, ""});
-        promptTokens += reply->promptTokens; completionTokens += reply->completionTokens;
         auto asked = haveDocument || !discoveryRequest.empty() ? parseReadRequests(reply->content) : std::vector<ReadRequest>{};
         if (!haveDocument) std::erase_if(asked, [](const ReadRequest& read) { return !isKitRead(read); });
         const bool onlyReads = !asked.empty() && reply->content.find("=== EDIT:") == std::string::npos && reply->content.find("=== FILE:") == std::string::npos && reply->content.find("\"schema\"") == std::string::npos;
@@ -1441,14 +1378,8 @@ int runLlmPlanner(const std::vector<std::string>& args)
                     }
                 }
                 if (problems.empty() && planReviewEnabled && planReviewsDone < maxPlanReviews) {
-                    EngineProfile reviewEngine = *engine;
-                    if (!reviewEngineArg.empty()) {
-                        auto parsedRev = EngineProfile::parse(reviewEngineArg);
-                        if (!parsedRev) { std::fprintf(stderr, "llm-planner: --review-engine: %s\n", parsedRev.error().c_str()); return 64; }
-                        reviewEngine = std::move(*parsedRev);
-                    }
+                    EngineProfile reviewEngine = reviewEngineBase;
                     reviewEngine.thinking = true;
-                    ++planReviewsDone;
                     Plan bareForReview = *plan;
                     std::string scaffoldList;
                     for (const auto& f : bareForReview.scaffold) scaffoldList += "- " + f.path + "\n";
@@ -1463,41 +1394,28 @@ int runLlmPlanner(const std::vector<std::string>& args)
                     revUser += changedSources(*plan);
                     revUser += "\nAudit this plan before workers start.";
                     const std::vector<ChatMessage> revMsgs{{"system", renderPrompt("reviewer/plan-review-system")}, {"user", revUser}};
-                    const ReplyBudget revBudget = replyBudget(reviewEngine, revMsgs, reviewCap(maxTokensArg));
-                    const std::string revCallId = "call/plan-reviewer/r" + std::to_string(planReviewsDone) + "/t" + std::to_string(turn);
-                    std::unique_ptr<LiveFeedWriter> revFeed;
-                    if (runStore) revFeed = std::make_unique<LiveFeedWriter>(storeDir, revCallId, "plan-reviewer r" + std::to_string(planReviewsDone), "control/" + revCallId, revBudget.tokens);
-                    const auto revReply = chatCompleteMessages(reviewEngine, revMsgs, revBudget.tokens, timeoutSec, revFeed ? revFeed->deltaSink() : DeltaSink{});
-                    if (revFeed) revFeed->finish(docName, "control", revCallId, revReply ? revReply->promptTokens + revReply->completionTokens : 0);
-                    if (!revReply) {
-                        std::fprintf(stderr, "llm-planner: plan-review round %d failed: %s\n", planReviewsDone, revReply.error().c_str());
-                    } else {
-                        promptTokens += revReply->promptTokens;
-                        completionTokens += revReply->completionTokens;
-                        agent::recordTurnInStore(runStore.get(), storeDir,
-                                                 {docName, "plan-reviewer", "", "", "reviewer", planReviewsDone, turn, reviewEngine, reviewEngine.seed,
-                                                  agent::formatMessagesForStore(revMsgs), *revReply, revReply->finishReason, ""});
+                    bool judged = false;
+                    for (int tries = 0; tries < 2 && !judged; ++tries) {
+                        const ReplyBudget revBudget = replyBudget(reviewEngine, revMsgs, reviewCap(maxTokensArg));
+                        ++planReviewsDone;
+                        const auto revReply = model.ask(reviewEngine, revMsgs, {"call/plan-reviewer/r" + std::to_string(planReviewsDone) + "/t" + std::to_string(turn), "plan-reviewer r" + std::to_string(planReviewsDone),
+                                                                                "plan-reviewer", "", "reviewer", planReviewsDone, turn}, revBudget.tokens, timeoutSec);
+                        if (!revReply) { std::fprintf(stderr, "llm-planner: plan-review round %d failed: %s\n", planReviewsDone, revReply.error().c_str()); continue; }
                         const PlanReply said = readPlanReply(revReply->content);
-                        PlanReviewRound rr{.round = planReviewsDone, .turn = turn, .verdict = said.verdict, .raw = revReply->content, .findings = said.findings};
-                        if (rr.verdict == "none") problems.push_back("[plan-review] the review gave no verdict: reply with the plan again, unchanged");
-                        if (rr.verdict == "revise") {
-                            for (const auto& f : rr.findings)
-                                if (f.needsWork() || rr.findings.size() <= 3)
-                                    problems.push_back("[plan-review:" + f.category + "] " + f.item + ": " + f.text);
-                        }
-                        planReviewRounds.push_back(rr);
-                        json::Writer rw;
-                        rw.beginObject().kv("schema", "plan-review-1").key("rounds").beginArray();
-                        for (const auto& r : planReviewRounds) {
-                            rw.beginObject().kv("round", static_cast<std::int64_t>(r.round)).kv("turn", static_cast<std::int64_t>(r.turn))
-                                .kv("verdict", r.verdict).key("findings").beginArray();
-                            for (const auto& f : r.findings)
-                                rw.beginObject().kv("category", f.category).kv("item", f.item).kv("severity", f.severity).kv("text", f.text).endObject();
-                            rw.endArray().endObject();
-                        }
-                        rw.endArray().endObject();
-                        writeFile(dir / "plan-review.json", rw.take() + "\n");
-                        std::fprintf(stderr, "llm-planner: plan-review round %d: %s (%zu finding(s))\n", planReviewsDone, rr.verdict.c_str(), rr.findings.size());
+                        planReviewRounds.push_back({.round = planReviewsDone, .turn = turn, .verdict = said.verdict, .raw = revReply->content, .findings = said.findings});
+                        (void)writePlanReview();
+                        std::fprintf(stderr, "llm-planner: plan-review round %d: %s (%zu finding(s))\n", planReviewsDone, said.verdict.c_str(), said.findings.size());
+                        if (said.verdict == "none") { reviewEngine.thinking = false; continue; }   // the reply did not fit: the same request again would be cut off the same way
+                        judged = true;
+                        if (said.verdict == "revise")
+                            for (const auto& f : said.findings)
+                                if (f.needsWork() || said.findings.size() <= 3) problems.push_back("[plan-review:" + f.category + "] " + f.item + ": " + f.text);
+                    }
+                    if (!judged) {
+                        std::fprintf(stderr, "llm-planner: the plan as it stands was not reviewed: it is held\n");
+                        writeFile(dir / "plan.candidate.json", plan->toJson());
+                        record(false, turn);
+                        return 1;
                     }
                 }
                 if (problems.empty()) {
@@ -1508,7 +1426,7 @@ int runLlmPlanner(const std::vector<std::string>& args)
                     lintText = lint.toText();
                     if (!barWaived.empty()) std::fprintf(stderr, "llm-planner: turn %d: the %.2fx bar is waived: %s\n", turn, bar, barWaived.c_str());
                     if (!writeFile(dir / "plan.json", plan->toJson())) { std::fprintf(stderr, "llm-planner: cannot write plan.json\n"); return 1; }
-                    agent::recordVerdictInStore(runStore.get(), storeDir, "planner", "", 1, callId,
+                    model.verdict(call,
                                                 "accepted: planned " + std::to_string(plan->items.size()) + " item(s) in " + std::to_string(turn) + " turn(s)");
                     events::metric("plan.items", static_cast<double>(plan->items.size()));
                     events::metric("plan.turns", static_cast<double>(turn));
@@ -1539,7 +1457,7 @@ int runLlmPlanner(const std::vector<std::string>& args)
         if (!problems.empty()) {
             std::string joined;
             for (const auto& p : problems) joined += (joined.empty() ? "" : "; ") + p;
-            agent::recordRefusalInStore(runStore.get(), storeDir, docName, "planner", "", 1, callId, "plan-refused", joined, reply->content);
+            model.refused(call, "plan-refused", joined, reply->content);
         }
         lastProblems = problems;
         kindByTurn.push_back(edited ? "edit" : json.empty() ? "unreadable" : "plan");

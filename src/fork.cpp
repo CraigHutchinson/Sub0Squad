@@ -12,6 +12,7 @@
 //   budget   -> a wall budget that grows with the number of sections; when it is spent no session starts, the failure reason says so, and the next
 //               attempt carries on from this canvas.
 // Throughput by default: sections run side by side up to the idle slots (planParallel); one at a time needs a stated reason; memory pressure sheds forks.
+#include "job_args.hpp"
 #include "sub0squad/verdict.hpp"
 #include "sub0squad/paths.hpp"
 #include "sub0squad/fork.hpp"
@@ -1183,26 +1184,26 @@ int runLlmFork(const std::vector<std::string>& args)
 {
     std::setvbuf(stdout, nullptr, _IOLBF, 0);
     ForkOptions o;
-    o.dir = arg(args, "workflow-dir");
-    o.itemId = arg(args, "item");
-    o.attempt = std::atoi(arg(args, "attempt", "1").c_str());
-    o.maxTokens = std::atoi(arg(args, "max-tokens", "3500").c_str());
-    o.timeoutSec = std::atoi(arg(args, "timeout", "3600").c_str());
-    o.rounds = std::max(0, std::atoi(arg(args, "repair-turns", "2").c_str()));
-    o.parallel = std::atoi(arg(args, "parallel", "0").c_str());
-    o.sequentialReason = arg(args, "sequential-reason");
-    o.memFloorMiB = std::atol(arg(args, "mem-floor-mib", "0").c_str());
-    o.wallBudgetSec = std::atoi(arg(args, "attempt-wall", "900").c_str());
-    o.wallPerSectionSec = std::atoi(arg(args, "section-wall", "150").c_str());
-    o.fresh = arg(args, "fresh", "0") == "1";
-    o.contractSections = arg(args, "contract-sections", "1") != "0";
-    o.memberSections = arg(args, "member-sections", "1") != "0";
-    o.thrashControl = arg(args, "thrash-control", "1") != "0";
-    o.mendSection = arg(args, "mend-section");
-    o.mendFile = arg(args, "mend-file");
-    o.stance = arg(args, "stance", "baseline");
+    o.dir = jobArg(args, "workflow-dir");
+    o.itemId = jobArg(args, "item");
+    o.attempt = std::atoi(jobArg(args, "attempt", "1").c_str());
+    o.maxTokens = std::atoi(jobArg(args, "max-tokens", "3500").c_str());
+    o.timeoutSec = std::atoi(jobArg(args, "timeout", "3600").c_str());
+    o.rounds = std::max(0, std::atoi(jobArg(args, "repair-turns", "2").c_str()));
+    o.parallel = std::atoi(jobArg(args, "parallel", "0").c_str());
+    o.sequentialReason = jobArg(args, "sequential-reason");
+    o.memFloorMiB = std::atol(jobArg(args, "mem-floor-mib", "0").c_str());
+    o.wallBudgetSec = std::atoi(jobArg(args, "attempt-wall", "900").c_str());
+    o.wallPerSectionSec = std::atoi(jobArg(args, "section-wall", "150").c_str());
+    o.fresh = jobArg(args, "fresh", "0") == "1";
+    o.contractSections = jobArg(args, "contract-sections", "1") != "0";
+    o.memberSections = jobArg(args, "member-sections", "1") != "0";
+    o.thrashControl = jobArg(args, "thrash-control", "1") != "0";
+    o.mendSection = jobArg(args, "mend-section");
+    o.mendFile = jobArg(args, "mend-file");
+    o.stance = jobArg(args, "stance", "baseline");
     if (!isKnownStance(o.stance)) { std::fprintf(stderr, "llm-fork: --stance must be baseline or specialist\n"); return 64; }
-    auto profile = EngineProfile::parse(arg(args, "engine"));
+    auto profile = EngineProfile::parse(jobArg(args, "engine"));
     if (!profile) { std::fprintf(stderr, "llm-fork: %s\n", profile.error().c_str()); return 64; }
     o.engine = *profile;
     // The manager's `think` strategy for this item (strategy.json, written by the daemon): reasoning on and room for it. Without this a fork after the
@@ -1242,7 +1243,7 @@ int runLlmFork(const std::vector<std::string>& args)
     events::metric("tokens.work", r.exitCode == 2 ? 0.0 : deliverableTokens(o.engine, WorkflowLayout{o.dir}.passDir(o.itemId, o.attempt) / "out", tokensOut));
     // As a workflow's agent job the attempt succeeds when it wrote its files: the gate job is the judge, as for every executor (a near pass is the
     // gate's exit 3 there; alone, the fork's own exit code is 3).
-    if (arg(args, "agent-exit", "0") == "1") return r.exitCode == 2 ? 2 : 0;
+    if (jobArg(args, "agent-exit", "0") == "1") return r.exitCode == 2 ? 2 : 0;
     return r.exitCode;
 }
 

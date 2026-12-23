@@ -1,3 +1,4 @@
+#include "job_args.hpp"
 #include "sub0squad/prompts.hpp"
 #include "sub0squad/loop_engine.hpp"
 #include "sub0squad/paths.hpp"
@@ -504,15 +505,9 @@ const RequestRecord* contractRequestOf(const WorkflowRecord& wf, const std::stri
 enum class Ask { waiting, revised, declined };
 
 /// The value after `flag` in a job's arguments ("" when there is none).
-std::string argAfter(const std::vector<std::string>& argv, std::string_view flag)
-{
-    const auto at = std::ranges::find(argv, std::string{flag});
-    return at == argv.end() || at + 1 == argv.end() ? std::string{} : *(at + 1);
-}
-
 bool listsRequest(const std::vector<std::string>& argv, std::string_view rid)
 {
-    std::stringstream ss{argAfter(argv, "--merged")};
+    std::stringstream ss{jobArg(argv, "merged")};
     for (std::string one; std::getline(ss, one, ',');) if (one == rid) return true;
     return false;
 }
@@ -573,8 +568,8 @@ Ask askParentFlow(const PassCtx& c, const WorkItem& item, int pass, const std::s
         JobSpec spec = architectJob(wf, c.st, item, pass, "revise", c.rules.wall);
         std::string text = detailText, merged;
         if (job) {   // run again after a loss: the same requests
-            text = argAfter(job->spec.argv, "--request");
-            merged = argAfter(job->spec.argv, "--merged");
+            text = jobArg(job->spec.argv, "request");
+            merged = jobArg(job->spec.argv, "merged");
         } else {
             for (const RequestRecord& other : wf.requests) {
                 if (&other == req || other.from == id || other.kind != "proposal" || other.status != "open" || !other.title.starts_with("contract request") || parentOf(other.from) != parentOf(id)) continue;

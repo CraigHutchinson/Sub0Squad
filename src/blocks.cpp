@@ -1,3 +1,4 @@
+#include "job_args.hpp"
 #include "sub0squad/blocks.hpp"
 #include "sub0squad/paths.hpp"
 
@@ -462,12 +463,12 @@ int runBlockCommand(const std::vector<std::string>& args, const std::string& bui
         return 0;
     }
     BlockOptions o;
-    o.only = std::atoi(arg(args, "block", "-1").c_str());
-    o.fixtures = arg(args, "fixtures", SUB0SQUAD_REPLY_FIXTURES);
-    o.modelCases = std::max(1, std::atoi(arg(args, "cases", "1000").c_str()));
-    const fs::path outDir = arg(args, "out", "out/scenarios");
+    o.only = std::atoi(jobArg(args, "block", "-1").c_str());
+    o.fixtures = jobArg(args, "fixtures", SUB0SQUAD_REPLY_FIXTURES);
+    o.modelCases = std::max(1, std::atoi(jobArg(args, "cases", "1000").c_str()));
+    const fs::path outDir = jobArg(args, "out", "out/scenarios");
     o.workDir = outDir / "block-work";
-    o.exe = arg(args, "exe");   // block 2 runs the gate commands as processes: the binary is named explicitly and verified, never assumed
+    o.exe = jobArg(args, "exe");   // block 2 runs the gate commands as processes: the binary is named explicitly and verified, never assumed
     const auto states = runBlocks(o);
     json::Writer w;
     w.beginObject().kv("schema", "block-results-1").kv("build", build).key("blocks").beginArray();

@@ -1,3 +1,4 @@
+#include "job_args.hpp"
 #include "sub0squad/host_guard.hpp"
 
 #include "sub0squad/event_channel.hpp"
@@ -64,11 +65,6 @@ std::expected<sub0platform::MachineLease, std::string> requireMachineLease(sub0p
 }
 
 namespace {
-std::string arg(const std::vector<std::string>& a, const std::string& k, const std::string& d = {})
-{
-    for (std::size_t i = 0; i + 1 < a.size(); ++i) if (a[i] == "--" + k) return a[i + 1];
-    return d;
-}
 
 /// A helper program's exit code and, when captured, its stdout (stderr goes to ours, so curl's errors reach the person running the fetch).
 struct Run { int code = -1; std::string out; };
@@ -95,14 +91,14 @@ int runGuard(const std::vector<std::string>& args)
     const HostMemory m = readHostMemory();
     std::printf("memory: %lld MiB available of %lld MiB\n", static_cast<long long>(m.availableMiB), static_cast<long long>(m.totalMiB));
     int rc = 0;
-    if (const std::string need = arg(args, "memory-mib"); !need.empty()) {
-        auto ok = requireMemory(std::atoll(need.c_str()), std::atoll(arg(args, "reserve-mib", "2048").c_str()));
+    if (const std::string need = jobArg(args, "memory-mib"); !need.empty()) {
+        auto ok = requireMemory(std::atoll(need.c_str()), std::atoll(jobArg(args, "reserve-mib", "2048").c_str()));
         std::printf("memory guard: %s\n", ok ? "ok" : ok.error().c_str());
         if (!ok) rc = 1;
     }
-    if (const std::string path = arg(args, "disk-path"); !path.empty()) {
+    if (const std::string path = jobArg(args, "disk-path"); !path.empty()) {
         std::printf("disk at %s: %lld MiB free\n", path.c_str(), static_cast<long long>(freeDiskMiB(path)));
-        if (const std::string need = arg(args, "disk-mib"); !need.empty()) {
+        if (const std::string need = jobArg(args, "disk-mib"); !need.empty()) {
             auto ok = requireDisk(path, std::atoll(need.c_str()));
             std::printf("disk guard: %s\n", ok ? "ok" : ok.error().c_str());
             if (!ok) rc = 1;
@@ -113,10 +109,10 @@ int runGuard(const std::vector<std::string>& args)
 
 int runFetchModel(const std::vector<std::string>& args)
 {
-    const std::string url = arg(args, "url"), out = arg(args, "out");
-    std::string sha = arg(args, "sha256");
+    const std::string url = jobArg(args, "url"), out = jobArg(args, "out");
+    std::string sha = jobArg(args, "sha256");
     if (url.rfind("https://", 0) != 0 || out.empty()) { std::fprintf(stderr, "fetch-model: --url https://... and --out FILE are required\n"); return 64; }
-    if (url.find("huggingface.co/") == std::string::npos && arg(args, "any-host").empty()) { std::fprintf(stderr, "fetch-model: only huggingface.co is allowed (pass --any-host 1 to override)\n"); return 64; }
+    if (url.find("huggingface.co/") == std::string::npos && jobArg(args, "any-host").empty()) { std::fprintf(stderr, "fetch-model: only huggingface.co is allowed (pass --any-host 1 to override)\n"); return 64; }
     if (const char* token = std::getenv("HF_TOKEN"); token && *token) std::fprintf(stderr, "fetch-model: HF_TOKEN is set but this stopgap does not send it (gated models are not supported yet)\n");
     events::progress(0, 4, "inspecting");
     // 1. what are we about to download: size and checksum from the response headers (Hugging Face LFS files expose both).

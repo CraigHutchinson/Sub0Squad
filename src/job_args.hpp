@@ -1,30 +1,35 @@
 #pragma once
 /// @file job_args.hpp
-/// The `--key value` pairs of a job command line.
+/// The `--key value` pairs and `--flag`s of a job's or command's arguments: the one reader every tool uses.
 
-#include <cstddef>
-#include <map>
+#include <algorithm>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace sub0squad {
 
-using JobArgs = std::map<std::string, std::vector<std::string>>;
-
-/// `--key value` pairs of a job command line (a key may repeat).
-[[nodiscard]] inline JobArgs parseJobArgs(const std::vector<std::string>& args)
+/// The value after the first `--key`, or `fallback`.
+[[nodiscard]] inline std::string jobArg(const std::vector<std::string>& args, std::string_view key, std::string fallback = {})
 {
-    JobArgs out;
     for (std::size_t i = 0; i + 1 < args.size(); ++i)
-        if (args[i].starts_with("--")) { out[args[i].substr(2)].push_back(args[i + 1]); ++i; }
-    return out;
+        if (args[i].starts_with("--") && std::string_view{args[i]}.substr(2) == key) return args[i + 1];
+    return fallback;
 }
 
-/// The last value of `key`, or `fallback`.
-[[nodiscard]] inline std::string jobArg(const JobArgs& args, const std::string& key, const std::string& fallback = {})
+/// Every value of a `--key` that repeats, in order.
+[[nodiscard]] inline std::vector<std::string> jobArgAll(const std::vector<std::string>& args, std::string_view key)
 {
-    const auto it = args.find(key);
-    return it == args.end() || it->second.empty() ? fallback : it->second.back();
+    std::vector<std::string> values;
+    for (std::size_t i = 0; i + 1 < args.size(); ++i)
+        if (args[i].starts_with("--") && std::string_view{args[i]}.substr(2) == key) values.push_back(args[++i]);
+    return values;
+}
+
+/// Whether `--key` is among the arguments, with or without a value.
+[[nodiscard]] inline bool jobFlag(const std::vector<std::string>& args, std::string_view key)
+{
+    return std::ranges::any_of(args, [&](const std::string& a) { return a.starts_with("--") && std::string_view{a}.substr(2) == key; });
 }
 
 }  // namespace sub0squad

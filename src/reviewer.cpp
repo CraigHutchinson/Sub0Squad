@@ -1,7 +1,9 @@
 // The reviewer job (docs/architecture/loop-core.md B8): a fresh context that is given the contract, the pass's files and the harness's evidence, and nothing the
 // author said. What it reads is listed in `reviewPrompt` and nowhere else: the author's conversation, replies and reasoning are not among them, which a test asserts by
 // content. The mock version is `mock-reviewer` (sandbox.cpp).
+#include "job_args.hpp"
 #include "agent_impl.hpp"
+#include "model_calls.hpp"
 #include "sub0squad/prompts.hpp"
 #include "file_util.hpp"
 #include "json_util.hpp"
@@ -182,52 +184,38 @@ std::expected<Review, std::string> readReply(const std::string& reply, const Pla
 int runLlmReviewer(const std::vector<std::string>& args)
 {
     std::setvbuf(stdout, nullptr, _IOLBF, 0);
-    using agent::arg;
-    const fs::path dir = arg(args, "workflow-dir");
-    const std::string itemId = arg(args, "item"), independence = arg(args, "independence", "other-engine"), scopeMode = arg(args, "scope", "off");
-    const int attempt = std::atoi(arg(args, "attempt", "1").c_str()), panel = std::atoi(arg(args, "panel", "1").c_str());
-    const int timeoutSec = std::atoi(arg(args, "timeout", "1700").c_str()), maxTokens = std::atoi(arg(args, "max-tokens", "2500").c_str());
+    const fs::path dir = jobArg(args, "workflow-dir");
+    const std::string itemId = jobArg(args, "item"), independence = jobArg(args, "independence", "other-engine"), scopeMode = jobArg(args, "scope", "off");
+    const int attempt = std::atoi(jobArg(args, "attempt", "1").c_str()), panel = std::atoi(jobArg(args, "panel", "1").c_str());
+    const int timeoutSec = std::atoi(jobArg(args, "timeout", "1700").c_str()), maxTokens = std::atoi(jobArg(args, "max-tokens", "2500").c_str());
     if (dir.empty() || itemId.empty() || attempt < 1 || (panel != 1 && panel != 2) || (independence != "other-engine" && independence != "fresh-context") ||
         (scopeMode != "off" && scopeMode != "echo" && scopeMode != "reviewed")) {
         std::fprintf(stderr, "llm-reviewer: --workflow-dir, --item, --attempt and --engine are required; --independence is other-engine or fresh-context, --panel 1 or 2, --scope off, echo or reviewed\n");
         return 64;
     }
-    auto engine = EngineProfile::parse(arg(args, "engine"));
+    auto engine = EngineProfile::parse(jobArg(args, "engine"));
     if (!engine) { std::fprintf(stderr, "llm-reviewer: %s\n", engine.error().c_str()); return 64; }
     auto plan = Plan::fromJson(slurp(dir / "plan.json"));
     if (!plan || !plan->find(itemId)) { std::fprintf(stderr, "llm-reviewer: cannot load the plan or item\n"); return 1; }
     const WorkItem& item = *plan->find(itemId);
     const fs::path passDir = passDirectory(dir, itemId, attempt);
     if (!fs::exists(passDir / "out")) { std::fprintf(stderr, "llm-reviewer: pass %d of '%s' has no output to review\n", attempt, itemId.c_str()); return 1; }
-    if (const char* slot = std::getenv("SUB0SQUAD_LEASE_INDEX"); slot && *slot) events::metric("engine.slot", static_cast<double>(std::atoi(slot)));
-
     EngineProfile ep = *engine;
     ep.temperature = 0.2;
-    const fs::path storeDir = dir / "store";
-    const std::string docName = dir.filename().string(), part = "reviewer-" + std::to_string(panel);
-    std::unique_ptr<RunStoreWriter> runStore;
-    const std::string writerName = "reviewer-" + itemId + "-a" + std::to_string(attempt) + "-p" + std::to_string(panel);
-    runStore = std::make_unique<RunStoreWriter>(RunStoreWriter::segmentPath(storeDir, writerName), docName, writerName);
+    const std::string part = "reviewer-" + std::to_string(panel);
+    agent::ModelCalls calls(dir, "reviewer-" + itemId + "-a" + std::to_string(attempt) + "-p" + std::to_string(panel));
     std::vector<ChatMessage> convo = {{"system", renderPrompt("reviewer/system")}, {"user", reviewPrompt(dir, *plan, item, attempt, scopeMode, static_cast<std::size_t>(std::max(engine->contextTokens, 4096)) * 3 / 2)}};   // about half the window, at three characters a token
     constexpr int kTurns = 2;
-    double tokensIn = 0, tokensOut = 0;
     std::string lastError = "no reply";
     for (int turn = 0; turn < kTurns; ++turn) {
         events::progress(turn, kTurns + 1, turn == 0 ? "waiting for the engine" : "repairing");
-        const std::string callKey = "call/" + itemId + "/a" + std::to_string(attempt) + "/" + part + "/t" + std::to_string(turn);
-        std::unique_ptr<LiveFeedWriter> feed;
-        if (runStore) feed = std::make_unique<LiveFeedWriter>(storeDir, callKey, itemId + " review t" + std::to_string(turn), "control/" + callKey, maxTokens);
-        auto reply = chatCompleteMessages(ep, convo, maxTokens, timeoutSec, feed ? feed->deltaSink() : DeltaSink{});
-        if (feed) feed->finish(docName, "control", callKey, reply ? reply->promptTokens + reply->completionTokens : 0);
+        const agent::ModelCall call{"call/" + itemId + "/a" + std::to_string(attempt) + "/" + part + "/t" + std::to_string(turn), itemId + " review t" + std::to_string(turn),
+                                    itemId, part, "reviewer", attempt, turn};
+        auto reply = calls.ask(ep, convo, call, maxTokens, timeoutSec);
         if (!reply) {
-            agent::recordVerdictInStore(runStore.get(), storeDir, itemId, part, attempt, turn, "the engine call failed: " + reply.error());
             std::fprintf(stderr, "llm-reviewer: engine call failed: %s\n", reply.error().c_str());
             return 2;
         }
-        agent::recordTurnInStore(runStore.get(), storeDir, {docName, itemId, part, "", "reviewer", attempt, turn, ep, ep.seed, agent::formatMessagesForStore(convo), *reply, reply->finishReason, ""});
-        tokensIn += reply->promptTokens; tokensOut += reply->completionTokens;
-        events::metric("tokens.in", tokensIn);
-        events::metric("tokens.out", tokensOut);
         auto review = readReply(reply->content, *plan, item, scopeMode == "reviewed" && latestScope(dir, itemId, attempt).has_value());
         if (review) {
             review->node = itemId;
@@ -238,15 +226,15 @@ int runLlmReviewer(const std::vector<std::string>& args)
             review->contractRev = item.rev;
             review->artefact = outputTreeId(passDir / "out");
             if (!files::writeFile(passDir / (panel == 2 ? "review-2.json" : "review.json"), toJson(*review))) return 1;
-            agent::recordVerdictInStore(runStore.get(), storeDir, itemId, part, attempt, turn, "accepted: " + review->verdict + " with " + std::to_string(review->findings.size()) + " finding(s)");
+            calls.verdict(call, "accepted: " + review->verdict + " with " + std::to_string(review->findings.size()) + " finding(s)");
             if (!publishResult(reviewSummary(*review))) return 1;
             events::progress(kTurns, kTurns, "reviewed");
             std::printf("reviewed '%s' pass %d: %s (%zu finding(s), %s)\n", itemId.c_str(), attempt, review->verdict.c_str(), review->findings.size(), independence.c_str());
             return 0;
         }
         lastError = review.error();
-        agent::recordRefusalInStore(runStore.get(), storeDir, docName, itemId, part, attempt, turn, "review-refused", lastError, reply->content);
-        agent::recordVerdictInStore(runStore.get(), storeDir, itemId, part, attempt, turn, "rejected: " + lastError + (turn + 1 < kTurns ? "\n(sent back for a correction)" : "\n(no corrections left)"));
+        calls.refused(call, "review-refused", lastError, reply->content);
+        calls.verdict(call, "rejected: " + lastError + (turn + 1 < kTurns ? "\n(sent back for a correction)" : "\n(no corrections left)"));
         std::printf("turn %d rejected: %s\n", turn, lastError.c_str());
         convo.push_back({"assistant", reply->content});
         convo.push_back({"user", renderPrompt("reviewer/rejected-retry", {{"error", lastError}})});

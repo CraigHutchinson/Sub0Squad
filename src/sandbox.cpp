@@ -56,11 +56,11 @@ struct RoleTarget
 };
 
 /// Reads the arguments every role tool takes (`--workflow-dir`, `--item`, `--attempt`) and loads the plan. Returns the exit code to stop with, or -1 to go on.
-int openRoleTarget(const char* tool, const JobArgs& a, bool rootAllowed, RoleTarget& target)
+int openRoleTarget(const char* tool, const std::vector<std::string>& args, bool rootAllowed, RoleTarget& target)
 {
-    target.dir = jobArg(a, "workflow-dir");
-    target.node = jobArg(a, "item");
-    target.pass = std::atoi(jobArg(a, "attempt", "1").c_str());
+    target.dir = jobArg(args, "workflow-dir");
+    target.node = jobArg(args, "item");
+    target.pass = std::atoi(jobArg(args, "attempt", "1").c_str());
     if (target.dir.empty() || target.pass < 1) { std::println(stderr, "{}: --workflow-dir and --attempt (1 or more) are required", tool); return 64; }
     if (target.node.empty() && !rootAllowed) { std::println(stderr, "{}: --item is required", tool); return 64; }
     std::string error;
@@ -127,8 +127,7 @@ bool publishResult(std::string_view json)
 // ---- planner --------------------------------------------------------------------------------------------------------
 int runMockPlanner(const std::vector<std::string>& args)
 {
-    const auto a = parseJobArgs(args);
-    const std::string task = jobArg(a, "task"), out = jobArg(a, "out");
+    const std::string task = jobArg(args, "task"), out = jobArg(args, "out");
     if (task.empty() || out.empty()) { std::println(stderr, "mock-planner: --task and --out are required"); return 64; }
     events::progress(0, 1, "planning");
     if (const KitFixture* fixture = findFixture(task)) {
@@ -150,8 +149,7 @@ int runMockPlanner(const std::vector<std::string>& args)
 // ---- designer -------------------------------------------------------------------------------------------------------
 int runMockDesigner(const std::vector<std::string>& args)
 {
-    const auto a = parseJobArgs(args);
-    const fs::path dir = jobArg(a, "workflow-dir"), file = jobArg(a, "design-file");
+    const fs::path dir = jobArg(args, "workflow-dir"), file = jobArg(args, "design-file");
     if (dir.empty() || file.empty()) { std::println(stderr, "mock-designer: --workflow-dir and --design-file are required"); return 64; }
     const std::string text = sub0platform::readFileText(file);
     const auto design = projectDesign(text, {}, baseModules(dir));
@@ -165,11 +163,10 @@ int runMockDesigner(const std::vector<std::string>& args)
 // ---- agent ----------------------------------------------------------------------------------------------------------
 int runMockAgent(const std::vector<std::string>& args)
 {
-    const auto a = parseJobArgs(args);
-    const fs::path dir = jobArg(a, "workflow-dir");
-    const std::string itemId = jobArg(a, "item"), tier = jobArg(a, "tier", "local");
-    const int attempt = std::atoi(jobArg(a, "attempt", "1").c_str());
-    const int delayMs = std::atoi(jobArg(a, "delay-ms", "120").c_str());
+    const fs::path dir = jobArg(args, "workflow-dir");
+    const std::string itemId = jobArg(args, "item"), tier = jobArg(args, "tier", "local");
+    const int attempt = std::atoi(jobArg(args, "attempt", "1").c_str());
+    const int delayMs = std::atoi(jobArg(args, "delay-ms", "120").c_str());
     std::string error;
     auto plan = loadPlan(dir, error);
     if (!plan) { std::println(stderr, "mock-agent: {}", error); return 1; }
@@ -179,13 +176,12 @@ int runMockAgent(const std::vector<std::string>& args)
     // Failure injection: "item" fails every local attempt, "item:N" the first N attempts; the frontier-stub tier is never broken.
     bool buggy = false;
     if (tier != "frontier-stub")
-        if (auto inj = a.find("inject"); inj != a.end())
-            for (const auto& spec : inj->second) {
-                const auto colon = spec.find(':');
-                const std::string name = spec.substr(0, colon);
-                const int limit = colon == std::string::npos ? 1 << 30 : std::atoi(spec.c_str() + colon + 1);
-                if (name == itemId && attempt <= limit) buggy = true;
-            }
+        for (const std::string& spec : jobArgAll(args, "inject")) {
+            const auto colon = spec.find(':');
+            const std::string name = spec.substr(0, colon);
+            const int limit = colon == std::string::npos ? 1 << 30 : std::atoi(spec.c_str() + colon + 1);
+            if (name == itemId && attempt <= limit) buggy = true;
+        }
     // The loop script (loop-core.md section 5.5) says per node and pass what the author does, and which concerns it raises; what it does not name is as above.
     const auto script = readLoopScript(dir);
     if (!script) { std::println(stderr, "mock-agent: {}", script.error()); return 1; }
@@ -194,7 +190,7 @@ int runMockAgent(const std::vector<std::string>& args)
     if (scripted) buggy = *scripted == "bug" && tier != "frontier-stub";
     const fs::path previousOut = passDirectory(dir, itemId, attempt - 1) / "out";
     if (same && (attempt < 2 || !fs::exists(previousOut))) { std::println(stderr, "mock-agent: the script says 'same' for pass {} of '{}', which has no earlier output", attempt, itemId); return 1; }
-    const std::string scopeMode = jobArg(a, "scope", "off");
+    const std::string scopeMode = jobArg(args, "scope", "off");
     if (scopeMode != "off" && scopeMode != "echo" && scopeMode != "reviewed") { std::println(stderr, "mock-agent: --scope must be off, echo or reviewed"); return 64; }
     const KitFixture* fixture = mockFixture(plan->task, plan->kit);
     if (!fixture) { std::println(stderr, "mock-agent: the plan's kit '{}' has no mock deliverables", plan->kit); return 1; }
@@ -260,10 +256,9 @@ int runMockAgent(const std::vector<std::string>& args)
 // ---- reviewer and arbitrator -----------------------------------------------------------------------------------------
 int runMockReviewer(const std::vector<std::string>& args)
 {
-    const auto a = parseJobArgs(args);
     RoleTarget t;
-    if (const int rc = openRoleTarget("mock-reviewer", a, false, t); rc >= 0) return rc;
-    const int panel = std::atoi(jobArg(a, "panel", "1").c_str());
+    if (const int rc = openRoleTarget("mock-reviewer", args, false, t); rc >= 0) return rc;
+    const int panel = std::atoi(jobArg(args, "panel", "1").c_str());
     if (panel != 1 && panel != 2) { std::println(stderr, "mock-reviewer: --panel must be 1 or 2"); return 64; }
     const auto script = readLoopScript(t.dir);
     if (!script) { std::println(stderr, "mock-reviewer: {}", script.error()); return 1; }
@@ -271,7 +266,7 @@ int runMockReviewer(const std::vector<std::string>& args)
     const Review* scripted = panel == 2 ? script->secondReview(t.node, t.pass) : script->review(t.node, t.pass);
     Review review;
     if (scripted) review = *scripted;
-    else review.independence = jobArg(a, "independence", "other-engine");
+    else review.independence = jobArg(args, "independence", "other-engine");
     if (review.independence != "other-engine" && review.independence != "fresh-context" && review.independence != "mechanical") {
         std::println(stderr, "mock-reviewer: --independence must be other-engine, fresh-context or mechanical");
         return 64;
@@ -293,10 +288,9 @@ int runMockReviewer(const std::vector<std::string>& args)
 
 int runMockArbitrator(const std::vector<std::string>& args)
 {
-    const auto a = parseJobArgs(args);
     RoleTarget t;
-    if (const int rc = openRoleTarget("mock-arbitrator", a, true, t); rc >= 0) return rc;
-    const std::string question = jobArg(a, "question");
+    if (const int rc = openRoleTarget("mock-arbitrator", args, true, t); rc >= 0) return rc;
+    const std::string question = jobArg(args, "question");
     if (!oneOf(question, {"conflict", "dispute", "converged", "oscillation", "ceiling", "child-failed"})) {
         std::println(stderr, "mock-arbitrator: --question must be conflict, dispute, converged, oscillation, ceiling or child-failed");
         return 64;
@@ -320,10 +314,9 @@ int runMockArbitrator(const std::vector<std::string>& args)
 /// `mend-apply` (sandbox.hpp): the `silence-unused` mend, applied by the harness with no model. It reads only the attempt before it and writes the next one.
 int runMendApply(const std::vector<std::string>& args)
 {
-    const JobArgs a = parseJobArgs(args);
-    const fs::path dir = jobArg(a, "workflow-dir");
-    const std::string itemId = jobArg(a, "item"), action = jobArg(a, "action"), file = jobArg(a, "file"), symbol = jobArg(a, "symbol");
-    const int attempt = std::atoi(jobArg(a, "attempt", "0").c_str()), line = std::atoi(jobArg(a, "line", "0").c_str()), column = std::atoi(jobArg(a, "column", "0").c_str());
+    const fs::path dir = jobArg(args, "workflow-dir");
+    const std::string itemId = jobArg(args, "item"), action = jobArg(args, "action"), file = jobArg(args, "file"), symbol = jobArg(args, "symbol");
+    const int attempt = std::atoi(jobArg(args, "attempt", "0").c_str()), line = std::atoi(jobArg(args, "line", "0").c_str()), column = std::atoi(jobArg(args, "column", "0").c_str());
     if (dir.empty() || itemId.empty() || attempt < 2 || file.empty() || std::filesystem::path{file}.has_root_path() || file.find("..") != std::string::npos) { std::fprintf(stderr, "mend-apply: --workflow-dir D --item I --attempt N (2 or more) --action A --file F --line L --column C --symbol S\n"); return 64; }
     if (action != "silence-unused") { std::fprintf(stderr, "mend-apply: '%s' is not an action the harness applies without a model (silence-unused is)\n", action.c_str()); return 64; }
     const fs::path itemDir = WorkflowLayout{dir}.nodeDir(itemId), before = itemDir / WorkflowLayout::passDirName(attempt - 1), now = itemDir / WorkflowLayout::passDirName(attempt);

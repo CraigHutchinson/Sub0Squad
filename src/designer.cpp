@@ -1,3 +1,4 @@
+#include "job_args.hpp"
 #include "sub0squad/base_product.hpp"
 #include "sub0squad/designer.hpp"
 
@@ -28,12 +29,6 @@ namespace {
 
 namespace fs = std::filesystem;
 
-std::string arg(const std::vector<std::string>& a, const std::string& key, const std::string& d = {})
-{
-    for (std::size_t i = 0; i + 1 < a.size(); ++i)
-        if (a[i] == "--" + key) return a[i + 1];
-    return d;
-}
 
 struct Section
 {
@@ -219,22 +214,22 @@ std::vector<Section> childrenIn(const std::string& reply, const std::string& par
 int runLlmDesigner(const std::vector<std::string>& args)
 {
     std::setvbuf(stdout, nullptr, _IOLBF, 0);
-    const fs::path dir = arg(args, "workflow-dir");
-    const std::string request = arg(args, "request");
+    const fs::path dir = jobArg(args, "workflow-dir");
+    const std::string request = jobArg(args, "request");
     if (dir.empty() || request.empty()) { std::fprintf(stderr, "llm-designer: --workflow-dir and --request are required\n"); return 64; }
-    auto engine = EngineProfile::parse(arg(args, "engine"));
+    auto engine = EngineProfile::parse(jobArg(args, "engine"));
     if (!engine) { std::fprintf(stderr, "llm-designer: %s\n", engine.error().c_str()); return 64; }
     const DesignLimits limits;
     const bool sortClauses = std::ranges::find(args, "--directives") != args.end();
     std::vector<std::string> directives;
     const bool coreFirst = std::ranges::find(args, "--core") != args.end();
     const bool frameFirst = std::ranges::find(args, "--frame") != args.end();
-    const ScopeLevel scope = scopeLevel(arg(args, "scope-level"));   // how far beyond the request this run may go
+    const ScopeLevel scope = scopeLevel(jobArg(args, "scope-level"));   // how far beyond the request this run may go
     const PromptValues scoped{{"scope", scope.wording}};
-    const int ideationRounds = std::min(scope.ideationRounds, std::max(0, std::atoi(arg(args, "ideation-rounds", "0").c_str())));
-    const int maxCalls = std::atoi(arg(args, "max-calls", "0").c_str());   // 0 = unlimited (no hardcoded scope cap)
-    const int maxTokens = std::atoi(arg(args, "max-tokens", "0").c_str()) > 0 ? std::atoi(arg(args, "max-tokens").c_str()) : 12000;
-    const int timeoutSec = std::atoi(arg(args, "timeout", "3300").c_str());
+    const int ideationRounds = std::min(scope.ideationRounds, std::max(0, std::atoi(jobArg(args, "ideation-rounds", "0").c_str())));
+    const int maxCalls = std::atoi(jobArg(args, "max-calls", "0").c_str());   // 0 = unlimited (no hardcoded scope cap)
+    const int maxTokens = std::atoi(jobArg(args, "max-tokens", "0").c_str()) > 0 ? std::atoi(jobArg(args, "max-tokens").c_str()) : 12000;
+    const int timeoutSec = std::atoi(jobArg(args, "timeout", "3300").c_str());
     const fs::path storeDir = dir / "store";
     const std::string docName = dir.filename().string();
     std::unique_ptr<RunStoreWriter> runStore;
@@ -494,7 +489,7 @@ int runLlmDesigner(const std::vector<std::string>& args)
         if (!brief.empty()) (void)runStore->link("planning/design@r1", "derived-from", "planning/design-brief@r1", "designer");
     }
     const bool designPolishFlag = std::ranges::find(args, std::string{"--design-polish"}) != args.end();
-    const int designPolishRounds = std::min(scope.designPolishRounds, std::max(designPolishFlag ? 1 : 0, std::atoi(arg(args, "design-polish-rounds", "0").c_str())));
+    const int designPolishRounds = std::min(scope.designPolishRounds, std::max(designPolishFlag ? 1 : 0, std::atoi(jobArg(args, "design-polish-rounds", "0").c_str())));
     if (designPolishRounds > 0) {
         std::string allReviews;
         int briefRev = 1;

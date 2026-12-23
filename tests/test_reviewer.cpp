@@ -13,6 +13,7 @@
 #include "sub0squad/runner.hpp"
 #include "sub0squad/sandbox.hpp"
 #include "sub0squad/validator.hpp"
+#include "sub0platform/file.hpp"
 
 #include <cstdlib>
 #include <map>
@@ -74,6 +75,21 @@ int main()
         CHECK(protectedEdit.changed.empty() && !protectedEdit.problems.empty());
         CHECK(sub0squad::applyRepairReply("=== FILE: ../out.js ===\nx\n=== END FILE ===\n", files, unit).changed.empty());
         CHECK(!sub0squad::applyRepairReply("=== READ: src/a.js ===", files, unit).hasEdits);
+    }
+    {   // the validator reads the product by the library's READ rules: a symbol is answered with that function, not with the top of the file
+        const fs::path product = makeTempDir("validator-reads");
+        fs::create_directories(product / "src");
+        std::string source;
+        for (int i = 0; i < 300; ++i) source += "// filler " + std::to_string(i) + "\n";
+        source += "\nconst gap = 1;\n\nexport function deep() {\n  return 'deep-marker';\n}\n";
+        CHECK(sub0platform::writeFile(product / "src/a.js", source).has_value());
+        std::set<std::string> seen;
+        const auto answers = sub0squad::answerProductReads("=== READ: src/a.js SYMBOL deep ===\n=== READ: ../secret ===\n", product, seen);
+        CHECK_EQ(answers.size(), std::size_t{2});
+        CHECK(answers.size() == 2 && answers[0].contains("deep-marker") && !answers[0].contains("filler 29"));
+        CHECK(answers.size() == 2 && answers[1].contains("no such file"));
+        CHECK(sub0squad::answerProductReads("=== READ: src/a.js SYMBOL deep ===", product, seen).empty());   // already shown
+        removeTree(product);
     }
     {   // a validation check that expects the wrong thing is corrected; one that is emptied is refused
         const std::map<std::string, std::string> files{{"tests/sys-e2e-r1.test.mjs", "test('a', () => { assert.equal(x, 32); });\n"}};

@@ -5,6 +5,7 @@
 /// authors targeted `tests/sys-*` suites, executes the full suite (L1 + L2 + L3), repairs real
 /// integration defects in `product/` while protecting L1 unit tests, and re-delivers `standalone.html`.
 
+#include <filesystem>
 #include <map>
 #include <set>
 #include <string>
@@ -29,6 +30,10 @@ struct RepairEdits
 
 /// How many assertions, test cases and journey expectations a check file holds.
 [[nodiscard]] std::size_t checkCount(std::string_view text);
+
+/// The answers to the `=== READ:` requests of a repair reply over the product under `project`, by the library's one read reader (`LINES`, `SYMBOL`, or a bare path
+/// for the outline). A request in `seen` is not answered again; "" when there is nothing new to show.
+[[nodiscard]] std::vector<std::string> answerProductReads(const std::string& reply, const std::filesystem::path& project, std::set<std::string>& seen);
 
 /// The severity field of a `VISUAL_FINDING | severity | file | description` line: `blocking`, `major` or `minor`; empty when it is none of those.
 /// Only the field counts, so a description that says "major" does not raise a minor finding.

@@ -537,13 +537,9 @@ void gate(const GateRequest& req, GateOutcome& out, std::unique_ptr<Loaded>& l, 
             std::error_code ec;
             if (fs::exists(ws.root / "drive.png", ec)) fs::copy_file(ws.root / "drive.png", attemptDir / "drive.png", fs::copy_options::overwrite_existing, ec);
             std::vector<std::string> entryDefects;
-            if (const auto pos = driven.driven.find("drive: errors: "); pos != std::string::npos) {
-                const int errs = std::atoi(driven.driven.c_str() + pos + 15);
-                if (errs > 0) entryDefects.push_back(std::format("{} runtime browser error(s) on live index.html load", errs));
-            }
-            if (const auto pos = driven.driven.find("WARNING: unreachable/dead modules: "); pos != std::string::npos) {
-                const auto eol = driven.driven.find('\n', pos);
-                entryDefects.push_back(driven.driven.substr(pos, eol == std::string::npos ? std::string::npos : eol - pos));
+            for (const DriveDefect& d : driveDefects(driven.driven)) {
+                if (d.kind == DriveDefect::Kind::runtimeErrors) entryDefects.push_back(std::format("{} runtime browser error(s) on live index.html load", d.count));
+                else if (d.kind == DriveDefect::Kind::deadModules) entryDefects.push_back(d.text);
             }
             if (!entryDefects.empty()) {
                 std::string msg = "entry-node live Chrome drive check failed:";
@@ -867,41 +863,11 @@ int runIntegrate(const std::filesystem::path& workflowDir, std::chrono::millisec
     if (req.drive) {
         writeFile(workflowDir / "drive.txt", done.driven);
         std::print("{}", done.driven);
-        if (driveStrict && !done.driven.empty() && done.driven.find("drive: not checked:") == std::string::npos) {
-            std::vector<std::string> driveDefects;
-            if (const auto pos = done.driven.find("drive: errors: "); pos != std::string::npos) {
-                const int errs = std::atoi(done.driven.c_str() + pos + 15);
-                if (errs > 0) driveDefects.push_back(std::format("{} runtime browser error(s)", errs));
-            }
-            const bool hasProjectChecks = done.driven.find("\ncheck ") != std::string::npos || done.driven.starts_with("check ");
-            if (done.driven.find("WARNING: low-resolution") != std::string::npos)
-                driveDefects.push_back("visible <canvas> rendered at low backing-buffer resolution relative to CSS layout");
-            if (!hasProjectChecks && done.driven.find("WARNING: canvas obscured") != std::string::npos)
-                driveDefects.push_back("visible <canvas> remains obscured by an interactive overlay after clicking start/mode buttons");
-            if (done.driven.find("WARNING: canvas blank/monochrome") != std::string::npos)
-                driveDefects.push_back("visible <canvas> rendered blank/monochrome (no multi-colour scene geometry)");
-            if (const auto pos = done.driven.find("WARNING: unreachable/dead modules: "); pos != std::string::npos) {
-                const auto eol = done.driven.find('\n', pos);
-                driveDefects.push_back(done.driven.substr(pos, eol == std::string::npos ? std::string::npos : eol - pos));
-            }
-            {
-                std::istringstream din(done.driven);
-                for (std::string line; std::getline(din, line);) {
-                    if (line.starts_with("check ") && line.find(": FAIL") != std::string::npos)
-                        driveDefects.push_back("project check failed: " + line);
-                }
-            }
-            const bool anyChanged = done.driven.find(": changed") != std::string::npos;
-            const bool anyNeverChanged = done.driven.find(": never changed") != std::string::npos;
-            const bool domUnchanged = done.driven.find("domChanged: false") != std::string::npos;
-            if (anyNeverChanged && !anyChanged && domUnchanged)
-                driveDefects.push_back("interactive page remained completely static (no post-start canvas pixel change and no DOM text change after driving buttons/keys)");
-            if (!driveDefects.empty()) {
-                std::string msg = "system-level browser drive check failed:";
-                for (const auto& d : driveDefects) msg += "\n  - " + d;
-                msg += "\nSee drive.txt and drive.png:\n" + done.driven;
-                return fail(msg);
-            }
+        if (driveStrict) {
+            std::string defects;
+            for (const DriveDefect& d : driveDefects(done.driven))
+                if (d.kind != DriveDefect::Kind::measured) defects += "\n  - " + d.text;   // a measurement is the validator's to confirm and repair
+            if (!defects.empty()) return fail("system-level browser drive check failed:" + defects + "\nSee drive.txt and drive.png:\n" + done.driven);
         }
     }
     if (auto saved = publishDeliveryEvidence(done, workflowDir); !saved) return fail(saved.error());
@@ -913,14 +879,13 @@ int runIntegrate(const std::filesystem::path& workflowDir, std::chrono::millisec
 
 int runKitGate(const std::vector<std::string>& args)
 {
-    const JobArgs a = parseJobArgs(args);
     GateRequest req;
-    req.workflowDir = jobArg(a, "workflow-dir");
-    req.itemId = jobArg(a, "item");
-    req.attempt = std::atoi(jobArg(a, "attempt", "1").c_str());
-    req.publish = jobArg(a, "no-publish").empty();
-    req.ratchet = jobArg(a, "ratchet") == "1";
-    if (const std::string budget = jobArg(a, "budget-ms"); !budget.empty()) req.budget = milliseconds{std::atoll(budget.c_str())};
+    req.workflowDir = jobArg(args, "workflow-dir");
+    req.itemId = jobArg(args, "item");
+    req.attempt = std::atoi(jobArg(args, "attempt", "1").c_str());
+    req.publish = jobArg(args, "no-publish").empty();
+    req.ratchet = jobArg(args, "ratchet") == "1";
+    if (const std::string budget = jobArg(args, "budget-ms"); !budget.empty()) req.budget = milliseconds{std::atoll(budget.c_str())};
     req.runDir = sub0platform::getEnvironment("SUB0SQUAD_RUN_DIR").value_or("");
     if (req.workflowDir.empty() || req.itemId.empty()) {
         std::println("usage: sub0squad kit-gate --workflow-dir D --item I --attempt N [--no-publish 1] [--ratchet 1] [--budget-ms B]");
@@ -934,10 +899,9 @@ int runKitGate(const std::vector<std::string>& args)
 
 int runKitIntegrate(const std::vector<std::string>& args)
 {
-    const JobArgs a = parseJobArgs(args);
-    const std::string budget = jobArg(a, "budget-ms");
-    return runIntegrate(jobArg(a, "workflow-dir"), budget.empty() ? kDefaultIntegrateBudget : milliseconds{std::atoll(budget.c_str())},
-                        jobArg(a, "drive") == "1", jobArg(a, "drive-strict") == "1");
+    const std::string budget = jobArg(args, "budget-ms");
+    return runIntegrate(jobArg(args, "workflow-dir"), budget.empty() ? kDefaultIntegrateBudget : milliseconds{std::atoll(budget.c_str())},
+                        jobArg(args, "drive") == "1", jobArg(args, "drive-strict") == "1");
 }
 
 }  // namespace sub0squad

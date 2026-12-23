@@ -1,5 +1,6 @@
 // Shared parts of the model-driven workers (docs/architecture/components.md cleanup step 4): the fixed system block, the work card, the numbered draft view and the
 // parser of whole-file replies. The attempt loop is in llm_agent.cpp, the canvas loop in canvas_agent.cpp, forked sessions in fork_agent.cpp.
+#include "job_args.hpp"
 #include "agent_impl.hpp"
 #include "sub0squad/prompts.hpp"
 #include "sub0squad/paths.hpp"
@@ -26,11 +27,6 @@ namespace fs = std::filesystem;
 
 std::string slurp(const fs::path& p) { return sub0platform::readFileText(p); }
 bool writeFile(const fs::path& p, const std::string& text) { return sub0platform::writeFile(p, text).has_value(); }
-std::string arg(const std::vector<std::string>& a, const std::string& key, const std::string& d)
-{
-    for (std::size_t i = 0; i + 1 < a.size(); ++i) if (a[i] == "--" + key) return a[i + 1];
-    return d;
-}
 std::string clip(const std::string& s, std::size_t n) { return fitText(s, n); }
 
 double deliverableTokens(const EngineProfile& engine, const fs::path& out, double tokensOut)

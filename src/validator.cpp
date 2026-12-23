@@ -1,3 +1,4 @@
+#include "job_args.hpp"
 #include "sub0squad/validator.hpp"
 
 #include "sub0squad/canvas.hpp"
@@ -7,12 +8,16 @@
 #include "sub0squad/kit.hpp"
 #include "sub0squad/kit_gate.hpp"
 #include "sub0squad/paths.hpp"
+#include "sub0squad/outline.hpp"
 #include "sub0squad/plan.hpp"
+#include "sub0squad/planner.hpp"
 #include "sub0squad/prompts.hpp"
 #include "sub0squad/run_store.hpp"
 #include "sub0squad/runner.hpp"
 #include "sub0squad/test_report.hpp"
+#include "sub0squad/verdict.hpp"
 #include "agent_impl.hpp"
+#include "model_calls.hpp"
 #include "file_util.hpp"
 
 #include <algorithm>
@@ -37,12 +42,6 @@ namespace fs = std::filesystem;
 using std::chrono::milliseconds;
 using std::chrono::seconds;
 
-[[nodiscard]] std::string arg(const std::vector<std::string>& a, const std::string& key, const std::string& d = {})
-{
-    for (std::size_t i = 0; i + 1 < a.size(); ++i)
-        if (a[i] == "--" + key) return a[i + 1];
-    return d;
-}
 
 [[nodiscard]] bool safeRelPath(const std::string& rel)
 {
@@ -50,78 +49,8 @@ using std::chrono::seconds;
     return true;
 }
 
-struct ParsedFile
-{
-    std::string path;
-    std::string content;
-};
-
-[[nodiscard]] std::vector<ParsedFile> extractFileBlocks(const std::string& text)
-{
-    std::vector<ParsedFile> out;
-    std::size_t pos = 0;
-    const std::string startMark = "=== FILE: ";
-    const std::string endMark = "=== END FILE ===";
-    while ((pos = text.find(startMark, pos)) != std::string::npos) {
-        const std::size_t nameStart = pos + startMark.size();
-        const std::size_t headerEnd = text.find(" ===", nameStart);
-        if (headerEnd == std::string::npos) break;
-        std::string path = text.substr(nameStart, headerEnd - nameStart);
-        while (!path.empty() && (path.front() == ' ' || path.front() == '\t')) path.erase(0, 1);
-        while (!path.empty() && (path.back() == ' ' || path.back() == '\t' || path.back() == '\r')) path.pop_back();
-        std::size_t bodyStart = headerEnd + 4;
-        if (bodyStart < text.size() && text[bodyStart] == '\r') ++bodyStart;
-        if (bodyStart < text.size() && text[bodyStart] == '\n') ++bodyStart;
-        const std::size_t bodyEnd = text.find(endMark, bodyStart);
-        if (bodyEnd == std::string::npos) break;
-        std::string body = text.substr(bodyStart, bodyEnd - bodyStart);
-        if (safeRelPath(path)) out.push_back({std::move(path), std::move(body)});
-        pos = bodyEnd + endMark.size();
-    }
-    return out;
-}
-
-[[nodiscard]] std::string answerCanvasReads(const std::string& reply, const fs::path& project, std::set<std::string>& seenReads)
-{
-    std::ostringstream out;
-    std::istringstream in(reply);
-    int answered = 0;
-    std::error_code ec;
-    for (std::string line; std::getline(in, line);) {
-        if (!line.starts_with("=== READ: ")) continue;
-        // The prompt offers LINES, SYMBOL and a bare path; only line ranges are read here, so anything else is shown from the top, and said so: never dropped.
-        std::string path = line.substr(10);
-        if (const auto close = path.find(" ==="); close != std::string::npos) path.erase(close);
-        const std::size_t linesPos = path.find(" LINES "), symbolPos = path.find(" SYMBOL ");
-        const std::string range = linesPos == std::string::npos ? std::string{} : path.substr(linesPos + 7);
-        path.erase(std::min({linesPos, symbolPos, path.size()}));
-        while (!path.empty() && path.back() == ' ') path.pop_back();
-        if (!safeRelPath(path) || !fs::exists(project / path, ec)) {
-            if (seenReads.insert("missing:" + path).second) out << "=== READ RESULT: " << path << ": no such file ===\n\n";
-            continue;
-        }
-        int from = 1, to = 241;
-        if (!range.empty() && std::sscanf(range.c_str(), "%d-%d", &from, &to) != 2) { from = 1; to = 241; }
-        from = std::max(1, from);
-        to = std::min(from + 240, std::max(from, to));
-        const std::string key = std::format("{}:{}-{}", path, from, to);
-        if (!seenReads.insert(key).second) continue;
-        const std::string body = files::slurp(project / path);
-        std::istringstream fIn(body);
-        out << "=== READ RESULT: " << path << " LINES " << from << "-" << to << " ===\n";
-        int ln = 0;
-        for (std::string fl; std::getline(fIn, fl);) {
-            ++ln;
-            if (ln >= from && ln <= to) out << std::format("{:4d}| {}\n", ln, fl);
-        }
-        out << "=== END READ ===\n\n";
-        if (++answered >= 12) break;
-    }
-    return out.str();
-}
-
 /// Select only L1 unit test files potentially affected by the edited source files (for fast intermediate ratchet checks).
-[[nodiscard]] std::vector<std::string> selectAffectedL1(const std::vector<std::string>& l1List, const std::vector<ParsedFile>& edits, const fs::path& project)
+[[nodiscard]] std::vector<std::string> selectAffectedL1(const std::vector<std::string>& l1List, const std::vector<PlanFile>& edits, const fs::path& project)
 {
     std::vector<std::string> editedNames;
     for (const auto& e : edits) {
@@ -259,36 +188,7 @@ struct ParsedFile
 [[nodiscard]] std::vector<std::string> checkDriveDefects(const std::string& driven)
 {
     std::vector<std::string> defects;
-    if (driven.empty() || driven.find("drive: not checked:") != std::string::npos) return defects;
-    if (const auto pos = driven.find("drive: errors: "); pos != std::string::npos) {
-        const int errs = std::atoi(driven.c_str() + pos + 15);
-        if (errs > 0) defects.push_back(std::format("{} runtime browser error(s)", errs));
-    }
-    const bool hasProjectChecks = driven.find("\ncheck ") != std::string::npos || driven.starts_with("check ");
-    if (driven.find("WARNING: low-resolution") != std::string::npos)
-        defects.push_back("visible <canvas> rendered at low backing-buffer resolution relative to CSS layout");
-    if (!hasProjectChecks && driven.find("WARNING: canvas obscured") != std::string::npos)
-        defects.push_back("visible <canvas> remains obscured by an interactive overlay after clicking start/mode buttons");
-    if (driven.find("WARNING: canvas blank/monochrome") != std::string::npos)
-        defects.push_back("visible <canvas> rendered blank/monochrome (no multi-colour scene geometry)");
-    if (const auto pos = driven.find("WARNING: unreachable/dead modules: "); pos != std::string::npos) {
-        const auto eol = driven.find('\n', pos);
-        defects.push_back(driven.substr(pos, eol == std::string::npos ? std::string::npos : eol - pos));
-    }
-    {
-        std::istringstream din(driven);
-        for (std::string line; std::getline(din, line);) {
-            if (line.starts_with("check ") && line.find(": FAIL") != std::string::npos)
-                defects.push_back("project check failed: " + line);
-            if (line.starts_with("measured major: "))
-                defects.push_back(line);
-        }
-    }
-    const bool anyChanged = driven.find(": changed") != std::string::npos;
-    const bool anyNeverChanged = driven.find(": never changed") != std::string::npos;
-    const bool domUnchanged = driven.find("domChanged: false") != std::string::npos;
-    if (anyNeverChanged && !anyChanged && domUnchanged)
-        defects.push_back("interactive page remained completely static (no post-start canvas pixel change and no DOM text change after driving buttons/keys)");
+    for (auto& defect : driveDefects(driven)) defects.push_back(std::move(defect.text));
     return defects;
 }
 
@@ -322,6 +222,18 @@ struct VisualReviewOutcome
 };
 
 }  // namespace
+
+std::vector<std::string> answerProductReads(const std::string& reply, const std::filesystem::path& project, std::set<std::string>& seen)
+{
+    std::vector<std::string> answers;
+    std::error_code ec;
+    for (const ReadRequest& read : parseReadRequests(reply)) {
+        if (!seen.insert(std::format("{}:{}-{}:{}", read.path, read.from, read.to, read.symbol)).second) continue;
+        const bool present = safeRelPath(read.path) && fs::is_regular_file(project / read.path, ec);
+        answers.push_back(present ? answerRead(read, files::slurp(project / read.path)) : "=== READ RESULT: " + read.path + ": no such file ===\n");
+    }
+    return answers;
+}
 
 RepairEdits applyRepairReply(const std::string& reply, const std::map<std::string, std::string>& files, const std::set<std::string>& protectedFiles)
 {
@@ -392,22 +304,22 @@ std::string visualFindingSeverity(const std::string& line)
 int runLlmValidator(const std::vector<std::string>& args)
 {
     std::setvbuf(stdout, nullptr, _IOLBF, 0);
-    const fs::path dir = arg(args, "workflow-dir");
-    const std::string request = arg(args, "request");
+    const fs::path dir = jobArg(args, "workflow-dir");
+    const std::string request = jobArg(args, "request");
     if (dir.empty() || request.empty()) {
         std::fprintf(stderr, "llm-validate: --workflow-dir and --request are required\n");
         return 64;
     }
-    auto engine = EngineProfile::parse(arg(args, "engine"));
+    auto engine = EngineProfile::parse(jobArg(args, "engine"));
     if (!engine) {
         std::fprintf(stderr, "llm-validate: %s\n", engine.error().c_str());
         return 64;
     }
-    const int validationRounds = std::max(0, std::atoi(arg(args, "validation-rounds", "2").c_str()));
-    const int repairAttempts = std::max(1, std::atoi(arg(args, "repair-attempts", "3").c_str()));
-    const int maxTokens = std::atoi(arg(args, "max-tokens", "0").c_str()) > 0 ? std::atoi(arg(args, "max-tokens", "0").c_str()) : 12000;
-    const int timeoutSec = std::atoi(arg(args, "timeout", "1800").c_str());
-    const bool driveStrict = arg(args, "drive-strict", "1") == "1";
+    const int validationRounds = std::max(0, std::atoi(jobArg(args, "validation-rounds", "2").c_str()));
+    const int repairAttempts = std::max(1, std::atoi(jobArg(args, "repair-attempts", "3").c_str()));
+    const int maxTokens = std::atoi(jobArg(args, "max-tokens", "0").c_str()) > 0 ? std::atoi(jobArg(args, "max-tokens", "0").c_str()) : 12000;
+    const int timeoutSec = std::atoi(jobArg(args, "timeout", "1800").c_str());
+    const bool driveStrict = jobArg(args, "drive-strict", "1") == "1";
 
     if (validationRounds == 0) {
         std::printf("llm-validate: validation-rounds=0, skipped\n");
@@ -434,19 +346,9 @@ int runLlmValidator(const std::vector<std::string>& args)
         return 1;
     }
 
-    const fs::path storeDir = dir / "store";
-    const std::string docName = dir.filename().string();
-    auto runStore = std::make_unique<RunStoreWriter>(RunStoreWriter::segmentPath(storeDir, "validator"), docName, "validator");
-
-    struct Spent
-    {
-        long in = 0, out = 0;
-        ~Spent()
-        {
-            events::metric("tokens.in", static_cast<double>(in));
-            events::metric("tokens.out", static_cast<double>(out));
-        }
-    } spent;
+    agent::ModelCalls model(dir, "validator");
+    const fs::path& storeDir = model.storeDir();
+    RunStoreWriter* const runStore = model.store();
 
     // Record L1 unit tests before validation begins: these are strictly protected from modification (exclude any prior sys-* validation tests).
     std::vector<std::string> l1List;
@@ -526,21 +428,13 @@ int runLlmValidator(const std::vector<std::string>& args)
             {"system", renderPrompt("validator/visual-review-system")},
             {"user", vu.str(), uris},
         };
-        const std::string vKey = "call/validator/visual/" + tag;
-        auto vFeed = std::make_unique<LiveFeedWriter>(storeDir, vKey, "visual reviewer " + tag, "control/" + vKey, 2048);
-        const auto reply = chatCompleteMessages(*engine, msgs, 2048, std::min(timeoutSec, 180), vFeed->deltaSink());
-        vFeed->finish(docName, "control", vKey, reply ? reply->promptTokens + reply->completionTokens : 0);
+        const auto reply = model.ask(*engine, msgs, {"call/validator/visual/" + tag, "visual reviewer " + tag, "visual-reviewer", tag, "reviewer", 1, calls}, 2048, std::min(timeoutSec, 180));
         if (!reply) {
             std::fprintf(stderr, "llm-validate: visual review (%s) skipped: %s\n", tag.c_str(), reply.error().c_str());
             return out;
         }
         out.ran = true;
         out.raw = reply->content;
-        spent.in += reply->promptTokens;
-        spent.out += reply->completionTokens;
-        agent::recordTurnInStore(runStore.get(), storeDir,
-                                 {docName, "visual-reviewer", tag, "", "reviewer", 1, calls, *engine, engine->seed,
-                                  agent::formatMessagesForStore(msgs), *reply, reply->finishReason, ""});
         bool verdictFail = false;
         bool hasMajorOrBlocking = false;
         std::ostringstream fOut;
@@ -588,19 +482,12 @@ int runLlmValidator(const std::vector<std::string>& args)
         judge.thinking = true;
         ++calls;
         const std::vector<ChatMessage> msgs{{"system", renderPrompt("validator/check-system")}, {"user", u.str()}};
-        const std::string key = std::format("call/validator/checks/r{}", round);
-        auto feed = std::make_unique<LiveFeedWriter>(storeDir, key, std::format("validator checks r{}", round), "control/" + key, maxTokens);
-        const auto reply = chatCompleteMessages(judge, msgs, maxTokens, timeoutSec, feed->deltaSink());
-        feed->finish(docName, "control", key, reply ? reply->promptTokens + reply->completionTokens : 0);
+        const auto reply = model.ask(judge, msgs, {std::format("call/validator/checks/r{}", round), std::format("validator checks r{}", round), "validator",
+                                                   std::format("checks-r{}", round), "validator", 1, calls}, maxTokens, timeoutSec);
         if (!reply) {
             std::fprintf(stderr, "llm-validate: check judge r%d: %s\n", round, reply.error().c_str());
             return {};
         }
-        spent.in += reply->promptTokens;
-        spent.out += reply->completionTokens;
-        agent::recordTurnInStore(runStore.get(), storeDir,
-                                 {docName, "validator", std::format("checks-r{}", round), "", "validator", 1, calls, *engine, engine->seed,
-                                  agent::formatMessagesForStore(msgs), *reply, reply->finishReason, ""});
 
         std::vector<std::string> corrected;
         for (const auto& [path, content] : applyRepairReply(reply->content, readRepairFiles(project), l1Tests).changed) {
@@ -660,18 +547,9 @@ int runLlmValidator(const std::vector<std::string>& args)
                 auditUser << "# Validation Round " << round << "\n";
                 ++calls;
                 const std::vector<ChatMessage> auditMsgs{{"system", renderPrompt("validator/test-audit-system")}, {"user", auditUser.str()}};
-                const std::string auditKey = std::format("call/validator/audit/r{}", round);
-                auto feed = std::make_unique<LiveFeedWriter>(storeDir, auditKey, std::format("validator audit r{}", round), "control/" + auditKey, maxTokens);
-                auditReply = chatCompleteMessages(*engine, auditMsgs, maxTokens, timeoutSec, feed->deltaSink());
-                feed->finish(docName, "control", auditKey, auditReply ? auditReply->promptTokens + auditReply->completionTokens : 0);
-                if (auditReply) {
-                    spent.in += auditReply->promptTokens;
-                    spent.out += auditReply->completionTokens;
-                    agent::recordTurnInStore(runStore.get(), storeDir,
-                                             {docName, "validator", std::format("audit-r{}", round), "", "validator", 1, calls, *engine, engine->seed,
-                                              agent::formatMessagesForStore(auditMsgs), *auditReply, auditReply->finishReason, ""});
-                    break;
-                }
+                auditReply = model.ask(*engine, auditMsgs, {std::format("call/validator/audit/r{}", round), std::format("validator audit r{}", round), "validator",
+                                                            std::format("audit-r{}", round), "validator", 1, calls}, maxTokens, timeoutSec);
+                if (auditReply) break;
             }
             if (!auditReply) {
                 std::fprintf(stderr, "llm-validate: audit round %d: %s\n", round, auditReply.error().c_str());
@@ -688,7 +566,11 @@ int runLlmValidator(const std::vector<std::string>& args)
             }
 
             convergedAudit = (round > 1 && auditReply->content.find("CONVERGED") == 0);
-            const auto blocks = convergedAudit ? std::vector<ParsedFile>{} : extractFileBlocks(auditReply->content);
+            std::string rest;
+            bool cut = false;
+            auto blocks = convergedAudit ? std::vector<PlanFile>{} : extractFileBlocks(auditReply->content, rest, &cut);
+            if (cut && !blocks.empty()) blocks.pop_back();   // a reply cut off inside its last file: half a test is not written
+            std::erase_if(blocks, [](const PlanFile& b) { return !safeRelPath(b.path); });
             for (const auto& b : blocks) {
                 if (l1Tests.contains(b.path)) continue;   // never overwrite L1 unit tests
                 if (b.path == "project-checks.json") {
@@ -787,7 +669,7 @@ int runLlmValidator(const std::vector<std::string>& args)
         auto bestSources = preRoundSources;
         const int initialFailed = rep.leafFailed() + static_cast<int>(rep.loadErrors.size() + rep.buildErrors.size() + initDriveDefects.size()) + visInit.severityScore;
         int bestFailed = initialFailed;
-        std::string zoomedReads;
+        std::vector<std::string> zoomedReads;   // whole answers, oldest first
         std::set<std::string> seenReads;
         int readRoundsUsed = 0;
         for (int attempt = 1; attempt <= repairAttempts && !fixed; ++attempt) {
@@ -830,24 +712,19 @@ int runLlmValidator(const std::vector<std::string>& args)
                 if (!pcText.empty()) repUser << "# Project Checks (project-checks.json)\n" << pcText << "\n\n";
                 if (!driveText.empty()) repUser << "# Browser Drive Report (drive.txt)\n" << driveText << "\n\n";
                 repUser << "# Failing Tests, Drive & Visual Findings\n" << lastSummary << "\n";
-                if (!zoomedReads.empty()) repUser << "# Zoomed-In Source Lines (from your READ requests)\n" << zoomedReads << "\n";
+                if (!zoomedReads.empty()) {
+                    repUser << "# Zoomed-In Source Lines (from your READ requests)\n";
+                    for (const std::string& answer : zoomedReads) repUser << answer << "\n";
+                    repUser << "\n";
+                }
                 if (!extraNote.empty()) repUser << "# Previous Attempt Note\n" << extraNote << "\n\n";
                 ++calls;
                 // Drop attached screenshot on final retry in case a text-only model rejects image_url.
                 const std::vector<std::string> tryImgs = (netTry < 2) ? repImageUris : std::vector<std::string>{};
                 const std::vector<ChatMessage> repMsgs{{"system", renderPrompt("validator/repair-system")}, {"user", repUser.str(), tryImgs}};
-                const std::string repKey = std::format("call/validator/repair/r{}-a{}", round, attempt);
-                auto rFeed = std::make_unique<LiveFeedWriter>(storeDir, repKey, std::format("validator repair r{} a{}", round, attempt), "control/" + repKey, maxTokens);
-                repReply = chatCompleteMessages(*engine, repMsgs, maxTokens, timeoutSec, rFeed->deltaSink());
-                rFeed->finish(docName, "control", repKey, repReply ? repReply->promptTokens + repReply->completionTokens : 0);
-                if (repReply) {
-                    spent.in += repReply->promptTokens;
-                    spent.out += repReply->completionTokens;
-                    agent::recordTurnInStore(runStore.get(), storeDir,
-                                             {docName, "validator", std::format("repair-r{}-a{}", round, attempt), "", "validator", attempt, calls, *engine, engine->seed,
-                                              agent::formatMessagesForStore(repMsgs), *repReply, repReply->finishReason, ""});
-                    break;
-                }
+                repReply = model.ask(*engine, repMsgs, {std::format("call/validator/repair/r{}-a{}", round, attempt), std::format("validator repair r{} a{}", round, attempt),
+                                                        "validator", std::format("repair-r{}-a{}", round, attempt), "validator", attempt, calls}, maxTokens, timeoutSec);
+                if (repReply) break;
             }
             if (!repReply) {
                 std::fprintf(stderr, "llm-validate: repair r%d a%d: %s\n", round, attempt, repReply.error().c_str());
@@ -857,11 +734,13 @@ int runLlmValidator(const std::vector<std::string>& args)
 
             const RepairEdits repair = applyRepairReply(repReply->content, readRepairFiles(project), l1Tests);
             if (!repair.hasEdits) {
-                const std::string readAns = answerCanvasReads(repReply->content, project, seenReads);
+                const std::vector<std::string> readAns = answerProductReads(repReply->content, project, seenReads);
                 if (!readAns.empty() && readRoundsUsed < 2) {
                     ++readRoundsUsed;
-                    zoomedReads += readAns;
-                    if (zoomedReads.size() > 32000) zoomedReads.erase(0, zoomedReads.size() - 32000);
+                    zoomedReads.insert(zoomedReads.end(), readAns.begin(), readAns.end());
+                    std::size_t held = 0;
+                    for (const std::string& answer : zoomedReads) held += answer.size();
+                    for (; held > 32000 && zoomedReads.size() > 1; zoomedReads.erase(zoomedReads.begin())) held -= zoomedReads.front().size();   // whole answers, never part of one
                     extraNote = (readRoundsUsed >= 2)
                         ? "Your requested source lines are shown above under 'Zoomed-In Source Lines'. Reads are now closed for this round — reply with surgical === EDIT: <path> === patches now."
                         : "Your requested source lines are shown above under 'Zoomed-In Source Lines'. Now reply with surgical === EDIT: <path> === patches to fix the root causes.";
@@ -874,7 +753,7 @@ int runLlmValidator(const std::vector<std::string>& args)
 
             // Snapshot modified files so we can roll back cleanly on L1 regression or patch mismatch.
             std::map<std::string, std::optional<std::string>> snapshot;
-            std::vector<ParsedFile> acceptedEdits;
+            std::vector<PlanFile> acceptedEdits;
             for (const auto& [path, content] : repair.changed) acceptedEdits.push_back({path, content});
             if (acceptedEdits.empty()) {
                 extraNote = repair.problems.empty() ? "No valid file edits provided." : "Edits failed to apply:\n";
@@ -994,11 +873,11 @@ int runLlmValidator(const std::vector<std::string>& args)
     }
     if (done.ok) writeReport(*plan, kit, done, dir);
 
-    const auto driveDefects = driveStrict ? checkDriveDefects(driveText) : std::vector<std::string>{};
-    if (!driveDefects.empty()) {
+    const auto finalDefects = driveStrict ? checkDriveDefects(driveText) : std::vector<std::string>{};
+    if (!finalDefects.empty()) {
         ++unresolvedCount;
         reportMd << "## Final Chrome Drive Validation\n- **FAIL**:\n";
-        for (const auto& d : driveDefects) reportMd << "  - " << d << "\n";
+        for (const auto& d : finalDefects) reportMd << "  - " << d << "\n";
         reportMd << "```\n" << driveText << "```\n\n";
     } else if (!driveText.empty()) {
         reportMd << "## Final Chrome Drive Validation\n- **PASS**:\n```\n" << driveText << "```\n\n";

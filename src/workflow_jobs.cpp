@@ -1,3 +1,4 @@
+#include "job_args.hpp"
 #include "sub0squad/plan_checks.hpp"
 #include "sub0squad/referee.hpp"
 #include "sub0squad/workflow_jobs.hpp"
@@ -581,17 +582,11 @@ const char* stateOf(const NodeView& v, const WorkflowRecord& wf)
 namespace {
 
 /// The value after `flag` in a job's command line, "" when there is none.
-std::string argAfter(const JobSpec& spec, std::string_view flag)
-{
-    for (std::size_t i = 0; i + 1 < spec.argv.size(); ++i) if (spec.argv[i] == flag) return spec.argv[i + 1];
-    return {};
-}
-
 }  // namespace
 
 std::string engineNameOf(const JobSpec& spec)
 {
-    std::string engine = argAfter(spec, "--engine");
+    std::string engine = jobArg(spec.argv, "engine");
     if (const auto eq = engine.find('='); eq != std::string::npos) engine.resize(eq);
     if (engine.empty() && spec.leaseResource.starts_with("engine:")) engine = spec.leaseResource.substr(7);
     return engine;
@@ -1274,7 +1269,7 @@ void advanceLeaf(const NodeCtx& nc, const NodeView& v, std::vector<WorkflowActio
                         dec.action = Action::pause;
                         dec.reasons.push_back("adaptive repair review has no healthy authorized local completion reviewer; owner guidance is required");
                     } else if (v.repairReview && v.repairReview->spec.attempt == n && v.repairReview->state == JobState::succeeded &&
-                        argAfter(v.repairReview->spec, "--contract-rev") == std::to_string(v.item->rev) && argAfter(v.repairReview->spec, "--gate-job") == currentGate->id) {
+                        jobArg(v.repairReview->spec.argv, "contract-rev") == std::to_string(v.item->rev) && jobArg(v.repairReview->spec.argv, "gate-job") == currentGate->id) {
                         std::string proposed, evidence, subject;
                         try {
                             json::withObject(v.repairReview->exitJson, [&](simdjson::ondemand::object& obj) {

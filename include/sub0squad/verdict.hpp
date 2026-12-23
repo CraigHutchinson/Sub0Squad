@@ -116,6 +116,18 @@ struct Verdict
 /// ("name", "run") are also names of functions.
 [[nodiscard]] std::string withoutAdvice(const std::string& gateText);
 
+/// One thing a browser drive's report (`drive.txt`) says is wrong with the delivered page. The one reading of that text: the entry node's gate, the integrator and
+/// the validator each act on the kinds that are theirs.
+struct DriveDefect
+{
+    enum class Kind { runtimeErrors, lowResolution, obscured, blankCanvas, deadModules, failedCheck, measured, neverChanged };
+    Kind kind = Kind::runtimeErrors;
+    std::string text;       ///< the sentence the worker or the report is given
+    int count = 0;          ///< the number of errors (`runtimeErrors`)
+};
+/// The defects of `driven`, in a fixed order; none when it is empty or says the drive was not run.
+[[nodiscard]] std::vector<DriveDefect> driveDefects(const std::string& driven);
+
 /// The worker-facing gate rules ("- Tester gate: ...", "- Developer gate: ..."), rendered from the rules the judge applies.
 [[nodiscard]] std::string describeRules(const JudgeRules& rules);
 

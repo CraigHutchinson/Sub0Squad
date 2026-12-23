@@ -272,8 +272,8 @@ int runScenarioCommand(const std::vector<std::string>& args)
         std::fputs(c->text().c_str(), stdout);
         return c->regressions ? 1 : 0;
     }
-    const JobArgs a = parseJobArgs(std::vector<std::string>(args.begin() + 1, args.end()));
-    const std::string only = jobArg(a, "only", "");
+    const std::vector<std::string> options(args.begin() + 1, args.end());
+    const std::string only = jobArg(options, "only", "");
     if (args[0] == "selftest") {
         const auto problems = scenarioSelfTest(only, selfPath());
         for (const auto& p : problems) std::printf("PROBLEM %s\n", p.c_str());
@@ -281,17 +281,17 @@ int runScenarioCommand(const std::vector<std::string>& args)
         return problems.empty() ? 0 : 1;
     }
     if (args[0] != "run") { std::fprintf(stderr, "scenario: list | selftest | run | compare A.json B.json\n"); return 64; }
-    const std::string engine = jobArg(a, "engine", "");
+    const std::string engine = jobArg(options, "engine", "");
     if (engine.empty()) { std::fprintf(stderr, "scenario run: --engine is required\n"); return 64; }
-    const int trials = std::max(1, std::atoi(jobArg(a, "trials", "10").c_str()));
-    const int parallel = std::max(1, std::atoi(jobArg(a, "parallel", "2").c_str()));
-    const double minLower = std::atof(jobArg(a, "min-lower", "0.6").c_str());
-    const std::string executor = jobArg(a, "executor", "session");
-    const std::string treatment = jobArg(a, "treatment", "baseline"), repairTurns = jobArg(a, "repair-turns", "2"), maxTokens = jobArg(a, "max-tokens", "3500");
-    const std::string stance = jobArg(a, "stance", "baseline");   // stance.hpp: an arm of docs/proving/experiments.md E1
+    const int trials = std::max(1, std::atoi(jobArg(options, "trials", "10").c_str()));
+    const int parallel = std::max(1, std::atoi(jobArg(options, "parallel", "2").c_str()));
+    const double minLower = std::atof(jobArg(options, "min-lower", "0.6").c_str());
+    const std::string executor = jobArg(options, "executor", "session");
+    const std::string treatment = jobArg(options, "treatment", "baseline"), repairTurns = jobArg(options, "repair-turns", "2"), maxTokens = jobArg(options, "max-tokens", "3500");
+    const std::string stance = jobArg(options, "stance", "baseline");   // stance.hpp: an arm of docs/proving/experiments.md E1
     if (stance != "baseline" && stance != "specialist") { std::fprintf(stderr, "scenario run: --stance must be baseline or specialist\n"); return 64; }
-    const fs::path outDir = jobArg(a, "out", "out/scenarios");
-    const long baseSeed = std::atol(jobArg(a, "seed", "1000").c_str());
+    const fs::path outDir = jobArg(options, "out", "out/scenarios");
+    const long baseSeed = std::atol(jobArg(options, "seed", "1000").c_str());
     if (std::string err; !adoptExe(selfPath(), err)) { std::fprintf(stderr, "scenario run: %s\n", err.c_str()); return 64; }
     const std::string exe = exePath();
     const ProcResult ver = run({exe, "--version"}, ".", 10);

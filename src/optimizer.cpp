@@ -1,6 +1,7 @@
 // `optimize-job`: take ONE job in isolation (its inputs fixed: the accepted outputs of its dependencies) and spin on the input. Each prompt
 // treatment is tried for a number of rounds; every attempt goes through the same trusted gate (without publishing), and the report compares
 // pass rate, failing tests, tokens and time, so the input that works best on the current weak model is chosen from data (OPTIMIZATION.md (archived: docs/archive.md)).
+#include "job_args.hpp"
 #include "json_util.hpp"
 #include "sub0squad/kit_gate.hpp"
 #include "sub0squad/paths.hpp"
@@ -20,11 +21,6 @@ namespace sub0squad {
 namespace fs = std::filesystem;
 
 namespace {
-std::string arg(const std::vector<std::string>& a, const std::string& key, const std::string& d = {})
-{
-    for (std::size_t i = 0; i + 1 < a.size(); ++i) if (a[i] == "--" + key) return a[i + 1];
-    return d;
-}
 double numberAfter(const std::string& text, const char* key)
 {
     const auto p = text.find(key);
@@ -35,15 +31,15 @@ struct Row { std::string treatment; int attempt = 0; bool generated = false, pas
 
 int runOptimizeJob(const std::vector<std::string>& args)
 {
-    const fs::path dir = arg(args, "workflow-dir");
-    const std::string item = arg(args, "item"), engine = arg(args, "engine");
-    const int rounds = std::max(1, std::atoi(arg(args, "rounds", "1").c_str()));
-    const std::string maxTokens = arg(args, "max-tokens", "3500");
-    const std::string repairTurns = arg(args, "repair-turns", "0");
-    const std::string timeoutSec = arg(args, "timeout", "1700");
+    const fs::path dir = jobArg(args, "workflow-dir");
+    const std::string item = jobArg(args, "item"), engine = jobArg(args, "engine");
+    const int rounds = std::max(1, std::atoi(jobArg(args, "rounds", "1").c_str()));
+    const std::string maxTokens = jobArg(args, "max-tokens", "3500");
+    const std::string repairTurns = jobArg(args, "repair-turns", "0");
+    const std::string timeoutSec = jobArg(args, "timeout", "1700");
     std::vector<std::string> treatments;
     {
-        std::stringstream ss(arg(args, "treatments", "baseline,index,planfirst"));
+        std::stringstream ss(jobArg(args, "treatments", "baseline,index,planfirst"));
         std::string t;
         while (std::getline(ss, t, ',')) if (!t.empty()) treatments.push_back(t);
     }

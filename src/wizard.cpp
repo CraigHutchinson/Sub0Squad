@@ -1,3 +1,4 @@
+#include "job_args.hpp"
 #include "wizard.hpp"
 
 #include "first_use.hpp"
@@ -24,12 +25,6 @@ namespace fs = std::filesystem;
 
 namespace {
 
-std::string option(const std::vector<std::string>& a, const std::string& key, const std::string& d = {})
-{
-    for (std::size_t i = 0; i + 1 < a.size(); ++i) if (a[i] == "--" + key) return a[i + 1];
-    return d;
-}
-bool flag(const std::vector<std::string>& a, const std::string& key) { for (const auto& x : a) if (x == "--" + key) return true; return false; }
 
 
 /// One command of this program, run as a child with its output captured (stdout and stderr together). The program's path was passed in by main.
@@ -121,15 +116,15 @@ int runWizard(const std::vector<std::string>& args, const std::string& exe, cons
 {
     if (exe.empty()) { std::fprintf(stderr, "wizard: cannot find this program's own path; run it by its full path\n"); return 64; }
     Wizard w;
-    w.exe = exe; w.version = version; w.yes = flag(args, "yes");
-    if (const std::string file = option(args, "script"); !file.empty()) {
+    w.exe = exe; w.version = version; w.yes = jobFlag(args, "yes");
+    if (const std::string file = jobArg(args, "script"); !file.empty()) {
         w.script.open(file);
         if (!w.script) { std::fprintf(stderr, "wizard: cannot read the script %s\n", file.c_str()); return 64; }
         w.answers = &w.script; w.scripted = true;
     }
-    const std::string portalPort = option(args, "portal-port", "8780");
-    const bool noPortal = flag(args, "no-portal");
-    std::string engine = option(args, "engine");
+    const std::string portalPort = jobArg(args, "portal-port", "8780");
+    const bool noPortal = jobFlag(args, "no-portal");
+    std::string engine = jobArg(args, "engine");
     const RuntimePaths paths = RuntimePaths::fromEnvironment();
     if (const char* runDirEnv = std::getenv("SUB0SQUAD_RUN_DIR"); !runDirEnv || !*runDirEnv) {
         const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
