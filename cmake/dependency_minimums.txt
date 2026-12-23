@@ -1,3 +1,4 @@
 # The oldest commit of each sub0 library this checkout is written against (cmake/CheckDependencyVersions.cmake). Raise one in the change that starts to
 # need something newer.
 Sub0Canvas e76635bd8fed8304f9c489cedb22cc6c0acf8e65
+Sub0Platform c33b9ff51f7ad8e7d19ea0559d8eed5d028b803b
