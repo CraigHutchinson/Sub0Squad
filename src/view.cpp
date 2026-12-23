@@ -258,7 +258,21 @@ ReadResolved resolveRead(const ReadRequest& request, const std::map<std::string,
         const auto shown = readAnswer(asked, file->second);
         return {shown.text, shown.from, shown.to, true};
     }
-    const auto file = project.find(asked.path);
+    auto file = project.find(asked.path);
+    if (file == project.end()) {
+        // A gate names a file by the tail of its path (`app.test.mjs:140`): a READ by that name answers with the one file it can mean.
+        const std::string tail = "/" + asked.path;
+        const auto ends = [&](const auto& entry) { return entry.first.ends_with(tail); };
+        if (const auto first = std::ranges::find_if(project, ends); first != project.end() && std::ranges::count_if(project, ends) == 1) {
+            if (const auto held = own.find(first->first); held != own.end()) {
+                asked.path = first->first;
+                const auto shown = readAnswer(asked, held->second);
+                return {shown.text, shown.from, shown.to, true};
+            }
+            asked.path = first->first;
+            file = first;
+        }
+    }
     if (file == project.end()) {
         std::string names;
         for (const auto& [path, text] : own) names += (names.empty() ? "" : ", ") + path;

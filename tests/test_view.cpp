@@ -4,6 +4,7 @@
 #include "check.hpp"
 #include "sub0squad/composer.hpp"
 #include "../src/view.hpp"
+#include "../src/agent_impl.hpp"
 
 #include <filesystem>
 
@@ -74,6 +75,26 @@ int main()
         CHECK(agent::resolveRead({"lib/helper.py", 1, 2, {}}, own, project, 20000).text.find("read only, accepted from a") != std::string::npos);
         const auto none = agent::resolveRead({"nope.py", 0, 0, {}}, own, project, 20000);
         CHECK(!none.found && none.text.find("app.py, lib/helper.py") != std::string::npos);
+        // A gate names a file by the tail of its path: a READ by that name answers with it, unless it could mean two files.
+        const auto tail = agent::resolveRead({"helper.py", 1, 2, {}}, own, project, 20000);
+        CHECK(tail.found && tail.text.find("lib/helper.py: read only") != std::string::npos);
+        auto twice = project;
+        twice["other/helper.py"] = {"x = 1\n", "accepted from b"};
+        CHECK(!agent::resolveRead({"helper.py", 1, 2, {}}, own, twice, 20000).found);
+    }
+    {   // Whatever grades an item is on its card: a gate test the card does not include is shown with the files it does, on every executor that reads cards.
+        const fs::path dir = fs::temp_directory_path() / "s0q-view-card";
+        fs::remove_all(dir);
+        Plan plan;
+        plan.given = {{"tests/a.test.mjs", "test('adds', () => {});\n"}};
+        WorkItem item;
+        item.id = "dev-a";
+        item.files = {"src/a.js"};
+        item.gate.tests = {"tests/a.test.mjs"};
+        plan.items = {item};
+        long shown = 0;
+        const std::string card = agent::buildCard(dir, plan, item, item.id, "baseline", shown, 100000);
+        CHECK(card.find("=== FILE: tests/a.test.mjs ===\ntest('adds'") != std::string::npos);
     }
     {   // The composer: the least important gives way first and only as far as needed; what was whole and what was sent are both recorded.
         const TokenCount count = [](std::string_view t) { return t.size(); };

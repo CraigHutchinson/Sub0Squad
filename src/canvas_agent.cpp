@@ -313,6 +313,7 @@ int runCanvasAttempt(const AttemptContext& a)
     for (const auto& id : a.plan->dependencyClosure(a.itemId))
         if (const WorkItem* dep = a.plan->find(id)) nearest.insert(nearest.end(), dep->files.begin(), dep->files.end());
     nearest.insert(nearest.end(), a.item->card.include.begin(), a.item->card.include.end());
+    nearest.insert(nearest.end(), a.item->gate.tests.begin(), a.item->gate.tests.end());
     std::string sample;
     for (const auto& [path, textNow] : canvas.files()) sample += textNow;
     for (const auto& [path, entry] : project) if (sample.size() < 20000) sample += entry.text;
