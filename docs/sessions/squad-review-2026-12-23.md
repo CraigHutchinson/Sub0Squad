@@ -120,3 +120,27 @@ replies, so what a model would answer is not proved.
 | R29 | L | Both engines of `run.sh` are one bridge with 4 slots, but each has its own lease of 4, so more than 4 calls can meet it and be refused | Not changed: no recorded run was refused |
 
 Read only, not driven: pause, resume, retry and harness-faulted root steps. The portal is off in this configuration. Not reviewed: Windows.
+
+
+## Round 4 (2026-12-23)
+
+Scope: pause, resume, retry, harness-faulted root steps and daemon restarts (driven: scripted engine, mock workers, the daemon killed mid-validation twice);
+R27 to R29; one pass over `out/proving/e2e/run.sh` for ways it fails or pays twice. No model ran, and neither shared port was called.
+
+**Major findings: 1 (R29, carried as "not changed"), fixed. 0 major findings remain open.** R29's refusal is read from the code; no recorded run met it.
+
+| # | Sev | Finding | Outcome and weighing |
+|---|---|---|---|
+| R29 | H | A refused call was taken as an engine fault. A hosted author paused its node on the owner (the run has no ladder), a completion job failed (a planner part, or a whole design or validation run again) | Fixed: a 429 is asked again after a doubling wait, at most ten minutes, by the completion client and the adapter. A refusal costs nothing. The two leases stay: the daemon cannot know two engines are one bridge |
+| R27 | M | As above (round 3) | Fixed: the adapter adds the card, a shown file or the last failure only when the command line's text does not hold it, so nothing the model read is lost. Proof: each appears once in the sent prompt (the censuses do not cover the adapter) |
+| R30 | M | A hosted job was killed after 300 s, although one request may take 600 s: a paid reply thrown away | Fixed: 1500 s. Longest recorded job 124 s |
+| R31 | L | A pass run again (lost or refused) was not told what had been disputed: the first job had taken the file | Fixed |
+| R32 | M | A root step whose job was lost ran again without limit; a node's asks the owner after the second loss | Fixed: the same rule |
+| R33 | L | The kept validated product was copied in place: a validator killed while copying left half of it to be put back | Fixed: staged and renamed |
+| R28 | L | As above (round 3) | Fixed: reported as rolled back |
+| R34 | M | A validator that errors or is killed at its wall during an enhancement round leaves the improved product in `product/`; the validated one is in `validated-product/` | Not changed: nothing is lost, and the job is run again |
+| R35 | L | Design and planning keep nothing across a failed job: it starts again from the first call | Not changed: a feature, and R29's fix removes the likeliest cause |
+
+Driven and right as they are: a restart adopts the running validator (its call is not sent again), pause and resume mid-validation, an enhancement that fails
+validation after a restart is taken back, a harness-faulted root step stays paused across a restart and runs again by `resume` or `retry`.
+A single provider fault on a hosted author still pauses its node for the owner: deliberate, so that nothing is paid again unasked.
