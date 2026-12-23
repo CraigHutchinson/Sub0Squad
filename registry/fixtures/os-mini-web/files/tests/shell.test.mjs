@@ -4,7 +4,9 @@ import { createDom } from './helpers/dom-stub.mjs';
 import { mount } from '../src/shell.js';
 
 const open = () => {
-  const { document } = createDom();
+  const { document, add } = createDom();
+  add('main', { id: 'desktop' });
+  add('nav', { id: 'taskbar' });
   mount(document);
   return document;
 };

@@ -276,7 +276,14 @@ const findDeadModules = () => {
     if (reached.has(cur) || !existsSync(cur)) continue;
     reached.add(cur);
     const code = readFileSync(cur, 'utf8');
-    const refs = [...code.matchAll(/(?:\bfrom\s*|\bimport\s*\(?\s*)(['"])(\.{0,2}\/[^'"\n]+)\1/g)].map(m => m[2]);
+    // Reached means used: a module imported for names that are then never mentioned again is not part of the program.
+    const unused = new Set();
+    for (const m of code.matchAll(/\bimport\s+([\w$*{}\s,]+?)\s+from\s*(['"])(\.{0,2}\/[^'"\n]+)\2/g)) {
+      const rest = code.slice(0, m.index) + code.slice(m.index + m[0].length);
+      const names = m[1].replace(/[{}]/g, ',').split(',').map(n => n.trim().split(/\s+/).pop()).filter(n => n && n !== '*');
+      if (names.length && !names.some(n => new RegExp('(^|[^\\w$.])' + n.replace(/\$/g, '\\$') + '($|[^\\w$])').test(rest))) unused.add(m[3]);
+    }
+    const refs = [...code.matchAll(/(?:\bfrom\s*|\bimport\s*\(?\s*)(['"])(\.{0,2}\/[^'"\n]+)\1/g)].map(m => m[2]).filter(ref => !unused.has(ref));
     if (cur.endsWith('.html')) for (const tag of code.matchAll(/<script\b[^>]*>/gi)) {
       const src = tag[0].match(/\ssrc\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/i);
       if (src) refs.push(src[1] ?? src[2] ?? src[3]);
@@ -342,15 +349,18 @@ const toViewportPt = async (x, y) => {
 };
 if (projectChecks && Array.isArray(projectChecks.journeys) && projectChecks.journeys.length > 0) {
   const jList = projectChecks.journeys.slice(0, 8);
+  const coversOf = (j) => Array.isArray(j.covers) && j.covers.length ? ' [' + j.covers.map(String).join(',').replace(/[^a-zA-Z0-9_,-]/g, '') + ']' : '';
+  const idOf = (j) => String(j.id || 'journey').replace(/[^a-zA-Z0-9_-]/g, '-');
   for (let jIdx = 0; jIdx < jList.length; jIdx++) {
     const j = jList[jIdx];
-    const jid = String(j.id || 'journey').replace(/[^a-zA-Z0-9_-]/g, '-');
+    const jid = idOf(j);
     if (jIdx > 0 && j.freshPage !== false) {
       await page.reload();
       await new Promise((r) => setTimeout(r, 700));
     }
     const errsBefore = page.errors.length;
     const fails = [];
+    if ((j.steps || []).length > 25) fails.push('only the first 25 of ' + j.steps.length + ' steps were run');
     for (const step of (j.steps || []).slice(0, 25)) {
       const act = step.action || '';
       if (act === 'wait') {
@@ -474,8 +484,9 @@ if (projectChecks && Array.isArray(projectChecks.journeys) && projectChecks.jour
       fails.push('new runtime errors: ' + (page.errors.length - errsBefore));
     }
     await page.screenshot('drive-' + jid + '.png');
-    journeyLines.push('check ' + jid + ': ' + (fails.length ? 'FAIL (' + fails.join('; ') + ')' : 'PASS'));
+    journeyLines.push('check ' + jid + coversOf(j) + ': ' + (fails.length ? 'FAIL (' + fails.join('; ') + ')' : 'PASS'));
   }
+  for (const j of projectChecks.journeys.slice(8)) journeyLines.push('check ' + idOf(j) + coversOf(j) + ': NOT RUN (past the 8 journeys the runner drives)');
 } else {
   // Generic fallback probe: click visible start/mode/action buttons first so apps with a splash or start menu enter live state.
   const buttons = await page.eval(() => document.querySelectorAll('button').length);

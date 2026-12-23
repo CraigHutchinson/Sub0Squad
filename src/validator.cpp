@@ -2,6 +2,8 @@
 #include "sub0squad/validator.hpp"
 
 #include "sub0squad/canvas.hpp"
+#include "sub0squad/design.hpp"
+#include "sub0squad/sandbox.hpp"
 #include "sub0canvas/canvas.hpp"
 #include "sub0squad/engine.hpp"
 #include "sub0squad/event_channel.hpp"
@@ -235,6 +237,30 @@ std::vector<RankedSource> rankSources(const std::map<std::string, std::string>& 
     return out;
 }
 
+std::string observableTable(const std::vector<std::string>& observables, const std::string& driven)
+{
+    if (observables.empty()) return {};
+    std::vector<std::string_view> state(observables.size(), "not exercised");
+    std::istringstream lines(driven);
+    for (std::string line; std::getline(lines, line);) {
+        if (!line.starts_with("check ")) continue;
+        const auto open = line.find(" ["), close = line.find("]: ");
+        if (open == std::string::npos || close == std::string::npos || close < open) continue;
+        const std::string_view result = std::string_view{line}.substr(close + 3);
+        if (result.starts_with("NOT RUN")) continue;
+        std::istringstream ids(line.substr(open + 2, close - open - 2));
+        for (std::string id; std::getline(ids, id, ',');) {
+            const std::size_t n = id.starts_with("o") ? static_cast<std::size_t>(std::atoi(id.c_str() + 1)) : 0;
+            if (n == 0 || n > observables.size()) continue;
+            if (result.starts_with("FAIL")) state[n - 1] = "failed";
+            else if (state[n - 1] != "failed") state[n - 1] = "proved";
+        }
+    }
+    std::string out = "## Observables\n\n| id | observable | by the drive |\n|---|---|---|\n";
+    for (std::size_t i = 0; i < observables.size(); ++i) out += std::format("| o{} | {} | {} |\n", i + 1, observables[i], state[i]);
+    return out + "\n";
+}
+
 std::vector<std::string> answerProductReads(const std::string& reply, const std::filesystem::path& project, std::set<std::string>& seen)
 {
     std::vector<std::string> answers;
@@ -384,6 +410,13 @@ int runLlmValidator(const std::vector<std::string>& args)
     const std::string vision = files::slurp(dir / "design-vision.md");
     const std::string brief = files::slurp(dir / "design-brief.md");
     std::string driveText = files::slurp(dir / "drive.txt");
+    std::vector<std::string> observables, numbered;   // the design's, in its order: what the report gives a row each
+    if (const auto design = projectDesign(files::slurp(dir / "design.md")))
+        for (const DesignModule& leaf : design->leaves)
+            for (const auto& one : leaf.observable) {
+                observables.push_back(leaf.id + ": " + one);
+                numbered.push_back("- o" + std::to_string(observables.size()) + " " + observables.back());
+            }
 
     std::ostringstream reportMd;
     reportMd << "# Post-Build Integration & System Validation Report\n\n";
@@ -543,6 +576,11 @@ int runLlmValidator(const std::vector<std::string>& args)
                 auditUser << "# Kit\n" << kit.id.str() << " (testSuffix: " << kit.testSuffix << ")\n" << kit.brief << "\n\n";
                 if (!vision.empty()) auditUser << "# Feature Vision\n" << fitText(vision, 24000) << "\n\n";
                 if (!brief.empty()) auditUser << "# Design Brief\n" << fitText(brief, 24000) << "\n\n";
+                if (!numbered.empty()) {
+                    auditUser << "# Observables (a journey names those it exercises in its `covers`)\n";
+                    for (const auto& line : numbered) auditUser << line << "\n";
+                    auditUser << "\n";
+                }
                 if (!driveText.empty()) auditUser << "# Browser Drive Report (drive.txt)\n" << driveText << "\n\n";
                 auditUser << "# Existing Test Files\n";
                 for (const auto& t : allTestsNow) auditUser << "- " << t << "\n";
@@ -913,6 +951,10 @@ int runLlmValidator(const std::vector<std::string>& args)
         if (!finalVis.passed && driveStrict) ++unresolvedCount;
     }
 
+    reportMd << observableTable(observables, driveText);
+    // A browser that could not start says nothing about the product: the run is paused for the host's repair, not failed or passed.
+    const bool noBrowser = driveText.find("S0Q-INFRA:") != std::string::npos;
+    if (noBrowser) reportMd << "## Browser\n- **NOT VERIFIED**: the browser could not start, so nothing above was checked in it\n\n";
     files::writeFile(dir / "validation-report.md", reportMd.str());
     if (runStore) {
         sub0canvas::ItemInput vr;
@@ -929,6 +971,11 @@ int runLlmValidator(const std::vector<std::string>& args)
         }
     }
 
+    if (noBrowser) {
+        std::fprintf(stderr, "VALIDATION NOT VERIFIED: the browser could not start (see validation-report.md)\n");
+        (void)publishResult(R"({"failureClass":"harness_defect"})");
+        return 1;
+    }
     if (!done.ok || unresolvedCount > 0) {
         std::fprintf(stderr, "VALIDATION FAIL: %d unresolved integration/system issue(s) (see validation-report.md)\n", unresolvedCount + (done.ok ? 0 : 1));
         return 1;

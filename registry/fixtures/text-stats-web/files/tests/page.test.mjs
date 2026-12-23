@@ -4,7 +4,9 @@ import { createDom } from './helpers/dom-stub.mjs';
 import { mount } from '../src/page.js';
 
 const open = () => {
-  const { document } = createDom();
+  const { document, add } = createDom();
+  add('textarea', { id: 'text' });
+  add('output', { id: 'stats' });
   mount(document);
   return { input: document.getElementById('text'), output: document.getElementById('stats') };
 };

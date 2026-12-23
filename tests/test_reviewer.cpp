@@ -63,6 +63,13 @@ int main()
     CHECK_EQ(sub0squad::visualFindingSeverity("VISUAL_FINDING | Major | a.png | blocking overlay text"), std::string("major"));
     CHECK_EQ(sub0squad::visualFindingSeverity("VISUAL_FINDING | <blocking> | a.png | x"), std::string("blocking"));
     CHECK_EQ(sub0squad::visualFindingSeverity("VISUAL_FINDING major"), std::string(""));
+    {   // one row per observable, from what the drive ran: a journey that did not run proves nothing
+        const std::string table = sub0squad::observableTable({"a shows", "b moves", "c restarts", "d saves"},
+                                                             "drive: errors: 0\ncheck x [o1,o2]: PASS\ncheck y [o2]: FAIL (no)\ncheck z [o3]: NOT RUN (past)\n");
+        CHECK(table.contains("| o1 | a shows | proved |") && table.contains("| o2 | b moves | failed |"));
+        CHECK(table.contains("| o3 | c restarts | not exercised |") && table.contains("| o4 | d saves | not exercised |"));
+        CHECK(sub0squad::observableTable({}, "check x: PASS").empty());
+    }
     {   // sources are ranked by what failures name and by who imports whom, never by a past project's file names
         const std::map<std::string, std::string> sources{{"index.html", "<script type=\"module\" src=\"src/start.js\"></script>\n"},
                                                          {"src/start.js", "import { a } from './alpha.js';\n"}, {"src/alpha.js", "import { b } from './beta.js';\nexport const a = 1;\n"},

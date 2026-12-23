@@ -260,6 +260,14 @@ void checkDeliver()
         CHECK(driven.ok);
         CHECK(driven.driven.find("unreachable/dead modules: src/orphan.js") != std::string::npos);
         CHECK(driven.driven.find("src/a.js") == std::string::npos);
+        // Imported is not used: a module whose names are never mentioned again is as dead as one nobody imports.
+        ws.put("src/used.js", "export const v = () => 1;\n");
+        ws.put("src/unused.js", "export const u = () => 2;\n");
+        ws.put("src/main.js", "import { u } from './unused.js';\nimport { v } from './used.js';\nv();\n");
+        ws.put("index.html", "<!doctype html><title>x</title><script type=\"module\" src=\"src/a.js\"></script><script type=\"module\" src=\"src/main.js\"></script>\n");
+        const Delivery wired = ws.runner->deliver(drive);
+        CHECK(wired.driven.find("unreachable/dead modules: src/orphan.js, src/unused.js") != std::string::npos);
+        CHECK(wired.driven.find("src/used.js") == std::string::npos);
         ws.put("index.html", R"html(<!doctype html><title>x</title>
 <button hidden>Hidden</button><button id="covered" style="position:absolute;top:80px;left:0">Covered</button>
 <div style="position:absolute;top:70px;left:0;width:200px;height:60px;z-index:2"></div>

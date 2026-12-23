@@ -21,6 +21,10 @@ struct RepairEdits
     bool hasEdits = false;   ///< the reply held an edit or file block at all (false: it was reads or prose)
 };
 
+/// One row for each observable of the design (`o1` is the first): proved (a journey that names it passed and none failed), failed, or not exercised. What
+/// a report claims is then what was run.
+[[nodiscard]] std::string observableTable(const std::vector<std::string>& observables, const std::string& driven);
+
 /// A product source, ranked for a prompt: what failures name first, then what imports or is imported by that, then where the program starts, then what most
 /// files import. `whole` marks those shown unfolded.
 struct RankedSource

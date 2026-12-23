@@ -1,5 +1,5 @@
 // A small fake DOM for tests (no browser, no jsdom). Provided by the harness; agents do not write it.
-// It does NOT read index.html: getElementById makes the element on first use, and a test adds anything else it needs with add().
+// It does NOT read index.html: a test adds every element the code looks for with add(), and getElementById is null for any other.
 // Nothing is laid out or rendered. A canvas records what is drawn on it, and animation frames run only when a test calls frame().
 class Element {
   constructor(tag = 'div', id = '') {
@@ -102,7 +102,7 @@ export function createDom() {
     body, documentElement: root,
     get activeElement() { return Element.focused ?? body; },   // read-only, as in a browser: assigning it throws
     createElement: (tag) => new Element(tag),
-    getElementById: (id) => root.querySelector('#' + id) ?? add('div', { id }),
+    getElementById: (id) => root.querySelector('#' + id),   // null for what nothing made, as in a browser
     querySelector: (selector) => root.querySelector(selector),
     querySelectorAll: (selector) => root.querySelectorAll(selector),
     addEventListener: (type, fn) => root.addEventListener(type, fn),
