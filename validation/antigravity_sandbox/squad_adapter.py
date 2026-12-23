@@ -326,6 +326,7 @@ def ask_qwen(model, prompt, system=SYSTEM):
     usage = answer.get("usage", {})
     cached = (usage.get("prompt_tokens_details") or {}).get("cached_tokens")
     return answer["choices"][0]["message"]["content"], dict(
+        finish=answer["choices"][0].get("finish_reason"),
         promptTokens=usage.get("prompt_tokens"), completionTokens=usage.get("completion_tokens"),
         cachedTokens=cached)
 
@@ -345,8 +346,9 @@ def ask_claude(model, prompt, system=SYSTEM):
         completionTokens=usage.get("output_tokens"), cachedTokens=read_in, costUsd=answer.get("total_cost_usd"))
 
 
-def write_files(reply, allowed, root, base_contents=None):
-    """Write the reply's allowed files under ``root`` (supporting === FILE === and === EDIT === blocks). Returns the names written."""
+def write_files(reply, allowed, root, base_contents=None, complete=False):
+    """Write the reply's allowed files under ``root`` (supporting === FILE === and === EDIT === blocks). Returns the names written.
+    ``complete`` says the model stopped by itself, so a last block without its END line is a whole one."""
     written = []
     base_contents = base_contents or {}
     reply = reply.replace("\r\n", "\n")
@@ -362,7 +364,7 @@ def write_files(reply, allowed, root, base_contents=None):
         fenced = FENCE.fullmatch(content)
         if fenced:
             content = fenced[1]
-        elif not footer:
+        elif not footer and not (complete and index == len(headers) - 1):
             continue   # a raw or unclosed reply may have been cut off
         elif not name.endswith((".md", ".markdown")):
             content = OPEN_FENCE.sub("", content, count=1)   # a fence opened and never closed: no source file starts with one
@@ -433,17 +435,18 @@ def run(task, ask=None):
             reply, outcome["usage"] = provider(model)(model, prompt, system)
         else:
             reply, outcome["usage"] = provider(model)(model, prompt)
+        finish = outcome["usage"].pop("finish", None)
         Path(task["artifactsDir"], "reply.txt").write_text(reply)
         if concerns := reported_concerns(reply):
             outcome["concerns"] = concerns
         drafts = latest_drafts(Path(task["artifactsDir"]), allowed)
-        written = write_files(reply, allowed, Path(task["workspaceDir"]), drafts)
+        written = write_files(reply, allowed, Path(task["workspaceDir"]), drafts, finish == "stop")
         outcome["nativeArtifacts"] = written
         if sorted(written) == sorted(allowed):
             outcome["status"] = "ok"
         else:
             outcome.update(failureClass="format_error",
-                           errorDetail="reply lacked: " + ", ".join(sorted(set(allowed) - set(written))))
+                           errorDetail=("reply cut off at the token limit; " if finish == "length" else "") + "reply lacked: " + ", ".join(sorted(set(allowed) - set(written))))
     except urllib.error.HTTPError as error:
         try:
             retry_after = float(error.headers.get("Retry-After", "")) if error.headers else 0

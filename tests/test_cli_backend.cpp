@@ -49,6 +49,19 @@ int main(int argc, char** argv)
         CHECK(short_.failureClass == std::optional<FailureClass>{FailureClass::formatError});
         CHECK(short_.failureClass && burnsTaskAttempt(*short_.failureClass));
         CHECK(short_.errorDetail.find("b.txt") != std::string::npos);
+        // A reply the model ended itself is whole without its last END line; one cut at the token limit is not.
+        for (const char* finish : {"stop", "length"}) {
+            (void)sub0platform::writeFile(wrapper,
+                std::string{"import sys\n"
+                "sys.path.insert(0, sys.argv.pop(1))\n"
+                "import squad_adapter as adapter\n"
+                "adapter.PROVIDERS['fake'] = lambda model, prompt: ('=== FILE: a.txt ===\\nhi\\n', {'finish': '"} + finish + "'})\n"
+                "sys.exit(adapter.main(sys.argv[1:]))\n");
+            task.allowedWritePaths = {"a.txt"};
+            const WorkerOutcome unclosed = backend.run(task);
+            CHECK_EQ(unclosed.ok, std::string_view{finish} == "stop");
+            CHECK(unclosed.ok || unclosed.errorDetail.find("cut off") != std::string::npos);
+        }
         fs::remove_all(dir);
     }
 
