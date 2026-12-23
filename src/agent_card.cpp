@@ -330,9 +330,10 @@ std::string takeDispute(const fs::path& dir, const std::string& itemId, int atte
 {
     const fs::path itemDir = WorkflowLayout{dir}.nodeDir(itemId), file = itemDir / "dispute.txt";
     std::error_code ec;
-    if (!fs::exists(file, ec)) return {};
+    const fs::path used = itemDir / ("dispute-used-" + std::to_string(attempt) + ".txt");
+    if (!fs::exists(file, ec)) return slurp(used);   // the same pass run again (its first job was lost or refused by the engine) is told what that one was
     std::string text = slurp(file);
-    fs::rename(file, itemDir / ("dispute-used-" + std::to_string(attempt) + ".txt"), ec);
+    fs::rename(file, used, ec);
     return text;
 }
 
