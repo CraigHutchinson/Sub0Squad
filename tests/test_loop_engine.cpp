@@ -739,6 +739,28 @@ int main()
         const WorkflowAction* hand = decisionOf(acts, "handUp");
         CHECK(hand && hand->item == "p" && hand->decisionJson.find("\"children\":{\"total\":2") != std::string::npos);
     }
+    {   // a pass that passed its gate is never lost: the pass a review then asked for keeps failing, and the earlier one is restored instead of the run failing
+        SCENARIO("loop-revise-fails-restored");
+        Sandbox sb;
+        Sim s = startLoop(sb, process, planOf());
+        auto acts = authorAndGate(s, "a", 1);
+        acts = reviewed(s, sb, acts, reviewOfPass("a", 1, "fresh-context", {finding("f1", "name the helper", 3)}));
+        CHECK(hasDecision(acts, "revise"));
+        bool restored = false, failed = false;
+        for (int step = 0; step < 60 && !restored && !failed; ++step) {
+            for (const auto& id : s.run(acts)) {
+                const bool gate = s.job(id)->spec.role == "gate";
+                s.finishJob(id, gate ? JobState::failed : JobState::succeeded, gate ? "{\"code\":1}" : "");
+            }
+            acts = s.step();
+            restored = hasDecision(acts, "restored");
+            failed = hasDecision(acts, "fail");
+        }
+        CHECK(restored && !failed);
+        s.run(acts);
+        acts = s.step();
+        CHECK(std::ranges::any_of(acts, [](const WorkflowAction& a) { return a.kind == WorkflowAction::Kind::startJob && a.job.role == "integrator"; }));
+    }
     checkGoldens(std::filesystem::path{SUB0SQUAD_TEST_DATA} / "loop-actions", "loop");
     return finish();
 }

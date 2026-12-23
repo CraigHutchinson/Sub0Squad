@@ -1,6 +1,7 @@
 #include "sub0squad/verdict.hpp"
 
 #include "report_json.hpp"
+#include "sub0squad/prompts.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -377,12 +378,14 @@ enum class Before { passed, assertion, crashed, absent, neutral };
                 std::string detail;
                 if (!t->message.empty()) {
                     const auto nl = t->message.find('\n');
-                    detail = t->message.substr(0, std::min<std::size_t>(nl == std::string::npos ? t->message.size() : nl, 160));
+                    detail = fitText(t->message.substr(0, nl), 600);
                 }
                 what = detail.empty()
                     ? std::format("`intent: {}` but it fails on {} by a crash or a time limit, not by an assertion", toString(kind), where)
                     : std::format("`intent: {}` but it fails on {} by a crash or a time limit, not by an assertion: {}", toString(kind), where, detail);
-                hint = "make it fail by what it checks, not by running out of time or crashing";
+                hint = detail.find("Cannot find module") != std::string::npos
+                    ? "it imports a file that does not exist: import only files the workspace holds, and write no test that needs a helper it was not given"
+                    : "make it fail by what it checks, not by running out of time or crashing";
             } else if (!wantsFailure && before != Before::passed) {
                 what = std::format("`intent: preserve` but it fails on {}", where);
                 hint = "a `preserve` test passes before the change; if it checks new behaviour, write `intent: new`";

@@ -128,6 +128,9 @@ NodeView viewOf(const WorkItem& it, const Mine& mine, const WorkflowRecord& wf)
             else if (j->state == JobState::succeeded) v.restorable = true;
         }
     }
+    // A pass that passed its gate is never lost to a later one: when the improvement asked of it (a review's revise) cannot pass, it is there to restore.
+    for (const JobRecord* g : v.gates)
+        if (g->state == JobState::succeeded && static_cast<int>(g->spec.attempt) < v.maxAttempt && static_cast<int>(g->spec.attempt) > oldContract) v.restorable = true;
     // A disputed item whose re-run could not pass keeps its earlier accepted version: the dispute ended with the decision "restored".
     if (!v.accepted && v.restorable)
         for (const auto& d : wf.decisions) if (d.item == it.id && d.action == "restored" && d.attempt > disputedAt) v.accepted = true;
@@ -1325,7 +1328,7 @@ void advanceLeaf(const NodeCtx& nc, const NodeView& v, std::vector<WorkflowActio
             WorkflowAction rec;
             rec.kind = WorkflowAction::Kind::recordDecision;
             rec.item = v.item->id; rec.attempt = n; rec.decisionAction = restore ? "restored" : strategy ? "strategy" : sendBack ? "sendBack" : defer ? "deferred" : toString(dec.action); rec.decisionTier = strategy ? strategyName : dec.tier;
-            if (restore) dec.reasons.push_back("the re-run could not pass: the version accepted before the dispute is restored and the work continues with it");
+            if (restore) dec.reasons.push_back("the re-run could not pass: the version that had passed is restored and the work continues with it");
             if (strategy && !thinkFirst) dec.reasons.push_back("the ladder is spent: the manager applies strategy '" + strategyName + "' (" + std::to_string(usedStrategies + 1) + " of " + std::to_string(order.size()) + ") and tries again");
             if (sendBack) dec.reasons.push_back("the ladder is spent: the contract goes back to the parent before the item fails");
             if (defer) dec.reasons.push_back("the ladder is exhausted: deferred to the owner (a blocking request), who can guide another attempt or stop");
