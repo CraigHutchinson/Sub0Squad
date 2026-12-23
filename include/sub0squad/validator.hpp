@@ -21,6 +21,16 @@ struct RepairEdits
     bool hasEdits = false;   ///< the reply held an edit or file block at all (false: it was reads or prose)
 };
 
+/// A product source, ranked for a prompt: what failures name first, then what imports or is imported by that, then where the program starts, then what most
+/// files import. `whole` marks those shown unfolded.
+struct RankedSource
+{
+    std::string path, body;
+    int score = 0;
+    bool whole = false;
+};
+[[nodiscard]] std::vector<RankedSource> rankSources(const std::map<std::string, std::string>& sources, const std::string& hint);
+
 /// A repair reply read by the library's parser (every reply form it reads) and applied part by part to `files`: a part that cannot apply never costs the ones beside it.
 /// Files in `protectedFiles` (the accepted unit tests) and paths that leave the product are refused, and so is an edit that leaves a validation check file with less to fail.
 [[nodiscard]] RepairEdits applyRepairReply(const std::string& reply, const std::map<std::string, std::string>& files, const std::set<std::string>& protectedFiles);

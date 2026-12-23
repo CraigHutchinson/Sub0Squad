@@ -27,6 +27,7 @@
 #include <filesystem>
 #include <format>
 #include <map>
+#include <regex>
 #include <set>
 #include <sstream>
 #include <string>
@@ -77,16 +78,23 @@ using std::chrono::seconds;
     return affected.empty() ? l1List : affected;
 }
 
-[[nodiscard]] std::vector<std::string> listTests(const fs::path& project, const std::string& suffix)
+/// The one walk of the product tree: every regular file but the run's own scratch and installed packages, by its path in the product.
+template <class Fn>
+void forProductFiles(const fs::path& project, Fn&& fn)
 {
-    std::vector<std::string> out;
     std::error_code ec;
     for (fs::recursive_directory_iterator it(project, ec), end; !ec && it != end; it.increment(ec)) {
         if (!it->is_regular_file(ec)) continue;
         const std::string rel = fs::relative(it->path(), project, ec).generic_string();
-        if (rel.starts_with(".s0q/") || rel.starts_with("node_modules/")) continue;
-        if (!suffix.empty() && rel.ends_with(suffix)) out.push_back(rel);
+        if (rel.starts_with(".") || rel.starts_with("node_modules/") || rel.starts_with("vendor/")) continue;
+        fn(rel, it->path());
     }
+}
+
+[[nodiscard]] std::vector<std::string> listTests(const fs::path& project, const std::string& suffix)
+{
+    std::vector<std::string> out;
+    if (!suffix.empty()) forProductFiles(project, [&](const std::string& rel, const fs::path&) { if (rel.ends_with(suffix)) out.push_back(rel); });
     std::ranges::sort(out);
     return out;
 }
@@ -94,17 +102,12 @@ using std::chrono::seconds;
 [[nodiscard]] std::map<std::string, std::string> readProductSources(const fs::path& project, const std::string& testSuffix)
 {
     std::map<std::string, std::string> out;
-    std::error_code ec;
-    for (fs::recursive_directory_iterator it(project, ec), end; !ec && it != end; it.increment(ec)) {
-        if (!it->is_regular_file(ec)) continue;
-        const std::string rel = fs::relative(it->path(), project, ec).generic_string();
-        if (rel.starts_with(".s0q/") || rel.starts_with("node_modules/") || rel.starts_with("vendor/") || rel == "standalone.html" || rel == "drive.png") continue;
-        if (rel.starts_with("tests/helpers/") || (!testSuffix.empty() && rel.ends_with(testSuffix))) continue;
-        const std::string ext = it->path().extension().string();
-        if (ext == ".js" || ext == ".mjs" || ext == ".html" || ext == ".css" || ext == ".py" || ext == ".cpp" || ext == ".hpp" || ext == ".h" || ext == ".c") {
-            out[rel] = files::slurp(it->path());
-        }
-    }
+    forProductFiles(project, [&](const std::string& rel, const fs::path& path) {
+        if (rel == "standalone.html" || rel.starts_with("tests/helpers/") || (!testSuffix.empty() && rel.ends_with(testSuffix))) return;
+        const std::string ext = path.extension().string();
+        if (ext == ".js" || ext == ".mjs" || ext == ".html" || ext == ".css" || ext == ".py" || ext == ".cpp" || ext == ".hpp" || ext == ".h" || ext == ".c")
+            out[rel] = files::slurp(path);
+    });
     return out;
 }
 
@@ -112,32 +115,11 @@ using std::chrono::seconds;
 [[nodiscard]] std::map<std::string, std::string> readRepairFiles(const fs::path& project)
 {
     std::map<std::string, std::string> out;
-    std::error_code ec;
-    for (fs::recursive_directory_iterator it(project, ec), end; !ec && it != end; it.increment(ec)) {
-        const std::string rel = fs::relative(it->path(), project, ec).generic_string();
-        if (rel.starts_with(".") || rel.starts_with("node_modules") || rel.starts_with("vendor")) continue;
-        if (it->is_regular_file(ec) && it->file_size(ec) <= 1024 * 1024 && it->path().extension() != ".png") out[rel] = files::slurp(it->path());
-    }
+    forProductFiles(project, [&](const std::string& rel, const fs::path& path) {
+        std::error_code ec;
+        if (fs::file_size(path, ec) <= 1024 * 1024 && path.extension() != ".png") out[rel] = files::slurp(path);
+    });
     return out;
-}
-
-/// Prioritize files mentioned in diagnostics/drive output plus entry/orchestration/UI/rendering modules so the most relevant sources always fit within budget.
-[[nodiscard]] std::vector<std::pair<std::string, std::string>> prioritizedSources(const std::map<std::string, std::string>& sources, const std::string& hint)
-{
-    auto score = [&](const std::string& path) {
-        int s = 0;
-        const std::string base = fs::path(path).filename().string();
-        if (!hint.empty() && (hint.find(path) != std::string::npos || hint.find(base) != std::string::npos)) s += 100;
-        if (path == "index.html" || base.find("orchestrator") != std::string::npos || base.find("main") != std::string::npos) s += 50;
-        if (base.find("renderer") != std::string::npos || base.find("menu") != std::string::npos || base.find("hud") != std::string::npos ||
-            base.find("core") != std::string::npos || base.find("state") != std::string::npos || base.find("camera") != std::string::npos ||
-            base.find("scene") != std::string::npos || base.find("shader") != std::string::npos)
-            s += 25;
-        return s;
-    };
-    std::vector<std::pair<std::string, std::string>> ordered(sources.begin(), sources.end());
-    std::stable_sort(ordered.begin(), ordered.end(), [&](const auto& a, const auto& b) { return score(a.first) > score(b.first); });
-    return ordered;
 }
 
 /// Fold a source file using Sub0Canvas's tree-sitter skeleton/draftView so untouched modules stay compact and focused modules zoom in on error sites.
@@ -145,15 +127,6 @@ using std::chrono::seconds;
 {
     if (body.size() <= budget) return body;
     return agent::draftView(path, body, focus, budget);
-}
-
-[[nodiscard]] bool isZoomedSource(const std::string& path, const std::string& body, const std::string& focus)
-{
-    if (body.size() <= 4000) return true;
-    const std::string base = fs::path(path).filename().string();
-    if (!focus.empty() && (focus.find(path) != std::string::npos || focus.find(base) != std::string::npos)) return true;
-    return path == "index.html" || base == "app-game.js" || base == "app-renderer.js" ||
-           base.find("orchestrator") != std::string::npos || base == "main.js" || base == "app.js";
 }
 
 /// Extract compact exported symbol/function signatures via Sub0Canvas folding for files omitted due to prompt budget.
@@ -223,6 +196,44 @@ struct VisualReviewOutcome
 };
 
 }  // namespace
+
+std::vector<RankedSource> rankSources(const std::map<std::string, std::string>& sources, const std::string& hint)
+{
+    // Who imports whom, by file name: `from './x.js'`, `import('./x')`, `<script src=x.js>`, `#include "x.hpp"`, Python `import x` / `from a.x import`.
+    static const std::regex imported(R"((?:\bfrom\s+['"]|\bimport\s*\(?\s*['"]|\bsrc\s*=\s*['"]|#include\s+"|^\s*(?:from|import)\s+)([\w./-]+))", std::regex::multiline);
+    const auto stemOf = [](const std::string& path) {
+        std::string name = fs::path(path).filename().string();
+        return name.substr(0, name.rfind('.'));
+    };
+    std::map<std::string, std::set<std::string>> uses, usedBy;
+    for (const auto& [path, body] : sources)
+        for (std::sregex_iterator it(body.begin(), body.end(), imported), end; it != end; ++it) {
+            std::string named = (*it)[1].str();
+            if (named.find('/') == std::string::npos && named.find('.') != std::string::npos && !named.contains(".js") && !named.contains(".h") && !named.contains(".m"))
+                named = named.substr(named.rfind('.') + 1);   // a Python module path
+            const std::string stem = stemOf(named);
+            for (const auto& [other, ignored] : sources)
+                if (other != path && stemOf(other) == stem) {
+                    uses[path].insert(other);
+                    usedBy[other].insert(path);
+                }
+        }
+    const auto named = [&](const std::string& path) {
+        return !hint.empty() && (hint.find(path) != std::string::npos || hint.find(fs::path(path).filename().string()) != std::string::npos);
+    };
+    std::vector<RankedSource> out;
+    for (const auto& [path, body] : sources) {
+        RankedSource one{path, body, 0, false};
+        const bool entry = usedBy[path].empty() && !uses[path].empty();   // nobody imports it and it imports others: where the program starts
+        const auto besideNamed = [&](const std::set<std::string>& others) { return std::ranges::any_of(others, named); };
+        const bool near = besideNamed(uses[path]) || besideNamed(usedBy[path]);
+        one.score = (named(path) ? 1000 : 0) + (near ? 200 : 0) + (entry ? 100 : 0) + static_cast<int>(usedBy[path].size());
+        one.whole = named(path) || entry || body.size() <= 4000;
+        out.push_back(std::move(one));
+    }
+    std::ranges::stable_sort(out, std::greater<>{}, &RankedSource::score);
+    return out;
+}
 
 std::vector<std::string> answerProductReads(const std::string& reply, const std::filesystem::path& project, std::set<std::string>& seen)
 {
@@ -522,7 +533,7 @@ int runLlmValidator(const std::vector<std::string>& args)
         bool updatedProjectChecks = false;
         bool convergedAudit = false;
         if (!skipAuditThisRound) {
-            const auto orderedSources = prioritizedSources(sources, driveText);
+            const auto orderedSources = rankSources(sources, driveText);
             std::expected<ChatResult, std::string> auditReply = std::unexpected(std::string{"not run"});
             constexpr std::size_t kAuditBudgets[3] = {120000, 80000, 50000};
             for (int netTry = 0; netTry < 3; ++netTry) {
@@ -537,7 +548,7 @@ int runLlmValidator(const std::vector<std::string>& args)
                 for (const auto& t : allTestsNow) auditUser << "- " << t << "\n";
                 auditUser << "\n# Assembled Product Sources\n";
                 std::size_t budget = kAuditBudgets[netTry];
-                for (const auto& [path, body] : orderedSources) {
+                for (const auto& [path, body, score, whole] : orderedSources) {
                     if (body.size() <= budget) {
                         auditUser << "=== FILE: " << path << " ===\n" << body << "\n=== END FILE ===\n\n";
                         budget -= body.size();
@@ -665,7 +676,7 @@ int runLlmValidator(const std::vector<std::string>& args)
         }
 
         bool fixed = false;
-        std::string extraNote;
+        std::string extraNote, previousReply, unapplied;
         // Keep a clean pre-round snapshot and a best-progress ratchet so L1-safe partial fixes are preserved across rounds.
         const auto preRoundSources = readProductSources(project, kit.testSuffix);
         auto bestSources = preRoundSources;
@@ -692,8 +703,11 @@ int runLlmValidator(const std::vector<std::string>& args)
                 if (!brief.empty()) repUser << "# Design Brief (what the product must do)\n" << fitText(brief, 24000) << "\n\n";
                 repUser << "# Product Source Files (Sub0Canvas Folded View)\n";
                 std::size_t rBudget = kRepairBudgets[netTry];
+                std::set<std::string> zoom;
+                for (const RankedSource& ranked : rankSources(curSources, focus))
+                    if (ranked.whole) zoom.insert(ranked.path);
                 for (const auto& [path, body] : curSources) {
-                    const bool zoomed = isZoomedSource(path, body, focus);
+                    const bool zoomed = zoom.contains(path);
                     const std::size_t fileBudget = zoomed ? std::min<std::size_t>(rBudget, 24000) : std::min<std::size_t>(rBudget, 1600);
                     if (fileBudget >= 600) {
                         const std::string view = canvasFoldFile(path, body, zoomed ? focus : std::string{}, fileBudget);
@@ -719,7 +733,8 @@ int runLlmValidator(const std::vector<std::string>& args)
                     for (const std::string& answer : zoomedReads) repUser << answer << "\n";
                     repUser << "\n";
                 }
-                if (!extraNote.empty()) repUser << "# Previous Attempt Note\n" << extraNote << "\n\n";
+                if (!extraNote.empty()) repUser << "# Previous Attempt Note\n" << extraNote << "\n" << unapplied << "\n";
+                if (!extraNote.empty() && !previousReply.empty()) repUser << "# Your Previous Reply\n" << fitText(previousReply, 8000) << "\n\n";
                 ++calls;
                 // Drop attached screenshot on final retry in case a text-only model rejects image_url.
                 const std::vector<std::string> tryImgs = (netTry < 2) ? repImageUris : std::vector<std::string>{};
@@ -735,6 +750,10 @@ int runLlmValidator(const std::vector<std::string>& args)
             }
 
             const RepairEdits repair = applyRepairReply(repReply->content, readRepairFiles(project), l1Tests);
+            // A retry is shown what it replied, and which parts of it were not applied: otherwise it can only guess what to change.
+            previousReply = repReply->content;
+            unapplied.clear();
+            for (const auto& problem : repair.problems) unapplied += "- not applied: " + problem + "\n";
             if (!repair.hasEdits) {
                 const std::vector<std::string> readAns = answerProductReads(repReply->content, project, seenReads);
                 if (!readAns.empty() && readRoundsUsed < 2) {

@@ -63,6 +63,17 @@ int main()
     CHECK_EQ(sub0squad::visualFindingSeverity("VISUAL_FINDING | Major | a.png | blocking overlay text"), std::string("major"));
     CHECK_EQ(sub0squad::visualFindingSeverity("VISUAL_FINDING | <blocking> | a.png | x"), std::string("blocking"));
     CHECK_EQ(sub0squad::visualFindingSeverity("VISUAL_FINDING major"), std::string(""));
+    {   // sources are ranked by what failures name and by who imports whom, never by a past project's file names
+        const std::map<std::string, std::string> sources{{"index.html", "<script type=\"module\" src=\"src/start.js\"></script>\n"},
+                                                         {"src/start.js", "import { a } from './alpha.js';\n"}, {"src/alpha.js", "import { b } from './beta.js';\nexport const a = 1;\n"},
+                                                         {"src/beta.js", "export const b = 2;\n"}, {"src/app-renderer.js", "export const r = 3;\n" + std::string(5000, ' ')}};
+        const auto ranked = sub0squad::rankSources(sources, "TypeError at src/beta.js:1");
+        CHECK_EQ(ranked[0].path, std::string("src/beta.js"));
+        CHECK_EQ(ranked[1].path, std::string("src/alpha.js"));   // it imports what failed
+        CHECK_EQ(ranked[2].path, std::string("index.html"));      // where the program starts
+        CHECK_EQ(ranked.back().path, std::string("src/app-renderer.js"));
+        CHECK(!ranked.back().whole && ranked[0].whole);
+    }
     {   // a repair reply is read by the library's parser: every form applies, a part that cannot never costs the others, the unit tests stay as they are
         const std::map<std::string, std::string> files{{"src/a.js", "export function f() {\n  return 1;\n}\n"}, {"tests/a.test.mjs", "keep\n"}};
         const std::set<std::string> unit{"tests/a.test.mjs"};
