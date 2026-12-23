@@ -13,7 +13,7 @@ Everything needed to work here is in this repository. Keep context lean: read on
 5. **Build, test & architecture:** [docs/dev/dev-setup.md](docs/dev/dev-setup.md) (toolchains, presets, test tiers, CI, pre-push gate) and [docs/architecture/components.md](docs/architecture/components.md) (layers).
 6. **Canvas library:** [Sub0Canvas](https://github.com/CraigHutchinson/Sub0Canvas) (`cmake/dependencies.cmake` follows `main`). Keep `CPM_Sub0Canvas_SOURCE` set to the sibling checkout; make canvas fixes there first under its own `AGENTS.md`.
 7. **Before you build, test, or run** ([docs/core/status.md](docs/core/status.md#6-host-safety)):
-   - Check for running builds/daemons. One build at a time using all available cores (`-j$(nproc)`), never while a real model run needs the host.
+   - Check for running builds/daemons. Build and test under the machine lease (`scripts/verify.sh`, or Sub0Perf's `lease run`), never while a real model run needs the host.
    - Build all targets, read the result, then test (`STALE BUILD` / `LINK WILL FAIL` means binaries on disk are stale).
    - Port 8092's model server is shared: query it, never stop/restart/retune it. Stop only processes you started and verify no orphaned jobs remain after `down`.
    - Never commit while a push is running.

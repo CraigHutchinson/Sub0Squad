@@ -85,7 +85,7 @@ This list is complete and binding. Everything needed to work here stays in this 
 
 ## 6. Host Safety
 
-- One build at a time using all available cores (`-j$(nproc)` — this is the only runner on the host; updated owner, 2026-12-18); never build while a real local model run needs the host (35B needs ~23 GB of 30 GB).
+- Builds and tests run under the machine lease, which lets several share the host and gives timing runs the host alone (owner, 2026-12-23): `python3 ../Sub0Perf/tools/perf/bench_check.py lease run -- <command>` (at most 3 at once, 8 jobs each, 2 GiB free to start; a wait names its holder and ends in status 75, meaning retry). `scripts/verify.sh` does this itself. Add `--exclusive` only for timing; never wrap `git push`. Never build while a real local model run needs the host (35B needs ~23 GB of 30 GB).
 - Run process-spawning tests/commands under `ulimit -u $(( $(ps -u $USER -L --no-headers | wc -l) + 400 ))` and a timeout. Never re-execute `/proc/self/exe` (row 32: fork bomb); pass and verify binary paths.
 - Delegated agents never start, stop, or restart an engine, daemon, portal, or service that is **not their own test's**, and never run real-model runs (the main session's one exception is starting the local engine per §5).
 - Never edit source files while the compiler is reading them (`SIGBUS`).
