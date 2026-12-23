@@ -7,6 +7,8 @@
   "children": [],
   "needs": ["node"],
   "cannot": ["reach the internet", "use third-party packages", "show or check a page"],
+  "modulePath": "src/{module}.js",
+  "hostCalls": ["push", "forEach", "map", "filter", "find", "set", "get", "has", "add", "delete", "clone", "copy", "normalize", "lerp", "length", "addEventListener", "removeEventListener", "lookAt", "setSize", "render", "dispose", "update"],
   "testSuffix": ".test.mjs",
   "sourceGlob": "**/*.{js,mjs}",
   "deliverableStyle": "plain ES module, no dependencies",

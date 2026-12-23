@@ -96,6 +96,8 @@ struct KitManifest
     /// "cpp-interface": the plan carries the headers and a stub per developer file, which compile and link. "web-modules": a stub per developer script, an
     /// item that writes the page, and dependencies wherever one item loads another's file.
     std::string planRules{};
+    std::string modulePath{};               ///< where a planned module's source goes, `{module}` standing for its name ("" = `src/{module}.js`)
+    std::vector<std::string> hostCalls{};   ///< method names the platform's own objects have: `camera.lookAt()` is no call on a module `camera`
     std::string planBrief{};                ///< what a plan for this kit must supply, as a planner is told; "" : nothing beyond every plan's
     std::vector<std::string> requestWords;  ///< detection hints for triage
     std::vector<std::string> tasks{};       ///< positive discovery facets, independent of requestWords

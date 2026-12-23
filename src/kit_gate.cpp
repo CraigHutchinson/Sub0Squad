@@ -454,8 +454,7 @@ void gate(const GateRequest& req, GateOutcome& out, std::unique_ptr<Loaded>& l, 
         seen.precheck = std::move(missing);
         return done();
     }
-    if (seen.role == Role::tests)
-        for (const auto& file : seen.ownTests)
+    for (const auto& file : seen.ownTests)
             if (const std::string why = unpassablePageTest(l->plan, file, slurp(mine / file)); !why.empty()) {
                 seen.precheck = {finding(FailureClass::intentMismatch, why)};
                 return done();

@@ -4,6 +4,7 @@
 #include "sub0squad/workflow_status.hpp"
 #include "daemon_impl.hpp"
 #include "sub0squad/predicate.hpp"
+#include "sub0squad/prompts.hpp"
 #include "file_util.hpp"
 #include "sub0squad/enhance.hpp"
 #include "sub0squad/referee.hpp"
@@ -201,12 +202,9 @@ void Daemon::Impl::executeWorkflowAction(const std::string& wfId, const Workflow
                                                         : "From attempt " + std::to_string(from) + ":\n" + failures;
             const std::filesystem::path disputePath = WorkflowLayout{sandbox}.nodeDir(a.item) / "dispute.txt";
             archiveExistingFile(disputePath, "dispute-prev-");
-            const std::string deepHint = (quoted.find("not to be strictly deep-equal") != std::string::npos || quoted.find("not to be deep-equal") != std::string::npos)
-                ? "Hint: assert.notDeepEqual/notDeepStrictEqual compares values, not references; use assert.notStrictEqual(a, b) to test distinct object/array instances.\n"
-                : "";
-            const std::string floatHint = (quoted.find("Float32Array") != std::string::npos || quoted.find("element[") != std::string::npos)
-                ? "Hint: Float32Array stores 32-bit floats (~7 decimal digits); compare matrix/vector elements with epsilon tolerance (e.g. Math.abs(actual - expected) < 1e-5), never strict Float64 equality.\n"
-                : "";
+            const bool deep = quoted.find("not to be strictly deep-equal") != std::string::npos || quoted.find("not to be deep-equal") != std::string::npos;
+            const bool floats = quoted.find("Float32Array") != std::string::npos || quoted.find("element[") != std::string::npos;
+            const std::string hints = deep || floats ? renderPrompt("worker/dispute-hints", {{"deepEqual", deep}, {"floats", floats}}) : std::string{};
             // What a review of the failing item concluded goes with the failures, whichever pass it was made on: the tester cannot see what the product did
             // (calc-12: the cause, the test's own helper, was diagnosed two passes before the send-back and never reached the tester).
             std::string cause = a.note;
@@ -215,7 +213,7 @@ void Daemon::Impl::executeWorkflowAction(const std::string& wfId, const Workflow
             const std::string diag = cause.empty() ? std::string{} : "A reviewer of the failing item concluded this (check it, it may be wrong):\n" + cause + "\n";
             (void)sub0platform::writeFile(disputePath,
                                       "Item '" + a.fromItem + "' is graded by your tests and failed them even after several attempts. Some of your tests may contradict the contract. Failures reported:\n" +
-                                          quoted + deepHint + floatHint + diag + "Check each failing test against the contract and fix the tests that are wrong; keep the ones that are right.\n");
+                                          quoted + hints + diag + "Check each failing test against the contract and fix the tests that are wrong; keep the ones that are right.\n");
             break;
         }
         case WorkflowAction::Kind::raiseRequest: raiseRequest(wfId, a.request); break;

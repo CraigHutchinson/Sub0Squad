@@ -59,6 +59,7 @@ Call sites are by file, not line. This index is not embedded in the binary. The 
 | `worker/canvas/syntax` | Canvas edit-or-file protocol and which form to pick | all edit forms and the choice rule | - | `worker/canvas/system` | `foldDescription`, `readInstruction` (partial values) |
 | `worker/canvas/system` | System prompt of the canvas worker | protocol, brief, standing | `canvas_agent.cpp` | - | `brief`, `closed`, `stance`, `tester`, `foldDescription`, `readInstruction` |
 | `worker/edit-syntax` | Editing instructions for an earlier draft (LINES, SEARCH, SYMBOL) | used by repair turns and validator-style editing | `agent_card.cpp` (`editSyntax()`) | - | none (partials `search-replace-syntax`, `symbol-syntax`) |
+| `worker/dispute-hints` | Two hints added to a tester's dispute when the quoted failures show a known JavaScript slip | the dispute send-back only | `daemon_workflow.cpp` | `deepEqual`, `floats` | none |
 | `worker/file-syntax` | FILE block form | the single copy of that form | `agent_card.cpp` (`fileSyntax`) | `worker/system`, `worker/canvas/syntax`, `validator/repair-system` | none |
 | `worker/system` | System prompt of the whole-file worker | reply format, brief, standing | `agent_card.cpp` | - | `brief`, `closed`, `stance` (+ partial `file-syntax`) |
 | `common/stub-rule` | What a stub file must be | one rule, shared wherever a stub is described | - | `planner/module-card-system`, `planner/system`, `architect/decompose-system`, `architect/flexible-decompose-system`, `triage/needs-plan` | none |

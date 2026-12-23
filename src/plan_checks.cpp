@@ -314,9 +314,9 @@ ContractNames contractNames(std::string_view text)
 
 std::vector<UnmetCall> unmetCalls(const Plan& plan)
 {
-    // Names every JavaScript object or library has: a receiver that happens to share a module's name (`camera.lookAt`) is not a call on that module.
-    static const std::set<std::string> common{"push", "forEach", "map", "filter", "find", "set", "get", "has", "add", "delete", "clone", "copy", "normalize",
-                                              "lerp", "length", "addEventListener", "removeEventListener", "lookAt", "setSize", "render", "dispose", "update"};
+    // Names the kit's platform objects have themselves: a receiver that happens to share a module's name (`camera.lookAt`) is not a call on that module.
+    const KitManifest* kit = builtinKits().find(plan.kit);
+    const std::set<std::string> common = kit ? std::set<std::string>{kit->hostCalls.begin(), kit->hostCalls.end()} : std::set<std::string>{};
     std::set<std::string> modules;
     std::map<std::string, const WorkItem*> byId;
     std::map<std::string, ContractNames> names;

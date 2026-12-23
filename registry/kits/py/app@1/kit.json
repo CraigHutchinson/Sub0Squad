@@ -7,6 +7,7 @@
   "children": [],
   "needs": ["python3"],
   "cannot": ["use third-party packages", "reach the internet"],
+  "modulePath": "src/{module}.py",
   "testSuffix": "_test.py",
   "sourceGlob": "**/*.py",
   "deliverableStyle": "Python 3, standard library only",

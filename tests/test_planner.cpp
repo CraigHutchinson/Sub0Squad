@@ -69,6 +69,9 @@ int main()
         CHECK_EQ(unownedNewModules(missing, leaves), (std::vector<std::string>{"app.page"}));
         CHECK(unownedNewModules({"coverage", "dev-app-arithmetic", "major", missing.text}, leaves).empty());
         CHECK(unownedNewModules({"interface", "dev-app-arithmetic", "blocking", "calls `dev-app-page`"}, leaves).empty());
+        CHECK_EQ(kitOfDesign("## Kit Selection\nKit: `py/app@1`\n", "a web page", builtinKits()), std::string{"py/app@1"});
+        CHECK_EQ(kitOfDesign("", "write a command line tool in C++", builtinKits()), std::string{"cpp/app@1"});
+        CHECK(builtinKit("web/app@1").hostCalls.size() > 3 && builtinKit("py/app@1").modulePath == "src/{module}.py");
         CHECK(contradictedExample("f(1) returns 3", {"f(1) is 2"}).contains("f(1) is 3"));
         CHECK(contradictedExample("f(1) is 2; f(2) is 9", {"f(1) is 2", "g(2) = 1"}).empty());
         CHECK(requestNames("make startWave take a count", "startWave(n)") && requestNames("change `reset` to clear", "reset()") && requestNames("add reset() support", "reset()"));

@@ -7,6 +7,7 @@
   "children": [],
   "needs": ["node"],
   "cannot": ["reach the internet", "run the tool the kit is for", "install a host tool", "write or load a runner", "put a command in a manifest"],
+  "modulePath": "src/{module}.js",
   "testSuffix": ".test.mjs",
   "sourceGlob": "**/*.{json,md,mjs}",
   "deliverableStyle": "one kit directory under candidate/<family>/<kind>@<n>, plain JSON and Markdown",

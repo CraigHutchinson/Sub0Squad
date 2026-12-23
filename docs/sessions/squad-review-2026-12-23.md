@@ -63,3 +63,7 @@ shim, and Windows were not reviewed.
   deep (`app.calc.test`); it is now left out like any other test part.
 - **"The default process reviews its plan"** was already true: `do` with a model runs `full-polish@2`, which reviews. `planned@2` stays the unreviewed
   process an owner asks for by name.
+- **M15's unnamed stub tokens** stay unnamed in the shared stub rule: `common/` prompts are language-neutral, and the refusal names the token it found.
+- **Triage** already matches whole words (K01), and a model run ignores the calculator blueprint, so neither is changed.
+- **Item 6:** "one near-pass rule" lowers the floor from 10 tests to 3, or one failing test; small suites are now repaired rather than divided.
+

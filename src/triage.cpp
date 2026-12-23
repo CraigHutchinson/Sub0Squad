@@ -6,6 +6,7 @@
 #include "sub0squad/prompts.hpp"
 
 #include <algorithm>
+#include <sstream>
 #include <cctype>
 #include <iterator>
 #include <string_view>
@@ -73,6 +74,26 @@ const KitManifest* plainlyNamed(const KitCatalogue& kits, const std::string& low
 }  // namespace
 
 bool isKnownTask(const std::string& t) { return findFixture(t) != nullptr; }
+
+std::string kitOfDesign(std::string_view designBrief, const std::string& request, const KitCatalogue& kits)
+{
+    std::istringstream lines{std::string{designBrief}};
+    for (std::string line; std::getline(lines, line);) {
+        const auto b = line.find_first_not_of(" \t`*-");
+        if (b == std::string::npos) continue;
+        line.erase(0, b);
+        if (!line.starts_with("Kit:") && !line.starts_with("kit:")) continue;
+        const std::string said = line.substr(4);
+        const auto from = said.find_first_not_of(" \t`");
+        if (from == std::string::npos) continue;
+        const auto to = said.find_first_of(" \t\r\n`,;()", from);
+        if (const std::string id = said.substr(from, to == std::string::npos ? std::string::npos : to - from); kits.find(id)) return id;
+    }
+    const TriageResult read = triage(request, kits);
+    if (read.projectType != "unknown" && kits.find(read.projectType)) return read.projectType;
+    if (kits.find("web/app@1")) return "web/app@1";
+    return kits.all().empty() ? std::string{} : kits.all().front().id.str();
+}
 
 std::string TriageResult::toJson() const
 {

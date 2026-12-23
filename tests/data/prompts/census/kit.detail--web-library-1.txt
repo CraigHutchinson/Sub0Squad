@@ -7,7 +7,7 @@
   Needs: node
   Specialist guidance: For numeric 2D or 3D geometry in an ES module, state dimensions, axes and units, winding or handedness, tolerances and degenerate cases. Give Node tests known numerical results and invariants. Vertices, indices and normals can be checked as data. A rendered scene or standalone mesh file needs its own delivery and validation proof.
 runner: node-test
-content: 7bb7d4172f955f5df0ebc8a6a9977d26021eeb7b
+content: fdc1c69e9c564889139147940ea951102f148a94
 files:
   instrument package.json
   instrument tests/helpers/dom-stub.mjs

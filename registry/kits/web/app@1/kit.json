@@ -7,6 +7,8 @@
   "children": ["web/library"],
   "needs": ["node", "chrome"],
   "cannot": ["reach the internet", "use third-party packages", "run a server-side component"],
+  "modulePath": "src/{module}.js",
+  "hostCalls": ["push", "forEach", "map", "filter", "find", "set", "get", "has", "add", "delete", "clone", "copy", "normalize", "lerp", "length", "addEventListener", "removeEventListener", "lookAt", "setSize", "render", "dispose", "update"],
   "testSuffix": ".test.mjs",
   "sourceGlob": "**/*.{js,mjs,html,css}",
   "deliverableStyle": "plain ES module, no dependencies",

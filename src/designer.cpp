@@ -4,6 +4,7 @@
 
 #include "sub0squad/design.hpp"
 #include "sub0squad/kit.hpp"
+#include "sub0squad/triage.hpp"
 #include "sub0squad/prompts.hpp"
 #include "sub0squad/engine.hpp"
 #include "sub0squad/event_channel.hpp"
@@ -319,6 +320,9 @@ int runLlmDesigner(const std::vector<std::string>& args)
             if (!vision.empty()) (void)runStore->link("planning/design-brief@r1", "derived-from", "planning/design-vision@r1", "designer");
         }
     }
+    // Only a kit whose pages are built as modules has markup and styling that are no module of their own.
+    const KitManifest* designKit = builtinKits().find(kitOfDesign(brief, request, builtinKits()));
+    const bool webPages = designKit && designKit->planRules == "web-modules";
     while (!toDivide.empty()) {
         const Section parent = std::move(toDivide.front());
         toDivide.pop_front();
@@ -368,7 +372,7 @@ int runLlmDesigner(const std::vector<std::string>& args)
             if (problem.empty()) problem = slipsIn(reply->content, parent, children, known);
             // A page cut into its markup, its styles and its behaviour has parts nothing can test as a page: asked once, and below the root refused until the
             // page is kept whole (a refused division is built whole).
-            if (problem.empty() && (attempt == 0 || parent.id != "app"))
+            if (problem.empty() && webPages && (attempt == 0 || parent.id != "app"))
                 for (const auto& c : children)
                     if (const std::string name = leafNameOf(c.id); name == "markup" || name == "styles" || name == "style" || name == "css" || name == "html" || name == "template")
                         problem = c.id + ": a page's markup and styling are not modules. Keep them in the module that owns the page";

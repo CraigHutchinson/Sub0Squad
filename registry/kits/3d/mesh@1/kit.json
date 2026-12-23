@@ -8,6 +8,7 @@
   "needs": ["blender", "python3", "chrome"],
   "cannot": ["execute authored Blender scripts", "import untrusted Blender scenes", "export skinned or animated GLB"],
   "children": [],
+  "modulePath": "src/asset.mesh.json",
   "testSuffix": ".mesh-test.json",
   "sourceGlob": "src/*.mesh.json",
   "deliverableStyle": "editable Blender source and extension-free static GLB",

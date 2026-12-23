@@ -10,7 +10,7 @@ Before adding a rule, find the cause in the run's evidence and ask whether an ex
 
 | # | Change | Why | Proof | Needs |
 |---|---|---|---|---|
-| 7 | **Language and project rules become kit data:** page-markup module names, source path per module, stub and import forms, mend and hint patterns, overseer guidance, triage blueprint; widen the page-test refusal; the kit brief and the test audit say the same about waiting | Web rules apply everywhere while C++ and Python lack their equivalents; a new language needs C++ (D10, K03, K04, M16, M15, L21, T09, G13, L14, M24, Q08) | Kit fixtures; census | none |
+| 7 | **What is left of language and project rules as kit data:** stub and import forms (`checkWebScaffoldImports`, `stubPromisedNames`: adoption step 8); JavaScript mend patterns (G13: no web mend has fired, and `add-section` is unproven on JavaScript); the overseer's fatal signs and guidance (L21: only under `--ask`); the web kits' style preferences (K04: a prompt experiment, needs a model) | A new language still needs C++ for these | Kit fixtures; census | 11 |
 | 11 | **Canvas views replace every fixed cut** ([adoption programme](../sessions/canvas-view-adoption.md), steps 2 to 10); with it, bound the design brief (revise, not append) and give workers whole included files | D16, T02, T06, T07, T08, G12, Q05 | That brief's measures | its own steps |
 
 ## Proofs that need a model (each on the owner's request)

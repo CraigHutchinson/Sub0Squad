@@ -82,31 +82,7 @@ int planPerModule(PlanningRun& run)
     auto& scaffoldProblems = run.scaffoldProblems;
     auto& record = run.record;
     std::string kitId = jobArg(args, "kit");
-    if (kitId.empty()) {
-        // Prefer the Designer's reasoned kit choice from design-brief.md (`Kit: <id>`).
-        const std::string briefForKit = files::slurp(dir / "design-brief.md");
-        std::istringstream bin(briefForKit);
-        for (std::string line; std::getline(bin, line);) {
-            const auto b = line.find_first_not_of(" \t`*-");
-            if (b == std::string::npos) continue;
-            line.erase(0, b);
-            if (line.starts_with("Kit:") || line.starts_with("kit:")) {
-                std::string cand = line.substr(4);
-                const auto cb = cand.find_first_not_of(" \t`");
-                if (cb != std::string::npos) {
-                    const auto ce = cand.find_first_of(" \t\r\n`,;()", cb);
-                    cand = cand.substr(cb, ce == std::string::npos ? std::string::npos : ce - cb);
-                    if (kits.find(cand)) { kitId = cand; break; }
-                }
-            }
-        }
-        if (kitId.empty()) {
-            const TriageResult tr = triage(request, kits);
-            if (tr.projectType != "unknown" && kits.find(tr.projectType)) kitId = tr.projectType;
-            else if (kits.find("web/app@1")) kitId = "web/app@1";
-            else if (!kits.all().empty()) kitId = kits.all().front().id.str();
-        }
-    }
+    if (kitId.empty()) kitId = kitOfDesign(files::slurp(dir / "design-brief.md"), request, kits);
     const KitManifest* kitPtr = kits.find(kitId);
     const std::string testSuffix = kitPtr && !kitPtr->testSuffix.empty() ? kitPtr->testSuffix : ".test.mjs";
     const bool isWebApp = kitPtr && kitPtr->planRules == "web-modules";
@@ -115,11 +91,11 @@ int planPerModule(PlanningRun& run)
         for (char& ch : s) ch = ch == '.' ? '-' : static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
         return s;
     };
+    const std::string modulePath = kitPtr && !kitPtr->modulePath.empty() ? kitPtr->modulePath : std::string{"src/{module}.js"};
     const auto canonicalSrc = [&](const std::string& slug) -> std::string {
-        if (kitId == "3d/mesh@1") return "src/asset.mesh.json";
-        if (kitId.starts_with("py/")) return "src/" + slug + ".py";
-        if (kitId.starts_with("cpp/")) return "src/" + slug + ".cpp";
-        return "src/" + slug + ".js";
+        std::string path = modulePath;
+        if (const auto at = path.find("{module}"); at != std::string::npos) path.replace(at, 8, slug);
+        return path;
     };
     std::string moduleIndex;
     for (const auto& m : design->leaves) {
@@ -401,7 +377,7 @@ int planPerModule(PlanningRun& run)
     Plan finalPlan = assemble();
     std::set<std::string> sentStatic;   // a fault already sent back and unchanged is not sent again: it is logged once
     const auto fixStaticScaffolds = [&]() {
-        if (!kitId.starts_with("web/")) return;
+        if (!isWebApp) return;
         for (int sp = 0; sp < 2; ++sp) {
             const auto staticProbs = checkWebScaffoldImports(finalPlan);
             if (staticProbs.empty()) break;
