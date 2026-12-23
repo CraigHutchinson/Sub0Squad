@@ -813,7 +813,12 @@ int runIntegrate(const std::filesystem::path& workflowDir, std::chrono::millisec
     if (auto written = writeFiles(startingFiles(l.kit, l.plan), project); !written) return fail(written.error());
     for (const auto& it : l.plan.items)
         if (!fs::exists(WorkflowLayout{workflowDir}.acceptedDir(it.id), ec)) return fail("item '" + it.id + "' has no accepted output");
-    if (const auto copied = copyAccepted(acceptedFiles(l.plan, workflowDir), project); !copied) return fail(copied.error());
+    const auto accepted = acceptedFiles(l.plan, workflowDir);
+    if (const auto copied = copyAccepted(accepted, project); !copied) return fail(copied.error());
+    if (const fs::path repairs = workflowDir / "repairs"; fs::exists(repairs, ec))
+        for (const std::string& path : files::filesUnder(repairs))
+            if (!accepted.contains(path))
+                if (!writeFile(project / path, slurp(repairs / path))) return fail("cannot lay the validated repair of '" + path + "' over the product");
     if (const std::vector<Diagnostic> missing = l.runner->probe(l.kit); !missing.empty()) return fail(missing.front().message);
 
     RunRequest req;
@@ -877,6 +882,39 @@ int runIntegrate(const std::filesystem::path& workflowDir, std::chrono::millisec
     events::progress(3, 3, "integrated");
     std::println("INTEGRATION PASS: {} items merged, {} tests passed (project: {})", l.plan.items.size(), done.passed, project.string());
     return 0;
+}
+
+std::expected<void, std::string> keepValidated(const fs::path& workflowDir, const Plan& plan, const std::set<std::string>& repaired)
+{
+    const fs::path project = WorkflowLayout{workflowDir}.productDir();
+    const auto accepted = acceptedFiles(plan, workflowDir);
+    std::error_code ec;
+    for (const std::string& path : repaired) {
+        if (!fs::is_regular_file(project / path, ec)) continue;
+        const auto owned = accepted.find(path);
+        const fs::path to = owned != accepted.end() ? owned->second.source : workflowDir / "repairs" / path;
+        const std::string text = slurp(project / path);
+        if (slurp(to) != text && !writeFile(to, text)) return std::unexpected("cannot keep the validated repair of '" + path + "'");
+    }
+    fs::remove_all(workflowDir / "validated-product", ec);
+    if (auto copied = copyTree(project, workflowDir / "validated-product"); !copied) return copied;
+    fs::remove(workflowDir / kEnhancementUnproved, ec);
+    return {};
+}
+
+std::expected<bool, std::string> restoreValidated(const fs::path& workflowDir, const Plan& plan)
+{
+    const fs::path kept = workflowDir / "validated-product";
+    std::error_code ec;
+    if (!fs::exists(workflowDir / kEnhancementUnproved, ec) || !fs::exists(kept, ec)) return false;
+    const fs::path project = WorkflowLayout{workflowDir}.productDir();
+    fs::remove_all(project, ec);
+    if (auto copied = copyTree(kept, project); !copied) return std::unexpected(copied.error());
+    for (const auto& [path, file] : acceptedFiles(plan, workflowDir))
+        if (fs::is_regular_file(kept / path, ec) && slurp(file.source) != slurp(kept / path) && !writeFile(file.source, slurp(kept / path)))
+            return std::unexpected("cannot put back '" + path + "' of item '" + file.item + "'");
+    fs::remove(workflowDir / kEnhancementUnproved, ec);
+    return true;
 }
 
 int runKitGate(const std::vector<std::string>& args)

@@ -403,6 +403,11 @@ void Daemon::Impl::applyEnhancement(const std::string& id)
         logf("workflow %s: enhancement round %d not applied: what passed cannot be kept in %s: %s", id.c_str(), record.round, base.string().c_str(), ec.message().c_str());
         return;
     }
+    // Until it passes validation, what was validated before can be put back (restoreValidated).
+    if (const std::string refused = writeRefusal(std::filesystem::path{wf->spec.sandboxDir} / kEnhancementUnproved, "\n"); !refused.empty()) {
+        logf("workflow %s: enhancement round %d not applied: %s", id.c_str(), record.round, refused.c_str());
+        return;
+    }
     // Taken before the reset, so it cannot be applied twice.
     if (const std::string refused = writeRefusal(file, record.toJson()); !refused.empty()) {
         logf("workflow %s: enhancement round %d not applied: %s", id.c_str(), record.round, refused.c_str());
