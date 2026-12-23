@@ -138,6 +138,20 @@ std::vector<std::string> mendPlan(Plan& plan, const KitManifest* kit)
             mends.push_back("scaffold '" + f.path + "' dropped: the project type supplies it");
             return true;
         });
+    if (root && root->planRules == "web-modules")   // a page or stylesheet a developer's contract names and no item writes: its author may not write it, so no pass could succeed
+        for (auto& it : plan.items) {
+            if (!writesCode(workOf(it))) continue;
+            static const std::regex asset(R"([A-Za-z0-9_][\w./-]*\.(?:css|html)\b)");
+            const std::string contract = it.card.contract;
+            for (std::sregex_iterator found(contract.begin(), contract.end(), asset), end; found != end; ++found) {
+                const std::string path = found->str();
+                const bool owned = std::ranges::any_of(plan.items, [&](const WorkItem& other) { return std::ranges::find(other.files, path) != other.files.end(); });
+                const bool there = root->file(path) != nullptr || std::ranges::find(plan.base, path, &PlanFile::path) != plan.base.end();
+                if (owned || there || path.starts_with("tests/")) continue;
+                it.files.push_back(path);
+                mends.push_back("item '" + it.id + "': its contract names '" + path + "', which no item wrote: it is now one of its files");
+            }
+        }
     for (auto& it : plan.items) {
         if (workOf(it) == Work::compose) continue;
         const int reachable = std::max(3, static_cast<int>(it.card.examples.size()));

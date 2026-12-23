@@ -23,6 +23,17 @@
 
 int main()
 {
+    {   // a stylesheet a developer's contract names and nobody writes is given to that developer; one that is owned or only tested is left alone
+        Plan plan;
+        plan.kit = "web/app@1";
+        WorkItem page, styles;
+        page.id = "dev-page"; page.files = {"src/page.js", "index.html"}; page.card.contract = "index.html links style.css and theme.css";
+        styles.id = "dev-theme"; styles.files = {"src/theme.js", "theme.css"}; styles.card.contract = "theme.css";
+        plan.items = {page, styles};
+        (void)mendPlan(plan);
+        CHECK_EQ(plan.items[0].files, (std::vector<std::string>{"src/page.js", "index.html", "style.css"}));
+        CHECK_EQ(plan.items[1].files.size(), std::size_t{2});
+    }
     {   // fitting text: unchanged if it fits, then tidied, then whole lines leave from the middle and are counted; nothing ends part-way
         CHECK_EQ(fitText("a\nb\n", 10), std::string{"a\nb\n"});
         CHECK_EQ(fitText("one   \n\n\n\ntwo  \n", 12), std::string{"one\n\ntwo\n"});
