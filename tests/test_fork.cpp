@@ -156,6 +156,32 @@ int main()
             }
         CHECK(sawRound);
     }
+    {   // A round's sections are all shown the file as it stands when the round begins, so what a worker sees does not depend on which sibling finished first:
+        // one at a time, the second section's prompt is made before the first commits.
+        const fs::path d = workflow("fork-pinned");
+        std::mutex mu;
+        std::map<std::string, int> calls;
+        std::string wrong = fn["term"];
+        wrong.replace(wrong.find("v = math.fmod(v, d)"), 19, "v = v / d");
+        fake::Engine engine([&](const fake::Request& rq, int) {
+            return primerOr(rq, [&](const std::string& name) {
+                std::lock_guard<std::mutex> l(mu);
+                if (calls[name]++ > 0) return fake::Reply{edit(name, fn[name])};
+                if (name == "term") return fake::Reply{edit(name, wrong)};
+                if (name == "unary") return fake::Reply{edit(name, "    def unary(self):\n        return self.postfix()\n")};
+                return fake::Reply{edit(name, fn[name])};
+            });
+        });
+        CHECK_EQ(runLlmFork(forkArgs(d, engine, {"--sequential-reason", "one at a time"})), 0);
+        std::vector<std::string> shown;
+        for (const auto& r : engine.requests())
+            if (r.last().find("The merged file was checked by running the tests and failed") != std::string::npos) {
+                const auto at = r.last().find("(revision ");
+                shown.push_back(r.last().substr(at, r.last().find(')', at) - at));
+            }
+        CHECK_GE(shown.size(), static_cast<std::size_t>(5));                       // every section goes back
+        for (std::size_t i = 1; i < 5 && i < shown.size(); ++i) CHECK_EQ(shown[i], shown[0]);
+    }
     {   // When a response runs out of transport tokens, the retry asks for declarations. Normal source line counts do not constrain the primer.
         const fs::path d = workflow("fork-ignores");
         std::string implementation = std::string{"=== SKELETON: "} + kFile + " ===\n" + ref + "\n" + ref + "=== END SKELETON ===\n";   // about 300 lines

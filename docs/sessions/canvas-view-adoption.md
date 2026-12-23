@@ -195,6 +195,12 @@ Steps 6 and 7 can run beside 4 and 5 once 3 has landed.
 - **Proof:** `test_fork` and `test_run_document` pass. A seeded cross-section edit is refused by the library, naming the bound. The no-lost-commit check stays
   green. `test_fork`'s user turns become deterministic and join the census.
 - **First increment:** pinned section views, so fork prompts stop depending on thread timing.
+- **Partly done** (2026-12-23): every section of a phase is shown the files as they stand when the phase begins (`test_fork`, "fork-pinned"), and a
+  commit is a `CanvasTrial` on the canvas, not a copy of it.
+- **Left:** sections are not library sessions; `RunDocument` and `shared_page` are unchanged; the cross-section bound is still Squad's own string check, not
+  `applyWithinClaims` over volatile regions (a section's claim is a region name with no lines yet: each needs `putRegion` over its function and the claim
+  bound with `bindClaimRegions`). `foldedViewFor` and `sectionViewFor` no longer exist in Canvas. The census still compares `test_fork`'s system messages
+  only: a retry's compiler text names line numbers that depend on which sibling committed first.
 
 ### 6. Non-code layers as mounts
 - **Canvas:** layers as fold targets (O2), only if a measure asks for them. Otherwise nothing new.

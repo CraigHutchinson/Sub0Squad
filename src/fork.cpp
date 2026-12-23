@@ -885,34 +885,35 @@ ForkResult runCanvasFork(const ForkOptions& o)
                 }
                 Transaction tx{s.file, base, s.name, {{CanvasOp::Kind::replaceSymbol, 0, 0, s.symbol, function}}};
                 if (base > canvas.revision(s.file)) tx.baseRevision = canvas.revision(s.file);
-                Canvas scratch = canvas;
-                const TxResult applied = scratch.apply(tx);
+                const std::string before = canvas.text(s.file);
+                sub0canvas::CanvasTrial trial(canvas);   // undone unless kept
+                const TxResult applied = canvas.apply(tx);
                 if (!applied.ok) { refusal = applied.error; if (applied.error.find("were changed by") != std::string::npos) ++res.conflicts; return false; }
                 {
                     // A commit is refused only for errors INSIDE the section's own function. An error elsewhere in the file is somebody else's (it can
                     // even surface late: a function whose callee was still a stub looked complete to the compiler until the callee was written), and
                     // blocking this section for it would spend its retries on a defect it cannot touch (run-v9: `evaluate`, refused six times). Such
                     // findings are routed to their owners in assembly.
-                    const std::string bad = precheckCanvas(scratch, checks, o.attempt, attemptDir, true);
+                    const std::string bad = precheckCanvas(canvas, checks, o.attempt, attemptDir, true);
                     const auto found = compileFindings(bad, s.file);
                     std::string mine;
                     int from = 0, to = 0;
-                    const auto scratchOutline = symbolOutline(s.file, scratch.text(s.file));
-                    if (const OutlineNode* own = functionOf(scratchOutline, s.file, s.symbol)) { from = own->nameLine; to = own->bodyTo; }
+                    const auto trialOutline = symbolOutline(s.file, canvas.text(s.file));
+                    if (const OutlineNode* own = functionOf(trialOutline, s.file, s.symbol)) { from = own->nameLine; to = own->bodyTo; }
                     for (const auto& f : found) if (f.line >= from && f.line <= to) mine += f.text;
                     const bool blocked = !bad.empty() && (found.empty() || !mine.empty() || from == 0);
                     if (blocked) {
                         // The section sees what it wrote, as it would stand in the file, with the file's line numbers the errors use (run-v9: a section
                         // told only "your reply is not repeated" could not see what to change).
                         refusal = "your function does not pass the check, so it was not kept:\n" + fitText(mine.empty() ? bad : mine, windowRoom(o.engine.contextTokens, 16));
-                        if (from > 0) shownBack = "Your function as you wrote it, with the line numbers the errors use:\n" + numbered(scratch.text(s.file), from, std::min(to, from + 150));
+                        if (from > 0) shownBack = "Your function as you wrote it, with the line numbers the errors use:\n" + numbered(canvas.text(s.file), from, std::min(to, from + 150));
                         return false;
                     }
                     // The same text sent again (an assembly round's section that changed nothing) is kept as it stands: no new revision, so the
                     // history and the portal show only real changes (the 35B run of 2026-11-17: revisions 9 to 12 of one attempt were the same text).
-                    const bool unchanged = scratch.text(s.file) == canvas.text(s.file);
+                    const bool unchanged = canvas.text(s.file) == before;
                     if (!unchanged) {
-                        canvas = std::move(scratch);
+                        trial.keep();
                         persistCanvas(canvas, attemptDir);
                     }
                     committedText[s.name] = function;
@@ -982,6 +983,10 @@ ForkResult runCanvasFork(const ForkOptions& o)
         const auto tPool = Clock::now();
         std::atomic<std::size_t> next{0};
         std::atomic<int> limit{std::min<int>(res.width, static_cast<int>(who.size()))};
+        // Every section of a phase is shown the files as they stand when the phase begins: made before any of them runs, so what a worker is shown does not
+        // depend on which sibling finished first.
+        std::vector<std::vector<ChatMessage>> convos;
+        for (ForkSection* s : who) convos.push_back(make(*s));
         std::vector<std::thread> pool;
         for (int wkr = 0; wkr < limit.load(); ++wkr) {
             pool.emplace_back([&, wkr] {
@@ -996,10 +1001,8 @@ ForkResult runCanvasFork(const ForkOptions& o)
                     const std::size_t i = next.fetch_add(1);
                     if (i >= who.size()) return;
                     ForkSection& s = *who[i];
-                    std::vector<ChatMessage> convo;
-                    { std::lock_guard<std::mutex> l(mu); convo = make(s); }
                     if (timeSpans) s.startSec = since(tPool);
-                    runSection(s, std::move(convo), shown[s.file], tag, phaseTokens);
+                    runSection(s, std::move(convos[i]), shown[s.file], tag, phaseTokens);
                     if (timeSpans) s.endSec = since(tPool);
                 }
             });
