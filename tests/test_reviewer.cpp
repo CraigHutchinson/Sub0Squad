@@ -520,7 +520,12 @@ int main()
                                     "--repair-attempts", "1", "--timeout", "30"});
         };
         const std::string audit = "=== FILE: tests/sys-e2e_test.py ===\n" + check + "=== END FILE ===\n";
-        CHECK_EQ(validate({{audit}, {"The check is right."}, {"=== FILE: calc/engine.py ===\n" + repaired + "=== END FILE ===\n"}}), 0);
+        // the job that repairs fails on something else; the daemon's retry of it passes and still has the repair to keep
+        const std::string audit2 = audit + "=== FILE: tests/sys-other_test.py ===\nimport unittest\nfrom calc import engine\n\n\nclass Other(unittest.TestCase):\n    def test_other(self):\n        self.assertTrue(engine.OTHER)\n=== END FILE ===\n";
+        CHECK_EQ(validate({{audit2}, {"The check is right."}, {"=== FILE: calc/engine.py ===\n" + repaired + "=== END FILE ===\n"}, {"I cannot repair this."}}), 1);
+        CHECK(!has(slurp(dir / "nodes/dev-engine/accepted/calc/engine.py"), "VALIDATED"));
+        fs::remove(dir / "product/tests/sys-other_test.py");
+        CHECK_EQ(validate({{audit}}), 0);
         CHECK(has(slurp(dir / "nodes/dev-engine/accepted/calc/engine.py"), "VALIDATED"));
         CHECK_EQ(runIntegrate(dir, std::chrono::seconds(120)), 0);
         CHECK(has(slurp(dir / "product/calc/engine.py"), "VALIDATED"));

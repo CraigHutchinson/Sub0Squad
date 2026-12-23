@@ -546,8 +546,12 @@ int runLlmValidator(const std::vector<std::string>& args)
         return corrected;
     };
 
-    std::set<std::string> repaired;   // product files a repair wrote: kept past the next integration when validation passes
-    const auto assembled = readRepairFiles(project);
+    // Product files a repair wrote, kept past the next integration when validation passes. The list lives in the product, so a retried validation still has
+    // the earlier run's and a re-integration starts it afresh.
+    const fs::path repairedList = project / ".repaired";
+    std::set<std::string> repaired;
+    std::istringstream earlier(files::slurp(repairedList));
+    for (std::string line; std::getline(earlier, line);) repaired.insert(line);
     int idleRounds = 0;   // unresolved rounds in a row that improved nothing
     for (int round = 1; round <= validationRounds; ++round) {
         events::progress(round - 1, validationRounds + 1, std::format("integration/system test audit (round {})", round));
@@ -830,7 +834,11 @@ int runLlmValidator(const std::vector<std::string>& args)
                 if (!snapshot.contains(e.path))
                     snapshot[e.path] = fs::exists(target, ec) ? std::optional<std::string>{files::slurp(target)} : std::nullopt;
                 files::writeFile(target, e.content);
-                repaired.insert(e.path);
+                if (repaired.insert(e.path).second) {
+                    std::string list;
+                    for (const auto& one : repaired) list += one + "\n";
+                    files::writeFile(repairedList, list);
+                }
                 if (e.path == "project-checks.json") {
                     files::writeFile(dir / "project-checks.json", e.content);
                     if (runStore) {
@@ -983,10 +991,7 @@ int runLlmValidator(const std::vector<std::string>& args)
         (void)publishResult(R"({"failureClass":"harness_defect"})");
         return 1;
     }
-    std::erase_if(repaired, [&](const std::string& path) {   // a repair that was rolled back changed nothing
-        const auto before = assembled.find(path);
-        return isCheckFile(path) || l1Tests.contains(path) || (before != assembled.end() && files::slurp(project / path) == before->second);
-    });
+    std::erase_if(repaired, [&](const std::string& path) { return isCheckFile(path) || l1Tests.contains(path); });
     if (!done.ok || unresolvedCount > 0) {
         const auto restored = restoreValidated(dir, *plan);
         if (!restored) std::println(stderr, "llm-validate: the enhancement could not be taken back: {}", restored.error());

@@ -888,12 +888,16 @@ std::expected<void, std::string> keepValidated(const fs::path& workflowDir, cons
 {
     const fs::path project = WorkflowLayout{workflowDir}.productDir();
     const auto accepted = acceptedFiles(plan, workflowDir);
+    const auto kit = kitOfItem(workflowDir, plan, "");
+    if (!kit) return std::unexpected(kit.error());
+    const auto starting = startingFiles(*kit, plan);
     std::error_code ec;
     for (const std::string& path : repaired) {
         if (!fs::is_regular_file(project / path, ec)) continue;
         const auto owned = accepted.find(path);
         const fs::path to = owned != accepted.end() ? owned->second.source : workflowDir / "repairs" / path;
         const std::string text = slurp(project / path);
+        if (const auto start = starting.find(path); owned == accepted.end() && start != starting.end() && start->second == text) continue;   // rolled back
         if (slurp(to) != text && !writeFile(to, text)) return std::unexpected("cannot keep the validated repair of '" + path + "'");
     }
     fs::remove_all(workflowDir / "validated-product", ec);
