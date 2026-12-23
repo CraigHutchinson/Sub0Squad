@@ -13,6 +13,9 @@ namespace sub0squad::agent {
 
 namespace {
 
+/// A request that was paid for, or may have been, and got no answer: a marker file per request, gone again once that request is answered.
+constexpr const char* kLost = "lost-";
+
 /// What makes two requests the same one; the seed is not part of it.
 std::string requestKey(const EngineProfile& engine, const std::vector<ChatMessage>& messages, int maxTokens)
 {
@@ -31,9 +34,10 @@ ModelCalls::ModelCalls(const std::filesystem::path& workflowDir, const std::stri
       writer_(std::make_unique<RunStoreWriter>(RunStoreWriter::segmentPath(storeDir_, writerName), document_, writerName)), replies_(workflowDir / "replies" / writerName)
 {
     std::error_code ec;
-    if (std::filesystem::exists(replies_ / "interrupted", ec))
-        for (std::filesystem::directory_iterator it(replies_, ec), end; !ec && it != end; it.increment(ec))
-            if (it->path().filename() != "interrupted") earlier_.insert(it->path());
+    std::set<std::filesystem::path> replies;
+    for (std::filesystem::directory_iterator it(replies_, ec), end; !ec && it != end; it.increment(ec))
+        (it->path().filename().string().starts_with(kLost) ? lost_ : replies).insert(it->path());
+    if (!lost_.empty()) earlier_ = std::move(replies);
     // The slot of the job's lease, so the portal can show a slot's activity on the node that raised it.
     if (const char* slot = std::getenv("SUB0SQUAD_LEASE_INDEX"); slot && *slot) events::metric("engine.slot", static_cast<double>(std::atoi(slot)));
 }
@@ -42,7 +46,8 @@ std::expected<ChatResult, std::string> ModelCalls::ask(const EngineProfile& engi
                                                        int timeoutSec, const DeltaSink& also, const StreamGuard& guard)
 {
     const bool paid = engine.leavesMachine();
-    const std::filesystem::path kept = replies_ / requestKey(engine, messages, maxTokens);
+    const std::string key = requestKey(engine, messages, maxTokens);
+    const std::filesystem::path kept = replies_ / key, lost = replies_ / (kLost + key);
     std::unique_ptr<LiveFeedWriter> feed;
     {
         const std::scoped_lock lock(mutex_);
@@ -56,7 +61,8 @@ std::expected<ChatResult, std::string> ModelCalls::ask(const EngineProfile& engi
                 before.content = at == std::string::npos ? std::string{} : text.substr(at + 1);
                 return before;
             }
-            std::filesystem::remove(replies_ / "interrupted", ec);   // the run is past what was lost: what fails from here on is not replayed by the next job
+            // The run is past what was lost: what fails from here on is not replayed by the next job.
+            for (const auto& marker : lost_) std::filesystem::remove(marker, ec);
         }
         feed = std::make_unique<LiveFeedWriter>(storeDir_, call.key, call.title, "control/" + call.key, maxTokens);
     }
@@ -67,7 +73,7 @@ std::expected<ChatResult, std::string> ModelCalls::ask(const EngineProfile& engi
     std::error_code ec;
     if (paid) std::filesystem::create_directories(replies_, ec);
     if (!reply) {
-        if (paid) (void)sub0platform::writeFile(replies_ / "interrupted", reply.error() + "\n");
+        if (paid) (void)sub0platform::writeFile(lost, reply.error() + "\n");
         // A used-up cap or quota, or a refused key: said in the job's result, so the workflow pauses for the owner instead of failing (or retrying at once).
         const std::string& why = reply.error();
         if (why.contains("HTTP 402") || why.contains("quota")) (void)publishResult(R"({"failureClass":"quota_exhausted"})");
@@ -78,7 +84,10 @@ std::expected<ChatResult, std::string> ModelCalls::ask(const EngineProfile& engi
     recordTurnInStore(writer_.get(), storeDir_,
                       {document_, call.part, call.section, "", call.role, call.attempt, call.turn, engine, engine.seed, formatMessagesForStore(messages), *reply,
                        reply->finishReason, ""});
-    if (paid) (void)sub0platform::writeFile(kept, reply->finishReason + "\n" + reply->content);
+    if (paid) {
+        std::filesystem::remove(lost, ec);   // asked again and answered: nothing was lost, and a job that fails later for its content asks afresh
+        (void)sub0platform::writeFile(kept, reply->finishReason + "\n" + reply->content);
+    }
     in_ += reply->promptTokens;
     out_ += reply->completionTokens;
     // Said after every call, so a job that is killed has still reported what it spent.

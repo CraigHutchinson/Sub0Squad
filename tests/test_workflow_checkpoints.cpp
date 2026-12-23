@@ -196,6 +196,31 @@ int main()
             CHECK(!actions.empty() && actions[0].note.find("project resume w-000001") != std::string::npos);
         }
     }
+    { // Round 6: so is the planner's job on a node (an answer, a rewritten card): the cap does not spend the rung it was.
+        Sim s;
+        EngineHealthStore health;
+        s.settings.engineHealth = &health;
+        s.settings.nowSec = 100.0;
+        WorkflowSpec spec;
+        spec.task = "t"; spec.sandboxDir = "/tmp/wf-provider-cap-architect"; spec.agent = "llm";
+        spec.engines = {"model=http://127.0.0.1:9/v1"};
+        s.submit(spec);
+        s.feed("workflowPlanned", wfbody::planned("w-000001", onePlan()));
+        auto actions = s.step();
+        bool reached = false;
+        for (int i = 0; i < 12 && !reached && !actions.empty(); ++i) {
+            const auto ids = s.run(actions);
+            for (const auto& id : ids) {
+                const std::string role = s.job(id)->spec.role;
+                reached = role == "rearchitect";
+                if (reached) s.finishJob(id, JobState::failed, R"({"code":2,"result":{"failureClass":"quota_exhausted"}})");
+                else s.finishJob(id, role == "agent" ? JobState::succeeded : JobState::failed);
+            }
+            actions = s.step();
+        }
+        CHECK(reached);
+        CHECK(actions.size() == 1 && actions[0].kind == WorkflowAction::Kind::startJob && actions[0].job.role == "rearchitect");
+    }
     { // Round 5: a planning job stopped by the cap pauses the run; it was run again at once and then failed the workflow, naming nothing.
         Sim s = startSim();
         auto actions = s.step();

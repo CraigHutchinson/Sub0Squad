@@ -231,5 +231,67 @@ int main()
         CHECK_EQ(reviews.load(), 5);
         removeTree(d);
     }
+    {   // Round 6: a design of one module that calls nothing gives it the page; a review that asks for a module to own the page moves it there (calc-11 held for this)
+        const fs::path d = makeTempDir("module-cards-page");
+        std::atomic<int> reviews{0};
+        fake::Engine engine([&](const fake::Request& r, int) {
+            if (about(r, "app.alpha")) return fake::Reply{alpha};
+            if (about(r, "app.ui")) return fake::Reply{cards("app-ui", "dev-app-ui", "[]", "ui() wires the page")};
+            if (reviews++ == 0)
+                return fake::Reply{"FINDING | coverage | dev-app-alpha | blocking | unowned: add card `dev-app-ui` as the single owner of `index.html`\nVERDICT: revise\n"};
+            return fake::Reply{"VERDICT: accept\n"};
+        });
+        auto a = args(d, engine);
+        put(d / "design.md", "## app\nA counter page.\nSplit: divide\n\n## app.alpha\nProvides: alpha(n)\nObservable: alpha adds one\nCheck: it is exported\nSplit: write - one function\n");
+        a.push_back("--plan-review");
+        CHECK_EQ(runLlmPlanner(a), 0);
+        const auto plan = Plan::fromJson(slurp(d / "plan.json"));
+        CHECK(plan && plan->find("dev-app-ui") && std::ranges::count(plan->find("dev-app-ui")->files, "index.html") == 1);
+        CHECK(plan && plan->find("dev-app-alpha") && plan->find("dev-app-alpha")->files == std::vector<std::string>{"src/app-alpha.js"});
+        removeTree(d);
+    }
+    {   // Round 6: a planning job stopped by the cap after its review changed the brief, run again, asks only for what it had not been answered
+        const fs::path d = makeTempDir("module-cards-resumed");
+        put(d / "design-brief.md", "Kit: web/app@1\n\nNumbers are whole numbers.\n");
+        const auto paid = [&](const fake::Engine& e) {
+            auto a = args(d, e);
+            a[3] += ",offmachine=1";
+            a.push_back("--plan-review");
+            return a;
+        };
+        std::atomic<int> reviews{0};
+        fake::Engine capped([&](const fake::Request& r, int) {
+            if (about(r, "app.alpha")) return fake::Reply{alpha};
+            if (about(r, "app.beta")) return fake::Reply{beta};
+            if (reviews++ == 0)
+                return fake::Reply{"FINDING | domain | dev-app-beta | blocking | units\nFINDING | brief-errata | brief | major | negative numbers are numbers too\nVERDICT: revise\n"};
+            return fake::Reply{.content = "spend cap, call limit or bucket used up", .status = 402};
+        });
+        CHECK_EQ(runLlmPlanner(paid(capped)), 1);
+        fake::Engine raised([](const fake::Request&, int) { return fake::Reply{"VERDICT: accept\n"}; });
+        CHECK_EQ(runLlmPlanner(paid(raised)), 0);
+        CHECK_EQ(raised.requestCount(), std::size_t{1});   // the review the cap stopped
+        removeTree(d);
+    }
+    {   // Round 6: a call lost and then answered leaves nothing lost: a planning job that fails later for what was said asks afresh when run again
+        const fs::path d = makeTempDir("module-cards-survived");
+        const auto paid = [&](const fake::Engine& e) {
+            auto a = args(d, e);
+            a[3] += ",offmachine=1";
+            a.push_back("--plan-review");
+            return a;
+        };
+        std::atomic<int> alphaAsked{0};
+        fake::Engine flaky([&](const fake::Request& r, int) {
+            if (about(r, "app.alpha")) return alphaAsked++ == 0 ? fake::Reply{.content = "spend cap, call limit or bucket used up", .status = 402} : fake::Reply{alpha};
+            if (about(r, "app.beta")) return fake::Reply{beta};
+            return fake::Reply{"no verdict here"};
+        });
+        CHECK_EQ(runLlmPlanner(paid(flaky)), 1);
+        fake::Engine sound([](const fake::Request&, int) { return fake::Reply{"VERDICT: accept\n"}; });
+        CHECK_EQ(runLlmPlanner(paid(sound)), 0);
+        CHECK_EQ(sound.requestCount(), std::size_t{1});
+        removeTree(d);
+    }
     return finish();
 }

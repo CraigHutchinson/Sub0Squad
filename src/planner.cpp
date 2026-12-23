@@ -525,6 +525,14 @@ int runLlmPlanner(const std::vector<std::string>& args)
     bool unmetCallsShown = false;
     std::string designBriefText;
     if (fs::exists(dir / "design-brief.md")) designBriefText = slurp(dir / "design-brief.md");
+    // The plan review writes what it settles into the brief. A planning job repeating one that lost a call starts from the brief that job was given, or none of
+    // the cards and replies already paid for would answer its requests.
+    const fs::path briefGiven = dir / "planner" / "brief-as-given.md", briefLeft = dir / "planner" / "brief-as-left.md";
+    if (model.resuming() && fs::exists(briefLeft) && fs::exists(briefGiven) && slurp(briefLeft) == designBriefText) {
+        designBriefText = slurp(briefGiven);
+        writeFile(dir / "design-brief.md", designBriefText);
+    }
+    if (!designBriefText.empty()) writeFile(briefGiven, designBriefText);
     std::string designDocText;
     if (fs::exists(dir / "design.md")) designDocText = slurp(dir / "design.md");
     // A module design (--design, written by an earlier stage): the planner is told its leaves and the plan is held to them.

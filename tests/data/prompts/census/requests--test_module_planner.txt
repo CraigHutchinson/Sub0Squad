@@ -121,6 +121,28 @@ a counter
 
 # All Modules
 - app.alpha (`dev-app-alpha`, file: `src/app-alpha.js`): alpha(n)
+
+# Target Module: app.alpha
+Provides: alpha(n)
+Observable: alpha adds one
+Check: it is exported
+
+Kit: web/app@1
+Test id: test-app-alpha
+Dev id: dev-app-alpha
+Test file: tests/app-alpha.test.mjs
+Source file: src/app-alpha.js
+Test deps: (none)
+Dev deps: test-app-alpha
+Kit brief: A stub, as a scaffold FILE block, for every .js or .mjs file a developer item writes (exporting every name the tests import, with bodies that do nothing and never throw). One developer item writes index.html, with its tester item (the tests open it in the browser), and depends on the items whose modules it loads; an item that imports another item's file depends on that item. When the request asks for a single file, that one item writes all of index.html with its CSS and script embedded, and it loads no module.
+Entry: include index.html in files and stub it. If everything this module does lives in the page, index.html is its only file: write no script nothing imports.
+
+=== MESSAGE user ===
+# Request
+a counter
+
+# All Modules
+- app.alpha (`dev-app-alpha`, file: `src/app-alpha.js`): alpha(n)
 - app.beta (`dev-app-beta`, file: `src/app-beta.js`): beta(n)
 
 # Target Module: app.alpha
@@ -403,6 +425,74 @@ Each must be met in the new cards. A finding outranks the module's `Provides:` l
 # Request
 a counter
 
+# All Modules
+- app.alpha (`dev-app-alpha`, file: `src/app-alpha.js`): alpha(n)
+- app.ui (`dev-app-ui`, file: `src/app-ui.js`)
+
+# Target Module: app.alpha
+Provides: alpha(n)
+Observable: alpha adds one
+Check: it is exported
+
+Kit: web/app@1
+Test id: test-app-alpha
+Dev id: dev-app-alpha
+Test file: tests/app-alpha.test.mjs
+Source file: src/app-alpha.js
+Test deps: (none)
+Dev deps: test-app-alpha
+Kit brief: A stub, as a scaffold FILE block, for every .js or .mjs file a developer item writes (exporting every name the tests import, with bodies that do nothing and never throw). One developer item writes index.html, with its tester item (the tests open it in the browser), and depends on the items whose modules it loads; an item that imports another item's file depends on that item. When the request asks for a single file, that one item writes all of index.html with its CSS and script embedded, and it loads no module.
+
+# Your Previous Cards
+Amend these; keep what no finding touches.
+## test-app-alpha
+contract: alpha(n) returns n + 1
+acceptance: the value is observed
+## dev-app-alpha
+contract: alpha(n) returns n + 1
+acceptance: the value is observed
+
+
+# Plan Review Findings
+Each must be met in the new cards. A finding outranks the module's `Provides:` line and the Design Brief where they differ: when it asks for a member, parameter or behaviour they do not list, add it to `card.contract`, the examples and the stub.
+- [unowned] index.html is now `dev-app-ui`'s file: this module no longer owns or writes the page
+- [coverage] unowned: add card `dev-app-ui` as the single owner of `index.html`
+
+
+=== MESSAGE user ===
+# Request
+a counter
+
+# All Modules
+- app.alpha (`dev-app-alpha`, file: `src/app-alpha.js`): alpha(n)
+- app.ui (`dev-app-ui`, file: `src/app-ui.js`)
+
+# Target Module: app.ui
+No module owned this, so this one is added: unowned: add card `dev-app-ui` as the single owner of `index.html`
+
+Kit: web/app@1
+Test id: test-app-ui
+Dev id: dev-app-ui
+Test file: tests/app-ui.test.mjs
+Source file: src/app-ui.js
+Test deps: dev-app-alpha
+Dev deps: test-app-ui, dev-app-alpha
+Kit brief: A stub, as a scaffold FILE block, for every .js or .mjs file a developer item writes (exporting every name the tests import, with bodies that do nothing and never throw). One developer item writes index.html, with its tester item (the tests open it in the browser), and depends on the items whose modules it loads; an item that imports another item's file depends on that item. When the request asks for a single file, that one item writes all of index.html with its CSS and script embedded, and it loads no module.
+Entry: include index.html in files and stub it. If everything this module does lives in the page, index.html is its only file: write no script nothing imports.
+
+# Your Previous Cards
+Amend these; keep what no finding touches.
+
+
+# Plan Review Findings
+Each must be met in the new cards. A finding outranks the module's `Provides:` line and the Design Brief where they differ: when it asks for a member, parameter or behaviour they do not list, add it to `card.contract`, the examples and the stub.
+- [coverage] unowned: add card `dev-app-ui` as the single owner of `index.html`
+
+
+=== MESSAGE user ===
+# Request
+a counter
+
 # Design Brief
 Kit: web/app@1
 
@@ -448,6 +538,34 @@ Numbers are whole numbers.
 - app.alpha (`dev-app-alpha`, file: `src/app-alpha.js`): alpha(n)
 - app.beta (`dev-app-beta`, file: `src/app-beta.js`): beta(n)
 
+# Target Module: app.alpha
+Provides: alpha(n)
+Observable: alpha adds one
+Check: it is exported
+
+Kit: web/app@1
+Test id: test-app-alpha
+Dev id: dev-app-alpha
+Test file: tests/app-alpha.test.mjs
+Source file: src/app-alpha.js
+Test deps: (none)
+Dev deps: test-app-alpha
+Kit brief: A stub, as a scaffold FILE block, for every .js or .mjs file a developer item writes (exporting every name the tests import, with bodies that do nothing and never throw). One developer item writes index.html, with its tester item (the tests open it in the browser), and depends on the items whose modules it loads; an item that imports another item's file depends on that item. When the request asks for a single file, that one item writes all of index.html with its CSS and script embedded, and it loads no module.
+
+=== MESSAGE user ===
+# Request
+a counter
+
+# Design Brief
+Kit: web/app@1
+
+Numbers are whole numbers.
+
+
+# All Modules
+- app.alpha (`dev-app-alpha`, file: `src/app-alpha.js`): alpha(n)
+- app.beta (`dev-app-beta`, file: `src/app-beta.js`): beta(n)
+
 # Target Module: app.beta
 Provides: beta(n)
 Observable: beta doubles
@@ -462,6 +580,108 @@ Test deps: dev-app-alpha
 Dev deps: test-app-beta, dev-app-alpha
 Kit brief: A stub, as a scaffold FILE block, for every .js or .mjs file a developer item writes (exporting every name the tests import, with bodies that do nothing and never throw). One developer item writes index.html, with its tester item (the tests open it in the browser), and depends on the items whose modules it loads; an item that imports another item's file depends on that item. When the request asks for a single file, that one item writes all of index.html with its CSS and script embedded, and it loads no module.
 Entry: include index.html in files and stub it. If everything this module does lives in the page, index.html is its only file: write no script nothing imports.
+
+=== MESSAGE user ===
+# Request
+a counter
+
+# Design Brief
+Kit: web/app@1
+
+Numbers are whole numbers.
+
+## Errata
+- negative numbers are numbers too
+
+
+# All Modules
+- app.alpha (`dev-app-alpha`, file: `src/app-alpha.js`): alpha(n)
+- app.beta (`dev-app-beta`, file: `src/app-beta.js`): beta(n)
+
+# Target Module: app.alpha
+Provides: alpha(n)
+Observable: alpha adds one
+Check: it is exported
+
+Kit: web/app@1
+Test id: test-app-alpha
+Dev id: dev-app-alpha
+Test file: tests/app-alpha.test.mjs
+Source file: src/app-alpha.js
+Test deps: (none)
+Dev deps: test-app-alpha
+Kit brief: A stub, as a scaffold FILE block, for every .js or .mjs file a developer item writes (exporting every name the tests import, with bodies that do nothing and never throw). One developer item writes index.html, with its tester item (the tests open it in the browser), and depends on the items whose modules it loads; an item that imports another item's file depends on that item. When the request asks for a single file, that one item writes all of index.html with its CSS and script embedded, and it loads no module.
+
+# Contracts you must agree with
+## dev-app-beta
+beta(n) returns n * 2
+
+# Your Previous Cards
+Amend these; keep what no finding touches.
+## test-app-alpha
+contract: alpha(n) returns n + 1
+acceptance: the value is observed
+## dev-app-alpha
+contract: alpha(n) returns n + 1
+acceptance: the value is observed
+
+
+# Plan Review Findings
+Each must be met in the new cards. A finding outranks the module's `Provides:` line and the Design Brief where they differ: when it asks for a member, parameter or behaviour they do not list, add it to `card.contract`, the examples and the stub.
+- [brief-errata] negative numbers are numbers too
+
+
+=== MESSAGE user ===
+# Request
+a counter
+
+# Design Brief
+Kit: web/app@1
+
+Numbers are whole numbers.
+
+## Errata
+- negative numbers are numbers too
+
+
+# All Modules
+- app.alpha (`dev-app-alpha`, file: `src/app-alpha.js`): alpha(n)
+- app.beta (`dev-app-beta`, file: `src/app-beta.js`): beta(n)
+
+# Target Module: app.beta
+Provides: beta(n)
+Observable: beta doubles
+Check: it is exported
+
+Kit: web/app@1
+Test id: test-app-beta
+Dev id: dev-app-beta
+Test file: tests/app-beta.test.mjs
+Source file: src/app-beta.js
+Test deps: dev-app-alpha
+Dev deps: test-app-beta, dev-app-alpha
+Kit brief: A stub, as a scaffold FILE block, for every .js or .mjs file a developer item writes (exporting every name the tests import, with bodies that do nothing and never throw). One developer item writes index.html, with its tester item (the tests open it in the browser), and depends on the items whose modules it loads; an item that imports another item's file depends on that item. When the request asks for a single file, that one item writes all of index.html with its CSS and script embedded, and it loads no module.
+Entry: include index.html in files and stub it. If everything this module does lives in the page, index.html is its only file: write no script nothing imports.
+
+# Contracts you must agree with
+## dev-app-alpha
+alpha(n) returns n + 1
+
+# Your Previous Cards
+Amend these; keep what no finding touches.
+## test-app-beta
+contract: beta(n) returns n * 2
+acceptance: the value is observed
+## dev-app-beta
+contract: beta(n) returns n * 2
+acceptance: the value is observed
+
+
+# Plan Review Findings
+Each must be met in the new cards. A finding outranks the module's `Provides:` line and the Design Brief where they differ: when it asks for a member, parameter or behaviour they do not list, add it to `card.contract`, the examples and the stub.
+- [domain] units
+- [brief-errata] negative numbers are numbers too
+
 
 === MESSAGE user ===
 # Request
@@ -2981,6 +3201,293 @@ index.html, package.json, serve.mjs, tests/helpers/browser.mjs, tests/helpers/do
 
 # Module Design (design.md)
 ## app
+A counter page.
+Split: divide
+
+## app.alpha
+Provides: alpha(n)
+Observable: alpha adds one
+Check: it is exported
+Split: write - one function
+
+
+# Candidate Plan (plan-4)
+{
+  "schema": "plan-4",
+  "task": "a counter",
+  "kit": "web/app@1",
+  "project": "app",
+  "reasons": [
+    "Per-module plan from design.md"
+  ],
+  "scaffold": [],
+  "items": [
+    {
+      "id": "test-app-alpha",
+      "title": "t",
+      "goal": "g",
+      "complexity": 1,
+      "card": {
+        "context": "c",
+        "contract": "alpha(n) returns n + 1",
+        "acceptance": [
+          "the value is observed"
+        ],
+        "include": [
+          "src/app-alpha.js"
+        ],
+        "notes": [],
+        "examples": [
+          "f(1) is 2",
+          "f(2) is 3",
+          "f(0) is 1"
+        ]
+      },
+      "gate": {
+        "minTests": 3,
+        "tests": [
+          "tests/app-alpha.test.mjs"
+        ]
+      },
+      "files": [
+        "tests/app-alpha.test.mjs"
+      ],
+      "deps": [],
+      "rev": 1
+    },
+    {
+      "id": "dev-app-alpha",
+      "title": "t",
+      "goal": "g",
+      "complexity": 1,
+      "card": {
+        "context": "c",
+        "contract": "alpha(n) returns n + 1",
+        "acceptance": [
+          "the value is observed"
+        ],
+        "include": [
+          "tests/app-alpha.test.mjs"
+        ],
+        "notes": [],
+        "examples": [
+          "f(1) is 2",
+          "f(2) is 3",
+          "f(0) is 1"
+        ]
+      },
+      "gate": {
+        "minTests": 1,
+        "tests": [
+          "tests/app-alpha.test.mjs"
+        ]
+      },
+      "files": [
+        "src/app-alpha.js"
+      ],
+      "deps": [
+        "test-app-alpha"
+      ],
+      "rev": 1
+    },
+    {
+      "id": "test-app-ui",
+      "title": "t",
+      "goal": "g",
+      "complexity": 1,
+      "card": {
+        "context": "c",
+        "contract": "ui() wires the page",
+        "acceptance": [
+          "the value is observed"
+        ],
+        "include": [
+          "src/app-ui.js"
+        ],
+        "notes": [],
+        "examples": [
+          "f(1) is 2",
+          "f(2) is 3",
+          "f(0) is 1"
+        ]
+      },
+      "gate": {
+        "minTests": 3,
+        "tests": [
+          "tests/app-ui.test.mjs"
+        ]
+      },
+      "files": [
+        "tests/app-ui.test.mjs"
+      ],
+      "deps": [
+        "dev-app-alpha"
+      ],
+      "rev": 1
+    },
+    {
+      "id": "dev-app-ui",
+      "title": "t",
+      "goal": "g",
+      "complexity": 1,
+      "card": {
+        "context": "c",
+        "contract": "ui() wires the page",
+        "acceptance": [
+          "the value is observed"
+        ],
+        "include": [
+          "tests/app-ui.test.mjs"
+        ],
+        "notes": [],
+        "examples": [
+          "f(1) is 2",
+          "f(2) is 3",
+          "f(0) is 1"
+        ]
+      },
+      "gate": {
+        "minTests": 1,
+        "tests": [
+          "tests/app-ui.test.mjs"
+        ]
+      },
+      "files": [
+        "src/app-ui.js",
+        "index.html"
+      ],
+      "deps": [
+        "test-app-ui",
+        "dev-app-alpha"
+      ],
+      "rev": 1
+    }
+  ]
+}
+
+# Scaffold Files
+- src/app-alpha.js
+- src/app-ui.js
+- index.html
+
+# Prior Open Findings
+- F1 [blocking|coverage] dev-app-alpha: unowned: add card `dev-app-ui` as the single owner of `index.html`
+
+=== MESSAGE user ===
+# Request
+a counter
+
+# Files already supplied (no card writes them)
+index.html, package.json, serve.mjs, tests/helpers/browser.mjs, tests/helpers/dom-stub.mjs, tests/helpers/net-guard.mjs
+
+# Module Design (design.md)
+## app
+A counter page.
+Split: divide
+
+## app.alpha
+Provides: alpha(n)
+Observable: alpha adds one
+Check: it is exported
+Split: write - one function
+
+
+# Candidate Plan (plan-4)
+{
+  "schema": "plan-4",
+  "task": "a counter",
+  "kit": "web/app@1",
+  "project": "app",
+  "reasons": [
+    "Per-module plan from design.md"
+  ],
+  "scaffold": [],
+  "items": [
+    {
+      "id": "test-app-alpha",
+      "title": "t",
+      "goal": "g",
+      "complexity": 1,
+      "card": {
+        "context": "c",
+        "contract": "alpha(n) returns n + 1",
+        "acceptance": [
+          "the value is observed"
+        ],
+        "include": [
+          "src/app-alpha.js"
+        ],
+        "notes": [],
+        "examples": [
+          "f(1) is 2",
+          "f(2) is 3",
+          "f(0) is 1"
+        ]
+      },
+      "gate": {
+        "minTests": 3,
+        "tests": [
+          "tests/app-alpha.test.mjs"
+        ]
+      },
+      "files": [
+        "tests/app-alpha.test.mjs"
+      ],
+      "deps": [],
+      "rev": 1
+    },
+    {
+      "id": "dev-app-alpha",
+      "title": "t",
+      "goal": "g",
+      "complexity": 1,
+      "card": {
+        "context": "c",
+        "contract": "alpha(n) returns n + 1",
+        "acceptance": [
+          "the value is observed"
+        ],
+        "include": [
+          "tests/app-alpha.test.mjs"
+        ],
+        "notes": [],
+        "examples": [
+          "f(1) is 2",
+          "f(2) is 3",
+          "f(0) is 1"
+        ]
+      },
+      "gate": {
+        "minTests": 1,
+        "tests": [
+          "tests/app-alpha.test.mjs"
+        ]
+      },
+      "files": [
+        "src/app-alpha.js",
+        "index.html"
+      ],
+      "deps": [
+        "test-app-alpha"
+      ],
+      "rev": 1
+    }
+  ]
+}
+
+# Scaffold Files
+- src/app-alpha.js
+- index.html
+
+=== MESSAGE user ===
+# Request
+a counter
+
+# Files already supplied (no card writes them)
+index.html, package.json, serve.mjs, tests/helpers/browser.mjs, tests/helpers/dom-stub.mjs, tests/helpers/net-guard.mjs
+
+# Module Design (design.md)
+## app
 A counter shared by two modules.
 Split: divide
 
@@ -3976,6 +4483,395 @@ Split: write - one function
 - src/app-alpha.js
 - src/app-beta.js
 - index.html
+
+=== MESSAGE user ===
+# Request
+a counter
+
+# Files already supplied (no card writes them)
+index.html, package.json, serve.mjs, tests/helpers/browser.mjs, tests/helpers/dom-stub.mjs, tests/helpers/net-guard.mjs
+
+# Module Design (design.md)
+## app
+A counter shared by two modules.
+Split: divide
+
+## app.alpha
+Provides: alpha(n)
+Observable: alpha adds one
+Check: it is exported
+Split: write - one function
+
+## app.beta
+Provides: beta(n)
+Observable: beta doubles
+Needs: app.alpha
+Check: it is exported
+Split: write - one function
+
+
+# Design Brief
+Kit: web/app@1
+
+Numbers are whole numbers.
+
+
+# Candidate Plan (plan-4)
+{
+  "schema": "plan-4",
+  "task": "a counter",
+  "kit": "web/app@1",
+  "project": "app",
+  "reasons": [
+    "Per-module plan from design.md"
+  ],
+  "scaffold": [],
+  "items": [
+    {
+      "id": "test-app-alpha",
+      "title": "t",
+      "goal": "g",
+      "complexity": 1,
+      "card": {
+        "context": "c",
+        "contract": "alpha(n) returns n + 1",
+        "acceptance": [
+          "the value is observed"
+        ],
+        "include": [
+          "src/app-alpha.js"
+        ],
+        "notes": [],
+        "examples": [
+          "f(1) is 2",
+          "f(2) is 3",
+          "f(0) is 1"
+        ]
+      },
+      "gate": {
+        "minTests": 3,
+        "tests": [
+          "tests/app-alpha.test.mjs"
+        ]
+      },
+      "files": [
+        "tests/app-alpha.test.mjs"
+      ],
+      "deps": [],
+      "rev": 1
+    },
+    {
+      "id": "dev-app-alpha",
+      "title": "t",
+      "goal": "g",
+      "complexity": 1,
+      "card": {
+        "context": "c",
+        "contract": "alpha(n) returns n + 1",
+        "acceptance": [
+          "the value is observed"
+        ],
+        "include": [
+          "tests/app-alpha.test.mjs"
+        ],
+        "notes": [],
+        "examples": [
+          "f(1) is 2",
+          "f(2) is 3",
+          "f(0) is 1"
+        ]
+      },
+      "gate": {
+        "minTests": 1,
+        "tests": [
+          "tests/app-alpha.test.mjs"
+        ]
+      },
+      "files": [
+        "src/app-alpha.js"
+      ],
+      "deps": [
+        "test-app-alpha"
+      ],
+      "rev": 1
+    },
+    {
+      "id": "test-app-beta",
+      "title": "t",
+      "goal": "g",
+      "complexity": 1,
+      "card": {
+        "context": "c",
+        "contract": "beta(n) returns n * 2",
+        "acceptance": [
+          "the value is observed"
+        ],
+        "include": [
+          "src/app-beta.js"
+        ],
+        "notes": [],
+        "examples": [
+          "f(1) is 2",
+          "f(2) is 3",
+          "f(0) is 1"
+        ]
+      },
+      "gate": {
+        "minTests": 3,
+        "tests": [
+          "tests/app-beta.test.mjs"
+        ]
+      },
+      "files": [
+        "tests/app-beta.test.mjs"
+      ],
+      "deps": [
+        "dev-app-alpha"
+      ],
+      "rev": 1
+    },
+    {
+      "id": "dev-app-beta",
+      "title": "t",
+      "goal": "g",
+      "complexity": 1,
+      "card": {
+        "context": "c",
+        "contract": "beta(n) returns n * 2",
+        "acceptance": [
+          "the value is observed"
+        ],
+        "include": [
+          "tests/app-beta.test.mjs"
+        ],
+        "notes": [],
+        "examples": [
+          "f(1) is 2",
+          "f(2) is 3",
+          "f(0) is 1"
+        ]
+      },
+      "gate": {
+        "minTests": 1,
+        "tests": [
+          "tests/app-beta.test.mjs"
+        ]
+      },
+      "files": [
+        "src/app-beta.js",
+        "index.html"
+      ],
+      "deps": [
+        "test-app-beta",
+        "dev-app-alpha"
+      ],
+      "rev": 1
+    }
+  ]
+}
+
+# Scaffold Files
+- src/app-alpha.js
+- src/app-beta.js
+- index.html
+
+=== MESSAGE user ===
+# Request
+a counter
+
+# Files already supplied (no card writes them)
+index.html, package.json, serve.mjs, tests/helpers/browser.mjs, tests/helpers/dom-stub.mjs, tests/helpers/net-guard.mjs
+
+# Module Design (design.md)
+## app
+A counter shared by two modules.
+Split: divide
+
+## app.alpha
+Provides: alpha(n)
+Observable: alpha adds one
+Check: it is exported
+Split: write - one function
+
+## app.beta
+Provides: beta(n)
+Observable: beta doubles
+Needs: app.alpha
+Check: it is exported
+Split: write - one function
+
+
+# Design Brief
+Kit: web/app@1
+
+Numbers are whole numbers.
+
+## Errata
+- negative numbers are numbers too
+
+
+# Candidate Plan (plan-4)
+{
+  "schema": "plan-4",
+  "task": "a counter",
+  "kit": "web/app@1",
+  "project": "app",
+  "reasons": [
+    "Per-module plan from design.md"
+  ],
+  "scaffold": [],
+  "items": [
+    {
+      "id": "test-app-alpha",
+      "title": "t",
+      "goal": "g",
+      "complexity": 1,
+      "card": {
+        "context": "c",
+        "contract": "alpha(n) returns n + 1",
+        "acceptance": [
+          "the value is observed"
+        ],
+        "include": [
+          "src/app-alpha.js"
+        ],
+        "notes": [],
+        "examples": [
+          "f(1) is 2",
+          "f(2) is 3",
+          "f(0) is 1"
+        ]
+      },
+      "gate": {
+        "minTests": 3,
+        "tests": [
+          "tests/app-alpha.test.mjs"
+        ]
+      },
+      "files": [
+        "tests/app-alpha.test.mjs"
+      ],
+      "deps": [],
+      "rev": 1
+    },
+    {
+      "id": "dev-app-alpha",
+      "title": "t",
+      "goal": "g",
+      "complexity": 1,
+      "card": {
+        "context": "c",
+        "contract": "alpha(n) returns n + 1",
+        "acceptance": [
+          "the value is observed"
+        ],
+        "include": [
+          "tests/app-alpha.test.mjs"
+        ],
+        "notes": [],
+        "examples": [
+          "f(1) is 2",
+          "f(2) is 3",
+          "f(0) is 1"
+        ]
+      },
+      "gate": {
+        "minTests": 1,
+        "tests": [
+          "tests/app-alpha.test.mjs"
+        ]
+      },
+      "files": [
+        "src/app-alpha.js"
+      ],
+      "deps": [
+        "test-app-alpha"
+      ],
+      "rev": 1
+    },
+    {
+      "id": "test-app-beta",
+      "title": "t",
+      "goal": "g",
+      "complexity": 1,
+      "card": {
+        "context": "c",
+        "contract": "beta(n) returns n * 2",
+        "acceptance": [
+          "the value is observed"
+        ],
+        "include": [
+          "src/app-beta.js"
+        ],
+        "notes": [],
+        "examples": [
+          "f(1) is 2",
+          "f(2) is 3",
+          "f(0) is 1"
+        ]
+      },
+      "gate": {
+        "minTests": 3,
+        "tests": [
+          "tests/app-beta.test.mjs"
+        ]
+      },
+      "files": [
+        "tests/app-beta.test.mjs"
+      ],
+      "deps": [
+        "dev-app-alpha"
+      ],
+      "rev": 1
+    },
+    {
+      "id": "dev-app-beta",
+      "title": "t",
+      "goal": "g",
+      "complexity": 1,
+      "card": {
+        "context": "c",
+        "contract": "beta(n) returns n * 2",
+        "acceptance": [
+          "the value is observed"
+        ],
+        "include": [
+          "tests/app-beta.test.mjs"
+        ],
+        "notes": [],
+        "examples": [
+          "f(1) is 2",
+          "f(2) is 3",
+          "f(0) is 1"
+        ]
+      },
+      "gate": {
+        "minTests": 1,
+        "tests": [
+          "tests/app-beta.test.mjs"
+        ]
+      },
+      "files": [
+        "src/app-beta.js",
+        "index.html"
+      ],
+      "deps": [
+        "test-app-beta",
+        "dev-app-alpha"
+      ],
+      "rev": 1
+    }
+  ]
+}
+
+# Scaffold Files
+- src/app-alpha.js
+- src/app-beta.js
+- index.html
+
+# Prior Open Findings
+- F1 [blocking|domain] dev-app-beta: units
+- F2 [major|brief-errata] brief: negative numbers are numbers too
 
 === MESSAGE user ===
 Your cards were refused: card.acceptance of the developer item only says the tests pass: name what can be observed when it works (what is shown, returned or changes, and when). Reply again with the whole JSON object and every stub FILE block, changing just what the refusal names.

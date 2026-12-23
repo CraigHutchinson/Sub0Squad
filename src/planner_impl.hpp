@@ -130,7 +130,8 @@ struct ModuleSet
     int& totalCalls;
     std::function<std::string(const std::string&)> slugOf;
     std::function<std::string(const std::string&)> canonicalSrc;
-    std::function<void(const std::string& id, const std::string& path, const std::string& why)> addModule;
+    /// Adds a module the review asked for. Returns the module that lost the page to it, which must be authored again.
+    std::function<std::optional<std::size_t>(const std::string& id, const std::string& path, const std::string& why)> addModule;
     std::function<bool(const std::vector<std::pair<std::size_t, std::vector<std::string>>>&)> revise;   ///< the authors of these modules write their cards again
     std::function<Plan()> assemble;
     std::function<void()> fixStaticScaffolds;   ///< over the plan under review

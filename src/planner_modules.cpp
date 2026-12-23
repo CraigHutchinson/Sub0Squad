@@ -108,7 +108,7 @@ int planPerModule(PlanningRun& run)
     const std::string modSysPrompt = renderPrompt("planner/module-card-system", {{"cardBudget", std::to_string(Plan::kCardBudgetTokens)}});
     struct ModuleCards { WorkItem testItem, devItem; std::vector<PlanFile> stubs; };
     std::vector<ModuleCards> authored(design->leaves.size());
-    const std::size_t entryLeaf = entryModule(design->leaves);   // fixed from the design: a module added later for an unowned file is not it
+    std::size_t entryLeaf = entryModule(design->leaves);   // from the design; only a design with no module that wires anything can lose it to an added one
     std::mutex sharedMu;
     int totalCalls = 0;
 
@@ -414,6 +414,17 @@ int planPerModule(PlanningRun& run)
                               design->leaves.push_back(std::move(owner));
                               authored.resize(design->leaves.size());
                               moduleIndex += "- " + id + " (`dev-" + slugOf(id) + "`, file: `" + path + "`)\n";
+                              // A design whose entry calls nothing gave the page to a leaf (a module of pure functions, say). A review that asks for a new owner of
+                              // index.html can only be met by moving the page: else the leaf keeps it, the finding stays and the plan is held.
+                              if (!isWebApp || why.find("index.html") == std::string::npos || !needed(design->leaves, entryLeaf).empty() || !baseSource(dir, "index.html").empty())
+                                  return std::optional<std::size_t>{};
+                              const std::size_t was = std::exchange(entryLeaf, design->leaves.size() - 1);
+                              if (auto& files = authored[was].devItem.files; files.size() > 1) {   // taken from it here too, should its author fail to write again
+                                  std::erase(files, "index.html");
+                                  std::erase_if(authored[was].stubs, [](const PlanFile& stub) { return stub.path == "index.html"; });
+                              }
+                              std::println(stderr, "llm-planner: index.html moves from {} to {}", design->leaves[was].id, id);
+                              return std::optional<std::size_t>{was};
                           },
                       .revise = runBatch,
                       .assemble = assemble,

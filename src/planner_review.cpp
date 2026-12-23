@@ -180,6 +180,7 @@ bool reviewModulePlan(PlanningRun& run, ModuleSet& modules, PlanPublisher& publi
                 else if (!designBriefText.ends_with('\n')) designBriefText += '\n';
                 designBriefText += errataBlock;
                 writeFile(dir / "design-brief.md", designBriefText + "\n");
+                writeFile(dir / "planner" / "brief-as-left.md", designBriefText + "\n");
                 const std::string prevBrief = publisher.briefKey;
                 publisher.briefKey = publisher.publish("design-brief", ++publisher.briefRev, "design-brief.md", designBriefText + "\n", "plan-reviewer", prevBrief);
             }
@@ -247,6 +248,7 @@ bool reviewModulePlan(PlanningRun& run, ModuleSet& modules, PlanPublisher& publi
                     if (!rules.empty()) {
                         designBriefText += "\n## Decisions (binding: they settle what cards disagreed on)\n" + rules;
                         writeFile(dir / "design-brief.md", designBriefText + "\n");
+                        writeFile(dir / "planner" / "brief-as-left.md", designBriefText + "\n");
                         publisher.briefKey = publisher.publish("design-brief", ++publisher.briefRev, "design-brief.md", designBriefText + "\n", "plan-reviewer", publisher.briefKey);
                         for (Topic* t : due) t->decided = true;
                         std::print(stderr, "llm-planner: plan-review: settled {} recurring disagreement(s)\n{}", due.size(), rules);
@@ -261,15 +263,16 @@ bool reviewModulePlan(PlanningRun& run, ModuleSet& modules, PlanPublisher& publi
             for (const auto& leaf : design.leaves) leafIds.push_back(leaf.id);
             for (const std::string& id : unownedNewModules(f, leafIds)) {   // the reviewer names a module nobody has: its cards are authored like any other's
                 const std::string path = canonicalSrc(slugOf(id));
-                modules.addModule(id, path, "No module owned this, so this one is added: " + f.text);
+                const auto displaced = modules.addModule(id, path, "No module owned this, so this one is added: " + f.text);
                 notesByMod[design.leaves.size() - 1];   // authored this round, with the finding (the routing below names it)
+                if (displaced) notesByMod[*displaced].push_back("[unowned] index.html is now `dev-" + slugOf(id) + "`'s file: this module no longer owns or writes the page");
                 std::println(stderr, "llm-planner: the review asks for a module no card had: {} added", id);
             }
             for (const std::string& path : unownedExistingFiles(finalPlan, f.text)) {
                     std::string id = fs::path{path}.stem().string();
                     if (const auto dash = id.find('-'); dash != std::string::npos) id[dash] = '.';
                     if (canonicalSrc(slugOf(id)) != path || std::ranges::any_of(design.leaves, [&](const auto& m) { return m.id == id; })) continue;
-                    modules.addModule(id, path, "This module exists and must change: " + f.text);
+                    (void)modules.addModule(id, path, "This module exists and must change: " + f.text);
                     notesByMod[design.leaves.size() - 1].push_back("[unowned] " + f.text);
                     std::println(stderr, "llm-planner: {} had no owner: module {} added", path, id);
                 }

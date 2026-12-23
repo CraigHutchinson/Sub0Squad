@@ -37,6 +37,8 @@ public:
     /// `also` sees the stream beside the live feed; `guard` may cancel it.
     [[nodiscard]] std::expected<ChatResult, std::string> ask(const EngineProfile& engine, const std::vector<ChatMessage>& messages, const ModelCall& call, int maxTokens,
                                                              int timeoutSec, const DeltaSink& also = {}, const StreamGuard& guard = {});
+    /// Whether this job repeats one that lost a call, and so is given that job's replies.
+    [[nodiscard]] bool resuming() const { return !lost_.empty(); }
     /// What the harness decided about a call.
     void verdict(const ModelCall& call, const std::string& text);
     /// A reply the harness would not take, kept with the reason.
@@ -55,6 +57,7 @@ private:
     /// Replies kept per request, so a job run again after an engine fault (a used-up cap, a timeout) is not charged twice for what it already had.
     std::filesystem::path replies_;
     std::set<std::filesystem::path> earlier_;   ///< the replies a job before this one left when a call failed, each given once
+    std::set<std::filesystem::path> lost_;      ///< the markers of the calls it lost
     mutable std::mutex mutex_;
     long in_ = 0, out_ = 0;
 };

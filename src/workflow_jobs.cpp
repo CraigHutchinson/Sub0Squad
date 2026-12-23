@@ -1044,8 +1044,10 @@ void advanceLeaf(const NodeCtx& nc, const NodeView& v, std::vector<WorkflowActio
         const bool disputed = d && d->action == "disputed";
         bool failed = false;
         const std::string& role = latest->spec.role;
-        // A job that was stopped (`down`, `cancel JOB`) was not judged: it is run again as the attempt it was, not as a next one decided from nothing.
-        if (!d && latest->state == JobState::cancelled && (role == "agent" || role == "decompose" || role == "rearchitect" || role == "answer")) {
+        // A job that was stopped (`down`, `cancel JOB`) was not judged: it is run again as the attempt it was, not as a next one decided from nothing. So is
+        // the planner's job on a node when a used-up cap or a refused key stopped it: its rung is not spent, and the queued job pauses the run.
+        const bool planners = role == "decompose" || role == "rearchitect" || role == "answer";
+        if (!d && ((latest->state == JobState::cancelled && (role == "agent" || planners)) || (planners && st.engineHealth && stoppedByProvider(*latest)))) {
             out.push_back(start(role == "agent" ? agentJob(wf, st, *v.item, n, v.latestTier, rules.author, rules.wall) : architectJob(wf, st, *v.item, n, role.c_str(), rules.wall)));
             return;
         }

@@ -174,3 +174,32 @@ Left, not major:
 - A cap met only at the validator's visual review is reported as not reviewed, and the run can still pass.
 - The approved-call limit (`--approve-calls`) pauses as before; going on needs the daemon started again with a larger number.
 - A run cancelled while paused keeps an unjudged enhancement in `product/`.
+
+
+## Round 6 (2026-12-23)
+
+Scope: round five's pause, retry and replay code re-attacked; the failures recorded in `calc-5` to `calc-13` and the combat runs held against the current build.
+Proofs are unit tests, a scripted engine, the current planner over recorded plans and the current adapter over a recorded reply. No model ran.
+
+**Major findings: 1 (R39), fixed. 0 major findings remain open.**
+
+| # | Sev | Finding | Outcome and weighing |
+|---|---|---|---|
+| R39 | H | `calc-11` would have failed again. A design of one module gives that module `index.html`; the review asked for a `dev-app-ui` to own the page. The module was added, but the page stayed where it was, so the finding could not be met: plan held, planning paid twice, no product | Fixed: where the entry module needs no other and there is no existing page, an added module whose finding names `index.html` takes the page, and the old entry is authored again. Against: it reads the finding's words; a design with a wiring module is left alone |
+| R40 | L | One lost call left its marker for good, although the job asked again and got an answer: a later planning job run again for what was said was given the same replies and reached the same end | Fixed: a marker per request, removed when that request is answered |
+| R41 | L | The plan review writes into the brief, so a planning job run again after a lost call matched none of its paid cards or replies | Fixed: that job starts from the brief the first was given |
+| R42 | L | A used-up cap met by the planner's job on a node (an answer, a rewritten card) was taken as that move failing | Fixed: the same job is queued, and the run pauses |
+
+The recorded failures against the current build:
+
+| Run | Failure | Now |
+|---|---|---|
+| `calc-7` | tests read a `style.css` no item writes | the current plan mends give it to `dev-app-page` (run over the recorded plan) |
+| `calc-9` | a whole reply without its last `END` line refused | the current adapter takes it (run over the recorded reply) |
+| `calc-11` | plan held | R39 |
+| `calc-8`, combat | replayed in round three; ids, unknown needs and hollow acceptance have tests | not run again |
+| `calc-6`, `calc-10` | tests build their own fake DOM, and fail passes of code that might have been right | **not shown fixed**: the text of a model-written test; only a model run can tell |
+| `calc-12` | a test types into whatever holds the focus | **not shown fixed**: `page.fill` and the reason sent to the tester came after the run; no model has used them |
+
+Left, not major: after five provider faults the owner's `retry` gives one try per answer; a module added by a review is left out if the cap stops its author.
+
