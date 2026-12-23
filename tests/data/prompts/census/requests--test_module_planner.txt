@@ -3343,6 +3343,194 @@ Split: write - one function
 - index.html
 
 # Prior Open Findings
+- F1 [blocking|coverage] dev-app-beta: unowned: nothing shows the total; a `dev-app-gamma` card is needed
+
+=== MESSAGE user ===
+# Request
+a counter
+
+# Files already supplied (no card writes them)
+index.html, package.json, serve.mjs, tests/helpers/browser.mjs, tests/helpers/dom-stub.mjs, tests/helpers/net-guard.mjs
+
+# Module Design (design.md)
+## app
+A counter shared by two modules.
+Split: divide
+
+## app.alpha
+Provides: alpha(n)
+Observable: alpha adds one
+Check: it is exported
+Split: write - one function
+
+## app.beta
+Provides: beta(n)
+Observable: beta doubles
+Needs: app.alpha
+Check: it is exported
+Split: write - one function
+
+
+# Candidate Plan (plan-4)
+{
+  "schema": "plan-4",
+  "task": "a counter",
+  "kit": "web/app@1",
+  "project": "app",
+  "reasons": [
+    "Per-module plan from design.md"
+  ],
+  "scaffold": [],
+  "items": [
+    {
+      "id": "test-app-alpha",
+      "title": "t",
+      "goal": "g",
+      "complexity": 1,
+      "card": {
+        "context": "c",
+        "contract": "alpha(n) returns n + 1",
+        "acceptance": [
+          "the value is observed"
+        ],
+        "include": [
+          "src/app-alpha.js"
+        ],
+        "notes": [],
+        "examples": [
+          "f(1) is 2",
+          "f(2) is 3",
+          "f(0) is 1"
+        ]
+      },
+      "gate": {
+        "minTests": 3,
+        "tests": [
+          "tests/app-alpha.test.mjs"
+        ]
+      },
+      "files": [
+        "tests/app-alpha.test.mjs"
+      ],
+      "deps": [],
+      "rev": 1
+    },
+    {
+      "id": "dev-app-alpha",
+      "title": "t",
+      "goal": "g",
+      "complexity": 1,
+      "card": {
+        "context": "c",
+        "contract": "alpha(n) returns n + 1",
+        "acceptance": [
+          "the value is observed"
+        ],
+        "include": [
+          "tests/app-alpha.test.mjs"
+        ],
+        "notes": [],
+        "examples": [
+          "f(1) is 2",
+          "f(2) is 3",
+          "f(0) is 1"
+        ]
+      },
+      "gate": {
+        "minTests": 1,
+        "tests": [
+          "tests/app-alpha.test.mjs"
+        ]
+      },
+      "files": [
+        "src/app-alpha.js"
+      ],
+      "deps": [
+        "test-app-alpha"
+      ],
+      "rev": 1
+    },
+    {
+      "id": "test-app-beta",
+      "title": "t",
+      "goal": "g",
+      "complexity": 1,
+      "card": {
+        "context": "c",
+        "contract": "beta(n) returns n * 2",
+        "acceptance": [
+          "the value is observed"
+        ],
+        "include": [
+          "src/app-beta.js"
+        ],
+        "notes": [],
+        "examples": [
+          "f(1) is 2",
+          "f(2) is 3",
+          "f(0) is 1"
+        ]
+      },
+      "gate": {
+        "minTests": 3,
+        "tests": [
+          "tests/app-beta.test.mjs"
+        ]
+      },
+      "files": [
+        "tests/app-beta.test.mjs"
+      ],
+      "deps": [
+        "dev-app-alpha"
+      ],
+      "rev": 1
+    },
+    {
+      "id": "dev-app-beta",
+      "title": "t",
+      "goal": "g",
+      "complexity": 1,
+      "card": {
+        "context": "c",
+        "contract": "beta(n) returns n * 2",
+        "acceptance": [
+          "the value is observed"
+        ],
+        "include": [
+          "tests/app-beta.test.mjs"
+        ],
+        "notes": [],
+        "examples": [
+          "f(1) is 2",
+          "f(2) is 3",
+          "f(0) is 1"
+        ]
+      },
+      "gate": {
+        "minTests": 1,
+        "tests": [
+          "tests/app-beta.test.mjs"
+        ]
+      },
+      "files": [
+        "src/app-beta.js",
+        "index.html"
+      ],
+      "deps": [
+        "test-app-beta",
+        "dev-app-alpha"
+      ],
+      "rev": 1
+    }
+  ]
+}
+
+# Scaffold Files
+- src/app-alpha.js
+- src/app-beta.js
+- index.html
+
+# Prior Open Findings
 - F1 [major|interface] dev-app-alpha: the unit of value 0 is not stated
 
 === MESSAGE user ===

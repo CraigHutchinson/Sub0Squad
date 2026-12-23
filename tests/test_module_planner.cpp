@@ -162,6 +162,23 @@ int main()
         CHECK(plan && plan->find("dev-app-gamma") && plan->find("test-app-gamma"));
         removeTree(d);
     }
+    {   // ... and one whose cards cannot be made is left out: it costs itself, not the plan already authored
+        const fs::path d = makeTempDir("module-cards-added-failed");
+        std::atomic<int> reviews{0};
+        fake::Engine engine([&](const fake::Request& r, int) {
+            if (about(r, "app.alpha")) return fake::Reply{alpha};
+            if (about(r, "app.beta")) return fake::Reply{beta};
+            if (about(r, "app.gamma")) return fake::Reply{"I cannot do that."};
+            return fake::Reply{reviews++ == 0 ? "FINDING | coverage | dev-app-beta | blocking | unowned: nothing shows the total; a `dev-app-gamma` card is needed\nVERDICT: revise\n"
+                                              : "VERDICT: accept\n"};
+        });
+        auto a = args(d, engine);
+        a.push_back("--plan-review");
+        CHECK_EQ(runLlmPlanner(a), 0);
+        const auto plan = Plan::fromJson(slurp(d / "plan.json"));
+        CHECK(plan && plan->find("dev-app-beta") && !plan->find("dev-app-gamma"));
+        removeTree(d);
+    }
     {   // the entry is the module that wires the others, wherever the design lists it; and a module with nothing to export needs no export
         const fs::path d = makeTempDir("module-cards-entry");
         fake::Engine engine([&](const fake::Request& r, int) {

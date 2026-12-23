@@ -344,11 +344,13 @@ int planPerModule(PlanningRun& run)
         p.reasons = {"Per-module plan from design.md"};
         std::set<std::string> seenStubs;
         for (const auto& mc : authored) {
+            if (mc.testItem.id.empty()) continue;   // a module the review asked for whose cards could not be made: the plan goes on without it
             p.items.push_back(mc.testItem);
             p.items.push_back(mc.devItem);
             for (const auto& s : mc.stubs)
                 if (seenStubs.insert(s.path).second) p.scaffold.push_back(s);
         }
+        for (auto& item : p.items) std::erase_if(item.deps, [&](const std::string& d) { return !p.find(d); });
         seedPlanFromBase(p, dir);   // a run on an existing product starts every workspace from it
         showTestersTheSource(p);
         for (const auto& m : mendPlan(p, rootKit(p))) mendsMade.push_back({totalCalls, m});
