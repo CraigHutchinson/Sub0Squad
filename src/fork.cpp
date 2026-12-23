@@ -16,6 +16,7 @@
 #include "sub0squad/verdict.hpp"
 #include "sub0squad/paths.hpp"
 #include "sub0squad/fork.hpp"
+#include "sub0squad/gate_records.hpp"
 
 #include "agent_impl.hpp"
 #include "sub0squad/prompts.hpp"
@@ -452,6 +453,7 @@ ForkResult runCanvasFork(const ForkOptions& o)
     fs::remove_all(out, ec);
     fs::create_directories(out, ec);
     const std::set<std::string> allowed(item.files.begin(), item.files.end());
+    pinAccepted(*plan, item, o.attempt, o.dir);
     long testCount = 0;
     const std::string disputeText = agent::takeDispute(o.dir, o.itemId, o.attempt);
     const std::string findings = agent::reviewFindingsFor(o.dir, o.itemId, o.attempt);

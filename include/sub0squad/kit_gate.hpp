@@ -70,7 +70,7 @@ struct Observed
 /// The baseline of a pass (docs/architecture/loop-core.md 5.7), written into `ws`: the starting files and the accepted outputs of the dependency closure
 /// (`buildWorkspace`), the node's own last accepted output if it has one, then the test files this pass wrote (`ownTests`, from `out`) and nothing else it wrote.
 [[nodiscard]] std::expected<void, std::string> buildBaseline(const KitManifest& kit, const Plan& plan, const std::string& itemId, const std::filesystem::path& workflowDir,
-                                                             const std::filesystem::path& out, const std::vector<std::string>& ownTests, const Workspace& ws);
+                                                             const std::filesystem::path& out, const std::vector<std::string>& ownTests, const GateWorkspace& ws);
 
 /// The gate: scope, workspace, probe, precheck, run, judge, publish. It does not throw: what goes wrong in the gate itself is a verdict of the
 /// harness category.
@@ -104,7 +104,7 @@ void writeReport(const Plan& plan, const KitManifest& kit, const Delivery& deliv
 
 /// startingFiles, then the accepted outputs of the dependency closure of `itemId`, written into `ws`.
 [[nodiscard]] std::expected<void, std::string> buildWorkspace(const KitManifest& kit, const Plan& plan, const std::string& itemId,
-                                                              const std::filesystem::path& workflowDir, const Workspace& ws);
+                                                              const std::filesystem::path& workflowDir, const GateWorkspace& ws);
 
 /// `kit-gate --workflow-dir D --item I --attempt N [--no-publish 1] [--ratchet 1] [--budget-ms B]`: exit 0 on pass, 1 otherwise.
 int runKitGate(const std::vector<std::string>& args);

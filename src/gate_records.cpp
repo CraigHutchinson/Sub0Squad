@@ -1,4 +1,5 @@
 #include "sub0squad/gate_records.hpp"
+#include "sub0canvas/canvas.hpp"
 #include "sub0squad/paths.hpp"
 #include "sub0squad/node.hpp"
 
@@ -142,6 +143,86 @@ std::string suiteRatchet(const fs::path& dir, const std::string& itemId, const s
     return {};
 }
 
+namespace {
+
+/// What every item but `self` has had accepted.
+std::map<std::string, AcceptedFile> acceptedByOthers(const Plan& plan, const std::string& self, const fs::path& dir)
+{
+    std::set<std::string> others;
+    for (const auto& item : plan.items)
+        if (item.id != self) others.insert(item.id);
+    return acceptedFiles(plan, dir, &others);
+}
+
+std::vector<std::string> linesKept(const std::string& text)
+{
+    std::vector<std::string> out;
+    std::istringstream in(text);
+    for (std::string line; std::getline(in, line);) out.push_back(line);
+    return out;
+}
+
+/// The one line edit that turns `base` into `changed`: what lies between their common start and common end.
+sub0canvas::CanvasOp changeOf(const std::string& base, const std::string& changed)
+{
+    const auto from = linesKept(base), to = linesKept(changed);
+    std::size_t head = 0, tail = 0;
+    while (head < from.size() && head < to.size() && from[head] == to[head]) ++head;
+    while (tail < from.size() - head && tail < to.size() - head && from[from.size() - 1 - tail] == to[to.size() - 1 - tail]) ++tail;
+    std::string body;
+    for (std::size_t i = head; i < to.size() - tail; ++i) body += to[i] + "\n";
+    if (from.size() - tail > head) return {sub0canvas::CanvasOp::Kind::replaceLines, static_cast<int>(head) + 1, static_cast<int>(from.size() - tail), {}, body};
+    return {sub0canvas::CanvasOp::Kind::insertAfter, static_cast<int>(head), 0, {}, body};
+}
+
+/// `ours`, made against `base`, over `theirs`, made against the same: the canvas rebases our edit over theirs, or refuses it where the lines meet.
+std::optional<std::string> rebased(const std::string& path, const std::string& base, const std::string& theirs, const std::string& ours, const std::string& by,
+                                   const std::string& holder)
+{
+    sub0canvas::Canvas canvas;
+    canvas.addFile(path, base);
+    if (!canvas.apply({path, 1, holder, {changeOf(base, theirs)}}).ok || !canvas.apply({path, 1, by, {changeOf(base, ours)}}).ok) return std::nullopt;
+    return canvas.text(path);
+}
+
+}  // namespace
+
+void pinAccepted(const Plan& plan, const WorkItem& item, int attempt, const fs::path& dir)
+{
+    const fs::path pin = WorkflowLayout{dir}.passDir(item.id, attempt) / "pin";
+    std::error_code ec;
+    fs::remove_all(pin, ec);
+    fs::create_directories(pin, ec);
+    const auto held = acceptedByOthers(plan, item.id, dir);
+    for (const auto& file : item.files)
+        if (const auto at = held.find(file); at != held.end()) {
+            fs::create_directories((pin / file).parent_path(), ec);
+            writeFile(pin / file, slurp(at->second.source));
+        }
+}
+
+std::expected<void, std::string> landOverAccepted(const Plan& plan, const WorkItem& item, int attempt, const fs::path& dir, const fs::path& staged)
+{
+    const fs::path pin = WorkflowLayout{dir}.passDir(item.id, attempt) / "pin";
+    std::error_code ec;
+    if (!fs::is_directory(pin, ec)) return {};
+    const auto held = acceptedByOthers(plan, item.id, dir);
+    for (const auto& file : item.files) {
+        const auto other = held.find(file);
+        if (other == held.end() || !fs::is_regular_file(staged / file, ec)) continue;
+        const std::string theirs = slurp(other->second.source), ours = slurp(staged / file);
+        if (theirs == ours) continue;
+        if (!fs::is_regular_file(pin / file, ec))
+            return std::unexpected("'" + file + "' was accepted by '" + other->second.item + "' and this attempt never saw it: build on that text");
+        const std::string base = slurp(pin / file);
+        if (base == theirs) continue;   // the attempt worked on their text
+        const auto merged = rebased(file, base, theirs, ours, item.id, other->second.item);
+        if (!merged) return std::unexpected("'" + file + "' was changed by '" + other->second.item + "' on the same lines since this attempt began: redo the change on their text");
+        writeFile(staged / file, *merged);
+    }
+    return {};
+}
+
 std::expected<void, std::string> publishAccepted(const Plan& plan, const WorkItem& item, int attempt, const fs::path& dir, int tests, int failing,
                      const std::vector<std::pair<std::string, std::string>>& extra)
 {
@@ -155,6 +236,7 @@ std::expected<void, std::string> publishAccepted(const Plan& plan, const WorkIte
     fs::remove_all(staged, ec);
     if (coordinator || revisionOnly) fs::create_directories(staged, ec);
     else if (auto copied = copyTree(attemptDir / "out", staged); !copied) return copied;
+    else if (auto landed = landOverAccepted(plan, item, attempt, dir, staged); !landed) return landed;
     fs::remove_all(accDir, ec);
     fs::create_directories(staged, ec);   // an attempt that wrote nothing is accepted as nothing
     fs::rename(staged, accDir, ec);

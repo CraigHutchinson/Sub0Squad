@@ -124,7 +124,7 @@ struct Command
 
     RunRequest run;
     run.kit = &kit;
-    run.ws = Workspace{root, {}};
+    run.ws = GateWorkspace{root, {}};
     run.tests = item.gate.tests;
     run.stubRun = seen.role == Role::tests;
     run.keep = keep;

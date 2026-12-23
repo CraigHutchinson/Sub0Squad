@@ -1,3 +1,4 @@
+#include "sub0squad/gate_records.hpp"
 #include "sub0squad/prompts.hpp"
 #include "sub0squad/cli_backend.hpp"
 #include "agent_impl.hpp"
@@ -697,6 +698,7 @@ int runCliAgent(const std::vector<std::string>& args)
             if (const WorkItem* work = plan->find(item)) {
                 const ItemChecks checks{workflowDir, *plan, item};
                 long testCount = 0;
+                pinAccepted(*plan, *work, attempt, workflowDir);
                 // Who the worker is, that checking is part of the work and how to push back: the built-in agent's workers are told this too.
                 task.promptText = stanceText("baseline", workOf(*work), WorkerShape::files) + "\n\n" + task.promptText;
                 task.promptText += "\n\n" + agent::buildCard(workflowDir, *plan, *work, item, "baseline", testCount, std::string::npos);   // a hosted model reads them whole

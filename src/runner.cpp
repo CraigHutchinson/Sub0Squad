@@ -73,7 +73,7 @@ CheckDirectory::~CheckDirectory()
     for (const fs::path& p : parents_) fs::remove(p, ec);   // only while empty
 }
 
-ScratchDir::ScratchDir(const Workspace& ws) : path_(fs::absolute(ws.scratchDir()))
+ScratchDir::ScratchDir(const GateWorkspace& ws) : path_(fs::absolute(ws.scratchDir()))
 {
     std::error_code ec;
     made_ = fs::create_directories(path_, ec);

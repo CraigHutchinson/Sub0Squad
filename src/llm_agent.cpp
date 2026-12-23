@@ -1,3 +1,4 @@
+#include "sub0squad/gate_records.hpp"
 #include "job_args.hpp"
 #include "agent_impl.hpp"
 #include "sub0squad/prompts.hpp"
@@ -180,6 +181,7 @@ int runLlmAgent(const std::vector<std::string>& args)
         if (plan1) { userFinal = user + "\nYour plan:\n" + plan1->content + "\nNow write the complete files.\n"; extraIn = plan1->promptTokens; extraOut = plan1->completionTokens; }
     }
     const fs::path attemptDir = WorkflowLayout{dir}.passDir(itemId, attempt);
+    pinAccepted(*plan, *item, attempt, dir);
     const fs::path out = attemptDir / "out";
     std::error_code ec;
     fs::remove_all(out, ec);

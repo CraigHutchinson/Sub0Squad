@@ -25,7 +25,7 @@
 namespace sub0squad {
 
 /// A workspace a runner works in: the root, and the directory for its own temporary files.
-struct Workspace
+struct GateWorkspace
 {
     std::filesystem::path root;
     std::filesystem::path scratch;  ///< empty: `<root>/.s0q`
@@ -38,7 +38,7 @@ struct Workspace
 class ScratchDir
 {
 public:
-    explicit ScratchDir(const Workspace& ws);
+    explicit ScratchDir(const GateWorkspace& ws);
     ~ScratchDir();
     ScratchDir(const ScratchDir&) = delete;
     ScratchDir& operator=(const ScratchDir&) = delete;
@@ -70,7 +70,7 @@ private:
 struct RunRequest
 {
     const KitManifest* kit = nullptr;
-    Workspace ws;
+    GateWorkspace ws;
     std::vector<std::string> tests;                 ///< workspace-relative test files
     std::filesystem::path keep{};                   ///< a directory kept between the attempts of one item, where a runner may keep what it can reuse (ctest: a
                                                     ///< mirror of the sources and their build, so CMake configures once); empty: nothing is kept

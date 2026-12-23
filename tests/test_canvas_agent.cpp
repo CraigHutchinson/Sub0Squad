@@ -342,6 +342,29 @@ int main()
         const auto seen = agent::projectFiles({}, plan, dir, "dev-me");
         CHECK(seen.at("src/other.js").text.find("other(y)") != std::string::npos && seen.at("src/other.js").text.find("41") == std::string::npos);
         CHECK(seen.at("src/other.js").origin.find("not built with you") != std::string::npos);
+        // Acceptance lands over what others had accepted since the attempt began: other lines merge, the same lines or an unseen file are refused by name.
+        put("z-first", "src/both.js", "one\ntwo\nthree\n");
+        WorkItem me = *plan.find("dev-me");
+        me.files = {"src/both.js"};
+        const auto stage = [&](const char* text) {
+            const auto at = dir / "staged";
+            fs::create_directories(at / "src");
+            std::ofstream(at / "src/both.js") << text;
+            return at;
+        };
+        const auto landed = [&] { return landOverAccepted(plan, me, 1, dir, dir / "staged"); };
+        pinAccepted(plan, me, 1, dir);
+        put("z-first", "src/both.js", "ONE\ntwo\nthree\n");             // theirs, after the pin
+        stage("one\ntwo\nTHREE\n");
+        CHECK(landed().has_value());
+        CHECK_EQ(slurp(dir / "staged/src/both.js"), std::string{"ONE\ntwo\nTHREE\n"});
+        stage("uno\ntwo\nthree\n");
+        CHECK(!landed().has_value() && landed().error().find("'z-first' on the same lines") != std::string::npos);
+        fs::remove_all(dir / "nodes" / "dev-me");
+        fs::create_directories(dir / "nodes" / "dev-me" / "pass-1" / "pin");   // it began before z-first accepted the file
+        CHECK(!landed().has_value() && landed().error().find("never saw it") != std::string::npos);
+        fs::remove_all(dir / "nodes" / "dev-me");
+        CHECK(landed().has_value());                                          // a worker that pins nothing (mock, human) lands as before
         fs::remove_all(dir);
     }
     {   // A project read is as large as the model can take, not a fixed cut: a long file is whole in a wide window and folded in a narrow one.

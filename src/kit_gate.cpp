@@ -442,7 +442,7 @@ void gate(const GateRequest& req, GateOutcome& out, std::unique_ptr<Loaded>& l, 
         if (!seen.scope.empty()) return done();
     }
 
-    const Workspace ws{attemptDir / "ws", {}};
+    const GateWorkspace ws{attemptDir / "ws", {}};
     fs::remove_all(ws.root, ec);
     if (const auto built = buildWorkspace(l->kit, l->plan, req.itemId, req.workflowDir, ws); !built) {
         seen.precheck = {finding(FailureClass::workspaceCorrupt, built.error())};
@@ -476,7 +476,7 @@ void gate(const GateRequest& req, GateOutcome& out, std::unique_ptr<Loaded>& l, 
     if (!coordinator && seen.role != Role::tests)
         for (const auto& t : seen.ownTests)
             if (std::ranges::find(item.gate.tests, t) != item.gate.tests.end()) baselineTests.push_back(t);
-    const Workspace baseWs{attemptDir / "ws-base", {}};
+    const GateWorkspace baseWs{attemptDir / "ws-base", {}};
     const RemovedAtEnd baseCleanup{baseWs.root};
     std::optional<ScratchDir> baseScratch;
     if (!baselineTests.empty()) {
@@ -607,7 +607,7 @@ void describeSources(GateObservation& seen, const std::filesystem::path& ws, con
 }
 
 std::expected<void, std::string> buildBaseline(const KitManifest& kit, const Plan& plan, const std::string& itemId, const std::filesystem::path& workflowDir,
-                                               const std::filesystem::path& out, const std::vector<std::string>& ownTests, const Workspace& ws)
+                                               const std::filesystem::path& out, const std::vector<std::string>& ownTests, const GateWorkspace& ws)
 {
     if (auto built = buildWorkspace(kit, plan, itemId, workflowDir, ws); !built) return built;
     if (auto copied = copyTree(WorkflowLayout{workflowDir}.acceptedDir(itemId), ws.root); !copied) return copied;   // what the node itself last had accepted
@@ -677,7 +677,7 @@ template <class Check, class Refused>
     const fs::path files = req.candidateDir.value_or(attemptDir / "out");
     std::error_code ec;
     if (!fs::exists(files, ec)) return refused(finding(FailureClass::formatError, "there are no files to check"));
-    const Workspace ws{attemptDir / "ws-pre", {}};
+    const GateWorkspace ws{attemptDir / "ws-pre", {}};
     fs::remove_all(ws.root, ec);
     const RemovedAtEnd scratchWorkspace{ws.root};
     if (const auto built = buildWorkspace(l.kit, l.plan, req.itemId, req.workflowDir, ws); !built) return refused(finding(FailureClass::workspaceCorrupt, built.error()));
@@ -730,7 +730,7 @@ std::string workerBrief(const KitManifest& kit, const Plan& plan)
 }
 
 std::expected<void, std::string> buildWorkspace(const KitManifest& kit, const Plan& plan, const std::string& itemId, const std::filesystem::path& workflowDir,
-                                                const Workspace& ws)
+                                                const GateWorkspace& ws)
 {
     if (auto written = writeFiles(startingFiles(kit, plan), ws.root); !written) return written;
     const auto closure = plan.dependencyClosure(itemId);

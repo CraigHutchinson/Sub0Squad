@@ -44,6 +44,13 @@ using ContractOfFile = std::function<std::vector<ContractFunction>(const std::st
 /// The test-name ratchet (docs/sessions/design-first.md 5.2 H1): the names once accepted for the item that are neither in `ran` nor recorded as removed
 /// ("; " between them). When none is missing and `keep`, `ran` becomes the item's list.
 [[nodiscard]] std::string suiteRatchet(const std::filesystem::path& workflowDir, const std::string& itemId, const std::vector<std::string>& ran, bool keep);
+/// Records what other items had accepted at each of `item`'s files when its attempt began (`<pass>/pin/`): what the acceptance lands against.
+void pinAccepted(const Plan& plan, const WorkItem& item, int attempt, const std::filesystem::path& workflowDir);
+/// The attempt's files in `staged` landed over what other items have had accepted since its pin (docs/sessions/canvas-view-adoption.md step 4): a change to
+/// other lines is merged, one that meets theirs, or that was made without seeing their file, is refused naming them. Attempts that pinned nothing (mock and
+/// human workers) are accepted as they are.
+[[nodiscard]] std::expected<void, std::string> landOverAccepted(const Plan& plan, const WorkItem& item, int attempt, const std::filesystem::path& workflowDir,
+                                                               const std::filesystem::path& staged);
 /// Publish an accepted attempt: `nodes/<id>/accepted/` and `accepted.json` (provenance; `extra` adds string fields). On failure what was accepted before stands.
 [[nodiscard]] std::expected<void, std::string> publishAccepted(const Plan& plan, const WorkItem& item, int attempt, const std::filesystem::path& workflowDir, int tests, int failing,
                      const std::vector<std::pair<std::string, std::string>>& extra = {});
