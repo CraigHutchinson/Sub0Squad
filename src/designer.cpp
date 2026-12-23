@@ -469,7 +469,7 @@ int runLlmDesigner(const std::vector<std::string>& args)
             const std::vector<ChatMessage> pMsgs{{"system", renderPrompt("designer/polish-system", scoped)}, {"user", pUser}};
             const auto pReply = model.ask(*engine, pMsgs, {std::format("call/designer/polish/r{}", pr), std::format("designer polish r{}", pr), "designer",
                                                            std::format("polish-r{}", pr), "designer", 1, calls}, maxTokens, timeoutSec);
-            if (!pReply || pReply->content.empty()) break;
+            if (!pReply || pReply->content.empty() || pReply->finishReason == "length") break;   // a cut revision would pass for a shorter brief
             const std::string trimmed = pReply->content;
             allReviews += (allReviews.empty() ? "" : "\n\n---\n\n") + trimmed + "\n";
             files::writeFile(dir / "design-review.md", allReviews);
