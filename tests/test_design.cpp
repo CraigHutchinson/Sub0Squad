@@ -38,6 +38,12 @@ static void repeated()
     CHECK_EQ(unsaidPoints(said, flash), flash);
     CHECK_EQ(unsaidPoints("", flash + flash), flash);
     CHECK_EQ(unsaidPoints(said, "prose only"), std::string{"prose only"});
+    {   // A revision replaces the brief only when it keeps every heading, name and number.
+        const std::string brief = "# Brief\n## Input\n- `onKey` listens on window; 60 fps, 1.5 s delay.\n";
+        CHECK(lostByRevision(brief, "# Brief\n## Input\n- `onKey` listens on window at 60 fps and waits 1.5 s. Escape pauses.\n## Audio\n- beep\n").empty());
+        CHECK_EQ(lostByRevision(brief, "# Brief\n## Input\n- the key handler listens on window; 60 fps, 1.5 s delay.\n"), (std::vector<std::string>{"`onKey`"}));
+        CHECK_EQ(lostByRevision(brief, "## Design Polish\n- clarify `onKey`\n").size(), static_cast<std::size_t>(4));
+    }
 }
 
 static void uncalled()

@@ -482,10 +482,13 @@ int runLlmDesigner(const std::vector<std::string>& args)
                 (void)runStore->link(rKey, "derived-from", "planning/design@r1", "designer-polish");
             }
             if (trimmed.find("NONE") == 0 || trimmed.find("CONVERGED") == 0 || trimmed.size() <= 16) break;
-            // Only what has not been said is added: the brief goes whole to every author, and a round that only repeats ends the polish.
-            const std::string fresh = unsaidPoints(brief, trimmed);
-            if (fresh.empty()) break;
-            brief += (brief.empty() ? "" : "\n\n") + std::string{"## Design Polish\n"} + fresh;
+            // The brief is revised, not appended to: it goes whole to every author. A revision that loses a heading, a name or a number is not used.
+            if (const auto lost = lostByRevision(brief, trimmed); !lost.empty()) {
+                std::fprintf(stderr, "llm-designer: polish %d: lost %zu (%s)\n", pr, lost.size(), lost.front().c_str());
+                break;
+            }
+            if (trimmed == brief) break;
+            brief = trimmed;
             files::writeFile(dir / "design-brief.md", brief);
             ++briefRev;
             if (runStore) {

@@ -218,6 +218,40 @@ std::vector<std::string> uncalledNewModules(const std::vector<std::pair<std::str
     return out;
 }
 
+std::vector<std::string> lostByRevision(std::string_view document, std::string_view revised)
+{
+    std::set<std::string> held;
+    std::istringstream lines{std::string{document}};
+    for (std::string line; std::getline(lines, line);)
+        if (line.starts_with("#")) held.insert(line.substr(0, line.find_last_not_of(" \t\r") + 1));
+    for (std::size_t open = document.find('`'); open != std::string_view::npos;) {
+        const std::size_t close = document.find('`', open + 1);
+        if (close == std::string_view::npos) break;
+        if (close > open + 1 && document.substr(open, close - open).find('\n') == std::string_view::npos) held.insert(std::string{document.substr(open, close - open + 1)});
+        open = document.find('`', close + 1);
+    }
+    const auto numbers = [](std::string_view text) {
+        std::set<std::string> out;
+        std::string run;
+        for (const char c : std::string{text} + " ") {
+            if (std::isdigit(static_cast<unsigned char>(c)) != 0 || (c == '.' && !run.empty())) run += c;
+            else {
+                while (!run.empty() && run.back() == '.') run.pop_back();
+                if (!run.empty()) out.insert(run);
+                run.clear();
+            }
+        }
+        return out;
+    };
+    std::vector<std::string> lost;
+    for (const auto& item : held)
+        if (revised.find(item) == std::string_view::npos) lost.push_back(item);
+    const auto kept = numbers(revised);
+    for (const auto& number : numbers(document))
+        if (!kept.contains(number)) lost.push_back(number);
+    return lost;
+}
+
 std::string unsaidPoints(std::string_view already, std::string_view round)
 {
     const auto entries = [](std::string_view text) {   // each list entry with its continuation lines

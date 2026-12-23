@@ -49,4 +49,8 @@ struct DesignProjection
 /// restates the last one adds nothing. Every distinct point is kept whole. A reply with no list entries is returned as it is.
 [[nodiscard]] std::string unsaidPoints(std::string_view already, std::string_view round);
 
+/// What a revision of a document loses of it: its headings, names in backticks and numbers that `revised` no longer holds, one per entry. Empty: nothing is
+/// lost, so the revision may replace the document.
+[[nodiscard]] std::vector<std::string> lostByRevision(std::string_view document, std::string_view revised);
+
 }  // namespace sub0squad

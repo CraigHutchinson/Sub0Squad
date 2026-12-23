@@ -174,7 +174,10 @@ bool reviewModulePlan(PlanningRun& run, ModuleSet& modules, PlanPublisher& publi
                 if (f.category == "brief-errata") errataBlock += "- " + f.text + "\n";
             if (!errataBlock.empty()) errataBlock = unsaidPoints(designBriefText, errataBlock);
             if (!errataBlock.empty()) {
-                designBriefText += "\n## Errata (Plan Review Round " + std::to_string(r) + ")\n" + errataBlock;
+                // One errata section, last in the brief and added to: a heading per round only repeated itself.
+                if (designBriefText.find("\n## Errata\n") == std::string::npos) designBriefText += "\n## Errata\n";
+                else if (!designBriefText.ends_with('\n')) designBriefText += '\n';
+                designBriefText += errataBlock;
                 writeFile(dir / "design-brief.md", designBriefText + "\n");
                 const std::string prevBrief = publisher.briefKey;
                 publisher.briefKey = publisher.publish("design-brief", ++publisher.briefRev, "design-brief.md", designBriefText + "\n", "plan-reviewer", prevBrief);
