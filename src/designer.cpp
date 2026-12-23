@@ -9,6 +9,7 @@
 #include "sub0squad/event_channel.hpp"
 #include "sub0squad/run_store.hpp"
 #include "agent_impl.hpp"
+#include "model_calls.hpp"
 #include "file_util.hpp"
 
 #include <algorithm>
@@ -230,10 +231,9 @@ int runLlmDesigner(const std::vector<std::string>& args)
     const int maxCalls = std::atoi(jobArg(args, "max-calls", "0").c_str());   // 0 = unlimited (no hardcoded scope cap)
     const int maxTokens = std::atoi(jobArg(args, "max-tokens", "0").c_str()) > 0 ? std::atoi(jobArg(args, "max-tokens").c_str()) : 12000;
     const int timeoutSec = std::atoi(jobArg(args, "timeout", "3300").c_str());
-    const fs::path storeDir = dir / "store";
-    const std::string docName = dir.filename().string();
-    std::unique_ptr<RunStoreWriter> runStore;
-    runStore = std::make_unique<RunStoreWriter>(RunStoreWriter::segmentPath(storeDir, "designer"), docName, "designer");
+    agent::ModelCalls model(dir, "designer");
+    const fs::path& storeDir = model.storeDir();
+    RunStoreWriter* const runStore = model.store();
 
     Section root{.id = "app", .text = "## app\n" + request + "\nCheck: every clause of the request is met in the assembled project\n", .provides = {}, .split = "divide", .observable = {}, .needs = {}, .size = 0};
     std::string design = root.text + "\n";
@@ -242,15 +242,6 @@ int runLlmDesigner(const std::vector<std::string>& args)
     std::set<std::string> known = baseModules(dir);   // a run on an existing product may call what is already built
     known.insert(root.id);
     int calls = 0;
-    struct Spent   // said once on every way out: the daemon's ledger reads these when the job ends
-    {
-        long in = 0, out = 0;
-        ~Spent()
-        {
-            events::metric("tokens.in", static_cast<double>(in));
-            events::metric("tokens.out", static_cast<double>(out));
-        }
-    } spent;
     std::string vision;
     if (ideationRounds > 0) {
         std::string accumulated;
@@ -262,16 +253,9 @@ int runLlmDesigner(const std::vector<std::string>& args)
             std::string ask = "# Request\n" + request;
             if (round > 1) ask += "\n\n# Prior Brainstorm\n" + accumulated + "\n\n# Round " + std::to_string(round);
             const std::vector<ChatMessage> msgs{{"system", renderPrompt(round == 1 ? "designer/ideate-diverge-system" : "designer/ideate-deepen-system", scoped)}, {"user", ask}};
-            const std::string callKey = std::format("call/designer/ideate/r{}", round);
-            std::unique_ptr<LiveFeedWriter> feed;
-            if (runStore) feed = std::make_unique<LiveFeedWriter>(storeDir, callKey, std::format("designer ideate r{}", round), "control/" + callKey, maxTokens);
-            const auto reply = chatCompleteMessages(*engine, msgs, maxTokens, timeoutSec, feed ? feed->deltaSink() : DeltaSink{});
-            if (feed) feed->finish(docName, "control", callKey, reply ? reply->promptTokens + reply->completionTokens : 0);
+            const auto reply = model.ask(*engine, msgs, {std::format("call/designer/ideate/r{}", round), std::format("designer ideate r{}", round), "designer",
+                                                         std::format("ideate-r{}", round), "designer", 1, calls}, maxTokens, timeoutSec);
             if (!reply) { std::fprintf(stderr, "llm-designer: ideate round %d: %s\n", round, reply.error().c_str()); return 2; }
-            spent.in += reply->promptTokens; spent.out += reply->completionTokens;
-            agent::recordTurnInStore(runStore.get(), storeDir,
-                                     {docName, "designer", std::format("ideate-r{}", round), "", "designer", 1, calls, *engine, engine->seed,
-                                      agent::formatMessagesForStore(msgs), *reply, reply->finishReason, ""});
             const std::string text = reply->content;
             if (round > 1 && text.find("CONVERGED") == 0) break;
             const std::string relPath = std::format("designer/ideation-r{}.md", round);
@@ -295,16 +279,8 @@ int runLlmDesigner(const std::vector<std::string>& args)
             const std::vector<ChatMessage> synthMsgs{
                 {"system", renderPrompt("designer/ideate-converge-system", scoped)},
                 {"user", "# Request\n" + request + "\n\n# Brainstorm\n" + accumulated}};
-            const std::string callKey = "call/designer/ideate/converge";
-            std::unique_ptr<LiveFeedWriter> feed;
-            if (runStore) feed = std::make_unique<LiveFeedWriter>(storeDir, callKey, "designer vision", "control/" + callKey, maxTokens);
-            const auto reply = chatCompleteMessages(*engine, synthMsgs, maxTokens, timeoutSec, feed ? feed->deltaSink() : DeltaSink{});
-            if (feed) feed->finish(docName, "control", callKey, reply ? reply->promptTokens + reply->completionTokens : 0);
+            const auto reply = model.ask(*engine, synthMsgs, {"call/designer/ideate/converge", "designer vision", "designer", "vision", "designer", 1, calls}, maxTokens, timeoutSec);
             if (!reply) { std::fprintf(stderr, "llm-designer: vision: %s\n", reply.error().c_str()); return 2; }
-            spent.in += reply->promptTokens; spent.out += reply->completionTokens;
-            agent::recordTurnInStore(runStore.get(), storeDir,
-                                     {docName, "designer", "vision", "", "designer", 1, calls, *engine, engine->seed,
-                                      agent::formatMessagesForStore(synthMsgs), *reply, reply->finishReason, ""});
             vision = reply->content;
             files::writeFile(dir / "design-vision.md", vision + "\n");
             if (runStore) {
@@ -329,16 +305,8 @@ int runLlmDesigner(const std::vector<std::string>& args)
             {"system", renderPrompt("designer/frame-system", scoped)},
             {"user", frameUser}
         };
-        const std::string callKey = "call/designer/a1/t" + std::to_string(calls);
-        std::unique_ptr<LiveFeedWriter> feed;
-        if (runStore) feed = std::make_unique<LiveFeedWriter>(storeDir, callKey, "designer frame", "control/" + callKey, maxTokens);
-        const auto reply = chatCompleteMessages(*engine, frameMsgs, maxTokens, timeoutSec, feed ? feed->deltaSink() : DeltaSink{});
-        if (feed) feed->finish(docName, "control", callKey, reply ? reply->promptTokens + reply->completionTokens : 0);
+        const auto reply = model.ask(*engine, frameMsgs, {"call/designer/a1/t" + std::to_string(calls), "designer frame", "designer", "app", "designer", 1, calls}, maxTokens, timeoutSec);
         if (!reply) { std::fprintf(stderr, "llm-designer: frame: %s\n", reply.error().c_str()); return 2; }
-        spent.in += reply->promptTokens; spent.out += reply->completionTokens;
-        agent::recordTurnInStore(runStore.get(), storeDir,
-                                 {docName, "designer", "app", "", "designer", 1, calls, *engine, engine->seed,
-                                  agent::formatMessagesForStore(frameMsgs), *reply, reply->finishReason, ""});
         brief = reply->content;
         files::writeFile(dir / "design-brief.md", brief + "\n");
         if (runStore) {
@@ -377,16 +345,9 @@ int runLlmDesigner(const std::vector<std::string>& args)
                                          "\nSend all of it again, changing only what the refusal names: every other section stays.\n";
             ++calls;
             const std::vector<ChatMessage> msgs{{"system", renderPrompt("designer/system")}, {"user", user}};
-            const std::string callKey = "call/designer/a1/t" + std::to_string(calls);
-            std::unique_ptr<LiveFeedWriter> feed;
-            if (runStore) feed = std::make_unique<LiveFeedWriter>(storeDir, callKey, "designer " + parent.id, "control/" + callKey, maxTokens);
-            const auto reply = chatCompleteMessages(*engine, msgs, maxTokens, timeoutSec, feed ? feed->deltaSink() : DeltaSink{});
-            if (feed) feed->finish(docName, "control", callKey, reply ? reply->promptTokens + reply->completionTokens : 0);
+            const agent::ModelCall call{"call/designer/a1/t" + std::to_string(calls), "designer " + parent.id, "designer", parent.id, "designer", 1, calls};
+            const auto reply = model.ask(*engine, msgs, call, maxTokens, timeoutSec);
             if (!reply) { std::fprintf(stderr, "llm-designer: %s: %s\n", parent.id.c_str(), reply.error().c_str()); return 2; }
-            spent.in += reply->promptTokens; spent.out += reply->completionTokens;
-            agent::recordTurnInStore(runStore.get(), storeDir,
-                                     {docName, "designer", parent.id, "", "designer", 1, calls, *engine, engine->seed,
-                                      agent::formatMessagesForStore(msgs), *reply, reply->finishReason, ""});
             files::writeFile(dir / "designer" / std::format("call-{}.md", calls), reply->content + "\n");
             children = childrenIn(reply->content, parent.id);
             // Tests are not a module (every module is tested by its own card). A part that only tests is dropped where it stands: nothing has to be
@@ -441,8 +402,7 @@ int runLlmDesigner(const std::vector<std::string>& args)
             }
             if (!problem.empty()) {
                 refused = reply->content;
-                agent::recordRefusalInStore(runStore.get(), storeDir, docName, "designer", parent.id, 1, calls,
-                                            "design-refused", problem, reply->content);
+                model.refused(call, "design-refused", problem, reply->content);
                 children.clear();
             }
             else if (!said.empty()) {
@@ -501,16 +461,9 @@ int runLlmDesigner(const std::vector<std::string>& args)
             if (!brief.empty()) pUser += "\n# Design Brief\n" + brief + "\n";
             pUser += "\n# Module Design (design.md)\n" + design + "\n";
             const std::vector<ChatMessage> pMsgs{{"system", renderPrompt("designer/polish-system", scoped)}, {"user", pUser}};
-            const std::string pKey = std::format("call/designer/polish/r{}", pr);
-            std::unique_ptr<LiveFeedWriter> pFeed;
-            if (runStore) pFeed = std::make_unique<LiveFeedWriter>(storeDir, pKey, std::format("designer polish r{}", pr), "control/" + pKey, maxTokens);
-            const auto pReply = chatCompleteMessages(*engine, pMsgs, maxTokens, timeoutSec, pFeed ? pFeed->deltaSink() : DeltaSink{});
-            if (pFeed) pFeed->finish(docName, "control", pKey, pReply ? pReply->promptTokens + pReply->completionTokens : 0);
+            const auto pReply = model.ask(*engine, pMsgs, {std::format("call/designer/polish/r{}", pr), std::format("designer polish r{}", pr), "designer",
+                                                           std::format("polish-r{}", pr), "designer", 1, calls}, maxTokens, timeoutSec);
             if (!pReply || pReply->content.empty()) break;
-            spent.in += pReply->promptTokens; spent.out += pReply->completionTokens;
-            agent::recordTurnInStore(runStore.get(), storeDir,
-                                     {docName, "designer", std::format("polish-r{}", pr), "", "designer", 1, calls, *engine, engine->seed,
-                                      agent::formatMessagesForStore(pMsgs), *pReply, pReply->finishReason, ""});
             const std::string trimmed = pReply->content;
             allReviews += (allReviews.empty() ? "" : "\n\n---\n\n") + trimmed + "\n";
             files::writeFile(dir / "design-review.md", allReviews);
