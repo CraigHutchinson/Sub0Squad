@@ -67,3 +67,14 @@ shim, and Windows were not reviewed.
 - **Triage** already matches whole words (K01), and a model run ignores the calculator blueprint, so neither is changed.
 - **Item 6:** "one near-pass rule" lowers the floor from 10 tests to 3, or one failing test; small suites are now repaired rather than divided.
 
+### What was not done, and why
+
+- **Adoption steps 1 (rest), 2 (composer), 3, 4 (write side), 5, 6 (rest), 7, 9, 10:** each either needs Canvas API that does not exist (a consumer cost
+  function and delta pricing; fold state on a session view; fork and land over several files; volatile regions; a locked-root MCP mode) or changes what
+  a model is shown in a way only a paired run can judge. Step 8 (name queries for stubs) needs no new API and is the next free step.
+- **D06** (unknown need): not mended, no refusal since row 188. **D12, D13** (off-by-default levers): the owner's call.
+- **Later, workflow and capability entries** (carried findings, amended cards, dispute caps, metrics, portal views, running-app review, tool box,
+  composer), the **kit programme** and the **programmes with their own briefs** are features, not fixes: none was started.
+- **Hygiene sweeps** (`printf`, splitting `test_workflow.cpp`, a tests-to-files selector): no behaviour at stake; the selector belongs with the gate work
+  another session holds.
+

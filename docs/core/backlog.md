@@ -11,7 +11,7 @@ Before adding a rule, find the cause in the run's evidence and ask whether an ex
 | # | Change | Why | Proof | Needs |
 |---|---|---|---|---|
 | 7 | **What is left of language and project rules as kit data:** stub and import forms (`checkWebScaffoldImports`, `stubPromisedNames`: adoption step 8); JavaScript mend patterns (G13: no web mend has fired, and `add-section` is unproven on JavaScript); the overseer's fatal signs and guidance (L21: only under `--ask`); the web kits' style preferences (K04: a prompt experiment, needs a model) | A new language still needs C++ for these | Kit fixtures; census | 11 |
-| 11 | **Canvas views replace every fixed cut** ([adoption programme](../sessions/canvas-view-adoption.md), steps 2 to 10); with it, bound the design brief (revise, not append) and give workers whole included files | D16, T02, T06, T07, T08, G12, Q05 | That brief's measures | its own steps |
+| 11 | **Canvas views replace every fixed cut** ([adoption programme](../sessions/canvas-view-adoption.md), steps 1 to 10); with it, bound the design brief (revise, not append) and give workers whole included files (T02: 7,000 and 1,500 character clips) | D16, T02, T06, T07, T08, G12, Q05. Done: the call record, the composite and edited sources, `@plan/`, one union of accepted work | That brief's measures; most rows need replays and then a paired model run | Canvas API named per step in that brief |
 
 ## Proofs that need a model (each on the owner's request)
 
@@ -44,7 +44,10 @@ kit versions side by side. External kits and parts need an explicit flag and use
 - **Capability:** drive and look at a running app during review; a sandboxed browser distribution; an asset library; the
   [tool box](../architecture/tool-box.md); the [prompt composer](../architecture/prompt-composer.md) (awaits the owner).
 - **Hygiene:** `printf` to `std::print`; prompt prose still in code ([inventory](../proving/prompt-remnants-2026-12-21.md)); a tests-to-files map with a
-  changed-files selector; CI toolchain update and a declared compiler floor; split `test_workflow.cpp`; flakes (`test_planner`, `test_e2e`, `test_idle`,
-  `test_loop_cases` 12.11); test directories left behind; a regression fixture for a refused runner thread (row 146).
+  changed-files selector; CI toolchain update and a declared compiler floor (owner decision, issue #19); split `test_workflow.cpp`; flakes (`test_planner`,
+  `test_loop_cases` 12.11); a regression fixture for a refused runner thread (row 146).
+- **`test_idle` under load** counts voluntary and forced context switches together; only voluntary ones show a polling loop. Needs
+  `Sub0Platform`'s `ProcessUsage` to report `voluntarySwitches` and `involuntarySwitches` apart; the test then holds the voluntary count to the same limit.
+  An exclusive lease was weighed against it: it delays every other holder and still cannot keep processes outside the lease off the machine.
 - **Sibling repositories:** Sub0Canvas gaps ([unified-workflow](../sessions/unified-workflow.md), [front door](../sessions/canvas-front-door.md));
   `Sub0Platform#1`; `Sub0LlmEngine`, `Sub0Pub` and `Sub0Llm` CI failures.

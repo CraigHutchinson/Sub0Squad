@@ -162,6 +162,9 @@ Steps 6 and 7 can run beside 4 and 5 once 3 has landed.
   from `persistCanvas` (the log replaces them); `CanvasTrial`-style whole-canvas copies.
 - **Proof:** the same gate verdicts on `test_kit_gate` and `test_kit_cases`. Two items accepting one path: the second is refused, naming the first. An attempt
   killed mid-way resumes at its last commit. A structure test: no project file is written outside the materialisation.
+- **Partly done** (2026-12-23): one union of accepted work in plan order (`acceptedFiles`) serves the gate's workspace, the product and a worker's project
+  reads, and a read outside the item's build shows declarations only (decision 13). It is still a union of `accepted/` folders, not a logged canvas: that
+  needs Canvas fork and land over several files, and create-if-absent materialisation.
 - **First increment:** the run canvas as the read model only. It is built at each acceptance and replaces `projectFiles` for every reader, with the
   dependency-closure rule. On its own it fixes the inconsistent unions and the unpinned reads.
 
