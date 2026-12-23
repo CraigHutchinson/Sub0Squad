@@ -352,14 +352,18 @@ RepairEdits applyRepairReply(const std::string& reply, const std::map<std::strin
         const auto before = files.find(path);
         if (before != files.end() && before->second == text) continue;
         // A wrong check is corrected, never emptied: a repair that leaves a check file with less to fail is refused.
-        const bool isCheck = path == "project-checks.json" || std::filesystem::path(path).filename().string().starts_with("sys-");
-        if (isCheck && before != files.end() && checkCount(text) < checkCount(before->second)) {
+        if (isCheckFile(path) && before != files.end() && checkCount(text) < checkCount(before->second)) {
             out.problems.push_back(path + ": refused, it removes assertions or expectations; correct the wrong value and keep every check");
             continue;
         }
         out.changed.emplace(path, text);
     }
     return out;
+}
+
+bool isCheckFile(const std::string& path)
+{
+    return path == "project-checks.json" || std::filesystem::path(path).filename().string().starts_with("sys-");
 }
 
 std::size_t checkCount(std::string_view text)
@@ -568,6 +572,46 @@ int runLlmValidator(const std::vector<std::string>& args)
         return out;
     };
 
+    // The checks are model-written too: before the product is touched, a failing check is judged against the brief, on its own and with reasoning.
+    const auto correctChecks = [&](int round, const std::string& failures) -> std::vector<std::string> {
+        std::ostringstream u;
+        u << "# Request\n" << request << "\n\n";
+        if (!brief.empty()) u << "# Design Brief (what the product must do)\n" << fitText(brief, 24000) << "\n\n";
+        u << "# Validation Checks\n";
+        for (const auto& t : listTests(project, kit.testSuffix))
+            if (!l1Tests.contains(t)) u << "=== FILE: " << t << " ===\n" << files::slurp(project / t) << "\n=== END FILE ===\n\n";
+        const std::string checks = files::slurp(project / "project-checks.json");
+        if (!checks.empty()) u << "=== FILE: project-checks.json ===\n" << checks << "\n=== END FILE ===\n\n";
+        u << "# Failures\n" << failures << "\n";
+
+        EngineProfile judge = *engine;
+        judge.thinking = true;
+        ++calls;
+        const std::vector<ChatMessage> msgs{{"system", renderPrompt("validator/check-system")}, {"user", u.str()}};
+        const std::string key = std::format("call/validator/checks/r{}", round);
+        auto feed = std::make_unique<LiveFeedWriter>(storeDir, key, std::format("validator checks r{}", round), "control/" + key, maxTokens);
+        const auto reply = chatCompleteMessages(judge, msgs, maxTokens, timeoutSec, feed->deltaSink());
+        feed->finish(docName, "control", key, reply ? reply->promptTokens + reply->completionTokens : 0);
+        if (!reply) {
+            std::fprintf(stderr, "llm-validate: check judge r%d: %s\n", round, reply.error().c_str());
+            return {};
+        }
+        spent.in += reply->promptTokens;
+        spent.out += reply->completionTokens;
+        agent::recordTurnInStore(runStore.get(), storeDir,
+                                 {docName, "validator", std::format("checks-r{}", round), "", "validator", 1, calls, *engine, engine->seed,
+                                  agent::formatMessagesForStore(msgs), *reply, reply->finishReason, ""});
+
+        std::vector<std::string> corrected;
+        for (const auto& [path, content] : applyRepairReply(reply->content, readRepairFiles(project), l1Tests).changed) {
+            if (!isCheckFile(path)) continue;
+            files::writeFile(project / path, content);
+            if (path == "project-checks.json") files::writeFile(dir / path, content);
+            corrected.push_back(path);
+        }
+        return corrected;
+    };
+
     int idleRounds = 0;   // unresolved rounds in a row that improved nothing
     for (int round = 1; round <= validationRounds; ++round) {
         events::progress(round - 1, validationRounds + 1, std::format("integration/system test audit (round {})", round));
@@ -670,9 +714,22 @@ int runLlmValidator(const std::vector<std::string>& args)
 
         if (updatedProjectChecks) (void)refreshDrive();
 
-        const RunReport rep = runSuite(listTests(project, kit.testSuffix));
-        const bool testsPassedInitial = rep.complete && rep.leafFailed() == 0 && rep.loadErrors.empty() && rep.buildErrors.empty() && rep.leafCount() > 0;
-        const auto initDriveDefects = driveStrict ? checkDriveDefects(driveText) : std::vector<std::string>{};
+        RunReport rep = runSuite(listTests(project, kit.testSuffix));
+        const auto clean = [](const RunReport& r) { return r.complete && r.leafFailed() == 0 && r.loadErrors.empty() && r.buildErrors.empty() && r.leafCount() > 0; };
+        auto initDriveDefects = driveStrict ? checkDriveDefects(driveText) : std::vector<std::string>{};
+        std::vector<std::string> correctedChecks;
+        if (!clean(rep) || !initDriveDefects.empty()) {
+            std::string failures = formatFailureSummary(rep);
+            for (const auto& defect : initDriveDefects) failures += "- " + defect + "\n";
+            if (!driveText.empty()) failures += "\n# Browser Drive Report\n" + driveText;
+            correctedChecks = correctChecks(round, failures);
+            if (!correctedChecks.empty()) {
+                (void)refreshDrive();
+                rep = runSuite(listTests(project, kit.testSuffix));
+                initDriveDefects = driveStrict ? checkDriveDefects(driveText) : std::vector<std::string>{};
+            }
+        }
+        const bool testsPassedInitial = clean(rep);
         VisualReviewOutcome visInit = runVisualReview(std::format("r{}-init", round));
         const bool passedInitial = testsPassedInitial && initDriveDefects.empty() && visInit.passed;
 
@@ -685,6 +742,7 @@ int runLlmValidator(const std::vector<std::string>& args)
             continue;
         }
         reportMd << "## Round " << round << "\n";
+        for (const auto& path : correctedChecks) reportMd << "- Corrected a check that disagreed with the brief: `" << path << "`\n";
         if (updatedProjectChecks) reportMd << "- Updated `project-checks.json` (scriptable UI journeys & visual rubric)\n";
         if (!roundNewTests.empty()) {
             reportMd << "- Authored tests: ";

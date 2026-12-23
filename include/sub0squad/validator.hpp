@@ -24,6 +24,9 @@ struct RepairEdits
 /// Files in `protectedFiles` (the accepted unit tests) and paths that leave the product are refused, and so is an edit that leaves a validation check file with less to fail.
 [[nodiscard]] RepairEdits applyRepairReply(const std::string& reply, const std::map<std::string, std::string>& files, const std::set<std::string>& protectedFiles);
 
+/// A check validation wrote itself (a `sys-*` test or `project-checks.json`): the only files a wrong expectation may be corrected in.
+[[nodiscard]] bool isCheckFile(const std::string& path);
+
 /// How many assertions, test cases and journey expectations a check file holds.
 [[nodiscard]] std::size_t checkCount(std::string_view text);
 
