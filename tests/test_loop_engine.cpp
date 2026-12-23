@@ -233,6 +233,25 @@ int main()
         acts = s.step();
         CHECK(acts.size() == 1 && acts[0].kind == WorkflowAction::Kind::raiseRequest && acts[0].request.kind == "blocker" && acts[0].request.from == "harness");
     }
+    {   // A root step's lost job spends no try either, so it has the same bound as a node's: run once more, then the owner is asked.
+        SCENARIO("loop-lost-root-step");
+        Sandbox sb;
+        Sim s = startLoop(sb, process, planOf(1));
+        auto acts = authorAndGate(s, "a", 1);
+        for (int guard = 0; guard < 4 && !std::ranges::any_of(acts, [](const WorkflowAction& a) { return a.kind == WorkflowAction::Kind::startJob && a.job.role == "integrator"; }); ++guard) {
+            s.run(acts);
+            acts = s.step();
+        }
+        auto ids = s.run(acts);
+        CHECK_EQ(ids.size(), std::size_t{1});
+        if (!ids.empty()) s.finishJob(ids.back(), JobState::lost);
+        acts = s.step();
+        CHECK(acts.size() == 1 && acts[0].kind == WorkflowAction::Kind::startJob && acts[0].job.role == "integrator");
+        ids = s.run(acts);
+        if (!ids.empty()) s.finishJob(ids.back(), JobState::lost);
+        acts = s.step();
+        CHECK(acts.size() == 1 && acts[0].kind == WorkflowAction::Kind::raiseRequest && acts[0].request.kind == "blocker" && acts[0].request.scope == std::vector<std::string>{"root.integrate"});
+    }
     {
         SCENARIO("loop-lost-review");
         Sandbox sb;

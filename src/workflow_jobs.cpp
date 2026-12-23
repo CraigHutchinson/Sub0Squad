@@ -853,7 +853,16 @@ bool advanceJobStep(const WorkflowRecord& wf, const Mine& mine, const WorkflowSe
         out.push_back(finish(WorkflowState::paused, "stage '" + name + "' has an infrastructure fault; repair it, then `sub0squad project resume " + wf.id + "`"));
         return true;
     }
-    if (facts.tries == 0) startIt();
+    // A lost job spends no try, so a step whose job dies every time would be paid for without end: it is run once more, then the owner is asked, as for a node.
+    const auto lost = std::ranges::count_if(mine.all, [&](const JobRecord* j) { return j->spec.item.empty() && j->spec.role == p.step && j->state == JobState::lost; });
+    if (latest && latest->state == JobState::lost && wf.spec.process.lostJob == "rerun") {
+        const auto again = [&] { startIt(); WorkflowAction a = std::move(out.back()); out.pop_back(); return a; };
+        if (!retryLost(wf, "root." + name, 0, lost, "The " + p.label + " step cannot run", "Its job was lost twice. Repair the cause, then answer retry.", again, out)) {
+            out.push_back(finish(WorkflowState::failed, p.label + ": stopped by the owner after its job was lost " + times(static_cast<int>(lost))));
+            return true;
+        }
+    }
+    else if (facts.tries == 0) startIt();
     else if (facts.active) {}   // wait
     else if (facts.succeeded) {
         // The job is done and the stage is not: either its output is still to be accepted, or the stage's exit asks for more than the job (a stall the
