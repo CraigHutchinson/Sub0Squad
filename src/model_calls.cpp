@@ -31,7 +31,9 @@ ModelCalls::ModelCalls(const std::filesystem::path& workflowDir, const std::stri
       writer_(std::make_unique<RunStoreWriter>(RunStoreWriter::segmentPath(storeDir_, writerName), document_, writerName)), replies_(workflowDir / "replies" / writerName)
 {
     std::error_code ec;
-    replaying_ = std::filesystem::exists(replies_ / "interrupted", ec);
+    if (std::filesystem::exists(replies_ / "interrupted", ec))
+        for (std::filesystem::directory_iterator it(replies_, ec), end; !ec && it != end; it.increment(ec))
+            if (it->path().filename() != "interrupted") earlier_.insert(it->path());
     // The slot of the job's lease, so the portal can show a slot's activity on the node that raised it.
     if (const char* slot = std::getenv("SUB0SQUAD_LEASE_INDEX"); slot && *slot) events::metric("engine.slot", static_cast<double>(std::atoi(slot)));
 }
@@ -44,8 +46,8 @@ std::expected<ChatResult, std::string> ModelCalls::ask(const EngineProfile& engi
     std::unique_ptr<LiveFeedWriter> feed;
     {
         const std::scoped_lock lock(mutex_);
-        if (std::error_code ec; replaying_ && paid) {
-            if (std::filesystem::is_regular_file(kept, ec)) {
+        if (std::error_code ec; paid && !earlier_.empty()) {
+            if (earlier_.erase(kept) != 0) {
                 // The first line is how the model ended; the rest is what it said.
                 const std::string text = sub0platform::readFileText(kept);
                 const auto at = text.find('\n');

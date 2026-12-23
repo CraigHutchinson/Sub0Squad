@@ -144,3 +144,33 @@ R27 to R29; one pass over `out/proving/e2e/run.sh` for ways it fails or pays twi
 Driven and right as they are: a restart adopts the running validator (its call is not sent again), pause and resume mid-validation, an enhancement that fails
 validation after a restart is taken back, a harness-faulted root step stays paused across a restart and runs again by `resume` or `retry`.
 A single provider fault on a hosted author still pauses its node for the owner: deliberate, so that nothing is paid again unasked.
+
+
+## Round 5 (2026-12-23)
+
+Scope: round four's left items weighed for an unattended paid run, round four's own waits and limits, and what happens when the bridge's spend or call cap is met
+mid-run. Proofs are unit tests, a scripted engine and scripted adapters under a real daemon; each new test fails on the round four sources. No model ran.
+
+**Major findings: 3 (R36, R37, R38), fixed. 0 major findings remain open.** None was met by a recorded run: they are read from the code and shown by tests.
+
+| # | Sev | Finding | Outcome and weighing |
+|---|---|---|---|
+| R36 | H | A cap or quota met mid-run failed it: the next item found no engine ("no healthy authorized engine", run failed), a planning or validation job was run again at once and failed with "exit code 1", and a held node asked for a retry that then failed the run | Fixed: the pass is queued and held, the workflow **pauses** saying why, and `project resume` (or answering a blocker) gives the engine one trial. A planning, design or validation job says `quota_exhausted` or `auth_required` and pauses too. No pass is spent |
+| R37 | H | A passing fault on a hosted author (timeout, 503, reset) either paused the node at once (another worker's success had marked the engine healthy, or the cooldown had passed) or was retried without limit but the approved calls. Round four's "pauses its node, deliberate" was only the first case | Fixed: the same pass is asked again at most 5 times (cooldowns of 15 to 240 s where the engine is still marked), then the node asks the owner. Each retry reserves a call. A ladder's sibling engine is still preferred |
+| R38 | H | R35 weighed again: one upstream 503 or timeout in the designer or planner failed the job, and the rerun, or the resume after a cap, paid every earlier call again | Fixed: a hosted completion is asked twice more after 500, 502, 503 or 504 (5 s, 20 s), and a job run after a lost call is given the earlier replies for identical requests (`<sandbox>/replies/`), without a call |
+| R34 | M | A validator that errs or is killed during an enhancement left the unjudged product in `product/` | Fixed: a run that ends failed puts the validated one back; the other is kept as `unvalidated-product/` |
+
+Round four's own code: the 429 waits, the 1500 s job limit and the staged copy are bounded and repeat nothing that was charged; the rerun of a lost root step
+asks the owner after the second loss. No new finding.
+
+**Second validation job after a plain failure** (not changed): in `calc-8` it never passed (0 of 3 pairs; unresolved 4 to 5, 3 to 3, 3 to 3), with harness
+faults then since fixed. The second planning job did pay (`calc-4`, `calc-10`). Making validation's `retries` 0 would also drop the retry after an engine fault,
+so it is the owner's call.
+
+Left, not major:
+
+- The bridge charges only what reports its usage: a timed-out or cut call costs nothing in its $ count, so its cap can read low. Its call limit counts it.
+  Calls already in flight can pass the $ cap by their own cost.
+- A cap met only at the validator's visual review is reported as not reviewed, and the run can still pass.
+- The approved-call limit (`--approve-calls`) pauses as before; going on needs the daemon started again with a larger number.
+- A run cancelled while paused keeps an unjudged enhancement in `product/`.

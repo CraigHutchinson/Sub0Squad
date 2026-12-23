@@ -10,6 +10,7 @@
 #include <filesystem>
 #include <memory>
 #include <mutex>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -53,7 +54,7 @@ private:
     std::unique_ptr<RunStoreWriter> writer_;
     /// Replies kept per request, so a job run again after an engine fault (a used-up cap, a timeout) is not charged twice for what it already had.
     std::filesystem::path replies_;
-    bool replaying_ = false;   ///< a job before this one ended on a failed call
+    std::set<std::filesystem::path> earlier_;   ///< the replies a job before this one left when a call failed, each given once
     mutable std::mutex mutex_;
     long in_ = 0, out_ = 0;
 };

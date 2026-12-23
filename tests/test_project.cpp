@@ -348,6 +348,25 @@ int main(int, char** argv)
         }
     }
 
+    { // Round 5: the spend cap met by a hosted planning call pauses the run, saying how to go on; resumed, the planner runs and its plan is taken.
+        const std::string plan = slurp(std::filesystem::path{SUB0SQUAD_SOURCE_DIR} / "tests" / "data" / "plans" / "planner-wordcount.json");
+        Squad sq(exe, "projcap");
+        fake::Engine engine({{.content = "spend cap, call limit or bucket used up", .status = 402}, {plan}});
+        sq.startDaemon(2, {"--frontier", "owner_approved_run", "--approve-workflow", "w-000001", "--approve-engine", "fake=http://127.0.0.1:" + std::to_string(engine.port()) + "/v1",
+                           "--approve-data", "public", "--approve-calls", "8"});
+        const Result started = sq.cli({"do", "write a word counting library in C++", "--agent", "llm", "--process", "planned", "--engine", engine.profile(65536) + ",offmachine=1",
+                                       "--allow-off-machine", "--data-class", "public", "--stop-after", "plan"}, true);
+        CHECK_EQ(started.exitCode, 0);
+        CHECK(waitWorkflow(sq, "w-000001", "paused", 60000));
+        CHECK(wfStatus(sq, "w-000001").find("quota_exhausted") != std::string::npos);
+        CHECK_EQ(engine.requestCount(), std::size_t{1});   // not asked again at once
+        CHECK_EQ(sq.cli({"project", "resume", "w-000001"}).exitCode, 0);
+        std::string status;
+        for (int i = 0; i < 600 && status.find("\"items\":[{") == std::string::npos; ++i) { sleepMs(50); status = wfStatus(sq, "w-000001"); }
+        CHECK(status.find("\"items\":[{") != std::string::npos);
+        (void)sq.cli({"project", "cancel", "w-000001"});
+    }
+
     { // Cancel mid-flight: every job is cancelled, the workflow is cancelled, nothing is left running.
         Squad sq(exe, "projcancel");
         sq.startDaemon(4);
