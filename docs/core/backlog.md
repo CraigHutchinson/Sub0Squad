@@ -46,7 +46,5 @@ kit versions side by side. External kits and parts need an explicit flag and use
 - **Hygiene:** `snprintf` into buffers to `std::format`; prompt prose still in code ([inventory](../proving/prompt-remnants-2026-12-21.md)); CI toolchain
   update and a declared compiler floor (owner decision, issue #19); a `test_planner` flake, not reproduced in 25 runs (record the failing check when it
   next happens).
-- **`test_idle` under load** counts voluntary and forced context switches together. The fix is on branch `fix/adoption-idle` and needs
-  `Sub0Platform`'s `fix/process-switches` merged first.
 - **Sibling repositories:** Sub0Canvas gaps ([unified-workflow](../sessions/unified-workflow.md), [front door](../sessions/canvas-front-door.md));
   `Sub0Platform#1`; `Sub0LlmEngine`, `Sub0Pub` and `Sub0Llm` CI failures.
