@@ -1221,6 +1221,28 @@ static std::vector<WorkflowAction> advancePass(const WorkflowRecord& wf, const J
         if (!terminalJob(j)) anyActive = true;
     }
 
+    // Every job left is queued behind an engine that is used up: nothing will move by itself, so the run says so and stops.
+    if (!wf.cancelRequested && anyActive && st.engineHealth) {
+        const JobRecord* stuck = nullptr;
+        bool moving = false;
+        for (const JobRecord* j : mine.all) {
+            if (terminalJob(j)) continue;
+            const auto health = st.engineHealth->stateOf(engineNameOf(j->spec));
+            const bool usedUp = j->state == JobState::queued && health && health->status == EngineHealthStatus::exhausted && !st.engineHealth->isEligible(health->engineId, st.nowSec) && health->untilSec <= 0.0;
+            if (usedUp) stuck = j; else moving = true;
+        }
+        const bool sibling = wf.spec.ladder && std::ranges::any_of(wf.spec.engines, [&](const std::string& raw) {
+            const auto p = EngineProfile::parse(raw);
+            return p && st.engineHealth->isEligible(p->name, st.nowSec);
+        });
+        if (stuck && !moving && !sibling) {
+            const auto health = st.engineHealth->stateOf(engineNameOf(stuck->spec));
+            out.push_back(finish(WorkflowState::paused, "engine '" + health->engineId + "' stopped: " + std::string{toString(health->lastFault)} +
+                                 " (the spend or call cap or the provider quota is used up, or the key is refused); nothing done is lost: raise or repair it, then `sub0squad project resume " + wf.id + "`"));
+            return out;
+        }
+    }
+
     if (wf.cancelRequested) {
         for (const JobRecord* j : mine.all) if (!terminalJob(j) && j->state != JobState::cancelling) {
             WorkflowAction a; a.kind = WorkflowAction::Kind::cancelJob; a.jobId = j->id; out.push_back(std::move(a));

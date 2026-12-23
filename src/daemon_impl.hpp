@@ -279,6 +279,8 @@ struct Daemon::Impl
     std::string doWorkflowCancel(const std::string& id);
     std::string doWorkflowPause(const std::string& id);
     std::string doWorkflowResume(const std::string& id, const std::string& specJson);
+    /// The owner says go on: each engine of the workflow that is used up gets one trial again.
+    void recheckExhausted(const WorkflowRecord& wf);
     /// `harness`: the daemon itself re-opens nodes of a running workflow (the enhancement stage), so the verb's state table does not apply and the guidance is the harness's.
     std::string doWorkflowRetry(const std::string& id, const std::string& specJson, bool harness = false);
     /// Take up what the enhancement stage wrote (enhance.hpp): when its job has succeeded and guidance is pending, re-open those nodes with it.

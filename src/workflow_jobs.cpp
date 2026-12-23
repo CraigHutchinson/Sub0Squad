@@ -25,6 +25,9 @@ namespace sub0squad {
 
 namespace {
 constexpr std::string_view kHostedReservationLimit = "hosted call reservation limit reached; owner approval is required to resume";
+/// How often one pass is asked again after a fault of the provider (a timeout, a 503, a reset): 15, 30, 60, 120 and 240 s of cooldown, about eight minutes of
+/// outage and six reserved calls, then the node asks the owner. A used-up cap or quota is not counted here: waiting does not mend it.
+constexpr long kMaxProviderRetries = 5;
 }
 
 NodeRules rulesOf(const LoopProcess& process)
@@ -428,6 +431,13 @@ bool voidsTaskAttempt(const JobRecord& job)
     return false;
 }
 
+bool stoppedByProvider(const JobRecord& job)
+{
+    if (job.state != JobState::failed) return false;
+    const auto fault = jobFailureClass(job);
+    return fault && (*fault == FailureClass::quotaExhausted || *fault == FailureClass::authRequired);
+}
+
 bool faultedByHarness(const JobRecord& job)
 {
     if (job.state != JobState::failed) return false;
@@ -459,11 +469,15 @@ std::expected<JobSpec, std::string> agentJob(const WorkflowRecord& wf, WorkflowS
     } else {
         engine = wf.spec.resolveEngine(role, st.engineHealth, st.offMachine, st.nowSec, st.reservedCalls);
     }
-    if (!engine && st.engineHealth) {
-        // A timed outage can leave one queued retry, held by the daemon until a half-open trial is due.
+    // A timed outage can leave one queued retry, held by the daemon until a half-open trial is due. With no such engine, one that is used up holds it too: the
+    // workflow is then paused (`advancePass`), not failed, and `resume` admits the job.
+    for (const bool timed : {true, false}) {
+        if (engine || !st.engineHealth) break;
         engine = wf.spec.resolveEngine(role, nullptr, st.offMachine, st.nowSec, st.reservedCalls, [&](const EngineProfile& candidate) {
             const auto health = st.engineHealth->stateOf(candidate.name);
-            return health && health->untilSec > 0.0 && (health->status == EngineHealthStatus::cooldown || health->status == EngineHealthStatus::exhausted);
+            if (!health) return false;
+            const bool waits = health->status == EngineHealthStatus::cooldown || health->status == EngineHealthStatus::exhausted;
+            return waits && (!timed || health->untilSec > 0.0);
         });
     }
     if (wf.spec.agent == "llm" && !engine) {
@@ -853,6 +867,12 @@ bool advanceJobStep(const WorkflowRecord& wf, const Mine& mine, const WorkflowSe
         out.push_back(finish(WorkflowState::paused, "stage '" + name + "' has an infrastructure fault; repair it, then `sub0squad project resume " + wf.id + "`"));
         return true;
     }
+    // The cap, the quota or the key: waiting and running again cannot help, and failing would end a run that only needs the owner.
+    if (latest && stoppedByProvider(*latest)) {
+        out.push_back(finish(WorkflowState::paused, "stage '" + name + "' stopped: " + std::string{toString(*jobFailureClass(*latest))} +
+                             " (the spend or call cap or the provider quota is used up, or the key is refused); raise or repair it, then `sub0squad project resume " + wf.id + "`"));
+        return true;
+    }
     // A lost job spends no try, so a step whose job dies every time would be paid for without end: it is run once more, then the owner is asked, as for a node.
     const auto lost = std::ranges::count_if(mine.all, [&](const JobRecord* j) { return j->spec.item.empty() && j->spec.role == p.step && j->state == JobState::lost; });
     if (latest && latest->state == JobState::lost && wf.spec.process.lostJob == "rerun") {
@@ -1031,10 +1051,19 @@ void advanceLeaf(const NodeCtx& nc, const NodeView& v, std::vector<WorkflowActio
         }
         if (!d && role == "agent" && latest->state == JobState::failed) {
             const auto fault = jobFailureClass(*latest);
-            if (fault && failureCategory(*fault) == FailureCategory::provider && st.engineHealth) {
+            // A fault of the provider: the same pass is asked again, a bounded number of times, unless the ladder has a sibling engine to hop to. Where the
+            // engine is used up the retry is queued and held, and the workflow pauses until the owner resumes it: no pass and no decision is spent.
+            if (fault && failureCategory(*fault) == FailureCategory::provider && st.engineHealth &&
+                (stoppedByProvider(*latest) || *fault == FailureClass::rateLimited || *fault == FailureClass::engineUnavailable || *fault == FailureClass::engineTimeout)) {
                 const auto health = st.engineHealth->stateOf(engineNameOf(latest->spec));
                 const auto eligible = wf.spec.resolveEngine(workRoute(wf, *v.item), st.engineHealth, st.offMachine, st.nowSec, st.reservedCalls);
-                if (!eligible && health && health->untilSec > 0.0 && !st.engineHealth->isEligible(health->engineId, st.nowSec)) {
+                const bool held = !eligible && health && !st.engineHealth->isEligible(health->engineId, st.nowSec);
+                const auto faults = std::ranges::count_if(v.attempts, [&](const JobRecord* j) {
+                    return j->spec.attempt == n && j->spec.role == "agent" && j->state == JobState::failed && !stoppedByProvider(*j) && jobFailureClass(*j) &&
+                           failureCategory(*jobFailureClass(*j)) == FailureCategory::provider;
+                });
+                // With a ladder and an engine free, the hop below is the answer; with none there is nothing to hop to.
+                if ((held || !wf.spec.ladder) && (stoppedByProvider(*latest) || faults <= kMaxProviderRetries)) {
                     // Same logical attempt; no new repair decision or task-attempt rung. Admission waits for the provider cooldown.
                     out.push_back(start(agentJob(wf, st, *v.item, n, v.latestTier, rules.author, rules.wall)));
                     return;

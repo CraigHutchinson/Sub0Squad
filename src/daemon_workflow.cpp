@@ -648,6 +648,19 @@ std::string Daemon::Impl::doWorkflowPause(const std::string& id)
     return w.take();
 }
 
+void Daemon::Impl::recheckExhausted(const WorkflowRecord& wf)
+{
+    for (const std::string& raw : wf.spec.engines) {
+        const auto profile = EngineProfile::parse(raw);
+        if (!profile) continue;
+        const auto health = engineHealth.stateOf(profile->name);
+        if (!health || health->status != EngineHealthStatus::exhausted) continue;
+        json::Writer audit;
+        audit.beginObject().kv("engineId", profile->name).kv("workflow", wf.id).endObject();
+        (void)record("engine.recheck", audit.take());
+    }
+}
+
 std::string Daemon::Impl::doWorkflowResume(const std::string& id, const std::string& specJson)
 {
     const WorkflowRecord* wf = wfStore.find(id);
@@ -671,9 +684,10 @@ std::string Daemon::Impl::doWorkflowResume(const std::string& id, const std::str
         for (const RootStep& step : wf->spec.process.root) {
             const JobRecord* latest = nullptr;
             for (const JobRecord* job : mine.all) if (job->spec.item.empty() && job->spec.role == step.job.step) latest = job;
-            if (latest && faultedByHarness(*latest)) again.push_back("root." + step.name);
+            if (latest && (faultedByHarness(*latest) || stoppedByProvider(*latest))) again.push_back("root." + step.name);
         }
     }
+    recheckExhausted(*wf);
     record("workflowResumed", wfbody::resumed(id, stopAfter, again.empty() || store.jobs().empty() ? std::string{} : store.jobs().back().id, again));
     if (const WorkflowRecord* now = wfStore.find(id)) clearFinishStatus(*now);
     advanceWorkflows();

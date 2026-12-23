@@ -110,6 +110,8 @@ std::string Daemon::Impl::answerRequest(const std::string& wfId, const std::stri
     // The engine decides what an answer does to a node (a revised contract is a new revision, a declined one changes nothing): an answer is read by the next
     // pass and never voids an accepted node.
     const RequestRecord copy = *req;
+    if (resolution == "retry" && by != "harness")   // "go on" from whoever can raise a cap: a used-up engine is tried once more, or the retry would be held
+        if (const WorkflowRecord* now = wfStore.find(wfId)) recheckExhausted(*now);
     record("workflowRequestAnswered", wfbody::requestAnswered(wfId, rid, answer, resolution, by));
     if (const WorkflowRecord* w2 = wfStore.find(wfId); w2 && resolution != "stop")
         applyGuidance(*w2, copy.scope, answer, false, by == "overseer" ? "Guidance from the overseer" : by == "planner" ? "The planner's answer to a request" : by == "harness" ? "The harness's enhancement request" : "Guidance from the owner");

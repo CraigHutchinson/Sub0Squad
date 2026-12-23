@@ -90,6 +90,30 @@ int main(int argc, char** argv)
         CHECK(completedStatus.contains("\"state\":\"succeeded\""));
         CHECK(completedStatus.contains("\"activeLadderRung\":null") && !completedStatus.contains(readyRung));
     }
+    {   // Round 5: the spend cap reached while workers build. The run pauses saying how to go on, and `resume` finishes it: the passes held are not spent.
+        Squad sq(exe, "cli-cap");
+        const auto adapter = writeLadderFixture(sq).adapter;   // its model `empty` has no quota; any other builds once released
+        const auto raised = sq.home() / "raised";
+        const auto capped = sq.home() / "capped";
+        std::ofstream(capped) << "#!/bin/sh\nmodel=empty\n[ -f " << raised << " ] && model=full\n"
+                              << "[ \"$1\" = run ] && sed -i \"s/\\\"model\\\": *\\\"[^\\\"]*\\\"/\\\"model\\\":\\\"$model\\\"/\" \"$3\"\nexec " << adapter << " \"$@\"\n";
+        std::filesystem::permissions(capped, std::filesystem::perms::owner_exec, std::filesystem::perm_options::add);
+        std::ofstream(sq.home() / "release-adapter") << "release\n";
+        sq.startDaemon(2, {"--frontier", "off"});
+        CHECK_EQ(sq.cli({"project", "submit", "--task", "calculator-py", "--agent", "llm", "--engine", "worker=" + capped.string() + ",kind=cli-adapter"}).exitCode, 0);
+        std::string status;
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(30);
+        while (std::chrono::steady_clock::now() < deadline) {
+            status = sq.cli({"project", "status", "w-000001", "--json"}).out;
+            if (!status.contains("\"state\":\"running\"")) break;
+            sleepMs(50);
+        }
+        CHECK(status.contains("\"state\":\"paused\""));
+        CHECK(status.contains("project resume w-000001"));
+        std::ofstream(raised) << "raised\n";
+        CHECK_EQ(sq.cli({"project", "resume", "w-000001"}).exitCode, 0);
+        CHECK_EQ(sq.cli({"project", "wait", "w-000001", "--timeout", "60"}).exitCode, 0);
+    }
 #endif
     {   // Row 146: a host that refuses a runner thread fails that job as a harness defect; the daemon and its other jobs go on.
         sub0platform::setEnvironment("SUB0SQUAD_TEST_REFUSE_RUNNER", "refused-thread");

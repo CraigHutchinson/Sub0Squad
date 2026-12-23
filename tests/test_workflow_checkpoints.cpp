@@ -146,6 +146,71 @@ int main()
         actions = s.step();
         CHECK(actions.size() == 1 && actions[0].job.role == "gate" && actions[0].job.attempt == 1);
     }
+    { // Round 5: a passing fault on a hosted author is retried a bounded number of times, then the owner is asked, whether or not the engine has recovered meanwhile
+      // (a parallel success marks it healthy, and the node then paused for the owner at its first fault).
+        Sim s;
+        EngineHealthStore health;
+        s.settings.engineHealth = &health;
+        s.settings.nowSec = 100.0;
+        WorkflowSpec spec;
+        spec.task = "t"; spec.sandboxDir = "/tmp/wf-provider-bound"; spec.agent = "llm";
+        spec.engines = {"model=http://127.0.0.1:9/v1"};
+        s.submit(spec);
+        s.feed("workflowPlanned", wfbody::planned("w-000001", onePlan()));
+        auto actions = s.step();
+        for (int fault = 1; fault <= 6; ++fault) {
+            CHECK(actions.size() == 1 && actions[0].kind == WorkflowAction::Kind::startJob && actions[0].job.attempt == 1);
+            if (actions.size() != 1 || actions[0].kind != WorkflowAction::Kind::startJob) break;
+            const auto ids = s.run(actions);
+            s.finishJob(ids[0], JobState::failed, R"({"code":1,"result":{"failureClass":"engine_timeout"}})");
+            actions = s.step();   // no engine.fault here: the engine reads healthy
+        }
+        CHECK(std::ranges::none_of(actions, [](const auto& a) { return a.kind == WorkflowAction::Kind::startJob; }));
+        CHECK(std::ranges::any_of(actions, [](const auto& a) { return a.kind == WorkflowAction::Kind::raiseRequest && a.request.blocking; }));
+    }
+    { // Round 5: a used-up cap holds the same pass and pauses the workflow, saying how to go on; it neither fails the run nor asks for a new pass.
+        Sim s;
+        EngineHealthStore health;
+        s.settings.engineHealth = &health;
+        s.settings.nowSec = 100.0;
+        WorkflowSpec spec;
+        spec.task = "t"; spec.sandboxDir = "/tmp/wf-provider-cap"; spec.agent = "llm";
+        spec.engines = {"model=http://127.0.0.1:9/v1"};
+        s.submit(spec);
+        s.feed("workflowPlanned", wfbody::planned("w-000001", makePlan()));
+        auto actions = s.step();
+        CHECK(actions.size() == 2);   // a and c; b waits for a
+        auto ids = s.run(actions);
+        if (ids.size() == 2) {
+            s.finishJob(ids[0], JobState::failed, R"({"code":1,"result":{"failureClass":"quota_exhausted"}})");
+            health.apply(JournalRecord{1, 100.0, "engine.fault", enginebody::fault("model", FailureClass::quotaExhausted, "cap")});
+            s.finishJob(ids[1], JobState::succeeded);
+            actions = s.step();
+            CHECK(std::ranges::none_of(actions, [](const auto& a) { return a.kind == WorkflowAction::Kind::raiseRequest || a.kind == WorkflowAction::Kind::recordDecision; }));
+            CHECK(std::ranges::any_of(actions, [](const auto& a) { return a.kind == WorkflowAction::Kind::startJob && a.job.item == "a" && a.job.attempt == 1; }));
+            const auto held = s.run(actions);
+            // c's gate runs and passes; then nothing but the held job is left.
+            for (const auto& id : held) if (s.job(id)->spec.role == "gate") s.finishJob(id, JobState::succeeded);
+            actions = s.step();
+            CHECK(actions.size() == 1 && actions[0].kind == WorkflowAction::Kind::finish && actions[0].finalState == WorkflowState::paused);
+            CHECK(!actions.empty() && actions[0].note.find("project resume w-000001") != std::string::npos);
+        }
+    }
+    { // Round 5: a planning job stopped by the cap pauses the run; it was run again at once and then failed the workflow, naming nothing.
+        Sim s = startSim();
+        auto actions = s.step();
+        CHECK(actions.size() == 1 && actions[0].job.role == "planner");
+        const auto ids = s.run(actions);
+        if (ids.size() == 1) {
+            s.finishJob(ids[0], JobState::failed, R"({"code":2,"result":{"failureClass":"quota_exhausted"}})");
+            actions = s.step();
+            CHECK(actions.size() == 1 && actions[0].kind == WorkflowAction::Kind::finish && actions[0].finalState == WorkflowState::paused);
+            s.run(actions);
+            s.feed("workflowResumed", wfbody::resumed("w-000001", "", ids[0], {"root.plan"}));
+            actions = s.step();
+            CHECK(actions.size() == 1 && actions[0].kind == WorkflowAction::Kind::startJob && actions[0].job.role == "planner");
+        }
+    }
     { // The state × verb table: every verb on every state, the refusals name what does act, and `resume` also re-opens a cancelled workflow.
         const WorkflowState states[] = {WorkflowState::running, WorkflowState::awaitingPlan, WorkflowState::paused, WorkflowState::succeeded, WorkflowState::failed, WorkflowState::cancelled};
         const WorkflowVerb verbs[] = {WorkflowVerb::pause, WorkflowVerb::resume, WorkflowVerb::retry, WorkflowVerb::cancel};
