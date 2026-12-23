@@ -115,10 +115,10 @@ Steps 6 and 7 can run beside 4 and 5 once 3 has landed.
 - **Removes:** nothing yet. The `*3`, `*3.2` and `/3.5` estimates go as each stage moves.
 - **Proof:** `test_outline`: the same inputs give the same bytes. A small project comes back whole. A large one comes back at its minimum with the focus open
   and its nearest neighbours before far files. Header rows never push a view past its maximum. An infeasible band says by how much.
-- **Done so far:** the floor (`FoldSpec::floor`) and the caller's ranking of files by nearness (`FoldSpec::nearest`).
-- **Next increment:** header and listing rows in the cost, **together with folding the listing**. Charging the listing alone was tried (2026-12-23): where the
-  listing is larger than the budget (40 files, 300 bytes) every file collapses to nothing, which the viewer's test rightly refuses. A hard maximum needs folders
-  that fold by distance from focus in the same change.
+- **Done so far** (2026-12-23): the floor (`FoldSpec::floor`); the caller's ranking of files by nearness (`FoldSpec::nearest`); a hard maximum for
+  project views, listing lines charged and far folders closed. Charging the listing without folding it was tried first: where the listing outran the budget,
+  every file collapsed to nothing, so a maximum nothing can meet now closes nothing.
+- **Left:** a pure cost function from the consumer; a raise priced as a delta; "minimum over maximum by n"; Squad's calibrated characters-per-token.
 
 ### 2. The composer core, and the canvas executor on a project view
 - **Canvas:** promote `CanvasSource` from the tests into the library. Add a composite source: mounts with their own ids (FOLDING.md 11.10), lifted from
