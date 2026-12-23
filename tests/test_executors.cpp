@@ -16,6 +16,11 @@
 #include <thread>
 
 #include "sub0squad/kit.hpp"
+#include "sub0squad/validator.hpp"
+#include "sub0squad/plan.hpp"
+#include "sub0squad/kit_gate.hpp"
+#include "fake_engine.hpp"
+#include "kit_run.hpp"
 
 using namespace e2e;
 namespace fs = std::filesystem;
@@ -272,5 +277,48 @@ int main(int, char** argv)
     runWorkflow(exe, "canvas", "exec-canvas");
     runWorkflow(exe, "fork", "exec-fork");
     runDataOnlyKit(exe);
+    {   // What validation repaired outlives a later integration, and an enhancement that does not pass validation is taken back.
+        using namespace sub0squad;
+        using sub0platform::readFileText;
+        const auto has = [](const std::string& text, const char* needle) { return text.find(needle) != std::string::npos; };
+        const fs::path dir = makeTempDir("validator-kept");
+        adoptKits(dir);
+        const KitFixture& fixture = *findFixture("calculator-py");
+        const Plan plan = *Plan::fromJson(fixture.plan);
+        CHECK(sub0platform::writeFile(dir / "plan.json", plan.toJson()).has_value());
+        for (const char* id : {"test-engine", "dev-engine", "test-app", "dev-app"}) {
+            for (const auto& file : plan.find(id)->files) CHECK(sub0platform::writeFile(dir / "nodes" / id / "pass-1" / "out" / file, fixture.file(file, false)).has_value());
+            GateRequest gate;
+            gate.workflowDir = dir; gate.itemId = id; gate.attempt = 1;
+            CHECK(runGate(gate).verdict.outcome == Outcome::pass);
+        }
+        CHECK_EQ(runIntegrate(dir, std::chrono::seconds(120)), 0);
+        const std::string repaired = fixture.file("calc/engine.py", false) + "\nVALIDATED = True\n";
+        const std::string check = "import unittest\nfrom calc import engine\n\n\nclass Sys(unittest.TestCase):\n    def test_validated(self):\n        self.assertTrue(engine.VALIDATED)\n";
+        const auto validate = [&](const std::vector<fake::Reply>& replies) {
+            fake::Engine engine(replies);
+            return runLlmValidator({"--workflow-dir", dir.string(), "--request", "a calculator", "--engine", engine.profile(), "--validation-rounds", "1",
+                                    "--repair-attempts", "1", "--timeout", "30"});
+        };
+        const std::string audit = "=== FILE: tests/sys-e2e_test.py ===\n" + check + "=== END FILE ===\n";
+        // the job that repairs fails on something else; the daemon's retry of it passes and still has the repair to keep
+        const std::string audit2 = audit + "=== FILE: tests/sys-other_test.py ===\nimport unittest\nfrom calc import engine\n\n\nclass Other(unittest.TestCase):\n    def test_other(self):\n        self.assertTrue(engine.OTHER)\n=== END FILE ===\n";
+        CHECK_EQ(validate({{audit2}, {"The check is right."}, {"=== FILE: calc/engine.py ===\n" + repaired + "=== END FILE ===\n"}, {"I cannot repair this."}}), 1);
+        CHECK(!has(sub0platform::readFileText(dir / "nodes/dev-engine/accepted/calc/engine.py"), "VALIDATED"));
+        fs::remove(dir / "product/tests/sys-other_test.py");
+        CHECK_EQ(validate({{audit}}), 0);
+        CHECK(has(sub0platform::readFileText(dir / "nodes/dev-engine/accepted/calc/engine.py"), "VALIDATED"));
+        CHECK_EQ(runIntegrate(dir, std::chrono::seconds(120)), 0);
+        CHECK(has(sub0platform::readFileText(dir / "product/calc/engine.py"), "VALIDATED"));
+
+        CHECK(sub0platform::writeFile(dir / "enhancement-unproved", "\n").has_value());
+        CHECK(sub0platform::writeFile(dir / "nodes/dev-engine/accepted/calc/engine.py", fixture.file("calc/engine.py", false) + "\nENHANCED = True\n").has_value());
+        CHECK_EQ(runIntegrate(dir, std::chrono::seconds(120)), 0);
+        CHECK_EQ(validate({{audit}, {"The check is right."}, {"I cannot repair this."}}), 0);
+        for (const char* path : {"product/calc/engine.py", "nodes/dev-engine/accepted/calc/engine.py"})
+            CHECK(has(sub0platform::readFileText(dir / path), "VALIDATED") && !has(sub0platform::readFileText(dir / path), "ENHANCED"));
+        CHECK(!fs::exists(dir / "enhancement-unproved"));
+        removeTree(dir);
+    }
     return finish();
 }
