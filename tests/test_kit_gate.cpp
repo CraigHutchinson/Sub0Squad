@@ -1,6 +1,7 @@
 // The kit core's gate and integrator (include/sub0squad/kit_gate.hpp, docs/architecture/kit-core.md sections 5, 6, 8 and 9), and what the engine does with a
 // verdict: plan-4 and its checks; every step of the flow on a real Python workspace; deadlines; leftovers; reuse; a gate that cannot judge. argv[1] is the
 // program (the `kit-gate` job is run as the daemon runs it).
+#include "sub0platform/file.hpp"
 #include "sub0squad/gate_records.hpp"
 #include "workflow_sim.hpp"
 
@@ -197,12 +198,12 @@ void flow(const fs::path& base, const fs::path& exe)
     CHECK(has(runGate(ratchet).verdict.forWorker, "test removed without a decision: a test that was removed"));
     fs::remove(dir / "nodes/dev-engine/suite.txt");
 
-    // scope: a file outside the item's own, and a missing one; nothing is run
+    // scope: a file outside the item's own is left out and the rest judged; a missing one is refused and nothing is run
     writeAttempt(dir, "dev-engine", 4, fixture, plan);
     put(dir / "nodes/dev-engine/pass-4/out/calc/other.py", "x = 1\n");
     const GateOutcome outside = gate(dir, "dev-engine", 4);
-    CHECK(outside.verdict.outcome == Outcome::fail && outside.verdict.cls == FailureClass::scopeViolation);
-    CHECK(!fs::exists(dir / "nodes/dev-engine/pass-4/ws"));
+    CHECK(outside.verdict.outcome == Outcome::pass);
+    CHECK(sub0platform::readFileText(dir / "nodes/dev-engine/pass-4/dropped.txt").contains("calc/other.py") && !fs::exists(dir / "nodes/dev-engine/pass-4/ws/calc/other.py"));
     put(dir / "nodes/dev-engine/pass-5/out/calc/engine.py", "");
     CHECK(gate(dir, "dev-engine", 5).verdict.cls == FailureClass::formatError);
 

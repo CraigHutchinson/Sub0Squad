@@ -190,8 +190,8 @@ void cases(Sequences& out)
         pair.attempt("test-engine", 2, reference("test-engine"));
         pair.gate("test-engine", 2, "pass", "the reference tests");
 
-        pair.attempt("dev-engine", 1, {{engine, reference("dev-engine").at(engine)}, {"stray.txt", "x"}});
-        pair.gate("dev-engine", 1, "fail", "a file outside the item's");
+        pair.attempt("dev-engine", 1, {{engine, platform.syntaxError}, {"stray.txt", "x"}});
+        pair.gate("dev-engine", 1, "fail", "a file outside the item's is left out, and the item's own judged");
         pair.attempt("dev-engine", 2, text(""));
         pair.gate("dev-engine", 2, "fail", "an empty file");
         pair.attempt("dev-engine", 3, text(platform.syntaxError));

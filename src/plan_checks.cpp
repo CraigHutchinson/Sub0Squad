@@ -554,7 +554,8 @@ std::vector<std::string> checkWebScaffoldImports(const Plan& plan)
 
     for (const auto& f : plan.scaffold) {
         if (endsWith(f.path, ".js") || endsWith(f.path, ".mjs")) {
-            if (f.content.find("export ") == std::string::npos && f.content.find("export{") == std::string::npos)
+            const auto owner = std::ranges::find_if(plan.items, [&](const WorkItem& it) { return writesCode(workOf(it)) && std::ranges::find(it.files, f.path) != it.files.end(); });
+            if (f.content.find("export ") == std::string::npos && f.content.find("export{") == std::string::npos && (owner == plan.items.end() || declaresFunctions(owner->card.contract)))
                 problems.push_back("scaffold '" + f.path + "' has no export declarations: export every contract symbol as a thin neutral stub");
             // Structural non-functionality guard (no arbitrary total line cap — scales to any number of exports):
             // refuse imperative control flow, stateful collections, or DOM/RAF runtime wiring inside stubs so intent:new tests fail before implementation.
@@ -716,6 +717,8 @@ std::string contradictedExample(std::string_view cardText, const std::vector<std
                 if (other == call && given != value) return "the card says " + call + " is " + given + ", but its worked example says it is " + value;
     return {};
 }
+
+bool declaresFunctions(std::string_view contract) { return !contractNames(contract).declared.empty(); }
 
 bool requestNames(std::string_view request, std::string_view signature)
 {

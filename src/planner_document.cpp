@@ -3,6 +3,7 @@
 
 #include "agent_impl.hpp"
 #include "file_util.hpp"
+#include "sub0squad/canvas.hpp"
 #include "sub0squad/event_channel.hpp"
 #include "sub0squad/plan_lint.hpp"
 #include "sub0squad/prompts.hpp"
@@ -18,6 +19,35 @@ namespace sub0squad::planning {
 
 namespace fs = std::filesystem;
 using files::writeFile;
+
+namespace {
+
+/// The plan document after a repair reply: each part applied on its own, so one bad edit never costs the others.
+struct DocumentEdit
+{
+    std::map<std::string, std::string> files;
+    std::vector<std::string> problems;
+    bool changed = false;
+};
+
+DocumentEdit editDocument(const std::string& reply, const std::map<std::string, std::string>& doc, const std::set<std::string>& allowed)
+{
+    DocumentEdit out;
+    sub0canvas::Canvas canvas;
+    for (const auto& [path, text] : doc) canvas.addFile(path, text);
+    const sub0canvas::CanvasReply parsed = sub0canvas::parseCanvasReply(reply, {}, doc);
+    const auto applied = sub0canvas::applyReply(canvas, parsed, {allowed, "planner", true});
+    if (!applied) {
+        out.problems = {applied.error()};
+        return out;
+    }
+    out.problems = applied->skipped;
+    out.files = canvas.files();
+    out.changed = out.files != doc;
+    return out;
+}
+
+}  // namespace
 
 int planAsDocument(PlanningRun& run)
 {
@@ -166,12 +196,14 @@ int planAsDocument(PlanningRun& run)
             std::set<std::string> allowed;
             for (const auto& [path, text] : doc) allowed.insert(path);
             for (const auto& b : blocks) allowed.insert(b.path);
-            if (auto next = applyReplyText(reply->content, doc, allowed, "planner")) {
-                doc = std::move(*next);
+            const DocumentEdit next = editDocument(reply->content, doc, allowed);
+            if (next.changed) {
+                doc = next.files;
                 edited = true;
+                for (const auto& part : next.problems) std::fprintf(stderr, "llm-planner: turn %d: not applied: %s\n", turn, part.c_str());
             } else {
                 problems = lastProblems;   // the edits changed nothing, so the original problems stand
-                problems.insert(problems.begin(), "your edits were not applied (nothing changed): " + next.error());
+                problems.insert(problems.begin(), "your edits were not applied (nothing changed): " + (next.problems.empty() ? std::string{"the reply holds no edit blocks"} : next.problems.front()));
             }
         }
         if (edited) {   // rebuild the plan from the edited document

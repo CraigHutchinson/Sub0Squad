@@ -416,9 +416,14 @@ void gate(const GateRequest& req, GateOutcome& out, std::unique_ptr<Loaded>& l, 
     if (!coordinator) {
         if (!fs::exists(mine, ec)) seen.scope.push_back(finding(FailureClass::formatError, "the agent wrote nothing"));
         else {
+            // A file that is not the item's is left out and said: the rest of the pass is still judged.
+            std::string dropped;
             for (const auto& rel : sortedFilesUnder(mine))
-                if (std::ranges::find(item.files, rel) == item.files.end())
-                    seen.scope.push_back(finding(FailureClass::scopeViolation, "'" + rel + "' is outside the item's editable files (" + item.files.front() + "...)", rel));
+                if (std::ranges::find(item.files, rel) == item.files.end()) dropped += rel + "\n";
+            if (!dropped.empty()) {
+                writeFile(attemptDir / "dropped.txt", dropped);
+                std::printf("gate: left out, not the item's files:\n%s", dropped.c_str());
+            }
             for (const auto& f : item.files)
                 if (!fs::exists(mine / f, ec) || fs::file_size(mine / f, ec) == 0)
                     seen.scope.push_back(finding(FailureClass::formatError, "expected file '" + f + "' is missing or empty", f));
@@ -433,9 +438,14 @@ void gate(const GateRequest& req, GateOutcome& out, std::unique_ptr<Loaded>& l, 
         return done();
     }
     if (!coordinator)
-        if (const auto copied = copyTree(mine, ws.root); !copied) {
-            seen.precheck = {finding(FailureClass::workspaceCorrupt, copied.error())};
-            return done();
+        for (const auto& file : item.files) {
+            std::error_code copyError;
+            fs::create_directories((ws.root / file).parent_path(), copyError);
+            fs::copy_file(mine / file, ws.root / file, fs::copy_options::overwrite_existing, copyError);
+            if (copyError) {
+                seen.precheck = {finding(FailureClass::workspaceCorrupt, "cannot copy '" + file + "' into the gate's workspace: " + copyError.message())};
+                return done();
+            }
         }
     if (seen.role == Role::tests) stubPromisedNames(l->plan, item, ws.root, seen.ownTests);
     const ScratchDir scratch{ws};

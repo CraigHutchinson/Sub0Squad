@@ -87,6 +87,9 @@ struct PlanFinding
     [[nodiscard]] bool needsWork() const { return severity == "blocking" || severity == "major"; }
 };
 
+/// Whether a contract declares any function (`name(`): a module whose contract declares none has nothing to export.
+[[nodiscard]] bool declaresFunctions(std::string_view contract);
+
 /// The new modules an `unowned:` blocking finding asks for: each `dev-app-<name>` it names that no module of `leafIds` has, as the module's id.
 [[nodiscard]] std::vector<std::string> unownedNewModules(const PlanFinding& finding, const std::vector<std::string>& leafIds);
 

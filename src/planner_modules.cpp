@@ -23,6 +23,37 @@
 
 namespace sub0squad::planning {
 
+namespace {
+
+/// Every module that `leaves[from]` needs, directly or through another (a need may name a parent: all of its leaves).
+std::set<std::size_t> needed(const std::vector<DesignModule>& leaves, std::size_t from)
+{
+    std::set<std::size_t> out;
+    std::vector<std::size_t> open{from};
+    while (!open.empty()) {
+        const std::size_t at = open.back();
+        open.pop_back();
+        for (const auto& n : leaves[at].needs)
+            for (std::size_t i = 0; i < leaves.size(); ++i)
+                if ((leaves[i].id == n || leaves[i].id.starts_with(n + ".")) && out.insert(i).second) open.push_back(i);
+    }
+    return out;
+}
+
+/// The module that assembles the program: of those nothing needs, the one that needs the most; the last written among equals.
+std::size_t entryModule(const std::vector<DesignModule>& leaves)
+{
+    std::set<std::size_t> used;
+    for (std::size_t i = 0; i < leaves.size(); ++i) used.merge(needed(leaves, i));
+    std::size_t entry = leaves.size() - 1, most = 0;
+    for (std::size_t i = 0; i < leaves.size(); ++i)
+        if (!used.contains(i))
+            if (const std::size_t wires = needed(leaves, i).size(); wires >= most) { entry = i; most = wires; }
+    return entry;
+}
+
+}  // namespace
+
 using files::slurp;
 using files::writeFile;
 
@@ -100,7 +131,7 @@ int planPerModule(PlanningRun& run)
     const std::string modSysPrompt = renderPrompt("planner/module-card-system", {{"cardBudget", std::to_string(Plan::kCardBudgetTokens)}});
     struct ModuleCards { WorkItem testItem, devItem; std::vector<PlanFile> stubs; };
     std::vector<ModuleCards> authored(design->leaves.size());
-    const std::size_t entryLeaf = design->leaves.size() - 1;   // the design's last module assembles the rest; one added later for an unowned file does not
+    const std::size_t entryLeaf = entryModule(design->leaves);   // fixed from the design: a module added later for an unowned file is not it
     std::mutex sharedMu;
     int totalCalls = 0;
 
@@ -129,10 +160,7 @@ int planPerModule(PlanningRun& run)
         if (isEntry) {
             for (const auto& other : design->leaves) {
                 if (other.id == m.id) continue;
-                const bool needsMe = std::ranges::any_of(other.needs, [&](const std::string& n) {
-                    return m.id == n || (m.id.size() > n.size() && m.id.starts_with(n + "."));
-                });
-                if (needsMe) continue;
+                if (needed(design->leaves, static_cast<std::size_t>(&other - design->leaves.data())).contains(idx)) continue;   // it waits for this one, however far
                 const std::string depDev = "dev-" + slugOf(other.id);
                 if (std::ranges::find(reqDeps, depDev) == reqDeps.end()) {
                     reqDeps.push_back(depDev);
@@ -252,7 +280,7 @@ int planPerModule(PlanningRun& run)
                 if (itS == stubs.end()) {
                     if (isJs) return std::unexpected("missing FILE block with export declarations for " + f);
                     stubs.push_back({f, f.ends_with(".html") ? "<!doctype html><meta charset=\"utf-8\"><body></body>\n" : (f.ends_with(".json") ? "{}\n" : "// stub\n")});
-                } else if (isJs && itS->content.find("export ") == std::string::npos && itS->content.find("export{") == std::string::npos)
+                } else if (isJs && itS->content.find("export ") == std::string::npos && itS->content.find("export{") == std::string::npos && declaresFunctions(di.card.contract))
                     return std::unexpected("stub FILE block for " + f + " has no export declarations");
             }
             // What a plan holds every item to (card size, entry lengths, paths) is held here, to this pair: found at assembly it would refuse the whole plan.

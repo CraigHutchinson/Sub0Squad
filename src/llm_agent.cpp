@@ -303,10 +303,16 @@ int runLlmAgent(const std::vector<std::string>& args)
         }
         std::map<std::string, std::string> files;
         std::size_t fileChars = 0;
+        std::string leftOut;   ///< the parts of this reply that could not apply, for the next turn
         if (!replyBlocks.error.empty() || replyBlocks.hasEdits()) {
             Canvas draft;
             for (const auto& [path, text] : currentFiles) draft.addFile(path, text);
-            const auto applied = applyReply(draft, replyBlocks, {allowed, itemId, false});
+            auto applied = applyReply(draft, replyBlocks, {allowed, itemId, true});   // a part that cannot apply never costs the ones beside it
+            if (applied && !applied->skipped.empty()) {
+                for (const auto& part : applied->skipped) leftOut += "- " + part + "\n";
+                recordVerdictInStore(runStore, storeDir, itemId, "", attempt, turn, "parts of the reply were not applied:\n" + leftOut);
+                if (draft.files() == currentFiles) applied = std::unexpected(applied->skipped.front());   // nothing of it applied
+            }
             if (!applied) {
                 recordRefusalInStore(runStore, storeDir, model.document(), itemId, "", attempt, turn, "apply-failed", applied.error(), reply->content);
                 recordVerdictInStore(runStore, storeDir, itemId, "", attempt, turn, "the reply could not be applied: " + applied.error());
@@ -372,7 +378,7 @@ int runLlmAgent(const std::vector<std::string>& args)
         std::string numbered;
         for (const auto& [path, text] : currentFiles) numbered += "=== DRAFT: " + path + " ===\n" + draftView(path, text, lastGate, perFile) + "=== END DRAFT ===\n";
         // The earlier reply is not repeated: the numbered files are the current state, and a long edit reply would only crowd the window.
-        continueWith("[your previous reply is not repeated: the files as they now stand are shown below]", false, std::string{reply->finishReason == "length" ? "Your reply was cut off at the token limit, so the file is incomplete. " : ""} + "Your files were checked by running the tests and failed:\n" + clip(lastGate, 1500) + "\n" + numbered + "Fix exactly these failures. " + std::string{editSyntax()});
+        continueWith("[your previous reply is not repeated: the files as they now stand are shown below]", false, std::string{reply->finishReason == "length" ? "Your reply was cut off at the token limit, so the file is incomplete. " : ""} + (leftOut.empty() ? std::string{} : "Not applied from your reply:\n" + leftOut) + "Your files were checked by running the tests and failed:\n" + clip(lastGate, 1500) + "\n" + numbered + "Fix exactly these failures. " + std::string{editSyntax()});
     }
     events::metric("tokens.in", totIn);
     events::metric("tokens.out", totOut);

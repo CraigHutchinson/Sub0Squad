@@ -78,6 +78,14 @@ int main()
         CHECK(fs::exists(d / "store" / "feeds" / "feeds.json"));                   // live feed recorded in unified store
         CHECK(coverageOf(d).unaccounted.empty());
     }
+    {   // A part that cannot apply never costs the one beside it: the good edit lands, the other is left out.
+        const fs::path d = workflow("agent-partial");
+        failedAttempt(d, 1, bad);
+        fake::Engine engine({{std::string{"=== EDIT: "} + kFile + " LINES " + std::to_string(bugLine) + " ===\n" + fixedLine + "\n=== END EDIT ===\n=== FILE: stray.py ===\nx = 1\n=== END FILE ===\n"}});
+        CHECK_EQ(runLlmAgent(agentArgs(d, engine, 2, 0)), 0);
+        CHECK_EQ(slurp(attemptDir(d, 2) / "out" / kFile), ref);
+        CHECK(!fs::exists(attemptDir(d, 2) / "out" / "stray.py"));
+    }
     {   // A retry is shown the earlier draft with line numbers and repairs it with a LINES edit; nothing else changes.
         const fs::path d = workflow("agent-lines");
         failedAttempt(d, 1, bad);

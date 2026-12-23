@@ -6,6 +6,7 @@
 #include "kit_run.hpp"
 #include "sub0squad/kit_snapshot.hpp"
 #include "sub0squad/plan.hpp"
+#include "sub0squad/plan_checks.hpp"
 #include "sub0squad/planner.hpp"
 #include "sub0squad/runner.hpp"
 
@@ -159,6 +160,21 @@ int main()
         CHECK_EQ(runLlmPlanner(a), 0);
         const auto plan = Plan::fromJson(slurp(d / "plan.json"));
         CHECK(plan && plan->find("dev-app-gamma") && plan->find("test-app-gamma"));
+        removeTree(d);
+    }
+    {   // the entry is the module that wires the others, wherever the design lists it; and a module with nothing to export needs no export
+        const fs::path d = makeTempDir("module-cards-entry");
+        fake::Engine engine([&](const fake::Request& r, int) {
+            if (about(r, "app.alpha")) return fake::Reply{alpha};
+            return fake::Reply{beta};
+        });
+        auto a = args(d, engine);
+        put(d / "design.md", "## app\nA counter.\nSplit: divide\n\n## app.beta\nProvides: beta(n)\nNeeds: app.alpha\nCheck: x\nSplit: write\n\n## app.alpha\nProvides: alpha(n)\nCheck: x\nSplit: write\n");
+        CHECK_EQ(runLlmPlanner(a), 0);
+        const auto plan = Plan::fromJson(slurp(d / "plan.json"));
+        CHECK(plan && plan->find("dev-app-beta") && std::ranges::find(plan->find("dev-app-beta")->files, std::string{"index.html"}) != plan->find("dev-app-beta")->files.end());
+        CHECK(plan && std::ranges::find(plan->find("dev-app-alpha")->files, std::string{"index.html"}) == plan->find("dev-app-alpha")->files.end());
+        CHECK(!declaresFunctions("lays out the page and its styles") && declaresFunctions("exports start(canvas)"));
         removeTree(d);
     }
     {   // every prompt of the path, for the census (cmake/CheckCensus.cmake): an existing product, a brief, refused and hollow cards, revisions from review
