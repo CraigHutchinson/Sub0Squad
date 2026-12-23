@@ -5,7 +5,7 @@
 // a runaway reply is cancelled while it streams, a reply cut off at the token limit is continued by appending. Off by default (`--canvas 1`).
 #include "agent_impl.hpp"
 #include "model_calls.hpp"
-#include "compose.hpp"
+#include "sub0squad/composer.hpp"
 #include "sub0squad/prompts.hpp"
 #include "sub0squad/paths.hpp"
 #include "sub0squad/verdict.hpp"
@@ -48,10 +48,6 @@ const std::string& readInstruction()
     static const std::string text = renderPrompt("worker/canvas/read-instruction");
     return text;
 }
-constexpr std::string_view kFoldFooter = "(folded regions hide their lines:";
-
-
-
 /// Numbered areas offered by this worker's view. A continuation retains the initial reply's view.
 using VisibleLines = std::map<std::string, std::set<int>>;
 
@@ -124,48 +120,7 @@ long long turnSeed(long long base, const std::string& label)
 }
 
 namespace {
-// Each marker resolves to the exact hidden lines in the view sent on this turn.
-std::string compactFolds(const std::string& view, const std::string& path, bool showCount, std::vector<ReadRequest>& folds, FoldEchoes& echoes)
-{
-    static const std::regex marker(R"(^      \.\.\. \(([0-9]+) lines folded: ([0-9]+)-([0-9]+)(; .*)?\)$)");
-    std::istringstream lines(view);
-    std::string result;
-    for (std::string line; std::getline(lines, line);) {
-        if (std::smatch match; std::regex_match(line, match, marker)) {
-            folds.push_back({path, std::stoi(match[2]), std::stoi(match[3]), {}});
-            const std::string id = "B" + std::to_string(folds.size());
-            echoes.erase(line);
-            const auto shown = showCount ? "      ...(" + id + "@" + match[1].str() + "lines)..." : "      ... " + id + " ...";
-            echoes.insert(shown);
-            result += shown + "\n";
-        } else {
-            result += line + "\n";
-        }
-    }
-    return result;
-}
-
-void addFoldReads(const std::string& text, const std::vector<ReadRequest>& folds, CanvasReply& parsed)
-{
-    if (parsed.hasEdits() || !parsed.error.empty() || !parsed.reads.empty()) return;
-    std::istringstream lines(text);
-    std::vector<ReadRequest> reads;
-    for (std::string verb, marker; lines >> verb;) {
-        if (verb != "READ" || !(lines >> marker) || !marker.starts_with('B')) return;
-        std::size_t id = 0;
-        const char* const end = marker.data() + marker.size();
-        const auto [ptr, ec] = std::from_chars(marker.data() + 1, end, id);
-        if (ec != std::errc{} || ptr != end || id == 0 || id > folds.size()) {
-            parsed.error = "read marker " + marker + " is absent from the current canvas view";
-            return;
-        }
-        reads.push_back(folds[id - 1]);
-    }
-    parsed.reads = std::move(reads);
-}
-
 constexpr double kThinkingShare = 0.6;               ///< share of a turn's token budget thinking may use before it is stopped and carried over
-constexpr double kCharsPerToken = 3.5;               ///< characters per token, to judge streamed reasoning without a tokenizer
 /// What a thinking turn is asked to reason about (experiment SUB0SQUAD_THINKPLAN): the cause and the plan, never the code itself.
 constexpr std::string_view kThinkPlanNote =
     "Before you answer, think about the problem, not the code: what is wrong or missing and why, its root cause, and the plan (which "
@@ -181,6 +136,10 @@ constexpr std::string_view kPlanStepNote =
     "\nThink about the root cause, the next useful edit and the check it should satisfy. Aim for about 150 words for the current step. "
     "Use more detail when the next edit needs it. Note unresolved evidence, dependencies and work that can be planned separately later. "
     "This turn, reply with your plan only between === PLAN === and === END PLAN ===. You write the transaction in the next turn.";
+constexpr int kReadCeiling = 16;                       ///< runaway guard: a read of new lines is free; past this many replies of reads each costs a turn
+constexpr std::size_t kVerdictFloor = 700;            ///< tokens a gate's verdict keeps when the window is short (the count line, the first failures, the last)
+constexpr std::size_t kViewFloorPerFile = 250;        ///< tokens of view each of the files keeps however short the window: a worker cannot edit what it cannot see
+constexpr std::size_t kReadsFloor = 600;              ///< tokens the reads carried keep
 constexpr std::size_t kCarriedReasoningChars = 3000; ///< how much of stopped reasoning comes back with the next turn (its end, where it was heading)
 
 /// The last `n` characters of `s`, starting at a line boundary when one is near.
@@ -273,7 +232,7 @@ int runCanvasAttempt(const AttemptContext& a)
     // What the next message says about the last turn: the failure of the earlier draft to begin with, then a gate failure, a refusal or the lines a read asked for.
     std::string seededNote;
     for (const auto& p : seeded) seededNote += (seededNote.empty() ? "" : ", ") + p;
-    std::string verdict = a.baselineFiles.empty() ? (seeded.empty() ? std::string{} : "These files are what the workspace starts with (" + seededNote + "): change them with edits, or write one whole when it is only a stub.") : (a.draftOrigin.empty() ? "These files are your best earlier draft. It failed:\n" : "These files are an earlier draft from before '" + a.draftOrigin + "' was divided (keep what is right, fix the rest). It failed:\n") + clip(a.draftGate, 1200);
+    std::string verdict = a.baselineFiles.empty() ? (seeded.empty() ? std::string{} : "These files are what the workspace starts with (" + seededNote + "): change them with edits, or write one whole when it is only a stub.") : (a.draftOrigin.empty() ? "These files are your best earlier draft. It failed:\n" : "These files are an earlier draft from before '" + a.draftOrigin + "' was divided (keep what is right, fix the rest). It failed:\n") + a.draftGate;
     std::string focus = a.draftGate;      // the text whose file:line references keep regions of the view open
     std::string partial;                  // a reply cut off at the token limit, so far: the next reply is appended to it
     std::string prefill;                  // this turn continues `partial` as the assistant's own message, from this text (empty: not a prefill turn)
@@ -285,7 +244,6 @@ int runCanvasAttempt(const AttemptContext& a)
     const bool simpleT0 = simpleProfile && std::string_view{simpleProfile} == "1";
     const int freeRejects = simpleT0 ? 0 : 3;
     const int freeAborts = simpleT0 ? 0 : 2;
-    const int freeReads = 2;
     const int freeContinuations = simpleT0 ? 1 : 3;
     bool verified = false, haveFiles = false, stagnated = false;
     int bestFailing = -1;                 // fewest failing tests of any committed revision, and where it was
@@ -348,6 +306,34 @@ int runCanvasAttempt(const AttemptContext& a)
     double totIn = 0, totOut = 0, decodeTps = 0, prefillTps = 0;
     long changedLines = 0;
 
+    // The view (view.hpp): the project as accepted when the attempt began (its pin), this canvas over it, and what this role has read on the item before.
+    const std::map<std::string, ProjectFile> project = projectFiles(starting, *a.plan, a.dir, a.itemId);
+    std::vector<std::string> nearest;
+    for (const auto& id : a.plan->dependencyClosure(a.itemId))
+        if (const WorkItem* dep = a.plan->find(id)) nearest.insert(nearest.end(), dep->files.begin(), dep->files.end());
+    nearest.insert(nearest.end(), a.item->card.include.begin(), a.item->card.include.end());
+    std::string sample;
+    for (const auto& [path, textNow] : canvas.files()) sample += textNow;
+    for (const auto& [path, entry] : project) if (sample.size() < 20000) sample += entry.text;
+    const TokenScale scale = tokenScale(a.engine, sample);
+    const std::size_t budget = turnBudget(a.engine.contextTokens, a.maxTokens);
+    KeptViews views(a.dir, toString(workOf(*a.item)), a.itemId);
+    const auto currentTexts = [&] {   // what the reader can open: the project at the pin with the canvas over it
+        std::map<std::string, std::string> texts;
+        for (const auto& [path, entry] : project)
+            if (!allowed.contains(path)) texts[path] = entry.text;
+        for (const auto& [path, textNow] : canvas.files()) texts[path] = textNow;
+        return texts;
+    };
+    if (const auto gone = views.dropOrphans(currentTexts()); !gone.empty()) {
+        std::string names;
+        for (const auto& [path, target] : gone) names += (names.empty() ? "" : ", ") + path + "#" + target;
+        recordVerdictInStore(runStore, storeDir, a.itemId, "", a.attempt, -1, "kept reads whose code is gone were dropped: " + names);
+    }
+    std::map<std::string, std::set<int>> seenLines;   // lines this attempt has been shown, per file: a read of nothing else is redundant
+    std::set<std::string> seenReads;                  // ... and the reads of files it does not hold, by address
+    int redundantReads = 0;
+
     // What the loop does in several places, each said once.
     const auto writeOut = [&] {   // out/ holds exactly the canvas's current files: what the gate judges and what the attempt hands on
         fs::remove_all(out, ec);
@@ -407,7 +393,7 @@ int runCanvasAttempt(const AttemptContext& a)
     // anchored functions open. Without the layer, or where adaptive mode finds the gate's own text enough: the clipped text, as before.
     const auto layeredVerdict = [&](const std::string& text, bool tests, std::size_t clipAt, std::string& focusOut) {
         focusOut = text;
-        if (!issueLayer) return clip(text, clipAt);
+        if (!issueLayer) return text;   // whole: the composer fits it to the window
         blockIndex.setTurn(calls);
         for (const auto& [path, textNow] : canvas.files()) blockIndex.update(path, textNow);
         const std::string all = tests ? slurp(attemptDir / "failures.txt") : std::string{};
@@ -439,7 +425,7 @@ int runCanvasAttempt(const AttemptContext& a)
         snapshot.textsCarried = &textsCarried;
         (void)writeFile(attemptDir / "layers" / ("turn-" + std::to_string(calls) + ".json"), layeredJson(snapshot, blockIndex) + "\n");
         eventsCarried = blockIndex.events().size();
-        if (issues.empty()) return clip(text, clipAt);
+        if (issues.empty()) return text;
         if (issueMode == 2 && text.size() <= clipAt && issues.size() <= kAdaptiveIssues) { ++layerPassed; return text; }   // it fits: sent unchanged
         ++layerShown;
         focusOut = text + "\n" + layerFocus(issues, blockIndex);
@@ -448,7 +434,7 @@ int runCanvasAttempt(const AttemptContext& a)
         if (tests) return text.substr(0, text.find('\n') + 1) + summary + inlined;   // the gate's count line, every failure, the first few in full
         // Diagnostics keep the compiler's own words (source lines and carets) unless every one is already shown in full.
         const bool allInline = !inlined.empty() && inlined.rfind("In full:", 0) == 0;
-        return summary + inlined + (allInline ? std::string{} : "The compiler's own words:\n" + clip(text, clipAt));
+        return summary + inlined + (allInline ? std::string{} : "The compiler's own words:\n" + text);
     };
 
     // EXPERIMENT (SUB0SQUAD_FIXSITE=1, the A/B of 2026-11-18): a compile verdict says the cause may be away from the lines the errors name. T0
@@ -461,10 +447,6 @@ int runCanvasAttempt(const AttemptContext& a)
     const bool compareOptions = thinkPlanMode == "options";
     const bool handoffRead = thinkPlanMode == "read-handoff";
     FoldEchoWindow foldEchoes;
-    const char* const foldValue = std::getenv("SUB0SQUAD_FOLDS");
-    const std::string_view foldMode = foldValue ? foldValue : "";
-    const bool countedFoldMarkers = foldMode == "compact-count";
-    const bool compactFoldMarkers = countedFoldMarkers || foldMode == "compact";
     const bool separatePlan = thinkPlanMode == "steps" || compareOptions || handoffRead;
     std::string carriedPlan;    // the plan the last turn wrote, for this turn to carry out
     int plans = 0;
@@ -500,13 +482,11 @@ int runCanvasAttempt(const AttemptContext& a)
                 widen("the starting implementation fails at least three quarters of the owner tests", -1, verdict);
         }
     }
-    std::string lastReadAnswer;           // the latest read answered, kept in view when a read past the allowance is refused
     // What the worker read stays open in the view for the rest of the attempt (`path:line` references, the form the folded view's focus takes), and a
     // read of lines already read on an unchanged revision is named as such (tier 1 of 2026-11-18: only the latest answer stayed in view, the regions
     // folded again, and the 35B read the same two ranges at least six times, its reads used up and turns spent).
     std::string readFocus;
     std::vector<ReadRequest> readKept;    // the line and symbol reads of this attempt, answered again when the view cannot keep them open
-    std::string readCarried;              // this turn's re-answered reads (empty when the view holds them all)
     std::map<std::string, std::pair<int, int>> readBefore;   // "path LINES a-b" | "path SYMBOL name" -> (turn, revision of the file then)
     std::string verdictBeforeRead;
     bool verdictIsRead = false;           // the verdict is a read answer (set where it is written, cleared once a message carried it)
@@ -530,123 +510,121 @@ int runCanvasAttempt(const AttemptContext& a)
         // left after a minimal view of every file. Clipped like a gate output, the worker never saw the lines it read and asked again until its turns ran
         // out (tier 1 of 2026-11-17: attempts 2 and 4 only ever read, and committed nothing).
         const bool editAfterRead = handoffRead && verdictIsRead;
-        const bool readsAvailable = readReplies < freeReads;
         const bool planStep = separatePlan && !decideNext && !editAfterRead && partial.empty()
                               && (!simpleT0 || evidenceNeedsPlan) && plans < 2 * (a.repairTurns + 2);
         if (planStep) evidenceNeedsPlan = false;
         VisibleLines shownLines;
         if (partial.empty()) issuedLines.clear();
-        std::string turnSystem = system;
-        if (compactFoldMarkers)
-            turnSystem.replace(turnSystem.find(foldDescription()), foldDescription().size(),
-                               countedFoldMarkers ? "FOLDED to `...(B5@5lines)...`, meaning five source lines are hidden at marker B5."
-                                                  : "FOLDED to `... B5 ...`, meaning the body is hidden in this view.");
-        if (!readsAvailable || compactFoldMarkers)
-            turnSystem.replace(turnSystem.find(readInstruction()), readInstruction().size(), readsAvailable
-                ? "To see a hidden body, reply `READ B5` on its own line, using its marker from this view. Request multiple bodies in one reply. You have two read replies per attempt."
-                : "The read allowance is used up. Work from the source shown and reply with an edit transaction.");
-        const long availTokens = static_cast<long>(a.engine.contextTokens) - a.maxTokens - 300;
-        const long availableChars = static_cast<long>(static_cast<double>(availTokens) * 3.2) - static_cast<long>(turnSystem.size() + a.card.size() + a.guidance.size()) - 1500;
-        const long sourceReserve = 800L * static_cast<long>(std::max<std::size_t>(1, canvas.paths().size()));
-        const long planRoom = verdictIsRead ? availableChars - static_cast<long>(verdict.size()) - sourceReserve : availableChars;
-        const auto planCap = static_cast<std::size_t>(std::max(0L, std::min(availableChars / 4, planRoom)));
-        const std::string planView = planCap == 0 || carriedPlan.empty() ? std::string{} : clip(carriedPlan, planCap);
-        const long windowChars = availableChars - static_cast<long>(planView.size());
-        const std::size_t verdictCap = verdictIsRead
-            ? static_cast<std::size_t>(std::max(2400L, windowChars - sourceReserve))
-            : 2400;
         // A transaction refusal replaces the last message, but the measured near pass still describes this canvas.
         std::string repairEvidence;
         if (editAfterRead && !verdictBeforeRead.empty())
             repairEvidence = "\nRepair evidence from before the read:\n" + verdictBeforeRead + "\n";
         else if (headCompiles && !restructure && bestFailing == 1 && failingTests(lastGate) == 1 && verdict.find("GATE FAIL: 1 of ") == std::string::npos)
-            repairEvidence = "\nThe current tested revision still has this failing assertion:\n" + clip(lastGate, 1100) + "\n";
-        if (verdict.size() + repairEvidence.size() > verdictCap) repairEvidence.clear();
-        std::vector<ReadRequest> visibleFolds;
+            repairEvidence = "\nThe current tested revision still has this failing assertion:\n" + lastGate + "\n";
         std::map<std::string, FoldEchoes> issuedEchoes;
-        std::vector<SectionRecord> viewSections;   // the view's files, whole and as sent, for the turn's compose record
-        std::size_t readsWhole = 0;
-        std::string state;
-        if (canvas.paths().empty()) state = "No file exists yet. Write every file whole: === FILE: <path> === ... === END FILE ===\n";
-        else {
-            const auto viewWith = [&](long availChars) {
-                const std::size_t perFile = static_cast<std::size_t>(std::clamp(availChars / std::max<long>(1, static_cast<long>(canvas.paths().size())), 800L, 9000L));
-                visibleFolds.clear();
-                issuedEchoes.clear();
-                shownLines.clear();
-                viewSections.clear();
-                std::string s;
-                for (const auto& path : canvas.paths()) {
-                    const std::string& text = canvas.text(path);
-                    auto& echoes = issuedEchoes[path];
-                    std::string view = draftView(path, text, focus + "\n" + readFocus, perFile, &echoes);
-                    if (!readsAvailable || compactFoldMarkers)
-                        if (const auto footer = view.find("\n" + std::string{kFoldFooter}); footer != std::string::npos) {
-                            const auto end = view.find('\n', footer + 1);
-                            echoes.erase(view.substr(footer + 1, end == view.npos ? view.npos : end - footer - 1));
-                            view.erase(footer + 1);
-                        }
-                    if (compactFoldMarkers) view = compactFolds(view, path, countedFoldMarkers, visibleFolds, echoes);
-                    viewSections.push_back({"view:" + path, text.size(), view.size(), canvas.revision(path), perFile});
-                    if (visibleRanges && partial.empty() && allowed.contains(path)) rememberVisibleLines(shownLines, path, view);
-                    s += "=== CANVAS: " + path + " (revision " + std::to_string(canvas.revision(path)) + ", " + std::to_string(std::count(text.begin(), text.end(), '\n')) + " lines) ===\n" + view + "=== END CANVAS ===\n";
-                }
-                return s;
-            };
-            const long availChars = windowChars - static_cast<long>(std::min(verdict.size(), verdictCap) + repairEvidence.size());
-            state = viewWith(availChars);
-            // A short window has no room to keep what was read open (T0 at ctx 6144: every body folded again, so the worker reads the same lines again). The
-            // regions read in this attempt that the view folded are answered again from the files as they now stand and shown above the view, which folds
-            // further to make room: what was read is never lost from sight, whatever the window.
-            readCarried.clear();
-            if (!verdictIsRead) {
-                std::set<std::string> done;
-                for (const auto& rq : readKept) {
-                    const std::string key = rq.path + " " + rq.symbol + " " + std::to_string(rq.from) + "-" + std::to_string(rq.to);
-                    if (!canvas.has(rq.path) || !done.insert(key).second) continue;
-                    const std::string ans = answerRead(rq, canvas.text(rq.path));
-                    std::string last;   // the answer's last numbered line: in the view when the region is open there
-                    std::istringstream in(ans);
-                    for (std::string l; std::getline(in, l);) if (l.find("| ") != std::string::npos && l.find("| ") < 8) last = l;
-                    if (!last.empty() && state.find(last) == std::string::npos) readCarried += ans;
-                }
-                readsWhole = readCarried.size();
-                if (!readCarried.empty()) {
-                    readCarried = "The lines you read earlier in this attempt, as they now stand (the view below has no room to keep them open):\n" + clip(readCarried, 4000);
-                    state = viewWith(availChars - static_cast<long>(readCarried.size()));
-                }
+        std::size_t ownTokens = 0;
+        for (const auto& [path, textNow] : canvas.files()) ownTokens += scale.tokens(textNow);
+        // The files as they stand, each under its header, then the rest of the project as far as the band shows it, all in at most `room` tokens.
+        const auto viewAt = [&](std::size_t room) {
+            issuedEchoes.clear();
+            shownLines.clear();
+            if (canvas.paths().empty()) return std::string{"No file exists yet. Write every file whole: === FILE: <path> === ... === END FILE ===\n"};
+            ViewInput input;
+            for (const auto& [path, entry] : project)
+                if (!allowed.contains(path)) input.project[path] = entry.text;
+            input.attempt = canvas.files();
+            input.own = canvas.paths();
+            input.nearest = nearest;
+            // Own files whole when they fit, then their neighbours while under the floor; never past the room.
+            const RenderedView view = renderView(input, {focus + "\n" + readFocus, views.held()}, {ownTokens + ownTokens / 4 + 200, room, scale});
+            std::string shown;
+            for (const auto& path : canvas.paths()) {
+                const std::string& textNow = canvas.text(path);
+                const auto rows = view.own.find(path);
+                const std::string body = rows == view.own.end() ? std::string{} : rows->second;
+                if (const auto echoes = view.echoes.find(path); echoes != view.echoes.end()) issuedEchoes[path] = echoes->second;
+                if (allowed.contains(path)) rememberVisibleLines(shownLines, path, body);
+                shown += "=== CANVAS: " + path + " (revision " + std::to_string(canvas.revision(path)) + ", " + std::to_string(std::count(textNow.begin(), textNow.end(), '\n')) + " lines) ===\n" + body + "=== END CANVAS ===\n";
             }
-            for (const auto& f : a.item->files) if (!canvas.has(f)) state += "(" + f + " does not exist yet: write it whole with === FILE: " + f + " ===)\n";
+            if (!view.context.empty()) shown += "=== PROJECT (read only; READ any of it) ===\n" + view.context + "=== END PROJECT ===\n";
+            return shown;
+        };
+        std::string notes;   // what the view cannot say for itself: files still to write, and a file cut off part way
+        if (!canvas.paths().empty()) {
+            for (const auto& f : a.item->files) if (!canvas.has(f)) notes += "(" + f + " does not exist yet: write it whole with === FILE: " + f + " ===)\n";
             // A cut-off file is named as such, with the form that finishes it under the edits-first scope (without it the 35B's first moves were a
             // 43-line SEARCH of the cut region and a 165-line completion, both stopped; appending after the last line never came up).
             for (const auto& path : canvas.paths())
                 if (const std::string& t = canvas.text(path); cutOff(path, t)) {
                     const auto n = std::to_string(std::count(t.begin(), t.end(), '\n') + (t.empty() || t.back() == '\n' ? 0 : 1));
-                    state += "(" + path + " is cut off: it ends at line " + n + " inside a block that is never closed. Finish it by appending only what is "
+                    notes += "(" + path + " is cut off: it ends at line " + n + " inside a block that is never closed. Finish it by appending only what is "
                              "missing after its last line: === EDIT: " + path + " AFTER " + n + " === then the rest of the code, then === END EDIT ===. "
                              "Preserve the completed prefix. Finish the open scopes and implement the public entry point in the namespace declared by the header.)\n";
                 }
         }
+        const std::string closer = canvas.paths().empty() || ((simpleT0 || visibleRanges) && planStep) ? std::string{}
+            : "Reply with the transaction that fixes EVERYTHING listed above (every failing test, every error, one edit each), its form picked once by the rules above: " +
+              std::string{restructure ? "a few functions wrong, edit just them; the approach wrong, the complete new file (in steps when it is long).\n"
+                          : visibleRanges ? "a few visible lines wrong, LINES; a function wrong or missing, SYMBOL.\n"
+                                          : "a few lines wrong, SEARCH/REPLACE; a function wrong or missing, SYMBOL (as many as it takes; FILE only for a file that is new or a stub).\n"} +
+              "The edit reply has a " + std::to_string(a.maxTokens) + "-token budget. "
+              "Use normal formatting and short comments for non-obvious constraints. Keep each rule in one place "
+              "and preserve every check the contract requires. A longer file can be written in steps "
+              "(its first part, then the remaining functions as SYMBOL edits).\n";
+        const auto count = [&](std::string_view t) { return scale.tokens(t); };
+        const auto fitted = [&](const std::string& whole) {   // whole lines, the start and the end, saying what was left out
+            return [&whole, &scale](std::size_t room) { return fitText(whole, scale.chars(room)); };
+        };
+        // What was read earlier in this attempt and the view cannot keep open is answered again from the files as they now stand.
+        std::string readCarried;
+        const std::size_t viewFloor = kViewFloorPerFile * std::max<std::size_t>(1, canvas.paths().size());
+        const std::size_t others = count(system) + count(a.card) + count(a.guidance) + count(verdict) + count(closer);
+        const std::string wholeView = viewAt(std::max(viewFloor, budget > others ? budget - others : 0));
+        if (!verdictIsRead) {
+            std::set<std::string> done;
+            for (const auto& rq : readKept) {
+                const std::string key = rq.path + " " + rq.symbol + " " + std::to_string(rq.from) + "-" + std::to_string(rq.to);
+                if (!canvas.has(rq.path) || !done.insert(key).second) continue;
+                const std::string ans = answerRead(rq, canvas.text(rq.path));
+                std::string last;   // the answer's last numbered line: in the view when the region is open there
+                std::istringstream in(ans);
+                for (std::string l; std::getline(in, l);) if (l.find("| ") != std::string::npos && l.find("| ") < 8) last = l;
+                if (!last.empty() && wholeView.find(last) == std::string::npos) readCarried += ans;
+            }
+            if (!readCarried.empty()) readCarried = "The lines you read earlier in this attempt, as they now stand (the view below has no room to keep them open):\n" + readCarried;
+        }
+        const std::string carriedReads = readCarried;
+        const std::string planText = carriedPlan;
+        const std::string verdictText = verdict.empty() ? std::string{} : "\n" + verdict + "\n";
+        // What gives way first: the plan (to an eighth of the turn), the verdict (a read answer is what the worker asked to see, and gives way last),
+        // the evidence, the view, and then the reads carried because the view could not keep them.
+        const std::string fixedSystem = system, cardText = a.card, guidance = a.guidance.empty() ? std::string{} : "\n" + a.guidance + "\n";
+        std::vector<Section> sections{
+            {"system", fixedSystem, 9, 0, {}},
+            {"card", cardText, 9, 0, {}},
+            {"guidance", guidance, 9, 0, {}},
+            {"evidence", repairEvidence, 2, kVerdictFloor / 2, fitted(repairEvidence)},
+            {"verdict", verdictText, verdictIsRead ? 5 : 1, kVerdictFloor, fitted(verdictText)},
+            {"reads", carriedReads, 4, kReadsFloor, fitted(carriedReads)},
+            {"view", wholeView + notes, 3, viewFloor, [&](std::size_t room) { return viewAt(room > count(notes) ? room - count(notes) : 0) + notes; }},
+            {"plan", planText, 0, budget / 8, fitted(planText)},
+            {"closer", closer, 9, 0, {}},
+        };
+        const Composed composed = compose(std::move(sections), budget, count);
+        const std::string &turnSystem = composed.texts[0], &evidenceSent = composed.texts[3], &verdictSent = composed.texts[4], &readsSent = composed.texts[5],
+                          &state = composed.texts[6], &planView = composed.texts[7];
         if (visibleRanges && partial.empty()) {
             // A read can be visible above the Canvas even when the body cannot fit inside its folded view.
-            const std::string shownAnswers = clip(verdict, verdictCap) + "\n" + readCarried;
+            const std::string shownAnswers = verdictSent + "\n" + readsSent;
             for (const auto& read : readKept) {
                 if (!allowed.contains(read.path) || !canvas.has(read.path)) continue;
                 const std::string answer = answerRead(read, canvas.text(read.path));
                 if (shownAnswers.find(answer) != std::string::npos) rememberVisibleLines(shownLines, read.path, answer);
             }
-            issuedLines = std::move(shownLines);
         }
-        const std::string user = a.card + (a.guidance.empty() ? std::string{} : "\n" + a.guidance + "\n") + repairEvidence + (verdict.empty() ? std::string{} : "\n" + clip(verdict, verdictCap) + "\n") + "\n" + readCarried + state +
-                                 (canvas.paths().empty() || ((simpleT0 || visibleRanges) && planStep) ? "" : "Reply with the transaction that fixes EVERYTHING listed above (every failing test, every error, one edit each), its form picked once by the rules above: " +
-                                                                    std::string{restructure ? "a few functions wrong, edit just them; the approach wrong, the complete new file (in steps when it is long).\n"
-                                                                                            : visibleRanges ? "a few visible lines wrong, LINES; a function wrong or missing, SYMBOL.\n"
-                                                                                            : "a few lines wrong, SEARCH/REPLACE; a function wrong or missing, SYMBOL (as many as it takes; FILE only for a file that is new or a stub).\n"} +
-                                                                    "The edit reply has a " + std::to_string(a.maxTokens) + "-token budget. "
-                                                                    "Use normal formatting and short comments for non-obvious constraints. Keep each rule in one place "
-                                                                    "and preserve every check the contract requires. A longer file can be written in steps "
-                                                                    "(its first part, then the remaining functions as SYMBOL edits).\n");
-        const SectionRecord verdictSent{"verdict", verdict.size(), std::min(verdict.size(), clip(verdict, verdictCap).size())};
+        for (const auto& [path, lines] : shownLines) seenLines[path].insert(lines.begin(), lines.end());
+        if (visibleRanges && partial.empty()) issuedLines = shownLines;
+        const std::string user = composed.texts[1] + composed.texts[2] + evidenceSent + verdictSent + "\n" + readsSent + state + composed.texts[8];
         verdictIsRead = false;
         // Reasoning that ran out before an edit is kept, not thrown away: its end comes back with this turn, which runs with thinking off so the decision
         // already reasoned out is written down (the 35B runs: 19 turns, 114k tokens of thinking that never reached an edit).
@@ -664,8 +642,7 @@ int runCanvasAttempt(const AttemptContext& a)
         carriedPlan.clear();
         const std::string planned = planView.empty() ? std::string{}
             : (editAfterRead ? "\nYour current plan:\n" : "\nYour plan from the last turn:\n") + planView +
-              (readsAvailable ? "\nCarry it out now: reply with the transaction it describes (the forms above), written once.\n"
-                              : "\nApply the plan using the source already shown. Reply with the edit transaction now.\n");
+              "\nCarry it out now: reply with the transaction it describes (the forms above), written once.\n";
         std::vector<ChatMessage> convo = {{"system", turnSystem}, {"user", user + carried + planned}};
         // A reply cut off at the token limit is continued as itself: its text so far goes back as the assistant's own unfinished message (a prefill), cut to
         // its last complete line, so the model carries on token by token, seeing everything it wrote (2026-11-18: shown only a 700-character tail, the 35B
@@ -680,7 +657,7 @@ int runCanvasAttempt(const AttemptContext& a)
         } else if (!partial.empty()) {
             const auto nl = partial.rfind('\n');
             const std::string atLine = nl == std::string::npos ? std::string{} : partial.substr(0, nl + 1);
-            const auto estimate = static_cast<int>(static_cast<double>(turnSystem.size() + user.size() + carried.size() + planned.size() + atLine.size()) / kCharsPerToken) + a.maxTokens;
+            const auto estimate = static_cast<int>(scale.tokens(turnSystem + user + carried + planned + atLine)) + a.maxTokens;
             if (!atLine.empty() && estimate < a.engine.contextTokens) {
                 prefill = atLine;
                 convo.push_back({"assistant", prefill});
@@ -702,7 +679,7 @@ int runCanvasAttempt(const AttemptContext& a)
                                     "Preserve a nearby passing case.\n";
         }
         if (planStep) {
-            convo.front().content += "\nOn a plan turn, follow the plan-only instruction instead of the transaction format.";
+            convo.back().content += "\nOn a plan turn, follow the plan-only instruction instead of the transaction format.";
             if (compareOptions) convo.back().content += "\n" + std::string{kThinkOptionsNote};
             if (!restructure && bestFailing == 1 && writesCode(workOf(*a.item)))
                 convo.back().content += "\nFollow the single failing input through the current code. Identify the first incorrect value or state "
@@ -713,17 +690,19 @@ int runCanvasAttempt(const AttemptContext& a)
         }
         for (auto& [path, echoes] : issuedEchoes) foldEchoes.remember(path, std::move(echoes));
         {
-            std::vector<SectionRecord> sections{{"system", turnSystem.size(), turnSystem.size()}, {"card", a.card.size(), a.card.size()},
-                                               {"guidance", a.guidance.size(), a.guidance.size()}};
-            sections.push_back({"verdict", verdictSent.full, verdictSent.sent});
-            sections.push_back({"reads", std::max(readsWhole, readCarried.size()), readCarried.size()});
-            sections.insert(sections.end(), viewSections.begin(), viewSections.end());
-            sections.push_back({"plan", planForTurn.size(), planView.size()});
-            sections.push_back({"reasoning", carried.size(), carried.size()});
+            std::vector<SectionRecord> record = composed.record;
+            for (const auto& path : canvas.paths()) record.push_back({"view:" + path, canvas.text(path).size(), 0, canvas.revision(path)});
+            for (auto& entry : record)
+                if (entry.id.starts_with("view:")) {
+                    const std::string header = "=== CANVAS: " + entry.id.substr(5) + " (";
+                    const auto from = state.find(header), to = state.find("=== END CANVAS ===\n", from);
+                    entry.sent = from == std::string::npos || to == std::string::npos ? 0 : to - from;
+                }
+            record.push_back({"reasoning", carried.size(), carried.size()});
             std::size_t sentBytes = 0;
             for (const auto& m : convo) sentBytes += m.content.size();
-            sections.push_back({"turn", sentBytes, sentBytes});   // everything sent, the fixed wording and the file headers included
-            std::ofstream(attemptDir / "compose.ndjson", std::ios::app | std::ios::binary) << composeLine(calls, sections, focus + "\n" + readFocus) << '\n';
+            record.push_back({"turn", sentBytes, sentBytes});   // everything sent, the fixed wording and the file headers included
+            std::ofstream(attemptDir / "compose.ndjson", std::ios::app | std::ios::binary) << composeLine(calls, record, focus + "\n" + readFocus, budget, composed.over) << '\n';
         }
         events::progress(spent, a.repairTurns + 1, calls == 0 ? "generating" : "editing");
         const std::string callKey = "call/" + a.itemId + "/a" + std::to_string(a.attempt) + "/t" + std::to_string(calls);
@@ -739,7 +718,7 @@ int runCanvasAttempt(const AttemptContext& a)
         const auto drafts = canvas.files();
         std::map<std::string, std::string> locked;   // under the narrow scope: the files that exist and are not stubs, improved by edits of a function's size
         if (!restructure) for (const auto& [p, t] : drafts) if (!isStub(p, t)) locked[p] = t;
-        const std::size_t thinkingCap = turnEngine.thinking ? static_cast<std::size_t>(a.maxTokens * kThinkingShare * kCharsPerToken) : 0;
+        const std::size_t thinkingCap = turnEngine.thinking ? scale.chars(static_cast<std::size_t>(a.maxTokens * kThinkingShare)) : 0;
         const StreamGuard guard = [&](const std::string& streamed) {
             // The whole reply so far: a prefill turn's stream repeats the prefill (llama.cpp); a fallback continuation is appended to the partial.
             const std::string soFar = !prefill.empty() ? (streamed.rfind(prefill, 0) == 0 ? streamed : prefill + streamed) : partial + streamed;
@@ -850,7 +829,7 @@ int runCanvasAttempt(const AttemptContext& a)
         // The plan turn's reply: the plan is carried into the act turn (thinking off), and the verdict it answered stands. A reply that went straight to
         // edits is taken as the transaction.
         if (planStep && text.find("=== EDIT") == std::string::npos && text.find("=== FILE") == std::string::npos
-                     && text.find("=== READ") == std::string::npos && !(compactFoldMarkers && text.starts_with("READ B"))) {
+                     && text.find("=== READ") == std::string::npos) {
             const auto open = text.find("=== PLAN ===");
             const auto first = open == std::string::npos ? std::string::npos : text.find('\n', open);
             const auto end = first == std::string::npos ? std::string::npos : text.find("=== END PLAN ===", first + 1);
@@ -900,42 +879,29 @@ int runCanvasAttempt(const AttemptContext& a)
         }
 
         CanvasReply parsed = parseCanvasReply(text, {}, canvas.files(), &foldEchoes);
-        if (compactFoldMarkers) addFoldReads(text, visibleFolds, parsed);
         const std::vector<int> issueAsks = issueLayer ? parseIssueReads(text) : std::vector<int>{};
         if (parsed.error.empty() && !parsed.hasEdits()) {
             const bool asksToRead = !parsed.reads.empty() || !issueAsks.empty();
-            if (asksToRead && readReplies >= freeReads) {
-                // Past the allowance a read is refused, not answered: answered, it let a worker read until its turns ran out. What it read last stays in view.
-                ++readReplies;
-                ++spent;
-                verdict = restructure ? "Your reads are used up, so this read was not answered. Reply now with an edit (=== EDIT: ... ===) or, if the approach is wrong, the complete new file (=== FILE: ... ===).\n"
-                                      : "Your reads are used up, so this read was not answered. Reply now with an edit (=== EDIT: ... ===).\n";
-                if (!lastReadAnswer.empty()) verdict += "The lines you read before:\n" + lastReadAnswer;
-                verdictIsRead = !lastReadAnswer.empty();
-                if (handoffRead) carriedPlan = std::move(planForTurn);
-                recordVerdictInStore(runStore, storeDir, a.itemId, "", a.attempt, call, "read request refused: the reads are used up (a turn is spent)");
-                std::printf("canvas turn %d: read refused (reads used up), turn spent\n", call);
-                continue;
-            }
             if (asksToRead) {
-                // A read (docs/architecture/canvas.md (Folded views)): the first two read-only replies are answered without using a turn; after that the worker must edit.
+                // A read (docs/architecture/canvas.md (Folded views)) costs no turn while it shows lines not yet shown; one that asks only for what the
+                // worker has is answered free once, and after that costs a turn. The ceiling is a runaway guard.
                 std::string answer;
                 int readEarlier = -1;   // every region read before, on the same revision: the turn it was first read in; -1 when any region is new
                 std::size_t notFound = 0;
-                const auto project = projectFiles(checks.startingFiles(), *a.plan, a.dir, a.itemId);   // read now: another item's work may have landed since the last turn
+                bool showsNew = !issueAsks.empty();
                 for (const auto& rq : parsed.reads) {
+                    const auto shown = resolveRead(rq, canvas.files(), project, projectReadRoom(a.engine.contextTokens, a.maxTokens));
+                    answer += shown.text;
+                    if (!shown.found) { ++notFound; showsNew = true; }
+                    const int from = shown.from, to = shown.to;
+                    if (const auto texts = currentTexts(); texts.contains(rq.path)) views.keep(rq.path, keptTarget(rq.path, texts.at(rq.path), rq));
                     if (!canvas.has(rq.path)) {
-                        bool found = false;
-                        answer += answerProjectRead(rq, project, projectReadRoom(a.engine.contextTokens, a.maxTokens), found);
-                        if (!found) ++notFound;
+                        showsNew = seenReads.insert(rq.path + " " + rq.symbol + " " + std::to_string(rq.from) + "-" + std::to_string(rq.to)).second || showsNew;
                         readEarlier = -2;
                         continue;
                     }
-                    const std::string& textNow = canvas.text(rq.path);
-                    const auto shown = readAnswer(rq, textNow);
-                    answer += shown.text;
-                    const int from = shown.from, to = shown.to;
-                    if (from <= 0) { readEarlier = -2; continue; }   // an outline: nothing to keep open
+                    if (from <= 0) { showsNew = true; readEarlier = -2; continue; }   // an outline or a notice: nothing to keep open
+                    for (int l = from; l <= std::max(from, to); ++l) showsNew = seenLines[rq.path].insert(l).second || showsNew;
                     readKept.push_back(rq);
                     for (int l = from; l <= std::max(from, to); l += 8) readFocus += rq.path + ":" + std::to_string(l) + "\n";
                     const std::string key = rq.path + (rq.symbol.empty() ? " LINES " + std::to_string(rq.from) + "-" + std::to_string(rq.to) : " SYMBOL " + rq.symbol);
@@ -953,17 +919,19 @@ int runCanvasAttempt(const AttemptContext& a)
                                                                              : "=== ISSUE " + std::to_string(n) + ": there is no such issue (" + std::to_string(issues.size()) + " listed) ===\n";
                 }
                 ++readReplies;
-                lastReadAnswer = answer;
+                if (!showsNew) ++redundantReads;
+                const bool costs = (!showsNew && redundantReads > 1) || readReplies > kReadCeiling;
+                if (costs) ++spent;
                 if (handoffRead) {
-                    if (!editAfterRead) verdictBeforeRead = clip(verdict, 1200);
+                    if (!editAfterRead) verdictBeforeRead = verdict;
                     carriedPlan = std::move(planForTurn);
                 }
-                verdict = readReplies >= freeReads ? "You have used your reads: your next reply MUST be an edit (=== EDIT: ... ===) or a file, not another read.\n"
-                                                   : "Now reply with your edit.\n";
+                verdict = renderPrompt("worker/canvas/after-read", {{"fresh", showsNew}, {"costs", !showsNew && costs}, {"repeat", !showsNew && !costs}}) + "\n";
                 verdict += "The lines you asked to read:\n" + answer;
                 verdictIsRead = true;
                 recordVerdictInStore(runStore, storeDir, a.itemId, "", a.attempt, call, "read request: " + std::to_string(parsed.reads.size() + issueAsks.size() - notFound) + " region(s) or issue(s) shown" +
-                                                  (notFound ? ", " + std::to_string(notFound) + " not found" : std::string{}) + ", no turn used");
+                                                  (notFound ? ", " + std::to_string(notFound) + " not found" : std::string{}) +
+                                                  (showsNew ? "" : ", all of them shown before") + (costs ? ", a turn used" : ", no turn used"));
                 std::printf("canvas turn %d: read answered (%zu region(s))\n", call, parsed.reads.size() + issueAsks.size());
                 continue;
             }
@@ -1120,6 +1088,7 @@ int runCanvasAttempt(const AttemptContext& a)
     events::metric("canvas.thinking_stops", static_cast<double>(thinkingStops));
     events::metric("canvas.aborted", static_cast<double>(aborts));
     events::metric("canvas.reads", static_cast<double>(readReplies));
+    events::metric("canvas.redundant_reads", static_cast<double>(redundantReads));
     events::metric("canvas.changed_lines", static_cast<double>(changedLines));
     events::metric("agent.concerns", static_cast<double>(concernCount));
     events::metric("canvas.issue_reads", static_cast<double>(issueReads));
@@ -1135,7 +1104,7 @@ int runCanvasAttempt(const AttemptContext& a)
         m << "{\"treatment\":\"" << a.treatment << "\",\"stance\":\"" << a.stance << "\",\"concerns\":" << concernCount << ",\"engine\":\"" << a.engine.name << "\",\"offMachine\":" << (a.engine.leavesMachine() ? "true" : "false") << ",\"tokensIn\":" << totIn << ",\"tokensOut\":" << totOut << ",\"turns\":" << calls << ",\"issueLayer\":" << (issueLayer ? "true" : "false") << ",\"issueMode\":" << issueMode
           << ",\"issueInline\":" << inlineIssues << ",\"storeEvents\":" << (runStore ? runStore->store().eventCount() : 0) << ",\"layerShown\":" << layerShown << ",\"layerPassed\":" << layerPassed << ",\"issueReads\":" << issueReads
           << ",\"selfcheck\":" << (verified ? "true" : "false") << ",\"seconds\":" << secs
-          << ",\"canvas\":{\"commits\":" << commits << ",\"refused\":" << rejects << ",\"reads\":" << readReplies << ",\"aborted\":" << aborts << ",\"continued\":" << continuations << ",\"prefilled\":" << prefilled
+          << ",\"canvas\":{\"commits\":" << commits << ",\"refused\":" << rejects << ",\"reads\":" << readReplies << ",\"redundantReads\":" << redundantReads << ",\"aborted\":" << aborts << ",\"continued\":" << continuations << ",\"prefilled\":" << prefilled
           << ",\"reverted\":" << reverts << ",\"restructuredAt\":" << restructuredAt << ",\"staged\":" << staged << ",\"thinkingStops\":" << thinkingStops << ",\"changedLines\":" << changedLines << ",\"fileLines\":" << fileLines << "}}";
         (void)writeFile(attemptDir / "agent.json", m.str());
     }

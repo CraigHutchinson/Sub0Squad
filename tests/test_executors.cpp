@@ -156,7 +156,7 @@ static void runWorkflow(const std::string& exe, const char* executor, const char
     } else {
         CHECK(fs::exists(dev / "canvas.json") && !fs::exists(dev / "fork.json"));
         CHECK(!fs::exists(dev / "conversation.md"));
-        CHECK(sub0squad::recallLastConversation(dir, "dev-engine", 200000).find("FOLDED to `...(B5@5lines)...`") != std::string::npos);
+        CHECK(sub0squad::recallLastConversation(dir, "dev-engine", 200000).find("=== CANVAS: calc/engine.py (revision 1,") != std::string::npos);
         CHECK(sub0squad::coverageOf(dir).unaccounted.empty());
         CHECK(slurp(dev / "canvas.json").find("\"calc/engine.py\":2") != std::string::npos);            // the stub is revision 1; written whole once: revision 2
     }
@@ -269,9 +269,7 @@ int main(int, char** argv)
     sub0squad::registerBuiltinRunners();   // the registry starts empty: this program is its own composition root
     const std::string exe = argv[1];
     runTwoWay(exe);
-    sub0platform::setEnvironment("SUB0SQUAD_FOLDS", "compact-count");
     runWorkflow(exe, "canvas", "exec-canvas");
-    sub0platform::unsetEnvironment("SUB0SQUAD_FOLDS");
     runWorkflow(exe, "fork", "exec-fork");
     runDataOnlyKit(exe);
     return finish();

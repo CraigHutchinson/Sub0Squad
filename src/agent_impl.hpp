@@ -10,6 +10,8 @@
 #include "sub0squad/run_store.hpp"
 #include "sub0squad/node.hpp"
 
+#include "view.hpp"
+
 #include <chrono>
 #include <filesystem>
 #include <map>
@@ -26,17 +28,6 @@ bool writeFile(const std::filesystem::path& p, const std::string& text);
 /// The attempt's useful output, for the ledger's work ratio (`tokens.work`): the files it handed on (`out`), in the engine's tokens, at most `tokensOut`.
 /// The session agent measures the share of its last reply that was file content; the canvas and the fork have no single reply, so they count what stands.
 [[nodiscard]] double deliverableTokens(const EngineProfile& engine, const std::filesystem::path& out, double tokensOut);
-
-/// A file of the project as any worker may READ it: the `starting` files (the platform's, the plan's stubs and given tests) with each item's accepted files over
-/// them. `origin` says whose text it is. What a worker may WRITE is unchanged: its item's own files.
-struct ProjectFile { std::string text, origin; };
-[[nodiscard]] std::map<std::string, ProjectFile> projectFiles(const std::map<std::string, std::string>& starting, const Plan& plan, const std::filesystem::path& dir,
-                                                                       const std::string& forItem = {});
-/// The characters one project read may show whole: what a model with this window and reply budget can take in, and never under 6,000.
-[[nodiscard]] std::size_t projectReadRoom(int contextTokens, int maxTokens);
-/// The answer to a read of a file that is not the worker's own: the project's text, marked read only (whole when it fits `room`, else folded), or the list of the
-/// project's files when there is no such file. `found` says which of the two it is.
-[[nodiscard]] std::string answerProjectRead(const ReadRequest& request, const std::map<std::string, ProjectFile>& project, std::size_t room, bool& found);
 
 /// The guidance note for this attempt (a disputed test, a send-down, the manager's): `nodes/<id>/dispute.txt`, clipped, consumed once (renamed `dispute-used-N.txt`).
 [[nodiscard]] std::string takeDispute(const std::filesystem::path& dir, const std::string& itemId, int attempt);

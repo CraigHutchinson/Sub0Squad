@@ -2,8 +2,6 @@
 // parser of whole-file replies. The attempt loop is in llm_agent.cpp, the canvas loop in canvas_agent.cpp, forked sessions in fork_agent.cpp.
 #include "job_args.hpp"
 #include "agent_impl.hpp"
-#include "sub0squad/gate_records.hpp"
-#include "sub0squad/base_product.hpp"
 #include "sub0squad/prompts.hpp"
 #include "sub0squad/paths.hpp"
 #include "sub0squad/briefing.hpp"
@@ -156,63 +154,6 @@ std::string buildCard(const fs::path& dir, const Plan& plan, const WorkItem& ite
     if (const std::string said = slurp(WorkflowLayout{dir}.nodeDir(itemId) / "owner-requirements.txt"); !said.empty())
         card << "\nThe owner requires, over the contract above:\n" << said;
     return card.str();
-}
-
-namespace {
-std::string planCard(const WorkItem& item)
-{
-    std::ostringstream card;
-    card << "# " << item.id << ": " << item.title << "\n\nFiles: ";
-    for (std::size_t i = 0; i < item.files.size(); ++i) card << (i ? ", " : "") << item.files[i];
-    card << "\n\n## Contract\n" << item.card.contract << "\n";
-    if (!item.card.acceptance.empty()) { card << "\n## Acceptance\n"; for (const auto& line : item.card.acceptance) card << "- " << line << "\n"; }
-    if (!item.card.examples.empty()) { card << "\n## Worked examples\n"; for (const auto& line : item.card.examples) card << "- " << line << "\n"; }
-    return card.str();
-}
-}  // namespace
-
-std::map<std::string, ProjectFile> projectFiles(const std::map<std::string, std::string>& starting, const Plan& plan, const fs::path& dir, const std::string& forItem)
-{
-    std::map<std::string, ProjectFile> files;
-    for (const auto& [path, text] : starting) files[path] = {text, "the project's starting file"};
-    std::set<std::string> built = plan.dependencyClosure(forItem);
-    built.insert(forItem);
-    for (const auto& [path, file] : acceptedFiles(plan, dir)) {
-        if (!plan.find(forItem) || built.contains(file.item)) {
-            files[path] = {slurp(file.source), "accepted from " + file.item};
-            continue;
-        }
-        // Accepted, but not part of this item's build (its gate never sees it): its names only, so nothing is written against its insides.
-        std::string names;
-        for (const auto& signature : publicSignatures(slurp(file.source))) names += signature + "\n";
-        files[path] = {names.empty() ? std::string{"(it declares no function)\n"} : names, "accepted from " + file.item + ", which is not built with you: its functions only"};
-    }
-    // The plan beside the code, read only (canvas-view-adoption.md step 6): what every item promises, by the same READ that reads a file.
-    for (const auto& item : plan.items) files["@plan/" + item.id + ".md"] = {planCard(item), "the plan's card for " + item.id};
-    return files;
-}
-
-std::size_t projectReadRoom(int contextTokens, int maxTokens)
-{
-    // As many characters as the window has tokens left over after the reply: about a third of what is free, so a read never crowds out the work.
-    return static_cast<std::size_t>(std::max(6000, contextTokens - maxTokens));
-}
-
-std::string answerProjectRead(const ReadRequest& request, const std::map<std::string, ProjectFile>& project, std::size_t room, bool& found)
-{
-    const std::string path = request.path.starts_with("./") ? request.path.substr(2) : request.path;
-    const auto file = project.find(path);
-    found = file != project.end();
-    if (!found) {
-        std::string names;
-        for (const auto& entry : project) names += (names.empty() ? "" : ", ") + entry.first;
-        return "=== " + request.path + ": no such file in the project ===\nThe project's files: " + names + "\n";
-    }
-    std::string answer = "=== " + path + ": read only, " + file->second.origin + " ===\n";
-    if (request.from == 0 && request.symbol.empty()) return answer + draftView(path, file->second.text, "", room) + "\n";
-    ReadRequest asked = request;
-    asked.path = path;
-    return answer + answerRead(asked, file->second.text);
 }
 
 std::string formatMessagesForStore(const std::vector<ChatMessage>& messages)

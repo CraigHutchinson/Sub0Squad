@@ -1,0 +1,106 @@
+#pragma once
+/// @file view.hpp
+/// The one view of the project a model is given (docs/sessions/canvas-view-adoption.md, the model in three parts): the accepted work and the starting files,
+/// the attempt's own files over them, and the non-code layers mounted beside them, folded as ONE Sub0Canvas project view under a band priced in the model's
+/// tokens. The same sources answer every READ. Nothing is ever cut part-way: what does not fit is folded and says what it hides.
+
+#include "sub0squad/engine.hpp"
+#include "sub0squad/outline.hpp"
+#include "sub0squad/plan.hpp"
+
+#include <cstddef>
+#include <filesystem>
+#include <map>
+#include <set>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+namespace sub0squad::agent {
+
+/// A file of the project as any worker may read it, and whose text it is.
+struct ProjectFile { std::string text, origin; };
+
+/// The project as `forItem` reads it: the `starting` files (the platform's, the plan's stubs and given tests) with each item's accepted files over them, what is
+/// accepted but not part of the item's build at its names only, and the plan's cards under `@plan/` (read only).
+[[nodiscard]] std::map<std::string, ProjectFile> projectFiles(const std::map<std::string, std::string>& starting, const Plan& plan, const std::filesystem::path& dir,
+                                                              const std::string& forItem = {});
+
+/// Characters per token of the engine that reads the view, measured with its own tokeniser on a sample of what it reads; the engine profile's `cpt=` when it
+/// states one. `estimated`: the engine could not count, and the ratio is the fallback.
+struct TokenScale
+{
+    double charsPerToken = 3.5;
+    bool estimated = true;
+    [[nodiscard]] std::size_t tokens(std::string_view text) const;
+    [[nodiscard]] std::size_t chars(std::size_t tokens) const;
+};
+[[nodiscard]] TokenScale tokenScale(const EngineProfile& engine, const std::string& sample);
+
+/// What a view is made of. `own` are the files the reader works on, in order; `nearest` the files nearest them (what it is built on), most relevant first.
+struct ViewInput
+{
+    std::map<std::string, std::string> project;   ///< path to text: accepted work, starting files and mounts, as the reader may see them
+    std::map<std::string, std::string> attempt;   ///< the attempt's own files, over the project
+    std::vector<std::string> own, nearest;
+};
+
+/// What keeps regions open: the lines a failure names (`path:line`, `FAIL n - name`) and the definitions the reader has read before.
+struct ViewOpen
+{
+    std::string focus;
+    std::vector<std::pair<std::string, std::string>> kept;   ///< (path, target) of earlier reads, as `keptTarget` names them
+};
+
+/// The budget band, in tokens (`scale`): files are raised from the focus outwards while the view is under `floor`, and folded so that it never passes
+/// `maximum`.
+struct ViewBand { std::size_t floor = 0, maximum = 0; TokenScale scale; };
+
+struct RenderedView
+{
+    std::map<std::string, std::string> own;       ///< each own file's rows (no header), by path
+    std::string context;                          ///< the rest of the project as far as the band shows it: folder lines, file headers, folded files
+    std::map<std::string, sub0canvas::FoldEchoes> echoes;   ///< per own file, the derived lines a reply may copy back by mistake
+    std::size_t tokens = 0, over = 0;             ///< what it costs, and by how much the smallest view passes the maximum (0: it fits)
+    bool folded = false;                          ///< an own file has lines folded away
+};
+[[nodiscard]] RenderedView renderView(const ViewInput& input, const ViewOpen& open, const ViewBand& band);
+
+/// The name under which a read is remembered so that a later pass opens with it: the definition that holds it (`SYMBOL`, or the function around the first line),
+/// empty when the lines belong to no definition.
+[[nodiscard]] std::string keptTarget(std::string_view path, const std::string& text, const ReadRequest& request);
+/// Whether `target` still names something in `text`: a kept read whose code is gone is dropped and reported.
+[[nodiscard]] bool targetExists(std::string_view path, const std::string& text, std::string_view target);
+
+/// The definitions a role has read while working on an item, kept across its passes (`<workflow>/views/<role>--<item>.views`).
+class KeptViews
+{
+public:
+    KeptViews(const std::filesystem::path& workflowDir, std::string_view role, std::string_view itemId);
+    [[nodiscard]] const std::vector<std::pair<std::string, std::string>>& held() const { return held_; }
+    /// Remembers `(path, target)`; written at once, so a crash keeps it.
+    void keep(const std::string& path, const std::string& target);
+    /// Drops the entries whose code no longer exists in `files` and returns them.
+    [[nodiscard]] std::vector<std::pair<std::string, std::string>> dropOrphans(const std::map<std::string, std::string>& files);
+
+private:
+    void save() const;
+    std::filesystem::path file_;
+    std::vector<std::pair<std::string, std::string>> held_;
+};
+
+/// The one answer to a READ, for every worker. A file the reader holds (`own`) answers with its current lines; any other file of the project answers as read
+/// only, whole when it fits `room` characters and else folded; an unknown path is answered with the list of files.
+struct ReadResolved
+{
+    std::string text;
+    int from = 0, to = 0;   ///< the numbered lines shown (0: an outline or a notice)
+    bool found = true;
+};
+[[nodiscard]] ReadResolved resolveRead(const ReadRequest& request, const std::map<std::string, std::string>& own,
+                                       const std::map<std::string, ProjectFile>& project, std::size_t room);
+/// The characters one project read may show whole: what a model with this window and reply budget can take in, and never under 6,000.
+[[nodiscard]] std::size_t projectReadRoom(int contextTokens, int maxTokens);
+
+}  // namespace sub0squad::agent

@@ -49,6 +49,7 @@ struct EngineProfile
     std::string reasoningBudget;      ///< `reasoning=`: the server's reasoning budget, in tokens or "auto"; empty: not stated
     bool offMachine = false;          ///< `offmachine=1`: prompts leave this machine (a hosted model or a bridge to one), whatever the endpoint's address says
     std::string telemetry;            ///< `telemetry=`: the name of the adapter that reports the server's state; empty: the default
+    double charsPerToken = 0;         ///< `cpt=`: the measured characters per token of what this engine reads; 0: a view measures it with the tokeniser
     /// Qwen's published recommendation: non-thinking 0.7 / top_p 0.8 / top_k 20, thinking 0.6 / 0.95 / 20. Greedy-like settings (0.2) make a retry
     /// reproduce the same mistake, which wastes the attempt.
     [[nodiscard]] double effectiveTemperature() const { return temperature >= 0 ? temperature : thinking ? 0.6 : 0.7; }

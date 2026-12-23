@@ -299,6 +299,8 @@ foreach(t test_agent test_canvas_agent test_fork test_planner test_module_planne
            -DCENSUS_DIR=${CMAKE_CURRENT_SOURCE_DIR}/tests/data/prompts/census -DWORK=${CMAKE_CURRENT_BINARY_DIR}/census -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/CheckCensus.cmake)
   set_tests_properties(prompts_census_${t} PROPERTIES TIMEOUT 900)
 endforeach()
+sub0squad_add_test(test_view agents)
+target_include_directories(test_view PRIVATE src)
 sub0squad_add_test(test_canvas_agent agents)
 set_tests_properties(test_canvas_agent PROPERTIES TIMEOUT 300)
 sub0squad_add_test(test_fork agents)

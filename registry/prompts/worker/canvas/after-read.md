@@ -1,0 +1,1 @@
+{{#fresh}}Now reply with your edit.{{/fresh}}{{#costs}}You already have every line you asked for, so this read cost a turn: reply with an edit (=== EDIT: ... ===) or a file.{{/costs}}{{#repeat}}You already have every line you asked for: do not read them again, reply with your edit.{{/repeat}}

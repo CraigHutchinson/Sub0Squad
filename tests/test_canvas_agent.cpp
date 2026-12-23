@@ -146,9 +146,10 @@ int main()
             CHECK_EQ(requests.size(), compileFailure ? 4u : 3u);
             if (requests.size() >= 3) {
                 constexpr std::string_view planOnly = "On a plan turn, follow the plan-only instruction";
-                CHECK(requests[0].messages[0].second.find(planOnly) != std::string::npos);
-                CHECK(requests[1].messages[0].second.find(planOnly) == std::string::npos);
-                CHECK((requests[2].messages[0].second.find(planOnly) != std::string::npos) == compileFailure);
+                CHECK(requests[0].last().find(planOnly) != std::string::npos);
+                CHECK(requests[1].last().find(planOnly) == std::string::npos);
+                CHECK((requests[2].last().find(planOnly) != std::string::npos) == compileFailure);
+                for (const auto& request : requests) CHECK_EQ(request.messages[0].second, requests[0].messages[0].second);
             }
             CHECK(!fs::exists(attemptDir(d, 2) / "conversation.md"));
             CHECK(recallLastConversation(d, kItem, 200000).find("plan written (0 characters)") == std::string::npos);
@@ -288,13 +289,13 @@ int main()
             CHECK(rq[1].last().find("def test_") != std::string::npos);
         }
     }
-    {   // Reads are bounded (row 36): two read-only replies are answered free; the third is REFUSED (not answered), costs a turn, and keeps the last
-        // answer in view; a path-only read gives the outline.
+    {   // Reads cost no turn while they show lines not yet shown (row 36, progress-based): a path-only read gives the outline; asking again for lines the
+        // view already shows is answered once for nothing and then costs a turn.
         const fs::path d = workflow("canvas-reads");
         failedAttempt(d, 1, bad);
         const std::string read1 = std::string{"=== READ: "} + kFile + " ===\n", read2 = std::string{"=== READ: "} + kFile + " SYMBOL term ===\n";
         fake::Engine engine({{read1}, {read2}, {read2}, {fixByLine}});
-        CHECK_EQ(runLlmAgent(canvasArgs(d, engine, 2, 1)), 0);      // one repair turn: the refused third read spends the first turn, the edit the second
+        CHECK_EQ(runLlmAgent(canvasArgs(d, engine, 2, 1)), 0);      // one repair turn: the second repeat spends the first turn, the edit the second
         CHECK_EQ(slurp(attemptDir(d, 2) / "out" / kFile), ref);
         const auto rq = engine.requests();
         CHECK_EQ(rq.size(), static_cast<std::size_t>(4));
@@ -304,15 +305,12 @@ int main()
             CHECK(outline.find("v = v / d") == std::string::npos);              // bodies are folded: the whole file is never returned to a read
             CHECK(rq[1].last().find("Now reply with your edit") != std::string::npos);
             CHECK(between(rq[2].last(), "The lines you asked to read", "=== CANVAS:").find("v = v / d") != std::string::npos);   // SYMBOL term shows the body
-            CHECK(rq[2].last().find("MUST be an edit") < rq[2].last().find("The lines you asked to read"));
-            CHECK(rq[2].messages[0].second.find("The read allowance is used up.") != std::string::npos);
-            CHECK(rq[2].messages[0].second.find("=== READ: <path>") == std::string::npos);
-            CHECK(rq[2].last().find("(folded regions hide their lines:") == std::string::npos);
-            CHECK_EQ(rq[3].messages.size(), static_cast<std::size_t>(2));
-            CHECK(rq[3].last().find("this read was not answered") < rq[3].last().find("The lines you read before"));
-            CHECK(between(rq[3].last(), "The lines you read before", "=== CANVAS:").find("v = v / d") != std::string::npos);   // the last answer stays in view
+            CHECK(rq[2].last().find("do not read them again") != std::string::npos);
+            CHECK(rq[3].last().find("this read cost a turn") != std::string::npos);
+            CHECK_EQ(rq[0].messages[0].second, rq[3].messages[0].second);        // the system message never changes between turns
+            CHECK(rq[3].messages[0].second.find("=== READ: <path>") != std::string::npos);
         }
-        CHECK(slurp(attemptDir(d, 2) / "agent.json").find("\"reads\":3") != std::string::npos);
+        CHECK(slurp(attemptDir(d, 2) / "agent.json").find("\"reads\":3,\"redundantReads\":2") != std::string::npos);
     }
     {   // The plan is read beside the code: what another item promises, by its `@plan/` address.
         Plan plan;
@@ -321,9 +319,9 @@ int main()
         plan.items.back().files = {"calc/engine.py"};
         plan.items.back().card.contract = "evaluate(expr) -> float";
         const auto project = agent::projectFiles({}, plan, fs::temp_directory_path() / "s0q-no-such-workflow");
-        bool found = false;
-        const std::string answer = agent::answerProjectRead({"@plan/" + plan.items.front().id + ".md", 0, 0, {}}, project, 20000, found);
-        CHECK(found && answer.find("evaluate(expr) -> float") != std::string::npos && answer.find("read only") != std::string::npos);
+        const auto read = agent::resolveRead({"@plan/" + plan.items.front().id + ".md", 0, 0, {}}, {}, project, 20000);
+        const std::string& answer = read.text;
+        CHECK(read.found && answer.find("evaluate(expr) -> float") != std::string::npos && answer.find("read only") != std::string::npos);
     }
     {   // Accepted work is one project, unioned in plan order; what an item's gate never builds with is shown by its names only.
         const auto dir = fs::temp_directory_path() / "s0q-accepted-union";
@@ -350,9 +348,9 @@ int main()
         std::string body = "def long_one():\n";
         for (int i = 0; i < 400; ++i) body += "    value_" + std::to_string(i) + " = " + std::to_string(i) + "\n";
         const std::map<std::string, agent::ProjectFile> project{{"lib.py", {body, "accepted from a"}}};
-        bool found = false;
-        CHECK(agent::answerProjectRead({"lib.py", 0, 0, {}}, project, agent::projectReadRoom(65536, 8000), found).find("value_399 = 399") != std::string::npos && found);
-        CHECK(agent::answerProjectRead({"lib.py", 0, 0, {}}, project, agent::projectReadRoom(8000, 3000), found).find("value_399 = 399") == std::string::npos);
+        const auto wide = agent::resolveRead({"lib.py", 0, 0, {}}, {}, project, agent::projectReadRoom(65536, 8000));
+        CHECK(wide.found && wide.text.find("value_399 = 399") != std::string::npos);
+        CHECK(agent::resolveRead({"lib.py", 0, 0, {}}, {}, project, agent::projectReadRoom(8000, 3000)).text.find("value_399 = 399") == std::string::npos);
     }
     {   // A read answer is what the worker asked to see: it is never clipped like a gate's output (2,400 characters). Clipped, the worker read the same
         // lines again until its turns ran out (tier 1 of 2026-11-17).
@@ -368,39 +366,6 @@ int main()
         if (rq.size() == 2) {
             const std::string answer = between(rq[1].last(), "The lines you asked to read", "=== CANVAS:");
             CHECK(answer.size() > 2400 && answer.find(" 150| " + line150) != std::string::npos && answer.find("(truncated)") == std::string::npos);
-        }
-        CHECK(slurp(attemptDir(d, 2) / "out" / kFile).find(fixedLine) != std::string::npos);
-    }
-    // Both compact labels read the same exact hidden range from the current prompt.
-    for (const std::string mode : {"compact", "compact-count"}) {
-#ifdef _WIN32
-        _putenv_s("SUB0SQUAD_FOLDS", mode.c_str());
-#else
-        setenv("SUB0SQUAD_FOLDS", mode.c_str(), 1);
-#endif
-        const std::string tag = "canvas-fold-" + mode;
-        const fs::path d = workflow(tag.c_str());
-        const std::string helper = "def hidden_helper():\n    x = 'fold_marker_target'\n    y = x.upper()\n    return y\n\n";
-        std::string padding;
-        for (int i = 0; i < 230; ++i) padding += "# Enough padding to fold the first body.\n";
-        failedAttempt(d, 1, helper + bad + padding);
-        const std::string marker = mode == "compact" ? "... B1 ..." : "...(B1@3lines)...";
-        std::string edit = fixBySymbol;
-        edit.insert(edit.find('\n') + 1, "    " + marker + "\n");   // the fold row from an earlier issued view
-        fake::Engine engine({{"READ B99999"}, {"READ B1"}, {edit}});
-        CHECK_EQ(runLlmAgent(canvasArgs(d, engine, 2, 0)), 0);
-#ifdef _WIN32
-        _putenv_s("SUB0SQUAD_FOLDS", "");
-#else
-        unsetenv("SUB0SQUAD_FOLDS");
-#endif
-        const auto requests = engine.requests();
-        CHECK_EQ(requests.size(), 3u);
-        if (requests.size() == 3) {
-            CHECK(requests[0].last().find("def hidden_helper():\n      " + marker) != std::string::npos);
-            CHECK(requests[0].last().find("fold_marker_target") == std::string::npos);
-            CHECK(requests[1].last().find("read marker B99999 is absent from the current canvas view") != std::string::npos);
-            CHECK(between(requests[2].last(), "The lines you asked to read", "=== CANVAS:").find("fold_marker_target") != std::string::npos);
         }
         CHECK(slurp(attemptDir(d, 2) / "out" / kFile).find(fixedLine) != std::string::npos);
     }
@@ -421,6 +386,8 @@ int main()
             CHECK(viewOf(rq[2].last()).find("v = v / d") != std::string::npos);   // open after it was read, an edit later
             CHECK(rq[2].last().find("The lines you read earlier") == std::string::npos);   // the view holds it: nothing carried
         }
+        // ... and on the item's later passes: the read is remembered for the role (`views/<role>--<item>.views`).
+        CHECK_EQ(slurp(d / "views" / (std::string{toString(Work::code)} + "--" + kItem + ".views")), std::string{kFile} + "\tterm\n");
         {   // A short window (ctx 6144) has no room to keep it open: it is answered again from the file as it now stands and shown above the view.
             const fs::path ds = workflow("canvas-readfocus-short");
             failedAttempt(ds, 1, bad);
@@ -447,12 +414,12 @@ int main()
             CHECK(rq2[2].last().find("You read all of these lines before (turn 0)") != std::string::npos);
         }
     }
-    {   // With no turns left a third read ends the attempt: reads cannot loop.
+    {   // With no turns left a repeated read ends the attempt: reads cannot loop.
         const fs::path d = workflow("canvas-readloop");
         failedAttempt(d, 1, bad);
         fake::Engine engine({{std::string{"=== READ: "} + kFile + " SYMBOL term ===\n"}});
         CHECK_EQ(runLlmAgent(canvasArgs(d, engine, 2, 0)), 0);      // the earlier draft is handed on (progress is never thrown away); the gate job will fail it
-        CHECK_EQ(engine.requestCount(), static_cast<std::size_t>(3));
+        CHECK_EQ(engine.requestCount(), static_cast<std::size_t>(2));   // the view already showed it: once free, then it costs the only turn
         CHECK_EQ(slurp(attemptDir(d, 2) / "out" / kFile), bad);
     }
     {   // Early abort (row 34): a SEARCH block that copies the file is cancelled WHILE IT STREAMS and the worker is re-prompted for a LINES edit.

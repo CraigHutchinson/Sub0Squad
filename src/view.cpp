@@ -1,0 +1,262 @@
+#include "view.hpp"
+#include "agent_impl.hpp"
+#include "sub0squad/gate_records.hpp"
+#include "sub0squad/base_product.hpp"
+#include "sub0canvas/composed_source.hpp"
+#include "sub0canvas/memory_source.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <regex>
+#include <sstream>
+
+namespace sub0squad::agent {
+
+namespace fs = std::filesystem;
+
+namespace {
+
+std::string planCard(const WorkItem& item)
+{
+    std::ostringstream card;
+    card << "# " << item.id << ": " << item.title << "\n\nFiles: ";
+    for (std::size_t i = 0; i < item.files.size(); ++i) card << (i ? ", " : "") << item.files[i];
+    card << "\n\n## Contract\n" << item.card.contract << "\n";
+    if (!item.card.acceptance.empty()) { card << "\n## Acceptance\n"; for (const auto& line : item.card.acceptance) card << "- " << line << "\n"; }
+    if (!item.card.examples.empty()) { card << "\n## Worked examples\n"; for (const auto& line : item.card.examples) card << "- " << line << "\n"; }
+    return card.str();
+}
+
+/// The lines a failure names in `path`: `path:line` references, and the definitions of the tests it names (`FAIL 13 - name` names no line, only itself).
+std::vector<int> focusLines(const std::string& path, const std::string& text, const std::string& focus)
+{
+    std::vector<int> lines;
+    static const std::regex ref(R"(([\w./+-]+\.[a-z]+):(\d+))");
+    for (std::sregex_iterator it(focus.begin(), focus.end(), ref), end; it != end; ++it) {
+        const std::string named = (*it)[1].str();
+        // A gate names a file by its path or by the tail of it (a workspace prefix, or a bare file name).
+        if (named == path || named.ends_with("/" + path) || path.ends_with("/" + named)) lines.push_back(std::atoi((*it)[2].str().c_str()));
+    }
+    static const std::regex failing(R"(FAIL \d+ - (\w+))");
+    for (std::sregex_iterator it(focus.begin(), focus.end(), failing), end; it != end; ++it) {
+        const std::string name = (*it)[1].str();
+        for (const std::string& def : {"TEST(" + name + ")", "def " + name + "("}) {
+            const auto at = text.find(def);
+            // The line after the definition's own: inside its body, not also "just past the end" of the test before it.
+            if (at != std::string::npos) { lines.push_back(2 + static_cast<int>(std::count(text.begin(), text.begin() + static_cast<std::ptrdiff_t>(at), '\n'))); break; }
+        }
+    }
+    return lines;
+}
+
+/// The address without the line that only tells two definitions of one name apart: it moves with every edit above it.
+std::string stableTarget(std::string target)
+{
+    if (const auto at = target.rfind('@'); at != std::string::npos) target.erase(at);
+    return target;
+}
+
+}  // namespace
+
+std::map<std::string, ProjectFile> projectFiles(const std::map<std::string, std::string>& starting, const Plan& plan, const fs::path& dir, const std::string& forItem)
+{
+    std::map<std::string, ProjectFile> files;
+    for (const auto& [path, text] : starting) files[path] = {text, "the project's starting file"};
+    std::set<std::string> built = plan.dependencyClosure(forItem);
+    built.insert(forItem);
+    for (const auto& [path, file] : acceptedFiles(plan, dir)) {
+        if (!plan.find(forItem) || built.contains(file.item)) {
+            files[path] = {slurp(file.source), "accepted from " + file.item};
+            continue;
+        }
+        // Accepted, but not part of this item's build (its gate never sees it): its names only, so nothing is written against its insides.
+        std::string names;
+        for (const auto& signature : publicSignatures(slurp(file.source))) names += signature + "\n";
+        files[path] = {names.empty() ? std::string{"(it declares no function)\n"} : names, "accepted from " + file.item + ", which is not built with you: its functions only"};
+    }
+    // The plan beside the code, read only (canvas-view-adoption.md step 6): what every item promises, by the same READ that reads a file.
+    for (const auto& item : plan.items) files["@plan/" + item.id + ".md"] = {planCard(item), "the plan's card for " + item.id};
+    return files;
+}
+
+std::size_t TokenScale::tokens(std::string_view text) const { return static_cast<std::size_t>(std::ceil(static_cast<double>(text.size()) / charsPerToken)); }
+std::size_t TokenScale::chars(std::size_t count) const { return static_cast<std::size_t>(static_cast<double>(count) * charsPerToken); }
+
+TokenScale tokenScale(const EngineProfile& engine, const std::string& sample)
+{
+    if (engine.charsPerToken > 0) return {engine.charsPerToken, false};
+    if (engine.isCli() || sample.size() < 200) return {};   // too little to measure a ratio from
+    bool estimated = false;
+    const long counted = countTokens(engine, sample, estimated);
+    if (estimated || counted <= 0) return {};
+    return {std::clamp(static_cast<double>(sample.size()) / static_cast<double>(counted), 1.0, 8.0), false};
+}
+
+RenderedView renderView(const ViewInput& input, const ViewOpen& open, const ViewBand& band)
+{
+    using namespace sub0canvas;
+    const MemorySource base(input.project);
+    EditedSource::Edits edits;
+    for (const auto& [path, text] : input.attempt) edits.emplace(path, text);
+    const EditedSource source(base, kWorktreeRevision, std::move(edits));
+    const std::set<std::string> own(input.own.begin(), input.own.end());
+
+    FoldSpec spec;
+    spec.level = FoldLevel::names;
+    spec.autoExpandBodyLines = 2;   // a body of one or two lines is cheaper shown than folded
+    spec.textOptions.cost = [scale = band.scale](std::string_view line) { return scale.tokens(line); };
+    spec.workspaceBudget = band.maximum;
+    spec.floor = std::min(band.floor, band.maximum);
+    spec.nearest = input.own;
+    spec.nearest.insert(spec.nearest.end(), input.nearest.begin(), input.nearest.end());
+
+    const auto textOf = [&](const std::string& path) -> const std::string* {
+        if (const auto at = input.attempt.find(path); at != input.attempt.end()) return &at->second;
+        const auto at = input.project.find(path);
+        return at == input.project.end() ? nullptr : &at->second;
+    };
+    // The files being worked on are whole when they fit beside a fifth of the room for the rest; else their shape, with what was read and what the failure
+    // names open. Requests asked later are kept longer when the maximum bites.
+    std::size_t ownCost = 0;
+    for (const auto& path : input.own)
+        if (const std::string* text = textOf(path)) ownCost += band.scale.tokens(*text);
+    const FoldLevel ownLevel = ownCost <= band.maximum - band.maximum / 5 ? FoldLevel::full : FoldLevel::declarations;
+    for (const auto& path : input.own)
+        if (textOf(path)) spec.requests.push_back(foldSetting({kWorktreeRevision, path}, "", ownLevel));
+    for (const auto& [path, target] : open.kept)
+        if (const std::string* text = textOf(path); text && targetExists(path, *text, target)) {
+            const std::string names[] = {target};
+            for (auto& request : openNamed(path, *text, names)) spec.requests.push_back(std::move(request));
+        }
+    for (const auto& path : input.own)
+        if (const std::string* text = textOf(path))
+            for (const int line : focusLines(path, *text, open.focus)) {
+                const int lines[] = {line};
+                for (auto& request : openAtLines(path, *text, lines)) spec.requests.push_back(std::move(request));
+            }
+
+    const FoldProjectView project = foldProject(source, kWorktreeRevision, "", spec);
+    RenderedView out;
+    out.over = project.over;
+    std::map<std::string, FoldView> parts;
+    FoldView rest;
+    rest.folds = project.view.folds;
+    for (std::size_t i = 0; i < project.view.rows.size(); ++i) {
+        const FoldRow& row = project.view.rows[i];
+        const std::string& path = i < project.rowPath.size() ? project.rowPath[i] : std::string{};
+        if (row.kind == FoldRowKind::notice && row.text.starts_with("(workspace view budget")) continue;   // the library's own accounting, not the reader's
+        if (!own.contains(path)) { rest.rows.push_back(row); continue; }
+        if (row.role == FoldTreeRole::openFile || row.role == FoldTreeRole::file) continue;   // the caller writes the file's own header
+        FoldView& part = parts[path];
+        if (part.folds.empty()) part.folds = project.view.folds;
+        part.rows.push_back(row);
+        out.folded = out.folded || row.kind == FoldRowKind::fold;
+    }
+    for (auto& [path, view] : parts) {
+        if (std::ranges::any_of(view.rows, [](const FoldRow& row) { return row.kind == FoldRowKind::fold; }))
+            view.rows.push_back({FoldRowKind::request,
+                                 "(folded regions hide their lines: ask for them with  === READ: <path> LINES a-b ===  or  === READ: <path> SYMBOL name ===  )"});
+        collectFoldEchoes(view, out.echoes[path]);
+        out.own[path] = renderFoldView(view);
+    }
+    // An own file the budget left at its name line has no rows of its own: it is shown as one, so it is never silently absent.
+    for (const auto& path : input.own)
+        if (const std::string* text = textOf(path); text && !out.own.contains(path)) {
+            out.own[path] = "      ... (" + std::to_string(std::count(text->begin(), text->end(), '\n')) + " lines not shown: READ " + path + " LINES a-b) ...\n";
+            out.folded = true;
+        }
+    const bool others = std::ranges::any_of(input.project, [&](const auto& entry) { return !own.contains(entry.first); });
+    if (others) out.context = renderFoldView(rest);
+    std::size_t cost = band.scale.tokens(out.context);
+    for (const auto& [path, rows] : out.own) cost += band.scale.tokens(rows);
+    out.tokens = cost;
+    return out;
+}
+
+std::string keptTarget(std::string_view path, const std::string& text, const ReadRequest& request)
+{
+    if (!request.symbol.empty()) return targetExists(path, text, request.symbol) ? stableTarget(request.symbol) : std::string{};
+    if (request.from <= 0) return {};
+    // The innermost function holding the first line asked for: regions nest, so the one that starts last.
+    std::string target;
+    int first = 0;
+    for (const auto& region : sub0canvas::foldRegionsFor(path, std::string{text}, true))
+        if (region.first >= first && region.first <= request.from && request.from <= region.bodyTo && !region.name.empty()) {
+            first = region.first;
+            target = region.name;
+        }
+    return targetExists(path, text, target) ? target : std::string{};
+}
+
+bool targetExists(std::string_view path, const std::string& text, std::string_view target)
+{
+    const auto outline = symbolOutline(std::string{path}, text);
+    return !symbolTargets(outline, path, target).empty();
+}
+
+KeptViews::KeptViews(const fs::path& workflowDir, std::string_view role, std::string_view itemId)
+    : file_(workflowDir / "views" / (std::string{role} + "--" + std::string{itemId} + ".views"))
+{
+    std::istringstream in(slurp(file_));
+    for (std::string line; std::getline(in, line);)
+        if (const auto tab = line.find('\t'); tab != std::string::npos) held_.emplace_back(line.substr(0, tab), line.substr(tab + 1));
+}
+
+void KeptViews::keep(const std::string& path, const std::string& target)
+{
+    if (target.empty() || std::ranges::find(held_, std::pair{path, target}) != held_.end()) return;
+    held_.emplace_back(path, target);
+    save();
+}
+
+std::vector<std::pair<std::string, std::string>> KeptViews::dropOrphans(const std::map<std::string, std::string>& files)
+{
+    std::vector<std::pair<std::string, std::string>> gone;
+    std::erase_if(held_, [&](const std::pair<std::string, std::string>& entry) {
+        const auto file = files.find(entry.first);
+        if (file != files.end() && targetExists(entry.first, file->second, entry.second)) return false;
+        gone.push_back(entry);
+        return true;
+    });
+    if (!gone.empty()) save();
+    return gone;
+}
+
+void KeptViews::save() const
+{
+    std::string out;
+    for (const auto& [path, target] : held_) out += path + "\t" + target + "\n";
+    std::error_code ec;
+    fs::create_directories(file_.parent_path(), ec);
+    (void)writeFile(file_, out);
+}
+
+std::size_t projectReadRoom(int contextTokens, int maxTokens)
+{
+    // As many characters as the window has tokens left over after the reply: about a third of what is free, so a read never crowds out the work.
+    return static_cast<std::size_t>(std::max(6000, contextTokens - maxTokens));
+}
+
+ReadResolved resolveRead(const ReadRequest& request, const std::map<std::string, std::string>& own, const std::map<std::string, ProjectFile>& project, std::size_t room)
+{
+    ReadRequest asked = request;
+    if (asked.path.starts_with("./")) asked.path.erase(0, 2);
+    if (const auto file = own.find(asked.path); file != own.end()) {
+        const auto shown = readAnswer(asked, file->second);
+        return {shown.text, shown.from, shown.to, true};
+    }
+    const auto file = project.find(asked.path);
+    if (file == project.end()) {
+        std::string names;
+        for (const auto& [path, text] : own) names += (names.empty() ? "" : ", ") + path;
+        for (const auto& [path, entry] : project)
+            if (!own.contains(path)) names += (names.empty() ? "" : ", ") + path;
+        return {"=== " + request.path + ": no such file in the project ===\nThe project's files: " + names + "\n", 0, 0, false};
+    }
+    std::string answer = "=== " + asked.path + ": read only, " + file->second.origin + " ===\n";
+    if (asked.from == 0 && asked.symbol.empty()) return {answer + draftView(asked.path, file->second.text, "", room) + "\n", 0, 0, true};
+    const auto shown = readAnswer(asked, file->second.text);
+    return {answer + shown.text, shown.from, shown.to, true};
+}
+
+}  // namespace sub0squad::agent

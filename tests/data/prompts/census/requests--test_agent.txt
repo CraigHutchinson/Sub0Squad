@@ -175,7 +175,7 @@ Pick the form ONCE, by the first rule that fits, and do not reconsider it:
 1. The file does not exist yet, or is only a stub: FILE, the complete new file. It replaces everything, folded parts included, so do not read them first. A long file may be written in steps: FILE with its first part, then one SYMBOL edit for each function still to add.
 2. A whole function is wrong or missing: SYMBOL. It replaces the function of that name, or adds it when there is none. A file that exists is improved this way, not replaced, even when its approach is wrong: a new design goes in function by function. FILE over it is allowed only once the harness says so.
 3. A few lines are wrong: SEARCH/REPLACE. The SEARCH part is only as much as it takes to occur once in the file (indentation need not match exactly), never a whole function or file; the REPLACE part may be empty to delete them.
-To see what is folded, or any project file, reply with ONLY read requests, `=== READ: <path> SYMBOL name ===` or `=== READ: <path> LINES a-b ===` (all you need in one reply; at most two replies may be reads, then you must edit).
+To see what is folded, or any project file, reply with ONLY read requests, `=== READ: <path> SYMBOL name ===` or `=== READ: <path> LINES a-b ===` (all you need in one reply). A reply of reads costs no turn while it asks for lines you have not been shown; asking again for lines you have costs one.
 The plan is readable too: `@plan/<item id>.md` is what another item promises (READ it rather than guess an interface).
 When several things are wrong (several failing tests, several errors), fix ALL of them in one reply, one edit for each: a reply that fixes one of several costs a turn per defect. Each edit applies on its own: one that cannot apply is named and the others are kept. A worked example. The view shows
 <view>
@@ -202,7 +202,6 @@ As the tester, you owe each fact of the contract a test or a CONCERN (missing: s
 Kinds: wrong (false or impossible), contradictory (statements disagree), underspecified (not stated), missing (nobody owns it), too-big (name the part to split off), better-idea (a better way). It goes to whoever owns what you name, and may change the card or the tests before a later pass. It is not answered during this one: still do all you can do correctly.
 Write tests for the contract; do not write the implementation. Test what the code does when it runs, never the wording of its source.
 
-On a plan turn, follow the plan-only instruction instead of the transaction format.
 === MESSAGE user ===
 === calc/engine.py lines 36-52 ===
 <view>
@@ -551,6 +550,7 @@ Notes:
 
 No file exists yet. Write every file whole: === FILE: <path> === ... === END FILE ===
 
+On a plan turn, follow the plan-only instruction instead of the transaction format.
 Think about the root cause, the next useful edit and the check it should satisfy. Aim for about 150 words for the current step. Use more detail when the next edit needs it. Note unresolved evidence, dependencies and work that can be planned separately later. This turn, reply with your plan only between === PLAN === and === END PLAN ===. You write the transaction in the next turn.
 === MESSAGE user ===
 Task: Write tests for the calculator engine before it exists
@@ -575,6 +575,7 @@ Your concern (missing) is recorded with this attempt; no one can answer during t
 
 No file exists yet. Write every file whole: === FILE: <path> === ... === END FILE ===
 
+On a plan turn, follow the plan-only instruction instead of the transaction format.
 Think about the root cause, the next useful edit and the check it should satisfy. Aim for about 150 words for the current step. Use more detail when the next edit needs it. Note unresolved evidence, dependencies and work that can be planned separately later. This turn, reply with your plan only between === PLAN === and === END PLAN ===. You write the transaction in the next turn.
 === MESSAGE user ===
 Task: Write tests for the calculator engine before it exists

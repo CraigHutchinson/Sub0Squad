@@ -38,7 +38,7 @@ bool EngineProfile::leavesMachine() const
 std::string EngineProfile::toArg() const
 {
     return name + "=" + endpoint + ",model=" + model + ",kind=" + kind + ",ctx=" + std::to_string(contextTokens) + ",slots=" + std::to_string(maxConcurrent) + (thinking ? ",thinking=1" : "") + (temperature >= 0 ? ",temp=" + std::to_string(temperature) : "") + (topP >= 0 ? ",top_p=" + std::to_string(topP) : "") + (topK >= 0 ? ",top_k=" + std::to_string(topK) : "") + (presencePenalty != 0 ? ",presence=" + std::to_string(presencePenalty) : "") + (minP != 0 ? ",min_p=" + std::to_string(minP) : "") + (reasoningEffort.empty() ? "" : ",effort=" + reasoningEffort) + (seed >= 0 ? ",seed=" + std::to_string(seed) : "") + (cachePrompt ? "" : ",cache=0") +
-           (replyTokens > 0 ? ",reply=" + std::to_string(replyTokens) : "") + (reasoningBudget.empty() ? "" : ",reasoning=" + reasoningBudget) + (offMachine ? ",offmachine=1" : "") + (telemetry.empty() ? "" : ",telemetry=" + telemetry);
+           (replyTokens > 0 ? ",reply=" + std::to_string(replyTokens) : "") + (reasoningBudget.empty() ? "" : ",reasoning=" + reasoningBudget) + (offMachine ? ",offmachine=1" : "") + (telemetry.empty() ? "" : ",telemetry=" + telemetry) + (charsPerToken > 0 ? ",cpt=" + std::to_string(charsPerToken) : "");
 }
 
 std::expected<EngineProfile, std::string> EngineProfile::parse(const std::string& text)
@@ -72,6 +72,10 @@ std::expected<EngineProfile, std::string> EngineProfile::parse(const std::string
                 if (v != "0" && v != "1" && v != "true" && v != "false") return std::unexpected("offmachine must be 0 or 1");
                 p.offMachine = v == "1" || v == "true";
             } else if (k == "telemetry") p.telemetry = v;
+            else if (k == "cpt") {
+                p.charsPerToken = std::atof(v.c_str());
+                if (p.charsPerToken <= 0) return std::unexpected("cpt must be a number of characters per token above 0");
+            }
             else return std::unexpected("unknown engine option '" + k + "'");
         }
         first = false;

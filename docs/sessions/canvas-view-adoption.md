@@ -116,10 +116,10 @@ Steps 6 and 7 can run beside 4 and 5 once 3 has landed.
 - **Removes:** nothing yet. The `*3`, `*3.2` and `/3.5` estimates go as each stage moves.
 - **Proof:** `test_outline`: the same inputs give the same bytes. A small project comes back whole. A large one comes back at its minimum with the focus open
   and its nearest neighbours before far files. Header rows never push a view past its maximum. An infeasible band says by how much.
-- **Done so far** (2026-12-23): the floor (`FoldSpec::floor`); the caller's ranking of files by nearness (`FoldSpec::nearest`); a hard maximum for
-  project views, listing lines charged and far folders closed. Charging the listing without folding it was tried first: where the listing outran the budget,
-  every file collapsed to nothing, so a maximum nothing can meet now closes nothing.
-- **Left:** a pure cost function from the consumer; a raise priced as a delta; "minimum over maximum by n"; Squad's calibrated characters-per-token.
+- **Done** (2026-12-23). Canvas has the floor, the caller's ranking (`nearest`), a hard maximum and a consumer's cost function. Squad prices views in the
+  model's tokens (`view.hpp`, `tokenScale`): the engine profile's `cpt=` when it states one, else measured once per attempt with `/tokenize`, else 3.5.
+- **Left:** the ratio is measured per attempt, not written back into the engine profile; a raise priced as a delta and "minimum over maximum by n" are Canvas
+  items (a view reports by how much it is over). The `*3`, `*3.2` and `/3.5` estimates remain in the planner, architect, reviewer and session executor.
 
 ### 2. The composer core, and the canvas executor on a project view
 - **Canvas:** promote `CanvasSource` from the tests into the library. Add a composite source: mounts with their own ids (FOLDING.md 11.10), lifted from
@@ -133,10 +133,15 @@ Steps 6 and 7 can run beside 4 and 5 once 3 has landed.
   3.2, 1500 and 800 constants (`:549-550`); the per-turn system rewrite (`:539-547`); unpinned `answerProjectRead` (`:916`) and its 6000.
 - **Proof:** `test_canvas_agent` passes. The view census is reviewed once. The scoreboard on replays: tokens not higher, cut marks zero, cached share not
   lower. "canvas-readfocus" holds.
-- **First increment:** the composer with a fixed counter, reproducing today's canvas turn byte for byte and writing `compose.json`. That is a record of what
-  was cut on every canvas call, with no change in behaviour (prompt-composer.md 7, step 1). **Record done** (2026-12-23): `compose.ndjson`, one line per
-  turn with each section whole and as sent (`src/compose.hpp`; `context_report.py` totals it). Sections are still assembled in place, not by a composer.
-- **Canvas sources, done** (2026-12-23): `CompositeSource` and `EditedSource` (`composed_source.hpp`). `CanvasSource` waits for the run canvas (step 4).
+- **Done** (2026-12-23). `composer.hpp` (domain): sections with a priority, a floor and their own smaller form; the fit; the record in `compose.ndjson`
+  (whole and sent per section, the budget, how far over). The canvas executor declares its sections, and its view is `view.hpp`: the project as accepted
+  when the attempt began, the attempt's canvas over it, `@plan/` beside it, folded as one `foldProject` view. The item's files are whole when they fit,
+  else their shape with what was read and what the failure names open; neighbours unfold while the view is under its floor. `compactFolds` and the
+  `SUB0SQUAD_FOLDS` modes, the clamp, the reserves, the gate clips and the per-turn system rewrite are gone: the system message is the same on every turn.
+- **Left:** `draftView` still serves the session executor, the validator and whole project reads. `CanvasSource`, `EditedSource` over the run canvas and
+  `CompositeSource` mounts wait for step 4; today one memory source holds the pin, with `EditedSource` over it.
+- **Proof:** `test_view`, `test_canvas_agent`, the census (reviewed: the read rule's words, the plan-turn line moved from the system message to the turn).
+  **Unproven on a model:** that the band does not cost more tokens or turns than the old per-file cuts, and that a project section helps rather than distracts.
 
 ### 3. Views with identity that keep expansions; one READ surface
 - **Canvas:** fold state on a session view: requests kept as held anchors (block id plus `SourceAnchor`) in a `view.fold@1` event or a `ViewRecord` field,
@@ -148,9 +153,13 @@ Steps 6 and 7 can run beside 4 and 5 once 3 has landed.
 - **Removes:** `readKept` bookkeeping; the four READ loops (canvas, planner, validator, project read) become one; `freeReads = 2` (`canvas_agent.cpp:286`).
 - **Proof:** a second pass opens with the first pass's expansions. An expansion whose function was deleted is reported orphaned and dropped. Replaying from
   the log gives the same view bytes. A redundant read is answered without a turn and counted.
-- **First increment:** record the view spec and pin with every call (`view.put@1`). On its own, the portal and `replay` can show exactly what an agent saw.
-  **Partly done** (2026-12-23): `compose.ndjson` holds each canvas view's revision, budget and focus. It is not yet a `view.put@1` event in the run store,
-  and nothing reads it back.
+- **Done** (2026-12-23): reads are kept per role and item (`views/<role>--<item>.views`, by definition name, so they follow the code); a later pass opens
+  with them; one whose code is gone is dropped and recorded. One answer to every READ (`resolveRead`) for the canvas and session executors. The read
+  allowance is progress-based: free while it shows lines not yet shown, free once when it only repeats, then a turn (ceiling 16).
+- **Left:** kept reads are Squad records, not Canvas `HeldFold`s on a session view; no `view.put@1` event or `since` brief; a blind failure's lines open only
+  through the gate text (`path:line`); no per-project view policy file; the planner's and validator's READ loops keep their own counts.
+- **Proof:** `test_view` (kept, dropped, role not shared), `test_canvas_agent` ("canvas-readfocus", "canvas-reads", "canvas-readloop").
+  **Unproven on a model:** that progress-based reads do not let a model read until its turns run out more often than two free reads did.
 
 ### 4. The run canvas; attempts fork and land
 - **Canvas:** fork and land over a multi-file canvas, with the mock-squad leftovers proven (fork; atomic land over two base revisions; advance with a moved
