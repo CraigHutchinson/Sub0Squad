@@ -75,7 +75,7 @@ if [ "$configured" -eq 0 ]; then
 fi
 step "building" cmake --build "$builddir"
 if [ "$tier" = quick ]; then
-    step "testing (quick tier)" ctest --preset quick --test-dir "$builddir" -j4
+    step "testing (quick tier)" ctest --preset quick --test-dir "$builddir" -j2   # test_e2e failed one run in three at -j8
 else
     step "testing (every test)" ctest --preset full --test-dir "$builddir" -j2
 fi

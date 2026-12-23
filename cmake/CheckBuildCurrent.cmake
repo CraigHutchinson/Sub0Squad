@@ -29,6 +29,8 @@ string(REGEX MATCHALL "\\[[0-9]+/[0-9]+\\] [^\r\n]*" steps "${out}")
 list(FILTER steps EXCLUDE REGEX "Version\\.cmake: Generating")
 # Sub0Canvas's toolchain gate (cmake/toolchain_gate.cmake there) is another step that runs on every build, so a dry run always lists it too.
 list(FILTER steps EXCLUDE REGEX "toolchain_probe\\.cmake")
+# So is Squad's own check that no sub0 library is stale (cmake/CheckDependencyVersions.cmake): it reads and builds nothing.
+list(FILTER steps EXCLUDE REGEX "CheckDependencyVersions\\.cmake")
 list(FILTER steps EXCLUDE REGEX "Building CXX object CMakeFiles/sub0squad\\.dir/src/sub0squad\\.cpp\\.o(bj)?$")
 list(FILTER steps EXCLUDE REGEX "Linking CXX executable sub0squad(\\.exe)?$")
 set(older "")
