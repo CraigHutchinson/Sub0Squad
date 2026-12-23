@@ -68,6 +68,11 @@ def reads_of(run):
     return sorted(rows.values(), key=lambda r: r["role"])
 
 
+def same_file(a, b):
+    """A gate names a file by its path or by the tail of it (a workspace prefix, or a bare file name)."""
+    return a == b or a.endswith("/" + b) or b.endswith("/" + a)
+
+
 def blind_failures(run):
     """Gate faults at a `file:line` the pass neither wrote nor was shown, as (node/pass, file, line)."""
     found = []
@@ -78,7 +83,8 @@ def blind_failures(run):
             continue
         seen = shown_lines(prompt.read_text(errors="replace"))
         for path, number in sorted(set(FAULT.findall(gate.read_text(errors="replace")))):
-            if not (node / "out" / path).is_file() and int(number) not in seen.get(path, set()):
+            shown = set().union(*(lines for name, lines in seen.items() if same_file(name, path)))
+            if not (node / "out" / path).is_file() and int(number) not in shown:
                 found.append((f"{node.parts[-2]}/{node.name}", path, int(number)))
     return found
 
@@ -228,7 +234,9 @@ def selftest():
         assert shown_lines("=== FILE: t.py ===\na\nb\n=== END FILE ===\nc\n") == {"t.py": {1, 2}}
         (node / "out").mkdir()
         (node / "out" / "mine.py").write_text("")
-        (node / "gate.txt").write_text("a.py:1 fine, a.py:7 never shown, mine.py:9 its own")
+        (node / "gate.txt").write_text("a.py:1 fine, a.py:7 never shown, mine.py:9 its own, b.mjs:2 shown under its full path")
+        with (node / "prompt.txt").open("a") as more:
+            more.write("=== FILE: tests/b.mjs ===\nx\ny\n=== END FILE ===\n")
         assert blind_failures(run) == [("test-a/pass-1", "a.py", 7)], blind_failures(run)
         for item in ("one", "two"):
             (run / "sandbox/nodes" / item / "accepted").mkdir(parents=True)
