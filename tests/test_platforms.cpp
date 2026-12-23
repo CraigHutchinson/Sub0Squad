@@ -267,11 +267,10 @@ int main()
             CHECK(said.find("does not compile") == std::string::npos && said.find("too many arguments") == std::string::npos);
             CHECK_EQ(tester, 0);
         }
-        // An edit outside the allowlist is refused.
-        put(d / "nodes" / "dev-app" / "pass-3" / "out" / appFile, reference.file(appFile, false));
+        // A file outside the item's own is left out and said, and what is left is judged: here nothing, so the pass is refused for its missing file.
         put(d / "nodes" / "dev-app" / "pass-3" / "out" / "stray.txt", "x");
         CHECK(gate(d, "dev-app", 3) != 0);
-        CHECK(slurp(d / "nodes" / "dev-app" / "pass-3" / "gate.txt").find("outside the item's editable files") != std::string::npos);
+        CHECK(slurp(d / "nodes" / "dev-app" / "pass-3" / "dropped.txt").find("stray.txt") != std::string::npos);
 
         // The correct app passes, and the accepted items integrate into a working program with a capture.
         CHECK_EQ(agent(d, "dev-app", 4), 0);

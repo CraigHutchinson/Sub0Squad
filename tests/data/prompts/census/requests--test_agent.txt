@@ -524,7 +524,7 @@ const char* label();
 === END FILE ===
 
 ## RULES
-Write only the files you are asked for: an edit or a FILE block naming any other path refuses the whole reply, and nothing is applied. Several edits, and a whole FILE block for a new file beside edits to existing ones, may come in one reply; they are applied together, and one that cannot apply refuses them all, so edits must not overlap and LINES numbers must be the draft's numbers. A CONCERN block, and a SCOPE block where your instructions ask for one, may come before the edits. Never copy the file into a SEARCH block: a few lines, copied from the file without the line numbers (indentation need not match exactly), occurring once. Rewrite the whole file only when most of it changes.
+Write only the files you are asked for: an edit or a FILE block naming any other path is left out. Several edits, and a whole FILE block for a new file beside edits to existing ones, may come in one reply; each is applied on its own, and one that cannot apply is left out and named back to you, so edits must not overlap and LINES numbers must be the draft's numbers. A CONCERN block, and a SCOPE block where your instructions ask for one, may come before the edits. Never copy the file into a SEARCH block: a few lines, copied from the file without the line numbers (indentation need not match exactly), occurring once. Rewrite the whole file only when most of it changes.
 
 ## PRE-FLIGHT CHECKLIST
 - One kind of reply: ONLY read lines, or edits (a whole FILE block only when most of a file changes, or for a new file; a CONCERN block, and a SCOPE block where asked, may come first).
