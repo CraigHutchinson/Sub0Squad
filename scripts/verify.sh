@@ -34,7 +34,8 @@ for name in Sub0Canvas Sub0Perf Sub0Pipeline Sub0Platform Sub0Pub; do
     [ -e "$dir/.git" ] || continue
     options+=("-DCPM_${name}_SOURCE=$dir")
     key="$key $name=$(git -C "$dir" rev-parse 'HEAD^{tree}')"
-    dirty="$(git -C "$dir" status --porcelain --untracked-files=no)"
+    # Changed content only: a checkout on a drive that reports every file executable, or with CRLF line ends, differs from HEAD in nothing that compiles.
+    dirty="$(git -C "$dir" -c core.filemode=false diff HEAD --ignore-cr-at-eol --numstat | awk '$1 != 0 || $2 != 0')"
     [ -z "$dirty" ] || clean=0
     if [ "$published" -eq 1 ]; then
         if [ -n "$dirty" ] || [ -n "$(git -C "$dir" log --oneline '@{upstream}..HEAD' 2>/dev/null)" ]; then
