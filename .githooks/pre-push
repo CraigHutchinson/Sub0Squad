@@ -9,8 +9,8 @@
 #   - A push with no refs (everything up to date), a push that only deletes, and a documentation-only push exit 0
 #     without building.
 #   - Otherwise every pushed commit is scanned for private repository names (private_names.py, found in $KISMO_CI_DIR
-#     or a sibling clone CraigHutchinson.github; without it the hook warns and does not block), then the build and the
-#     quick tier (`ctest --preset quick`, the smoke-labelled tests) must pass.
+#     or a sibling clone CraigHutchinson.github; without it the hook warns and does not block), then `scripts/verify.sh`
+#     must pass the quick tier (the build and the smoke-labelled tests) against the pushed sibling libraries.
 #   - `pipefail` is on and no pipeline hides a failure. `git push --no-verify` skips the hook.
 set -euo pipefail
 
@@ -22,9 +22,6 @@ root="$(git rev-parse --show-toplevel)"
 cd "$root"
 builddir="$(git config --get sub0.buildDir || true)"
 builddir="${builddir:-out/build/default}"
-configure=(cmake --preset default -B "$builddir" -G Ninja -DCMAKE_C_COMPILER=gcc -DCMAKE_CXX_COMPILER=g++)
-build=(cmake --build "$builddir")
-tests=(ctest --preset quick --test-dir "$builddir")
 docs_re='\.md$|^docs/|^LICENSE|^LICENCE|^NOTICE|^\.github/|^\.ci/'
 zero=0000000000000000000000000000000000000000
 
@@ -74,28 +71,9 @@ if [ "$code" -eq 0 ]; then
     exit 0
 fi
 
-log="$(mktemp)"
-trap 'rm -f "$log"' EXIT
-# No cache, or a cache whose generate step failed (no build.ninja): configure again.
-if [ ! -f "$builddir/CMakeCache.txt" ] || [ ! -f "$builddir/build.ninja" ]; then
-    echo "pre-push: configuring $builddir..."
-    if ! "${configure[@]}" >"$log" 2>&1; then            # redirected to a file, so the exit status is cmake's own
-        tail -n 40 "$log"
-        echo "pre-push: CONFIGURE FAILED - push aborted." >&2
-        exit 1
-    fi
-fi
-echo "pre-push: building..."
-if ! "${build[@]}" >"$log" 2>&1; then
-    tail -n 40 "$log"
-    echo "pre-push: BUILD FAILED - push aborted." >&2
+# Builds against the sibling checkouts and skips content that already passed (scripts/verify.sh).
+if ! bash "$root/scripts/verify.sh" --build-dir "$builddir" --published quick; then
+    echo "pre-push: push aborted." >&2
     exit 1
 fi
-echo "pre-push: testing (quick tier)..."
-if ! "${tests[@]}" >"$log" 2>&1; then
-    tail -n 60 "$log"
-    echo "pre-push: TESTS FAILED - push aborted." >&2
-    exit 1
-fi
-tail -n 3 "$log"
 echo "pre-push: all checks passed."
