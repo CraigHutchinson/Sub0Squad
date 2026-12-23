@@ -203,3 +203,27 @@ The recorded failures against the current build:
 
 Left, not major: after five provider faults the owner's `retry` gives one try per answer; a module added by a review is left out if the cap stops its author.
 
+
+
+## Round 7 (2026-12-23)
+
+Scope: the model-written page tests round six left open, attacked from the harness, and round six's page move from the other side. Proofs are unit tests,
+the recorded `calc` suites against the current rules, and the current gate over a copy of `calc-12`'s workspace. No model ran.
+
+**Major findings: 1 new (R43, a fault round six's own change brought in), fixed. 0 major findings remain open.**
+
+| # | Sev | Finding | Outcome and weighing |
+|---|---|---|---|
+| R43 | H | R39 moved the page on any mention of `index.html`. A one-module page design reviewed with "add a module for the sums, imported by the module that owns `index.html`" gave the page to the sums module and took it from the module that wires everything | Fixed: moved only where the finding says the new item owns (or is written as owner of) the page, or that no item does. Against: it reads words; another wording holds the plan, as before R39 |
+| R44 | M | A test that fails because of what an earlier one left (focus, values, timers) reads as wrong code. `calc-12`: every developer pass of the page failed 11 tests or more of that kind, and those tried pass alone | The gate runs the first three failed tests of a `node-test` item each on its own and says of one that passes that leftovers fail it; a send-back tells the tester so. Nothing is accepted or refused by it: code that keeps state it should clear fails the same way. Proof: the recorded `calc-12` page now says it of its first failures; `test_kit_gate` |
+
+The recorded suites against the current tester gate: `calc-10`'s page test, `calc-6`'s interaction test and `calc-8`'s events test are refused (a copy of the
+page); `calc-12`'s passes it, and `calc-6`'s other hand-built documents (no HTML read) pass it.
+
+Left, not major:
+
+- A faulty test can still grade a developer to the end of the ladder: the tests go back to the tester once, and the revised suite is checked against stubs
+  only. No mechanical check without a correct solution tells a wrong expectation from wrong code.
+- A suite that builds its own document for a module's script, with no HTML read, is allowed: the kit's fake document is for such modules, and refusing every
+  `globalThis.document` would refuse its right use.
+- `page.fill` over number and text inputs was driven in Chrome (nine cases) and behaves.

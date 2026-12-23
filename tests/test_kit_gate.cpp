@@ -418,6 +418,35 @@ void stubRun(const fs::path& base)
     if (developer.verdict.outcome != Outcome::pass) std::fprintf(stderr, "%s\n", developer.verdict.forWorker.c_str());
 }
 
+/// A test that fails only because of what an earlier one left behind is said to pass on its own, so that neither the developer nor the tester takes it for
+/// wrong code (calc-12: every test after the first typed into whatever still had the focus). One that fails on its own too is not marked.
+void leftovers(const fs::path& base)
+{
+    const std::string json = R"J({"schema":"plan-4","task":"double a number","kit":"web/app@1","project":"double",
+"items":[{"id":"test-double","title":"tests","goal":"test double","files":["tests/double.test.mjs"],"deps":[],"complexity":1,
+  "gate":{"minTests":1,"tests":["tests/double.test.mjs"]}},
+ {"id":"dev-double","title":"code","goal":"write double","files":["src/double.js"],"deps":["test-double"],"complexity":1,
+  "gate":{"minTests":1,"tests":["tests/double.test.mjs"]}}],
+"scaffold":[{"path":"src/double.js","content":"export function double() {}\n"}]})J";
+    const auto plan = Plan::fromJson(json);
+    CHECK(plan.has_value());
+    if (!plan || !findRunner("node-test")->probe(builtinKit("web/app@1")).empty()) return;   // no node or Chrome: the missing-tool cases cover it
+    const fs::path dir = workflow(base, "leftovers", *plan);
+    put(dir / "nodes/test-double/accepted/tests/double.test.mjs",
+        "import test from 'node:test';\nimport assert from 'node:assert/strict';\nimport { double } from '../src/double.js';\nlet used = 0;\n"
+        "test('doubles one', () => { used++; assert.equal(double(1), 2); });\n"
+        "test('starts unused (with [brackets])', () => assert.equal(used, 0));\n"
+        "test('doubles two wrongly', () => assert.equal(double(2), 5));\n");
+    put(dir / "nodes/dev-double/pass-1/out/src/double.js", "export function double(n) { return n * 2; }\n");
+    const std::string said = gate(dir, "dev-double", 1).verdict.forWorker;
+    const auto lineOf = [&](std::string_view test) {
+        const std::size_t at = said.find(test);
+        return at == std::string::npos ? std::string{} : said.substr(at, said.find("\nFAIL", at) - at);
+    };
+    CHECK(has(lineOf("starts unused"), "run on its own this test PASSES"));
+    CHECK(!has(lineOf("doubles two wrongly"), "run on its own"));
+}
+
 /// The engine: the gate job it starts, and what it does with a gate that could not judge.
 void engine()
 {
@@ -729,6 +758,7 @@ int main(int argc, char** argv)
     capture(base);
     keptBuild(base);
     stubRun(base);
+    leftovers(base);
     dataOnly(base);
     fixtureSuites(base);
     intentGate(base, fs::absolute(argv[1]));

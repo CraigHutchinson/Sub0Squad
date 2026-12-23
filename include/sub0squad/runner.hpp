@@ -82,6 +82,7 @@ struct RunRequest
     bool startProgram = true;                       ///< delivery: start the built program with no arguments (ctest)
     bool drive = false;                             ///< delivery: drive the page in the browser and report what was seen (node-test)
     bool stubRun = false;                           ///< the tests run against stubs, where a wait is mostly for what never comes (node-test: shorter waits)
+    std::string only{};                             ///< node-test: run only the tests of this name, so that one is seen apart from what others leave behind
     std::vector<AcceptanceRun> acceptance;          ///< delivery: runs of the program that must pass, after the tests
     std::function<void(std::string_view)> onPhase;  ///< told as delivery goes from one phase to the next; may be empty
 };

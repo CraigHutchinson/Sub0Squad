@@ -708,6 +708,14 @@ register('data:text/javascript,' + encodeURIComponent(loader), import.meta.url);
             argv.push_back("--import=" + fileUrl(hook));
         }
         if (limitsEachTest(req)) argv.push_back(std::format("--test-timeout={}", req.perTest.count()));
+        if (!req.only.empty()) {   // a regular expression to node, anchored at the end: a test inside a describe block is matched with the block's name before its own
+            std::string pattern;
+            for (const char c : req.only) {
+                if (std::string_view{R"(\^$.|?*+()[]{}/)"}.contains(c)) pattern += '\\';
+                pattern += c;
+            }
+            argv.push_back("--test-name-pattern=" + pattern + "$");
+        }
         argv.insert(argv.end(), req.tests.begin(), req.tests.end());
         Program p;
         p.name = "tests";

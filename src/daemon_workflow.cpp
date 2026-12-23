@@ -211,9 +211,12 @@ void Daemon::Impl::executeWorkflowAction(const std::string& wfId, const Workflow
             for (int n = static_cast<int>(a.attempt); n >= 1 && cause.empty(); --n)
                 cause = sub0platform::readFileText(WorkflowLayout{sandbox}.passDir(a.fromItem, n) / "repair-guidance.txt");
             const std::string diag = cause.empty() ? std::string{} : "A reviewer of the failing item concluded this (check it, it may be wrong):\n" + cause + "\n";
+            const std::string leftover = quoted.find("run on its own this test PASSES") == std::string::npos ? std::string{}
+                : "A test marked as passing on its own depends on what an earlier test left behind: unless the contract requires that to be cleared, have the test "
+                  "set up everything it reads (every field it uses, or a fresh page).\n";
             (void)sub0platform::writeFile(disputePath,
                                       "Item '" + a.fromItem + "' is graded by your tests and failed them even after several attempts. Some of your tests may contradict the contract. Failures reported:\n" +
-                                          quoted + hints + diag + "Check each failing test against the contract and fix the tests that are wrong; keep the ones that are right.\n");
+                                          quoted + hints + leftover + diag + "Check each failing test against the contract and fix the tests that are wrong; keep the ones that are right.\n");
             break;
         }
         case WorkflowAction::Kind::raiseRequest: raiseRequest(wfId, a.request); break;

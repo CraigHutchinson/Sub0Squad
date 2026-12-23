@@ -12,6 +12,7 @@
 #include "sub0squad/prompts.hpp"
 #include "sub0squad/triage.hpp"
 
+#include <regex>
 #include <algorithm>
 #include <atomic>
 #include <cstdio>
@@ -51,6 +52,20 @@ std::size_t entryModule(const std::vector<DesignModule>& leaves)
         if (!used.contains(i))
             if (const std::size_t wires = needed(leaves, i).size(); wires >= most) { entry = i; most = wires; }
     return entry;
+}
+
+/// Whether a review's finding says the new item `dev` is to own the page. Naming the page is not enough: "add a module for the sums, which index.html
+/// imports" asks for an owner of the sums, and moving the page to it would take it from the module that wires everything.
+bool claimsThePage(const std::string& finding, const std::string& dev)
+{
+    // Between the item and the verb: the rest of one clause, with no other item in it and no word that makes the page another module's.
+    const std::string gap = R"((?:(?!\bimport|\bload|\buse|\bcall|\bso\b|\bby\b|dev-)[^.;]){0,100}?)";
+    const std::string page = R"([\s`'"(]*index\.html)";
+    const std::regex says{"\\b" + dev + "\\b" + gap + R"(\bown(?:s|er|ing)?(?: of)?(?: the)?(?: page)?)" + page + "|" +
+                              page + R"(['"`)]?[^.;]{0,40}?\b(?:owned|written) by\s+[`'"]?)" + dev + "\\b|" +
+                              R"(\bno (?:module|card|item) (?:owns|writes))" + page,
+                          std::regex::icase};
+    return std::regex_search(finding, says);
 }
 
 }  // namespace
@@ -416,7 +431,7 @@ int planPerModule(PlanningRun& run)
                               moduleIndex += "- " + id + " (`dev-" + slugOf(id) + "`, file: `" + path + "`)\n";
                               // A design whose entry calls nothing gave the page to a leaf (a module of pure functions, say). A review that asks for a new owner of
                               // index.html can only be met by moving the page: else the leaf keeps it, the finding stays and the plan is held.
-                              if (!isWebApp || why.find("index.html") == std::string::npos || !needed(design->leaves, entryLeaf).empty() || !baseSource(dir, "index.html").empty())
+                              if (!isWebApp || !claimsThePage(why, "dev-" + slugOf(id)) || !needed(design->leaves, entryLeaf).empty() || !baseSource(dir, "index.html").empty())
                                   return std::optional<std::size_t>{};
                               const std::size_t was = std::exchange(entryLeaf, design->leaves.size() - 1);
                               if (auto& files = authored[was].devItem.files; files.size() > 1) {   // taken from it here too, should its author fail to write again

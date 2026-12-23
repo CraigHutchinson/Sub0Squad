@@ -250,6 +250,25 @@ int main()
         CHECK(plan && plan->find("dev-app-alpha") && plan->find("dev-app-alpha")->files == std::vector<std::string>{"src/app-alpha.js"});
         removeTree(d);
     }
+    {   // Round 7: a review that asks for a module the page imports does not ask for a new owner of the page: the page stays with the module that wires it
+        const fs::path d = makeTempDir("module-cards-page-kept");
+        std::atomic<int> reviews{0};
+        fake::Engine engine([&](const fake::Request& r, int) {
+            if (about(r, "app.alpha")) return fake::Reply{alpha};
+            if (about(r, "app.beta")) return fake::Reply{beta};
+            if (reviews++ == 0)
+                return fake::Reply{"FINDING | coverage | dev-app-alpha | blocking | unowned: add card `dev-app-beta` for the sums, imported by the module that owns index.html\nVERDICT: revise\n"};
+            return fake::Reply{"VERDICT: accept\n"};
+        });
+        auto a = args(d, engine);
+        put(d / "design.md", "## app\nA counter page.\nSplit: divide\n\n## app.alpha\nProvides: alpha(n)\nObservable: alpha adds one\nCheck: it is exported\nSplit: write - one function\n");
+        a.push_back("--plan-review");
+        CHECK_EQ(runLlmPlanner(a), 0);
+        const auto plan = Plan::fromJson(slurp(d / "plan.json"));
+        CHECK(plan && plan->find("dev-app-alpha") && std::ranges::count(plan->find("dev-app-alpha")->files, "index.html") == 1);
+        CHECK(plan && plan->find("dev-app-beta") && std::ranges::count(plan->find("dev-app-beta")->files, "index.html") == 0);
+        removeTree(d);
+    }
     {   // Round 6: a planning job stopped by the cap after its review changed the brief, run again, asks only for what it had not been answered
         const fs::path d = makeTempDir("module-cards-resumed");
         put(d / "design-brief.md", "Kit: web/app@1\n\nNumbers are whole numbers.\n");

@@ -358,6 +358,31 @@ void stubPromisedNames(const KitManifest& kit, const Plan& plan, const WorkItem&
     return {};
 }
 
+/// The first few failed tests are run again each on its own. One that then passes is failed by what the tests before it left behind (focus, field values,
+/// timers): a fact neither the developer nor the tester can read from the failure, and the two answers to it are different (calc-12: eleven tests typed into
+/// whatever the first had left focused). It is said, and judged as before: code that keeps state it should clear fails the same way.
+void markLeftovers(const IRunner& runner, const RunRequest& run, RunReport& report)
+{
+    constexpr int kTried = 3;
+    if (!report.complete || report.timedOut || report.infra || report.leafCount() < 2) return;
+    int tried = 0;
+    for (auto& failed : report.tests) {
+        if (tried == kTried) break;
+        if (!failed.leaf || failed.outcome != TestOutcome::failed || failed.file.empty()) continue;
+        ++tried;
+        RunRequest one = run;
+        one.tests = {failed.file};
+        one.only = failed.name;
+        one.keep.clear();
+        one.onPhase = {};
+        one.deadline = run.deadline.share(0.2, std::chrono::seconds(10));
+        const RunReport alone = reportOf(runner.execute(one), one.ws.root);
+        if (!alone.complete || alone.leafFailed() != 0) continue;
+        if (std::ranges::any_of(alone.tests, [&](const TestResult& t) { return t.leaf && t.name == failed.name && t.outcome == TestOutcome::passed; }))
+            failed.message += " [run on its own this test PASSES: what an earlier test left behind fails it]";
+    }
+}
+
 void gate(const GateRequest& req, GateOutcome& out, std::unique_ptr<Loaded>& l, GateObservation& seen)
 {
     const Deadline total{req.budget};
@@ -504,6 +529,7 @@ void gate(const GateRequest& req, GateOutcome& out, std::unique_ptr<Loaded>& l, 
         }
         observed.precheck = std::move(now.precheck);
         observed.run = std::move(now.run);
+        if (seen.role != Role::tests && observed.run && l->kit.runner == "node-test") markLeftovers(*l->runner, run, *observed.run);
     }
     seen.precheck = observed.precheck;
     if (observed.precheck.empty()) {
