@@ -1,0 +1,58 @@
+# Ledger: end-to-end review of Sub0Squad
+
+Status: applied 2026-12-23; what is left is in [../core/backlog.md](../core/backlog.md) (the next phase). This file records each finding and how it was
+weighed, and goes when the next phase has closed. Rule audit: [harness-rule-audit-2026-12-23.md](harness-rule-audit-2026-12-23.md).
+
+Severity: **H** wrong result, lost work or a check not run; **M** wasted calls or effort, or a defect that costs later fixes; **L** hygiene.
+Nothing here was proved on a model: every proof is a scripted engine, a unit test, or a count over recorded runs in `out/proving/`.
+
+## Review findings (beyond the rule audit)
+
+| # | Sev | Finding | Outcome and weighing |
+|---|---|---|---|
+| R1 | M | `--key value` job arguments read by seven copies of one function and two other forms | Fixed: `job_args.hpp` |
+| R2 | M | Stream, record, verdict and token count of a model call written out about 20 times, differing by accident: failed calls of the planner, designer and validator left no record; the prose step's tokens were not counted | Fixed: `agent::ModelCalls` (all but `fork`, which the canvas adoption step 5 replaces) |
+| R3 | H | The single-document planner path built a plan its reviewer never judged (engine error: accepted), against row 158; a cut reply cost a planner turn although the planner was not at fault | Fixed: asked once more without thinking, then held. Against holding: a transient engine fault now fails planning; taken as the recorded owner rule |
+| R4 | H | Three readings of the browser drive report had drifted (integration ignored `measured major:`) | Fixed: `driveDefects`. Integration still leaves measurements to the validator: failing it there would stop validation, which is what repairs them |
+| R5 | M | Validator had its own FILE and READ readers: `SYMBOL` was ignored (top of file shown), old answers cut mid-line | Fixed: the planner's and the library's readers |
+| R6 | H | `copyTree` swallowed errors: a gate workspace or product could be judged or delivered with files missing; a failed copy at acceptance destroyed the accepted version | Fixed: errors propagate; acceptance is staged and swapped |
+| R7 | M | A node's disputed/restored state was derived twice | Fixed: `disputedOf` |
+| R8 | L | `linesOf`, `trimmed`, qualified-name leaf duplicated | Fixed: `text_util.hpp` (contract, fork) |
+| R9 | M | Designer prompt told both to make "a loop" its own module and never to | Fixed (audit D15) |
+| R10 | H | The daemon ignores failed writes of `plan.json`, `mends.json`, `loop-script.json` and the enhancement base | Planned (next phase 3) |
+| R11 | M | `planner.cpp` holds two planning engines in one function of about 1,200 lines; the plan-review request is built twice | Planned (next phase 2). Not moved now: the two orders differ in prompt bytes and no census covers the per-module path |
+| R12 | M | Decision records are strings (`action`, and `askParent`'s reason and revision found by searching JSON text) | Planned (next phase 8) |
+| R13 | M | The validator ranks and folds sources by file names of one past project (`app-game.js`, `hud`, `shader`) | Planned (next phase 9) |
+| R14 | L | Validator walks the product tree with three functions beside `files::filesUnder` | Planned (next phase 9) |
+
+| R15 | H | The canvas store takes UTF-8 only (its newer revision refuses the rest; before, such items were skipped), and most callers discard the answer | Fixed at the one seam, `RunStoreWriter`: text is made valid (each bad byte U+FFFD) and any refusal is printed. Replacing bytes was chosen over refusing: the record matters more than the byte, and `.bodies/` keeps text as it was |
+| R16 | L | The same revision no longer delivers link or tag events that name private items | Checked, no change: the one subscription (`daemon-scheduler`) hides no tags, squad tags no item, and the daemon acknowledges by frontier |
+
+## Rule audit outcomes (every id whose verdict was not KEEP)
+
+**Applied:** D02 (on main; widened to module cards), D15, M12, M14, M15 (comments only), M20, V01, V02, V03, V04, V08, V09, V10, V15, V18, S01, G09, K01,
+Q06, R01 (narrowed: `accept` with a finding to take now is read as `revise`; `revise` with nothing to take stays refused, since it names no work and was never
+recorded). S02's note (an empty scaffold file) applied.
+
+- V01 was weighed against the recorded plans: holding them to every check would refuse 4 of 18 that built (stub statement count) and catch 1 real missing
+  dependency, so the per-module path sends problems to the authors and records what is left without holding the plan.
+
+**Kept as it is, the audit's change not taken:**
+
+| Id | Why |
+|---|---|
+| D01 | Row 188 (on main) already drops and records; no recorded case of a product that is a test tool |
+| D03, D09 | Two tries with the reply shown (row 188) is untested against the recorded root failures, which predate it; re-measure before adding a mend |
+| D04 | The rule comes from a real run (a deep id dropped silently, then needed); the retry now shows the reply, so its cost is small |
+| D05, M03, M09, M13, Q01, Q09 | No recorded harm; each change would add a condition on guesswork |
+| D12, D13 | Tested, off-by-default levers, reconciled with the prompt on 2026-12-21: removing them is the owner's call |
+| R02, R03, R04, V17 | Never fired: all 110 recorded review refusals were R01's. Refuse and show the reply is the right shape |
+| S05 | Deliberate: a dropped acceptance line is reported, so a rewrite can remove a wrong one |
+
+**Planned** (next phase item in brackets): D06, M22 (1); V16, V19, V14, M17 (4); M01, M11 (5); L06, L13, G06, S06 (6); D10, K03, M16, L21, T09, G13, L14, K04,
+M24 widening, Q08, M15's unnamed tokens (7); T01, G01, Q07, V05, V07 (10); D16, T02, T06, T07, T08, G12, Q05 (11: canvas adoption and prompt work).
+
+## Not reviewed
+
+`fork.cpp`, `canvas_agent.cpp` and `portal_provider.cpp` were read only at the seams named above; the portal page, hosted adapter, ledger, footprint and
+shim, and Windows were not reviewed.
