@@ -74,6 +74,7 @@ int main()
         // each turn leaves a record of its sections, whole and as sent
         const std::string composed = slurp(attemptDir(d, 2) / "compose.ndjson");
         CHECK(composed.starts_with("{\"turn\":0,") && composed.find("\"id\":\"view:") != std::string::npos && composed.find("\"id\":\"turn\"") != std::string::npos);
+        CHECK(composed.find("\"focus\":") != std::string::npos && composed.find("\"revision\":") != std::string::npos && composed.find("\"budget\":") != std::string::npos);
         const std::string log = slurp(attemptDir(d, 2) / "canvas.json");
         CHECK(log.find("\"calc/engine.py\":2") != std::string::npos && log.find("\"by\":\"dev-engine\"") != std::string::npos);
         CHECK_EQ(slurp(attemptDir(d, 2) / "canvas" / "calc%2Fengine.py.r1"), bad);    // every revision is kept

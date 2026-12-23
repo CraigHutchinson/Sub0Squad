@@ -588,7 +588,7 @@ int runCanvasAttempt(const AttemptContext& a)
                             view.erase(footer + 1);
                         }
                     if (compactFoldMarkers) view = compactFolds(view, path, countedFoldMarkers, visibleFolds, echoes);
-                    viewSections.push_back({"view:" + path, text.size(), view.size()});
+                    viewSections.push_back({"view:" + path, text.size(), view.size(), canvas.revision(path), perFile});
                     if (visibleRanges && partial.empty() && allowed.contains(path)) rememberVisibleLines(shownLines, path, view);
                     s += "=== CANVAS: " + path + " (revision " + std::to_string(canvas.revision(path)) + ", " + std::to_string(std::count(text.begin(), text.end(), '\n')) + " lines) ===\n" + view + "=== END CANVAS ===\n";
                 }
@@ -724,7 +724,7 @@ int runCanvasAttempt(const AttemptContext& a)
             std::size_t sentBytes = 0;
             for (const auto& m : convo) sentBytes += m.content.size();
             sections.push_back({"turn", sentBytes, sentBytes});   // everything sent, the fixed wording and the file headers included
-            std::ofstream(attemptDir / "compose.ndjson", std::ios::app | std::ios::binary) << composeLine(calls, sections) << '\n';
+            std::ofstream(attemptDir / "compose.ndjson", std::ios::app | std::ios::binary) << composeLine(calls, sections, focus + "\n" + readFocus) << '\n';
         }
         events::progress(spent, a.repairTurns + 1, calls == 0 ? "generating" : "editing");
         const std::string callKey = "call/" + a.itemId + "/a" + std::to_string(a.attempt) + "/t" + std::to_string(calls);

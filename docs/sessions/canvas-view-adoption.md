@@ -148,6 +148,8 @@ Steps 6 and 7 can run beside 4 and 5 once 3 has landed.
 - **Proof:** a second pass opens with the first pass's expansions. An expansion whose function was deleted is reported orphaned and dropped. Replaying from
   the log gives the same view bytes. A redundant read is answered without a turn and counted.
 - **First increment:** record the view spec and pin with every call (`view.put@1`). On its own, the portal and `replay` can show exactly what an agent saw.
+  **Partly done** (2026-12-23): `compose.ndjson` holds each canvas view's revision, budget and focus. It is not yet a `view.put@1` event in the run store,
+  and nothing reads it back.
 
 ### 4. The run canvas; attempts fork and land
 - **Canvas:** fork and land over a multi-file canvas, with the mock-squad leftovers proven (fork; atomic land over two base revisions; advance with a moved

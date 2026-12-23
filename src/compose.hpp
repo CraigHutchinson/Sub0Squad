@@ -16,14 +16,20 @@ struct SectionRecord
 {
     std::string id;
     std::size_t full = 0, sent = 0;
+    int revision = 0;         ///< of a view: the canvas revision of the file it was made from (0: not a view)
+    std::size_t budget = 0;   ///< of a view: the characters it was folded to fit
 };
 
-[[nodiscard]] inline std::string composeLine(int turn, const std::vector<SectionRecord>& sections)
+/// `focus` is the text whose named lines and symbols were kept open in the turn's views: with a view's revision and budget, the view can be made again.
+[[nodiscard]] inline std::string composeLine(int turn, const std::vector<SectionRecord>& sections, const std::string& focus)
 {
     json::Writer w;
-    w.beginObject().kv("turn", static_cast<std::int64_t>(turn)).key("sections").beginArray();
-    for (const SectionRecord& s : sections)
-        w.beginObject().kv("id", s.id).kv("full", static_cast<std::int64_t>(s.full)).kv("sent", static_cast<std::int64_t>(s.sent)).endObject();
+    w.beginObject().kv("turn", static_cast<std::int64_t>(turn)).kv("focus", focus).key("sections").beginArray();
+    for (const SectionRecord& s : sections) {
+        w.beginObject().kv("id", s.id).kv("full", static_cast<std::int64_t>(s.full)).kv("sent", static_cast<std::int64_t>(s.sent));
+        if (s.revision > 0) w.kv("revision", static_cast<std::int64_t>(s.revision)).kv("budget", static_cast<std::int64_t>(s.budget));
+        w.endObject();
+    }
     w.endArray().endObject();
     return w.take();
 }
