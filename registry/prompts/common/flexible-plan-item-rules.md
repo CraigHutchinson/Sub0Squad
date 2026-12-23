@@ -3,5 +3,5 @@
 - "deps": only the other part ids needed first; all parts also inherit the parent's original dependency closure. Use a local dependency on any other part that owns a gate test the part uses.
 - "complexity": 1 to 5, based on the real size and difficulty of the responsibility.
 - "card.examples": worked input and exact output for the relevant observable behaviours, including edge cases. Keep the contract, examples and gate consistent.
-- "gate.tests": actual test paths the part can run in isolation: its own files, a reachable part's test, or an eligible pinned test supplied in context. "gate.minTests" is at least 1 and reflects the tests required by its card. A tester-only part owns its gate test files. For external tests include their paths in "card.include".
+- "gate.tests": actual test paths the part can run in isolation: its own files, a reachable part's test, or an eligible pinned test supplied in context. A tester-only part owns its gate test files. For external tests include their paths in "card.include".
 - A work card is at most about {{cardBudget}} tokens; split by responsibility instead of removing detail.

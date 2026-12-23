@@ -77,10 +77,10 @@ The whole reply:
  "items":[
   {"id":"test-roman","title":"Roman numeral tests","goal":"Write the tests of toRoman from its contract.","files":["tests/roman.test.mjs"],"deps":[],"complexity":1,
    "card":{"context":"A library that formats whole numbers as Roman numerals for page footers.","contract":"src/roman.js exports toRoman(n). n is an integer from 1 to 3999; the result is the numeral in capital letters, using the subtractive pairs IV, IX, XL, XC, CD and CM. Any other n throws a RangeError.","acceptance":["one test per worked example, importing toRoman from ../src/roman.js"],"include":[],"notes":[],"examples":["toRoman(4) = \"IV\"","toRoman(1994) = \"MCMXCIV\"","toRoman(0) = throws RangeError"]},
-   "gate":{"tests":["tests/roman.test.mjs"],"minTests":3}},
+   "gate":{"tests":["tests/roman.test.mjs"]}},
   {"id":"dev-roman","title":"Roman numeral library","goal":"Implement toRoman so that every test passes.","files":["src/roman.js"],"deps":["test-roman"],"complexity":2,
    "card":{"context":"A library that formats whole numbers as Roman numerals for page footers.","contract":"src/roman.js exports toRoman(n). n is an integer from 1 to 3999; the result is the numeral in capital letters, using the subtractive pairs IV, IX, XL, XC, CD and CM. Any other n throws a RangeError.","acceptance":["every test in tests/roman.test.mjs passes"],"include":["tests/roman.test.mjs"],"notes":[],"examples":["toRoman(4) = \"IV\"","toRoman(1994) = \"MCMXCIV\"","toRoman(0) = throws RangeError"]},
-   "gate":{"tests":["tests/roman.test.mjs"],"minTests":3}}]}
+   "gate":{"tests":["tests/roman.test.mjs"]}}]}
 === FILE: src/roman.js ===
 export function toRoman(n) { return ''; }
 === END FILE ===
@@ -90,7 +90,7 @@ Before replying, check:
 - [ ] The reply is ONE raw JSON object followed by scaffold `=== FILE: ... ===` blocks, and nothing else (no markdown fences, no prose).
 - [ ] Every part of the request is either planned as items or recorded in `limitations`.
 - [ ] Every developer item lists its tester item in `deps`, and names the test file in `card.include` and `gate.tests`.
-- [ ] Every tester and developer item has at least 3 worked `examples`, the same on the tester item and its developer item, and `gate.minTests` is from 3 to the number of examples.
+- [ ] Every tester and developer item has at least 3 worked `examples`, the same on the tester item and its developer item.
 - [ ] Every symbol imported by a test exists in a scaffold file or an item's `files`.
 - [ ] No two items write the same file.
 Plan the whole request, test-first, with exact cards.

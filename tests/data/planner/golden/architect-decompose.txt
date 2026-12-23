@@ -11,10 +11,10 @@ Reply with ONE JSON object and nothing else, in this form (angle brackets are pl
  "items":[
   {"id":"test-<area>","title":"<short title>","goal":"<one sentence>","files":["tests/<area><test suffix>"],"deps":[],"complexity":1,
    "card":{"context":"<what the piece is for, 1-2 sentences>","contract":"<the exact interface and behaviour>","acceptance":["<an observable check>"],"include":[],"notes":[],"examples":["<input> = <exact result>"]},
-   "gate":{"tests":["tests/<area><test suffix>"],"minTests":3}},
+   "gate":{"tests":["tests/<area><test suffix>"]}},
   {"id":"dev-<area>","title":"<short title>","goal":"<one sentence>","files":["<source file>"],"deps":["test-<area>"],"complexity":2,
    "card":{"context":"<1-2 sentences>","contract":"<the same contract>","acceptance":["every test in tests/<area><test suffix> passes"],"include":["tests/<area><test suffix>"],"notes":[],"examples":["<the same worked examples>"]},
-   "gate":{"tests":["tests/<area><test suffix>"],"minTests":3}}
+   "gate":{"tests":["tests/<area><test suffix>"]}}
  ]}
 
 ## ITEM FIELD RULES
@@ -23,7 +23,7 @@ Reply with ONE JSON object and nothing else, in this form (angle brackets are pl
 - "deps": the ids the item needs first. A developer item depends on the tester item that grades it and names that test file in card.include and gate.tests.
 - "complexity": 1 to 5, how hard the item is against the others (1 is a few lines, 5 the hardest piece); it sets the item's share of the budget.
 - "card.examples": at least 3 entries of the form `input = exact result`, the same facts on the tester item and its developer item.
-- "gate.minTests": at least 3 and at most the number of worked examples on the card (a small model writes about one test per example, so a gate that asks for more can never pass). A gate names test files, never a command.
+- "gate.tests": the test files that grade the item. A gate names test files, never a command.
 - A work card is at most about 1500 tokens; a longer one is refused, so divide the item rather than leave detail out.
 
 ## DIVISION RULES
@@ -42,16 +42,16 @@ Copy the shape, never the content. The original item delivers `src/report.js`: i
  "items":[
   {"id":"test-parse","title":"Parsing tests","goal":"Write the tests of parseLines from its contract.","files":["tests/parse.test.cpp"],"deps":[],"complexity":1,
    "card":{"context":"The parsing part of the report division: it turns report lines into entries the reporting part totals.","contract":"src/parse.js exports parseLines(text). text is lines of 'name: amount'; the result is a list of {name, amount} in input order, amount a number. A line with no colon, or an amount that is not a number, throws a RangeError naming the line.","acceptance":["one test per worked example, importing parseLines from ../src/parse.js"],"include":[],"notes":[],"examples":["parseLines('tea: 2') = [{name:'tea',amount:2}]","parseLines('') = []","parseLines('tea') = throws RangeError"]},
-   "gate":{"tests":["tests/parse.test.cpp"],"minTests":3}},
+   "gate":{"tests":["tests/parse.test.cpp"]}},
   {"id":"dev-parse","title":"Parsing library","goal":"Implement parseLines so that every test passes.","files":["src/parse.js"],"deps":["test-parse"],"complexity":2,
    "card":{"context":"The parsing part of the report division: it turns report lines into entries the reporting part totals.","contract":"src/parse.js exports parseLines(text). text is lines of 'name: amount'; the result is a list of {name, amount} in input order, amount a number. A line with no colon, or an amount that is not a number, throws a RangeError naming the line.","acceptance":["every test in tests/parse.test.cpp passes"],"include":["tests/parse.test.cpp"],"notes":[],"examples":["parseLines('tea: 2') = [{name:'tea',amount:2}]","parseLines('') = []","parseLines('tea') = throws RangeError"]},
-   "gate":{"tests":["tests/parse.test.cpp"],"minTests":3}},
+   "gate":{"tests":["tests/parse.test.cpp"]}},
   {"id":"test-report","title":"Report tests","goal":"Write the tests of report from its contract.","files":["tests/report-part.test.cpp"],"deps":[],"complexity":1,
    "card":{"context":"The reporting part of the report division: it totals parsed entries, one line per name.","contract":"src/report.js exports report(text). It reads entries with parseLines from src/parse.js, which returns a list of {name, amount} and throws a RangeError on a bad line. The result is one 'name: total' line per name in first-seen order, joined by newlines; a bad line throws the same RangeError.","acceptance":["one test per worked example, importing report from ../src/report.js"],"include":[],"notes":[],"examples":["report('tea: 2\ntea: 3') = 'tea: 5'","report('') = ''","report('tea') = throws RangeError"]},
-   "gate":{"tests":["tests/report-part.test.cpp"],"minTests":3}},
+   "gate":{"tests":["tests/report-part.test.cpp"]}},
   {"id":"dev-report","title":"Report library","goal":"Implement report so that every test passes.","files":["src/report.js"],"deps":["test-report","dev-parse"],"complexity":2,
    "card":{"context":"The reporting part of the report division: it totals parsed entries, one line per name.","contract":"src/report.js exports report(text). It reads entries with parseLines from src/parse.js, which returns a list of {name, amount} and throws a RangeError on a bad line. The result is one 'name: total' line per name in first-seen order, joined by newlines; a bad line throws the same RangeError.","acceptance":["every test in tests/report-part.test.cpp passes"],"include":["tests/report-part.test.cpp"],"notes":[],"examples":["report('tea: 2\ntea: 3') = 'tea: 5'","report('') = ''","report('tea') = throws RangeError"]},
-   "gate":{"tests":["tests/report-part.test.cpp"],"minTests":3}}]}
+   "gate":{"tests":["tests/report-part.test.cpp"]}}]}
 
 ## KIT
 The kit of the node (every part is built with it):
@@ -72,7 +72,7 @@ Before replying, check:
 - [ ] The reply is ONE JSON object in `plan-4` form and nothing else, and `"kit"` is unchanged.
 - [ ] The division is 2 to 4 parts, each a tester item and a developer item, and every obligation of the original contract lands in exactly one part.
 - [ ] Every developer item depends on its own tester item, with a new test file, and names that test file in `card.include` and `gate.tests`; no part is graded by the original item's test file.
-- [ ] Every tester and developer item has at least 3 worked `examples`, the same on both, and `gate.minTests` is from 3 to the number of examples.
+- [ ] Every tester and developer item has at least 3 worked `examples`, the same on both.
 - [ ] Every new source file has its stub in `scaffold`, exporting the names its card states.
 - [ ] Every file the original item delivered is delivered by exactly one new item, no two items write the same file, ids are unique, and `deps` names only ids in this reply, with no cycles.
 - [ ] Every card is within the card limit, and states the exact exports and signatures of the other parts it uses, in the same words as the part that provides them.

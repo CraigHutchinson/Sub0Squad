@@ -1,5 +1,7 @@
 #include "sub0squad/base_product.hpp"
 
+#include "sub0squad/plan_checks.hpp"
+
 #include "sub0platform/file.hpp"
 
 #include <algorithm>
@@ -140,7 +142,7 @@ std::vector<ChangedSignature> changedSignatures(const Plan& plan)
                     const std::string given = said.substr(name.size() + 1, said.size() - name.size() - 2);
                     kept = params.empty() || given == params || given.starts_with(params + ", ");
                 }
-                if (!kept) out.push_back({item.id, file, signature});
+                if (!kept && !requestNames(plan.task, signature)) out.push_back({item.id, file, signature});   // a function the request names may change
             }
         }
     }

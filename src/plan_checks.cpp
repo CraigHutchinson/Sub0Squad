@@ -130,6 +130,19 @@ std::vector<std::string> testImportWaits(const Plan& plan, const std::string& id
     return {waits.begin(), waits.end()};
 }
 
+void deriveGateCounts(Plan& plan, std::vector<std::string>* mends)
+{
+    for (auto& it : plan.items) {
+        if (workOf(it) == Work::compose) continue;
+        const int reachable = std::max(3, static_cast<int>(it.card.examples.size()));
+        if (workOf(it) == Work::tests) it.gate.minTests = std::max(3, it.gate.minTests);
+        if (it.gate.minTests > reachable) {   // a supplied or hand-written count no worker can reach
+            it.gate.minTests = reachable;
+            if (mends) mends->push_back("item '" + it.id + "': gate.minTests lowered to " + std::to_string(reachable));
+        }
+    }
+}
+
 std::vector<std::string> mendPlan(Plan& plan, const KitManifest* kit)
 {
     std::vector<std::string> mends;
@@ -162,14 +175,7 @@ std::vector<std::string> mendPlan(Plan& plan, const KitManifest* kit)
                 mends.push_back("item '" + it.id + "': its contract names '" + path + "', which no item wrote: it is now one of its files");
             }
         }
-    for (auto& it : plan.items) {
-        if (workOf(it) == Work::compose) continue;
-        const int reachable = std::max(3, static_cast<int>(it.card.examples.size()));
-        if (workOf(it) == Work::tests) {
-            if (it.gate.minTests < 3) { it.gate.minTests = 3; mends.push_back("item '" + it.id + "': gate.minTests raised to 3"); }
-        }
-        if (it.gate.minTests > reachable) { it.gate.minTests = reachable; mends.push_back("item '" + it.id + "': gate.minTests lowered to " + std::to_string(reachable)); }
-    }
+    deriveGateCounts(plan, &mends);
     // The build compiles exactly tests/NAME<suffix>: a test file the planner named another way (tests/test_calc.cpp) is renamed everywhere it is mentioned.
     if (!suffix.empty()) {
         for (auto& t : plan.items) {
@@ -195,6 +201,14 @@ std::vector<std::string> mendPlan(Plan& plan, const KitManifest* kit)
         for (const auto& o : plan.items)
             if (workOf(o) == Work::tests && !o.files.empty() && std::all_of(dev.gate.tests.begin(), dev.gate.tests.end(), [&](const std::string& t) { return std::find(o.files.begin(), o.files.end(), t) != o.files.end(); })) owners.push_back(&o);
         if (owners.size() == 1) { dev.deps.push_back(owners[0]->id); mends.push_back("item '" + dev.id + "': depends on '" + owners[0]->id + "' (the tester that owns its tests)"); }
+    }
+    for (auto& dev : plan.items) {   // a developer is shown the tests that grade it
+        if (!writesCode(workOf(dev))) continue;
+        for (const std::string& test : dev.gate.tests)
+            if (std::ranges::find(dev.card.include, test) == dev.card.include.end()) {
+                dev.card.include.push_back(test);
+                mends.push_back("item '" + dev.id + "': card.include gains its test '" + test + "'");
+            }
     }
     // A card's `include` names files the worker is shown. A path no item writes and the scaffold does not hold shows nothing (the first end-to-end run: a
     // card listed "src/engine.h" while the header was include/calc/engine.h, and the tester invented "calc/calc.hpp"). Drop those, and show every project
@@ -375,11 +389,7 @@ std::vector<std::string> checkPlan(const Plan& plan, const KitManifest* kit)
         if (workOf(it) != Work::tests && it.card.acceptance.empty())   // a tests node is accepted by the intent verdict; no test evidences its statements (loop-core.md 5.7)
             problems.push_back("item '" + it.id + "' has no acceptance: list the observable checks that say it is done");
         if (it.card.contract.empty()) problems.push_back("item '" + it.id + "' has an empty contract: state the interface exactly (names, parameters, results, errors)");
-        const int reachable = std::max(3, static_cast<int>(it.card.examples.size()));
-        if ((workOf(it) == Work::tests || writesCode(workOf(it))) && it.gate.minTests > reachable)
-            problems.push_back("item '" + it.id + "': gate.minTests is " + std::to_string(it.gate.minTests) + " but only " + std::to_string(reachable) + " tests can be expected from " + std::to_string(it.card.examples.size()) + " worked examples; lower it to " + std::to_string(reachable) + " or add examples");
         if (workOf(it) == Work::tests) {
-            if (it.gate.minTests < 3) problems.push_back("tester item '" + it.id + "': gate.minTests is " + std::to_string(it.gate.minTests) + "; ask for at least 3 tests");
             for (const auto& t : it.gate.tests)
                 if (std::find(it.files.begin(), it.files.end(), t) == it.files.end()) problems.push_back("tester item '" + it.id + "': the gate runs '" + t + "' but the item does not list it in files");
             if (static_cast<int>(it.card.examples.size()) < kMinWorkedExamples)
@@ -668,6 +678,36 @@ std::vector<std::string> unownedExistingFiles(const Plan& plan, std::string_view
     return out;
 }
 
+std::vector<std::string> unownedNewModules(const PlanFinding& finding, const std::vector<std::string>& leafIds)
+{
+    std::vector<std::string> out;
+    if (finding.severity != "blocking" || !finding.text.starts_with("unowned:")) return out;
+    static const std::regex item(R"(\bdev-app-[a-z0-9_]+(?:-[a-z0-9_]+)*)");
+    const std::string said = finding.item + " " + finding.text;
+    for (std::sregex_iterator it(said.begin(), said.end(), item), end; it != end; ++it) {
+        const std::string slug = it->str().substr(4);   // app-<name>
+        const bool exists = std::ranges::any_of(leafIds, [&](std::string leaf) { std::ranges::replace(leaf, '.', '-'); return leaf == slug; });
+        std::string id = slug;
+        id[3] = '.';
+        if (!exists && std::ranges::find(out, id) == out.end()) out.push_back(id);
+    }
+    return out;
+}
+
+bool requestNames(std::string_view request, std::string_view signature)
+{
+    const std::string name{signature.substr(0, signature.find('('))};
+    if (name.empty()) return false;
+    const auto word = [](char c) { return std::isalnum(static_cast<unsigned char>(c)) != 0 || c == '_'; };
+    const bool compound = std::ranges::any_of(name.substr(1), [](char c) { return c == '_' || std::isupper(static_cast<unsigned char>(c)) != 0; });
+    for (std::size_t at = request.find(name); at != std::string_view::npos; at = request.find(name, at + 1)) {
+        const std::size_t end = at + name.size();
+        if ((at > 0 && word(request[at - 1])) || (end < request.size() && word(request[end]))) continue;
+        if (compound || (end < request.size() && request[end] == '(') || (at > 0 && request[at - 1] == '`' && end < request.size() && request[end] == '`')) return true;
+    }
+    return false;
+}
+
 PlanReply readPlanReply(std::string_view reply)
 {
     PlanReply out;
@@ -696,7 +736,9 @@ PlanReply readPlanReply(std::string_view reply)
                 const auto first = p.find_first_not_of(" \t\r");
                 p = first == std::string::npos ? std::string{} : p.substr(first, p.find_last_not_of(" \t\r") - first + 1);
             }
-            if (parts.size() == 5 && !parts[4].empty()) out.findings.push_back({parts[1], parts[2], parts[3], parts[4]});
+            const bool graded = parts.size() == 5 && (parts[3] == "blocking" || parts[3] == "major" || parts[3] == "minor");
+            if (graded && !parts[4].empty()) out.findings.push_back({parts[1], parts[2], parts[3], parts[4]});
+            else out.dropped.push_back(line);   // missing or shifted columns: not judged, and said
         }
     }
     if (std::ranges::any_of(out.findings, [](const PlanFinding& f) { return f.needsWork(); })) out.verdict = "revise";

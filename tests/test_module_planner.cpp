@@ -144,6 +144,23 @@ int main()
         CHECK(plan.find("returns n + 1") != std::string::npos && plan.find("one hundred") == std::string::npos);
         removeTree(d);
     }
+    {   // a review that asks for a module no card has gets one, authored like the others
+        const fs::path d = makeTempDir("module-cards-added");
+        std::atomic<int> reviews{0};
+        fake::Engine engine([&](const fake::Request& r, int) {
+            if (about(r, "app.alpha")) return fake::Reply{alpha};
+            if (about(r, "app.beta")) return fake::Reply{beta};
+            if (about(r, "app.gamma")) return fake::Reply{cards("app-gamma", "dev-app-gamma", "[]", "gamma() returns 0")};
+            return fake::Reply{reviews++ == 0 ? "FINDING | coverage | dev-app-beta | blocking | unowned: nothing shows the total; a `dev-app-gamma` card is needed\nVERDICT: revise\n"
+                                              : "VERDICT: accept\n"};
+        });
+        auto a = args(d, engine);
+        a.push_back("--plan-review");
+        CHECK_EQ(runLlmPlanner(a), 0);
+        const auto plan = Plan::fromJson(slurp(d / "plan.json"));
+        CHECK(plan && plan->find("dev-app-gamma") && plan->find("test-app-gamma"));
+        removeTree(d);
+    }
     {   // every prompt of the path, for the census (cmake/CheckCensus.cmake): an existing product, a brief, refused and hollow cards, revisions from review
         // findings, a recurring disagreement settled once, the existing file nobody edits, unmet calls, and a polish round
         const fs::path d = makeTempDir("module-cards-census");

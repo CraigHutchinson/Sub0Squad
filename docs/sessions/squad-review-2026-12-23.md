@@ -56,3 +56,10 @@ M24 widening, Q08, M15's unnamed tokens (7); T01, G01, Q07, V05, V07 (10); D16, 
 
 `fork.cpp`, `canvas_agent.cpp` and `portal_provider.cpp` were read only at the seams named above; the portal page, hosted adapter, ledger, footprint and
 shim, and Windows were not reviewed.
+
+## Backlog run (2026-12-23)
+
+- **Designer refusals since row 188** (calc-12, calc-13): none for an unknown need, so D06 is not mended. One root failure was a test part a level too
+  deep (`app.calc.test`); it is now left out like any other test part.
+- **"The default process reviews its plan"** was already true: `do` with a model runs `full-polish@2`, which reviews. `planned@2` stays the unreviewed
+  process an owner asks for by name.

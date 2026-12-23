@@ -69,6 +69,6 @@ Before supplying the plan, check:
 - [ ] The answer is ONE `plan-4` JSON file, supplied with `sub0squad project plan {{workflowId}} --file plan.json`.
 - [ ] `"kit"` is the id of a kit in the snapshot, read with `kit show` (never invented), the plan has at least one item, and every part of the task is either planned as items or recorded in `limitations`.
 - [ ] Every developer item lists its tester item in `deps`, and names the test file in `card.include` and `gate.tests`.
-- [ ] Every tester and developer item has at least 3 worked `examples`, the same on the tester item and its developer item, and `gate.minTests` is from 3 to the number of examples.
+- [ ] Every tester and developer item has at least 3 worked `examples`, the same on the tester item and its developer item.
 - [ ] `scaffold` supplies the project's headers and a stub of every file a developer item writes; no reliance on the kit's default stubs.
 - [ ] Ids are unique, dependencies exist and are acyclic, and files are relative with no `..`.

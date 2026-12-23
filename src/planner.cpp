@@ -501,12 +501,21 @@ int runLlmPlanner(const std::vector<std::string>& args)
         rw.beginObject().kv("schema", "plan-review-1").key("rounds").beginArray();
         for (const auto& rd : planReviewRounds) {
             rw.beginObject().kv("round", static_cast<std::int64_t>(rd.round)).kv("turn", static_cast<std::int64_t>(rd.turn))
-                .kv("verdict", rd.verdict).key("findings").beginArray();
+                .kv("verdict", rd.verdict);
+            if (rd.polish) rw.kvBool("polish", true);
+            if (!rd.dropped.empty()) {
+                rw.key("dropped").beginArray();
+                for (const auto& line : rd.dropped) rw.str(line);
+                rw.endArray();
+            }
+            rw.key("findings").beginArray();
             for (const auto& f : rd.findings)
                 rw.beginObject().kv("category", f.category).kv("item", f.item).kv("severity", f.severity).kv("text", f.text).endObject();
             rw.endArray().endObject();
         }
         rw.endArray().endObject();
+        for (const auto& line : planReviewRounds.empty() ? std::vector<std::string>{} : planReviewRounds.back().dropped)
+            std::fprintf(stderr, "llm-planner: plan-review: a finding line could not be read and is not judged: %s\n", line.c_str());
         const std::string text = rw.take() + "\n";
         writeFile(dir / "plan-review.json", text);
         return text;

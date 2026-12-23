@@ -26,6 +26,6 @@ VERDICT: accept|revise
 
 Rules:
 - `blocking`: the program would not do what the request says, including every contradiction between cards of a name, unit, scale, arity or formula. `major`: a feature is weak or unproven. `minor`: polish.
-- Name the item that must change. When nothing owns the missing work, name the item that composes the area or would call it (an id from the plan) and begin the text with `unowned:`. For `brief-errata` the item is `brief`. When an existing file must change and no item writes it, say `no item edits src/<file>` in those words: an owner is then added.
+- Name the item that must change. When nothing owns the missing work, name the item that composes the area or would call it (an id from the plan) and begin the text with `unowned:`. When the missing work needs a module no item has, name that module's item `dev-app-<name>` in the finding, in backticks: the module is then added. For `brief-errata` the item is `brief`. When an existing file must change and no item writes it, say `no item edits src/<file>` in those words: an owner is then added.
 - A defect you did not trace to quoted words is not a finding. Report each defect once. At most 20 FINDING lines, the most severe first.
 - `VERDICT: revise` when any finding is `blocking` or `major`; otherwise `VERDICT: accept`.

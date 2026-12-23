@@ -125,7 +125,7 @@ bool reviewModulePlan(PlanningRun& run, ModuleSet& modules, PlanPublisher& publi
                 continue;
             }
             const PlanReply said = readPlanReply(revReply->content);   // the verdict is worked out from the findings, not taken on trust
-            PlanReviewRound rr{.round = r, .turn = totalCalls, .verdict = said.verdict, .raw = revReply->content, .findings = said.findings};
+            PlanReviewRound rr{.round = r, .turn = totalCalls, .verdict = said.verdict, .raw = revReply->content, .findings = said.findings, .dropped = said.dropped};
             if (std::erase_if(rr.findings, asksTesterToAwaitItsCode) > 0) {   // test-first: what only makes a cycle is no finding
                 std::fprintf(stderr, "llm-planner: plan-review round %d asked a tester to wait for its own code: dropped\n", r);
                 if (std::ranges::none_of(rr.findings, [](const PlanFinding& f) { return f.needsWork(); }) && rr.verdict == "revise") rr.verdict = "accept";
@@ -253,7 +253,15 @@ bool reviewModulePlan(PlanningRun& run, ModuleSet& modules, PlanPublisher& publi
             std::map<std::size_t, std::vector<std::string>> notesByMod;
             for (const auto& f : rr.findings) {   // no round of revision can fix what no module owns: an existing file a finding says nobody edits gets one
                 if (f.severity != "blocking") continue;
-                for (const std::string& path : unownedExistingFiles(finalPlan, f.text)) {
+                std::vector<std::string> leafIds;
+            for (const auto& leaf : design.leaves) leafIds.push_back(leaf.id);
+            for (const std::string& id : unownedNewModules(f, leafIds)) {   // the reviewer names a module nobody has: its cards are authored like any other's
+                const std::string path = canonicalSrc(slugOf(id));
+                modules.addModule(id, path, "No module owned this, so this one is added: " + f.text);
+                notesByMod[design.leaves.size() - 1];   // authored this round, with the finding (the routing below names it)
+                std::fprintf(stderr, "llm-planner: the review asks for a module no card had: %s added\n", id.c_str());
+            }
+            for (const std::string& path : unownedExistingFiles(finalPlan, f.text)) {
                     std::string id = fs::path{path}.stem().string();
                     if (const auto dash = id.find('-'); dash != std::string::npos) id[dash] = '.';
                     if (canonicalSrc(slugOf(id)) != path || std::ranges::any_of(design.leaves, [&](const auto& m) { return m.id == id; })) continue;
@@ -312,7 +320,7 @@ bool reviewModulePlan(PlanningRun& run, ModuleSet& modules, PlanPublisher& publi
                 const auto polReply = model.ask(reviewEngine, polMsgs, {cid, "plan-polish r" + std::to_string(pr), "plan-reviewer", "", "reviewer", pr, totalCalls}, pb.tokens, timeoutSec);
                 if (!polReply) break;
                 const PlanReply polished = readPlanReply(polReply->content);
-                PlanReviewRound prr{.round = static_cast<int>(planReviewRounds.size()) + 1, .turn = totalCalls, .verdict = polished.verdict, .raw = polReply->content, .findings = polished.findings};
+                PlanReviewRound prr{.round = static_cast<int>(planReviewRounds.size()) + 1, .turn = totalCalls, .verdict = polished.verdict, .raw = polReply->content, .findings = polished.findings, .polish = true, .dropped = polished.dropped};
                 planReviewRounds.push_back(prr);
                 const std::string reviewJsonText = writePlanReview();
                 (void)publisher.publish("plan-review", prr.round, "plan-review.json", reviewJsonText, "plan-polish", "planning/plan-review@r" + std::to_string(prr.round - 1), publisher.planKey);
@@ -346,7 +354,7 @@ bool reviewModulePlan(PlanningRun& run, ModuleSet& modules, PlanPublisher& publi
                                              b.tokens, timeoutSec);
                 const PlanReply said = reply ? readPlanReply(reply->content) : PlanReply{};
                 if (reply) {
-                    planReviewRounds.push_back({.round = round, .turn = totalCalls, .verdict = said.verdict, .raw = reply->content, .findings = said.findings});
+                    planReviewRounds.push_back({.round = round, .turn = totalCalls, .verdict = said.verdict, .raw = reply->content, .findings = said.findings, .dropped = said.dropped});
                     (void)publisher.publish("plan-review", round, "plan-review.json", writePlanReview(), "plan-reviewer", "planning/plan-review@r" + std::to_string(round - 1), publisher.planKey);
                 }
                 if (!reply || said.verdict == "none" || std::ranges::any_of(said.findings, &PlanFinding::blocks)) {

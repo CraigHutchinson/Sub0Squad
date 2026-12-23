@@ -64,7 +64,7 @@ VERDICT: accept|revise
 
 Rules:
 - `blocking`: the program would not do what the request says, including every contradiction between cards of a name, unit, scale, arity or formula. `major`: a feature is weak or unproven. `minor`: polish.
-- Name the item that must change. When nothing owns the missing work, name the item that composes the area or would call it (an id from the plan) and begin the text with `unowned:`. For `brief-errata` the item is `brief`. When an existing file must change and no item writes it, say `no item edits src/<file>` in those words: an owner is then added.
+- Name the item that must change. When nothing owns the missing work, name the item that composes the area or would call it (an id from the plan) and begin the text with `unowned:`. When the missing work needs a module no item has, name that module's item `dev-app-<name>` in the finding, in backticks: the module is then added. For `brief-errata` the item is `brief`. When an existing file must change and no item writes it, say `no item edits src/<file>` in those words: an owner is then added.
 - A defect you did not trace to quoted words is not a finding. Report each defect once. At most 20 FINDING lines, the most severe first.
 - `VERDICT: revise` when any finding is `blocking` or `major`; otherwise `VERDICT: accept`.
 === MESSAGE system ===
@@ -77,10 +77,10 @@ Reply with **ONLY** these two sections in order, with no markdown fences and no 
 {"items":[
   {"id":"test-<area>","title":"<short title>","goal":"<one sentence>","files":["tests/<area><test suffix>"],"deps":[],"complexity":1,
    "card":{"context":"<what the piece is for, 1-2 sentences>","contract":"<the exact interface and behaviour>","acceptance":["<an observable check>"],"include":[],"notes":[],"examples":["<input> = <exact result>"]},
-   "gate":{"tests":["tests/<area><test suffix>"],"minTests":3}},
+   "gate":{"tests":["tests/<area><test suffix>"]}},
   {"id":"dev-<area>","title":"<short title>","goal":"<one sentence>","files":["<source file>"],"deps":["test-<area>"],"complexity":2,
    "card":{"context":"<1-2 sentences>","contract":"<the same contract>","acceptance":["every test in tests/<area><test suffix> passes"],"include":["tests/<area><test suffix>"],"notes":[],"examples":["<the same worked examples>"]},
-   "gate":{"tests":["tests/<area><test suffix>"],"minTests":3}}
+   "gate":{"tests":["tests/<area><test suffix>"]}}
 ]}
 2. Plain neutral stub file block(s) placed *after* the JSON (never inside it) for every source file owned by `dev-<slug>` (never write test files or kit-supplied helpers):
 === FILE: <path> ===
@@ -282,6 +282,79 @@ Test deps: dev-app-alpha
 Dev deps: test-app-beta, dev-app-alpha
 Kit brief: A stub, as a scaffold FILE block, for every .js or .mjs file a developer item writes (exporting every name the tests import, with bodies that do nothing and never throw). One developer item writes index.html, with its tester item (the tests open it in the browser), and depends on the items whose modules it loads; an item that imports another item's file depends on that item. When the request asks for a single file, that one item writes all of index.html with its CSS and script embedded, and it loads no module.
 Entry: include index.html in files and stub it. If everything this module does lives in the page, index.html is its only file: write no script nothing imports.
+
+=== MESSAGE user ===
+# Request
+a counter
+
+# All Modules
+- app.alpha (`dev-app-alpha`, file: `src/app-alpha.js`): alpha(n)
+- app.beta (`dev-app-beta`, file: `src/app-beta.js`): beta(n)
+- app.gamma (`dev-app-gamma`, file: `src/app-gamma.js`)
+
+# Target Module: app.beta
+Provides: beta(n)
+Observable: beta doubles
+Check: it is exported
+
+Kit: web/app@1
+Test id: test-app-beta
+Dev id: dev-app-beta
+Test file: tests/app-beta.test.mjs
+Source file: src/app-beta.js
+Test deps: dev-app-alpha, dev-app-gamma
+Dev deps: test-app-beta, dev-app-alpha, dev-app-gamma
+Kit brief: A stub, as a scaffold FILE block, for every .js or .mjs file a developer item writes (exporting every name the tests import, with bodies that do nothing and never throw). One developer item writes index.html, with its tester item (the tests open it in the browser), and depends on the items whose modules it loads; an item that imports another item's file depends on that item. When the request asks for a single file, that one item writes all of index.html with its CSS and script embedded, and it loads no module.
+Entry: include index.html in files and stub it. If everything this module does lives in the page, index.html is its only file: write no script nothing imports.
+
+# Contracts you must agree with
+## dev-app-alpha
+alpha(n) returns n + 1
+
+# Your Previous Cards
+Amend these; keep what no finding touches.
+## test-app-beta
+contract: beta(n) returns n * 2
+acceptance: the value is observed
+## dev-app-beta
+contract: beta(n) returns n * 2
+acceptance: the value is observed
+
+
+# Plan Review Findings
+Each must be met in the new cards. A finding outranks the module's `Provides:` line and the Design Brief where they differ: when it asks for a member, parameter or behaviour they do not list, add it to `card.contract`, the examples and the stub.
+- [coverage] unowned: nothing shows the total; a `dev-app-gamma` card is needed
+
+
+=== MESSAGE user ===
+# Request
+a counter
+
+# All Modules
+- app.alpha (`dev-app-alpha`, file: `src/app-alpha.js`): alpha(n)
+- app.beta (`dev-app-beta`, file: `src/app-beta.js`): beta(n)
+- app.gamma (`dev-app-gamma`, file: `src/app-gamma.js`)
+
+# Target Module: app.gamma
+No module owned this, so this one is added: unowned: nothing shows the total; a `dev-app-gamma` card is needed
+
+Kit: web/app@1
+Test id: test-app-gamma
+Dev id: dev-app-gamma
+Test file: tests/app-gamma.test.mjs
+Source file: src/app-gamma.js
+Test deps: (none)
+Dev deps: test-app-gamma
+Kit brief: A stub, as a scaffold FILE block, for every .js or .mjs file a developer item writes (exporting every name the tests import, with bodies that do nothing and never throw). One developer item writes index.html, with its tester item (the tests open it in the browser), and depends on the items whose modules it loads; an item that imports another item's file depends on that item. When the request asks for a single file, that one item writes all of index.html with its CSS and script embedded, and it loads no module.
+
+# Your Previous Cards
+Amend these; keep what no finding touches.
+
+
+# Plan Review Findings
+Each must be met in the new cards. A finding outranks the module's `Provides:` line and the Design Brief where they differ: when it asks for a member, parameter or behaviour they do not list, add it to `card.contract`, the examples and the stub.
+- [coverage] unowned: nothing shows the total; a `dev-app-gamma` card is needed
+
 
 === MESSAGE user ===
 # Request
@@ -3228,6 +3301,265 @@ Split: write - one function
 
 # Prior Open Findings
 - F1 [major|interface] dev-app-alpha: the unit of value 0 is not stated
+
+=== MESSAGE user ===
+# Request
+a counter
+
+# Files already supplied (no card writes them)
+index.html, package.json, serve.mjs, tests/helpers/browser.mjs, tests/helpers/dom-stub.mjs, tests/helpers/net-guard.mjs
+
+# Module Design (design.md)
+## app
+A counter shared by two modules.
+Split: divide
+
+## app.alpha
+Provides: alpha(n)
+Observable: alpha adds one
+Check: it is exported
+Split: write - one function
+
+## app.beta
+Provides: beta(n)
+Observable: beta doubles
+Needs: app.alpha
+Check: it is exported
+Split: write - one function
+
+
+# Candidate Plan (plan-4)
+{
+  "schema": "plan-4",
+  "task": "a counter",
+  "kit": "web/app@1",
+  "project": "app",
+  "reasons": [
+    "Per-module plan from design.md"
+  ],
+  "scaffold": [],
+  "items": [
+    {
+      "id": "test-app-alpha",
+      "title": "t",
+      "goal": "g",
+      "complexity": 1,
+      "card": {
+        "context": "c",
+        "contract": "alpha(n) returns n + 1",
+        "acceptance": [
+          "the value is observed"
+        ],
+        "include": [
+          "src/app-alpha.js"
+        ],
+        "notes": [],
+        "examples": [
+          "f(1) is 2",
+          "f(2) is 3",
+          "f(0) is 1"
+        ]
+      },
+      "gate": {
+        "minTests": 3,
+        "tests": [
+          "tests/app-alpha.test.mjs"
+        ]
+      },
+      "files": [
+        "tests/app-alpha.test.mjs"
+      ],
+      "deps": [],
+      "rev": 1
+    },
+    {
+      "id": "dev-app-alpha",
+      "title": "t",
+      "goal": "g",
+      "complexity": 1,
+      "card": {
+        "context": "c",
+        "contract": "alpha(n) returns n + 1",
+        "acceptance": [
+          "the value is observed"
+        ],
+        "include": [
+          "tests/app-alpha.test.mjs"
+        ],
+        "notes": [],
+        "examples": [
+          "f(1) is 2",
+          "f(2) is 3",
+          "f(0) is 1"
+        ]
+      },
+      "gate": {
+        "minTests": 1,
+        "tests": [
+          "tests/app-alpha.test.mjs"
+        ]
+      },
+      "files": [
+        "src/app-alpha.js"
+      ],
+      "deps": [
+        "test-app-alpha"
+      ],
+      "rev": 1
+    },
+    {
+      "id": "test-app-beta",
+      "title": "t",
+      "goal": "g",
+      "complexity": 1,
+      "card": {
+        "context": "c",
+        "contract": "beta(n) returns n * 2",
+        "acceptance": [
+          "the value is observed"
+        ],
+        "include": [
+          "src/app-beta.js"
+        ],
+        "notes": [],
+        "examples": [
+          "f(1) is 2",
+          "f(2) is 3",
+          "f(0) is 1"
+        ]
+      },
+      "gate": {
+        "minTests": 3,
+        "tests": [
+          "tests/app-beta.test.mjs"
+        ]
+      },
+      "files": [
+        "tests/app-beta.test.mjs"
+      ],
+      "deps": [
+        "dev-app-alpha",
+        "dev-app-gamma"
+      ],
+      "rev": 1
+    },
+    {
+      "id": "dev-app-beta",
+      "title": "t",
+      "goal": "g",
+      "complexity": 1,
+      "card": {
+        "context": "c",
+        "contract": "beta(n) returns n * 2",
+        "acceptance": [
+          "the value is observed"
+        ],
+        "include": [
+          "tests/app-beta.test.mjs"
+        ],
+        "notes": [],
+        "examples": [
+          "f(1) is 2",
+          "f(2) is 3",
+          "f(0) is 1"
+        ]
+      },
+      "gate": {
+        "minTests": 1,
+        "tests": [
+          "tests/app-beta.test.mjs"
+        ]
+      },
+      "files": [
+        "src/app-beta.js",
+        "index.html"
+      ],
+      "deps": [
+        "test-app-beta",
+        "dev-app-alpha",
+        "dev-app-gamma"
+      ],
+      "rev": 1
+    },
+    {
+      "id": "test-app-gamma",
+      "title": "t",
+      "goal": "g",
+      "complexity": 1,
+      "card": {
+        "context": "c",
+        "contract": "gamma() returns 0",
+        "acceptance": [
+          "the value is observed"
+        ],
+        "include": [
+          "src/app-gamma.js"
+        ],
+        "notes": [],
+        "examples": [
+          "f(1) is 2",
+          "f(2) is 3",
+          "f(0) is 1"
+        ]
+      },
+      "gate": {
+        "minTests": 3,
+        "tests": [
+          "tests/app-gamma.test.mjs"
+        ]
+      },
+      "files": [
+        "tests/app-gamma.test.mjs"
+      ],
+      "deps": [],
+      "rev": 1
+    },
+    {
+      "id": "dev-app-gamma",
+      "title": "t",
+      "goal": "g",
+      "complexity": 1,
+      "card": {
+        "context": "c",
+        "contract": "gamma() returns 0",
+        "acceptance": [
+          "the value is observed"
+        ],
+        "include": [
+          "tests/app-gamma.test.mjs"
+        ],
+        "notes": [],
+        "examples": [
+          "f(1) is 2",
+          "f(2) is 3",
+          "f(0) is 1"
+        ]
+      },
+      "gate": {
+        "minTests": 1,
+        "tests": [
+          "tests/app-gamma.test.mjs"
+        ]
+      },
+      "files": [
+        "src/app-gamma.js"
+      ],
+      "deps": [
+        "test-app-gamma"
+      ],
+      "rev": 1
+    }
+  ]
+}
+
+# Scaffold Files
+- src/app-alpha.js
+- src/app-beta.js
+- index.html
+- src/app-gamma.js
+
+# Prior Open Findings
+- F1 [blocking|coverage] dev-app-beta: unowned: nothing shows the total; a `dev-app-gamma` card is needed
 
 === MESSAGE user ===
 # Request

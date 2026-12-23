@@ -138,35 +138,15 @@ overseer|The same tests failed with the same messages acr
 overseer|Too many of your tests pass against the stub, so
 overseer|You wrote a file outside the files you were give
 overseer|\"). No worker can fix this: start or repair it,
-planner| free reads): this reply only reads, so it used 
-planner|. Check the JSON: every string on ONE line with 
-planner|. Raise it by splitting the work into more INDEP
 planner|: read exceeds the remaining room. Use a narrowe
 planner|No kit with that exact ID. Read kit-catalogue to
 planner|Use task=, theme=, target=, runner=, query= or p
 planner|\nDesign brief (obligations, end-to-end flows, s
-planner|\nFix exactly these problems with the SMALLEST e
 planner|\nThe catalogue read allowance is spent. Return 
 planner|\nThe module design is settled. Write a tester i
 planner|\nThe owner's answers to the planning questions 
 planner|\nThe planning lead has decided the split, the c
-planner|\nThe planning lead inspected these kits in the 
-planner|\nThe read allowance is spent. Return the plan o
-planner|\n\nAn earlier reply was refused for these reaso
-planner|\n\nYou wrote the plan below (as files; `N| ` is
-planner|llm-planner: %d s of the wall budget left, too l
 planner|llm-planner: catalogue read allowance spent duri
-planner|llm-planner: per-module plan held with unresolve
-planner|llm-planner: pre-review static check found %zu i
-planner|llm-planner: turn %d: answered %zu read request(
-planner|llm-planner: turn %d: the JSON was mended (quote
-planner|llm-planner: turn %d: valid, but %.2fx is below 
-planner|planned %zu item(s) per-module for '%s' on kit %
-planner|planned with the BAR NOT MET: best expected spee
-planner|the plan is refused: 'given' is for the owner's 
-planner|the plan is valid but too serial: its expected s
-planner|the reply holds no JSON object: reply with ONE p
-planner|the reply was cut off at the token limit: reply 
 reviewer|' is not one of gap, depth, more, constraint, wr
 reviewer|Answer one SCOPE line per statement above: does 
 reviewer|a FINDING line has eight parts: `FINDING | quest
@@ -183,17 +163,42 @@ triage|mentions a native or command-line program: the k
 triage|mentions a web page or browser: the kit web/app@
 triage|no blueprint: an architect must write the plan; 
 planner|llm-planner: plan-review converged at round %d: 
-planner|llm-planner: per-module '%s': acceptance taken f
 designer|: new, and no module of the existing product cal
-planner|llm-planner: plan-review: no fewer blocking find
-planner|llm-planner: plan-review: a settled disagreement
-planner|\n## Decisions (binding: they settle what cards 
-planner|llm-planner: the plan as it stands was not revie
 planner|[plan-review] the review gave no verdict: reply 
-planner|llm-planner: plan-review round %d asked a tester
-planner|Entry: include index.html in files and stub it. 
-planner|llm-planner: taking the plan of review round %d,
-planner|llm-planner: per-module '%s': the dependency on 
 designer|: a page's markup and styling are not modules. K
 designer|\nSend all of it again, changing only what the r
 agent_card|(folded regions hide their lines: ask for them w
+planner_document| free reads): this reply only reads, so it used 
+planner_document|. Check the JSON: every string on ONE line with 
+planner_document|. Raise it by splitting the work into more INDEP
+planner_document|\nFix exactly these problems with the SMALLEST e
+planner_document|\nThe planning lead inspected these kits in the 
+planner_document|\nThe read allowance is spent. Return the plan o
+planner_document|\n\nAn earlier reply was refused for these reaso
+planner_document|\n\nYou wrote the plan below (as files; `N| ` is
+planner_document|llm-planner: %d s of the wall budget left, too l
+planner_document|llm-planner: the plan as it stands was not revie
+planner_document|llm-planner: turn %d: answered %zu read request(
+planner_document|llm-planner: turn %d: the JSON was mended (quote
+planner_document|llm-planner: turn %d: valid, but %.2fx is below 
+planner_document|planned with the BAR NOT MET: best expected spee
+planner_document|the plan is refused: 'given' is for the owner's 
+planner_document|the plan is valid but too serial: its expected s
+planner_document|the reply holds no JSON object: reply with ONE p
+planner_document|the reply was cut off at the token limit: reply 
+planner_modules|Entry: include index.html in files and stub it. 
+planner_modules|llm-planner: per-module '%s': acceptance taken f
+planner_modules|llm-planner: per-module '%s': the dependency on 
+planner_modules|llm-planner: per-module plan held with unresolve
+planner_modules|llm-planner: pre-review static check found %zu i
+planner_modules|planned %zu item(s) per-module for '%s' on kit %
+planner_review|\n## Decisions (binding: they settle what cards 
+planner_review|llm-planner: plan-review round %d asked a tester
+planner_review|llm-planner: plan-review: a settled disagreement
+planner_review|llm-planner: plan-review: no fewer blocking find
+planner_review|llm-planner: taking the plan of review round %d,
+planner_review|llm-planner: the plan as it stands was not revie
+planner_review|llm-planner: the polished plan %s: the plan as i
+planner_review|llm-planner: the review asks for a module no car
+planner|llm-planner: plan-review: a finding line could n
+planner|\nThe planning lead inspected these kits in the 

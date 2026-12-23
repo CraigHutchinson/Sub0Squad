@@ -49,6 +49,7 @@ std::string slipsIn(const std::string& reply, const Section& parent, const std::
 {
     for (std::size_t at = 0; (at = reply.find("## " + parent.id + ".", at)) != std::string::npos; ++at) {
         const std::string id = reply.substr(at + 3, reply.find_first_of(" \r\n", at + 3) - at - 3);
+        if (const std::string leaf = leafNameOf(id); leaf == "test" || leaf == "tests") continue;   // test code at any depth is no module: left out, not refused
         if (id.find('.', parent.id.size() + 1) != std::string::npos)
             return id + " is not a child of " + parent.id + ": every id is exactly one level below it (" + parent.id + ".<name>, no further dots)";
     }

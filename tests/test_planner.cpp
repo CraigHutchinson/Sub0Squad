@@ -63,6 +63,17 @@ static std::vector<std::string> plannerArgs(const fs::path& d, const fake::Engin
 int main()
 {
     registerBuiltinRunners();
+    {   // What a review may add or change: a module nobody has, a function the request names; and a finding line that cannot be read is kept, not lost.
+        const std::vector<std::string> leaves{"app.arithmetic", "app.ui.hud"};
+        const PlanFinding missing{"coverage", "dev-app-arithmetic", "blocking", "unowned: a `dev-app-page` card owning index.html is required, and `dev-app-ui-hud` exists"};
+        CHECK_EQ(unownedNewModules(missing, leaves), (std::vector<std::string>{"app.page"}));
+        CHECK(unownedNewModules({"coverage", "dev-app-arithmetic", "major", missing.text}, leaves).empty());
+        CHECK(unownedNewModules({"interface", "dev-app-arithmetic", "blocking", "calls `dev-app-page`"}, leaves).empty());
+        CHECK(requestNames("make startWave take a count", "startWave(n)") && requestNames("change `reset` to clear", "reset()") && requestNames("add reset() support", "reset()"));
+        CHECK(!requestNames("reset the score", "reset()") && !requestNames("restartWave works", "startWave(n)"));
+        const PlanReply said = readPlanReply("FINDING | interface | dev-a | blocking | ok\nFINDING | dev-a | blocking | a column is missing\nFINDING | x | y | grave | z\nVERDICT: revise\n");
+        CHECK(said.findings.size() == 1 && said.dropped.size() == 2);
+    }
     {   // a review finding is revised by the module its item names; a parent module's finding reaches its leaves; an unknown name reaches none
         const std::vector<std::string> leaves{"app.ui.menu", "app.ui.hud", "app.audio"};
         CHECK_EQ(leavesForFinding("dev-app-ui-hud", leaves), (std::vector<std::size_t>{1}));
@@ -221,12 +232,17 @@ int main()
         auto plan = Plan::fromJson(good);
         CHECK(plan.has_value());
         if (plan) {
-            {   // A gate that asks for more tests than the examples can give never passes (the first end-to-end run: 8 asked, 6 written, six attempts).
+            {   // The gate counts are the harness's: a count no worker can reach is lowered, a tester's is at least 3, and a developer's card gets its tests.
                 Plan m = *plan;
                 m.items[0].gate.minTests = 20;
-                bool sawReach = false;
-                for (const auto& s2 : checkPlan(m)) sawReach = sawReach || s2.find("lower it to") != std::string::npos;
-                CHECK(sawReach);
+                m.items[1].card.include.clear();
+                (void)mendPlan(m);
+                CHECK_EQ(m.items[0].gate.minTests, static_cast<int>(m.items[0].card.examples.size()));
+                CHECK(!m.items[1].card.include.empty() && m.items[1].card.include.front() == m.items[1].gate.tests.front());
+                Plan bare = *plan;
+                for (auto& item : bare.items) item.gate.minTests = 1;
+                deriveGateCounts(bare);
+                CHECK_EQ(bare.items[0].gate.minTests, 3);
             }
             Plan p = *plan;
             p.items[0].card.examples.clear();
@@ -401,6 +417,10 @@ Split: write
         const auto projected = projectDesign(slurp(d3 / "design.md"));
         CHECK(projected && projected->leaves.size() == 2 && projected->leaves.front().id == "app.core");
         // A project with nothing shared may say so.
+        const fs::path d5 = makeTempDir("designer-nested-test");   // calc-13: a test part a level too deep refused the whole root
+        fake::Engine nested({{child("app.calc", "") + child("app.calc.test", "")}});
+        CHECK_EQ(runLlmDesigner({"--workflow-dir", d5.string(), "--engine", nested.profile(), "--request", "x", "--timeout", "30"}), 0);
+        CHECK_EQ(nested.requestCount(), static_cast<std::size_t>(1));
         const fs::path d4 = makeTempDir("designer-core-none");
         fake::Engine none({{"## app.core\nCheck: none\nSplit: write - no shared service, one counter\n\n" + child("app.count", "Provides: count()\n")}});
         CHECK_EQ(run(d4, none), 0);
@@ -625,7 +645,7 @@ Split: write
         if (large) large->items.back().complexity = 3;
         const std::string serial = large ? large->toJson() : good;
         fake::Engine engine({{serial}, {serial}});
-        auto args = plannerArgs(d, engine, 2);
+        auto args = plannerArgs(d, engine, 4);   // asked once: the second serial plan is taken, not asked about again
         args.push_back("--slots"); args.push_back("4");
         args.push_back("--min-speedup"); args.push_back("3.5");
         CHECK_EQ(runLlmPlanner(args), 0);
@@ -1014,8 +1034,8 @@ Split: write
             }
         }
         for (const std::string& prompt : {system, needsPlanPacket("write a word counter", triage("write a word counter"), "w-000001")}) {
-            CHECK(prompt.find("\"minTests\":3}") != std::string::npos);
-            for (const char* other : {"\"minTests\":5", "\"minTests\":6", "\"minTests\": 6", "\"blocking\":true"}) CHECK(prompt.find(other) == std::string::npos);
+            CHECK(prompt.find("minTests") == std::string::npos);   // the harness's own count: no model is asked for it
+            CHECK(prompt.find("\"blocking\":true") == std::string::npos);
         }
     }
     return finish();

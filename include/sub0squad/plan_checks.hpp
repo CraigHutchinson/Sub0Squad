@@ -66,6 +66,13 @@ struct UnmetCall
 [[nodiscard]] std::vector<std::string> checkPlanCoversDesign(const Plan& plan, const DesignProjection& design);
 
 /// The existing sources a reviewer says must change and no item writes ("no item edits `src/x.js`", the phrase the reviewer is told to use): each needs an owner.
+/// The harness's own `gate.minTests`, which no model is asked for: a tester's gate asks for at least 3 tests, and no gate for more than its card's
+/// worked examples can give. Each lowering of a count already there is appended to `mends`.
+void deriveGateCounts(Plan& plan, std::vector<std::string>* mends = nullptr);
+
+/// Whether the request names the function of `signature` (`name(`, `` `name` ``, or a compound name such as `startWave` as a word).
+[[nodiscard]] bool requestNames(std::string_view request, std::string_view signature);
+
 [[nodiscard]] std::vector<std::string> unownedExistingFiles(const Plan& plan, std::string_view finding);
 
 /// One FINDING line of a plan review.
@@ -76,12 +83,16 @@ struct PlanFinding
     [[nodiscard]] bool needsWork() const { return severity == "blocking" || severity == "major"; }
 };
 
+/// The new modules an `unowned:` blocking finding asks for: each `dev-app-<name>` it names that no module of `leafIds` has, as the module's id.
+[[nodiscard]] std::vector<std::string> unownedNewModules(const PlanFinding& finding, const std::vector<std::string>& leafIds);
+
 /// What a plan reviewer's reply says. `verdict` is worked out from the findings, not taken on trust: any blocking or major finding is "revise" whatever the
 /// reply ends with; a reply without a VERDICT line and without such a finding was cut off before it judged and is "none".
 struct PlanReply
 {
     std::string verdict = "none";
     std::vector<PlanFinding> findings;
+    std::vector<std::string> dropped;   ///< `FINDING` lines that could not be read (not five parts, or no known severity)
 };
 [[nodiscard]] PlanReply readPlanReply(std::string_view reply);
 

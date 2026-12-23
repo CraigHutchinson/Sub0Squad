@@ -217,13 +217,17 @@ int planAsDocument(PlanningRun& run)
                 if (problems.empty())
                     if (const std::string bad = scaffoldProblems(*plan); !bad.empty()) problems.push_back(bad);
                 PlanLint barLint;
+                bool below = false;
                 if (problems.empty()) {
                     barLint = lintPlan(*plan, 5.0, slots);
                     lastSpeedup = barLint.expectedSpeedup;
-                    const bool below = bar > 0 && barLint.expectedSpeedup + 1e-9 < bar;
+                    below = bar > 0 && barLint.expectedSpeedup + 1e-9 < bar;
                     barWaived = below ? serialByNature(*plan, slots, bar) : std::string{};
-                    if (below && barWaived.empty()) {
-                        if (barLint.expectedSpeedup > bestSpeedup) { bestSpeedup = barLint.expectedSpeedup; bestPlanJson = plan->toJson(); bestLintText = barLint.toText(); }
+                    // The bar is advice: asked for once. A plan still under it after that is taken, so a wrong guess about what divides never spends every turn.
+                    if (below && barWaived.empty() && bestPlanJson.empty()) {
+                        bestSpeedup = barLint.expectedSpeedup;
+                        bestPlanJson = plan->toJson();
+                        bestLintText = barLint.toText();
                         char num[400];
                         std::snprintf(num, sizeof num, "the plan is valid but too serial: its expected speedup on %d slots is %.2fx and the bar is %.2fx (at most %d items can be ready at once; no schedule can beat %.2fx)", slots, barLint.expectedSpeedup, bar, barLint.maxWidth, barLint.boundSpeedup);
                         std::string why = num;
@@ -252,7 +256,7 @@ int planAsDocument(PlanningRun& run)
                                                                                 "plan-reviewer", "", "reviewer", planReviewsDone, turn}, revBudget.tokens, timeoutSec);
                         if (!revReply) { std::fprintf(stderr, "llm-planner: plan-review round %d failed: %s\n", planReviewsDone, revReply.error().c_str()); continue; }
                         const PlanReply said = readPlanReply(revReply->content);
-                        planReviewRounds.push_back({.round = planReviewsDone, .turn = turn, .verdict = said.verdict, .raw = revReply->content, .findings = said.findings});
+                        planReviewRounds.push_back({.round = planReviewsDone, .turn = turn, .verdict = said.verdict, .raw = revReply->content, .findings = said.findings, .dropped = said.dropped});
                         (void)writePlanReview();
                         std::fprintf(stderr, "llm-planner: plan-review round %d: %s (%zu finding(s))\n", planReviewsDone, said.verdict.c_str(), said.findings.size());
                         if (said.verdict == "none") { reviewEngine.thinking = false; continue; }   // the reply did not fit: the same request again would be cut off the same way
@@ -271,7 +275,7 @@ int planAsDocument(PlanningRun& run)
                 if (problems.empty()) {
                     problemsByTurn.push_back({});
                     kindByTurn.push_back(edited ? "edit" : "plan");
-                    barMet = barWaived.empty();
+                    barMet = !below;
                     const PlanLint& lint = barLint;
                     lintText = lint.toText();
                     if (!barWaived.empty()) std::fprintf(stderr, "llm-planner: turn %d: the %.2fx bar is waived: %s\n", turn, bar, barWaived.c_str());

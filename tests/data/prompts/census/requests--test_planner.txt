@@ -19,10 +19,10 @@ Angle brackets are placeholders. Create one tester item and one developer item p
  "items":[
   {"id":"test-<area>","title":"<short title>","goal":"<one sentence>","files":["tests/<area><test suffix>"],"deps":[],"complexity":1,
    "card":{"context":"<what the piece is for, 1-2 sentences>","contract":"<the exact interface and behaviour>","acceptance":["<an observable check>"],"include":[],"notes":[],"examples":["<input> = <exact result>"]},
-   "gate":{"tests":["tests/<area><test suffix>"],"minTests":3}},
+   "gate":{"tests":["tests/<area><test suffix>"]}},
   {"id":"dev-<area>","title":"<short title>","goal":"<one sentence>","files":["<source file>"],"deps":["test-<area>"],"complexity":2,
    "card":{"context":"<1-2 sentences>","contract":"<the same contract>","acceptance":["every test in tests/<area><test suffix> passes"],"include":["tests/<area><test suffix>"],"notes":[],"examples":["<the same worked examples>"]},
-   "gate":{"tests":["tests/<area><test suffix>"],"minTests":3}}
+   "gate":{"tests":["tests/<area><test suffix>"]}}
  ]}
 
 ### 2. Scaffold file blocks
@@ -79,7 +79,7 @@ Each command is one whole line. Use a kit id from the list above.
 - "deps": the ids the item needs first. A developer item depends on the tester item that grades it and names that test file in card.include and gate.tests.
 - "complexity": 1 to 5, how hard the item is against the others (1 is a few lines, 5 the hardest piece); it sets the item's share of the budget.
 - "card.examples": at least 3 entries of the form `input = exact result`, the same facts on the tester item and its developer item.
-- "gate.minTests": at least 3 and at most the number of worked examples on the card (a small model writes about one test per example, so a gate that asks for more can never pass). A gate names test files, never a command.
+- "gate.tests": the test files that grade the item. A gate names test files, never a command.
 - A work card is at most about 1500 tokens; a longer one is refused, so divide the item rather than leave detail out.
 
 ## HARNESS LIMITS (`limitations`)
@@ -131,10 +131,10 @@ The whole reply:
  "items":[
   {"id":"test-roman","title":"Roman numeral tests","goal":"Write the tests of toRoman from its contract.","files":["tests/roman.test.mjs"],"deps":[],"complexity":1,
    "card":{"context":"A library that formats whole numbers as Roman numerals for page footers.","contract":"src/roman.js exports toRoman(n). n is an integer from 1 to 3999; the result is the numeral in capital letters, using the subtractive pairs IV, IX, XL, XC, CD and CM. Any other n throws a RangeError.","acceptance":["one test per worked example, importing toRoman from ../src/roman.js"],"include":[],"notes":[],"examples":["toRoman(4) = \"IV\"","toRoman(1994) = \"MCMXCIV\"","toRoman(0) = throws RangeError"]},
-   "gate":{"tests":["tests/roman.test.mjs"],"minTests":3}},
+   "gate":{"tests":["tests/roman.test.mjs"]}},
   {"id":"dev-roman","title":"Roman numeral library","goal":"Implement toRoman so that every test passes.","files":["src/roman.js"],"deps":["test-roman"],"complexity":2,
    "card":{"context":"A library that formats whole numbers as Roman numerals for page footers.","contract":"src/roman.js exports toRoman(n). n is an integer from 1 to 3999; the result is the numeral in capital letters, using the subtractive pairs IV, IX, XL, XC, CD and CM. Any other n throws a RangeError.","acceptance":["every test in tests/roman.test.mjs passes"],"include":["tests/roman.test.mjs"],"notes":[],"examples":["toRoman(4) = \"IV\"","toRoman(1994) = \"MCMXCIV\"","toRoman(0) = throws RangeError"]},
-   "gate":{"tests":["tests/roman.test.mjs"],"minTests":3}}]}
+   "gate":{"tests":["tests/roman.test.mjs"]}}]}
 === FILE: src/roman.js ===
 export function toRoman(n) { return ''; }
 === END FILE ===
@@ -144,7 +144,7 @@ Before replying, check:
 - [ ] The reply is ONE raw JSON object followed by scaffold `=== FILE: ... ===` blocks, and nothing else (no markdown fences, no prose).
 - [ ] Every part of the request is either planned as items or recorded in `limitations`.
 - [ ] Every developer item lists its tester item in `deps`, and names the test file in `card.include` and `gate.tests`.
-- [ ] Every tester and developer item has at least 3 worked `examples`, the same on the tester item and its developer item, and `gate.minTests` is from 3 to the number of examples.
+- [ ] Every tester and developer item has at least 3 worked `examples`, the same on the tester item and its developer item.
 - [ ] Every symbol imported by a test exists in a scaffold file or an item's `files`.
 - [ ] No two items write the same file.
 Plan the whole request, test-first, with exact cards.
@@ -165,10 +165,10 @@ Angle brackets are placeholders. Create one tester item and one developer item p
  "items":[
   {"id":"test-<area>","title":"<short title>","goal":"<one sentence>","files":["tests/<area><test suffix>"],"deps":[],"complexity":1,
    "card":{"context":"<what the piece is for, 1-2 sentences>","contract":"<the exact interface and behaviour>","acceptance":["<an observable check>"],"include":[],"notes":[],"examples":["<input> = <exact result>"]},
-   "gate":{"tests":["tests/<area><test suffix>"],"minTests":3}},
+   "gate":{"tests":["tests/<area><test suffix>"]}},
   {"id":"dev-<area>","title":"<short title>","goal":"<one sentence>","files":["<source file>"],"deps":["test-<area>"],"complexity":2,
    "card":{"context":"<1-2 sentences>","contract":"<the same contract>","acceptance":["every test in tests/<area><test suffix> passes"],"include":["tests/<area><test suffix>"],"notes":[],"examples":["<the same worked examples>"]},
-   "gate":{"tests":["tests/<area><test suffix>"],"minTests":3}}
+   "gate":{"tests":["tests/<area><test suffix>"]}}
  ]}
 
 ### 2. Scaffold file blocks
@@ -227,7 +227,7 @@ Each command is one whole line. Use a kit id from the list above.
 - "deps": the ids the item needs first. A developer item depends on the tester item that grades it and names that test file in card.include and gate.tests.
 - "complexity": 1 to 5, how hard the item is against the others (1 is a few lines, 5 the hardest piece); it sets the item's share of the budget.
 - "card.examples": at least 3 entries of the form `input = exact result`, the same facts on the tester item and its developer item.
-- "gate.minTests": at least 3 and at most the number of worked examples on the card (a small model writes about one test per example, so a gate that asks for more can never pass). A gate names test files, never a command.
+- "gate.tests": the test files that grade the item. A gate names test files, never a command.
 - A work card is at most about 1500 tokens; a longer one is refused, so divide the item rather than leave detail out.
 
 ## HARNESS LIMITS (`limitations`)
@@ -279,10 +279,10 @@ The whole reply:
  "items":[
   {"id":"test-roman","title":"Roman numeral tests","goal":"Write the tests of toRoman from its contract.","files":["tests/roman.test.mjs"],"deps":[],"complexity":1,
    "card":{"context":"A library that formats whole numbers as Roman numerals for page footers.","contract":"src/roman.js exports toRoman(n). n is an integer from 1 to 3999; the result is the numeral in capital letters, using the subtractive pairs IV, IX, XL, XC, CD and CM. Any other n throws a RangeError.","acceptance":["one test per worked example, importing toRoman from ../src/roman.js"],"include":[],"notes":[],"examples":["toRoman(4) = \"IV\"","toRoman(1994) = \"MCMXCIV\"","toRoman(0) = throws RangeError"]},
-   "gate":{"tests":["tests/roman.test.mjs"],"minTests":3}},
+   "gate":{"tests":["tests/roman.test.mjs"]}},
   {"id":"dev-roman","title":"Roman numeral library","goal":"Implement toRoman so that every test passes.","files":["src/roman.js"],"deps":["test-roman"],"complexity":2,
    "card":{"context":"A library that formats whole numbers as Roman numerals for page footers.","contract":"src/roman.js exports toRoman(n). n is an integer from 1 to 3999; the result is the numeral in capital letters, using the subtractive pairs IV, IX, XL, XC, CD and CM. Any other n throws a RangeError.","acceptance":["every test in tests/roman.test.mjs passes"],"include":["tests/roman.test.mjs"],"notes":[],"examples":["toRoman(4) = \"IV\"","toRoman(1994) = \"MCMXCIV\"","toRoman(0) = throws RangeError"]},
-   "gate":{"tests":["tests/roman.test.mjs"],"minTests":3}}]}
+   "gate":{"tests":["tests/roman.test.mjs"]}}]}
 === FILE: src/roman.js ===
 export function toRoman(n) { return ''; }
 === END FILE ===
@@ -292,7 +292,7 @@ Before replying, check:
 - [ ] The reply is ONE raw JSON object followed by scaffold `=== FILE: ... ===` blocks, and nothing else (no markdown fences, no prose).
 - [ ] Every part of the request is either planned as items or recorded in `limitations`.
 - [ ] Every developer item lists its tester item in `deps`, and names the test file in `card.include` and `gate.tests`.
-- [ ] Every tester and developer item has at least 3 worked `examples`, the same on the tester item and its developer item, and `gate.minTests` is from 3 to the number of examples.
+- [ ] Every tester and developer item has at least 3 worked `examples`, the same on the tester item and its developer item.
 - [ ] Every symbol imported by a test exists in a scaffold file or an item's `files`.
 - [ ] No two items write the same file.
 Plan the whole request, test-first, with exact cards.
@@ -313,10 +313,10 @@ Angle brackets are placeholders. Create one tester item and one developer item p
  "items":[
   {"id":"test-<area>","title":"<short title>","goal":"<one sentence>","files":["tests/<area><test suffix>"],"deps":[],"complexity":1,
    "card":{"context":"<what the piece is for, 1-2 sentences>","contract":"<the exact interface and behaviour>","acceptance":["<an observable check>"],"include":[],"notes":[],"examples":["<input> = <exact result>"]},
-   "gate":{"tests":["tests/<area><test suffix>"],"minTests":3}},
+   "gate":{"tests":["tests/<area><test suffix>"]}},
   {"id":"dev-<area>","title":"<short title>","goal":"<one sentence>","files":["<source file>"],"deps":["test-<area>"],"complexity":2,
    "card":{"context":"<1-2 sentences>","contract":"<the same contract>","acceptance":["every test in tests/<area><test suffix> passes"],"include":["tests/<area><test suffix>"],"notes":[],"examples":["<the same worked examples>"]},
-   "gate":{"tests":["tests/<area><test suffix>"],"minTests":3}}
+   "gate":{"tests":["tests/<area><test suffix>"]}}
  ]}
 
 ### 2. Scaffold file blocks
@@ -388,7 +388,7 @@ Runtime invariants: size canvases from the window on init/resize, render real DO
 - "deps": the ids the item needs first. A developer item depends on the tester item that grades it and names that test file in card.include and gate.tests.
 - "complexity": 1 to 5, how hard the item is against the others (1 is a few lines, 5 the hardest piece); it sets the item's share of the budget.
 - "card.examples": at least 3 entries of the form `input = exact result`, the same facts on the tester item and its developer item.
-- "gate.minTests": at least 3 and at most the number of worked examples on the card (a small model writes about one test per example, so a gate that asks for more can never pass). A gate names test files, never a command.
+- "gate.tests": the test files that grade the item. A gate names test files, never a command.
 - A work card is at most about 1500 tokens; a longer one is refused, so divide the item rather than leave detail out.
 
 ## HARNESS LIMITS (`limitations`)
@@ -440,10 +440,10 @@ The whole reply:
  "items":[
   {"id":"test-roman","title":"Roman numeral tests","goal":"Write the tests of toRoman from its contract.","files":["tests/roman.test.mjs"],"deps":[],"complexity":1,
    "card":{"context":"A library that formats whole numbers as Roman numerals for page footers.","contract":"src/roman.js exports toRoman(n). n is an integer from 1 to 3999; the result is the numeral in capital letters, using the subtractive pairs IV, IX, XL, XC, CD and CM. Any other n throws a RangeError.","acceptance":["one test per worked example, importing toRoman from ../src/roman.js"],"include":[],"notes":[],"examples":["toRoman(4) = \"IV\"","toRoman(1994) = \"MCMXCIV\"","toRoman(0) = throws RangeError"]},
-   "gate":{"tests":["tests/roman.test.mjs"],"minTests":3}},
+   "gate":{"tests":["tests/roman.test.mjs"]}},
   {"id":"dev-roman","title":"Roman numeral library","goal":"Implement toRoman so that every test passes.","files":["src/roman.js"],"deps":["test-roman"],"complexity":2,
    "card":{"context":"A library that formats whole numbers as Roman numerals for page footers.","contract":"src/roman.js exports toRoman(n). n is an integer from 1 to 3999; the result is the numeral in capital letters, using the subtractive pairs IV, IX, XL, XC, CD and CM. Any other n throws a RangeError.","acceptance":["every test in tests/roman.test.mjs passes"],"include":["tests/roman.test.mjs"],"notes":[],"examples":["toRoman(4) = \"IV\"","toRoman(1994) = \"MCMXCIV\"","toRoman(0) = throws RangeError"]},
-   "gate":{"tests":["tests/roman.test.mjs"],"minTests":3}}]}
+   "gate":{"tests":["tests/roman.test.mjs"]}}]}
 === FILE: src/roman.js ===
 export function toRoman(n) { return ''; }
 === END FILE ===
@@ -453,7 +453,7 @@ Before replying, check:
 - [ ] The reply is ONE raw JSON object followed by scaffold `=== FILE: ... ===` blocks, and nothing else (no markdown fences, no prose).
 - [ ] Every part of the request is either planned as items or recorded in `limitations`.
 - [ ] Every developer item lists its tester item in `deps`, and names the test file in `card.include` and `gate.tests`.
-- [ ] Every tester and developer item has at least 3 worked `examples`, the same on the tester item and its developer item, and `gate.minTests` is from 3 to the number of examples.
+- [ ] Every tester and developer item has at least 3 worked `examples`, the same on the tester item and its developer item.
 - [ ] Every symbol imported by a test exists in a scaffold file or an item's `files`.
 - [ ] No two items write the same file.
 Plan the whole request, test-first, with exact cards.
@@ -474,10 +474,10 @@ Angle brackets are placeholders. Create one tester item and one developer item p
  "items":[
   {"id":"test-<area>","title":"<short title>","goal":"<one sentence>","files":["tests/<area><test suffix>"],"deps":[],"complexity":1,
    "card":{"context":"<what the piece is for, 1-2 sentences>","contract":"<the exact interface and behaviour>","acceptance":["<an observable check>"],"include":[],"notes":[],"examples":["<input> = <exact result>"]},
-   "gate":{"tests":["tests/<area><test suffix>"],"minTests":3}},
+   "gate":{"tests":["tests/<area><test suffix>"]}},
   {"id":"dev-<area>","title":"<short title>","goal":"<one sentence>","files":["<source file>"],"deps":["test-<area>"],"complexity":2,
    "card":{"context":"<1-2 sentences>","contract":"<the same contract>","acceptance":["every test in tests/<area><test suffix> passes"],"include":["tests/<area><test suffix>"],"notes":[],"examples":["<the same worked examples>"]},
-   "gate":{"tests":["tests/<area><test suffix>"],"minTests":3}}
+   "gate":{"tests":["tests/<area><test suffix>"]}}
  ]}
 
 ### 2. Scaffold file blocks
@@ -549,7 +549,7 @@ Runtime invariants: size canvases from the window on init/resize, render real DO
 - "deps": the ids the item needs first. A developer item depends on the tester item that grades it and names that test file in card.include and gate.tests.
 - "complexity": 1 to 5, how hard the item is against the others (1 is a few lines, 5 the hardest piece); it sets the item's share of the budget.
 - "card.examples": at least 3 entries of the form `input = exact result`, the same facts on the tester item and its developer item.
-- "gate.minTests": at least 3 and at most the number of worked examples on the card (a small model writes about one test per example, so a gate that asks for more can never pass). A gate names test files, never a command.
+- "gate.tests": the test files that grade the item. A gate names test files, never a command.
 - A work card is at most about 1500 tokens; a longer one is refused, so divide the item rather than leave detail out.
 
 ## HARNESS LIMITS (`limitations`)
@@ -601,10 +601,10 @@ The whole reply:
  "items":[
   {"id":"test-roman","title":"Roman numeral tests","goal":"Write the tests of toRoman from its contract.","files":["tests/roman.test.mjs"],"deps":[],"complexity":1,
    "card":{"context":"A library that formats whole numbers as Roman numerals for page footers.","contract":"src/roman.js exports toRoman(n). n is an integer from 1 to 3999; the result is the numeral in capital letters, using the subtractive pairs IV, IX, XL, XC, CD and CM. Any other n throws a RangeError.","acceptance":["one test per worked example, importing toRoman from ../src/roman.js"],"include":[],"notes":[],"examples":["toRoman(4) = \"IV\"","toRoman(1994) = \"MCMXCIV\"","toRoman(0) = throws RangeError"]},
-   "gate":{"tests":["tests/roman.test.mjs"],"minTests":3}},
+   "gate":{"tests":["tests/roman.test.mjs"]}},
   {"id":"dev-roman","title":"Roman numeral library","goal":"Implement toRoman so that every test passes.","files":["src/roman.js"],"deps":["test-roman"],"complexity":2,
    "card":{"context":"A library that formats whole numbers as Roman numerals for page footers.","contract":"src/roman.js exports toRoman(n). n is an integer from 1 to 3999; the result is the numeral in capital letters, using the subtractive pairs IV, IX, XL, XC, CD and CM. Any other n throws a RangeError.","acceptance":["every test in tests/roman.test.mjs passes"],"include":["tests/roman.test.mjs"],"notes":[],"examples":["toRoman(4) = \"IV\"","toRoman(1994) = \"MCMXCIV\"","toRoman(0) = throws RangeError"]},
-   "gate":{"tests":["tests/roman.test.mjs"],"minTests":3}}]}
+   "gate":{"tests":["tests/roman.test.mjs"]}}]}
 === FILE: src/roman.js ===
 export function toRoman(n) { return ''; }
 === END FILE ===
@@ -614,7 +614,7 @@ Before replying, check:
 - [ ] The reply is ONE raw JSON object followed by scaffold `=== FILE: ... ===` blocks, and nothing else (no markdown fences, no prose).
 - [ ] Every part of the request is either planned as items or recorded in `limitations`.
 - [ ] Every developer item lists its tester item in `deps`, and names the test file in `card.include` and `gate.tests`.
-- [ ] Every tester and developer item has at least 3 worked `examples`, the same on the tester item and its developer item, and `gate.minTests` is from 3 to the number of examples.
+- [ ] Every tester and developer item has at least 3 worked `examples`, the same on the tester item and its developer item.
 - [ ] Every symbol imported by a test exists in a scaffold file or an item's `files`.
 - [ ] No two items write the same file.
 Plan the whole request, test-first, with exact cards.
@@ -635,10 +635,10 @@ Angle brackets are placeholders. Create one tester item and one developer item p
  "items":[
   {"id":"test-<area>","title":"<short title>","goal":"<one sentence>","files":["tests/<area><test suffix>"],"deps":[],"complexity":1,
    "card":{"context":"<what the piece is for, 1-2 sentences>","contract":"<the exact interface and behaviour>","acceptance":["<an observable check>"],"include":[],"notes":[],"examples":["<input> = <exact result>"]},
-   "gate":{"tests":["tests/<area><test suffix>"],"minTests":3}},
+   "gate":{"tests":["tests/<area><test suffix>"]}},
   {"id":"dev-<area>","title":"<short title>","goal":"<one sentence>","files":["<source file>"],"deps":["test-<area>"],"complexity":2,
    "card":{"context":"<1-2 sentences>","contract":"<the same contract>","acceptance":["every test in tests/<area><test suffix> passes"],"include":["tests/<area><test suffix>"],"notes":[],"examples":["<the same worked examples>"]},
-   "gate":{"tests":["tests/<area><test suffix>"],"minTests":3}}
+   "gate":{"tests":["tests/<area><test suffix>"]}}
  ]}
 
 ### 2. Scaffold file blocks
@@ -710,7 +710,7 @@ Runtime invariants: size canvases from the window on init/resize, render real DO
 - "deps": the ids the item needs first. A developer item depends on the tester item that grades it and names that test file in card.include and gate.tests.
 - "complexity": 1 to 5, how hard the item is against the others (1 is a few lines, 5 the hardest piece); it sets the item's share of the budget.
 - "card.examples": at least 3 entries of the form `input = exact result`, the same facts on the tester item and its developer item.
-- "gate.minTests": at least 3 and at most the number of worked examples on the card (a small model writes about one test per example, so a gate that asks for more can never pass). A gate names test files, never a command.
+- "gate.tests": the test files that grade the item. A gate names test files, never a command.
 - A work card is at most about 1500 tokens; a longer one is refused, so divide the item rather than leave detail out.
 
 ## HARNESS LIMITS (`limitations`)
@@ -762,10 +762,10 @@ The whole reply:
  "items":[
   {"id":"test-roman","title":"Roman numeral tests","goal":"Write the tests of toRoman from its contract.","files":["tests/roman.test.mjs"],"deps":[],"complexity":1,
    "card":{"context":"A library that formats whole numbers as Roman numerals for page footers.","contract":"src/roman.js exports toRoman(n). n is an integer from 1 to 3999; the result is the numeral in capital letters, using the subtractive pairs IV, IX, XL, XC, CD and CM. Any other n throws a RangeError.","acceptance":["one test per worked example, importing toRoman from ../src/roman.js"],"include":[],"notes":[],"examples":["toRoman(4) = \"IV\"","toRoman(1994) = \"MCMXCIV\"","toRoman(0) = throws RangeError"]},
-   "gate":{"tests":["tests/roman.test.mjs"],"minTests":3}},
+   "gate":{"tests":["tests/roman.test.mjs"]}},
   {"id":"dev-roman","title":"Roman numeral library","goal":"Implement toRoman so that every test passes.","files":["src/roman.js"],"deps":["test-roman"],"complexity":2,
    "card":{"context":"A library that formats whole numbers as Roman numerals for page footers.","contract":"src/roman.js exports toRoman(n). n is an integer from 1 to 3999; the result is the numeral in capital letters, using the subtractive pairs IV, IX, XL, XC, CD and CM. Any other n throws a RangeError.","acceptance":["every test in tests/roman.test.mjs passes"],"include":["tests/roman.test.mjs"],"notes":[],"examples":["toRoman(4) = \"IV\"","toRoman(1994) = \"MCMXCIV\"","toRoman(0) = throws RangeError"]},
-   "gate":{"tests":["tests/roman.test.mjs"],"minTests":3}}]}
+   "gate":{"tests":["tests/roman.test.mjs"]}}]}
 === FILE: src/roman.js ===
 export function toRoman(n) { return ''; }
 === END FILE ===
@@ -775,7 +775,7 @@ Before replying, check:
 - [ ] The reply is ONE raw JSON object followed by scaffold `=== FILE: ... ===` blocks, and nothing else (no markdown fences, no prose).
 - [ ] Every part of the request is either planned as items or recorded in `limitations`.
 - [ ] Every developer item lists its tester item in `deps`, and names the test file in `card.include` and `gate.tests`.
-- [ ] Every tester and developer item has at least 3 worked `examples`, the same on the tester item and its developer item, and `gate.minTests` is from 3 to the number of examples.
+- [ ] Every tester and developer item has at least 3 worked `examples`, the same on the tester item and its developer item.
 - [ ] Every symbol imported by a test exists in a scaffold file or an item's `files`.
 - [ ] No two items write the same file.
 Plan the whole request, test-first, with exact cards.
@@ -793,10 +793,10 @@ Reply with ONE JSON object and nothing else, in this form (angle brackets are pl
  "items":[
   {"id":"test-<area>","title":"<short title>","goal":"<one sentence>","files":["tests/<area><test suffix>"],"deps":[],"complexity":1,
    "card":{"context":"<what the piece is for, 1-2 sentences>","contract":"<the exact interface and behaviour>","acceptance":["<an observable check>"],"include":[],"notes":[],"examples":["<input> = <exact result>"]},
-   "gate":{"tests":["tests/<area><test suffix>"],"minTests":3}},
+   "gate":{"tests":["tests/<area><test suffix>"]}},
   {"id":"dev-<area>","title":"<short title>","goal":"<one sentence>","files":["<source file>"],"deps":["test-<area>"],"complexity":2,
    "card":{"context":"<1-2 sentences>","contract":"<the same contract>","acceptance":["every test in tests/<area><test suffix> passes"],"include":["tests/<area><test suffix>"],"notes":[],"examples":["<the same worked examples>"]},
-   "gate":{"tests":["tests/<area><test suffix>"],"minTests":3}}
+   "gate":{"tests":["tests/<area><test suffix>"]}}
  ]}
 
 ## ITEM FIELD RULES
@@ -805,7 +805,7 @@ Reply with ONE JSON object and nothing else, in this form (angle brackets are pl
 - "deps": the ids the item needs first. A developer item depends on the tester item that grades it and names that test file in card.include and gate.tests.
 - "complexity": 1 to 5, how hard the item is against the others (1 is a few lines, 5 the hardest piece); it sets the item's share of the budget.
 - "card.examples": at least 3 entries of the form `input = exact result`, the same facts on the tester item and its developer item.
-- "gate.minTests": at least 3 and at most the number of worked examples on the card (a small model writes about one test per example, so a gate that asks for more can never pass). A gate names test files, never a command.
+- "gate.tests": the test files that grade the item. A gate names test files, never a command.
 - A work card is at most about 1500 tokens; a longer one is refused, so divide the item rather than leave detail out.
 
 ## DIVISION RULES
@@ -824,16 +824,16 @@ Copy the shape, never the content. The original item delivers `src/report.js`: i
  "items":[
   {"id":"test-parse","title":"Parsing tests","goal":"Write the tests of parseLines from its contract.","files":["tests/parse.test.cpp"],"deps":[],"complexity":1,
    "card":{"context":"The parsing part of the report division: it turns report lines into entries the reporting part totals.","contract":"src/parse.js exports parseLines(text). text is lines of 'name: amount'; the result is a list of {name, amount} in input order, amount a number. A line with no colon, or an amount that is not a number, throws a RangeError naming the line.","acceptance":["one test per worked example, importing parseLines from ../src/parse.js"],"include":[],"notes":[],"examples":["parseLines('tea: 2') = [{name:'tea',amount:2}]","parseLines('') = []","parseLines('tea') = throws RangeError"]},
-   "gate":{"tests":["tests/parse.test.cpp"],"minTests":3}},
+   "gate":{"tests":["tests/parse.test.cpp"]}},
   {"id":"dev-parse","title":"Parsing library","goal":"Implement parseLines so that every test passes.","files":["src/parse.js"],"deps":["test-parse"],"complexity":2,
    "card":{"context":"The parsing part of the report division: it turns report lines into entries the reporting part totals.","contract":"src/parse.js exports parseLines(text). text is lines of 'name: amount'; the result is a list of {name, amount} in input order, amount a number. A line with no colon, or an amount that is not a number, throws a RangeError naming the line.","acceptance":["every test in tests/parse.test.cpp passes"],"include":["tests/parse.test.cpp"],"notes":[],"examples":["parseLines('tea: 2') = [{name:'tea',amount:2}]","parseLines('') = []","parseLines('tea') = throws RangeError"]},
-   "gate":{"tests":["tests/parse.test.cpp"],"minTests":3}},
+   "gate":{"tests":["tests/parse.test.cpp"]}},
   {"id":"test-report","title":"Report tests","goal":"Write the tests of report from its contract.","files":["tests/report-part.test.cpp"],"deps":[],"complexity":1,
    "card":{"context":"The reporting part of the report division: it totals parsed entries, one line per name.","contract":"src/report.js exports report(text). It reads entries with parseLines from src/parse.js, which returns a list of {name, amount} and throws a RangeError on a bad line. The result is one 'name: total' line per name in first-seen order, joined by newlines; a bad line throws the same RangeError.","acceptance":["one test per worked example, importing report from ../src/report.js"],"include":[],"notes":[],"examples":["report('tea: 2\ntea: 3') = 'tea: 5'","report('') = ''","report('tea') = throws RangeError"]},
-   "gate":{"tests":["tests/report-part.test.cpp"],"minTests":3}},
+   "gate":{"tests":["tests/report-part.test.cpp"]}},
   {"id":"dev-report","title":"Report library","goal":"Implement report so that every test passes.","files":["src/report.js"],"deps":["test-report","dev-parse"],"complexity":2,
    "card":{"context":"The reporting part of the report division: it totals parsed entries, one line per name.","contract":"src/report.js exports report(text). It reads entries with parseLines from src/parse.js, which returns a list of {name, amount} and throws a RangeError on a bad line. The result is one 'name: total' line per name in first-seen order, joined by newlines; a bad line throws the same RangeError.","acceptance":["every test in tests/report-part.test.cpp passes"],"include":["tests/report-part.test.cpp"],"notes":[],"examples":["report('tea: 2\ntea: 3') = 'tea: 5'","report('') = ''","report('tea') = throws RangeError"]},
-   "gate":{"tests":["tests/report-part.test.cpp"],"minTests":3}}]}
+   "gate":{"tests":["tests/report-part.test.cpp"]}}]}
 
 ## KIT
 The kit of the node (every part is built with it):
@@ -854,7 +854,7 @@ Before replying, check:
 - [ ] The reply is ONE JSON object in `plan-4` form and nothing else, and `"kit"` is unchanged.
 - [ ] The division is 2 to 4 parts, each a tester item and a developer item, and every obligation of the original contract lands in exactly one part.
 - [ ] Every developer item depends on its own tester item, with a new test file, and names that test file in `card.include` and `gate.tests`; no part is graded by the original item's test file.
-- [ ] Every tester and developer item has at least 3 worked `examples`, the same on both, and `gate.minTests` is from 3 to the number of examples.
+- [ ] Every tester and developer item has at least 3 worked `examples`, the same on both.
 - [ ] Every new source file has its stub in `scaffold`, exporting the names its card states.
 - [ ] Every file the original item delivered is delivered by exactly one new item, no two items write the same file, ids are unique, and `deps` names only ids in this reply, with no cycles.
 - [ ] Every card is within the card limit, and states the exact exports and signatures of the other parts it uses, in the same words as the part that provides them.
@@ -872,10 +872,10 @@ Reply with ONE JSON object and nothing else, in this form (angle brackets are pl
  "items":[
   {"id":"test-<area>","title":"<short title>","goal":"<one sentence>","files":["tests/<area><test suffix>"],"deps":[],"complexity":1,
    "card":{"context":"<what the piece is for, 1-2 sentences>","contract":"<the exact interface and behaviour>","acceptance":["<an observable check>"],"include":[],"notes":[],"examples":["<input> = <exact result>"]},
-   "gate":{"tests":["tests/<area><test suffix>"],"minTests":3}},
+   "gate":{"tests":["tests/<area><test suffix>"]}},
   {"id":"dev-<area>","title":"<short title>","goal":"<one sentence>","files":["<source file>"],"deps":["test-<area>"],"complexity":2,
    "card":{"context":"<1-2 sentences>","contract":"<the same contract>","acceptance":["every test in tests/<area><test suffix> passes"],"include":["tests/<area><test suffix>"],"notes":[],"examples":["<the same worked examples>"]},
-   "gate":{"tests":["tests/<area><test suffix>"],"minTests":3}}
+   "gate":{"tests":["tests/<area><test suffix>"]}}
  ]}
 
 ## ITEM FIELD RULES
@@ -884,7 +884,7 @@ Reply with ONE JSON object and nothing else, in this form (angle brackets are pl
 - "deps": the ids the item needs first. A developer item depends on the tester item that grades it and names that test file in card.include and gate.tests.
 - "complexity": 1 to 5, how hard the item is against the others (1 is a few lines, 5 the hardest piece); it sets the item's share of the budget.
 - "card.examples": at least 3 entries of the form `input = exact result`, the same facts on the tester item and its developer item.
-- "gate.minTests": at least 3 and at most the number of worked examples on the card (a small model writes about one test per example, so a gate that asks for more can never pass). A gate names test files, never a command.
+- "gate.tests": the test files that grade the item. A gate names test files, never a command.
 - A work card is at most about 1500 tokens; a longer one is refused, so divide the item rather than leave detail out.
 
 ## DIVISION RULES
@@ -903,16 +903,16 @@ Copy the shape, never the content. The original item delivers `src/report.js`: i
  "items":[
   {"id":"test-parse","title":"Parsing tests","goal":"Write the tests of parseLines from its contract.","files":["tests/parse.test.mjs"],"deps":[],"complexity":1,
    "card":{"context":"The parsing part of the report division: it turns report lines into entries the reporting part totals.","contract":"src/parse.js exports parseLines(text). text is lines of 'name: amount'; the result is a list of {name, amount} in input order, amount a number. A line with no colon, or an amount that is not a number, throws a RangeError naming the line.","acceptance":["one test per worked example, importing parseLines from ../src/parse.js"],"include":[],"notes":[],"examples":["parseLines('tea: 2') = [{name:'tea',amount:2}]","parseLines('') = []","parseLines('tea') = throws RangeError"]},
-   "gate":{"tests":["tests/parse.test.mjs"],"minTests":3}},
+   "gate":{"tests":["tests/parse.test.mjs"]}},
   {"id":"dev-parse","title":"Parsing library","goal":"Implement parseLines so that every test passes.","files":["src/parse.js"],"deps":["test-parse"],"complexity":2,
    "card":{"context":"The parsing part of the report division: it turns report lines into entries the reporting part totals.","contract":"src/parse.js exports parseLines(text). text is lines of 'name: amount'; the result is a list of {name, amount} in input order, amount a number. A line with no colon, or an amount that is not a number, throws a RangeError naming the line.","acceptance":["every test in tests/parse.test.mjs passes"],"include":["tests/parse.test.mjs"],"notes":[],"examples":["parseLines('tea: 2') = [{name:'tea',amount:2}]","parseLines('') = []","parseLines('tea') = throws RangeError"]},
-   "gate":{"tests":["tests/parse.test.mjs"],"minTests":3}},
+   "gate":{"tests":["tests/parse.test.mjs"]}},
   {"id":"test-report","title":"Report tests","goal":"Write the tests of report from its contract.","files":["tests/report-part.test.mjs"],"deps":[],"complexity":1,
    "card":{"context":"The reporting part of the report division: it totals parsed entries, one line per name.","contract":"src/report.js exports report(text). It reads entries with parseLines from src/parse.js, which returns a list of {name, amount} and throws a RangeError on a bad line. The result is one 'name: total' line per name in first-seen order, joined by newlines; a bad line throws the same RangeError.","acceptance":["one test per worked example, importing report from ../src/report.js"],"include":[],"notes":[],"examples":["report('tea: 2\ntea: 3') = 'tea: 5'","report('') = ''","report('tea') = throws RangeError"]},
-   "gate":{"tests":["tests/report-part.test.mjs"],"minTests":3}},
+   "gate":{"tests":["tests/report-part.test.mjs"]}},
   {"id":"dev-report","title":"Report library","goal":"Implement report so that every test passes.","files":["src/report.js"],"deps":["test-report","dev-parse"],"complexity":2,
    "card":{"context":"The reporting part of the report division: it totals parsed entries, one line per name.","contract":"src/report.js exports report(text). It reads entries with parseLines from src/parse.js, which returns a list of {name, amount} and throws a RangeError on a bad line. The result is one 'name: total' line per name in first-seen order, joined by newlines; a bad line throws the same RangeError.","acceptance":["every test in tests/report-part.test.mjs passes"],"include":["tests/report-part.test.mjs"],"notes":[],"examples":["report('tea: 2\ntea: 3') = 'tea: 5'","report('') = ''","report('tea') = throws RangeError"]},
-   "gate":{"tests":["tests/report-part.test.mjs"],"minTests":3}}]}
+   "gate":{"tests":["tests/report-part.test.mjs"]}}]}
 
 ## KIT
 The kit of the node (every part is built with it):
@@ -932,7 +932,7 @@ Before replying, check:
 - [ ] The reply is ONE JSON object in `plan-4` form and nothing else, and `"kit"` is unchanged.
 - [ ] The division is 2 to 4 parts, each a tester item and a developer item, and every obligation of the original contract lands in exactly one part.
 - [ ] Every developer item depends on its own tester item, with a new test file, and names that test file in `card.include` and `gate.tests`; no part is graded by the original item's test file.
-- [ ] Every tester and developer item has at least 3 worked `examples`, the same on both, and `gate.minTests` is from 3 to the number of examples.
+- [ ] Every tester and developer item has at least 3 worked `examples`, the same on both.
 - [ ] Every new source file has its stub in `scaffold`, exporting the names its card states.
 - [ ] Every file the original item delivered is delivered by exactly one new item, no two items write the same file, ids are unique, and `deps` names only ids in this reply, with no cycles.
 - [ ] Every card is within the card limit, and states the exact exports and signatures of the other parts it uses, in the same words as the part that provides them.
@@ -950,7 +950,7 @@ Reply with one complete JSON object, with at least two parts when a division is 
  "items":[
   {"id":"<part>","title":"<short title>","goal":"<one deliverable>","files":["<owned source or test files>"],"deps":["<other part ids when needed>"],"complexity":2,
    "card":{"context":"<part purpose>","contract":"<exact interface and behaviour>","acceptance":["<observable check>"],"include":["<external test or interface path when needed>"],"notes":[],"examples":["<input> = <exact result>"]},
-   "gate":{"tests":["<owned or eligible test path>"],"minTests":1}}
+   "gate":{"tests":["<owned or eligible test path>"]}}
  ]}
 
 ## ITEM FIELD RULES
@@ -959,7 +959,7 @@ Reply with one complete JSON object, with at least two parts when a division is 
 - "deps": only the other part ids needed first; all parts also inherit the parent's original dependency closure. Use a local dependency on any other part that owns a gate test the part uses.
 - "complexity": 1 to 5, based on the real size and difficulty of the responsibility.
 - "card.examples": worked input and exact output for the relevant observable behaviours, including edge cases. Keep the contract, examples and gate consistent.
-- "gate.tests": actual test paths the part can run in isolation: its own files, a reachable part's test, or an eligible pinned test supplied in context. "gate.minTests" is at least 1 and reflects the tests required by its card. A tester-only part owns its gate test files. For external tests include their paths in "card.include".
+- "gate.tests": actual test paths the part can run in isolation: its own files, a reachable part's test, or an eligible pinned test supplied in context. A tester-only part owns its gate test files. For external tests include their paths in "card.include".
 - A work card is at most about 1500 tokens; split by responsibility instead of removing detail.
 
 ## PRE-FLIGHT
@@ -1000,7 +1000,7 @@ Reply with ONE JSON object and nothing else, in one of these two forms, with no 
 - The fields a change may name are:
 title, goal, complexity, card.context, card.contract, card.acceptance, card.notes, card.examples, constraints, gate.tests, gate.minTests
 - Give each field its value in its own form, whole as it is to stand: text as a string, a list as a list, a number as a number. A list field is replaced whole; `constraints` is added to, never replaced, and a constraint already in force stays in force.
-- Field limits: `title`, `goal`, `card.context` and `card.contract` are each at most 1000 bytes, so a contract that cannot be stated whole in 1000 bytes cannot be revised here — decline and say so rather than truncating it. `complexity` is a whole number from 1 to 5. `card.acceptance` and `constraints` hold at most 16 entries of at most 400 bytes each; `card.notes`, `card.examples` and `gate.tests` hold at most 20 entries of at most 1000 bytes each. `gate.minTests` is a number; keep it from 3 to the number of worked examples.
+- Field limits: `title`, `goal`, `card.context` and `card.contract` are each at most 1000 bytes, so a contract that cannot be stated whole in 1000 bytes cannot be revised here — decline and say so rather than truncating it. `complexity` is a whole number from 1 to 5. `card.acceptance` and `constraints` hold at most 16 entries of at most 400 bytes each; `card.notes`, `card.examples` and `gate.tests` hold at most 20 entries of at most 1000 bytes each.
 - Keep the fields consistent with each other: if the contract changes, the acceptance checks and the worked examples must still describe the same behaviour — revise `card.examples` in the same reply when an example would otherwise contradict the new contract. Narrowing a contract to settle a too-big request means narrowing the goal, contract and acceptance together, not merely raising `complexity`.
 - The revision is applied to the whole plan and revalidated before the node works again, so a change that breaks another field — a gate naming a test file that is not there, a card over the card limit — is refused and sent back. State the smallest change that settles the request, and no more.
 

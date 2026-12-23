@@ -46,10 +46,10 @@ The scaffold goes **inside** the JSON, as the `scaffold` array below — there a
  "items":[
   {"id":"test-<area>","title":"<short title>","goal":"<one sentence>","files":["tests/<area><test suffix>"],"deps":[],"complexity":1,
    "card":{"context":"<what the piece is for, 1-2 sentences>","contract":"<the exact interface and behaviour>","acceptance":["<an observable check>"],"include":[],"notes":[],"examples":["<input> = <exact result>"]},
-   "gate":{"tests":["tests/<area><test suffix>"],"minTests":3}},
+   "gate":{"tests":["tests/<area><test suffix>"]}},
   {"id":"dev-<area>","title":"<short title>","goal":"<one sentence>","files":["<source file>"],"deps":["test-<area>"],"complexity":2,
    "card":{"context":"<1-2 sentences>","contract":"<the same contract>","acceptance":["every test in tests/<area><test suffix> passes"],"include":["tests/<area><test suffix>"],"notes":[],"examples":["<the same worked examples>"]},
-   "gate":{"tests":["tests/<area><test suffix>"],"minTests":3}}
+   "gate":{"tests":["tests/<area><test suffix>"]}}
  ]}
 ```
 
@@ -77,7 +77,7 @@ Supplying the plan checks its shape and its kits: valid `plan-4` JSON, unique id
 - "deps": the ids the item needs first. A developer item depends on the tester item that grades it and names that test file in card.include and gate.tests.
 - "complexity": 1 to 5, how hard the item is against the others (1 is a few lines, 5 the hardest piece); it sets the item's share of the budget.
 - "card.examples": at least 3 entries of the form `input = exact result`, the same facts on the tester item and its developer item.
-- "gate.minTests": at least 3 and at most the number of worked examples on the card (a small model writes about one test per example, so a gate that asks for more can never pass). A gate names test files, never a command.
+- "gate.tests": the test files that grade the item. A gate names test files, never a command.
 - A work card is at most about 1500 tokens; a longer one is refused, so divide the item rather than leave detail out.
 - Ids are unique; dependencies exist and are acyclic; files are relative, with no `..`.
 - "scaffold" holds what the chosen kit says its plan must supply (`kit show` lists it): the project's headers and a stub of every file a developer item writes. A plan without a scaffold is given the kit's default stubs, which belong to another project.
@@ -89,6 +89,6 @@ Before supplying the plan, check:
 - [ ] The answer is ONE `plan-4` JSON file, supplied with `sub0squad project plan w-000001 --file plan.json`.
 - [ ] `"kit"` is the id of a kit in the snapshot, read with `kit show` (never invented), the plan has at least one item, and every part of the task is either planned as items or recorded in `limitations`.
 - [ ] Every developer item lists its tester item in `deps`, and names the test file in `card.include` and `gate.tests`.
-- [ ] Every tester and developer item has at least 3 worked `examples`, the same on the tester item and its developer item, and `gate.minTests` is from 3 to the number of examples.
+- [ ] Every tester and developer item has at least 3 worked `examples`, the same on the tester item and its developer item.
 - [ ] `scaffold` supplies the project's headers and a stub of every file a developer item writes; no reliance on the kit's default stubs.
 - [ ] Ids are unique, dependencies exist and are acyclic, and files are relative with no `..`.
