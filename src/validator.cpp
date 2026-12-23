@@ -758,11 +758,14 @@ int runLlmValidator(const std::vector<std::string>& args)
                                 << extractExportSignatures(body, path) << "\n=== END EXPORTS ===\n\n";
                     }
                 }
+                // Every test that grades the repair is here or can be READ: the unit tests are protected and long, so only those the failures name are shown whole.
                 repUser << "# Validation Test Files\n";
+                std::string unshown;
                 for (const auto& t : listTests(project, kit.testSuffix)) {
-                    if (l1Tests.contains(t)) continue;
+                    if (l1Tests.contains(t) && !lastSummary.contains(fs::path{t}.filename().string())) { unshown += "- " + t + "\n"; continue; }
                     repUser << "=== FILE: " << t << " ===\n" << files::slurp(project / t) << "\n=== END FILE ===\n\n";
                 }
+                if (!unshown.empty()) repUser << "# Unit Tests That Also Grade This Product (read only; ask with === READ: <path> === to see one)\n" << unshown << "\n";
                 const std::string pcText = files::slurp(project / "project-checks.json");
                 if (!pcText.empty()) repUser << "# Project Checks (project-checks.json)\n" << pcText << "\n\n";
                 if (!driveText.empty()) repUser << "# Browser Drive Report (drive.txt)\n" << driveText << "\n\n";
