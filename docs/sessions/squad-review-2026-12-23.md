@@ -227,3 +227,27 @@ Left, not major:
 - A suite that builds its own document for a module's script, with no HTML read, is allowed: the kit's fake document is for such modules, and refusing every
   `globalThis.document` would refuse its right use.
 - `page.fill` over number and text inputs was driven in Chrome (nine cases) and behaves.
+
+
+## Round 8 (2026-12-23)
+
+Scope: narrow, `9fd5c824..HEAD` (rounds five to seven) as an ordinary paid run goes through it, looking for a fault a fix brought in. Proofs are the full
+suite, the recorded `calc` observations and reading. No model ran.
+
+**Major findings: 0 new, 0 remaining.**
+
+| # | Sev | Finding | Outcome and weighing |
+|---|---|---|---|
+| R45 | L | `replay` read the gate's isolated re-runs (R44) as part of the judged run, so a marked gate replayed with those tests counted twice | Fixed: left out. Proof: `test_kit_gate` fails without it |
+| R46 | L | R44's mark told a developer only that an earlier test's leftovers fail the test, which reads as the test's fault when it may be state the code should clear | Reworded: says the code is at fault if it should have cleared that. Judged as before |
+
+Checked and holding:
+
+- Gate time: the re-runs share what is left of the gate's budget (a fifth each, at least 10 s, never past the budget of 110 s inside the job's 120 s), run only
+  after a complete run with failures, and not for a tester's stub run. The slowest recorded developer test run is 7 s. The entry drive does not run when tests
+  fail, so the two do not add up.
+- Retry bounds: a hosted completion is asked twice more on a 5xx and its 429 waits end within ten minutes; one pass is asked again at most five times on a
+  provider fault; a used-up cap pauses the run.
+
+Left, not major: R43's rule still reads words, so "add `dev-app-x`, which the owner of `index.html` shows" would move the page. It needs a design with no module
+that wires anything, and no recorded review has that wording.

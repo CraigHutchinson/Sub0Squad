@@ -445,6 +445,10 @@ void leftovers(const fs::path& base)
     };
     CHECK(has(lineOf("starts unused"), "run on its own this test PASSES"));
     CHECK(!has(lineOf("doubles two wrongly"), "run on its own"));
+    // Round 8: the replay of the recorded gate judges the run that was judged, not the isolated runs merged into it.
+    const ReplayReport replayed = replayRuns({.dirs = {dir}, .rules = {}});
+    const auto row = std::ranges::find(replayed.rows, "dev-double", &ReplayRow::item);
+    CHECK(row != replayed.rows.end() && row->judged && row->verdicts.size() == 1 && row->verdicts.front().tests == 3 && row->verdicts.front().failed == 2);
 }
 
 /// The engine: the gate job it starts, and what it does with a gate that could not judge.

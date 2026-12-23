@@ -379,7 +379,7 @@ void markLeftovers(const IRunner& runner, const RunRequest& run, RunReport& repo
         const RunReport alone = reportOf(runner.execute(one), one.ws.root);
         if (!alone.complete || alone.leafFailed() != 0) continue;
         if (std::ranges::any_of(alone.tests, [&](const TestResult& t) { return t.leaf && t.name == failed.name && t.outcome == TestOutcome::passed; }))
-            failed.message += " [run on its own this test PASSES: what an earlier test left behind fails it]";
+            failed.message += " [run on its own this test PASSES: what an earlier test left behind fails it (the code is at fault if it should have cleared that)]";
     }
 }
 

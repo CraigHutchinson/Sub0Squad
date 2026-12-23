@@ -58,7 +58,8 @@ struct Command
                 }
             });
         } catch (const simdjson::simdjson_error&) { continue; }   // the header line, and anything that is not a command
-        if (c.argv.empty() || precheck) continue;
+        // A failed test run again on its own to be told from leftovers is not part of what was judged: merging it in would count that test twice.
+        if (c.argv.empty() || precheck || std::ranges::any_of(c.argv, [](const std::string& a) { return a.starts_with("--test-name-pattern="); })) continue;
         const auto body = readBody(store, outputId);
         if (!body) continue;
         c.proc.output = *body;
