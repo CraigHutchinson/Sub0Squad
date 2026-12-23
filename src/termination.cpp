@@ -69,7 +69,7 @@ StopVerdict stopRule(const StopInput& in)
     if (in.floorMet && last && last->nowOpen == 0) return verdict(StopKind::done, "the acceptance floor is met and no finding must be taken now");
     if (const std::string spent = budgetReason(in); !spent.empty()) return verdict(StopKind::budget, "the budget is spent: " + spent);
     // A pass that handed back the files the pass before was reviewed on changed nothing: whatever the reviewer finds now, another pass will not take it.
-    if (in.stop.converged > 0 && h.size() >= 2 && !h.back().artefact.empty() && h.back().artefact == h[h.size() - 2].artefact)
+    if (in.stop.converged > 0 && h.size() >= 2 && h.back().nowOpen > 0 && !h.back().artefact.empty() && h.back().artefact == h[h.size() - 2].artefact)
         return verdict(StopKind::converged, "the last pass changed nothing");
     if (in.stop.converged > 0 && h.size() >= static_cast<std::size_t>(in.stop.converged)) {
         const auto window = h.last(static_cast<std::size_t>(in.stop.converged));

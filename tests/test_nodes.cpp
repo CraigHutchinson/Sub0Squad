@@ -460,6 +460,9 @@ static void termination()
         same1.artefact = same2.artefact = "tree-9";
         CHECK(ruled({same1, same2}, all, {}).kind == StopKind::converged);
         CHECK(ruled({same1, same2}, off, {}).kind == StopKind::none);
+        PassRecord asksNothing = pass(2, 1, 0, 1, 2);   // it resolved what was open, so the count rule does not end it either
+        asksNothing.artefact = "tree-9";
+        CHECK(ruled({same1, asksNothing}, all, {}).kind != StopKind::converged);   // nothing is open: there is no other pass to refuse, the node is accepted
         same2.artefact = "tree-10";
         CHECK(ruled({same1, same2}, all, {}).kind == StopKind::none);
     }

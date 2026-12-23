@@ -112,7 +112,7 @@ int main(int, char** argv)
         CHECK(asked);
         const Status held = statusOf(sq, wf);
         CHECK_EQ(held.state, std::string{"running"});   // it waits; it does not fail
-        CHECK(held.node("test-engine") && held.node("test-engine")->pass == 1);
+        CHECK(held.node("test-engine") && held.node("test-engine")->pass == 0);   // attempts lost to the infrastructure spend no pass
         CHECK_EQ(held.count("test-engine", "fail"), 0);
         CHECK_EQ(sq.cli({"project", "cancel", wf}).exitCode, 0);
         CHECK(waitState(sq, wf, "cancelled"));

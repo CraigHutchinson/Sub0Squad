@@ -3,7 +3,7 @@
 **Rule:** every manual fix is a missing self-mending rule—unfinished until it has (a) a regression fixture, (b) a detector, and (c) a mending action.
 Classes: **H** harness · **P** plan/architect · **M** model weakness · **C** contract/test · **I** infra/host · **O** operation.
 
-**Next new row number: `179`.**
+**Next new row number: `180`.**
 Resolved historical rows (1–106, pre-consolidation) are preserved verbatim in [../archive.md](../archive.md) (commit `9902b38`). Only **built self-mending tables** and **open / unverified rows** stay here.
 
 ## Built Self-Mending Data
@@ -113,6 +113,7 @@ Resolved historical rows (1–106, pre-consolidation) are preserved verbatim in 
 | 176 | P | A plan was written without reading what both repositories already do: it proposed rebuilding library features and missed three delegation mechanisms. | The agent entry point requires reading both feature lists and checking the code first. | the next plan. |
 | 177 | H | A page was split into markup, styles and wiring modules against the designer's own rules: the markup became a string no fake document can read, so the wiring module could not pass. | A division naming markup or styling parts is refused, and below the root stays refused until the page is whole. | `run`: calc-7. |
 | 178 | P | Testers wired a page against a document they built by hand. | The web kit says a page is tested in the real browser. | `run`: calc-7. |
+| 179 | H | The unchanged-file stop rule fired on a pass that was asked for nothing, sending finished work to an arbitrator; `test_loop_cases` failed across it and was read as an old known failure. | The rule needs open findings. The one old expectation it hid (a lost attempt counted as a pass) is corrected, and the suite has no accepted failure. | `test_nodes`, `test_loop_cases`. |
 
 ## Unbuilt Self-Mending Infrastructure
 
