@@ -5,6 +5,7 @@
 #include "sub0squad/worker_contract.hpp"
 
 #include <cstdint>
+#include <expected>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -53,6 +54,10 @@ private:
     bool restricted_ = true;
     std::string claudeExe_;
 };
+
+/// The MCP configuration a hosted worker is given: every server's own `env` locks a Sub0Canvas server to `workspace` (canvas-view-adoption.md step 9), so
+/// the lock does not depend on the command-line passing its environment on. A configuration that cannot be locked is refused, never passed through.
+[[nodiscard]] std::expected<std::string, std::string> lockedMcpConfig(std::string_view config, std::string_view workspace);
 
 /// Builds a non-interactive, containment-scoped `claude` CLI argument vector (validated against Claude Code 2.1.322 flags).
 [[nodiscard]] std::vector<std::string> buildClaudeCliArgs(const WorkerTask& task, std::string_view mcpConfigPath, bool restricted = true);

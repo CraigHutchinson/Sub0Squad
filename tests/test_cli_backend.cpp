@@ -4,6 +4,7 @@
 #include "sub0platform/process.hpp"
 #include "sub0squad/cli_backend.hpp"
 
+#include <algorithm>
 #include <chrono>
 #include <filesystem>
 #include <string>
@@ -187,6 +188,17 @@ int main(int argc, char** argv)
         CHECK(has("--tools"));
         CHECK(has("--model"));
         CHECK_EQ(args.back(), std::string{"Implement add()"});
+    }
+
+    // 4b. A server is locked in its own `env`, whatever the command-line passes on; a configuration that cannot be locked is refused.
+    {
+        const auto locked = lockedMcpConfig(R"({"mcpServers":{"canvas":{"command":"python3","args":["s.py"],"env":{"A":"1","SUB0CANVAS_WORKSPACE_LOCKED":"0"}}}})", "/w/out");
+        CHECK(locked.has_value());
+        CHECK_EQ(*locked, std::string{R"({"mcpServers":{"canvas":{"command":"python3","args":["s.py"],"env":{"A":"1","SUB0CANVAS_WORKSPACE":"/w/out","SUB0CANVAS_WORKSPACE_LOCKED":"1"}}}})"});
+        CHECK(!lockedMcpConfig("not json", "/w/out").has_value());
+        CHECK(!lockedMcpConfig(R"({"mcpServers":{"canvas":3}})", "/w/out").has_value());
+        const auto bare = buildClaudeCliArgs(WorkerTask{}, "", true);
+        CHECK(std::ranges::find(bare, "--strict-mcp-config") != bare.end());
     }
 
     // 5. parseClaudeStreamJson extracts telemetry and classifies provider errors.

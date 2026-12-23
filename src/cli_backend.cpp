@@ -279,8 +279,8 @@ std::vector<std::string> buildClaudeCliArgs(const WorkerTask& task, std::string_
         "--verbose",
     };
     if (restricted) argv.emplace_back("--restricted");
+    argv.emplace_back("--strict-mcp-config");   // always: a server the operator's own settings name would start without the workspace lock
     if (!mcpConfigPath.empty()) {
-        argv.emplace_back("--strict-mcp-config");
         argv.emplace_back("--mcp-config");
         argv.emplace_back(mcpConfigPath);
         argv.emplace_back("--tools");
@@ -292,6 +292,32 @@ std::vector<std::string> buildClaudeCliArgs(const WorkerTask& task, std::string_
     }
     argv.push_back(task.promptText);
     return argv;
+}
+
+std::expected<std::string, std::string> lockedMcpConfig(std::string_view config, std::string_view workspace)
+{
+    simdjson::dom::parser parser;
+    const simdjson::padded_string padded{config};
+    simdjson::dom::object root, servers;
+    if (parser.parse(padded).get(root) || root["mcpServers"].get(servers))
+        return std::unexpected("the MCP configuration is not an object with mcpServers, so its servers cannot be locked to the attempt");
+    json::Writer w;
+    w.beginObject().key("mcpServers").beginObject();
+    for (const auto& [name, value] : servers) {
+        simdjson::dom::object server;
+        if (value.get(server)) return std::unexpected("MCP server '" + std::string{name} + "' is not an object, so it cannot be locked to the attempt");
+        w.key(name).beginObject();
+        simdjson::dom::object env;
+        for (const auto& [key, field] : server)
+            if (key != "env") w.kvRaw(key, simdjson::minify(field));
+        w.key("env").beginObject();
+        if (!server["env"].get(env))
+            for (const auto& [key, field] : env)
+                if (!key.starts_with("SUB0CANVAS_WORKSPACE")) w.kvRaw(key, simdjson::minify(field));
+        w.kv("SUB0CANVAS_WORKSPACE", workspace).kv("SUB0CANVAS_WORKSPACE_LOCKED", "1").endObject().endObject();
+    }
+    w.endObject().endObject();
+    return w.take();
 }
 
 WorkerOutcome parseClaudeStreamJson(std::string_view ndjson, std::string_view model, int exitCode, std::int64_t wallMs)
@@ -443,8 +469,19 @@ WorkerOutcome ClaudeCliBackend::run(const WorkerTask& task) const
         return out;
     }
 
+    std::string mcpConfig = mcpConfigPath_;
+    if (!mcpConfig.empty()) {
+        const auto locked = lockedMcpConfig(sub0platform::readFileText(mcpConfig), fs::absolute(task.workspaceDir).string());
+        mcpConfig = fs::absolute(artifactsDir / "mcp-locked.json").string();
+        if (!locked || !sub0platform::writeFile(mcpConfig, *locked + "\n")) {
+            out.failureClass = FailureClass::harnessDefect;
+            out.errorDetail = locked ? "cannot write " + mcpConfig : locked.error();
+            return out;
+        }
+    }
+
     sub0platform::ProcessSpec spec;
-    spec.argv = buildClaudeCliArgs(task, mcpConfigPath_, restricted_);
+    spec.argv = buildClaudeCliArgs(task, mcpConfig, restricted_);
     spec.argv[0] = resolved.string();
     if (!task.workspaceDir.empty() && fs::exists(task.workspaceDir, ec)) spec.cwd = task.workspaceDir;
     spec.stderrTo = sub0platform::Piped{};
