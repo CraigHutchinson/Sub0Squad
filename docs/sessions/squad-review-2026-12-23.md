@@ -98,3 +98,25 @@ counts over `out/proving/e2e`; no model ran.
 
 Reviewed and left alone: the composer's fit, kept reads, the reviewer's folded view with reads, plan review and polish rounds, the near-pass floor and the
 stricter fake DOM. Not reviewed: the portal, daemon recovery changes, Windows.
+
+
+## Round 3 (2026-12-23)
+
+Scope: the daemon's recovery and governance changes, and the calculator path as `out/proving/e2e/run.sh` configures it. That configuration was run on its own
+daemon with the bridge replaced by a local server replaying the replies recorded in `calc-8` (hosted adapter included): design, per-module plan and review,
+build, integrate, validate, enhance, review. The final runs succeeded, one of them through an enhancement round and its rollback. No model ran. To reach the
+later stages the replay gave workers the recorded accepted files, two hand-written ones where the current gates refuse those, and scripted audit and reviewer
+replies, so what a model would answer is not proved.
+
+**Major findings: 1 new (R24), fixed. 0 major findings remain open.**
+
+| # | Sev | Finding | Outcome and weighing |
+|---|---|---|---|
+| R24 | H | Integration rebuilds the product from the accepted outputs, so an enhancement round discarded every validator repair (the redone node did not start from them), and a round that integrated but then failed validation lost the product that had passed. `calc-8` had needed seven validation jobs to pass before its round | Fixed: a passing validation writes repairs into the items' accepted files (others are kept under `repairs/`) and copies the product; an enhancement that fails validation is taken back. Against: more state in the workflow directory; without it the stage can only cost a finished run |
+| R25 | M | A whole hosted reply without its last `=== END` line was thrown away (`calc-9`, 10k tokens) | Fixed: taken when the model ended by itself; one cut at the token limit is refused and says so |
+| R26 | M | A node redone after a passing gate (review, enhancement) was told "Your last attempt failed its check: GATE PASS" | Fixed |
+| R27 | M | A hosted worker's prompt holds the card, the included files and the failure twice: the command line builds one and the adapter adds its own | Not changed: cost, not a wrong result; which half to drop changes what the model reads and needs a paired run |
+| R28 | L | After a rollback the report still lists the finding as taken up | Not changed |
+| R29 | L | Both engines of `run.sh` are one bridge with 4 slots, but each has its own lease of 4, so more than 4 calls can meet it and be refused | Not changed: no recorded run was refused |
+
+Read only, not driven: pause, resume, retry and harness-faulted root steps. The portal is off in this configuration. Not reviewed: Windows.

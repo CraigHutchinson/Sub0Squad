@@ -10,6 +10,7 @@ One home for what is proven, what awaits the owner, and the binding standing rul
 | Workflow engine: the loop core (`process-2`, nodes, moves, contracts, budgets, the test-intent rule), predicates, action goldens | `test_workflow`, `test_workflow_outcomes`, `test_workflow_checkpoints`, `test_workflow_stages`, `test_workflow_mends`, `test_loop_process`, `test_loop_engine`, `test_loop_cases`, `test_nodes`, `test_predicate`, `test_policy` |
 | Kits as data, chosen per plan node: one gate, judge and integrator over three runners (web app, web library, C++ and Python applications), fixtures, replay | `test_kit`, `test_judge`, `test_kit_gate`, `test_kit_cases`, `test_kit_process`, `test_runner_node`, `test_runner_ctest`, `test_runner_unittest`, `test_platforms`, `test_project`, `test_plan` |
 | Built-in static 3D mesh kit: box and capsule geometry, editable Blender source, checked GLB revision and independent browser preview | [Mesh kit and primitive-stack proofs](../architecture/3d-modelling-kits.md#implementation-order-and-acceptance) |
+| An enhancement round never costs a product that passed: validated repairs outlive re-integration, and a round that fails validation is taken back | `test_reviewer`, `test_kit_gate` |
 | README mock path end to end | `test_readme` |
 | Fresh-build guard (fails on stale/unlinked Ninja builds) | `build_current` |
 | Executors `session`, `canvas`, `fork` (recorded replies + real daemon) | `test_agent`, `test_canvas_agent`, `test_fork`, `test_executors` |
