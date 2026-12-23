@@ -1,0 +1,46 @@
+# Fails a configure or a build that would compile a stale sub0 library.
+#   cmake -DCOMPILED=<name=source dir|...> -DBESIDE=<dir holding the sibling checkouts> -DMINIMUMS=<file> -P CheckDependencyVersions.cmake
+# Two rules, both offline:
+#   - the compiled source holds the commit MINIMUMS names for it (`<name> <commit>` lines): what Squad is written against, on any machine;
+#   - where a sibling checkout stands beside this one, the compiled source holds its HEAD too. A build directory keeps whatever it fetched the first time,
+#     and a gate that compiles that proves nothing about the library as it now is.
+if(NOT COMPILED OR NOT MINIMUMS)
+  message(FATAL_ERROR "CheckDependencyVersions needs COMPILED and MINIMUMS")
+endif()
+find_program(GIT git REQUIRED)
+
+function(holds source commit result)
+  execute_process(COMMAND "${GIT}" -C "${source}" merge-base --is-ancestor "${commit}" HEAD RESULT_VARIABLE code OUTPUT_QUIET ERROR_QUIET)
+  if(code EQUAL 0)
+    set(${result} TRUE PARENT_SCOPE)
+  else()
+    set(${result} FALSE PARENT_SCOPE)
+  endif()
+endfunction()
+
+file(STRINGS "${MINIMUMS}" minimums REGEX "^[A-Za-z]")
+string(REPLACE "|" ";" compiled "${COMPILED}")
+foreach(entry IN LISTS compiled)
+  string(FIND "${entry}" "=" at)
+  string(SUBSTRING "${entry}" 0 ${at} name)
+  math(EXPR at "${at} + 1")
+  string(SUBSTRING "${entry}" ${at} -1 source)
+  set(remedy "Configure with -DCPM_${name}_SOURCE=<its checkout>, or delete the fetched copy under _deps and configure again.")
+  foreach(line IN LISTS minimums)
+    if(line MATCHES "^${name}[ \t]+([0-9a-f]+)")
+      holds("${source}" "${CMAKE_MATCH_1}" present)
+      if(NOT present)
+        message(FATAL_ERROR "stale ${name}: ${source} does not hold ${CMAKE_MATCH_1}, which Squad needs (${MINIMUMS}). ${remedy}")
+      endif()
+    endif()
+  endforeach()
+  if(BESIDE AND EXISTS "${BESIDE}/${name}/.git")
+    execute_process(COMMAND "${GIT}" -C "${BESIDE}/${name}" rev-parse HEAD RESULT_VARIABLE code OUTPUT_VARIABLE head OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
+    if(code EQUAL 0)
+      holds("${source}" "${head}" present)
+      if(NOT present)
+        message(FATAL_ERROR "stale ${name}: ${source} does not hold ${head}, the HEAD of ${BESIDE}/${name}. ${remedy}")
+      endif()
+    endif()
+  endif()
+endforeach()

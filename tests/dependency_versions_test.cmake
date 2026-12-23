@@ -1,0 +1,37 @@
+# cmake -DSCRIPT=<CheckDependencyVersions.cmake> -DWORK=<scratch dir> -P dependency_versions_test.cmake
+# A library copy left behind must fail the check; one that holds what is required passes.
+find_program(GIT git REQUIRED)
+file(REMOVE_RECURSE "${WORK}")
+set(sibling "${WORK}/beside/Sub0Canvas")
+file(MAKE_DIRECTORY "${sibling}")
+function(git dir)
+  execute_process(COMMAND "${GIT}" -C "${dir}" -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false ${ARGN}
+                  RESULT_VARIABLE code OUTPUT_VARIABLE out OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_VARIABLE said)
+  if(NOT code EQUAL 0)
+    message(FATAL_ERROR "git ${ARGN} failed in ${dir}: ${said}")
+  endif()
+  set(out "${out}" PARENT_SCOPE)
+endfunction()
+git("${sibling}" init -q)
+git("${sibling}" commit -q --allow-empty -m one)
+execute_process(COMMAND "${GIT}" clone -q "${sibling}" "${WORK}/fetched")
+git("${sibling}" commit -q --allow-empty -m two)
+git("${sibling}" rev-parse HEAD)
+set(newest "${out}")
+file(WRITE "${WORK}/none.txt" "# nothing required\n")
+file(WRITE "${WORK}/newest.txt" "Sub0Canvas ${newest}\n")
+
+function(check expected why source beside minimums)
+  execute_process(COMMAND "${CMAKE_COMMAND}" "-DCOMPILED=Sub0Canvas=${source}" "-DBESIDE=${beside}" "-DMINIMUMS=${minimums}" -P "${SCRIPT}"
+                  RESULT_VARIABLE code OUTPUT_QUIET ERROR_VARIABLE said)
+  if(expected STREQUAL "pass" AND NOT code EQUAL 0)
+    message(FATAL_ERROR "${why}: expected a pass, got: ${said}")
+  elseif(expected STREQUAL "fail" AND (code EQUAL 0 OR NOT said MATCHES "stale Sub0Canvas"))
+    message(FATAL_ERROR "${why}: expected a stale failure, got ${code}: ${said}")
+  endif()
+endfunction()
+
+check(pass "the sibling itself" "${sibling}" "${WORK}/beside" "${WORK}/newest.txt")
+check(fail "a copy older than the sibling beside" "${WORK}/fetched" "${WORK}/beside" "${WORK}/none.txt")
+check(fail "a copy without the required commit" "${WORK}/fetched" "" "${WORK}/newest.txt")
+check(pass "a copy with nothing to hold it to" "${WORK}/fetched" "" "${WORK}/none.txt")

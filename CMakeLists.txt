@@ -9,6 +9,27 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 include(cmake/dependencies.cmake)
 
+# A stale sub0 library fails the configure and every build (cmake/CheckDependencyVersions.cmake): a copy left in a build directory once went on being
+# compiled, and gated, for as long as nobody looked. The siblings stand beside the main checkout, also for a linked worktree.
+execute_process(COMMAND git -C ${CMAKE_CURRENT_SOURCE_DIR} rev-parse --path-format=absolute --git-common-dir OUTPUT_VARIABLE SUB0SQUAD_GIT_DIR
+                OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
+set(SUB0SQUAD_BESIDE "")
+if(SUB0SQUAD_GIT_DIR)
+  cmake_path(GET SUB0SQUAD_GIT_DIR PARENT_PATH SUB0SQUAD_MAIN_CHECKOUT)
+  cmake_path(GET SUB0SQUAD_MAIN_CHECKOUT PARENT_PATH SUB0SQUAD_BESIDE)
+endif()
+set(SUB0SQUAD_COMPILED "")
+foreach(name Sub0Canvas Sub0Pipeline Sub0Platform Sub0Pub)
+  if(CPM_PACKAGE_${name}_SOURCE_DIR)
+    list(APPEND SUB0SQUAD_COMPILED "${name}=${CPM_PACKAGE_${name}_SOURCE_DIR}")
+  endif()
+endforeach()
+list(JOIN SUB0SQUAD_COMPILED "|" SUB0SQUAD_COMPILED)
+set(SUB0SQUAD_DEPENDENCY_CHECK ${CMAKE_COMMAND} "-DCOMPILED=${SUB0SQUAD_COMPILED}" "-DBESIDE=${SUB0SQUAD_BESIDE}"
+    -DMINIMUMS=${CMAKE_CURRENT_SOURCE_DIR}/cmake/dependency_minimums.txt -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/CheckDependencyVersions.cmake)
+execute_process(COMMAND ${SUB0SQUAD_DEPENDENCY_CHECK} COMMAND_ERROR_IS_FATAL ANY)
+add_custom_target(dependency_versions ALL COMMAND ${SUB0SQUAD_DEPENDENCY_CHECK} VERBATIM)
+
 find_package(Threads REQUIRED)
 
 set(SUB0SQUAD_STRICT -Wall -Wextra -Werror)
@@ -139,6 +160,8 @@ target_link_libraries(sub0squad PRIVATE sub0squad_presentation simdjson::simdjso
 
 enable_testing()
 add_test(NAME dependency_selftest COMMAND sub0squad --selftest)
+add_test(NAME test_dependency_versions COMMAND ${CMAKE_COMMAND} -DSCRIPT=${CMAKE_SOURCE_DIR}/cmake/CheckDependencyVersions.cmake
+         -DWORK=${CMAKE_BINARY_DIR}/test-tmp/dependency-versions -P ${CMAKE_SOURCE_DIR}/tests/dependency_versions_test.cmake)
 add_test(NAME layering COMMAND ${CMAKE_COMMAND} -DSRC_DIR=${CMAKE_SOURCE_DIR} -P ${CMAKE_SOURCE_DIR}/cmake/CheckLayers.cmake)
 foreach(proof ${SUB0SQUAD_LINK_PROOFS})
   add_test(NAME ${proof} COMMAND ${proof})
