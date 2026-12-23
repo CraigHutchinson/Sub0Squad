@@ -1,0 +1,164 @@
+#pragma once
+/// @file planner_impl.hpp
+/// What the planner's units share: the state of one planning run (planner.cpp sets it up), the two ways a plan is made (planner_modules.cpp,
+/// planner_document.cpp) and the plan review (planner_review.cpp).
+
+#include "model_calls.hpp"
+#include "sub0squad/design.hpp"
+#include "sub0squad/edits.hpp"
+#include "sub0squad/engine.hpp"
+#include "sub0squad/kit_snapshot.hpp"
+#include "sub0squad/plan.hpp"
+#include "sub0squad/plan_checks.hpp"
+#include "sub0squad/planner.hpp"
+#include "sub0squad/prompts.hpp"
+#include "sub0squad/run_store.hpp"
+
+#include <chrono>
+#include <expected>
+#include <filesystem>
+#include <functional>
+#include <optional>
+#include <set>
+#include <string>
+#include <utility>
+#include <vector>
+
+namespace sub0squad::planning {
+
+namespace fs = std::filesystem;
+
+/// What one planner call may write, and which limit decided it.
+struct ReplyBudget
+{
+    int tokens = 0, promptEstimate = 0, margin = 0;
+    const char* boundBy = "window";
+};
+[[nodiscard]] ReplyBudget replyBudget(const EngineProfile& engine, const std::vector<ChatMessage>& messages, int runCap);
+/// A review reasons before it answers, so its reply needs more room than a card's: the run's cap is for cards.
+[[nodiscard]] int reviewCap(int runCap);
+
+/// One round of the plan review, as `plan-review.json` records it.
+struct PlanReviewRound
+{
+    int round = 0, turn = 0;
+    std::string verdict, raw;
+    std::vector<PlanFinding> findings;
+};
+
+/// One planning run: what the command was given, what has been read, and what will be recorded. The members are references into runLlmPlanner's own state.
+struct PlanningRun
+{
+    const std::vector<std::string>& args;
+    const fs::path& dir;
+    const std::string& request;
+    const int maxTurns;
+    const int timeoutSec;
+    const int maxTokensArg;
+    const int wallSec;
+    const double minSpeedup;
+    std::string& bestPlanJson;
+    std::string& bestLintText;
+    double& bestSpeedup;
+    double& lastSpeedup;
+    bool& barMet;
+    const std::chrono::steady_clock::time_point started;
+    const KitCatalogue& kits;
+    const EngineProfile* engine;
+    agent::ModelCalls& model;
+    const fs::path& storeDir;
+    RunStoreWriter* runStore;
+    int& callSeq;
+    const std::string_view discoveryRequest;
+    int& freeReads;
+    bool& readAllowanceSpent;
+    std::string& readAnswers;
+    std::string& proseReads;
+    std::string& user;
+    const bool planReviewEnabled;
+    const bool planReviewStrict;
+    const ScopeLevel scope;
+    const int planPolishRounds;
+    const bool planPolishEnabled;
+    const int maxPlanReviews;
+    const EngineProfile& reviewEngineBase;
+    std::vector<PlanReviewRound>& planReviewRounds;
+    int& planReviewsDone;
+    bool& unmetCallsShown;
+    std::string& designBriefText;
+    const std::string& designDocText;
+    std::optional<DesignProjection>& design;
+    const int slots;
+    const double bar;
+    const std::string& systemPrompt;
+    std::vector<ChatMessage>& messages;
+    std::string& lintText;
+    std::string& barWaived;
+    std::vector<std::vector<std::string>>& problemsByTurn;
+    std::vector<std::string>& kindByTurn;
+    std::vector<std::pair<int, std::string>>& mendsMade;
+    std::function<const KitManifest*(const Plan&)> rootKit;
+    std::function<std::expected<void, std::string>(const Plan&)> runnable;
+    std::function<std::string(const Plan&)> scaffoldProblems;
+    std::function<std::string()> writePlanReview;
+    std::function<void(bool, int)> record;
+    std::function<int(int, const std::vector<ChatMessage>&)> budgetFor;
+    std::function<bool(const ReadRequest&, std::string, std::string&, std::size_t)> appendReadAnswer;
+};
+
+[[nodiscard]] int planPerModule(PlanningRun& run);
+[[nodiscard]] int planAsDocument(PlanningRun& run);
+
+/// The planning layer's chain in the run store: each revision of the plan and of the brief, linked to what it revises.
+struct PlanPublisher
+{
+    RunStoreWriter* runStore = nullptr;
+    fs::path storeDir;
+    int planRev = 1, briefRev = 1;
+    std::string planKey = {};
+    std::string briefKey = "planning/design-brief@r1";
+    std::string publish(const std::string& kind, int rev, const std::string& path, const std::string& text, const std::string& actor, const std::string& prevKey = {},
+                        const std::string& derivedFrom = {});
+};
+
+/// What the review of an assembled per-module plan may ask of the modules that made it.
+struct ModuleSet
+{
+    DesignProjection& design;
+    int& totalCalls;
+    std::function<std::string(const std::string&)> slugOf;
+    std::function<std::string(const std::string&)> canonicalSrc;
+    std::function<void(const std::string& id, const std::string& path, const std::string& why)> addModule;
+    std::function<bool(const std::vector<std::pair<std::size_t, std::vector<std::string>>>&)> revise;   ///< the authors of these modules write their cards again
+    std::function<Plan()> assemble;
+    std::function<void()> fixStaticScaffolds;   ///< over the plan under review
+};
+
+/// The review and polish rounds over `plan`, which they revise. True when it is held: blocking findings stand.
+[[nodiscard]] bool reviewModulePlan(PlanningRun& run, ModuleSet& modules, PlanPublisher& publisher, Plan& plan);
+
+/// The request a plan reviewer reads.
+struct ReviewRequest
+{
+    const std::string& request;
+    const Plan& plan;                ///< the plan reviewed: what exists and what it changes
+    const std::string& designDoc;
+    const std::string& designBrief;
+    const Plan& candidate;           ///< the cards alone (no scaffold, no base)
+    const std::string& scaffoldList;
+    bool briefLast = false;
+    const std::vector<PlanFinding>* priorOpen = nullptr;
+};
+[[nodiscard]] std::string planReviewRequest(const ReviewRequest& ask);
+
+// Shared reading of replies and plans (planner.cpp).
+[[nodiscard]] std::string layoutJson(const std::string& text);
+[[nodiscard]] std::string signatureList(std::string_view source);
+[[nodiscard]] std::string changedSources(const Plan& plan);
+void showTestersTheSource(Plan& plan);
+[[nodiscard]] std::string existingSection(const Plan& plan);
+[[nodiscard]] std::set<std::size_t> leavesNamed(const std::string& text, const std::vector<std::string>& leafIds);
+[[nodiscard]] bool isKitRead(const ReadRequest& read);
+[[nodiscard]] std::string readKitCatalogue(const KitCatalogue& kits, const ReadRequest& read);
+
+}  // namespace sub0squad::planning

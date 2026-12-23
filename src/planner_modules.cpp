@@ -1,0 +1,484 @@
+// The planner's per-module path (`--per-module`): one pair of cards for each leaf of a settled design, authored side by side, then assembled into the plan and
+// held to the same checks as any other (planner_review.cpp reviews it).
+#include "planner_impl.hpp"
+
+#include "agent_impl.hpp"
+#include "file_util.hpp"
+#include "job_args.hpp"
+#include "sub0squad/base_product.hpp"
+#include "sub0squad/event_channel.hpp"
+#include "sub0squad/plan_lint.hpp"
+#include "sub0squad/plan_scaffold.hpp"
+#include "sub0squad/prompts.hpp"
+#include "sub0squad/triage.hpp"
+
+#include <algorithm>
+#include <atomic>
+#include <cstdio>
+#include <map>
+#include <mutex>
+#include <set>
+#include <sstream>
+#include <thread>
+
+namespace sub0squad::planning {
+
+using files::slurp;
+using files::writeFile;
+
+int planPerModule(PlanningRun& run)
+{
+    auto& args = run.args;
+    auto& dir = run.dir;
+    auto& request = run.request;
+    auto& timeoutSec = run.timeoutSec;
+    auto& maxTokensArg = run.maxTokensArg;
+    auto& lastSpeedup = run.lastSpeedup;
+    auto& barMet = run.barMet;
+    auto& kits = run.kits;
+    auto& engine = run.engine;
+    auto& model = run.model;
+    auto& storeDir = run.storeDir;
+    auto& runStore = run.runStore;
+    auto& designBriefText = run.designBriefText;
+    auto& design = run.design;
+    auto& slots = run.slots;
+    auto& lintText = run.lintText;
+    auto& problemsByTurn = run.problemsByTurn;
+    auto& mendsMade = run.mendsMade;
+    auto& rootKit = run.rootKit;
+    auto& runnable = run.runnable;
+    auto& scaffoldProblems = run.scaffoldProblems;
+    auto& record = run.record;
+    std::string kitId = jobArg(args, "kit");
+    if (kitId.empty()) {
+        // Prefer the Designer's reasoned kit choice from design-brief.md (`Kit: <id>`).
+        const std::string briefForKit = files::slurp(dir / "design-brief.md");
+        std::istringstream bin(briefForKit);
+        for (std::string line; std::getline(bin, line);) {
+            const auto b = line.find_first_not_of(" \t`*-");
+            if (b == std::string::npos) continue;
+            line.erase(0, b);
+            if (line.starts_with("Kit:") || line.starts_with("kit:")) {
+                std::string cand = line.substr(4);
+                const auto cb = cand.find_first_not_of(" \t`");
+                if (cb != std::string::npos) {
+                    const auto ce = cand.find_first_of(" \t\r\n`,;()", cb);
+                    cand = cand.substr(cb, ce == std::string::npos ? std::string::npos : ce - cb);
+                    if (kits.find(cand)) { kitId = cand; break; }
+                }
+            }
+        }
+        if (kitId.empty()) {
+            const TriageResult tr = triage(request, kits);
+            if (tr.projectType != "unknown" && kits.find(tr.projectType)) kitId = tr.projectType;
+            else if (kits.find("web/app@1")) kitId = "web/app@1";
+            else if (!kits.all().empty()) kitId = kits.all().front().id.str();
+        }
+    }
+    const KitManifest* kitPtr = kits.find(kitId);
+    const std::string testSuffix = kitPtr && !kitPtr->testSuffix.empty() ? kitPtr->testSuffix : ".test.mjs";
+    const bool isWebApp = kitPtr && kitPtr->planRules == "web-modules";
+    const auto slugOf = [](const std::string& id) {
+        std::string s = id;
+        for (char& ch : s) ch = ch == '.' ? '-' : static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+        return s;
+    };
+    const auto canonicalSrc = [&](const std::string& slug) -> std::string {
+        if (kitId == "3d/mesh@1") return "src/asset.mesh.json";
+        if (kitId.starts_with("py/")) return "src/" + slug + ".py";
+        if (kitId.starts_with("cpp/")) return "src/" + slug + ".cpp";
+        return "src/" + slug + ".js";
+    };
+    std::string moduleIndex;
+    for (const auto& m : design->leaves) {
+        const std::string slug = slugOf(m.id);
+        moduleIndex += "- " + m.id + " (`dev-" + slug + "`, file: `" + canonicalSrc(slug) + "`)";
+        if (!m.provides.empty()) moduleIndex += ": " + m.provides;
+        moduleIndex += "\n";
+    }
+    const std::string modSysPrompt = renderPrompt("planner/module-card-system", {{"cardBudget", std::to_string(Plan::kCardBudgetTokens)}});
+    struct ModuleCards { WorkItem testItem, devItem; std::vector<PlanFile> stubs; };
+    std::vector<ModuleCards> authored(design->leaves.size());
+    const std::size_t entryLeaf = design->leaves.size() - 1;   // the design's last module assembles the rest; one added later for an unowned file does not
+    std::mutex sharedMu;
+    int totalCalls = 0;
+
+    const auto authorOne = [&](std::size_t idx, const std::vector<std::string>& reviewNotes) -> bool {
+        const DesignModule& m = design->leaves[idx];
+        const std::string slug = slugOf(m.id);
+        const std::string testId = "test-" + slug;
+        const std::string devId = "dev-" + slug;
+        const std::string testFile = "tests/" + slug + testSuffix;
+        const std::string srcFile = canonicalSrc(slug);
+        const bool isEntry = isWebApp && (idx == entryLeaf);
+        std::vector<std::string> testDeps;
+        std::vector<std::string> reqDeps{testId};
+        for (const auto& n : m.needs) {
+            for (const auto& other : design->leaves) {
+                if (other.id == n || (other.id.size() > n.size() && other.id.starts_with(n + "."))) {
+                    const std::string depDev = "dev-" + slugOf(other.id);
+                    if (depDev != devId && std::ranges::find(reqDeps, depDev) == reqDeps.end()) {
+                        reqDeps.push_back(depDev);
+                        testDeps.push_back(depDev);
+                    }
+                }
+            }
+        }
+        // The web app entry item (owns index.html and wires the whole runtime) must test and build after all non-dependent sibling modules.
+        if (isEntry) {
+            for (const auto& other : design->leaves) {
+                if (other.id == m.id) continue;
+                const bool needsMe = std::ranges::any_of(other.needs, [&](const std::string& n) {
+                    return m.id == n || (m.id.size() > n.size() && m.id.starts_with(n + "."));
+                });
+                if (needsMe) continue;
+                const std::string depDev = "dev-" + slugOf(other.id);
+                if (std::ranges::find(reqDeps, depDev) == reqDeps.end()) {
+                    reqDeps.push_back(depDev);
+                    testDeps.push_back(depDev);
+                }
+            }
+        }
+        std::string depsStr, testDepsStr;
+        for (std::size_t i = 0; i < reqDeps.size(); ++i) depsStr += (i ? ", " : "") + reqDeps[i];
+        for (std::size_t i = 0; i < testDeps.size(); ++i) testDepsStr += (i ? ", " : "") + testDeps[i];
+        std::string mUser = "# Request\n" + request + "\n";
+        if (!designBriefText.empty()) mUser += "\n# Design Brief\n" + designBriefText + "\n";
+        mUser += "\n# All Modules\n" + moduleIndex;
+        mUser += "\n# Target Module: " + m.id + "\n";
+        if (const std::string existing = baseSource(dir, canonicalSrc(slugOf(m.id))); !existing.empty())
+            mUser += "\n" + renderPrompt("planner/existing-module", {{"path", canonicalSrc(slugOf(m.id))}, {"source", existing}, {"signatures", signatureList(existing)}}) + "\n";
+        if (!m.prose.empty()) mUser += m.prose + "\n";
+        if (!m.provides.empty()) mUser += "Provides: " + m.provides + "\n";
+        for (const auto& o : m.observable) mUser += "Observable: " + o + "\n";
+        if (!m.check.empty()) mUser += "Check: " + m.check + "\n";
+        mUser += "\nKit: " + kitId + "\nTest id: " + testId + "\nDev id: " + devId + "\nTest file: " + testFile + "\nSource file: " + srcFile + "\nTest deps: " + (testDepsStr.empty() ? "(none)" : testDepsStr) + "\nDev deps: " + depsStr + "\n";
+        if (kitPtr && !kitPtr->planBrief.empty()) mUser += "Kit brief: " + kitPtr->planBrief + "\n";
+        if (isEntry) mUser += "Entry: include index.html in files and stub it. If everything this module does lives in the page, index.html is its only file: write no script nothing imports.\n";
+        if (!reviewNotes.empty()) {   // a revision amends its own earlier cards; authored afresh it repeats what the design says and drops the finding
+            std::string previous, findings;
+            {
+                std::scoped_lock lk(sharedMu);
+                for (const WorkItem* item : {&authored[idx].testItem, &authored[idx].devItem}) {
+                    if (item->id.empty()) continue;
+                    previous += "## " + item->id + "\ncontract: " + item->card.contract + "\n";
+                    for (const auto& a : item->card.acceptance) previous += "acceptance: " + a + "\n";
+                }
+            }
+            for (const auto& note : reviewNotes) findings += "- " + note + "\n";
+            // The author is answerable for agreeing with the cards around it, so it is shown them: what it calls, what calls it and what the findings name.
+            std::vector<std::string> leafIds;
+            for (const auto& leaf : design->leaves) leafIds.push_back(leaf.id);
+            std::set<std::size_t> around = leavesNamed(findings, leafIds);
+            for (std::size_t j = 0; j < design->leaves.size(); ++j)
+                if (std::ranges::find(m.needs, design->leaves[j].id) != m.needs.end() || std::ranges::find(design->leaves[j].needs, m.id) != design->leaves[j].needs.end()) around.insert(j);
+            around.erase(idx);
+            {
+                std::scoped_lock lk(sharedMu);
+                std::string others;
+                for (const std::size_t j : around) {
+                    const WorkItem& other = authored[j].devItem;
+                    if (other.id.empty()) continue;
+                    others += "## " + other.id + "\n" + other.card.contract + "\n";
+                }
+                if (!others.empty()) mUser += "\n# Contracts you must agree with\n" + others;
+            }
+            mUser += "\n" + renderPrompt("planner/revision", {{"previous", previous}, {"findings", findings}}) + "\n";
+        }
+        /// The cards a reply holds, with what the harness owns set from the design, or why they are refused. A refusal the author can put right only.
+        const auto cardsFrom = [&](const std::string& content, bool hollowAsked) -> std::expected<ModuleCards, std::string> {
+            std::string withoutBlocks;
+            auto stubs = extractFileBlocks(content, withoutBlocks);
+            const std::string rawJson = extractJsonObject(withoutBlocks);
+            if (rawJson.empty()) return std::unexpected(std::string{"missing JSON object"});
+            const std::size_t itemsPos = rawJson.find("\"items\"");
+            if (itemsPos == std::string::npos) return std::unexpected(std::string{"missing items array"});
+            const std::size_t arrOpen = rawJson.find('[', itemsPos);
+            const std::size_t arrClose = rawJson.rfind(']');
+            if (arrOpen == std::string::npos || arrClose == std::string::npos || arrClose <= arrOpen) return std::unexpected(std::string{"malformed items array"});
+            const std::string wrapped = "{\"schema\":\"plan-4\",\"task\":\"t\",\"kit\":\"" + kitId + "\",\"project\":\"app\",\"reasons\":[\"m\"],\"limitations\":[],\"items\":["
+                                        + rawJson.substr(arrOpen + 1, arrClose - arrOpen - 1) + "]}";
+            auto parsed = Plan::read(wrapped);
+            if (!parsed) {
+                if (const std::string fixed = repairJson(wrapped); !fixed.empty()) parsed = Plan::read(fixed);
+            }
+            if (!parsed) return std::unexpected(parsed.error());
+            if (parsed->items.size() != 2) return std::unexpected(std::string{"expected 2 items"});
+            WorkItem& ti = parsed->items[0];
+            WorkItem& di = parsed->items[1];
+            if (workOf(ti) != Work::tests && workOf(di) == Work::tests) std::swap(ti, di);
+            // Ids, test files, dependencies and gates are the design's and the harness's: what the model wrote for them is not judged, only replaced.
+            ti.id = testId;
+            di.id = devId;
+            ti.complexity = std::clamp(ti.complexity, 1, 5);
+            di.complexity = std::clamp(di.complexity, 1, 5);
+            ti.files = {testFile};   // the tester writes its test file and nothing else; the developer never writes it
+            std::erase_if(di.files, [&](const std::string& f) {   // nor a test, nor another module's source
+                if (f.starts_with("tests/")) return true;
+                return std::ranges::any_of(design->leaves, [&](const DesignModule& other) { return other.id != m.id && canonicalSrc(slugOf(other.id)) == f && f != srcFile; });
+            });
+            if (di.files.empty()) di.files = {srcFile};
+            else if (std::ranges::find(di.files, srcFile) == di.files.end()) {
+                // A module that is only the page has no script of its own: forced to write one, it writes a file nothing imports, which the drive refuses.
+                const bool pageOnly = isWebApp && std::ranges::find(di.files, "index.html") != di.files.end() &&
+                                      std::ranges::none_of(stubs, [&](const PlanFile& s) { return s.path == srcFile; });
+                if (!pageOnly) di.files.insert(di.files.begin(), srcFile);
+            }
+            if (const std::string& shown = std::ranges::find(di.files, srcFile) != di.files.end() ? srcFile : std::string{"index.html"};
+                std::ranges::find(ti.card.include, shown) == ti.card.include.end())
+                ti.card.include.push_back(shown);
+            ti.gate.tests = {testFile};
+            di.gate.tests = {testFile};
+            if (std::ranges::find(di.card.include, testFile) == di.card.include.end()) di.card.include.push_back(testFile);
+            if (auto said = di.deps; !said.empty()) {
+                std::erase_if(said, [&](const std::string& d) { return std::ranges::find(reqDeps, d) != reqDeps.end(); });
+                for (const auto& d : said) std::fprintf(stderr, "llm-planner: per-module '%s': the dependency on '%s' is not in the design: left out\n", m.id.c_str(), d.c_str());
+            }
+            ti.deps = testDeps;
+            di.deps = reqDeps;
+            if (isEntry && std::ranges::find(di.files, "index.html") == di.files.end()) di.files.push_back("index.html");
+            if (ti.card.examples.size() < 3 || di.card.examples.size() < 3) return std::unexpected(std::string{"need >= 3 examples on both items"});
+            if (ti.card.contract.empty() || di.card.contract.empty()) return std::unexpected(std::string{"empty contract"});
+            if (hollowAcceptance(di.card.acceptance)) {
+                if (!hollowAsked) return std::unexpected(renderPrompt("planner/hollow-acceptance"));
+                // Asked once and answered the same way: the card's own worked examples are what can be observed. One card never costs the whole plan.
+                for (const auto& example : di.card.examples) di.card.acceptance.push_back("Observable: " + example);
+                std::fprintf(stderr, "llm-planner: per-module '%s': acceptance taken from the card's examples\n", m.id.c_str());
+            }
+            for (const auto& f : di.files) {
+                const auto itS = std::ranges::find_if(stubs, [&](const PlanFile& s) { return s.path == f; });
+                const bool isJs = f.ends_with(".js") || f.ends_with(".mjs");
+                if (itS == stubs.end()) {
+                    if (isJs) return std::unexpected("missing FILE block with export declarations for " + f);
+                    stubs.push_back({f, f.ends_with(".html") ? "<!doctype html><meta charset=\"utf-8\"><body></body>\n" : (f.ends_with(".json") ? "{}\n" : "// stub\n")});
+                } else if (isJs && itS->content.find("export ") == std::string::npos && itS->content.find("export{") == std::string::npos)
+                    return std::unexpected("stub FILE block for " + f + " has no export declarations");
+            }
+            // What a plan holds every item to (card size, entry lengths, paths) is held here, to this pair: found at assembly it would refuse the whole plan.
+            Plan pair;
+            pair.kit = kitId;
+            pair.items = {ti, di};
+            for (auto& item : pair.items) std::erase_if(item.deps, [&](const std::string& d) { return d != testId; });
+            if (const auto ok = pair.validate(); !ok) return std::unexpected(ok.error());
+            return ModuleCards{std::move(ti), std::move(di), std::move(stubs)};
+        };
+        const auto keep = [&](ModuleCards cards) {
+            const std::scoped_lock lk(sharedMu);
+            authored[idx] = std::move(cards);
+        };
+        // Cards authored for this very request are on disk: a planning job run again pays only for the modules that failed.
+        const fs::path kept = dir / "planner" / "cards" / (slug + "-" + std::to_string(std::hash<std::string>{}(modSysPrompt + mUser)) + ".md");
+        if (reviewNotes.empty() && fs::exists(kept))
+            if (auto cards = cardsFrom(slurp(kept), true)) { keep(std::move(*cards)); return true; }
+        std::string err, prevErr, refused;
+        int sameErrCount = 0;
+        bool hollowAsked = false;
+        for (int attempt = 1; attempt <= 6; ++attempt) {
+            std::vector<ChatMessage> msgs{{"system", modSysPrompt}, {"user", mUser}};
+            if (!refused.empty()) {
+                msgs.push_back({"assistant", refused});
+                msgs.push_back({"user", renderPrompt("planner/card-rejected", {{"error", err}})});
+            }
+            const ReplyBudget b = replyBudget(*engine, msgs, maxTokensArg);
+            int callNum = 0;
+            { std::scoped_lock lk(sharedMu); callNum = ++totalCalls; }
+            const agent::ModelCall call{"call/planner/mod-" + slug + "/a" + std::to_string(attempt), "planner " + m.id, "planner", m.id, "planner", attempt, callNum};
+            const auto reply = model.ask(*engine, msgs, call, b.tokens, timeoutSec);
+            if (reply) {
+                auto cards = cardsFrom(reply->content, hollowAsked);
+                if (cards) {
+                    if (reviewNotes.empty()) writeFile(kept, reply->content);
+                    keep(std::move(*cards));
+                    return true;
+                }
+                err = cards.error();
+                refused = reply->content;
+                hollowAsked = hollowAsked || err == renderPrompt("planner/hollow-acceptance");
+                model.refused(call, "card-refused", err, reply->content);
+            } else
+                err = reply.error();
+            if (err == prevErr) ++sameErrCount; else { prevErr = err; sameErrCount = 1; }
+            if (sameErrCount >= 2 && !(hollowAsked && sameErrCount == 2 && err == renderPrompt("planner/hollow-acceptance"))) break;
+        }
+        std::fprintf(stderr, "llm-planner: per-module '%s' failed: %s\n", m.id.c_str(), err.c_str());
+        return false;
+    };
+
+    const auto runBatch = [&](const std::vector<std::pair<std::size_t, std::vector<std::string>>>& batch) -> bool {
+        const std::size_t workers = std::max<std::size_t>(1, std::min<std::size_t>(static_cast<std::size_t>(std::max(1, slots)), batch.size()));
+        std::atomic<std::size_t> next{0};
+        std::atomic<bool> ok{true};
+        std::vector<std::thread> pool;
+        pool.reserve(workers);
+        for (std::size_t w = 0; w < workers; ++w) {
+            pool.emplace_back([&] {
+                for (;;) {
+                    const std::size_t pos = next.fetch_add(1, std::memory_order_relaxed);
+                    if (pos >= batch.size()) break;
+                    const auto& [idx, notes] = batch[pos];
+                    { std::scoped_lock lk(sharedMu); events::progress(static_cast<int>(pos), static_cast<int>(batch.size()), "planning " + design->leaves[idx].id); }
+                    if (!authorOne(idx, notes)) ok.store(false, std::memory_order_relaxed);   // the others are still authored
+                }
+            });
+        }
+        for (auto& t : pool) t.join();
+        return ok.load();
+    };
+
+    std::vector<std::pair<std::size_t, std::vector<std::string>>> initialBatch;
+    initialBatch.reserve(design->leaves.size());
+    for (std::size_t i = 0; i < design->leaves.size(); ++i) initialBatch.push_back({i, {}});
+    if (!runBatch(initialBatch)) { record(false, totalCalls); return 1; }
+
+    const auto assemble = [&]() -> Plan {
+        Plan p;
+        p.task = request;
+        p.kit = kitId;
+        p.project = "app";
+        p.reasons = {"Per-module plan from design.md"};
+        std::set<std::string> seenStubs;
+        for (const auto& mc : authored) {
+            p.items.push_back(mc.testItem);
+            p.items.push_back(mc.devItem);
+            for (const auto& s : mc.stubs)
+                if (seenStubs.insert(s.path).second) p.scaffold.push_back(s);
+        }
+        seedPlanFromBase(p, dir);   // a run on an existing product starts every workspace from it
+        showTestersTheSource(p);
+        for (const auto& m : mendPlan(p, rootKit(p))) mendsMade.push_back({totalCalls, m});
+        for (const auto& m : waitForCalledModules(p)) mendsMade.push_back({totalCalls, m});
+        for (const auto& m : mendScaffoldImports(p)) mendsMade.push_back({totalCalls, m});
+        return p;
+    };
+
+    /// The modules a harness finding is about: by the item ids and the source files it names, and the entry when it is about the page.
+    const auto modulesNaming = [&](const std::string& problem) {
+        std::set<std::size_t> named;
+        std::vector<std::string> leafIds;
+        for (const auto& leaf : design->leaves) leafIds.push_back(leaf.id);
+        named = leavesNamed(problem, leafIds);
+        for (std::size_t i = 0; i < design->leaves.size(); ++i)
+            if (problem.find(canonicalSrc(slugOf(design->leaves[i].id))) != std::string::npos || (isWebApp && i == entryLeaf && problem.find("index.html") != std::string::npos))
+                named.insert(i);
+        return named;
+    };
+    /// What every planner path holds a plan to: the plan's own checks, and the parse or compile check of its scaffold.
+    const auto planProblems = [&](const Plan& plan) {
+        std::vector<std::string> found = checkPlan(plan, rootKit(plan));
+        if (const std::string bad = scaffoldProblems(plan); !bad.empty()) found.push_back(bad);
+        return found;
+    };
+
+    Plan finalPlan = assemble();
+    std::set<std::string> sentStatic;   // a fault already sent back and unchanged is not sent again: it is logged once
+    const auto fixStaticScaffolds = [&]() {
+        if (!kitId.starts_with("web/")) return;
+        for (int sp = 0; sp < 2; ++sp) {
+            const auto staticProbs = checkWebScaffoldImports(finalPlan);
+            if (staticProbs.empty()) break;
+            std::map<std::size_t, std::vector<std::string>> fixMap;
+            for (const auto& prob : staticProbs) {
+                if (!sentStatic.insert(prob).second) continue;
+                std::fprintf(stderr, "llm-planner: static check: %s\n", prob.c_str());
+                for (const std::size_t i : modulesNaming(prob)) fixMap[i].push_back("[static-check] " + prob);
+            }
+            if (fixMap.empty()) break;
+            std::fprintf(stderr, "llm-planner: pre-review static check found %zu issue(s), fixing %zu module(s)\n", staticProbs.size(), fixMap.size());
+            std::vector<std::pair<std::size_t, std::vector<std::string>>> batch;
+            for (auto& [idx, notes] : fixMap) batch.push_back({idx, std::move(notes)});
+            (void)runBatch(batch);
+            finalPlan = assemble();
+        }
+    };
+    fixStaticScaffolds();
+
+    PlanPublisher publisher{runStore, storeDir};
+    publisher.planKey = publisher.publish("plan", publisher.planRev, "plan.json", finalPlan.toJson(), "planner", {}, "planning/design@r1");
+    ModuleSet modules{.design = *design,
+                      .totalCalls = totalCalls,
+                      .slugOf = slugOf,
+                      .canonicalSrc = canonicalSrc,
+                      .addModule =
+                          [&](const std::string& id, const std::string& path, const std::string& why) {
+                              DesignModule owner;
+                              owner.id = id;
+                              owner.prose = why;
+                              design->leaves.push_back(std::move(owner));
+                              authored.resize(design->leaves.size());
+                              moduleIndex += "- " + id + " (`dev-" + slugOf(id) + "`, file: `" + path + "`)\n";
+                          },
+                      .revise = runBatch,
+                      .assemble = assemble,
+                      .fixStaticScaffolds = fixStaticScaffolds};
+    const bool unresolvedBlocking = reviewModulePlan(run, modules, publisher, finalPlan);
+    // Calls no dependency exports, and existing functions a contract no longer keeps, go back to the authors (docs/sessions/vertical-slices-roadmap.md).
+    std::string prevFaults;
+    for (int round = 0; round < 3 && !unresolvedBlocking; ++round) {
+        std::string sig;
+        std::map<std::size_t, std::set<std::string>> notesByMod;
+        std::vector<std::string> leafIds;
+        for (const auto& leaf : design->leaves) leafIds.push_back(leaf.id);
+        const auto send = [&](const std::string& item, const std::string& note) {
+            for (const std::size_t i : leavesForFinding(item, leafIds)) notesByMod[i].insert(note);
+        };
+        for (const UnmetCall& call : unmetCalls(finalPlan)) {
+            sig += call.item + " " + call.module + "." + call.name + "\n";
+            send(call.item, "[unmet-call] " + call.toText());
+            for (std::size_t i = 0; i < leafIds.size(); ++i)   // and the module called: its contract may be what has to change
+                if (("." + leafIds[i] + ".").find("." + call.module + ".") != std::string::npos) notesByMod[i].insert("[unmet-call] " + call.toText());
+        }
+        for (const ChangedSignature& changed : changedSignatures(finalPlan)) {
+            sig += changed.item + " " + changed.signature + "\n";
+            send(changed.item, "[signature] " + changed.toText());
+        }
+        for (const std::string& problem : planProblems(finalPlan)) {
+            sig += problem + "\n";
+            for (const std::size_t i : modulesNaming(problem)) notesByMod[i].insert("[plan-check] " + problem);
+        }
+        if (notesByMod.empty() || sig == prevFaults) break;
+        prevFaults = sig;
+        std::fprintf(stderr, "llm-planner: calls and signatures to put right:\n%s", sig.c_str());
+        std::vector<std::pair<std::size_t, std::vector<std::string>>> batch;
+        for (auto& [idx, notes] : notesByMod) batch.push_back({idx, {notes.begin(), notes.end()}});
+        (void)runBatch(batch);
+        finalPlan = assemble();
+        fixStaticScaffolds();
+        publisher.planKey = publisher.publish("plan", ++publisher.planRev, "plan.json", finalPlan.toJson(), "planner", publisher.planKey);
+    }
+    for (const ChangedSignature& changed : changedSignatures(finalPlan)) {   // what the authors would not keep is written into the contract
+        for (auto& item : finalPlan.items)
+            if (item.id == changed.item) item.card.contract += " Kept unchanged, whatever is said above: " + changed.signature + ".";
+        mendsMade.push_back({totalCalls, "kept in the contract of '" + changed.item + "': " + changed.signature});
+        std::fprintf(stderr, "llm-planner: kept in the contract of '%s': %s\n", changed.item.c_str(), changed.signature.c_str());
+    }
+    for (const UnmetCall& call : unmetCalls(finalPlan)) std::fprintf(stderr, "llm-planner: warning: %s\n", call.toText().c_str());
+    // What the authors could not put right is said and recorded. It does not hold the plan: the gates judge the same faults on the work itself.
+    if (std::vector<std::string> left = planProblems(finalPlan); !left.empty()) {
+        for (const std::string& problem : left) std::fprintf(stderr, "llm-planner: warning: %s\n", problem.c_str());
+        problemsByTurn.push_back(std::move(left));
+    }
+    if (unresolvedBlocking) {
+        std::fprintf(stderr, "llm-planner: per-module plan held with unresolved blocking findings (see plan-review.json)\n");
+        record(false, totalCalls);
+        return 1;
+    }
+    auto ok = finalPlan.validate();
+    if (ok) ok = runnable(finalPlan);
+    if (!ok) { std::fprintf(stderr, "llm-planner: per-module plan refused: %s\n", ok.error().c_str()); record(false, totalCalls); return 1; }
+    const PlanLint lint = lintPlan(finalPlan, 5.0, slots);
+    lastSpeedup = lint.expectedSpeedup;
+    barMet = true;
+    lintText = lint.toText();
+    if (!writeFile(dir / "plan.json", finalPlan.toJson())) { std::fprintf(stderr, "llm-planner: cannot write plan.json\n"); return 1; }
+    model.verdict({"", "", "planner", "", "planner", 1, totalCalls},
+                                "accepted: planned " + std::to_string(finalPlan.items.size()) + " item(s) per-module in " + std::to_string(totalCalls) + " call(s)");
+    events::metric("plan.items", static_cast<double>(finalPlan.items.size()));
+    events::metric("plan.turns", static_cast<double>(totalCalls));
+    record(true, totalCalls);
+    std::printf("%s", lintText.c_str());
+    std::printf("planned %zu item(s) per-module for '%s' on kit %s in %d call(s)\n", finalPlan.items.size(), request.c_str(), finalPlan.kit.c_str(), totalCalls);
+    return 0;
+}
+
+}  // namespace sub0squad::planning
