@@ -59,7 +59,27 @@ std::string draftView(const std::string& path, const std::string& text, const st
             if (at != std::string::npos) { focus.push_back(2 + static_cast<int>(std::count(text.begin(), text.begin() + static_cast<std::ptrdiff_t>(at), '\n'))); break; }
         }
     }
-    return foldedViewFor(path, text, focus, budget, echoes);
+    // Whole when it fits; else every body folded, the functions holding a focus line open (the nearest to the failure first) while the budget allows.
+    FoldSpec spec{FoldLevel::full, {}};
+    FoldView view = foldText(path, text, spec);
+    if (foldViewCost(view) > budget) {
+        spec.level = FoldLevel::declarations;
+        spec.autoExpandBodyLines = 2;   // a body of one or two lines is cheaper shown than folded
+        view = foldText(path, text, spec);
+        for (const int line : focus) {
+            FoldSpec wider = spec;
+            const int lines[] = {line};
+            for (auto& request : openAtLines(path, text, lines)) wider.requests.push_back(std::move(request));
+            FoldView shown = foldText(path, text, wider);
+            if (foldViewCost(shown) > budget) continue;
+            spec = std::move(wider);
+            view = std::move(shown);
+        }
+        view.rows.push_back({FoldRowKind::request,
+                             "(folded regions hide their lines: ask for them with  === READ: <path> LINES a-b ===  or  === READ: <path> SYMBOL name ===  )"});
+    }
+    if (echoes) collectFoldEchoes(view, *echoes);
+    return renderFoldView(view);
 }
 
 
@@ -181,7 +201,7 @@ std::string answerProjectRead(const ReadRequest& request, const std::map<std::st
         return "=== " + request.path + ": no such file in the project ===\nThe project's files: " + names + "\n";
     }
     std::string answer = "=== " + path + ": read only, " + file->second.origin + " ===\n";
-    if (request.from == 0 && request.symbol.empty()) return answer + foldedViewFor(path, file->second.text, {}, room) + "\n";
+    if (request.from == 0 && request.symbol.empty()) return answer + draftView(path, file->second.text, "", room) + "\n";
     ReadRequest asked = request;
     asked.path = path;
     return answer + answerRead(asked, file->second.text);

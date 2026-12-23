@@ -57,6 +57,13 @@ using text::linesOf;
 using text::trimmed;
 using text::leafName;
 
+/// The view of one section's owner: its own function open, every other body folded to its declaration.
+std::string sectionView(const std::string& path, const std::string& text, const std::string& symbol)
+{
+    const std::string names[] = {symbol};
+    return renderFoldView(foldText(path, text, {.level = FoldLevel::declarations, .requests = openNamed(path, text, names), .autoExpandBodyLines = 2}));
+}
+
 using Clock = std::chrono::steady_clock;
 
 /// The reply budget of a call with thinking on (the manager's `think` strategy, a section's think turn): the reasoning counts against max_tokens, so a
@@ -1004,7 +1011,7 @@ ForkResult runCanvasFork(const ForkOptions& o)
         std::string list;
         for (const auto& x : res.sections) if (!x.removed) list += "- " + x.name + " (" + x.file + ")\n";
         std::string view = card + "\nThe file as it stands:\n";
-        for (const auto& path : canvas.paths()) view += "=== CANVAS: " + path + " (revision " + std::to_string(canvas.revision(path)) + ") ===\n" + foldedViewFor(path, canvas.text(path), {}, 1u << 30) + "=== END CANVAS ===\n";
+        for (const auto& path : canvas.paths()) view += "=== CANVAS: " + path + " (revision " + std::to_string(canvas.revision(path)) + ") ===\n" + renderFoldView(foldText(path, canvas.text(path), {FoldLevel::full, {}})) + "=== END CANVAS ===\n";
         return view + "The functions being written, each by one worker:\n" + list;
     };
 
@@ -1125,7 +1132,7 @@ ForkResult runCanvasFork(const ForkOptions& o)
             res.targeted += static_cast<int>(owners.size());
             std::printf("assembly round %d: %zu function(s) hold compile errors; each goes to its owner\n", round + 1, owners.size());
             runPool(owners, [&](ForkSection& s) -> std::vector<ChatMessage> {
-                const std::string view = "=== CANVAS: " + s.file + " (revision " + std::to_string(canvas.revision(s.file)) + ") ===\n" + sectionViewFor(s.file, canvas.text(s.file), {s.symbol}) + "=== END CANVAS ===\n";
+                const std::string view = "=== CANVAS: " + s.file + " (revision " + std::to_string(canvas.revision(s.file)) + ") ===\n" + sectionView(s.file, canvas.text(s.file), s.symbol) + "=== END CANVAS ===\n";
                 return {{"system", system}, {"user", "The file was assembled from functions written separately. It does not compile yet, and these errors are inside YOUR function `" + s.symbol + "`:\n" + clip(findings[&s], 1500) + "\n" + view +
                                                          "Your function is shown open; the others are folded to their declarations. Fix exactly these errors. Reply with:\n=== EDIT: " + s.file + " SYMBOL " + s.symbol + " ===\n<your function>\n=== END EDIT ==="}};
             }, "compile" + std::to_string(round), res.integrationTokens, false);
@@ -1168,7 +1175,7 @@ ForkResult runCanvasFork(const ForkOptions& o)
         const std::string quotedTests = failingTestSources(gateText, testFiles);
         std::printf("assembly round %d: the tests failed; %zu section(s) go back\n", round + 1, implicated.size());
         runPool(implicated, [&](ForkSection& s) -> std::vector<ChatMessage> {
-            const std::string view = "=== CANVAS: " + s.file + " (revision " + std::to_string(canvas.revision(s.file)) + ") ===\n" + sectionViewFor(s.file, canvas.text(s.file), {s.symbol}) + "=== END CANVAS ===\n";
+            const std::string view = "=== CANVAS: " + s.file + " (revision " + std::to_string(canvas.revision(s.file)) + ") ===\n" + sectionView(s.file, canvas.text(s.file), s.symbol) + "=== END CANVAS ===\n";
             return {{"system", system}, {"user", card + "\nThe functions were written separately and merged. The merged file was checked by running the tests and failed:\n" + clip(gateText, 1500) + "\n" + quotedTests + view +
                                                      (byMessage.count(s.name) ? "These failures carry a message that YOUR function produces, so the path that fails runs through it:\n" + clip(byMessage.at(s.name), 600) : std::string{}) +
                                                      "You own `" + s.symbol + "` in " + s.file + " (shown open; the others are folded). It may be at fault. Reply with the corrected function:\n=== EDIT: " + s.file + " SYMBOL " + s.symbol + " ===\n<your function>\n=== END EDIT ==="}};
