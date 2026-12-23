@@ -32,7 +32,7 @@ static Run startRun(const char* tag, std::vector<std::string> workerArgs, std::i
     Run r;
     r.dir = makeTempDir(tag);
     JobSpec spec;
-    spec.argv = {gExe, "mock-worker", "--tag", tag};
+    spec.argv = {gExe, "mock-worker", "--tag", tagged::scoped(tag)};
     for (auto& a : workerArgs) spec.argv.push_back(a);
     spec.wallSeconds = wall;
     spec.graceSeconds = grace;
@@ -100,8 +100,7 @@ int main(int, char** argv)
         const std::string tag = "k" + std::to_string(rep);
         auto r = startRun(tag.c_str(), {"--steps", "1000", "--step-ms", "20", "--server", "--escape", "--ignore-term"});
         CHECK(waitForFile(r.dir / "shim.json"));
-        for (int i = 0; i < 300 && countByTag(tag) < 3; ++i) std::this_thread::sleep_for(std::chrono::milliseconds(10));
-        CHECK(countByTag(tag) >= 3);  // worker, server and escapee are all alive before the cancel
+        CHECK(tagged::waitFor(tag, 3));  // worker, server and escapee are all alive before the cancel
         CHECK(sub0platform::terminateProcess(r.shim));
         waitShim(r);
         auto ex = readExitRecord(r.dir);
@@ -111,7 +110,7 @@ int main(int, char** argv)
     { // a process the job orphaned and that then ends is collected while the job still runs, not left as a zombie until teardown (intervention 151)
         auto r = startRun("z1", {"--steps", "1000", "--step-ms", "20", "--escape"});
         CHECK(waitForFile(r.dir / "shim.json"));
-        for (int i = 0; i < 300 && countByTag("z1") < 2; ++i) std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        CHECK(tagged::waitFor("z1", 2));
         const auto childrenOfShim = [&](char state) {
             std::vector<sub0platform::ProcessId> found;
             for (const sub0platform::ProcessId id : sub0platform::descendants(r.shim)) {

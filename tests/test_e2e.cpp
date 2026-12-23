@@ -97,8 +97,10 @@ int main(int argc, char** argv)
         for (int rep = 0; rep < 10; ++rep) {
             const std::string tag = "c" + std::to_string(rep);
             const std::string id = sq.submitWorker(tag, {"--steps", "10000", "--step-ms", "20", "--server", "--escape", "--ignore-term"}, {"--grace", "1"});
-            for (int i = 0; i < 500 && pidsByTag(tag).size() < 3; ++i) sleepMs(10);
-            CHECK(pidsByTag(tag).size() >= 3);
+            const bool started = tagged::waitFor(tag, 3);
+            CHECK(started);
+            if (!started)   // say what the job was doing, or a failure under load cannot be told from a job that never ran
+                std::fprintf(stderr, "cancel rep %d: %zu of 3 processes; status=%s\n", rep, pidsByTag(tag).size(), sq.cli({"status", id, "--json"}).out.c_str());
             const Result c = sq.cli({"cancel", id});
             CHECK(c.exitCode == 0);
             CHECK(sq.waitState(id, "cancelled"));
@@ -352,7 +354,7 @@ int main(int argc, char** argv)
     { // --exit-with: the daemon stops once the process it serves ends (a test killed on its timeout leaves no daemon behind), and refuses a
       // process that does not exist.
         Squad sq(exe, "exitwith");
-        auto served = sub0platform::spawn({.argv = {exe, "mock-worker", "--tag", "xw", "--steps", "100000", "--step-ms", "20"}, .stdoutTo = sub0platform::ToFile{sq.home() / "served.log"}, .stderrTo = sub0platform::WithStdout{}});
+        auto served = sub0platform::spawn({.argv = {exe, "mock-worker", "--tag", tagged::scoped("xw"), "--steps", "100000", "--step-ms", "20"}, .stdoutTo = sub0platform::ToFile{sq.home() / "served.log"}, .stderrTo = sub0platform::WithStdout{}});
         CHECK(served.has_value());
         if (served) {
             auto daemon = sub0platform::spawn({.argv = {exe, "serve", "--exit-with", std::to_string(served->id())}, .stdoutTo = sub0platform::ToFile{sq.home() / "daemon.log"}, .stderrTo = sub0platform::WithStdout{}});
@@ -403,8 +405,7 @@ int main(int argc, char** argv)
         Squad sq(exe, "down");
         sq.startDaemon();
         const std::string id = sq.submitWorker("dn", {"--steps", "10000", "--step-ms", "20", "--server", "--escape"}, {"--grace", "1"});
-        for (int i = 0; i < 500 && pidsByTag("dn").size() < 3; ++i) sleepMs(10);
-        CHECK(pidsByTag("dn").size() >= 3);
+        CHECK(tagged::waitFor("dn", 3));
         // GW7d: `preflight` refuses while a job runs, naming it; with nothing running it says so.
         const Result busy = sq.cli({"preflight"}, true);
         CHECK_EQ(busy.exitCode, 1);
@@ -438,12 +439,13 @@ int main(int argc, char** argv)
     }
     {   // GW7d: another state directory next to this one with a live daemon is named by preflight (a note); a record of a dead process is not
         Squad sq(exe, "siblings");
-        const auto sibling = sq.home().parent_path() / "s0q-sibling-live";
+        const std::string name = tagged::scoped("s0q-sibling-live");   // beside the other tests' homes, so named for this run alone
+        const auto sibling = sq.home().parent_path() / name;
         std::filesystem::create_directories(sibling / "state");
         { std::ofstream f(sibling / "state" / "run-info.json"); f << "{\"schema\":\"run-info-1\",\"pid\":" << sub0platform::currentProcess() << "}"; }
-        CHECK(sq.cli({"preflight"}, true).out.find("s0q-sibling-live") != std::string::npos);
+        CHECK(sq.cli({"preflight"}, true).out.find(name) != std::string::npos);
         { std::ofstream f(sibling / "state" / "run-info.json"); f << "{\"schema\":\"run-info-1\",\"pid\":999999999}"; }
-        CHECK(sq.cli({"preflight"}, true).out.find("s0q-sibling-live") == std::string::npos);   // by name: tests running alongside have live daemons of their own
+        CHECK(sq.cli({"preflight"}, true).out.find(name) == std::string::npos);   // by name: tests running alongside have live daemons of their own
         std::filesystem::remove_all(sibling);
     }
     return finish();

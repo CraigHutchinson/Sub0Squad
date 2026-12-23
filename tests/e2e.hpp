@@ -90,7 +90,7 @@ public:
     {
         std::vector<std::string> a{"submit"};
         for (auto& o : submitOpts) a.push_back(o);
-        a.insert(a.end(), {"--", exe_, "mock-worker", "--tag", tag});
+        a.insert(a.end(), {"--", exe_, "mock-worker", "--tag", tagged::scoped(tag)});
         for (auto& w : workerArgs) a.push_back(w);
         Result r = cli(a);
         CHECK(r.exitCode == 0);
