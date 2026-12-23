@@ -317,6 +317,11 @@ void Daemon::Impl::executeWorkflowAction(const std::string& wfId, const Workflow
             break;
         }
         case WorkflowAction::Kind::finish:
+            // A run that ends without validating its enhancement delivers what had passed, not what nobody judged (a validator that erred or was killed).
+            if (a.finalState == WorkflowState::failed || a.finalState == WorkflowState::cancelled)
+                if (const WorkflowRecord* ending = wfStore.find(wfId); ending && ending->plan)
+                    if (const auto restored = restoreValidated(ending->spec.sandboxDir, *ending->plan, "unvalidated-product"); !restored)
+                        logf("workflow %s: the unvalidated enhancement could not be taken back: %s", wfId.c_str(), restored.error().c_str());
             record("workflowFinished", wfbody::finished(wfId, a.finalState, a.note));
             stampFinished(wfId);
             logf("workflow %s finished: %s (%s)", wfId.c_str(), toString(a.finalState), a.note.c_str());

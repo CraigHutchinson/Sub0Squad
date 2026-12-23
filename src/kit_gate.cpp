@@ -913,12 +913,16 @@ std::expected<void, std::string> keepValidated(const fs::path& workflowDir, cons
     return {};
 }
 
-std::expected<bool, std::string> restoreValidated(const fs::path& workflowDir, const Plan& plan)
+std::expected<bool, std::string> restoreValidated(const fs::path& workflowDir, const Plan& plan, std::string_view keepAs)
 {
     const fs::path kept = workflowDir / "validated-product";
     std::error_code ec;
     if (!fs::exists(workflowDir / kEnhancementUnproved, ec) || !fs::exists(kept, ec)) return false;
     const fs::path project = WorkflowLayout{workflowDir}.productDir();
+    if (!keepAs.empty()) {
+        fs::remove_all(workflowDir / keepAs, ec);
+        if (auto copied = copyTree(project, workflowDir / keepAs); !copied) return std::unexpected(copied.error());
+    }
     fs::remove_all(project, ec);
     if (auto copied = copyTree(kept, project); !copied) return std::unexpected(copied.error());
     for (const auto& [path, file] : acceptedFiles(plan, workflowDir))

@@ -231,6 +231,23 @@ int main(int, char** argv)
         CHECK(waitWorkflow(sq, wf, "failed", 120000));
     }
 
+    { // Round 5: a run that fails while an enhancement is unvalidated delivers the version that had passed; the unjudged one is kept beside it.
+        Squad sq(exe, "projunvalidated");
+        sq.startDaemon(4, {"--frontier", "off"});
+        const auto box = sq.home() / "box";
+        const std::string wf = sq.cli({"project", "submit", "--task", "calculator-py", "--inject", "dev-engine", "--sandbox", box.string(), "--stop-after", "plan"}).out.substr(0, 8);
+        CHECK(waitWorkflow(sq, wf, "paused", 120000));
+        for (const auto& [dir, text] : {std::pair{"product", "improved"}, std::pair{"validated-product", "passed"}}) {
+            std::filesystem::create_directories(box / dir);
+            std::ofstream(box / dir / "calc.txt") << text;
+        }
+        std::ofstream(box / "enhancement-unproved") << "\n";
+        CHECK_EQ(sq.cli({"project", "resume", wf}).exitCode, 0);
+        CHECK(waitWorkflow(sq, wf, "failed", 120000));
+        CHECK_EQ(slurp(box / "product" / "calc.txt"), std::string{"passed"});
+        CHECK_EQ(slurp(box / "unvalidated-product" / "calc.txt"), std::string{"improved"});
+    }
+
     { // What the daemon cannot write, it says: a run is never started, or a plan taken, without the file it reads.
         Squad sq(exe, "projwrites");
         sq.startDaemon(2);

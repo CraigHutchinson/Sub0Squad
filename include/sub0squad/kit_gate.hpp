@@ -95,7 +95,7 @@ inline constexpr const char* kEnhancementBase = "enhancement-base";
 inline constexpr const char* kEnhancementUnproved = "enhancement-unproved";
 /// An enhancement that failed validation is taken back: the validated product and its items' accepted files are put back. False when no enhancement is
 /// under way or nothing was ever validated.
-[[nodiscard]] std::expected<bool, std::string> restoreValidated(const std::filesystem::path& workflowDir, const Plan& plan);
+[[nodiscard]] std::expected<bool, std::string> restoreValidated(const std::filesystem::path& workflowDir, const Plan& plan, std::string_view keepAs = {});
 
 /// The integrator: every accepted output merged over the root kit's files into `<workflow>/product/`, delivered by the runner, then the report.
 /// When the whole does not pass and an enhancement kept its base, the base is put back and integrated instead: an improvement never costs a working product.
