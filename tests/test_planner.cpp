@@ -325,6 +325,13 @@ int main()
         CHECK_EQ(runLlmDesigner({"--workflow-dir", d2.string(), "--engine", one.profile(), "--request", "x", "--max-calls", "1", "--timeout", "30"}), 0);
         CHECK_EQ(one.requestCount(), static_cast<std::size_t>(1));
         CHECK(slurp(d2 / "design-deficiencies.txt").find("app.games: stopped-by-guard design.maxCalls") != std::string::npos);
+        // Round 5: a hosted job that lost a call (a used-up cap) and is run again is not charged twice for what it was already answered.
+        const fs::path d3 = makeTempDir("designer-replay");
+        fake::Engine capped({{root}, {.content = "spend cap, call limit or bucket used up", .status = 402}});
+        CHECK_EQ(runLlmDesigner({"--workflow-dir", d3.string(), "--engine", capped.profile() + ",offmachine=1", "--request", "write a browser desktop with a racing game", "--timeout", "30"}), 2);
+        fake::Engine raised({{games}, {restated}, {racer}});
+        CHECK_EQ(runLlmDesigner({"--workflow-dir", d3.string(), "--engine", raised.profile() + ",offmachine=1", "--request", "write a browser desktop with a racing game", "--timeout", "30"}), 0);
+        CHECK_EQ(raised.requestCount(), static_cast<std::size_t>(3));   // the first division is the one already paid for
     }
     {   // What the first real trial did: an id a level too deep (dropped silently, then needed by others) and two modules needing each other. Both go back.
         const auto child = [](const std::string& id, const std::string& needs) {

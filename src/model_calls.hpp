@@ -32,7 +32,8 @@ public:
     /// `workflowDir` holds the run's `store/`; `writerName` names this job's segment in it.
     ModelCalls(const std::filesystem::path& workflowDir, const std::string& writerName);
 
-    /// One completion. `also` sees the stream beside the live feed; `guard` may cancel it.
+    /// One completion. After a job of the same writer lost a call to the engine, a request identical to one already answered gets that answer without a call.
+    /// `also` sees the stream beside the live feed; `guard` may cancel it.
     [[nodiscard]] std::expected<ChatResult, std::string> ask(const EngineProfile& engine, const std::vector<ChatMessage>& messages, const ModelCall& call, int maxTokens,
                                                              int timeoutSec, const DeltaSink& also = {}, const StreamGuard& guard = {});
     /// What the harness decided about a call.
@@ -50,6 +51,9 @@ private:
     std::filesystem::path storeDir_;
     std::string document_;
     std::unique_ptr<RunStoreWriter> writer_;
+    /// Replies kept per request, so a job run again after an engine fault (a used-up cap, a timeout) is not charged twice for what it already had.
+    std::filesystem::path replies_;
+    bool replaying_ = false;   ///< a job before this one ended on a failed call
     mutable std::mutex mutex_;
     long in_ = 0, out_ = 0;
 };
