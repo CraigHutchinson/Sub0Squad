@@ -9,6 +9,7 @@
 #include <filesystem>
 #include <fstream>
 #include <mutex>
+#include <thread>
 #include <chrono>
 #include <cstring>
 
@@ -522,13 +523,20 @@ std::expected<ChatResult, std::string> chatCompleteMessages(const EngineProfile&
     if (sink || guard) w.key("stream_options").beginObject().kvBool("include_usage", true).endObject();   // a stream reports its token counts only when asked (run-v9: a streamed skeleton counted 0 tokens)  // pin the request to the lease's slot so the portal can attribute live slot activity to this job
     w.endObject();
     const std::string body = w.take();
-    const std::int64_t startMs = utcMs();
     const char* rawEnv = std::getenv("SUB0SQUAD_CAPTURE_RAW");
     const bool wantRaw = rawEnv && std::string_view{rawEnv} == "1";
-    RawCapture raw;
-    auto reply = sink || guard ? streamChat(e, body, timeoutSec, sink, guard, raw, wantRaw) : wholeChat(e, body, timeoutSec, raw);
-    captureCall(e, body, startMs, reply, raw, wantRaw);
-    return reply;
+    // HTTP 429 says the server did not take the request (a bridge whose slots other jobs hold): it cost nothing, and is asked again after a doubling wait. The
+    // waits of one call add up to at most its own timeout and never more than ten minutes, after which the refusal is the answer.
+    const int room = std::clamp(timeoutSec, 0, 600);
+    for (int waited = 0, delay = 1;; waited += delay, delay = std::min(delay * 2, 30)) {
+        RawCapture raw;
+        const std::int64_t asked = utcMs();
+        auto reply = sink || guard ? streamChat(e, body, timeoutSec, sink, guard, raw, wantRaw) : wholeChat(e, body, timeoutSec, raw);
+        captureCall(e, body, asked, reply, raw, wantRaw);
+        delay = std::min(delay, room - waited);
+        if (reply || raw.status != 429 || delay <= 0) return reply;
+        std::this_thread::sleep_for(std::chrono::seconds{delay});
+    }
 }
 
 namespace {

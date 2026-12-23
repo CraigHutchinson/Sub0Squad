@@ -1,6 +1,7 @@
 // Streaming completions (docs/PORTAL transcript follow): a fake engine sends server-sent events in chunked pieces, one event split across two chunks, with pauses.
 // The sink must see the pieces as they arrive (before the server has finished), the result must equal the non-streaming one, and an error status must be reported.
 #include "check.hpp"
+#include "fake_engine.hpp"
 #include "sub0squad/engine.hpp"
 
 #include "sub0platform/net.hpp"
@@ -100,6 +101,20 @@ int main()
         auto e = EngineProfile::parse("fake=http://127.0.0.1:" + std::to_string(fake.port) + "/v1,model=m");
         auto r = chatCompleteMessages(*e, {{"user", "hi"}}, 100, 30, [](std::string_view, std::string_view) {});
         CHECK(!r.has_value() && r.error().find("HTTP 500") != std::string::npos);
+    }
+    {   // 429 is a server that did not take the request (a bridge whose slots are taken): it is asked again, so the job does not fail or drop its part.
+        for (const bool streamed : {false, true}) {
+            fake::Engine busy({{.content = "all bridge slots busy", .status = 429}, {.content = "Hello"}});
+            auto e = EngineProfile::parse(busy.profile());
+            const auto r = chatCompleteMessages(*e, {{"user", "hi"}}, 100, 30, streamed ? DeltaSink{[](std::string_view, std::string_view) {}} : DeltaSink{});
+            CHECK(r.has_value() && r->content == "Hello");
+            CHECK_EQ(busy.requestCount(), std::size_t{2});
+        }
+        fake::Engine full({{.content = "busy", .status = 429}});   // never free: the waits end within the call's own timeout
+        auto e = EngineProfile::parse(full.profile());
+        const auto r = chatCompleteMessages(*e, {{"user", "hi"}}, 100, 2);
+        CHECK(!r.has_value() && r.error().find("HTTP 429") != std::string::npos);
+        CHECK_EQ(full.requestCount(), std::size_t{3});
     }
     {   // Capture: a job's every request leaves one record with the body as sent, its seed, its label and what came back, a failure included.
         const auto dir = std::filesystem::temp_directory_path() / ("s0q-capture-" + std::to_string(Clock::now().time_since_epoch().count()));
