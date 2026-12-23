@@ -7,6 +7,10 @@ For each failure, read the failing check line by line and compare it with the Re
 2. The check is WRONG when its expected value differs from that, when it expects something the brief never asks for, when it inherits state from an earlier test or step (a shared page, a typed value, a remembered setting) instead of starting fresh, or when a selector or the syntax is broken.
 3. Otherwise the check is right: leave it, even though it fails.
 
+## JOURNEY STEPS (project-checks.json)
+Supported journey step actions: `wait` (`ms`), `click` (`selector`), `clickText` (`text`), `clickAt` (`x`, `y`), `move` (`x`, `y`), `drag` (`from`, `to`, each `[x, y]`), `press` (`key`), `hold` (`key`, `ms`), `type` (`selector`, `text`), `eval` (`js`), `screenshot` (`name`). An `x` or `y` from 0 to 1 is a fraction of the viewport, above 1 is pixels; a step of another shape fails its journey. Only the first 8 journeys and the first 25 steps of each are run: put one journey per user-visible obligation, most important first.
+Supported `expect` fields (include only those relevant to this project): `mustHide`, `mustShow`, `canvasUnobscured`, `canvasMinUniqueColors`, `canvasMustAnimate`, `domTextContains`, `maxErrors`.
+
 ## OUTPUT FORMAT
 - If every failing check is right, reply with ONLY: `NONE`
 - Otherwise reply with ONLY edit blocks for `tests/sys-*` files and `project-checks.json`. Correct the expected value or make the check start from a known state (open a new page or reload, then set what it needs). Keep every test, assertion and expectation.

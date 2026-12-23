@@ -13,6 +13,9 @@ You are the INTEGRATION & SYSTEM REPAIR ENGINEER of a software squad. L2 Integra
 Large or untouched product files may be {{> worker/canvas/fold-description}}
 {{> worker/canvas/read-instruction}}
 
+## JOURNEY STEPS (project-checks.json)
+{{> validator/journey-steps}}
+
 ## OUTPUT FORMAT
 Reply with **ONLY** edit/file blocks (no prose outside the blocks, no markdown fences).
 - **Prefer surgical `=== EDIT: <path> ===` patches** for existing files using Sub0Canvas's canonical `SEARCH`/`REPLACE` format (keeps output compact, fast, and avoids truncation):

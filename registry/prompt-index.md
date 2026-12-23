@@ -50,6 +50,7 @@ Call sites are by file, not line. This index is not embedded in the binary. The 
 | `stance/specialist-section` | Standing for a specialist on one function | as specialist-piece, one function | `stance.cpp` (dynamic) | - | `who` (+ partial `push-back`) |
 | `triage/needs-plan` | Packet asking a person or frontier model for a plan | whole plan authoring instructions | `triage.cpp` | - | `workflowId`, `task`, `triage`, `kitIndex` (+ partials `plan-item-form`, `plan-item-rules` with `cardBudget`) |
 | `validator/check-system` | Judge failing validation checks against the brief | sys tests and journeys only | `validator.cpp` | - | none (includes `search-replace-syntax`) |
+| `validator/journey-steps` | The journey step and expectation shapes the drive runs | format only | partial | `validator/test-audit-system`, `validator/check-system`, `validator/repair-system` | none |
 | `validator/repair-system` | Repair integration defects in the merged product | product code; never the L1 tests | `validator.cpp` | - | none (includes `worker/canvas/fold-description`, `read-instruction`, `search-replace-syntax`, `worker/file-syntax`) |
 | `validator/test-audit-system` | Author integration and system tests for the merged product | tests and journeys; fixes nothing | `validator.cpp` | - | none |
 | `validator/visual-review-system` | Judge screenshots of the driven product | visual and UX findings only | `validator.cpp` | - | none |

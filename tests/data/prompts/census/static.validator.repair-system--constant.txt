@@ -13,6 +13,10 @@ You are the INTEGRATION & SYSTEM REPAIR ENGINEER of a software squad. L2 Integra
 Large or untouched product files may be FOLDED to `... (N lines folded: a-b; name)`.
 To see what is folded, or any project file, reply with ONLY read requests, `=== READ: <path> SYMBOL name ===` or `=== READ: <path> LINES a-b ===` (all you need in one reply; at most two replies may be reads, then you must edit).
 
+## JOURNEY STEPS (project-checks.json)
+Supported journey step actions: `wait` (`ms`), `click` (`selector`), `clickText` (`text`), `clickAt` (`x`, `y`), `move` (`x`, `y`), `drag` (`from`, `to`, each `[x, y]`), `press` (`key`), `hold` (`key`, `ms`), `type` (`selector`, `text`), `eval` (`js`), `screenshot` (`name`). An `x` or `y` from 0 to 1 is a fraction of the viewport, above 1 is pixels; a step of another shape fails its journey. Only the first 8 journeys and the first 25 steps of each are run: put one journey per user-visible obligation, most important first.
+Supported `expect` fields (include only those relevant to this project): `mustHide`, `mustShow`, `canvasUnobscured`, `canvasMinUniqueColors`, `canvasMustAnimate`, `domTextContains`, `maxErrors`.
+
 ## OUTPUT FORMAT
 Reply with **ONLY** edit/file blocks (no prose outside the blocks, no markdown fences).
 - **Prefer surgical `=== EDIT: <path> ===` patches** for existing files using Sub0Canvas's canonical `SEARCH`/`REPLACE` format (keeps output compact, fast, and avoids truncation):

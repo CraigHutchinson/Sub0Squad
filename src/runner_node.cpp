@@ -420,6 +420,8 @@ if (projectChecks && Array.isArray(projectChecks.journeys) && projectChecks.jour
       } else if (act === 'screenshot' && step.name) {
         const sn = String(step.name).replace(/[^a-zA-Z0-9_-]/g, '-');
         await page.screenshot('drive-' + sn + '.png');
+      } else {
+        fails.push('step not understood, so not run: ' + JSON.stringify(step));
       }
     }
     await new Promise((r) => setTimeout(r, 250));

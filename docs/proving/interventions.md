@@ -3,7 +3,7 @@
 **Rule:** every manual fix is a missing self-mending rule—unfinished until it has (a) a regression fixture, (b) a detector, and (c) a mending action.
 Classes: **H** harness · **P** plan/architect · **M** model weakness · **C** contract/test · **I** infra/host · **O** operation.
 
-**Next new row number: `183`.**
+**Next new row number: `184`.**
 Resolved historical rows (1–106, pre-consolidation) are preserved verbatim in [../archive.md](../archive.md) (commit `9902b38`). Only **built self-mending tables** and **open / unverified rows** stay here.
 
 ## Built Self-Mending Data
@@ -117,6 +117,7 @@ Resolved historical rows (1–106, pre-consolidation) are preserved verbatim in 
 | 180 | H | A page's contract and tests required `style.css`, which was no item's file: the developer could not write it and every pass failed. | A page or stylesheet a developer's contract names and nobody writes becomes one of its files. | `test_plan`; calc-8. |
 | 181 | H | A validation check expected the wrong value (Enter with no operator chosen gave a product, not a sum) and another relied on state left by an earlier test. The repair step saw neither the design brief nor the earlier rounds' tests, and was told to edit a check only for selector or syntax bugs: 24 attempts on a correct product. | The repair step sees the brief and every validation test, judges which side is wrong, and may correct a check but not remove assertions; checks must start from a known state; two rounds with no gain stop the loop. | `test_reviewer`; calc-8 retried. |
 | 182 | H | Given the brief and the failing tests, the repair engineer still assumed the product was wrong and rewrote key handlers six times: judging a check and repairing a product in one call, without reasoning, goes to the code. | A separate check judge with reasoning on reads each failing check against the brief first and may edit only checks. | calc-8 retried. |
+| 183 | H | A corrected journey spelt the `eval` step's field `code`; the drive skipped the step without saying so, and the journey failed for a reason nobody could see. Only one of the three validator prompts listed the step shapes. | A step the drive cannot run fails its journey and is quoted; the shapes are one partial in all three prompts. | `test_runner_node`; calc-8 retried. |
 
 ## Unbuilt Self-Mending Infrastructure
 

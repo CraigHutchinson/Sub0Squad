@@ -268,13 +268,15 @@ void checkDeliver()
           {"id":"hidden","steps":[{"action":"clickText","text":"Hidden"}]},
           {"id":"missing","steps":[{"action":"click","selector":"#absent"}]},
           {"id":"covered","steps":[{"action":"click","selector":"#covered"}]},
-          {"id":"live","steps":[{"action":"clickText","text":"Activate"}],"expect":{"domTextContains":["Activated"]}}
+          {"id":"live","steps":[{"action":"clickText","text":"Activate"}],"expect":{"domTextContains":["Activated"]}},
+          {"id":"misspelt","steps":[{"action":"eval","code":"1"}]}
         ]})json");
         const Delivery journeys = ws.runner->deliver(drive);
         CHECK(journeys.driven.find("check hidden: FAIL") != std::string::npos);
         CHECK(journeys.driven.find("check missing: FAIL") != std::string::npos);
         CHECK(journeys.driven.find("check covered: FAIL") != std::string::npos);
         CHECK(journeys.driven.find("check live: PASS") != std::string::npos);
+        CHECK(journeys.driven.find("check misspelt: FAIL (step not understood") != std::string::npos);
         CHECK(journeys.driven.find("buttons clicked: 1,") != std::string::npos);
 
     }
