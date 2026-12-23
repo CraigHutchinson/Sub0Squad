@@ -1,20 +1,20 @@
 {
   "kits": {
-    "3d/mesh@1": "6398c91a864e94bbade234926f643325512ed594",
-    "cpp/app@1": "11ba145dd2b9b9eecfaf694e9a1be77b667671fa",
-    "kit/designer@1": "3d74f4c1b85681bbdc0eac397b0361ddea2cf00f",
-    "py/app@1": "e51da25f4caa480c5fd1983a8a69085dd348a04f",
-    "web/3d@1": "46f80dd7a6bdc6da24ee382ef00c01f1c865a01e",
-    "web/app@1": "c10897430892b054937c17eae804cedc605260e4",
-    "web/library@1": "9cb5e79b8c7dbc3f353ed3f397f5522a648a72ba"
+    "3d/mesh@1": "64039c12bd044b63fff302520728869d1070ed92",
+    "cpp/app@1": "b110b8090750923bf0384c38b3c0a25d416b57a6",
+    "kit/designer@1": "8f006a1f44bae46cb9fea42b75bddfb97e8b66a8",
+    "py/app@1": "ddeb8653bbbdf32e90b5de0444d6b1dd8993a007",
+    "web/3d@1": "2c605ab0295c78546e0ee39977fb8bcde2b70a44",
+    "web/app@1": "36840c0e174e6cec693b310bc12f9abf363a623f",
+    "web/library@1": "fdc1c69e9c564889139147940ea951102f148a94"
   },
-  "kits_hash": "5947ead6e75b35c2b232bb34c834369aabdbdaae78f7ba6ee703aceab5a834e5",
-  "pinned_at": "bdb7d59e6949ca974cb8e351e301ebe274a100ae",
+  "kits_hash": "d5cae89276dc2f2d6029c176116775ef2b7748b522223e6ae1f13e35de319be8",
+  "pinned_at": "c9aea6cb11d956a541b07c4d82b62cdbd6b018a1",
   "process_hashes": {
     "iterative": "d8d5d637b44f9b359d8c18d25dc779fb1955a0735c3f20e2a0a9c9f8efeba8fa",
     "planned": "efe6034111aa40e2c0680b2572f8cc6f94d02e367e6afd402cf93aca752a8f6b",
     "standard": "88777038ffafc95340b7e6e7c5d23b7cf486a1d59915347b8b6091040f61fef2"
   },
-  "prompt_census_sha256": "6abff25ea0eb10e00244a371dafdd7e74cdbaf8f9cbdecbd1accb840b2d3f089",
+  "prompt_census_sha256": "333e3b0560f22270ad0cc4270059b066158197c58fff3304a8ef1e270d9471fd",
   "schema": "element-identity-1"
 }
