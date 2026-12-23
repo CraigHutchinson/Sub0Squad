@@ -272,6 +272,8 @@ void Daemon::Impl::startRun(const JobRecord& job, int leaseIndex)
     entry->leaseResource = job.spec.leaseResource;
     auto pipe = std::make_shared<sub0pipeline::Pipeline>();
     auto node = pipe->emplaceDeferred([this, id = job.id, run = job.run](sub0pipeline::Completion done) {
+        // A test holds the launch back, to have the daemon asked to stop before the job reaches its loop (test_e2e).
+        if (const char* hold = std::getenv("SUB0SQUAD_TEST_LAUNCH_DELAY_MS")) std::this_thread::sleep_for(std::chrono::milliseconds(std::atoi(hold)));
         post([this, id, run, d = std::move(done)]() mutable { onShimStart(id, run, std::move(d)); });
     });
     (void)node;

@@ -225,6 +225,20 @@ int main(int argc, char** argv)
         CHECK(sq.cli({"cancel", id}).exitCode == 0);
         CHECK(sq.cli({"wait", id}).exitCode == 1);  // cancelled is not success
     }
+    { // Asked to stop while a job is still on its way to the loop, the daemon still ends (it once joined that job's runner for ever).
+        Squad sq(exe, "stoplaunch");
+        sub0platform::setEnvironment("SUB0SQUAD_TEST_LAUNCH_DELAY_MS", "1000");
+        sq.startDaemon();
+        sub0platform::setEnvironment("SUB0SQUAD_TEST_LAUNCH_DELAY_MS", "");
+        const ProcessId daemon = sq.daemonPid();
+        const auto started = sub0platform::processStart(daemon);
+        CHECK(sq.cli({"submit", "--", "true"}).exitCode == 0);
+        CHECK(sq.cli({"stop"}).exitCode == 0);
+        bool ended = false;
+        for (int i = 0; i < 1000 && !ended; ++i) { ended = !started || !sub0platform::isAlive(daemon, *started); sleepMs(10); }
+        CHECK(ended);
+        if (ended) sq.stopDaemon(); else sq.killDaemon();
+    }
     { // The memory guard at submit: a job that declares more memory than the host has is refused with the numbers, nothing is queued.
         Squad sq(exe, "memguard");
         sq.startDaemon();

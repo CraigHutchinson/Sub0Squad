@@ -179,8 +179,18 @@ struct Daemon::Impl
     std::mutex postMutex;
     std::deque<std::move_only_function<void()>> posted;
     sub0pipeline::PriorityExecutor executor{{.threadCount = 2}};
+    /// Set once the loop has ended: what is posted after that is never run, and is dropped at once.
+    bool postsClosed = false;
     ~Impl()
     {
+        // A queued post may hold a pipeline's Completion (a job that had not reached the loop when it was asked to stop). Nothing runs it now:
+        // dropping it releases that pipeline, else its runner is joined below for ever, with the stop signals still blocked.
+        {
+            std::deque<std::move_only_function<void()>> dropped;
+            const std::lock_guard lock(postMutex);
+            postsClosed = true;
+            dropped.swap(posted);
+        }
         for (auto& [id, r] : running) { r->done.succeed(); }  // release any pipeline still waiting; the shims keep running
         running.clear();                                       // joins the runner threads; the clients' sockets close with the map
     }

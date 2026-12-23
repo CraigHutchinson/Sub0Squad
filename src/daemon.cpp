@@ -9,7 +9,11 @@ namespace sub0squad {
 
 void Daemon::Impl::post(std::move_only_function<void()> fn)
 {
-    { std::lock_guard lock(postMutex); posted.push_back(std::move(fn)); }
+    {
+        std::unique_lock lock(postMutex);
+        if (postsClosed) { lock.unlock(); return; }   // `fn` is destroyed here, with whatever it holds (see ~Impl)
+        posted.push_back(std::move(fn));
+    }
     waiter.wake();
 }
 
