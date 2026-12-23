@@ -97,5 +97,18 @@ int main()
         CHECK_EQ(second.requestCount(), std::size_t{1});   // only the failed module is asked again
         removeTree(d);
     }
+    {   // the checks every plan is held to are run here too, and what they name goes back to that module's author
+        const fs::path d = makeTempDir("module-cards-checked");
+        const std::string logic = alpha.substr(0, alpha.find("export function")) + "export function alpha(n) { let a = n; a += 1; a *= 1; return a; }\n=== END FILE ===\n";
+        std::atomic<int> alphaAsked{0};
+        fake::Engine engine([&](const fake::Request& r, int) {
+            if (!about(r, "app.alpha")) return fake::Reply{beta};
+            return fake::Reply{alphaAsked++ == 0 ? logic : alpha};
+        });
+        CHECK_EQ(runLlmPlanner(args(d, engine)), 0);
+        CHECK_EQ(alphaAsked.load(), 2);
+        CHECK(slurp(d / "plan.json").find("a *= 1") == std::string::npos);
+        removeTree(d);
+    }
     return finish();
 }

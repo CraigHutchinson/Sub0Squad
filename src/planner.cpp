@@ -866,6 +866,24 @@ int runLlmPlanner(const std::vector<std::string>& args)
             return p;
         };
 
+        /// The modules a harness finding is about: by the item ids and the source files it names, and the entry when it is about the page.
+        const auto modulesNaming = [&](const std::string& problem) {
+            std::set<std::size_t> named;
+            std::vector<std::string> leafIds;
+            for (const auto& leaf : design->leaves) leafIds.push_back(leaf.id);
+            named = leavesNamed(problem, leafIds);
+            for (std::size_t i = 0; i < design->leaves.size(); ++i)
+                if (problem.find(canonicalSrc(slugOf(design->leaves[i].id))) != std::string::npos || (isWebApp && i == entryLeaf && problem.find("index.html") != std::string::npos))
+                    named.insert(i);
+            return named;
+        };
+        /// What every planner path holds a plan to: the plan's own checks, and the parse or compile check of its scaffold.
+        const auto planProblems = [&](const Plan& plan) {
+            std::vector<std::string> found = checkPlan(plan, rootKit(plan));
+            if (const std::string bad = scaffoldProblems(plan); !bad.empty()) found.push_back(bad);
+            return found;
+        };
+
         Plan finalPlan = assemble();
         std::set<std::string> sentStatic;   // a fault already sent back and unchanged is not sent again: it is logged once
         const auto fixStaticScaffolds = [&]() {
@@ -877,12 +895,7 @@ int runLlmPlanner(const std::vector<std::string>& args)
                 for (const auto& prob : staticProbs) {
                     if (!sentStatic.insert(prob).second) continue;
                     std::fprintf(stderr, "llm-planner: static check: %s\n", prob.c_str());
-                    for (std::size_t i = 0; i < design->leaves.size(); ++i) {
-                        const std::string slug = slugOf(design->leaves[i].id);
-                        if (prob.find(canonicalSrc(slug)) != std::string::npos || prob.find("dev-" + slug) != std::string::npos ||
-                            (isWebApp && i == entryLeaf && prob.find("index.html") != std::string::npos))
-                            fixMap[i].push_back("[static-check] " + prob);
-                    }
+                    for (const std::size_t i : modulesNaming(prob)) fixMap[i].push_back("[static-check] " + prob);
                 }
                 if (fixMap.empty()) break;
                 std::fprintf(stderr, "llm-planner: pre-review static check found %zu issue(s), fixing %zu module(s)\n", staticProbs.size(), fixMap.size());
@@ -1195,6 +1208,10 @@ int runLlmPlanner(const std::vector<std::string>& args)
                 sig += changed.item + " " + changed.signature + "\n";
                 send(changed.item, "[signature] " + changed.toText());
             }
+            for (const std::string& problem : planProblems(finalPlan)) {
+                sig += problem + "\n";
+                for (const std::size_t i : modulesNaming(problem)) notesByMod[i].insert("[plan-check] " + problem);
+            }
             if (notesByMod.empty() || sig == prevFaults) break;
             prevFaults = sig;
             std::fprintf(stderr, "llm-planner: calls and signatures to put right:\n%s", sig.c_str());
@@ -1212,6 +1229,11 @@ int runLlmPlanner(const std::vector<std::string>& args)
             std::fprintf(stderr, "llm-planner: kept in the contract of '%s': %s\n", changed.item.c_str(), changed.signature.c_str());
         }
         for (const UnmetCall& call : unmetCalls(finalPlan)) std::fprintf(stderr, "llm-planner: warning: %s\n", call.toText().c_str());
+        // What the authors could not put right is said and recorded. It does not hold the plan: the gates judge the same faults on the work itself.
+        if (std::vector<std::string> left = planProblems(finalPlan); !left.empty()) {
+            for (const std::string& problem : left) std::fprintf(stderr, "llm-planner: warning: %s\n", problem.c_str());
+            problemsByTurn.push_back(std::move(left));
+        }
         if (unresolvedBlocking) {
             std::fprintf(stderr, "llm-planner: per-module plan held with unresolved blocking findings (see plan-review.json)\n");
             record(false, totalCalls);
