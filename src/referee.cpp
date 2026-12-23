@@ -135,7 +135,7 @@ bool onlyRounding(const DisputedValue& value)
     return !value.expected.empty() && !value.actual.empty() && *pEnd == '\0' && *qEnd == '\0' && std::fabs(p - q) <= 1e-9 * std::max(1.0, std::fabs(p));
 }
 
-bool mostlyPassing(std::string_view verdictJson)
+bool mostlyPassing(std::string_view verdictJson, const JudgeRules& rules)
 {
     std::int64_t tests = 0, failed = 0;
     try {
@@ -147,7 +147,7 @@ bool mostlyPassing(std::string_view verdictJson)
             }
         });
     } catch (const simdjson::simdjson_error&) { return false; }
-    return tests >= 10 && failed >= 1 && failed * 100 <= tests * 15;
+    return rules.nearPass(tests, failed);
 }
 
 std::string blindCase(std::string_view source, const DisputedValue& value)

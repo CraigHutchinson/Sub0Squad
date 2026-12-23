@@ -136,7 +136,7 @@ void checkBuiltins()
     for (const KitManifest& kit : kits.all()) {
         CHECK(!kit.brief.empty() && !kit.facts.empty() && !kit.brief.starts_with("@file:") && !kit.facts.starts_with("@file:"));
         CHECK(!kit.files.empty() && !kit.needs.empty() && !kit.testSuffix.empty() && !kit.requestWords.empty());
-        CHECK_EQ(kit.judge.id(), std::string{"intent;min=1;np=10/15;sf=5/40;sub=1"});
+        CHECK_EQ(kit.judge.id(), std::string{"intent;min=1;np=3/15;sf=5/40;sub=1"});
     }
     const KitManifest& web = builtinKit("web/app@1");
     CHECK(web.file("index.html") != nullptr && web.file("index.html")->role == KitFile::Role::stub);
@@ -603,7 +603,7 @@ int main()
     {   // defaults
         const auto kit = parseKit(minimal(), {});
         CHECK(kit.has_value());
-        if (kit) CHECK_EQ(kit->judge.id(), std::string{"intent;min=1;np=10/15;sf=5/40;sub=1"});
+        if (kit) CHECK_EQ(kit->judge.id(), std::string{"intent;min=1;np=3/15;sf=5/40;sub=1"});
     }
 
     refused("not json", "not valid JSON");
@@ -621,7 +621,7 @@ int main()
     const auto emptyDiscovery = parseKit(minimal(R"J(,"tasks":[],"themes":[],"discoveryBrief":"")J"), {});
     CHECK(legacy && emptyDiscovery && toJson(*legacy) == toJson(*emptyDiscovery) && legacy->contentHash == emptyDiscovery->contentHash);
     if (legacy) {
-        CHECK_EQ(legacy->contentHash, std::string{"bffdc5b4c505a6dc90acc5cb58160abe9c7bd218"});   // moved once, with `testerRule: share-70` becoming `testRule: intent`
+        CHECK_EQ(legacy->contentHash, std::string{"8d5d48955721faed797f7106d179be85d807786c"});   // moved when the near-pass rule's floor did
         CHECK(!toJson(*legacy).contains("discoveryBrief") && !toJson(*legacy).contains("\"themes\""));
     }
     refused(minimal(R"J(,"tasks":"drawing")J"), "the field 'tasks'");

@@ -19,6 +19,6 @@
   "tasks": ["web application", "visualization"],
   "themes": ["inline SVG", "SVG", "interactive diagram", "HTML", "CSS"],
   "discoveryBrief": "@file:discovery.md",
-  "judge": {"testRule": "intent", "defaultMinTests": 1, "nearPassMinTests": 10, "nearPassMaxFailPercent": 15,
+  "judge": {"testRule": "intent", "defaultMinTests": 1, "nearPassMinTests": 3, "nearPassMaxFailPercent": 15,
             "sameFailuresMinTests": 5, "sameFailuresMaxFailPercent": 40, "countSubtests": true}
 }

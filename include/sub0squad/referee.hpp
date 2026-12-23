@@ -4,6 +4,7 @@
 /// keeps it. So a fresh architect job is asked what the value must be from the contract and the inputs alone, seeing neither the test's answer nor the code's.
 /// When it says what the code says, the test is set aside.
 
+#include "sub0squad/kit.hpp"
 #include <string>
 #include <string_view>
 #include <utility>
@@ -30,8 +31,8 @@ struct DisputedValue
 /// Every failing test a gate's `verdict.json` names, as (file, name).
 [[nodiscard]] std::vector<std::pair<std::string, std::string>> failingTestsIn(std::string_view verdictJson);
 
-/// A gate's `verdict.json` of 10 tests or more with at most 15 % of them failing: code that is repaired, not divided.
-[[nodiscard]] bool mostlyPassing(std::string_view verdictJson);
+/// Whether a gate's `verdict.json` is a near pass under `rules` (`JudgeRules::nearPass`): code that is repaired, not divided.
+[[nodiscard]] bool mostlyPassing(std::string_view verdictJson, const JudgeRules& rules = {});
 
 /// The test of `value` as a reader who must not see its answer gets it: the file's setup and that one test, its title and comments gone and the expected
 /// value replaced by `__VALUE__`. Empty when the value cannot be hidden.

@@ -35,6 +35,9 @@ struct TestIntent
 
 /// The intents the test files declare, by test name (a runner's `Class.method` is looked up as `method`). A test with no `intent:` and no `covers:` comment, and a
 /// test whose declaration is not found, has no entry. The one reader of these comments.
+/// The acceptance statements that no test of `sources` covers except those named: setting these tests aside would leave the statement unchecked.
+[[nodiscard]] std::vector<std::string> onlyCoveredBy(const std::vector<std::string>& sources, const std::vector<std::string>& names);
+
 [[nodiscard]] std::map<std::string, TestIntent> intentsOf(const std::vector<std::string>& sources, const std::vector<std::string>& names);
 
 /// What the judge reads. Built by the gate from files; built by a replay from recorded runs.

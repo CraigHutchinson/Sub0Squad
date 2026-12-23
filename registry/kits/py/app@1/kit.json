@@ -17,6 +17,6 @@
   "requestWords": ["python", "py script", "pip", "unittest"],
   "tasks": ["python program", "automation script"],
   "themes": ["python"],
-  "judge": {"testRule": "intent", "defaultMinTests": 1, "nearPassMinTests": 10, "nearPassMaxFailPercent": 15,
+  "judge": {"testRule": "intent", "defaultMinTests": 1, "nearPassMinTests": 3, "nearPassMaxFailPercent": 15,
             "sameFailuresMinTests": 5, "sameFailuresMaxFailPercent": 40, "countSubtests": true}
 }

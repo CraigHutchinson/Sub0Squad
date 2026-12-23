@@ -27,6 +27,7 @@ std::string toJson(const DecisionContext& c, const Decision& d)
     if (c.forked) w.kvBool("forked", true);   // written only when it holds, like `processLacks`
     if (c.testsNeverFailed) w.kvBool("testsNeverFailed", true);
     if (c.stuckNearPass) w.kvBool("stuckNearPass", true).kvBool("thinkTried", c.thinkTried);
+    if (c.interfaceGap) w.kvBool("interfaceGap", true).kvBool("interfaceGapBefore", c.interfaceGapBefore);
     if (c.unacceptedSection) w.kvBool("unacceptedSection", true).kvBool("unacceptedBefore", c.unacceptedBefore).kvBool("thinkTried", c.thinkTried);
     if (c.failureClass.has_value()) w.kv("failureClass", toString(*c.failureClass)).kv("providerHops", c.providerHops);
     // The rungs this workflow's process does not have: written only when there are any, so a decision says why the ladder skipped a rung.

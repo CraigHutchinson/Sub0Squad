@@ -508,7 +508,7 @@ ForkResult runCanvasFork(const ForkOptions& o)
             (void)gate(text);   // `out` and gate.txt describe what stands
             res.testsFailed = best->failed;
             res.testsTotal = best->total;
-            res.nearPass = best->total >= 10 && best->failed * 100 <= best->total * 15;   // the gate's own near-pass rule (exit 3)
+            res.nearPass = JudgeRules{}.nearPass(best->total, best->failed);   // the gate's own near-pass rule (exit 3)
             if (res.nearPass && code == 1) code = 3;
         }
         res.exitCode = code;

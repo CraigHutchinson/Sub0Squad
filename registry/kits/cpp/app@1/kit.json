@@ -18,6 +18,6 @@
   "requestWords": ["native", "c++", "cpp", "cmake", "command line", "command-line", "terminal"],
   "tasks": ["command-line program", "native application"],
   "themes": ["c++", "cmake"],
-  "judge": {"testRule": "intent", "defaultMinTests": 1, "nearPassMinTests": 10, "nearPassMaxFailPercent": 15,
+  "judge": {"testRule": "intent", "defaultMinTests": 1, "nearPassMinTests": 3, "nearPassMaxFailPercent": 15,
             "sameFailuresMinTests": 5, "sameFailuresMaxFailPercent": 40, "countSubtests": true}
 }

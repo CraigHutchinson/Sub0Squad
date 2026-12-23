@@ -2,6 +2,7 @@
 #include "sub0squad/plan_checks.hpp"
 #include "sub0squad/referee.hpp"
 #include "sub0squad/workflow_jobs.hpp"
+#include "sub0squad/verdict.hpp"
 #include "sub0squad/paths.hpp"
 
 #include "json_util.hpp"
@@ -1176,7 +1177,11 @@ void advanceLeaf(const NodeCtx& nc, const NodeView& v, std::vector<WorkflowActio
                         ctx.nextSiblingEngine = nextEng->name;
             }
             if (refereed(wf, st, rules, v, n, out)) return;
-            ctx.mostlyPasses = mostlyPassing(sub0platform::readFileText(WorkflowLayout{std::filesystem::path{wf.spec.sandboxDir}}.passDir(v.item->id, n) / "verdict.json"));
+            {
+                const auto kit = kitOfItem(wf.spec.sandboxDir, plan, v.item->id);
+                ctx.mostlyPasses = mostlyPassing(sub0platform::readFileText(WorkflowLayout{std::filesystem::path{wf.spec.sandboxDir}}.passDir(v.item->id, n) / "verdict.json"),
+                                                 kit ? kit->judge : JudgeRules{});
+            }
             ctx.splittable = v.item->files.size() > 1 || v.item->complexity >= 2;
             for (const JobRecord* g : v.gates) if (g->spec.attempt == n && gateEnded(*g, FailureClass::nearPass)) ctx.nearPass = true;
             for (const JobRecord* g : v.gates) if (g->spec.attempt == n && gateEnded(*g, FailureClass::sameFailures)) ctx.repeatedFailure = true;
@@ -1195,7 +1200,7 @@ void advanceLeaf(const NodeCtx& nc, const NodeView& v, std::vector<WorkflowActio
             }
             ctx.thinkTried = hasStrategy(wf, v.item->id, "think");
             for (const JobRecord* g : v.gates) if (gateEnded(*g, FailureClass::unacceptedSection)) { if (g->spec.attempt == n) ctx.unacceptedSection = true; else if (g->spec.attempt == n - 1) ctx.unacceptedBefore = true; }
-            for (const JobRecord* g : v.gates) if (g->spec.attempt == n && gateEnded(*g, FailureClass::interfaceGap)) ctx.interfaceGap = true;
+            for (const JobRecord* g : v.gates) if (gateEnded(*g, FailureClass::interfaceGap)) { if (g->spec.attempt == n) ctx.interfaceGap = true; else if (g->spec.attempt == n - 1) ctx.interfaceGapBefore = true; }
             if (role == "agent" && exitCodeOf(*latest) == 4) ctx.oversize = true;
             if (wf.plan && !wf.plan->scaffold.empty() && !findFixture(wf.plan->task)) ctx.frontierHasReference = false;   // a planner wrote this plan: no reference exists for any of its items (docs/proving/experiments.md)
             else if (wf.plan) { const KitFixture* fixture = mockFixture(wf.plan->task, wf.plan->kit); ctx.frontierHasReference = fixture && !v.item->files.empty(); for (const auto& f : v.item->files) if (fixture && fixture->file(f, false).empty()) ctx.frontierHasReference = false; }
@@ -1326,10 +1331,17 @@ void advanceLeaf(const NodeCtx& nc, const NodeView& v, std::vector<WorkflowActio
             const bool defer = dec.action == Action::fail && !restore && !strategy && !sendBack && wf.spec.ask;  // governance on and every strategy tried: ask the owner instead of failing
             // Nothing left to try on code that nearly passes: a process that says so takes it, with the tests it fails declared as gaps, rather than losing the run.
             if (dec.action == Action::fail && !restore && !strategy && !defer && ctx.mostlyPasses && writesCode(workOf(*v.item)) && std::ranges::find(rules.moves, Move::acceptNearPass) != rules.moves.end()) {
+                const std::filesystem::path sandbox{wf.spec.sandboxDir};
+                const auto failing = failingTestsIn(sub0platform::readFileText(WorkflowLayout{sandbox}.passDir(v.item->id, n) / "verdict.json"));
                 for (const auto& dep : v.item->deps)
                     if (const WorkItem* tests = plan.find(dep); tests && workOf(*tests) == Work::tests) {
+                        std::vector<std::string> sources, names;
+                        for (const auto& file : tests->files) sources.push_back(sub0platform::readFileText(WorkflowLayout{sandbox}.acceptedDir(dep) / file));
+                        for (const auto& [file, name] : failing) names.push_back(name);
+                        // A statement only failing tests cover would be delivered unchecked: the run fails on it instead.
+                        if (!onlyCoveredBy(sources, names).empty()) break;
                         WorkflowAction note; note.kind = WorkflowAction::Kind::recordDecision; note.item = v.item->id; note.attempt = n; note.decisionAction = "accepted-with-gaps"; note.decisionTier = "local";
-                        note.decisionJson = "{\"action\":\"accepted-with-gaps\",\"reasons\":[\"nothing left to try and at most 15 % of the tests fail: they are set aside and the code is accepted\"]}";
+                        note.decisionJson = "{\"action\":\"accepted-with-gaps\",\"reasons\":[\"nothing left to try on a near pass: the failing tests are set aside and the code is accepted\"]}";
                         out.push_back(std::move(note));
                         WorkflowAction a; a.kind = WorkflowAction::Kind::setAside; a.item = tests->id; a.fromItem = v.item->id; a.attempt = n; a.note = "failing"; out.push_back(std::move(a));
                         out.push_back(start(gateJob(wf, st, *v.item, n, v.latestTier, rules.wall.gate)));

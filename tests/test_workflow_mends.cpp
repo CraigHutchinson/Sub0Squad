@@ -134,13 +134,13 @@ int main()
                 CHECK(without->validate().empty());
                 auto back = LoopProcess::fromJson(without->toJson());       // the list is part of the file
                 CHECK(back.has_value() && back->author.mendsDisabled == std::vector<std::string>{"undefined-contract-symbol"});
-                CHECK_EQ(firstDecision(*without, true), std::string("rearchitect"));
+                CHECK_EQ(firstDecision(*without, true), std::string("retry"));
                 LoopProcess off = builtinProcess("standard");
                 off.name = "no-mends";
                 CHECK(off.set("author.mends.enabled", "false").has_value());
-                CHECK_EQ(firstDecision(off, true), std::string("rearchitect"));
+                CHECK_EQ(firstDecision(off, true), std::string("retry"));
             }
-            CHECK_EQ(firstDecision(builtinProcess("standard"), false), std::string("rearchitect"));   // add-section writes a section: with the mock agent there is no model to write it
+            CHECK_EQ(firstDecision(builtinProcess("standard"), false), std::string("retry"));   // add-section writes a section: with the mock agent there is no model to write it
         }
         {   // A gate result that is not a mend, or is malformed, changes nothing: the exit code alone is read, as before.
             SCENARIO("mend-result-ignored");

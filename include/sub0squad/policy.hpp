@@ -48,6 +48,7 @@ struct DecisionContext
     /// unused code in the file is its consequence. The ladder retries (the fork resumes its canvas and writes only that section, with the hint of a known
     /// diagnostic); when the attempt before it ended the same way (`unacceptedBefore`) it applies `think` once; no whole-file rung comes before these.
     bool unacceptedSection = false, unacceptedBefore = false;
+    bool interfaceGapBefore = false;   ///< the attempt before this one also lacked a name the tests need: a first such failure gets one plain retry
     bool decomposeTried = false, reviseTried = false, rearchitectTried = false;
     /// The item's gates said whether its tests ran (`testsRan` in their result), and no test of them has ever failed: every failure was before the tests
     /// (a compile error, a missing file) or in the agent. Nothing then speaks against the tests, so `reviseTests` is skipped (it would dispute accepted

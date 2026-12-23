@@ -6,7 +6,7 @@
   Its plan must supply: Use src/asset.mesh.json as editable source. A given test named tests/NAME.mesh-test.json supplies the exact metre-scale bounds, pivot, socket, place transform, material names and procedural texture contract.
   Needs: blender, python3, chrome
 runner: blender-mesh
-content: 6398c91a864e94bbade234926f643325512ed594
+content: 736362a3e964af247a6895350b2e06e5e0d55b24
 files:
   instrument tests/helpers/mesh/author.py
   instrument tests/helpers/mesh/consumer.py

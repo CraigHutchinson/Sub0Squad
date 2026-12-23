@@ -69,6 +69,8 @@ int main()
         CHECK_EQ(unownedNewModules(missing, leaves), (std::vector<std::string>{"app.page"}));
         CHECK(unownedNewModules({"coverage", "dev-app-arithmetic", "major", missing.text}, leaves).empty());
         CHECK(unownedNewModules({"interface", "dev-app-arithmetic", "blocking", "calls `dev-app-page`"}, leaves).empty());
+        CHECK(contradictedExample("f(1) returns 3", {"f(1) is 2"}).contains("f(1) is 3"));
+        CHECK(contradictedExample("f(1) is 2; f(2) is 9", {"f(1) is 2", "g(2) = 1"}).empty());
         CHECK(requestNames("make startWave take a count", "startWave(n)") && requestNames("change `reset` to clear", "reset()") && requestNames("add reset() support", "reset()"));
         CHECK(!requestNames("reset the score", "reset()") && !requestNames("restartWave works", "startWave(n)"));
         const PlanReply said = readPlanReply("FINDING | interface | dev-a | blocking | ok\nFINDING | dev-a | blocking | a column is missing\nFINDING | x | y | grave | z\nVERDICT: revise\n");

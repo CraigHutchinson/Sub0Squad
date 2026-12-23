@@ -197,6 +197,13 @@ bool writeCardRevision(const fs::path& dir, const std::string& itemId, int attem
     return writeFile(passDirectory(dir, itemId, attempt) / "contract.json", toJson(change));
 }
 
+std::string joined(const std::vector<std::string>& lines)
+{
+    std::string out;
+    for (const auto& line : lines) out += line + "\n";
+    return out;
+}
+
 }  // namespace
 
 int runMockArchitect(const std::vector<std::string>& args)
@@ -574,6 +581,7 @@ int runLlmArchitect(const std::vector<std::string>& args)
             if (!parseCard(json, card)) error = "the rewritten card is not valid";
             else if (card.estimatedTokens() > Plan::kCardBudgetTokens) error = "the rewritten card is over the token budget";
             else if (const std::string wrong = wrongIn(card); !wrong.empty()) error = renderPrompt("architect/wrong-import", {{"problems", wrong}});
+            else if (const std::string against = contradictedExample(card.contract + "\n" + joined(card.acceptance) + joined(card.notes), it.card.examples); !against.empty()) error = against;
             else {
                 // What the new card drops is said, not silently lost: the revision replaces the acceptance lines.
                 std::string dropped;

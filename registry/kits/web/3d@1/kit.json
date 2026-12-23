@@ -19,6 +19,6 @@
   "tasks": ["3D web application", "3D game", "3D simulation", "3D visualization"],
   "themes": ["ThreeJS", "WebGL2", "PBR lighting", "shadows", "3D camera", "GLTF/GLB", "HTML", "CSS"],
   "discoveryBrief": "@file:discovery.md",
-  "judge": {"testRule": "intent", "defaultMinTests": 1, "nearPassMinTests": 10, "nearPassMaxFailPercent": 15,
+  "judge": {"testRule": "intent", "defaultMinTests": 1, "nearPassMinTests": 3, "nearPassMaxFailPercent": 15,
             "sameFailuresMinTests": 5, "sameFailuresMaxFailPercent": 40, "countSubtests": true}
 }

@@ -630,10 +630,10 @@ int main()
             SCENARIO("interface-gap-rearchitects");
             Sim s = startSim(2, OffMachinePolicy::off);
             s.feed("workflowPlanned", wfbody::planned("w-000001", onePlan()));
-            drive(s, [&](const JobRecord& j) { return j.spec.role == "gate" && j.spec.attempt == 1 ? Outcome{JobState::failed, "{\"code\":6}"} : ok; });
+            drive(s, [&](const JobRecord& j) { return j.spec.role == "gate" && j.spec.attempt <= 2 ? Outcome{JobState::failed, "{\"code\":6}"} : ok; });
             CHECK(s.wfs.find("w-000001")->state == WorkflowState::succeeded);
             CHECK_EQ(count(s, "rearchitect"), 1);
-            CHECK_EQ(count(s, "retry"), 0);
+            CHECK_EQ(count(s, "retry"), 1);   // one plain retry with the names first
         }
         {   // the rewritten card is a CONTRACT REVISION (loop-core.md step 9): the rearchitect job wrote pass-N/contract.json, the engine asks the daemon to apply it
             // (`reviseContract`) before the next attempt, and the node's revision rises. With no contract.json (the scenario above) nothing is revised.
@@ -646,11 +646,11 @@ int main()
             s.submit(spec);
             s.feed("workflowPlanned", wfbody::planned("w-000001", onePlan()));
             ContractChange change;
-            change.node = "a"; change.pass = 2; change.decision = "revised"; change.answer = "the interface moved";
+            change.node = "a"; change.pass = 3; change.decision = "revised"; change.answer = "the interface moved";
             change.changes["card.contract"].values = {"the revised contract"};
-            std::filesystem::create_directories(sandbox / "nodes" / "a" / "pass-2");
-            { std::ofstream(sandbox / "nodes" / "a" / "pass-2" / "contract.json") << toJson(change); }
-            drive(s, [&](const JobRecord& j) { return j.spec.role == "gate" && j.spec.attempt == 1 ? Outcome{JobState::failed, "{\"code\":6}"} : ok; });
+            std::filesystem::create_directories(sandbox / "nodes" / "a" / "pass-3");
+            { std::ofstream(sandbox / "nodes" / "a" / "pass-3" / "contract.json") << toJson(change); }
+            drive(s, [&](const JobRecord& j) { return j.spec.role == "gate" && j.spec.attempt <= 2 ? Outcome{JobState::failed, "{\"code\":6}"} : ok; });
             const WorkflowRecord& wf = *s.wfs.find("w-000001");
             CHECK(wf.state == WorkflowState::succeeded);
             CHECK_EQ(count(s, "rearchitect"), 1);

@@ -476,7 +476,7 @@ void judgeRun(Verdict& v, const GateObservation& seen, const JudgeRules& rules)
     v.findings.clear();   // the failures are the first cause
     if (namesMissingSymbol(std::format("{}\n{}", headline, body))) return refuseGap(v, seen, std::move(failures), std::format("{}\n{}", headline, body));
 
-    const bool nearPass = total >= rules.nearPassMinTests && failed * 100 <= total * rules.nearPassMaxFailPercent;
+    const bool nearPass = rules.nearPass(total, failed);
     if (seen.previous) {
         const auto now = failingTestNames(run);
         std::vector<std::string> before = seen.previous->failingTests;
@@ -532,6 +532,23 @@ std::map<std::string, TestIntent> intentsOf(const std::vector<std::string>& sour
     return intents;
 }
 
+std::vector<std::string> onlyCoveredBy(const std::vector<std::string>& sources, const std::vector<std::string>& names)
+{
+    std::map<std::string, std::size_t> declared, named;
+    for (const auto& source : sources) {
+        std::istringstream lines(source);
+        for (std::string line; std::getline(lines, line);)
+            if (line.contains("covers:"))
+                for (const auto& id : intentOfNotes(line).covers) ++declared[id];
+    }
+    for (const auto& [name, intent] : intentsOf(sources, names))
+        for (const auto& id : intent.covers) ++named[id];
+    std::vector<std::string> out;
+    for (const auto& [id, count] : named)
+        if (count >= declared[id]) out.push_back(id);
+    return out;
+}
+
 std::string allFailuresText(const RunReport& report)
 {
     std::string out;
@@ -576,7 +593,7 @@ std::string describeRules(const JudgeRules& rules)
                              "`intent: guard: <reason>` (it rightly passes against the stubs, and says why); `covers: a1, a2` names the acceptance statements it checks";
     return std::format("- Tester gate: the tests must load, number at least the item's minimum ({}), and {}. A file that fails while loading is a load error, "
                        "never a test.\n"
-                       "- Developer gate: every test of the item's test files must pass. A failure with at least {} tests and at most {} % failing is a near "
+                       "- Developer gate: every test of the item's test files must pass. One failing test of at least {}, or at most {} % failing, is a near "
                        "pass and is repaired rather than divided; the same tests failing again, with at least {} tests and at most {} % failing, sends the tests "
                        "back to the tester. A node that writes tests as well as code has its own tests run before its change too, and judged by their intent there.\n",
                        count, stub, rules.nearPassMinTests, rules.nearPassMaxFailPercent, rules.sameFailuresMinTests, rules.sameFailuresMaxFailPercent);

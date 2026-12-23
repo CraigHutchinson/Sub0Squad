@@ -284,7 +284,7 @@ void library(const std::string& exe)
     const Sequences out = journalled(sq.home());
     const auto ran = [&](const char* key) { return out.contains(key) ? out.at(key) : std::vector<std::string>{}; };
     CHECK_EQ(ran("w-000001 test-stats"), (std::vector<std::string>{"pass"}));
-    CHECK_EQ(ran("w-000001 dev-stats"), (std::vector<std::string>{"fail", "pass"}));
+    CHECK_EQ(ran("w-000001 dev-stats"), (std::vector<std::string>{"near_pass", "pass"}));   // one failure of a small suite
     CHECK_EQ(ran("w-000001 test-page"), (std::vector<std::string>{"pass"}));
     CHECK_EQ(ran("w-000001 dev-page"), (std::vector<std::string>{"pass"}));
     CHECK_EQ(ran("w-000001 (integrate)"), (std::vector<std::string>{"pass"}));

@@ -62,13 +62,20 @@ struct JudgeRules
 {
     std::string testRule = std::string{kTestRule};   ///< `intent`, the only rule (verdict.hpp applies it)
     int defaultMinTests = 1;              ///< used when an item gives none
-    int nearPassMinTests = 10;            ///< a near pass needs at least this many tests ...
-    int nearPassMaxFailPercent = 15;      ///< ... and at most this share failing
+    int nearPassMinTests = 3;             ///< a near pass needs at least this many tests ...
+    int nearPassMaxFailPercent = 15;      ///< ... and at most this share failing, or one test
     int sameFailuresMinTests = 5;         ///< "the same tests fail again": the tests are suspect ...
     int sameFailuresMaxFailPercent = 40;
     bool countSubtests = true;            ///< leaf tests count toward the minimum (a parent with 3 subtests is 3)
 
     [[nodiscard]] std::string id() const;  ///< stable text of every field, recorded in the verdict
+
+    /// The one near-pass rule: some tests fail, and either just one of `nearPassMinTests` or more, or at most `nearPassMaxFailPercent` of them. Such code is
+    /// repaired, not divided, however small its suite.
+    [[nodiscard]] bool nearPass(long total, long failed) const
+    {
+        return failed >= 1 && failed < total && total >= nearPassMinTests && (failed == 1 || failed * 100 <= total * nearPassMaxFailPercent);
+    }
 };
 
 /// The manifest (`kit.json`) and its files.

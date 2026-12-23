@@ -10,7 +10,6 @@ Before adding a rule, find the cause in the run's evidence and ask whether an ex
 
 | # | Change | Why | Proof | Needs |
 |---|---|---|---|---|
-| 6 | **Passing work and small suites:** never set aside the only test of a contract statement; one near-pass rule with a low floor; one plain retry before an interface gap rewrites the card; a rewritten card is checked against its worked examples | L13, G06, L06, S06 | `test_judge`, `test_loop_engine` cases | none |
 | 7 | **Language and project rules become kit data:** page-markup module names, source path per module, stub and import forms, mend and hint patterns, overseer guidance, triage blueprint; widen the page-test refusal; the kit brief and the test audit say the same about waiting | Web rules apply everywhere while C++ and Python lack their equivalents; a new language needs C++ (D10, K03, K04, M16, M15, L21, T09, G13, L14, M24, Q08) | Kit fixtures; census | none |
 | 8 | **Type the decision record** (action, reason, revision) and read root `done` predicates as parsed terms | State is inferred from strings and from searching JSON text | Workflow tests unchanged; a combined-predicate case | none |
 | 9 | **Validator rules that fit any project:** rank sources by what failures name and by imports, not by one past project's file names; one product-tree walk | Ledger R13, R14 | Scripted validator run | none |

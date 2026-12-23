@@ -694,6 +694,29 @@ std::vector<std::string> unownedNewModules(const PlanFinding& finding, const std
     return out;
 }
 
+std::string contradictedExample(std::string_view cardText, const std::vector<std::string>& examples)
+{
+    // `call(args)`, then a word or sign that states its value, then the value: a number, a quoted string, or a word such as true or null.
+    static const std::regex stated(R"(([A-Za-z_][\w.]*\([^()\n]*\))\s*(?:is|=+|=>|->|returns|gives|yields)\s+(-?\d+(?:\.\d+)?|'[^'\n]*'|"[^"\n]*"|true\b|false\b|null\b))");
+    const auto values = [](std::string_view text) {
+        std::vector<std::pair<std::string, std::string>> out;
+        const std::string s{text};
+        for (std::sregex_iterator it(s.begin(), s.end(), stated), end; it != end; ++it) {
+            std::string call = (*it)[1].str(), value = (*it)[2].str();
+            std::erase(call, ' ');
+            if (value.size() > 1 && value.front() == '"') value = "'" + value.substr(1, value.size() - 2) + "'";
+            out.emplace_back(std::move(call), std::move(value));
+        }
+        return out;
+    };
+    const auto said = values(cardText);
+    for (const std::string& example : examples)
+        for (const auto& [call, value] : values(example))
+            for (const auto& [other, given] : said)
+                if (other == call && given != value) return "the card says " + call + " is " + given + ", but its worked example says it is " + value;
+    return {};
+}
+
 bool requestNames(std::string_view request, std::string_view signature)
 {
     const std::string name{signature.substr(0, signature.find('('))};

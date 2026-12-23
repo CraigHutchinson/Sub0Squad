@@ -70,6 +70,10 @@ struct UnmetCall
 /// worked examples can give. Each lowering of a count already there is appended to `mends`.
 void deriveGateCounts(Plan& plan, std::vector<std::string>* mends = nullptr);
 
+/// "" or how `cardText` contradicts a worked example: the same call (`f(1)`) given another value than the example gives it. The examples stay on a rewritten
+/// card and the work is checked against them.
+[[nodiscard]] std::string contradictedExample(std::string_view cardText, const std::vector<std::string>& examples);
+
 /// Whether the request names the function of `signature` (`name(`, `` `name` ``, or a compound name such as `startWave` as a word).
 [[nodiscard]] bool requestNames(std::string_view request, std::string_view signature);
 

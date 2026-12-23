@@ -701,7 +701,7 @@ void intentGate(const fs::path& base, const fs::path& exe)
     write(6, added, head + "    def test_is_callable(self):\n        self.assertTrue(callable(double))\n\n    def test_triples(self):\n        self.assertEqual(double.__name__, 'triple')\n");
     const GateOutcome triples = gateAs(6, false);
     CHECK(triples.verdict.outcome == Outcome::fail);
-    CHECK(triples.verdict.cls == FailureClass::testFailure && has(triples.verdict.forWorker, "test_triples"));
+    CHECK(triples.verdict.cls == FailureClass::nearPass && has(triples.verdict.forWorker, "test_triples"));   // one failure of a small suite
 
     // The job, as the daemon runs it.
     write(7, added, guarded);

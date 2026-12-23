@@ -97,8 +97,10 @@ int main()
         c.depth = 0; c.decomposeTried = true;
         CHECK(decide(c).action == Action::retry);
     }
-    { // Interface mismatch (gate exit 6): go up a scope at once (the card is rewritten to name every export), not another leaf attempt; once only.
+    { // Interface mismatch (gate exit 6): one plain retry with the names first; twice running, the card is rewritten to name every export; once only.
         DecisionContext c; c.workflow = "w"; c.item = "functions"; c.attempt = 1; c.localAttempts = 1; c.failedRole = "gate"; c.hasTestDep = true; c.interfaceGap = true; c.totalAttempts = 1;
+        CHECK(decide(c).action == Action::retry);
+        c.interfaceGapBefore = true;
         CHECK(decide(c).action == Action::rearchitect);
         c.rearchitectTried = true;
         CHECK(decide(c).action == Action::retry);

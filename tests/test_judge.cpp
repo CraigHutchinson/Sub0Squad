@@ -422,13 +422,15 @@ void everyRow()
         EXPECT_CLASS(again, sameFailures);
         CHECK(again.forWorker.starts_with("GATE FAIL: 2 of 5 tests failed\n") && again.forWorker.contains("they may be wrong"));
         EXPECT_CLASS(judged(after(report(5, 2), {"t1", "t3"}, false)), testFailure);   // other tests
-        EXPECT_CLASS(judged(after(report(4, 1), {"t1"}, false)), testFailure);         // too few tests to suspect them
+        EXPECT_CLASS(judged(after(report(4, 1), {"t1"}, false)), nearPass);            // too few tests to suspect them, but one failure of four is near
         EXPECT_CLASS(judged(after(report(5, 3), {"t1", "t2", "t3"}, false)), testFailure);   // too many of them failing
         EXPECT_CLASS(judged(after(report(16, 1), {"t1"}, true)), stuckNearPass);
         EXPECT_CLASS(judged(after(report(16, 1), {}, false)), nearPass);
         EXPECT_CLASS(judged(seenAs(Role::code, report(20, 3))), nearPass);
         EXPECT_CLASS(judged(seenAs(Role::code, report(20, 4))), testFailure);
-        EXPECT_CLASS(judged(seenAs(Role::code, report(9, 1))), testFailure);
+        EXPECT_CLASS(judged(seenAs(Role::code, report(9, 1))), nearPass);            // a small suite's one failure is repaired, not divided
+        EXPECT_CLASS(judged(seenAs(Role::code, report(9, 2))), testFailure);
+        EXPECT_CLASS(judged(seenAs(Role::code, report(2, 1))), testFailure);
         EXPECT_CLASS(judged(seenAs(Role::compose, report(20, 1))), nearPass);
         const Verdict plain = judged(seenAs(Role::code, report(9, 8)));
         CHECK(plain.forWorker.contains("FAIL 1 - t1: 1 !== 2\n  the test expected 2 but the code gave 1 (a.test.mjs:1)\n"));
@@ -446,12 +448,18 @@ void everyRow()
 
 void rulesAreDescribed()
 {
+    {   // setting failing tests aside never leaves a statement unchecked
+        const std::vector<std::string> sources{"// covers: a1\ntest(\"one\", () => {});\n// covers: a1, a2\ntest(\"two\", () => {});\n// covers: a3\ntest(\"three\", () => {});\n"};
+        CHECK(onlyCoveredBy(sources, {"one"}).empty());
+        CHECK_EQ(onlyCoveredBy(sources, {"two"}), (std::vector<std::string>{"a2"}));
+        CHECK_EQ(onlyCoveredBy(sources, {"one", "two"}), (std::vector<std::string>{"a1", "a2"}));
+    }
     const std::string text = describeRules(JudgeRules{});
     CHECK(text.starts_with("- Tester gate: ") && text.contains("\n- Developer gate: ") && text.ends_with("\n"));
-    CHECK(text.contains("`intent: guard: <reason>`") && text.contains("at least 10 tests and at most 15 % failing"));
+    CHECK(text.contains("`intent: guard: <reason>`") && text.contains("One failing test of at least 3, or at most 15 % failing"));
     JudgeRules other;
     other.nearPassMinTests = 12;
-    CHECK(describeRules(other).contains("at least 12 tests"));
+    CHECK(describeRules(other).contains("of at least 12,"));
     CHECK(!verdictFromJson("{}").has_value());
     CHECK(!verdictFromJson(R"J({"schema":"verdict-1","outcome":"maybe"})J").has_value());
 }
@@ -512,7 +520,7 @@ void recordedRun()
         {   // one failure of seven
             const Recorded r = recorded("dev-gta-game-a2", Role::code);
             const Verdict v = judged(r.seen, rules);
-            EXPECT_CLASS(v, testFailure);
+            EXPECT_CLASS(v, nearPass);
             CHECK(v.tests == 7 && v.failed == 1);
             CHECK(v.forWorker.starts_with("GATE FAIL: 1 of 7 tests failed\nFAIL 1 - loads without errors and renders a 3D city scene: Canvas should render non-blank 3D scene | 139 !== 0\n"));
             CHECK(v.forWorker.contains("the test expected 0 but the code gave 139 (gta-game.test.mjs:32)"));
@@ -522,7 +530,7 @@ void recordedRun()
         {
             const Recorded r = recorded("dev-utility-apps-a1", Role::code);
             const Verdict v = judged(r.seen, rules);
-            EXPECT_CLASS(v, testFailure);
+            EXPECT_CLASS(v, nearPass);
             CHECK(v.tests == 3 && v.failed == 1);
             CHECK(v.forWorker.contains("FAIL 1 - File Manager renders with expandable folders: Clicking a .folder should expand it\n"));
             CHECK(r.oldGate.starts_with("GATE FAIL: 1 of 3 tests failed\n"));
@@ -786,7 +794,7 @@ void intentRule()
     }
     {   // a node that wrote no test of its own is judged as a developer: every test passes
         GateObservation seen = intentSeen(Role::code, suiteOf(tests(3, 1)), {}, {});
-        EXPECT_CLASS(judged(seen, rules), testFailure);
+        EXPECT_CLASS(judged(seen, rules), nearPass);
         seen.run = suiteOf(tests(3, 0));
         EXPECT_PASS(judged(seen, rules));
         EXPECT_PASS(judged(seenAs(Role::compose, report(3, 0)), rules));

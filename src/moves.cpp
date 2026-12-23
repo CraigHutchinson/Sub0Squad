@@ -59,7 +59,7 @@ bool guardThinkIfStuck(const DecisionContext& c, Decision& d)
     // are the least likely cause. Thinking is the cheapest change of approach that keeps both.
     d.action = Action::think;
     d.tier = "local";
-    d.reasons.push_back("stuck near pass: this attempt ended on the same files as the one before it, with at most 15 % of the tests failing; another plain repair would end the same way");
+    d.reasons.push_back("stuck near pass: this attempt ended on the same files as the one before it, on a near pass; another plain repair would end the same way");
     d.reasons.push_back("tests of which nearly all pass are probably right: the manager applies strategy 'think' first (reasoning on), before the tests are sent back or the card is rewritten");
     return true;
 }
@@ -88,6 +88,9 @@ bool guardTestsRepeat(const DecisionContext& c, Decision& d)
 bool guardInterfaceGap(const DecisionContext& c, Decision& d)
 {
     if (!c.interfaceGap || c.rearchitectTried) return false;
+    // A name missing once is the author's slip, and the gate has named it: rewriting the card would move the target. Twice running is the contract's gap.
+    if (!c.interfaceGapBefore && c.localAttempts < c.maxLocalAttempts)
+        return take(d, Action::retry, "local", "a name the tests need is not provided: one plain retry with the names first, before the card is rewritten");
     // Widen before retrying: a missing export or symbol is a gap between two modules' contracts, which a second attempt at one file cannot close.
     return take(d, Action::rearchitect, "local", "interface mismatch (a name the tests need is not provided): the contract is incomplete or the tests overreach, so the next scope up rewrites the card to name every export before another attempt at the file");
 }
@@ -113,7 +116,7 @@ bool guardRetry(const DecisionContext& c, Decision& d)
 bool guardNearPassRetry(const DecisionContext& c, Decision& d)
 {
     if (!c.nearPass || c.localAttempts >= c.maxLocalAttempts + c.maxNearPassRepairs) return false;
-    return take(d, Action::retry, "local", "near pass (at most 15 % of the tests fail): repair the best code so far instead of dividing the item");
+    return take(d, Action::retry, "local", "near pass: repair the best code so far instead of dividing the item");
 }
 
 bool guardSections(const DecisionContext& c, Decision& d)
