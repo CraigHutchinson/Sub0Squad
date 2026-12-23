@@ -53,6 +53,15 @@ if [ "$clean" -eq 1 ] && [ -f "$record" ]; then
     fi
 fi
 
+# Builds and tests share the machine with other sessions' builds and tests; only timing has it alone (Sub0Perf's `lease run`). A wait names the holder and
+# ends in status 75, "retry: held by ...". Outside step(), so that is seen while it happens.
+lease="$beside/Sub0Perf/tools/perf/bench_check.py"
+if [ -z "${SUB0PERF_LEASE:-}" ] && [ -f "$lease" ] && grep -q 'lease run' "$lease"; then
+    again=(--build-dir "$builddir")
+    [ "$published" -eq 0 ] || again+=(--published)
+    exec python3 "$lease" lease run --what "verify $tier ($root)" -- bash "$root/scripts/verify.sh" "${again[@]}" "$tier"
+fi
+
 log="$(mktemp)"
 trap 'rm -f "$log"' EXIT
 step() {   # step NAME COMMAND...: quiet on success, the tail of its output on failure
