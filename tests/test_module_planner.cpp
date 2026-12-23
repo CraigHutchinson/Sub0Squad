@@ -125,6 +125,25 @@ int main()
         CHECK_EQ(reviews.load(), 2);
         removeTree(d);
     }
+    {   // polish rewrites accepted cards: what it wrote is reviewed, and a polished plan with a blocking finding is not taken
+        const fs::path d = makeTempDir("module-cards-polished");
+        const std::string worse = cards("app-alpha", "dev-app-alpha", "[]", "alpha(n) returns n plus one hundred");
+        std::atomic<int> alphaAsked{0}, reviews{0}, polishes{0};
+        fake::Engine engine([&](const fake::Request& r, int) {
+            if (about(r, "app.alpha")) return fake::Reply{alphaAsked++ == 0 ? alpha : worse};
+            if (about(r, "app.beta")) return fake::Reply{beta};
+            if (r.all().find("# Accepted Plan") != std::string::npos)
+                return fake::Reply{polishes++ == 0 ? "FINDING | testability | dev-app-alpha | major | name the result\nVERDICT: revise\n" : "VERDICT: accept\n"};
+            return fake::Reply{reviews++ == 0 ? "VERDICT: accept\n" : "FINDING | domain | dev-app-alpha | blocking | one hundred is not one\nVERDICT: revise\n"};
+        });
+        auto a = args(d, engine);
+        a.insert(a.end(), {"--plan-review", "--plan-polish"});
+        CHECK_EQ(runLlmPlanner(a), 0);
+        CHECK_EQ(reviews.load(), 2);
+        const std::string plan = slurp(d / "plan.json");
+        CHECK(plan.find("returns n + 1") != std::string::npos && plan.find("one hundred") == std::string::npos);
+        removeTree(d);
+    }
     {   // every prompt of the path, for the census (cmake/CheckCensus.cmake): an existing product, a brief, refused and hollow cards, revisions from review
         // findings, a recurring disagreement settled once, the existing file nobody edits, unmet calls, and a polish round
         const fs::path d = makeTempDir("module-cards-census");
@@ -159,7 +178,7 @@ int main()
         auto a = args(d, engine);
         a.insert(a.end(), {"--plan-review", "--plan-polish"});
         CHECK_EQ(runLlmPlanner(a), 0);
-        CHECK_EQ(reviews.load(), 4);
+        CHECK_EQ(reviews.load(), 5);
         removeTree(d);
     }
     return finish();

@@ -89,6 +89,16 @@ bool reviewModulePlan(PlanningRun& run, ModuleSet& modules, PlanPublisher& publi
     };
     std::set<std::string> openIssueKeys;
     bool unresolvedBlocking = false;
+    // What a reviewer reads about a plan: the cards alone, the scaffold's paths, and what was open before.
+    const auto reviewOf = [&](const Plan& plan, const std::vector<PlanFinding>* priorOpen) {
+        Plan bare = plan;
+        std::string scList;
+        for (const auto& f : bare.scaffold) scList += "- " + f.path + "\n";
+        bare.scaffold.clear();
+        bare.base.clear();
+        return planReviewRequest({.request = request, .plan = plan, .designDoc = designDocText, .designBrief = designBriefText,
+                                  .candidate = bare, .scaffoldList = scList, .briefLast = true, .priorOpen = priorOpen});
+    };
     if (planReviewEnabled) {
         EngineProfile reviewEngine = reviewEngineBase;
         std::string prevFindingSig;
@@ -103,13 +113,7 @@ bool reviewModulePlan(PlanningRun& run, ModuleSet& modules, PlanPublisher& publi
         std::vector<PlanFinding> priorOpen;
         reviewEngine.thinking = true;   // a trace needs to reason before it judges
         for (int r = 1; r <= maxPlanReviews; ++r) {
-            Plan bare = finalPlan;
-            std::string scList;
-            for (const auto& f : bare.scaffold) scList += "- " + f.path + "\n";
-            bare.scaffold.clear();
-            bare.base.clear();
-            const std::string revUser = planReviewRequest({.request = request, .plan = finalPlan, .designDoc = designDocText, .designBrief = designBriefText,
-                                                            .candidate = bare, .scaffoldList = scList, .briefLast = true, .priorOpen = &priorOpen});
+            const std::string revUser = reviewOf(finalPlan, &priorOpen);
             const std::vector<ChatMessage> revMsgs{{"system", renderPrompt("reviewer/plan-review-system")}, {"user", revUser}};
             const ReplyBudget rb = replyBudget(reviewEngine, revMsgs, reviewCap(maxTokensArg));
             ++totalCalls;
@@ -290,6 +294,8 @@ bool reviewModulePlan(PlanningRun& run, ModuleSet& modules, PlanPublisher& publi
         }
         if (unresolvedBlocking && fewestAt > 0) writeFile(dir / "plan.candidate.json", best.toJson());   // the best that was reviewed, for whoever decides
         if (!unresolvedBlocking && planPolishEnabled) {
+            const Plan unpolished = finalPlan;
+            bool polishedCards = false;
             std::string prevPolSig;
             for (int pr = 1; pr <= planPolishRounds; ++pr) {
                 Plan bare = finalPlan;
@@ -326,8 +332,29 @@ bool reviewModulePlan(PlanningRun& run, ModuleSet& modules, PlanPublisher& publi
                 (void)runBatch(pBatch);
                 finalPlan = assemble();
                 fixStaticScaffolds();
+                polishedCards = true;
                 const std::string prevPlan = publisher.planKey;
                 publisher.planKey = publisher.publish("plan", ++publisher.planRev, "plan.json", finalPlan.toJson(), "planner", prevPlan);
+            }
+            // Polish rewrites accepted cards, so what it wrote is reviewed too: a plan it made worse is put back.
+            if (polishedCards) {
+                const int round = static_cast<int>(planReviewRounds.size()) + 1;
+                const std::vector<ChatMessage> msgs{{"system", renderPrompt("reviewer/plan-review-system")}, {"user", reviewOf(finalPlan, nullptr)}};
+                const ReplyBudget b = replyBudget(reviewEngine, msgs, reviewCap(maxTokensArg));
+                ++totalCalls;
+                const auto reply = model.ask(reviewEngine, msgs, {"call/plan-reviewer/polished", "plan-reviewer after polish", "plan-reviewer", "", "reviewer", round, totalCalls},
+                                             b.tokens, timeoutSec);
+                const PlanReply said = reply ? readPlanReply(reply->content) : PlanReply{};
+                if (reply) {
+                    planReviewRounds.push_back({.round = round, .turn = totalCalls, .verdict = said.verdict, .raw = reply->content, .findings = said.findings});
+                    (void)publisher.publish("plan-review", round, "plan-review.json", writePlanReview(), "plan-reviewer", "planning/plan-review@r" + std::to_string(round - 1), publisher.planKey);
+                }
+                if (!reply || said.verdict == "none" || std::ranges::any_of(said.findings, &PlanFinding::blocks)) {
+                    std::fprintf(stderr, "llm-planner: the polished plan %s: the plan as it stood before polish is kept\n",
+                                 !reply || said.verdict == "none" ? "was not judged" : "has blocking findings");
+                    finalPlan = unpolished;
+                    publisher.planKey = publisher.publish("plan", ++publisher.planRev, "plan.json", finalPlan.toJson(), "planner", publisher.planKey);
+                }
             }
         }
     }
