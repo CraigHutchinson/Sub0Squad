@@ -153,9 +153,14 @@ std::map<std::string, ProjectFile> projectFiles(const std::map<std::string, std:
     return files;
 }
 
-std::string answerProjectRead(const ReadRequest& request, const std::map<std::string, ProjectFile>& project, bool& found)
+std::size_t projectReadRoom(int contextTokens, int maxTokens)
 {
-    constexpr std::size_t kWholeFile = 6000;   // characters: a file up to this is shown whole, a longer one with its long bodies folded (READ them by name)
+    // As many characters as the window has tokens left over after the reply: about a third of what is free, so a read never crowds out the work.
+    return static_cast<std::size_t>(std::max(6000, contextTokens - maxTokens));
+}
+
+std::string answerProjectRead(const ReadRequest& request, const std::map<std::string, ProjectFile>& project, std::size_t room, bool& found)
+{
     const std::string path = request.path.starts_with("./") ? request.path.substr(2) : request.path;
     const auto file = project.find(path);
     found = file != project.end();
@@ -165,7 +170,7 @@ std::string answerProjectRead(const ReadRequest& request, const std::map<std::st
         return "=== " + request.path + ": no such file in the project ===\nThe project's files: " + names + "\n";
     }
     std::string answer = "=== " + path + ": read only, " + file->second.origin + " ===\n";
-    if (request.from == 0 && request.symbol.empty()) return answer + foldedViewFor(path, file->second.text, {}, kWholeFile) + "\n";
+    if (request.from == 0 && request.symbol.empty()) return answer + foldedViewFor(path, file->second.text, {}, room) + "\n";
     ReadRequest asked = request;
     asked.path = path;
     return answer + answerRead(asked, file->second.text);

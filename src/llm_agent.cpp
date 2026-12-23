@@ -298,7 +298,7 @@ int runLlmAgent(const std::vector<std::string>& args)
                 for (const auto& rq : requests) {
                     if (const auto f = currentFiles.find(rq.path); f != currentFiles.end()) { answer += answerRead(rq, f->second); continue; }
                     bool found = false;
-                    answer += answerProjectRead(rq, project, found);
+                    answer += answerProjectRead(rq, project, projectReadRoom(engine->contextTokens, maxTokens), found);
                     if (!found) ++notFound;
                 }
                 // Reads are bounded (row 36): two read-only replies are answered without using a turn; from the third each one is a spent turn.

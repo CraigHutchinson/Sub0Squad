@@ -33,9 +33,11 @@ bool writeFile(const std::filesystem::path& p, const std::string& text);
 /// them. `origin` says whose text it is. What a worker may WRITE is unchanged: its item's own files.
 struct ProjectFile { std::string text, origin; };
 [[nodiscard]] std::map<std::string, ProjectFile> projectFiles(const std::map<std::string, std::string>& starting, const Plan& plan, const std::filesystem::path& dir);
-/// The answer to a read of a file that is not the worker's own: the project's text, marked read only (whole when small, else folded), or the list of the
+/// The characters one project read may show whole: what a model with this window and reply budget can take in, and never under 6,000.
+[[nodiscard]] std::size_t projectReadRoom(int contextTokens, int maxTokens);
+/// The answer to a read of a file that is not the worker's own: the project's text, marked read only (whole when it fits `room`, else folded), or the list of the
 /// project's files when there is no such file. `found` says which of the two it is.
-[[nodiscard]] std::string answerProjectRead(const ReadRequest& request, const std::map<std::string, ProjectFile>& project, bool& found);
+[[nodiscard]] std::string answerProjectRead(const ReadRequest& request, const std::map<std::string, ProjectFile>& project, std::size_t room, bool& found);
 
 /// The guidance note for this attempt (a disputed test, a send-down, the manager's): `nodes/<id>/dispute.txt`, clipped, consumed once (renamed `dispute-used-N.txt`).
 [[nodiscard]] std::string takeDispute(const std::filesystem::path& dir, const std::string& itemId, int attempt);

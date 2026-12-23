@@ -312,6 +312,14 @@ int main()
         }
         CHECK(slurp(attemptDir(d, 2) / "agent.json").find("\"reads\":3") != std::string::npos);
     }
+    {   // A project read is as large as the model can take, not a fixed cut: a long file is whole in a wide window and folded in a narrow one.
+        std::string body = "def long_one():\n";
+        for (int i = 0; i < 400; ++i) body += "    value_" + std::to_string(i) + " = " + std::to_string(i) + "\n";
+        const std::map<std::string, agent::ProjectFile> project{{"lib.py", {body, "accepted from a"}}};
+        bool found = false;
+        CHECK(agent::answerProjectRead({"lib.py", 0, 0, {}}, project, agent::projectReadRoom(65536, 8000), found).find("value_399 = 399") != std::string::npos && found);
+        CHECK(agent::answerProjectRead({"lib.py", 0, 0, {}}, project, agent::projectReadRoom(8000, 3000), found).find("value_399 = 399") == std::string::npos);
+    }
     {   // A read answer is what the worker asked to see: it is never clipped like a gate's output (2,400 characters). Clipped, the worker read the same
         // lines again until its turns ran out (tier 1 of 2026-11-17).
         const fs::path d = workflow("canvas-longread");

@@ -937,7 +937,7 @@ int runCanvasAttempt(const AttemptContext& a)
                 for (const auto& rq : parsed.reads) {
                     if (!canvas.has(rq.path)) {
                         bool found = false;
-                        answer += answerProjectRead(rq, project, found);
+                        answer += answerProjectRead(rq, project, projectReadRoom(a.engine.contextTokens, a.maxTokens), found);
                         if (!found) ++notFound;
                         readEarlier = -2;
                         continue;
