@@ -67,6 +67,7 @@ int main()
         const std::vector<std::string> leaves{"app.ui.menu", "app.ui.hud", "app.audio"};
         CHECK_EQ(leavesForFinding("dev-app-ui-hud", leaves), (std::vector<std::size_t>{1}));
         CHECK_EQ(leavesForFinding("app.audio", leaves), (std::vector<std::size_t>{2}));
+        CHECK_EQ(leavesForFinding("dev-app-ui-theme", {"app.ui", "app.ui.theme"}), (std::vector<std::size_t>{1}));   // not its parent too
         CHECK_EQ(leavesForFinding("app.ui", leaves), (std::vector<std::size_t>{0, 1}));
         CHECK_EQ(leavesForFinding("`app.ui`", leaves), (std::vector<std::size_t>{0, 1}));
         CHECK(leavesForFinding("plan", leaves).empty());
@@ -244,12 +245,6 @@ int main()
             broken.scaffold[1].content = "#include \"wc/wc.hpp\"\nnamespace wc { std::size_t countWords(const std::string& t) { return 0 } }\n";
             const std::string bad = scaffoldProblems(broken.toJson());
             CHECK(bad.find("does not compile") != std::string::npos && bad.find("src/wc.cpp") != std::string::npos);
-            // A "stub" that is the real program makes the tests pass against it: refused by length.
-            Plan real = *plan;
-            for (int i = 0; i < 40; ++i) real.scaffold[1].content += "// line\n";
-            bool sawLong = false;
-            for (const auto& s : checkPlan(real)) sawLong = sawLong || s.find("longer than 30 lines") != std::string::npos;
-            CHECK(sawLong);
             // The kit's account of a plan's own scaffold names no project's files (the calculator's fixture brief does, test_kit).
             CHECK(workerBrief(builtinKit("cpp/app@1"), *plan).find("calc") == std::string::npos && workerBrief(builtinKit("cpp/app@1"), *plan).find("helpers/app.hpp") != std::string::npos);
             // A plan may not supply the kit's instruments or a tester's files.

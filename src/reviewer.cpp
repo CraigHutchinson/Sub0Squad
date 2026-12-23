@@ -162,8 +162,10 @@ std::expected<Review, std::string> readReply(const std::string& reply, const Pla
     if (!haveVerdict) return std::unexpected("there is no VERDICT line");
     int now = 0;
     for (const auto& f : r.findings) now += f.proposed == Disposition::now ? 1 : 0;
+    // A finding proposed now is work to do, whatever the verdict line says: refusing the disagreement cost a call each time, and the second reply kept the finding
+    // and changed only the line (53 of 54 recorded). `revise` with nothing proposed now stays refused: it names no work, and the reviewer must say what.
+    if (now > 0) r.verdict = "revise";
     if (r.verdict == "revise" && now == 0) return std::unexpected("a revise verdict needs a finding proposed now");
-    if (r.verdict == "accept" && now > 0) return std::unexpected("an accept verdict cannot have a finding proposed now: say revise, or propose register");
     const auto ids = statementIds(item);
     std::set<std::string> answered;
     for (const auto& s : r.statements) answered.insert(s.id);

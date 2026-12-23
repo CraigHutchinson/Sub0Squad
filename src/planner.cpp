@@ -339,11 +339,22 @@ std::vector<std::size_t> leavesForFinding(const std::string& item, const std::ve
     };
     std::string wanted = slug(item);
     std::erase_if(wanted, [](char ch) { return ch == '`' || ch == '*' || ch == '"' || ch == '\''; });   // a model often quotes the name
+    // Whole names only: `dev-app-ui-theme` is that module and not `app.ui` too.
+    std::vector<std::string> said;
+    std::string word;
+    for (const char ch : wanted + " ") {
+        if (std::isalnum(static_cast<unsigned char>(ch)) || ch == '-' || ch == '_') { word += ch; continue; }
+        while (!word.empty() && word.back() == '-') word.pop_back();
+        for (const std::string_view role : {"dev-", "test-"})
+            if (word.starts_with(role)) { word.erase(0, role.size()); break; }
+        if (!word.empty()) said.push_back(word);
+        word.clear();
+    }
     std::vector<std::size_t> named, under;
     for (std::size_t i = 0; i < leafIds.size(); ++i) {
         const std::string leaf = slug(leafIds[i]);
-        if (item.find(leafIds[i]) != std::string::npos || wanted.find(leaf) != std::string::npos) named.push_back(i);
-        else if (!wanted.empty() && leaf.starts_with(wanted + "-")) under.push_back(i);
+        if (std::ranges::find(said, leaf) != said.end()) named.push_back(i);
+        else if (std::ranges::any_of(said, [&](const std::string& name) { return leaf.starts_with(name + "-"); })) under.push_back(i);
     }
     return named.empty() ? under : named;
 }
@@ -1023,6 +1034,7 @@ int runLlmPlanner(const std::vector<std::string>& args)
                 std::string errataBlock;
                 for (const auto& f : rr.findings)
                     if (f.category == "brief-errata") errataBlock += "- " + f.text + "\n";
+                if (!errataBlock.empty()) errataBlock = unsaidPoints(designBriefText, errataBlock);
                 if (!errataBlock.empty()) {
                     designBriefText += "\n## Errata (Plan Review Round " + std::to_string(r) + ")\n" + errataBlock;
                     writeFile(dir / "design-brief.md", designBriefText + "\n");
@@ -1043,6 +1055,8 @@ int runLlmPlanner(const std::vector<std::string>& args)
                 unresolvedBlocking = blocking > 0;
                 if (fewestAt == 0 || blocking < fewest) { fewest = blocking; fewestAt = r; best = finalPlan; }
                 if (rr.verdict != "revise" || r == maxPlanReviews) break;
+                // Nothing blocking was left and one round of revision for the rest has been had: further rounds mostly rewrite sound cards and bring blockers back.
+                if (fewestAt > 0 && fewest == 0 && r > fewestAt) break;
                 if (!curSig.empty() && curSig == prevFindingSig) {
                     std::fprintf(stderr, "llm-planner: plan-review stagnated at round %d\n", r);
                     break;
@@ -1116,7 +1130,7 @@ int runLlmPlanner(const std::vector<std::string>& args)
                     }
                 }
                 for (const auto& f : rr.findings) {   // minor findings are for the polish pass: revising sound cards for them breeds new contradictions
-                    if (!f.needsWork()) continue;
+                    if (!f.needsWork() && !planReviewStrict) continue;   // strict carries minor findings forward, so their authors are told of them
                     std::vector<std::string> leafIds;
                     for (const auto& leaf : design->leaves) leafIds.push_back(leaf.id);
                     std::set<std::size_t> hit = leavesNamed(f.item + " " + f.text, leafIds);   // both sides of a disagreement hear of it
@@ -1453,7 +1467,7 @@ int runLlmPlanner(const std::vector<std::string>& args)
                         judged = true;
                         if (said.verdict == "revise")
                             for (const auto& f : said.findings)
-                                if (f.needsWork() || said.findings.size() <= 3) problems.push_back("[plan-review:" + f.category + "] " + f.item + ": " + f.text);
+                                if (f.needsWork()) problems.push_back("[plan-review:" + f.category + "] " + f.item + ": " + f.text);
                     }
                     if (!judged) {
                         std::fprintf(stderr, "llm-planner: the plan as it stands was not reviewed: it is held\n");

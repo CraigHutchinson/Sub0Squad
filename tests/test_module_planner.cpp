@@ -110,5 +110,20 @@ int main()
         CHECK(slurp(d / "plan.json").find("a *= 1") == std::string::npos);
         removeTree(d);
     }
+    {   // once nothing blocking is left, the rest gets one round of revision and no more, however the major findings move about
+        const fs::path d = makeTempDir("module-cards-converged");
+        std::atomic<int> reviews{0};
+        fake::Engine engine([&](const fake::Request& r, int) {
+            if (about(r, "app.alpha")) return fake::Reply{alpha};
+            if (about(r, "app.beta")) return fake::Reply{beta};
+            const int n = reviews++;
+            return fake::Reply{std::string{"FINDING | interface | dev-app-"} + (n % 2 ? "beta" : "alpha") + " | major | the unit of value " + std::to_string(n) + " is not stated\nVERDICT: revise\n"};
+        });
+        auto withReview = args(d, engine);
+        withReview.push_back("--plan-review");
+        CHECK_EQ(runLlmPlanner(withReview), 0);
+        CHECK_EQ(reviews.load(), 2);
+        removeTree(d);
+    }
     return finish();
 }

@@ -308,6 +308,15 @@ int main()
             CHECK(rq.size() == 2 && has(rq[1].last(), "needs a finding proposed now"));
             CHECK(!fs::exists(passDir(d, 1) / "review.json"));
         }
+        {   // a finding proposed now is work to do, whatever the verdict line says: taken as `revise` at once
+            fs::remove(passDir(d, 1) / "review.json");
+            fake::Engine engine({{"VERDICT: accept\nSTATEMENT | a1 | met |\nSTATEMENT | a2 | met |\nFINDING | gap | a1 | 3 | S | now | calc/engine.py:1 | modulo is missing\n"}});
+            CHECK_EQ(runLlmReviewer(mock(d, 1, {"--engine", engine.profile(), "--timeout", "30"})), 0);
+            CHECK_EQ(engine.requestCount(), static_cast<std::size_t>(1));
+            const auto review = reviewFromJson(slurp(passDir(d, 1) / "review.json"));
+            CHECK(review && review->verdict == "revise");
+            fs::remove(passDir(d, 1) / "review.json");
+        }
         {   // a failing engine is exit 2; a pass with no output is exit 1; a bad independence is usage
             fake::Engine engine({{"engine down", "stop", "", 48, 0, 0, 500}});
             CHECK_EQ(runLlmReviewer(mock(d, 1, {"--engine", engine.profile(), "--timeout", "30"})), 2);

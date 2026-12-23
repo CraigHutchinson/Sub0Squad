@@ -529,7 +529,7 @@ int runLlmArchitect(const std::vector<std::string>& args)
             if (!include && decision != "declined") error = "\"decision\" must be \"included\" or \"declined\"";
             else if (answer.empty()) error = "\"answer\" is missing: tell the tester what was decided and why";
             else if (include && !parseCard(json, card)) error = "to include, the reply needs the whole new \"contract\"";
-            else if (include && card.estimatedTokens() > 1500) error = "the new card is over the token budget";
+            else if (include && card.estimatedTokens() > Plan::kCardBudgetTokens) error = "the new card is over the token budget";
             else {
                 std::string reply = clipped(answer, 1200);
                 if (include) {
@@ -572,7 +572,7 @@ int runLlmArchitect(const std::vector<std::string>& args)
         } else {
             WorkCard card;
             if (!parseCard(json, card)) error = "the rewritten card is not valid";
-            else if (card.estimatedTokens() > 1500) error = "the rewritten card is over the token budget";
+            else if (card.estimatedTokens() > Plan::kCardBudgetTokens) error = "the rewritten card is over the token budget";
             else if (const std::string wrong = wrongIn(card); !wrong.empty()) error = renderPrompt("architect/wrong-import", {{"problems", wrong}});
             else {
                 // What the new card drops is said, not silently lost: the revision replaces the acceptance lines.

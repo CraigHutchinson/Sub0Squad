@@ -668,6 +668,8 @@ Verdict judgeObserved(const GateObservation& seen, const JudgeRules& rules)
 
     if (!seen.precheck.empty() && seen.precheck.front().cls == FailureClass::intentMismatch)   // refused before any run: tests that could not pass
         refuse(v, FailureClass::intentMismatch, seen.precheck, "a test that cannot pass", seen.precheck.front().message + "\n", "change how that test loads the module.");
+    else if (!seen.precheck.empty() && seen.precheck.front().cls == FailureClass::testFailure)   // the entry's live page: it loaded and ran, and did the wrong thing
+        refuse(v, FailureClass::testFailure, seen.precheck, "the page fails in the browser", seen.precheck.front().message + "\n", "fix what the browser reported.");
     else if (!seen.precheck.empty()) refuseCompile(v, seen, seen.precheck, "does not compile");
     else if (seen.run) judgeRun(v, seen, rules);
     else return fault("the gate observed no test run");

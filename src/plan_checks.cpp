@@ -143,6 +143,11 @@ std::vector<std::string> mendPlan(Plan& plan, const KitManifest* kit)
             mends.push_back("scaffold '" + f.path + "' dropped: the project type supplies it");
             return true;
         });
+    std::erase_if(plan.scaffold, [&](const PlanFile& f) {   // an empty file says nothing: whoever needs it is told it is missing
+        if (!f.content.empty()) return false;
+        mends.push_back("scaffold '" + f.path + "' dropped: it is empty");
+        return true;
+    });
     if (root && root->planRules == "web-modules")   // a page or stylesheet a developer's contract names and no item writes: its author may not write it, so no pass could succeed
         for (auto& it : plan.items) {
             if (!writesCode(workOf(it))) continue;
@@ -361,10 +366,6 @@ std::vector<std::string> checkPlan(const Plan& plan, const KitManifest* kit)
             for (const auto& f : it.files)
                 if (!endsWith(f, suffix) || f.rfind("tests/", 0) != 0)
                     problems.push_back("tester item '" + it.id + "': the test file '" + f + "' must be named tests/NAME" + suffix + " (the build compiles exactly those)");
-        for (const auto* list : {&it.card.acceptance, &it.card.examples})
-            for (const auto& line : *list)
-                if (line.find("handled correctly") != std::string::npos || line.find("Other special") != std::string::npos)
-                    problems.push_back("item '" + it.id + "': '" + line.substr(0, 60) + "' is filler, not a check or an example; state something observable or leave it out");
     }
     std::set<std::string> testerIds;
     for (const auto& it : plan.items) if (workOf(it) == Work::tests) testerIds.insert(it.id);
@@ -429,9 +430,6 @@ std::vector<std::string> checkPlan(const Plan& plan, const KitManifest* kit)
         const auto has = [&](const std::string& path) { return std::any_of(plan.scaffold.begin(), plan.scaffold.end(), [&](const PlanFile& f) { return f.path == path; }); };
         const bool header = std::any_of(plan.scaffold.begin(), plan.scaffold.end(), [](const PlanFile& f) { return f.path.rfind("include/", 0) == 0 && (endsWith(f.path, ".hpp") || endsWith(f.path, ".h")); });
         if (!header) problems.push_back("the plan's scaffold has no header under include/: write the project's interface as a header (scaffold: [{\"path\": \"include/NAME/NAME.hpp\", \"content\": \"...\"}]) that declares what the developers implement");
-        for (const auto& f : plan.scaffold)
-            if (endsWith(f.path, ".cpp") && std::count(f.content.begin(), f.content.end(), '\n') > 30)
-                problems.push_back("the stub '" + f.path + "' is longer than 30 lines: a stub only defines each declared function with a neutral body (return 0; or an empty main). The real code is the developer's work, and a stub that already works makes the tests pass against it");
         for (const auto& it : plan.items) {
             if (!writesCode(workOf(it))) continue;
             for (const auto& f : it.files)
@@ -458,7 +456,7 @@ std::string checkWebModules(const Plan& plan)
         return writesCode(workOf(i)) && std::find(i.files.begin(), i.files.end(), "index.html") != i.files.end(); });
     if (!page && std::none_of(plan.base.begin(), plan.base.end(), [](const PlanFile& f) { return f.path == "index.html"; }))
         missing += "no developer item writes index.html: it is the page a person opens, and nothing assembles it after the items. Add it to a developer item (with its "
-                   "tester item; the tests read index.html as text) that depends on the modules it loads; when the request asks for a single file, one item writes "
+                   "tester item; its tests open it in the browser) that depends on the modules it loads; when the request asks for a single file, one item writes "
                    "all of index.html with its CSS and script embedded, and it loads no module\n";
     // A developer item is written with sight of what it depends on only: one that wires modules without depending on their items writes them blind.
     // The page depends on every module's item; any other item on those its card says it imports from.
@@ -554,8 +552,10 @@ std::vector<std::string> checkWebScaffoldImports(const Plan& plan)
                 "for (", "for(", "while (", "while(", "switch (", "switch(",
                 "new Map(", "new Set(", "addEventListener(", "requestAnimationFrame("
             };
+            static const std::regex comment{R"((^|[^:'"])//[^\n]*|/\*[\s\S]*?\*/)"};
+            const std::string code = std::regex_replace(f.content, comment, "$1");   // a comment that says "for (each) ..." is not a loop
             for (const std::string_view marker : kImplMarkers) {
-                if (f.content.find(marker) != std::string::npos) {
+                if (code.find(marker) != std::string::npos) {
                     problems.push_back("scaffold '" + f.path + "' contains implementation logic ('" + std::string{marker} + "'): keep stubs non-functional (exported declarations with neutral returns only) so intent:new tests fail against the stub");
                     break;
                 }

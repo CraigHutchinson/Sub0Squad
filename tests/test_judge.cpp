@@ -319,6 +319,13 @@ void everyRow()
         CHECK(gap.forWorker.starts_with("GATE FAIL: INTERFACE MISMATCH: does not compile"));
         CHECK(gap.forWorker.contains("The tests need these names") && gap.forWorker.contains("imports evaluate from calc.hpp"));
     }
+    {   // the entry's live page failing in the browser is said as that, not as a compile error
+        GateObservation seen;
+        seen.precheck = {found("entry-node live Chrome drive check failed:\n  - 1 runtime browser error(s)", "index.html", 0, FailureClass::testFailure)};
+        const Verdict v = judged(seen);
+        EXPECT_CLASS(v, testFailure);
+        CHECK(v.forWorker.starts_with("GATE FAIL: the page fails in the browser") && !v.forWorker.contains("does not compile"));
+    }
     {   // 5: a build that failed
         RunReport run;
         run.buildErrors = {found("undefined reference to `calc::evaluate()'", "tests/eval.test.cpp", 5)};

@@ -13,10 +13,21 @@
 namespace sub0squad {
 
 namespace {
+/// Whether `text` uses `word` as a word of its own (or a phrase as words of their own): `pip` is not in "pipeline", nor `web` in "cobweb".
+bool names(const std::string& text, std::string_view word)
+{
+    const auto letter = [](char c) { return std::isalnum(static_cast<unsigned char>(c)) != 0; };
+    for (std::size_t at = text.find(word); at != std::string::npos; at = text.find(word, at + 1)) {
+        const std::size_t end = at + word.size();
+        std::size_t after = end;
+        if (after < text.size() && text[after] == 's') ++after;   // the plural is the word
+        if ((at == 0 || !letter(text[at - 1])) && (after >= text.size() || !letter(text[after]))) return true;
+    }
+    return false;
+}
 bool has(const std::string& text, std::initializer_list<const char*> words)
 {
-    for (const char* w : words) if (text.find(w) != std::string::npos) return true;
-    return false;
+    return std::ranges::any_of(words, [&](const char* w) { return names(text, w); });
 }
 // A blueprint builds exactly one thing, so it takes a request FOR that thing and no other: every word is the thing, a platform or filler. A request that
 // only MENTIONS a calculator (an operating system with one among its apps) goes to a planner: a needless plan costs a call, the wrong project costs the run.
@@ -41,7 +52,7 @@ bool asksOnlyForCalculator(const std::string& lowercase)
 /// How many of the kit's request words the request uses.
 std::size_t wordsUsed(const KitManifest& kit, const std::string& lowercase)
 {
-    return static_cast<std::size_t>(std::ranges::count_if(kit.requestWords, [&](const std::string& word) { return lowercase.contains(word); }));
+    return static_cast<std::size_t>(std::ranges::count_if(kit.requestWords, [&](const std::string& word) { return names(lowercase, word); }));
 }
 
 /// Whether `kit` is one of the three the platform wording above already sorts.

@@ -216,6 +216,7 @@ struct VisualReviewOutcome
 {
     bool ran = false;
     bool passed = true;
+    std::string notRun;      // why screenshots that exist were not reviewed
     int severityScore = 0;   // blocking = 3, major = 1 so visual progress (blocking -> major -> pass) ratchets forward
     std::string findings;
     std::string raw;
@@ -431,6 +432,7 @@ int runLlmValidator(const std::vector<std::string>& args)
         const auto reply = model.ask(*engine, msgs, {"call/validator/visual/" + tag, "visual reviewer " + tag, "visual-reviewer", tag, "reviewer", 1, calls}, 2048, std::min(timeoutSec, 180));
         if (!reply) {
             std::fprintf(stderr, "llm-validate: visual review (%s) skipped: %s\n", tag.c_str(), reply.error().c_str());
+            out.notRun = reply.error();
             return out;
         }
         out.ran = true;
@@ -884,6 +886,7 @@ int runLlmValidator(const std::vector<std::string>& args)
     }
 
     const VisualReviewOutcome finalVis = runVisualReview("final");
+    if (!finalVis.notRun.empty()) reportMd << "## Final Visual Review\n- **NOT REVIEWED**: nobody looked at the screenshots (" << finalVis.notRun << ")\n\n";
     if (finalVis.ran) {
         reportMd << "## Final Visual Review\n- **" << (finalVis.passed ? "PASS" : "FAIL") << "**\n";
         if (!finalVis.findings.empty()) reportMd << finalVis.findings;

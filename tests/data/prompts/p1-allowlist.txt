@@ -193,5 +193,6 @@ planner|[plan-review] the review gave no verdict: reply
 planner|llm-planner: plan-review round %d asked a tester
 planner|Entry: include index.html in files and stub it. 
 planner|llm-planner: taking the plan of review round %d,
+planner|llm-planner: per-module '%s': the dependency on 
 designer|: a page's markup and styling are not modules. K
 designer|\nSend all of it again, changing only what the r

@@ -222,6 +222,17 @@ int main()
             const TriageResult r = triage(more);
             CHECK(r.blueprint.empty() && r.architect == "deferred" && !r.platformAssumed);
         }
+        // A kit's request word counts only as a word: "pip" is not in "pipeline".
+        CHECK(triage("build a data pipeline").projectType != "py/app@1");
+        CHECK(triage("a tool installed with pip").projectType == "py/app@1");
+        {   // a comment that says "for (" is no loop; a loop is one
+            Plan stubs;
+            stubs.kit = "web/app@1";
+            stubs.scaffold = {{"src/a.js", "// for (each) item\n/* while (true) */\nexport function a() { return 0; }\n"}};
+            CHECK(checkWebScaffoldImports(stubs).empty());
+            stubs.scaffold = {{"src/a.js", "export function a(n) { for (;;) return n; }\n"}};
+            CHECK(!checkWebScaffoldImports(stubs).empty());
+        }
         // Engine profiles: parse, round trip, loopback only.
         auto e = EngineProfile::parse("q=http://127.0.0.1:8342/v1,model=m,ctx=8192,slots=2");
         CHECK(e && e->model == "m" && e->contextTokens == 8192 && e->maxConcurrent == 2);
