@@ -14,6 +14,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import time
 import urllib.error
 import urllib.request
 
@@ -230,14 +231,18 @@ def prompt_for(task):
     except (OSError, ValueError, StopIteration, KeyError):
         return parts[0], [], SYSTEM
     card = item.get("card", {})
+    # Squad's prompt already holds the card, the files it shows and the last failure (cli-agent builds them): each is added here only when it does not.
+    said = task["promptText"]
+    shown = lambda name, content: f"=== FILE: {name} ===\n{content}" in said
     # Put shared workflow-level static context before node-specific promptText so cross-node worker calls hit prefix caches.
     parts = ["The whole request:\n" + plan.get("task", ""), task["promptText"]]
     for label in ("context", "contract"):
-        if card.get(label):
+        if card.get(label) and card[label] not in said:
             parts.append(f"{label.title()}:\n{card[label]}")
     for label in ("acceptance", "notes", "examples"):
-        if card.get(label):
-            parts.append(f"{label.title()}:\n" + "\n".join("- " + line for line in card[label]))
+        lines = "\n".join("- " + line for line in card.get(label) or [])
+        if lines and lines not in said:
+            parts.append(f"{label.title()}:\n" + lines)
     kit = item.get("kit") or plan.get("kit", "")
     kit_files = workflow / "kits" / kit / "files" if re.fullmatch(r"[a-z0-9-]+/[a-z0-9-]+@[0-9]+", kit) else None
     specialist = False
@@ -277,7 +282,7 @@ def prompt_for(task):
             path = Path(name)
             if not path.is_absolute() and ".." not in path.parts:
                 content = read(kit_files / path, LIMIT + 1)
-        if content:
+        if content and not shown(name, content[:LIMIT]):
             if len(content) > LIMIT:
                 content = content[:LIMIT] + "\n[Excerpt ends here; remaining file content was not included]"
             inputs[name] = content
@@ -311,9 +316,11 @@ def prompt_for(task):
         parts.append("Note: dependency modules shown above reflect their real exports for contract accuracy, but during your stub-run gate modules outside your own deps may still be stubs (`undefined`); never dereference imported constants at top-level module load — read them inside test() bodies.")
     if kit.startswith("web/") and any(path.endswith(".test.mjs") for path in item.get("files", [])):
         parts.append("Browser test lifecycle: register awaited cleanup immediately after every openPage() (for example, in test('case', async t => { const page = await openPage({ html }); t.after(() => page.close()); ... })). A shared variable overwritten by later tests and closed once at suite exit leaks earlier browser contexts. In stub runs, assert missing or wrong result shapes instead of dereferencing an undefined return or waiting for a signal the stub cannot emit. Use the actual accepted dependency imports and reset mutable state independently for each case.")
-    if dispute:
+    if dispute and dispute not in said:
         parts.append(f"Dispute / review guidance for this pass:\n{dispute}")
-    parts.extend(repair_parts)
+    # A feedback block is left out when the failure it quotes is already there, under whatever heading.
+    parts.extend(part for part in repair_parts
+                 if not (re.match(r"(Gate feedback|Feedback) from ", part) and part.split(":\n", 1)[1].strip() in said))
     return "\n\n".join(parts), item.get("files", []), SPECIALIST_SYSTEM if specialist else SYSTEM
 
 
@@ -419,6 +426,24 @@ def http_failure(error):
     return {429: "rate_limited", 401: "auth_required", 403: "auth_required", 504: "engine_timeout"}.get(error.code, "engine_unavailable")
 
 
+BUSY_WAIT = 600  # seconds one job waits in total for a free bridge slot
+
+
+def when_free(call):
+    """``call()``, asked again after a doubling wait while the answer is HTTP 429. A 429 says the request was not taken (every bridge slot holds another
+    job's call), so asking again costs nothing; past ``BUSY_WAIT`` seconds of waiting the refusal is the outcome."""
+    waited, delay = 0, 1
+    while True:
+        try:
+            return call()
+        except urllib.error.HTTPError as error:
+            if error.code != 429 or waited >= BUSY_WAIT:
+                raise
+            error.close()
+        time.sleep(delay)
+        waited, delay = waited + delay, min(delay * 2, 30)
+
+
 def run(task, ask=None):
     model = task.get("model") or "qwen4-35b-a3b"
     outcome = dict(schema="agent-outcome-1", status="failed", identity=dict(vendor=model.split("-")[0], model=model))
@@ -430,11 +455,11 @@ def run(task, ask=None):
         prompt += "\n\nWrite these files: " + ", ".join(allowed)
         Path(task["artifactsDir"], "prompt.txt").write_text(system + "\n\n" + prompt)
         if ask:
-            reply, outcome["usage"] = ask(model, prompt)
+            reply, outcome["usage"] = when_free(lambda: ask(model, prompt))
         elif system == SPECIALIST_SYSTEM:
-            reply, outcome["usage"] = provider(model)(model, prompt, system)
+            reply, outcome["usage"] = when_free(lambda: provider(model)(model, prompt, system))
         else:
-            reply, outcome["usage"] = provider(model)(model, prompt)
+            reply, outcome["usage"] = when_free(lambda: provider(model)(model, prompt))
         finish = outcome["usage"].pop("finish", None)
         Path(task["artifactsDir"], "reply.txt").write_text(reply)
         if concerns := reported_concerns(reply):

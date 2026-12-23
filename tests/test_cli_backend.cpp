@@ -62,6 +62,24 @@ int main(int argc, char** argv)
             CHECK_EQ(unclosed.ok, std::string_view{finish} == "stop");
             CHECK(unclosed.ok || unclosed.errorDetail.find("cut off") != std::string::npos);
         }
+        // A bridge whose slots are all taken refuses with 429 and charges nothing: the job waits and asks again, and the refusal is not its outcome.
+        (void)sub0platform::writeFile(wrapper,
+            "import sys, urllib.error\n"
+            "sys.path.insert(0, sys.argv.pop(1))\n"
+            "import squad_adapter as adapter\n"
+            "adapter.time.sleep = lambda seconds: None\n"
+            "asked = []\n"
+            "def busy(model, prompt):\n"
+            "    asked.append(prompt)\n"
+            "    if len(asked) < int(model.split('-')[1]): raise urllib.error.HTTPError('u', 429, 'busy', {}, None)\n"
+            "    return '=== FILE: a.txt ===\\nhi\\n=== END ===\\n', {}\n"
+            "adapter.PROVIDERS['fake'] = busy\n"
+            "sys.exit(adapter.main(sys.argv[1:]))\n");
+        task.model = "fake-3";
+        CHECK(backend.run(task).ok);
+        task.model = "fake-1000";   // never free: the wait is bounded and the refusal is then the outcome
+        const WorkerOutcome refused = backend.run(task);
+        CHECK(!refused.ok && refused.failureClass == std::optional<FailureClass>{FailureClass::rateLimited});
         fs::remove_all(dir);
     }
 
@@ -357,6 +375,13 @@ int main(int argc, char** argv)
             CHECK(!fs::exists(wfDir / "nodes" / "core" / "pass-2" / "failure.json"));
             const std::string sent = sub0platform::readFileText(wfDir / "nodes" / "core" / "pass-2" / "task.json");
             CHECK(sent.find("DISPUTED-LINE") != std::string::npos && sent.find("OWNER-LINE") != std::string::npos);
+            // The same pass run again (the first job was lost or refused by the engine) is still told what was disputed, and a reply is given the time it needs.
+            const auto again = sub0platform::runCaptured(sp, {.timeout = std::chrono::seconds{15}});
+            CHECK(again.has_value() && again->status.exited() && again->status.code == 0);
+            const std::string resent = sub0platform::readFileText(wfDir / "nodes" / "core" / "pass-2" / "task.json");
+            CHECK(resent.find("DISPUTED-LINE") != std::string::npos);
+            const auto task = WorkerTask::fromJson(resent);
+            CHECK(task.has_value() && task->timeoutSec >= 1200);
         }
 
         {   // A canvas MCP server a hosted worker starts is locked to its attempt's directory: the variables it reads are set for the worker's process.
@@ -384,6 +409,34 @@ int main(int argc, char** argv)
             CHECK(cap.has_value() && cap->status.exited() && cap->status.code == 0);
             const std::string sent = sub0platform::readFileText(wfDir / "nodes" / "core" / "pass-4" / "task.json");
             CHECK(!sent.empty() && sent.find("failed its check") == std::string::npos);
+        }
+
+        {   // The hosted worker's prompt says each thing once: Squad's command line builds the card, its files and the last failure, and the adapter adds only
+            // what that text does not hold.
+            CHECK(sub0platform::writeFile(wfDir / "plan.json", R"({"schema":"plan-4","task":"t","kit":"web/app@1","project":"p","reasons":["r"],"scaffold":[],)"
+                      R"("given":[{"path":"tests/a.test.mjs","content":"// GIVEN-TEST-ONCE\n"}],)"
+                      R"("items":[{"id":"core","title":"t","goal":"g","complexity":1,"card":{"context":"CONTEXT-ONCE","contract":"CONTRACT-ONCE","acceptance":["ACCEPT-ONCE"],)"
+                      R"("notes":["NOTE-ONCE"],"include":["tests/a.test.mjs"]},"gate":{"tests":["tests/a.test.mjs"],"minTests":1},"files":["src/a.js"],"deps":[],"rev":1}]})").has_value());
+            CHECK(sub0platform::writeFile(wfDir / "nodes" / "core" / "pass-4" / "gate.txt", "GATE FAIL: FAILURE-ONCE\n").has_value());
+            const fs::path wrapper = wfDir / "once_adapter.py";
+            CHECK(sub0platform::writeFile(wrapper, "import sys\nsys.path.insert(0, sys.argv.pop(1))\nimport squad_adapter as adapter\n"
+                      "adapter.PROVIDERS['qwen'] = lambda model, prompt: ('=== FILE: src/a.js ===\\n//\\n=== END ===\\n', {})\n"
+                      "sys.exit(adapter.main(sys.argv[1:]))\n").has_value());
+            sub0platform::ProcessSpec sp;
+            sp.argv = {exe, "cli-agent", "--backend", "adapter", "--adapter-cmd", pythonExe.string(), "--adapter-cmd", wrapper.string(),
+                       "--adapter-cmd", std::string{SUB0SQUAD_SOURCE_DIR} + "/validation/antigravity_sandbox", "--workflow-dir", wfDir.string(),
+                       "--item", "core", "--attempt", "5", "--model", "qwen-x", "--prompt", "Implement add()", "--allow-write", "src/a.js"};
+            sp.stderrTo = sub0platform::Piped{};
+            sp.newSession = true;
+            const auto cap = sub0platform::runCaptured(sp, {.timeout = std::chrono::seconds{15}});
+            CHECK(cap.has_value() && cap->status.exited() && cap->status.code == 0);
+            const std::string prompt = sub0platform::readFileText(wfDir / "nodes" / "core" / "pass-5" / "prompt.txt");
+            for (const char* said : {"CONTEXT-ONCE", "CONTRACT-ONCE", "ACCEPT-ONCE", "NOTE-ONCE", "GIVEN-TEST-ONCE", "FAILURE-ONCE"}) {
+                std::size_t n = 0;
+                for (auto at = prompt.find(said); at != std::string::npos; at = prompt.find(said, at + 1)) ++n;
+                if (n != 1) std::fprintf(stderr, "%s: %zu\n", said, n);
+                CHECK_EQ(n, std::size_t{1});
+            }
         }
 
         fs::remove_all(wfDir);

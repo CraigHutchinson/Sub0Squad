@@ -650,7 +650,7 @@ int runCliAgent(const std::vector<std::string>& args)
     std::string prompt;
     std::string promptFile;
     std::vector<std::string> allowed;
-    int timeoutSec = 300;
+    int timeoutSec = 1500;   // the adapter's wait for a free bridge slot (10 min) and one request (10 min): killing it sooner throws a paid reply away
 
     for (std::size_t i = 0; i < args.size(); ++i) {
         const std::string& flag = args[i];
