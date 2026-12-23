@@ -132,7 +132,9 @@ Steps 6 and 7 can run beside 4 and 5 once 3 has landed.
 - **Proof:** `test_canvas_agent` passes. The view census is reviewed once. The scoreboard on replays: tokens not higher, cut marks zero, cached share not
   lower. "canvas-readfocus" holds.
 - **First increment:** the composer with a fixed counter, reproducing today's canvas turn byte for byte and writing `compose.json`. That is a record of what
-  was cut on every canvas call, with no change in behaviour (prompt-composer.md 7, step 1).
+  was cut on every canvas call, with no change in behaviour (prompt-composer.md 7, step 1). **Record done** (2026-12-23): `compose.ndjson`, one line per
+  turn with each section whole and as sent (`src/compose.hpp`; `context_report.py` totals it). Sections are still assembled in place, not by a composer.
+- **Canvas sources, done** (2026-12-23): `CompositeSource` and `EditedSource` (`composed_source.hpp`). `CanvasSource` waits for the run canvas (step 4).
 
 ### 3. Views with identity that keep expansions; one READ surface
 - **Canvas:** fold state on a session view: requests kept as held anchors (block id plus `SourceAnchor`) in a `view.fold@1` event or a `ViewRecord` field,

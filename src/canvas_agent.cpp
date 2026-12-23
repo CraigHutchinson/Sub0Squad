@@ -4,6 +4,7 @@
 // then do the item's tests run. A rejected transaction changes nothing and says why; a commit that makes the tests worse is reverted. Reads are bounded,
 // a runaway reply is cancelled while it streams, a reply cut off at the token limit is continued by appending. Off by default (`--canvas 1`).
 #include "agent_impl.hpp"
+#include "compose.hpp"
 #include "sub0squad/prompts.hpp"
 #include "sub0squad/paths.hpp"
 #include "sub0squad/verdict.hpp"
@@ -564,6 +565,8 @@ int runCanvasAttempt(const AttemptContext& a)
         if (verdict.size() + repairEvidence.size() > verdictCap) repairEvidence.clear();
         std::vector<ReadRequest> visibleFolds;
         std::map<std::string, FoldEchoes> issuedEchoes;
+        std::vector<SectionRecord> viewSections;   // the view's files, whole and as sent, for the turn's compose record
+        std::size_t readsWhole = 0;
         std::string state;
         if (canvas.paths().empty()) state = "No file exists yet. Write every file whole: === FILE: <path> === ... === END FILE ===\n";
         else {
@@ -572,6 +575,7 @@ int runCanvasAttempt(const AttemptContext& a)
                 visibleFolds.clear();
                 issuedEchoes.clear();
                 shownLines.clear();
+                viewSections.clear();
                 std::string s;
                 for (const auto& path : canvas.paths()) {
                     const std::string& text = canvas.text(path);
@@ -584,6 +588,7 @@ int runCanvasAttempt(const AttemptContext& a)
                             view.erase(footer + 1);
                         }
                     if (compactFoldMarkers) view = compactFolds(view, path, countedFoldMarkers, visibleFolds, echoes);
+                    viewSections.push_back({"view:" + path, text.size(), view.size()});
                     if (visibleRanges && partial.empty() && allowed.contains(path)) rememberVisibleLines(shownLines, path, view);
                     s += "=== CANVAS: " + path + " (revision " + std::to_string(canvas.revision(path)) + ", " + std::to_string(std::count(text.begin(), text.end(), '\n')) + " lines) ===\n" + view + "=== END CANVAS ===\n";
                 }
@@ -606,6 +611,7 @@ int runCanvasAttempt(const AttemptContext& a)
                     for (std::string l; std::getline(in, l);) if (l.find("| ") != std::string::npos && l.find("| ") < 8) last = l;
                     if (!last.empty() && state.find(last) == std::string::npos) readCarried += ans;
                 }
+                readsWhole = readCarried.size();
                 if (!readCarried.empty()) {
                     readCarried = "The lines you read earlier in this attempt, as they now stand (the view below has no room to keep them open):\n" + clip(readCarried, 4000);
                     state = viewWith(availChars - static_cast<long>(readCarried.size()));
@@ -641,6 +647,7 @@ int runCanvasAttempt(const AttemptContext& a)
                                                                     "Use normal formatting and short comments for non-obvious constraints. Keep each rule in one place "
                                                                     "and preserve every check the contract requires. A longer file can be written in steps "
                                                                     "(its first part, then the remaining functions as SYMBOL edits).\n");
+        const SectionRecord verdictSent{"verdict", verdict.size(), std::min(verdict.size(), clip(verdict, verdictCap).size())};
         verdictIsRead = false;
         // Reasoning that ran out before an edit is kept, not thrown away: its end comes back with this turn, which runs with thinking off so the decision
         // already reasoned out is written down (the 35B runs: 19 turns, 114k tokens of thinking that never reached an edit).
@@ -706,6 +713,19 @@ int runCanvasAttempt(const AttemptContext& a)
             convo.back().content += "\n" + std::string{kThinkPlanNote};
         }
         for (auto& [path, echoes] : issuedEchoes) foldEchoes.remember(path, std::move(echoes));
+        {
+            std::vector<SectionRecord> sections{{"system", turnSystem.size(), turnSystem.size()}, {"card", a.card.size(), a.card.size()},
+                                               {"guidance", a.guidance.size(), a.guidance.size()}};
+            sections.push_back({"verdict", verdictSent.full, verdictSent.sent});
+            sections.push_back({"reads", std::max(readsWhole, readCarried.size()), readCarried.size()});
+            sections.insert(sections.end(), viewSections.begin(), viewSections.end());
+            sections.push_back({"plan", planForTurn.size(), planView.size()});
+            sections.push_back({"reasoning", carried.size(), carried.size()});
+            std::size_t sentBytes = 0;
+            for (const auto& m : convo) sentBytes += m.content.size();
+            sections.push_back({"turn", sentBytes, sentBytes});   // everything sent, the fixed wording and the file headers included
+            std::ofstream(attemptDir / "compose.ndjson", std::ios::app | std::ios::binary) << composeLine(calls, sections) << '\n';
+        }
         events::progress(spent, a.repairTurns + 1, calls == 0 ? "generating" : "editing");
         const std::string callKey = "call/" + a.itemId + "/a" + std::to_string(a.attempt) + "/t" + std::to_string(calls);
         std::unique_ptr<LiveFeedWriter> feed;
