@@ -247,6 +247,32 @@ int main()
             CHECK(!named.resolveEngine("planner", nullptr, st.offMachine).has_value() && named.resolveEngine("planner", nullptr, armed.offMachine)->name == "claude");
         }
 
+        // A cooling engine still serves a role that completes chat (its job meets the fault as a worker's would) rather than pausing the run for the owner;
+        // one the owner disabled does not.
+        {
+            const auto one = WorkflowSpec::fromJson(R"({"task":"custom","agent":"llm","engines":["local=http://127.0.0.1:8092/v1,model=m1"],
+                "ladder":{"schema":"ladder-1","roles":{"default":[{"level":0,"candidates":["local"]}]}}})");
+            CHECK(one.has_value());
+            if (one) {
+                WorkflowRecord wf;
+                wf.id = "w-000001";
+                wf.spec = *one;
+                wf.spec.sandboxDir = "/sb";
+                EngineHealthStore health;
+                health.apply(JournalRecord{1, 100.0, "engine.fault", enginebody::fault("local", FailureClass::engineTimeout, "timeout", 30.0)});
+                WorkflowSettings st;
+                st.exe = "/bin/sub0squad";
+                st.engineHealth = &health;
+                st.nowSec = 110.0;
+                WorkItem item;
+                item.id = "dev-calc";
+                CHECK(architectJob(wf, st, item, 1, "decompose", WallParams{}).has_value());
+                CHECK(independenceFor(wf, st, {"fresh-context", "mechanical"}, "local") == "fresh-context");
+                health.apply(JournalRecord{2, 111.0, "engine.disabled", enginebody::disabled("local", "owner")});
+                CHECK(!architectJob(wf, st, item, 1, "decompose", WallParams{}).has_value());
+            }
+        }
+
         // A reviewer rung on a hosted engine runs under the owner's consent, as every other role's does; without it the review finds no engine.
         const auto hostedReview = WorkflowSpec::fromJson(R"({"task":"custom","agent":"llm","dataClass":"public",)" + two + R"(,"ladder":{"schema":"ladder-1","roles":{
             "default":[{"level":0,"name":"local","candidates":["local"]}],"reviewer":[{"level":0,"name":"hosted","candidates":["claude"]}]}}})");

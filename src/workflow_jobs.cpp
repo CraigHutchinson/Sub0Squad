@@ -248,11 +248,17 @@ std::string noEngine(const WorkflowRecord& wf, std::string_view role, const std:
            (waits ? "; enable, approve or reset one (`sub0squad engine`), then `sub0squad project resume " + wf.id + "`" : std::string{});
 }
 
-/// The engine of a role that completes chat (designer, planner, validator, architect, arbitrator, reviewer): the ladder's, or the routes', healthy and
-/// permitted under the workflow's off-machine consent, never a command-line worker.
-std::optional<EngineProfile> chatEngine(const WorkflowRecord& wf, const WorkflowSettings& st, std::string_view role)
+/// The engine of a role that completes chat (designer, planner, validator, architect, arbitrator, reviewer): the ladder's, or the routes', permitted under
+/// the workflow's off-machine consent, never a command-line worker, and passing `also`. A healthy one first; else one that is only cooling down or used
+/// up (the job meets the fault and pauses or retries as a worker's would), never one the owner disabled.
+std::optional<EngineProfile> chatEngine(const WorkflowRecord& wf, const WorkflowSettings& st, std::string_view role, const std::function<bool(const EngineProfile&)>& also = {})
 {
-    return wf.spec.resolveEngine(role, st.engineHealth, st.offMachine, st.nowSec, st.reservedCalls);
+    if (auto healthy = wf.spec.resolveEngine(role, st.engineHealth, st.offMachine, st.nowSec, st.reservedCalls, also)) return healthy;
+    if (!st.engineHealth) return std::nullopt;
+    return wf.spec.resolveEngine(role, nullptr, st.offMachine, st.nowSec, st.reservedCalls, [&](const EngineProfile& engine) {
+        const auto health = st.engineHealth->stateOf(engine.name);
+        return (!health || health->status != EngineHealthStatus::disabled) && (!also || also(engine));
+    });
 }
 
 /// How an item with this work is executed: the spec's override if it has one (a tests node's `fork` is the canvas), else the process's choice.
@@ -673,19 +679,19 @@ std::string engineOf(std::string_view actor)
 namespace {
 
 /// The engine of a review that is `how` (`other-engine` or `fresh-context`) of the work of `author`'s engine. A ladder or a route says the reviewer's
-/// engines (`resolveEngine`); otherwise they are the completion engines in order. `other-engine` takes none named `author`; `fresh-context` takes the
-/// author's own when it can review, else the first that can. Always healthy, permitted under the owner's consent, never a command-line worker.
+/// engines (`chatEngine`); otherwise they are the completion engines in order. `other-engine` takes none named `author`; `fresh-context` takes the
+/// author's own when it can review, else the first that can. Always permitted under the owner's consent, never disabled, never a command-line worker.
 [[nodiscard]] std::optional<EngineProfile> reviewerEngine(const WorkflowRecord& wf, const WorkflowSettings& st, std::string_view author, std::string_view how)
 {
     const bool other = how == "other-engine";
     if (wf.spec.ladder || wf.spec.route.contains("reviewer"))
-        return wf.spec.resolveEngine("reviewer", st.engineHealth, st.offMachine, st.nowSec, st.reservedCalls,
-                                     [&](const EngineProfile& engine) { return !other || engine.name != author; });
+        return chatEngine(wf, st, "reviewer", [&](const EngineProfile& engine) { return !other || engine.name != author; });
     std::optional<EngineProfile> first;
     for (const auto& raw : wf.spec.engines) {
         auto p = EngineProfile::parse(raw);
+        const auto health = p && st.engineHealth ? st.engineHealth->stateOf(p->name) : std::nullopt;
         if (!p || p->isCli() || (other && p->name == author) || !st.offMachine.permits(p->name, p->leavesMachine(), wf.spec.dataClass, st.reservedCalls) ||
-            (st.engineHealth && !st.engineHealth->isEligible(p->name, st.nowSec))) continue;
+            (health && health->status == EngineHealthStatus::disabled)) continue;
         if (!other && p->name == author) return std::move(*p);
         if (!first) first = std::move(*p);
     }
