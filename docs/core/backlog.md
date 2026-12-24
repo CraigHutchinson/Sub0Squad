@@ -23,6 +23,10 @@ each hosted rung needs the owner's go-ahead and cap ([claude endpoint review](..
 | 1 | The tiny calculator (`docs/proving/element-runs/request-calculator-tiny.txt`) | the gate (calc runs) | next: probe, then run (cap $5) | after Haiku (cap $40) |
 | 2 | Lylat Wars | after rung 1 | after rung 1 | after rung 1 |
 
+**Order of runs on a rung (owner, 2026-12-24).** Haiku-class runs, with `--harness-diagnostics`, until the diagnostics and the clean-run bar are quiet;
+then one Sonnet check and one Opus check, in that order. Larger models get a minimal set of calculator runs unless their findings justify more: the
+cheaper model weeds out the harness's faults first. Every run is still reviewed by us, as before ([run fault classes](../sessions/run-fault-classes-2026-12-24.md)).
+
 ## Proofs that need a model (each on the owner's request)
 
 A module-planned run since the planner changes of 2026-12-23; qwen elements E2 to E7 ([qwen-element-tests](../proving/qwen-element-tests.md)); real `iterative`

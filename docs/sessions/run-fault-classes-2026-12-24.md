@@ -1,0 +1,155 @@
+# Run faults as classes: collation, sweep and fixes (2026-12-24)
+
+Status: done for this pass (2026-12-24). Branch `fix/run-classes`. It follows the [resilience study](harness-resilience-2026-12-24.md) and the
+[canvas file-path audit](canvas-file-path-audit-2026-12-24.md), and covers the faults that the real runs `calc-14` to `calc-21` and `calc-haiku-1` to
+`calc-haiku-7` showed (under `out/proving/e2e/`), the [interventions](../proving/interventions.md) rows 175 to 231 and the harness-diagnostics reports
+of `calc-haiku-6` (28) and `calc-haiku-7` (7). Each fault had been patched where it appeared. This pass asks what class each belongs to, sweeps the
+harness (prompts, kit briefs, gates, the drive, bridges, the validator, the planner) for other live instances, and fixes the class, one mechanism per
+class where possible. The sweeps were done by read-only subagents, one per class; every lead used here was checked in the code before it was acted on.
+
+## 1. Collation: fault, evidence, class
+
+| # | Fault | Evidence | Class |
+|---|---|---|---|
+| 1 | A test imported `serveStatic` from `serve.mjs`, which exports only `startServer`; a test called the fake DOM's `add('input-a')` | calc-haiku-1 (row 204), calc-20 (row 201), row 219 | **K1** a supplied interface described in prose, not read from its code |
+| 2 | "the one-file page cannot load paths" was read as "paste the modules into index.html" | calc-haiku-5, eleven attempts (row 214) | **K2** one fact, two texts (here: the brief against the plan brief and the plan check) |
+| 3 | The Claude bridge dropped the screenshots of a visual review | calc-haiku-2 (row 206) | **K5** a silent drop at a boundary |
+| 4 | The checker misread the check file; repairs narrowed seven journeys to two | calc-haiku-3 (rows 207, 208) | **K3** a format the prompt states one way and the reader reads another |
+| 5 | A new guard read `app-page.js` in a comment as `page.js` | calc-haiku-4 (rows 213, 218) | **K4** a detector that guesses from raw text |
+| 6 | Design brief file layout against kit layout; `Source file: src/app-page.js` against the kit brief; `Dev deps` against the dependency rule; two items owning `index.html` | calc-haiku-6, planning failed twice; 25 of 28 reports (rows 229, 230) | **K2** |
+| 7 | Review findings and plan-check lines sent to roles that could not act | calc-haiku-3 (row 209); calc-haiku-6 reports 15, 17, 19, 28 | **K6** the one who sees it cannot act |
+| 8 | "scaffold listed but not shown"; a reviewer not shown the helper it must judge | calc-haiku-6 reports 4 and 25 (left unfixed until now) | **K6** the one who must judge never sees it |
+| 9 | A plan accepted that no program could satisfy: inline the modules, while the drive refuses a page that does not load them | calc-haiku-5 `plan.json`, `nodes/dev-app-page/pass-1` to `-11` | **K2** (its cause), with K4 (the drive's check) |
+| 10 | A review job that failed (three replies past the 2,500-token cap, bridge HTTP 502 `engine_unavailable`, exit 2) counted as a clean review: the item was accepted unreviewed, no deficiency | calc-haiku-7 `bridge/calls.jsonl` lines 21 to 23, `nodes/test-app-page/pass-1/failure.json`, `src/loop_engine.cpp` | **K7** a check that judged nothing is counted as a pass; a cut-off misreported as an engine fault (K5) |
+| 11 | A bare `{selector, text}` object for `domTextContains` crashed the whole drive | calc-haiku-7 reports 5, 6, 7 | **K3** |
+| 12 | `"abc"` and `"1e400"` typed into a number input left it empty; the journey "proved" observable o6 without reaching the page | calc-haiku-7 `product/project-checks.json`, independent review F2 | **K3** (the drive ignored what the step did) |
+| 13 | The test audit was not told how a test reads DOM text or whether `page.type` replaces a value | calc-haiku-7 reports 2, 3 | **K6** (the validator was not given the supplied signatures workers get) |
+| 14 | The designer's polish step talked about canvas sizing, cameras and render loops to a calculator | calc-haiku-7 report 1 | **K2** (kit-specific text given to every project) |
+| 15 | `domTextContains` is a substring test: `"10"` passes a check for `"0"`; the plan added unrequested styling at scope `asked`; a false major on an intentionally empty result line; one repair line counts 5 tests where others count 62 | calc-haiku-7 review F3, F5, F6 | listed (section 4) |
+
+## 2. The classes, their sweep, and what was fixed
+
+Each class says whether it needs a **central responsibility** (one module that owns the concern) or a local fix, and what was built.
+
+### K7. A check that judged nothing is counted as a pass
+
+**Sweep** (every judge: node reviewer, arbitrator, referee, repair reviewer, check judge, test audit, visual review, plan review, plan polish, design
+polish, gate). Confirmed: the node review (`loop_engine.cpp`: only `lost` was retried, only `succeeded` read, so a `failed` job left the default
+`accept`; the `unreviewed` deficiency was given only when `acceptance.reviewer` is `not-author`, which `full-polish` does not set), and the visual review
+(`validator.cpp`: a reply with no `VISUAL_VERDICT` line, or cut off, passed; any `fail` in the verdict line failed, so `pass (nothing would fail)` failed).
+The bridge (`claude_cli.py`) reported the command line's "response exceeded the N output token maximum" error as `engine_unavailable`, HTTP 502, so a
+cut-off read as an engine outage. Already right: plan review (held after an unjudged round), plan polish and design polish (keep the earlier text),
+arbitrator (the reviewer's finding stands, or the item fails), the gate (no verdict is a fault), the test audit (exit 2).
+
+**Fixed.** A failed review is asked once more; a second failure accepts the node with `unreviewed`, whatever the process's `acceptance.reviewer`
+(`FloorInput::reviewFailed`). The visual review is read by one function (`readVisualReview`): a reply with no verdict or cut off judged nothing and
+is reported `NOT REVIEWED`; the verdict is its first word. The bridge returns a cut-off as `finish_reason: length` with its usage charged.
+**Design:** a local fix per judge; the shared rule is the floor's (a review asked for and not had is a deficiency). A single "judgement" type for every
+judge was weighed and not built: the judges' outcomes differ (hold, keep, retry, fail), and the remaining gaps are small (section 4).
+
+### K3. The check file's shape is stated by the prompt and read by the drive, separately
+
+**Sweep.** The drive (`runner_node.cpp`) read `project-checks.json` with `try { JSON.parse } catch {}` (an unreadable file was "no checks"), iterated
+each list field with `for ... of` (a bare object crashed the drive; a string was read letter by letter), ignored unknown `expect` fields (`mustContain`
+passed with nothing checked), ignored a number field given as a string (`"maxErrors":"0"`), and a `type` step on a missing element or into a field that
+would not hold the text did nothing. One journey's exception ended the drive. Other formats (plan reply, designer lines, concerns, repair review) have
+smaller silent paths; listed in section 4.
+
+**Fixed, one mechanism.** The drive owns the shape: `journeyExpectFields()` (`runner.hpp`) is the one statement of the `expect` fields and their shapes;
+it is written into the drive, which reads each journey by it: a list given as one value is a list of one, any other field or shape fails its journey by
+name, an unreadable file or one with no `journeys` list fails, a journey that throws fails alone, and a `type` whose field did not take the text fails.
+`test_runner_node` holds the prompt partial (`validator/journey-steps.md`) to exactly those fields, so the two cannot drift again.
+
+### K2. One fact, two texts
+
+**Sweep.** Confirmed and live: the web kit's plan brief and the plan check's message still said "when the request asks for a single file, that one item
+writes all of index.html with its CSS and script embedded, and it loads no module", the opposite of the brief row 214 corrected, and the drive refuses
+such a page: calc-haiku-5's unsatisfiable plan was this text. The per-module card author was told both the harness's `Dev deps` list and, in its system
+prompt, to list "every module it imports or calls", while the harness replaces whatever it writes; the module index and the card named the entry's file
+differently when the entry has functions. The designer's polish step and the web brief's "runtime invariants" were game- and canvas-specific text given
+to every project.
+
+**Fixed, by removing text.** The plan brief and the plan check say the page loads its modules and the harness builds the one-file copy (one statement,
+the brief's; `test_kit` refuses the contrary wording in any kit text). The module card prompt no longer states a dependency rule: the lists given are
+the design's, and the card says that where another text differs, the harness's ids, files and deps hold. The entry's file is stated once (`fileOf`).
+The polish step and the brief's invariants apply to a page that draws.
+**Design (recorded, not built):** the kit plan briefs serve two planner paths. In the per-module path the harness decides files and deps, so the plan
+brief's dependency sentences are a second statement there; the clean form is a per-path plan brief (the facts the harness derives are left out where it
+derives them). Not built now: it touches every kit's `plan.md` and the planner census, for a contradiction the card now resolves explicitly.
+
+### K6. The one who must judge never sees it; the one who sees it cannot act
+
+**Sweep.** `suppliedView` (what each supplied file provides, read from its code) went only to workers (signatures) and the planner (names). The plan
+reviewer, plan decide and polish saw supplied files by name only; the test audit, check judge, validator repair and repair reviewer saw nothing of
+them. In the per-module planner a plan-check line went to every author whose item or file it named, so "item A does not depend on item B" reached B's
+author, who could not change A's deps.
+
+**Fixed, one mechanism each.** Every role that writes, repairs or judges a test that calls the supplied files is shown the same signatures a worker is
+(`existingSection` for the plan review, decide and polish; the validator's audit, check judge and repair; the repair reviewer). A plan-check line goes to
+the owner of the item it is about (`planCheckSubject`: every check names its subject first), and only when it names none to everyone it names.
+
+### K1. A supplied interface described in prose
+
+**Sweep.** No mismatch left in kit briefs, prompts or C++ literals: every named helper method exists with the stated shape. Hand-written method lists
+remain in the web briefs (`openPage`, `createDom`) and the test-audit prompt (`page.tap`, `page.touchDrag`, `page.pixels`). They are now beside the derived
+signatures in every role that reads them (K6), and `checkKitTexts` (`test_kit`) already refuses a kit text that calls what the kit's files do not define.
+Nothing further built.
+
+### K4. Detectors that guess from raw text
+
+**Sweep.** Still regular expressions over model-written code, with a refusing or routing effect, and outside the corpus replay: the drive's dead-module
+check (`findDeadModules` in the drive: a commented import counts as reached, a name used only as `x.draw` makes a module dead), `checkWebScaffoldImports`
+and the stub guard (`plan_checks.cpp`), `testImportWaits` and `waitForNamedModules` (waits), `mendPlan` (files from a regex over contract prose),
+`importsOf` (`stubs.cpp`), the referee's test locator, and gate-text scanners (`verdict.cpp`, `fork.cpp`).
+**Design (recorded, not built; too large for this pass, and partial patches would have to be undone):** one C++ owner of what a source file declares,
+imports, exports, uses and loads, from the syntax tree (`code_names.hpp` already gives uses and declarations; add imports, exports and HTML script
+sources). Every check above reads it; the drive's reachability is computed in C++ before the drive and the drive reports it, instead of re-parsing in
+JavaScript. Replaces: four import regexes in `plan_checks.cpp`, `importsOf`, `testImportWaits`'s regex, and `findDeadModules`. Case against: the drive
+then depends on the C++ reader seeing what Node resolves (query strings, origin paths; row 130); the reader must be tested on the corpus first. Each
+refusing rule moved to it joins `checkCorpus`.
+
+### K5. Silent drops at boundaries
+
+**Sweep.** Besides the cut-off (K7): `engine.cpp` takes a 200 reply with no `choices`, or a stream that ends without `finish_reason`, as an ordinary
+stop with empty text; `encodeImageDataUri` drops an unreadable or large screenshot without a note; the qwen bridge forwards a fixed list of fields and
+drops the rest; `squad_adapter.py` drops file blocks for paths not asked for, and failed EDIT hunks, naming only what is missing; many store writes
+ignore their result (`(void)putItem`). **Design (recorded):** the resilience study's M3 (one schema per format, a reader that refuses what it cannot
+map). The empty-reply case is the one most likely to change a verdict and is listed first in section 4.
+
+## 3. The self-diagnostics prompt, for a small model
+
+The harness check (`registry/prompts/stance/harness-diagnostics.md`) is answered by whatever model is the agent, so it has to work for a Haiku-class
+model. The record: calc-haiku-6 gave 28 reports in 28 groups, nearly all about three faults, because each call named its subject in its own words;
+calc-haiku-7 gave 7 and missed the worst fault, a review that never happened, which no role was placed to see.
+
+- **Wording.** The subject is now "one name, spelt as this prompt spells it: a file path, an item id or a heading", with one worked line and "the one
+  that cost you most first". A small model copies a pattern better than it follows a description, and a name the harness wrote is what
+  `harness-diagnostics.md` meets reports by (row 231). Kept short (about 230 tokens); the four categories are unchanged.
+- **What no role can see** needs a signal of the harness's own, not a model's report: a job that failed and was taken for a pass (K7), a part dropped
+  at a bridge (K5), a reply cut off (now `finish_reason: length` from the Claude bridge too, so `ModelCalls` publishes its `cut-off` report for it), a
+  refusal repeated. The first two now leave a deficiency or a `NOT REVIEWED` line in the report; publishing them on the `harness` layer as well is the
+  next step, so `harness-diagnostics.md` lists them beside the models' reports.
+
+## 4. The candidates the owner named, checked
+
+- **Several readers parsing the run's on-disk layout:** confirmed by the canvas audit (Python and `enhance.cpp` re-implement `accepted.files` and
+  `.bodies/`); its common read interface is the design. Not part of these run faults; not built here.
+- **Facts stated twice in prompts and briefs:** K2. Fixed where live; the per-path plan brief is the recorded design.
+- **More than one hand-written scanner of source text:** K4. Recorded design above.
+- **Refusing rules each recording their own evidence:** `refusal.hpp` already gives the gate's static rules one record (row 216); the plan checks still
+  return strings, and K6's `planCheckSubject` reads their subject from the text. The next step is plan checks returning `Refusal`s with a subject field,
+  which would replace that parse.
+- **Two compilers' build and verify steps:** not touched by these faults; not examined.
+
+## 5. Left, ranked
+
+1. `engine.cpp`: a 200 reply with no choices, or a stream with no `finish_reason`, is a success with empty text (K5).
+2. `domTextContains` with a selector is a substring test (`"10"` passes `"0"`); an exact match for the element form would be stricter, and may fail
+   checks written as prefixes. Weigh with the check judge's record.
+3. `mustHide` passes when its selector matches nothing (K7 in the drive).
+4. The visual review's `NOT REVIEWED` is reported but does not count as unresolved; an in-loop review that judged nothing still lets a repair round
+   report "visual review PASS".
+5. The check judge's failed call is logged to stderr only; the referee's failed job leaves no trace.
+6. `Plan::read`, the designer's section reader and the repair-review proposal ignore unknown keys (K3).
+7. Enhancement's `concernOwner` routes a concern to the first plan file it mentions (K6).
+8. Scope `asked`: the plan added styling and messages nobody asked for (calc-haiku-7 F5); a scope fault of the plan, not a harness class.
