@@ -49,6 +49,15 @@ kit versions side by side. External kits and parts need an explicit flag and use
 ([rules](../architecture/tool-box.md#in-house-first-owner-2026-12-14)). Then: [Windows verification](../sessions/windows-verification.md) and the
 [kit designer](../architecture/kit-designer.md) follow-ons; the Three.js names in the `es-module` part's `hostCalls` ([why they stayed](../sessions/kit-modularity-plan-2026-12-24.md#7-outcome-2026-12-25)).
 
+**Kit evolution and extension** (owner, 2026-12-24). A kit's rules may not fit a project, so kits must be able to change and to be extended. Today the only
+sharing is `parts` (helpers written once, `registry/parts/`); everything else is copied: `web/app@1` and `web/3d@1` have the same `kit.json` fields with 17
+of 26 values identical (`facts`, `planBrief`, `judge`, the briefs among them) and identical `roles.json`, and `Plan::amended`'s kit inheritance is a field
+copy. Wanted: (1) a kit that extends another kit or a plug-in and overrides briefs, facts, parts, helpers, judge rules and roles instead of copying them,
+with the resolved kit still one hashed snapshot; (2) a route from run evidence to a kit change: a contest of a kit fact the owner did not reject becomes a
+kit change proposal with its evidence from each run ([requirements layer](../sessions/requirements-layer-2026-12-24.md#kit-origin-items-that-do-not-fit-a-project-owner-addition));
+(3) the kit-creation kit (`kit/designer@1`, [kit-designer](../architecture/kit-designer.md)) authoring and proving such changes and extensions (its
+fixtures plus the corpus replay of recorded runs). Kit facts stay fixed within a run.
+
 ## Later
 
 - **Workflow:** carry a slice's findings, decisions and requirements into the next; guidance that changes behaviour amends the card; concerns on a passing
