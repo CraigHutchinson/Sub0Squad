@@ -7,6 +7,7 @@
 #include "sub0squad/engine.hpp"
 #include "sub0squad/outline.hpp"
 #include "sub0squad/plan.hpp"
+#include "sub0squad/review.hpp"
 #include "sub0squad/run_store.hpp"
 
 #include <cstddef>
@@ -21,13 +22,21 @@
 
 namespace sub0squad::agent {
 
-/// A file of the project as any worker may read it, and whose text it is.
-struct ProjectFile { std::string text, origin; };
+/// A file of the project as any worker may read it, and whose text it is. `denied`: why this reader may not open it further than `text` shows; a read of its
+/// lines is answered with that and the route to say the work needs it.
+struct ProjectFile { std::string text, origin, denied = {}; };
 
 /// The project as `forItem` reads it: the `starting` files (the platform's, the plan's stubs and given tests) with each item's accepted files over them, what is
-/// accepted but not part of the item's build at its names only, and the plan's cards under `@plan/` (read only).
+/// accepted but not part of the item's build at its names only, and the plan's cards under `@plan/`, the decisions that settle disputes under `@decisions/`
+/// and the item's last gate and findings under `@gate/` and `@findings/` (all read only). `role` is the reader's view policy (`kViewPolicies`).
 [[nodiscard]] std::map<std::string, ProjectFile> projectFiles(const std::map<std::string, std::string>& starting, const Plan& plan, const std::filesystem::path& dir,
-                                                              const std::string& forItem = {});
+                                                              const std::string& forItem = {}, std::string_view role = {});
+
+/// What a role may not open, and why: the view policy, as data. Every reader is also refused the insides of work its build does not include.
+struct ViewPolicy { std::string_view role, mount, reason; };
+inline constexpr ViewPolicy kViewPolicies[] = {
+    {"reviewer", "@findings/", "a review judges the work afresh, so earlier findings are not shown to it."},
+};
 
 /// Characters per token of the engine that reads the view, measured with its own tokeniser on a sample of what it reads; the engine profile's `cpt=` when it
 /// states one. `estimated`: the engine could not count, and the ratio is the fallback.
@@ -48,11 +57,18 @@ struct ViewInput
     std::vector<std::string> own, nearest;
 };
 
+/// A note shown under one line of a file being worked on: where a review finding is anchored.
+struct ViewMark { std::string path; int line = 0; std::string note; };
+/// The `now` findings of `review` anchored in its `path:line` form, moved to where that line is in `current` (by the library's source anchors over the text
+/// `reviewed`): a finding whose line is gone has no mark.
+[[nodiscard]] std::vector<ViewMark> findingMarks(const Review& review, const std::map<std::string, std::string>& reviewed, const std::map<std::string, std::string>& current);
+
 /// What keeps regions open: the lines a failure names (`path:line`, `FAIL n - name`) and the definitions the reader has read before.
 struct ViewOpen
 {
     std::string focus;
     std::vector<std::pair<std::string, std::string>> kept;   ///< (path, target) of earlier reads, as `keptTarget` names them
+    std::vector<ViewMark> marks = {};                       ///< opened, and noted under their line
 };
 
 /// The budget band, in tokens (`scale`): files are raised from the focus outwards while the view is under `floor`, and folded so that it never passes

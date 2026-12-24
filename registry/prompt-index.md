@@ -57,6 +57,7 @@ Call sites are by file, not line. This index is not embedded in the binary. The 
 | `worker/after-read` | What follows the lines a read asked for: edit now, or that the read showed nothing new | - | `canvas_agent.cpp`, `llm_agent.cpp` | - | `fresh`, `costs`, `repeat` |
 | `worker/canvas/fold-description` | Explains folded views | format only | `canvas_agent.cpp` (`foldDescription()`) | `validator/repair-system` | none |
 | `worker/canvas/read-instruction` | How to read folded or project files | format only | `canvas_agent.cpp` (`readInstruction()`) | - | none |
+| `worker/canvas/resumed` | Says the files are what the stopped job had committed | the first turn of a resumed attempt only | `canvas_agent.cpp` | - | none |
 | `worker/canvas/syntax` | Canvas edit-or-file protocol and which form to pick | all edit forms and the choice rule | - | `worker/canvas/system` | `foldDescription`, `readInstruction` (partial values) |
 | `worker/canvas/system` | System prompt of the canvas worker | protocol, brief, standing | `canvas_agent.cpp` | - | `brief`, `closed`, `stance`, `tester`, `foldDescription`, `readInstruction` |
 | `worker/edit-syntax` | Editing instructions for an earlier draft (LINES, SEARCH, SYMBOL) | used by repair turns and validator-style editing | `agent_card.cpp` (`editSyntax()`) | - | none (partials `search-replace-syntax`, `symbol-syntax`) |

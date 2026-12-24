@@ -37,6 +37,8 @@ bool writeFile(const std::filesystem::path& p, const std::string& text);
 [[nodiscard]] std::string takeDispute(const std::filesystem::path& dir, const std::string& itemId, int attempt);
 /// What the last review of the node found, as the next pass is told it (`findingsGuidance`): from the nearest earlier pass that has a `review.json`; "" when none does.
 [[nodiscard]] std::string reviewFindingsFor(const std::filesystem::path& dir, const std::string& itemId, int attempt);
+/// The latest review before `attempt` that has findings, and the files it reviewed (that pass's `out/`); nullopt when none has.
+[[nodiscard]] std::optional<std::pair<Review, std::map<std::string, std::string>>> latestFindings(const std::filesystem::path& dir, const std::string& itemId, int attempt);
 
 /// The system block: work-neutral text first (shared by the server's prompt cache), the stance and the work kind last (`stance`: baseline | specialist | closed).
 [[nodiscard]] std::string systemBlock(Work work, const std::string& brief, const std::string& stance = "baseline");

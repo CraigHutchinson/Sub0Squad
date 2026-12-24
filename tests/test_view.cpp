@@ -3,6 +3,10 @@
 // give way in order and say what they were whole.
 #include "check.hpp"
 #include "sub0squad/composer.hpp"
+#include "sub0squad/referee.hpp"
+#include "sub0squad/review.hpp"
+#include "sub0squad/run_record.hpp"
+#include "sub0platform/file.hpp"
 #include "../src/view.hpp"
 #include "../src/agent_impl.hpp"
 
@@ -110,6 +114,43 @@ int main()
         const auto full = compose({{"card", std::string(200, 'c'), 9, 0, {}}}, 100, count);
         CHECK_EQ(full.over, static_cast<std::size_t>(100));   // nothing is cut to make it fit
         CHECK(composeLine(3, composed.record, "a.py:1", 100, 0).starts_with("{\"turn\":3,\"focus\":\"a.py:1\",\"budget\":100,\"over\":0,\"sections\":[{\"id\":\"card\""));
+    }
+    {   // A finding is marked under the line it is anchored to, wherever that line now is; one whose line is gone has no mark.
+        const std::string reviewed = "def a():\n    return 1\n\n\ndef b():\n    return 2\n";
+        Review review;
+        review.findings.push_back({"F1", "wrong sum", "app.py:6", "a1", "", Question::wrong});
+        review.findings.push_back({"F2", "gone", "app.py:2", "a1", "", Question::gap});
+        const std::string now = "# a note added since\n# and another\ndef b():\n    return 2\n";
+        const auto marks = agent::findingMarks(review, {{"app.py", reviewed}}, {{"app.py", now}});
+        CHECK(marks.size() == 1 && marks.front().line == 4);
+        agent::ViewInput input;
+        input.attempt = {{"app.py", now}};
+        input.own = {"app.py"};
+        const auto view = agent::renderView(input, {"", {}, marks}, {0, roomy, scale});
+        const std::string& rows = view.own.at("app.py");
+        CHECK(rows.find("return 2\n      ^ review finding here: wrong") != std::string::npos);
+        CHECK(view.echoes.at("app.py").size() >= 1);   // copied back in a reply, the mark is removed
+    }
+    {   // Decisions are mounted only when there are some; a refused read says why and how to ask; a reviewer is not shown earlier findings.
+        const fs::path dir = fs::temp_directory_path() / "s0q-view-policy";
+        fs::remove_all(dir);
+        Plan plan;
+        for (const char* id : {"dev-a", "dev-b"}) { plan.items.emplace_back(); plan.items.back().id = id; plan.items.back().files = {std::string{id} + ".py"}; }
+        CHECK(!agent::projectFiles({}, plan, dir, "dev-a").contains("@decisions/plan.md"));
+        CHECK(sub0platform::writeFile(dir / "design-brief.md", "# Brief\nshape\n## Decisions (binding)\n- names are lower case\n## Errata\nnone\n").has_value());
+        CHECK(accept(dir, "dev-b", {{"dev-b.py", "def secret(x):\n    return x * 41\n"}}, "dev-b").has_value());
+        CHECK(sub0platform::writeFile(dir / "nodes/dev-a/pass-1/referee.json", setAsideJson({{"tests/t.py", "exact timing"}})).has_value());
+        CHECK(sub0platform::writeFile(dir / "nodes/dev-a/pass-1/gate.txt", "GATE FAIL\n").has_value());
+        CHECK(sub0platform::writeFile(dir / "nodes/dev-a/pass-1/review.json", "{\"schema\":\"review-1\",\"node\":\"dev-a\",\"pass\":1,\"reviewer\":\"reviewer:x\",\"independence\":\"fresh-context\",\"artefact\":\"x\",\"verdict\":\"revise\",\"findings\":[]}").has_value());
+        const auto project = agent::projectFiles({}, plan, dir, "dev-a");
+        CHECK(project.at("@decisions/plan.md").text.find("names are lower case") != std::string::npos && project.at("@decisions/plan.md").text.find("none") == std::string::npos);
+        CHECK(project.at("@decisions/dev-a.md").text.find("`exact timing` of tests/t.py is set aside") != std::string::npos);
+        const auto refused = agent::resolveRead({"dev-b.py", 1, 2, {}}, {}, project, 20000);
+        CHECK(refused.text.find("refused: 'dev-b' is not part of your build") != std::string::npos && refused.text.find("CONCERN") != std::string::npos);
+        CHECK(refused.text.find("41") == std::string::npos);
+        if (const auto at = agent::projectFiles({}, plan, dir, "dev-a", "reviewer"); at.contains("@findings/dev-a.md"))
+            CHECK(at.at("@findings/dev-a.md").text.find("not shown: a review judges the work afresh") != std::string::npos);
+        fs::remove_all(dir);
     }
     return finish();
 }

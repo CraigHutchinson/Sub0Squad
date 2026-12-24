@@ -73,7 +73,7 @@ std::string filesShown(const fs::path& dir, const Plan& plan, const WorkItem& it
     }
     agent::ViewInput input;
     std::string focus = gate + "\n";
-    for (const auto& [name, entry] : agent::projectFiles({}, plan, dir, item.id)) {
+    for (const auto& [name, entry] : agent::projectFiles({}, plan, dir, item.id, "reviewer")) {
         if (const auto mine = texts.find(name); mine != texts.end()) focus += changedLines(name, entry.text, mine->second);
         else input.project[name] = entry.text;
     }
@@ -250,7 +250,7 @@ int runLlmReviewer(const std::vector<std::string>& args)
     std::string lastError = "no reply";
     std::map<std::string, std::string> passFiles;
     for (const auto& name : files::filesUnder(passDir / "out")) passFiles[name] = slurp(passDir / "out" / name);
-    const auto project = agent::projectFiles({}, *plan, dir, itemId);
+    const auto project = agent::projectFiles({}, *plan, dir, itemId, "reviewer");
     std::set<std::string> asked;
     int readReplies = 0;
     for (int turn = 0; turn < kTurns; ++turn) {

@@ -4,9 +4,13 @@
 #include "sub0squad/base_product.hpp"
 #include "sub0squad/paths.hpp"
 #include "sub0squad/review.hpp"
+#include "sub0squad/referee.hpp"
 #include "sub0squad/briefing.hpp"
 #include "sub0canvas/composed_source.hpp"
 #include "sub0canvas/memory_source.hpp"
+#include "sub0canvas/block_index.hpp"
+#include "sub0canvas/resolver.hpp"
+#include "sub0canvas/content_id.hpp"
 #include "sub0canvas/view.hpp"
 
 #include <algorithm>
@@ -62,7 +66,8 @@ std::string stableTarget(std::string target)
 
 }  // namespace
 
-std::map<std::string, ProjectFile> projectFiles(const std::map<std::string, std::string>& starting, const Plan& plan, const fs::path& dir, const std::string& forItem)
+std::map<std::string, ProjectFile> projectFiles(const std::map<std::string, std::string>& starting, const Plan& plan, const fs::path& dir, const std::string& forItem,
+                                                std::string_view role)
 {
     std::map<std::string, ProjectFile> files;
     for (const auto& [path, text] : starting) files[path] = {text, "the project's starting file"};
@@ -76,13 +81,37 @@ std::map<std::string, ProjectFile> projectFiles(const std::map<std::string, std:
         // Accepted, but not part of this item's build (its gate never sees it): its names only, so nothing is written against its insides.
         std::string names;
         for (const auto& signature : publicSignatures(file.text)) names += signature + "\n";
-        files[path] = {names.empty() ? std::string{"(it declares no function)\n"} : names, "accepted from " + file.item + ", which is not built with you: its functions only"};
+        files[path] = {names.empty() ? std::string{"(it declares no function)\n"} : names, "accepted from " + file.item + ", which is not built with you: its functions only",
+                       "'" + file.item + "' is not part of your build, so only its function names are yours to use."};
     }
     // The plan beside the code, read only (canvas-view-adoption.md step 6): what every item promises, and what the last pass of this item was told by the
     // harness and its reviewer, by the same READ that reads a file.
     for (const auto& item : plan.items) files["@plan/" + item.id + ".md"] = {planCard(item), "the plan's card for " + item.id};
+    // What settled a disagreement: the plan's decisions, and for this item what was arbitrated or set aside. Mounted only when there is one.
+    const std::string brief = slurp(dir / "design-brief.md");
+    if (const auto at = brief.find("## Decisions"); at != std::string::npos) {
+        const auto next = brief.find("\n## ", at + 1);
+        std::string section = brief.substr(at, next == std::string::npos ? std::string::npos : next - at + 1);
+        for (auto again = brief.find("## Decisions", at + section.size()); again != std::string::npos; again = brief.find("## Decisions", again + 1)) {
+            const auto end = brief.find("\n## ", again + 1);
+            section += brief.substr(again, end == std::string::npos ? std::string::npos : end - again + 1);
+        }
+        files["@decisions/plan.md"] = {section, "what the plan review decided"};
+    }
     if (const WorkItem* mine = plan.find(forItem)) {
         const WorkflowLayout layout{dir};
+        std::string decided;
+        for (int pass = 1; fs::is_directory(layout.passDir(mine->id, pass)); ++pass) {
+            const fs::path at = layout.passDir(mine->id, pass);
+            if (const auto ruling = arbitrationFromJson(slurp(at / "arbitration.json"))) {
+                decided += "pass " + std::to_string(pass) + ": " + ruling->decision;
+                for (const auto& reason : ruling->reasons) decided += "\n- " + reason;
+                decided += "\n";
+            }
+            for (const auto& [file, name] : setAsideIn(slurp(at / "referee.json")))
+                decided += "pass " + std::to_string(pass) + ": the test `" + name + "` of " + file + " is set aside\n";
+        }
+        if (!decided.empty()) files["@decisions/" + mine->id + ".md"] = {decided, "what was arbitrated for " + mine->id};
         for (int pass = 1; !slurp(layout.passDir(mine->id, pass) / "gate.txt").empty(); ++pass) {
             const fs::path at = layout.passDir(mine->id, pass);
             files["@gate/" + mine->id + ".txt"] = {slurp(at / "gate.txt"), "what the harness found at pass " + std::to_string(pass)};
@@ -90,7 +119,37 @@ std::map<std::string, ProjectFile> projectFiles(const std::map<std::string, std:
                 files["@findings/" + mine->id + ".md"] = {findingsGuidance(*review), "the reviewer's findings on pass " + std::to_string(pass)};
         }
     }
+    for (const ViewPolicy& policy : kViewPolicies)
+        if (policy.role == role)
+            for (auto& [path, file] : files)
+                if (path.starts_with(policy.mount)) file = {"(not shown: " + std::string{policy.reason} + ")\n", file.origin, std::string{policy.reason}};
     return files;
+}
+
+std::vector<ViewMark> findingMarks(const Review& review, const std::map<std::string, std::string>& reviewed, const std::map<std::string, std::string>& current)
+{
+    using namespace sub0canvas;
+    std::vector<ViewMark> marks;
+    const BlockIndex none;
+    for (const Finding& finding : review.findings) {
+        const auto colon = finding.anchor.rfind(':');
+        if (finding.proposed != Disposition::now || colon == std::string::npos) continue;
+        const std::string named = finding.anchor.substr(0, colon);
+        const int line = std::atoi(finding.anchor.c_str() + colon + 1);
+        const auto seen = std::ranges::find_if(reviewed, [&](const auto& file) { return file.first == named || file.first.ends_with("/" + named); });
+        if (seen == reviewed.end() || line < 1 || line > std::count(seen->second.begin(), seen->second.end(), '\n') + 1) continue;
+        const auto now = current.find(seen->first);
+        if (now == current.end()) continue;
+        const std::string revision = contentId(seen->second);
+        auto anchor = makeLineAnchor(seen->first, revision, seen->second, line);
+        anchor.textId = revision;
+        const CanvasDocument document(none, {{seen->first, now->second}}, contentId(now->second));
+        AnchorResolver resolver(document);
+        const Resolution found = resolver.resolve(anchor);
+        if (found.outcome == sub0canvas::Outcome::orphaned || found.line < 1) continue;
+        marks.push_back({seen->first, found.line, "      ^ review finding here: " + std::string{toString(finding.question)} + " (listed above)"});
+    }
+    return marks;
 }
 
 std::size_t TokenScale::tokens(std::string_view text) const { return static_cast<std::size_t>(std::ceil(static_cast<double>(text.size()) / charsPerToken)); }
@@ -149,6 +208,12 @@ RenderedView renderView(const ViewInput& input, const ViewOpen& open, const View
                 for (auto& request : openAtLines(path, *text, lines)) spec.requests.push_back(std::move(request));
             }
 
+    for (const ViewMark& mark : open.marks)
+        if (const std::string* text = textOf(mark.path)) {
+            const int lines[] = {mark.line};
+            for (auto& request : openAtLines(mark.path, *text, lines)) spec.requests.push_back(std::move(request));
+        }
+
     const FoldProjectView project = foldProject(source, kWorktreeRevision, "", spec);
     RenderedView out;
     out.over = project.over;
@@ -164,6 +229,9 @@ RenderedView renderView(const ViewInput& input, const ViewOpen& open, const View
         FoldView& part = parts[path];
         if (part.folds.empty()) part.folds = project.view.folds;
         part.rows.push_back(row);
+        if (row.kind == FoldRowKind::source)
+            for (const ViewMark& mark : open.marks)   // a derived row: a reply that copies it back has it removed
+                if (mark.path == path && mark.line == row.number) part.rows.push_back({FoldRowKind::request, mark.note});
         out.folded = out.folded || row.kind == FoldRowKind::fold;
     }
     for (auto& [path, view] : parts) {
@@ -315,6 +383,8 @@ ReadResolved resolveRead(const ReadRequest& request, const std::map<std::string,
             if (!own.contains(path)) names += (names.empty() ? "" : ", ") + path;
         return {"=== " + request.path + ": no such file in the project ===\nThe project's files: " + names + "\n", 0, 0, false};
     }
+    if (!file->second.denied.empty() && (asked.from != 0 || !asked.symbol.empty()))
+        return {"=== " + asked.path + ": refused: " + file->second.denied + " If your work needs more, say so in a === CONCERN === block. ===\n", 0, 0, true};
     std::string answer = "=== " + asked.path + ": read only, " + file->second.origin + " ===\n";
     if (asked.from == 0 && asked.symbol.empty()) return {answer + fileView(asked.path, file->second.text, "", room) + "\n", 0, 0, true};
     const auto shown = readAnswer(asked, file->second.text);

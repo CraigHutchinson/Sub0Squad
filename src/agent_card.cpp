@@ -299,15 +299,26 @@ std::string reviewFindingsFor(const fs::path& dir, const std::string& itemId, in
 {
     const std::string guidance = slurp(WorkflowLayout{dir}.passDir(itemId, attempt - 1) / "repair-guidance.txt");
     std::string feedback = guidance.empty() ? std::string{} : "Adaptive repair review guidance:\n" + guidance;
-    for (int n = attempt - 1; n >= 1; --n) {
-        const std::string text = slurp(WorkflowLayout{dir}.passDir(itemId, n) / "review.json");
-        if (text.empty()) continue;
-        const auto review = reviewFromJson(text);
-        const std::string findings = review ? findingsGuidance(*review) : std::string{};
-        if (!findings.empty()) feedback += (feedback.empty() ? "" : "\n") + findings;
-        break;
-    }
+    if (const auto latest = latestFindings(dir, itemId, attempt))
+        if (const std::string findings = findingsGuidance(latest->first); !findings.empty()) feedback += (feedback.empty() ? "" : "\n") + findings;
     return feedback;
+}
+
+std::optional<std::pair<Review, std::map<std::string, std::string>>> latestFindings(const fs::path& dir, const std::string& itemId, int attempt)
+{
+    for (int n = attempt - 1; n >= 1; --n) {
+        const fs::path pass = WorkflowLayout{dir}.passDir(itemId, n);
+        const std::string text = slurp(pass / "review.json");
+        if (text.empty()) continue;
+        auto review = reviewFromJson(text);
+        if (!review) return std::nullopt;
+        std::map<std::string, std::string> files;
+        std::error_code ec;
+        for (fs::recursive_directory_iterator it(pass / "out", ec), end; !ec && it != end; it.increment(ec))
+            if (it->is_regular_file(ec)) files[it->path().lexically_relative(pass / "out").generic_string()] = slurp(it->path());
+        return std::pair{std::move(*review), std::move(files)};
+    }
+    return std::nullopt;
 }
 
 }  // namespace sub0squad::agent

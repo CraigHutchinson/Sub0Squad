@@ -250,7 +250,7 @@ int runCanvasAttempt(const AttemptContext& a)
     for (const auto& p : seeded) seededNote += (seededNote.empty() ? "" : ", ") + p;
     std::string verdict = a.baselineFiles.empty() ? (seeded.empty() ? std::string{} : "These files are what the workspace starts with (" + seededNote + "): change them with edits, or write one whole when it is only a stub.") : (a.draftOrigin.empty() ? "These files are your best earlier draft. It failed:\n" : "These files are an earlier draft from before '" + a.draftOrigin + "' was divided (keep what is right, fix the rest). It failed:\n") + a.draftGate;
     if (interrupted) {
-        verdict = "These files are your own, as you last committed them before your job was stopped: go on from here.";
+        verdict = renderPrompt("worker/canvas/resumed");
         for (const auto& path : canvas.paths()) seeded.push_back(path);   // judged before the first turn, as starting files are
     }
     std::string focus = interrupted ? std::string{} : a.draftGate;      // the text whose file:line references keep regions of the view open
@@ -351,6 +351,7 @@ int runCanvasAttempt(const AttemptContext& a)
         for (const auto& [path, target] : gone) names += (names.empty() ? "" : ", ") + path + "#" + target;
         recordVerdictInStore(runStore, storeDir, a.itemId, "", a.attempt, -1, "kept reads whose code is gone were dropped: " + names);
     }
+    const auto reviewed = latestFindings(a.dir, a.itemId, a.attempt);   // its findings are marked under their lines, where those lines are now
     ReadAllowance reads;   // what this attempt has been shown, and what reading it again costs
 
     // What the loop does in several places, each said once.
@@ -555,7 +556,8 @@ int runCanvasAttempt(const AttemptContext& a)
             input.own = canvas.paths();
             input.nearest = nearest;
             // Own files whole when they fit, then their neighbours while under the floor; never past the room.
-            const RenderedView view = renderView(input, {focus + "\n" + readFocus, views.held()}, {ownTokens + ownTokens / 4 + 200, room, scale});
+            const std::vector<ViewMark> marks = reviewed ? findingMarks(reviewed->first, reviewed->second, canvas.files()) : std::vector<ViewMark>{};
+            const RenderedView view = renderView(input, {focus + "\n" + readFocus, views.held(), marks}, {ownTokens + ownTokens / 4 + 200, room, scale});
             std::string shown;
             for (const auto& path : canvas.paths()) {
                 const std::string& textNow = canvas.text(path);
