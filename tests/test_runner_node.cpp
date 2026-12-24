@@ -280,7 +280,8 @@ void checkDeliver()
           {"id":"misspelt","steps":[{"action":"eval","code":"1"}]},
           {"id":"element","steps":[],"expect":{"domTextContains":[{"selector":"#covered","text":"Covered"}]}},
           {"id":"elsewhere","steps":[],"expect":{"domTextContains":[{"selector":"#covered","text":"Activate"}]}},
-          {"id":"shapeless","steps":[],"expect":{"domTextContains":[7]}}
+          {"id":"shapeless","steps":[],"expect":{"domTextContains":[7]}},
+          {"id":"ninth","steps":[],"expect":{"domTextContains":["Covered"]}}
         ]})json");
         const Delivery journeys = ws.runner->deliver(drive);
         CHECK(journeys.driven.find("check hidden: FAIL") != std::string::npos);
@@ -292,6 +293,8 @@ void checkDeliver()
         CHECK(journeys.driven.find("check element: PASS") != std::string::npos);
         CHECK(journeys.driven.find("check elsewhere: FAIL (DOM missing text: Activate in #covered") != std::string::npos);
         CHECK(journeys.driven.find("check shapeless: FAIL (check not understood") != std::string::npos);
+        CHECK(journeys.driven.find("check ninth: PASS") != std::string::npos);   // every journey is driven: one kept past the eighth is not left on paper
+        CHECK(journeys.driven.find("NOT RUN") == std::string::npos);
 
     }
 

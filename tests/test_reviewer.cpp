@@ -65,7 +65,7 @@ int main()
     CHECK_EQ(sub0squad::visualFindingSeverity("VISUAL_FINDING major"), std::string(""));
     {   // one row per observable, from what the drive ran: a journey that did not run proves nothing
         const std::string table = sub0squad::observableTable({"a shows", "b moves", "c restarts", "d saves"},
-                                                             "drive: errors: 0\ncheck x [o1,o2]: PASS\ncheck y [o2]: FAIL (no)\ncheck z [o3]: NOT RUN (past)\n");
+                                                             "drive: errors: 0\ncheck x [o1,o2]: PASS\ncheck y [o2]: FAIL (no)\ncheck z [o3]: not driven\n");
         CHECK(table.contains("| o1 | a shows | proved |") && table.contains("| o2 | b moves | failed |"));
         CHECK(table.contains("| o3 | c restarts | not exercised |") && table.contains("| o4 | d saves | not exercised |"));
         CHECK(sub0squad::observableTable({}, "check x: PASS").empty());

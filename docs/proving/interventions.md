@@ -3,7 +3,7 @@
 **Rule:** every manual fix is a missing self-mending rule—unfinished until it has (a) a regression fixture, (b) a detector, and (c) a mending action.
 Classes: **H** harness · **P** plan/architect · **M** model weakness · **C** contract/test · **I** infra/host · **O** operation.
 
-**Next new row number: `221`.**
+**Next new row number: `222`.**
 Resolved historical rows (1–106, pre-consolidation) are preserved verbatim in [../archive.md](../archive.md) (commit `9902b38`). Only **built self-mending tables** and **open / unverified rows** stay here.
 
 ## Built Self-Mending Data
@@ -156,6 +156,7 @@ Resolved historical rows (1–106, pre-consolidation) are preserved verbatim in 
 | 218 | H | The supplied-file check found code by blanking comments and strings with a hand lexer, which took the quote in the regular expression `/http:\/\/[^\s'"]+\s/` for a string's start, so `'src/app-page.js'` after it was read as `page.js`: passes 1, 3, 5 and 6 of calc-haiku-4's test-app-page were still refused after row 213. | Member reads are taken from the syntax tree (`sub0canvas::usesOf`, `declarationsOf`): a name counts where the tree writes it as code, and the result of a supplied call counts only where the tree has the call; the hand lexer is gone. All 922 recorded `*.test.mjs` re-run: no false refusal left. | `test_kit` (`checkSupplied`). |
 | 219 | H | The fake DOM's `add()` refused any tag outside a hand list (blockquote, script, style, meta, SVG children, custom elements such as `calc-display`) with `S0Q-MISUSE`, which the judge charges to the test's author, to catch `add('input-a')`; but `input-a` is as valid a custom-element name as `calc-display`. | `add()` takes every name a browser's `createElement` takes; an id given as the tag is known only when that id is looked for (`getElementById`, `querySelector('#id')`) and an element of that tag that `add()` made with no id exists: then it throws `S0Q-MISUSE`. | `test_dom_stub`. |
 | 220 | H | A journey that named no `covers` counted as covering `journey:<id>`, so a repair that added `covers` to it (as validator/journey-steps.md asks) was refused for dropping `journey:<id>`, and an audit's rewrite that did so had the old journey appended again. | What a later version answers for is its coverage and each of its journeys by id: a journey known by its id alone is kept while a journey of that id stays, whatever it now names. | `test_reviewer` (`droppedCoverage`, `keepCoverage`). |
+| 221 | H | An audit's rewrite of the project checks kept each earlier journey that covered what no new one did by appending it, but the drive ran only the first 8 journeys and reported the rest NOT RUN: coverage kept on paper, never driven (a fixed count, against the standing rule on limits). | The drive runs every journey; its time is one check to open the page and one per journey. The observable table counts only PASS and FAIL. The journey prompt no longer promises a cut. | `test_runner_node` (a ninth journey passes), `test_reviewer`, prompt census. |
 
 ## Unbuilt Self-Mending Infrastructure
 

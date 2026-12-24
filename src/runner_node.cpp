@@ -1,6 +1,7 @@
 #include "sub0squad/runner.hpp"
 #include "sub0squad/paths.hpp"
 
+#include "json_util.hpp"
 #include "runner_check.hpp"
 #include "sub0platform/file.hpp"
 #include "sub0platform/proc.hpp"
@@ -19,6 +20,25 @@ namespace fs = std::filesystem;
 using std::chrono::milliseconds;
 
 constexpr std::string_view kGuard = "tests/helpers/net-guard.mjs";
+
+/// How many journeys the project checks the drive reads (`project-checks.json` in the workspace, else beside it) hold; 0 when there are none to read.
+[[nodiscard]] std::size_t journeyCount(const fs::path& root)
+{
+    for (const fs::path& at : {root / "project-checks.json", root / ".." / "project-checks.json"}) {
+        std::error_code ec;
+        if (!fs::is_regular_file(at, ec)) continue;
+        std::size_t count = 0;
+        try {
+            json::withObject(sub0platform::readFileText(at), [&](simdjson::ondemand::object& obj) {
+                simdjson::ondemand::array list;
+                if (!obj["journeys"].get_array().get(list))
+                    for ([[maybe_unused]] auto journey : list) ++count;
+            });
+        } catch (const simdjson::simdjson_error&) {}
+        return count;
+    }
+    return 0;
+}
 
 /// The `file:` URL of `path`: what `--import` takes on every system, with nothing NODE_OPTIONS would split at.
 [[nodiscard]] std::string fileUrl(const fs::path& path)
@@ -348,7 +368,7 @@ const toViewportPt = async (x, y) => {
   return { x: px, y: py };
 };
 if (projectChecks && Array.isArray(projectChecks.journeys) && projectChecks.journeys.length > 0) {
-  const jList = projectChecks.journeys.slice(0, 8);
+  const jList = projectChecks.journeys;   // every one: a journey kept for what it covers is driven, never left on paper
   const coversOf = (j) => Array.isArray(j.covers) && j.covers.length ? ' [' + j.covers.map(String).join(',').replace(/[^a-zA-Z0-9_,-]/g, '') + ']' : '';
   const idOf = (j) => String(j.id || 'journey').replace(/[^a-zA-Z0-9_-]/g, '-');
   for (let jIdx = 0; jIdx < jList.length; jIdx++) {
@@ -493,7 +513,6 @@ if (projectChecks && Array.isArray(projectChecks.journeys) && projectChecks.jour
     await page.screenshot('drive-' + jid + '.png');
     journeyLines.push('check ' + jid + coversOf(j) + ': ' + (fails.length ? 'FAIL (' + fails.join('; ') + ')' : 'PASS'));
   }
-  for (const j of projectChecks.journeys.slice(8)) journeyLines.push('check ' + idOf(j) + coversOf(j) + ': NOT RUN (past the 8 journeys the runner drives)');
 } else {
   // Generic fallback probe: click visible start/mode/action buttons first so apps with a splash or start menu enter live state.
   const buttons = await page.eval(() => document.querySelectorAll('button').length);
@@ -773,7 +792,8 @@ register('data:text/javascript,' + encodeURIComponent(loader), import.meta.url);
         if (servedOnly) d.warning = "no single file, the page must be served: " + oneFile.output.substr(0, 500);
         else if (oneFile.exitCode != 0) return stop("assemble", "the page cannot open from disk as one file: " + oneFile.output.substr(0, 500));
         if (req.drive) {
-            const ProcResult driven = script(req, scratch, d, "drive", kDrive, req.perCheck * 3 / 2, false);
+            // Opening the page is one check and each journey another, so the time grows with what the checks hold.
+            const ProcResult driven = script(req, scratch, d, "drive", kDrive, req.perCheck * 3 / 2 + req.perCheck * static_cast<long>(journeyCount(req.ws.root)), false);
             d.driven = driven.exitCode == 0 ? driven.output : "drive: not checked: the check itself failed\n" + driven.output.substr(0, 500);
         }
         return true;

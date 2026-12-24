@@ -239,7 +239,7 @@ std::string observableTable(const std::vector<std::string>& observables, const s
         const auto open = line.find(" ["), close = line.find("]: ");
         if (open == std::string::npos || close == std::string::npos || close < open) continue;
         const std::string_view result = std::string_view{line}.substr(close + 3);
-        if (result.starts_with("NOT RUN")) continue;
+        if (!result.starts_with("PASS") && !result.starts_with("FAIL")) continue;   // a journey that was not driven proves nothing
         std::istringstream ids(line.substr(open + 2, close - open - 2));
         for (std::string id; std::getline(ids, id, ',');) {
             const std::size_t n = id.starts_with("o") ? static_cast<std::size_t>(std::atoi(id.c_str() + 1)) : 0;
