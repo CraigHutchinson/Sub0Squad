@@ -92,7 +92,10 @@ bool recordConcerns(const std::filesystem::path& attemptDir, std::string_view wh
     return sub0platform::appendToFile(attemptDir / "concerns.md", text).has_value();
 }
 
-std::string concernsNaming(std::string_view concernsMd, const std::vector<std::string>& names)
+namespace {
+
+/// Each `## CONCERN:` block of a concerns.md, whole with its heading, in order.
+[[nodiscard]] std::vector<std::string_view> concernBlocks(std::string_view concernsMd)
 {
     std::vector<std::string_view> blocks;
     for (std::size_t at = concernsMd.find("## CONCERN: "); at != std::string_view::npos;) {
@@ -100,6 +103,36 @@ std::string concernsNaming(std::string_view concernsMd, const std::vector<std::s
         blocks.push_back(concernsMd.substr(at, next == std::string_view::npos ? std::string_view::npos : next + 1 - at));
         at = next == std::string_view::npos ? next : next + 1;
     }
+    return blocks;
+}
+
+[[nodiscard]] std::string_view trimmed(std::string_view text)
+{
+    const auto from = text.find_first_not_of(" \t\r\n");
+    if (from == std::string_view::npos) return {};
+    return text.substr(from, text.find_last_not_of(" \t\r\n") - from + 1);
+}
+
+}  // namespace
+
+std::vector<Concern> recordedConcerns(std::string_view concernsMd)
+{
+    std::vector<Concern> out;
+    std::set<std::string_view> said;
+    for (const std::string_view block : concernBlocks(concernsMd)) {
+        const std::size_t body = block.find('\n');
+        const std::string_view heading = block.substr(12, body == std::string_view::npos ? std::string_view::npos : body - 12);   // after "## CONCERN: "
+        const std::string_view text = trimmed(body == std::string_view::npos ? std::string_view{} : block.substr(body));
+        if (text.empty() || !said.insert(text).second) continue;
+        std::string_view kind = heading.substr(0, heading.find("  ("));
+        out.push_back({std::string{kind == "(no kind)" ? std::string_view{} : trimmed(kind)}, std::string{text}});
+    }
+    return out;
+}
+
+std::string concernsNaming(std::string_view concernsMd, const std::vector<std::string>& names)
+{
+    const std::vector<std::string_view> blocks = concernBlocks(concernsMd);
     const auto mentions = [&](std::string_view block) {
         const std::size_t body = block.find('\n');
         const std::string_view text = body == std::string_view::npos ? std::string_view{} : block.substr(body);

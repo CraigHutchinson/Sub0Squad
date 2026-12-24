@@ -313,7 +313,11 @@ std::string workflowStatusJson(const RuntimePaths& paths, const WorkflowStore& w
             w.endArray();
             if (it.attempts >= 1)
                 if (const std::string fork = forkSummaryJson(WorkflowLayout{std::filesystem::path{wf.spec.sandboxDir}}.passDir(it.id, it.attempts)); !fork.empty()) w.key("fork").raw(fork);
-            if (it.attempts >= 1) w.kv("concerns", concernsOf(WorkflowLayout{std::filesystem::path{wf.spec.sandboxDir}}.passDir(it.id, it.attempts)));
+            if (it.attempts >= 1) {   // every pass's: a concern of an earlier pass is not answered by the item's acceptance (calc-haiku-3)
+                std::int64_t concerns = 0;
+                for (int n = 1; n <= it.attempts; ++n) concerns += concernsOf(WorkflowLayout{std::filesystem::path{wf.spec.sandboxDir}}.passDir(it.id, n));
+                w.kv("concerns", concerns);
+            }
             if (it.status == "accepted")
                 if (const std::string by = checkedByJson(WorkflowLayout{std::filesystem::path{wf.spec.sandboxDir}}.nodeDir(it.id)); !by.empty()) w.key("checkedBy").raw(by);
             w.key("deps").beginArray();

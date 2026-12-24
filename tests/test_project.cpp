@@ -11,6 +11,7 @@
 #include "sub0squad/plan_checks.hpp"
 #include "sub0squad/loop_process.hpp"
 #include "sub0squad/review.hpp"
+#include "sub0squad/stance.hpp"
 
 using namespace e2e;
 
@@ -155,6 +156,18 @@ int main(int, char** argv)
         CHECK(round.pending.contains("test-parse") && !round.pending.contains("dev-parse"));
         CHECK(withEnhancementSection("", round).contains("test-parse (value 2, raised on dev-parse)"));
         CHECK_EQ(Enhancement::fromJson(round.toJson()).registered.front().from, std::string("dev-parse"));
+        // a concern raised on an accepted node reaches the node whose file it names (and the report), raised twice or not; one naming none stays with its node
+        const std::filesystem::path pass2 = dir / "nodes" / "dev-parse" / "pass-2";
+        CHECK(recordConcerns(pass2, "dev-parse", 1, {{"missing", "the guard belongs in tests/parse.test.mjs, which I may not edit"}}));
+        CHECK(recordConcerns(pass2, "dev-parse", 2, {{"missing", "the guard belongs in tests/parse.test.mjs, which I may not edit"}, {"better-idea", "trim once, at the edge"}}));
+        const auto withConcerns = registeredFindings(dir);
+        CHECK_EQ(withConcerns.size(), std::size_t{3});
+        const auto concernFor = [&](const std::string& node) {
+            return std::ranges::find_if(withConcerns, [&](const RegisteredFinding& r) { return r.node == node && r.text.starts_with("a worker's concern"); });
+        };
+        CHECK(concernFor("test-parse") != withConcerns.end() && concernFor("test-parse")->from == "dev-parse" && concernFor("test-parse")->text.contains("(missing)"));
+        CHECK(concernFor("dev-parse") != withConcerns.end() && concernFor("dev-parse")->text.contains("trim once"));
+        CHECK(withEnhancementSection("", nextRound({}, withConcerns, 0, 1)).contains("[open] test-parse (value 2, raised on dev-parse): a worker's concern (missing)"));
         std::filesystem::remove_all(dir);
     }
     {   // after the build, a finding a reviewer registered re-opens its node once; integration runs again and the workflow succeeds

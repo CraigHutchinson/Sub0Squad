@@ -39,7 +39,9 @@ struct Enhancement
 };
 
 /// The findings reviewers registered on the accepted nodes under `<sandbox>/nodes`, each once, the most valuable first; with the plan (`<sandbox>/plan.json`),
-/// also each finding another node's files are needed for, whatever its reviewer proposed, registered for that node.
+/// also each finding another node's files are needed for, whatever its reviewer proposed, registered for that node; and each concern a worker raised on an
+/// accepted node (its passes' `concerns.md`), for the node whose file it names, else for the node it was raised on. So nothing a worker said is lost once its
+/// node is accepted: the report lists it, and an enhancement round (none at scope `asked`) gives it to that node, one guidance line of at most half its room.
 [[nodiscard]] std::vector<RegisteredFinding> registeredFindings(const std::filesystem::path& sandbox);
 
 /// The next round after `previous`: guidance per node for the findings not yet taken whose value is at least `minValue`; nothing once `rounds` have been

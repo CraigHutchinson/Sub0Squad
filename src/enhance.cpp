@@ -4,6 +4,7 @@
 #include "sub0squad/plan.hpp"
 #include "sub0squad/prompts.hpp"
 #include "sub0squad/review.hpp"
+#include "sub0squad/stance.hpp"
 
 #include "file_util.hpp"
 #include "json_util.hpp"
@@ -23,6 +24,19 @@ namespace {
 constexpr std::string_view kBegin = "<!-- sub0squad:enhancements -->";
 constexpr std::string_view kEnd = "<!-- /sub0squad:enhancements -->";
 constexpr std::string_view kAsk = "Improve what the review registered for later, keeping the contract and every passing behaviour:";
+/// What a worker's concern may take of a node's guidance (`nextRound`'s 4000): half, so the review's own findings still fit beside it.
+constexpr std::size_t kConcernRoom = 2000;
+/// A concern is worth more than a finding a review rated 1: a worker stopped short of what it was asked for it, or proposed better.
+constexpr int kConcernValue = 2;
+
+/// The node a concern of `raiser` goes to: "whoever owns what you name" (the CONCERN syntax), the first node of the plan whose file it names, else the raiser.
+[[nodiscard]] std::string concernOwner(const Plan* plan, const std::string& raiser, std::string_view text)
+{
+    if (plan)
+        for (const WorkItem& item : plan->items)
+            if (item.id != raiser && std::ranges::any_of(item.files, [&](const std::string& file) { return text.contains(file); })) return item.id;
+    return raiser;
+}
 
 }  // namespace
 
@@ -101,6 +115,18 @@ std::vector<RegisteredFinding> registeredFindings(const fs::path& sandbox)
             const std::string node = owner ? *owner : review->node;
             const std::string key = node + "|" + (f.fingerprint.empty() ? f.text : f.fingerprint);
             if (seen.insert(key).second) out.push_back({node, key, f.text, f.anchor, f.value, owner ? review->node : std::string{}});
+        }
+    }
+    // What workers raised on accepted nodes: a concern answered only on a revise or an arbitration would otherwise reach nobody once its node is accepted.
+    for (fs::recursive_directory_iterator it(sandbox / "nodes", ec), end; !ec && it != end; it.increment(ec)) {
+        if (it->path().filename() != "concerns.md") continue;
+        const std::string raiser = fs::relative(it->path(), sandbox / "nodes", ec).begin()->string();
+        if (!fs::exists(sandbox / "nodes" / raiser / "accepted.json", ec)) continue;
+        for (const Concern& c : recordedConcerns(files::slurp(it->path()))) {
+            const std::string node = concernOwner(plan ? &*plan : nullptr, raiser, c.text);
+            const std::string key = node + "|concern-" + fingerprintOf(c.text, "");
+            const std::string text = "a worker's concern (" + (c.kind.empty() ? std::string{"no kind"} : c.kind) + "): " + fitText(c.text, kConcernRoom);
+            if (seen.insert(key).second) out.push_back({node, key, text, "", kConcernValue, node == raiser ? std::string{} : raiser});
         }
     }
     std::ranges::sort(out, [](const RegisteredFinding& a, const RegisteredFinding& b) { return a.value != b.value ? a.value > b.value : a.key < b.key; });

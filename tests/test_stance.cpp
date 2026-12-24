@@ -112,6 +112,11 @@ int main()
         CHECK(!about.contains("turn 3"));                                                       // the same words, raised again
         CHECK_EQ(concernsNaming(ss.str(), {"app-page.test.mjs"}), about);                        // by the file's own name as well
         CHECK(concernsNaming(ss.str(), {"test-other", "tests/other.test.mjs"}).empty());
+        // read back as raised, each once: what the register gives the node that can act on it
+        const auto all = recordedConcerns(ss.str());
+        CHECK(all.size() == 2 && all[0].kind == "wrong" && all[0].text.starts_with("tests/app-page.test.mjs needs") && all[1].kind == "missing");
+        CHECK(all.size() == 2 && all[1].text == "The contract does not say what an empty display shows.");
+        CHECK(recordedConcerns("").empty());
     }
     {   // Recorded with the attempt: who raised it, on which turn, its kind and text; appended, never overwritten.
         const auto dir = makeTempDir("stance");
