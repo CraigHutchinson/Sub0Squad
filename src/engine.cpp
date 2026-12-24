@@ -297,6 +297,42 @@ struct RawCapture
 
 std::expected<ChatResult, std::string> wholeChat(const EngineProfile& e, const std::string& body, int timeoutSec, RawCapture& raw);
 
+/// A reply's `usage`: the OpenAI counts, and what a bridge to a provider with a priced prompt cache adds (prompt_tokens_details.cache_write_tokens,
+/// cost_usd; validation/engines/claude_bridge.py). A count of another type is left out rather than failing the reply.
+void readUsage(simdjson::ondemand::object usage, ChatResult& r)
+{
+    for (auto uf : usage) {
+        const std::string_view uk = uf.unescaped_key();
+        auto uv = uf.value();
+        simdjson::ondemand::json_type type;
+        if (uv.type().get(type)) continue;
+        if (type == simdjson::ondemand::json_type::object && uk == "prompt_tokens_details") {
+            for (auto df : uv.get_object()) {
+                const std::string_view dk = df.unescaped_key();
+                auto dv = df.value();
+                if (dv.type().value() != simdjson::ondemand::json_type::number) continue;
+                if (dk == "cached_tokens") r.cachedTokens = static_cast<long>(dv.get_int64());
+                else if (dk == "cache_write_tokens") r.cacheWriteTokens = static_cast<long>(dv.get_int64());
+            }
+        }
+        if (type != simdjson::ondemand::json_type::number) continue;
+        if (uk == "prompt_tokens") r.promptTokens = static_cast<long>(uv.get_int64());
+        else if (uk == "completion_tokens") r.completionTokens = static_cast<long>(uv.get_int64());
+        else if (uk == "cost_usd") r.costUsd = uv.get_double();
+    }
+}
+
+/// llama.cpp's `timings`: prefill and decode time, and the prompt tokens its slot already held.
+void readTimings(simdjson::ondemand::object timings, ChatResult& r)
+{
+    for (auto tf : timings) {
+        const std::string_view tk = tf.unescaped_key();
+        if (tk == "prompt_ms") r.promptMs = tf.value().get_double();
+        else if (tk == "predicted_ms") r.predictedMs = tf.value().get_double();
+        else if (tk == "cache_n") r.cachedTokens = static_cast<long>(tf.value().get_int64());
+    }
+}
+
 /// One server-sent event of a streaming completion (the JSON after `data: `), folded into `r`; the new answer and reasoning text goes to `sink`.
 void applyStreamEvent(const std::string& json, ChatResult& r, const DeltaSink& sink)
 {
@@ -325,24 +361,9 @@ void applyStreamEvent(const std::string& json, ChatResult& r, const DeltaSink& s
                         break;
                     }
                 } else if (k == "usage" && v.type().value() == simdjson::ondemand::json_type::object) {
-                    for (auto uf : v.get_object()) {
-                        const std::string_view uk = uf.unescaped_key();
-                        if (uk == "prompt_tokens") r.promptTokens = uf.value().get_int64();
-                        else if (uk == "completion_tokens") r.completionTokens = uf.value().get_int64();
-                        else if (uk == "prompt_tokens_details" && uf.value().type().value() == simdjson::ondemand::json_type::object) {
-                            for (auto df : uf.value().get_object()) {
-                                const std::string_view dk = df.unescaped_key();
-                                if (dk == "cached_tokens") r.cachedTokens = static_cast<long>(df.value().get_int64());
-                            }
-                        }
-                    }
+                    readUsage(v.get_object(), r);
                 } else if (k == "timings" && v.type().value() == simdjson::ondemand::json_type::object) {
-                    for (auto tf : v.get_object()) {
-                        const std::string_view tk = tf.unescaped_key();
-                        if (tk == "prompt_ms") r.promptMs = tf.value().get_double();
-                        else if (tk == "predicted_ms") r.predictedMs = tf.value().get_double();
-                        else if (tk == "cache_n") r.cachedTokens = static_cast<long>(tf.value().get_int64());
-                    }
+                    readTimings(v.get_object(), r);
                 }
             }
         });
@@ -437,7 +458,8 @@ void captureCall(const EngineProfile& e, const std::string& body, std::int64_t s
     w.beginObject().kv("schema", "model-call-1").kv("engine", e.name).kv("endpoint", e.endpoint).kv("label", e.label).kv("startMs", startMs).kv("endMs", endMs).kvRaw("request", body);
     if (reply)
         w.kv("finish", reply->finishReason).kv("content", reply->content).kv("reasoning", reply->reasoning).kv("tokensIn", static_cast<std::int64_t>(reply->promptTokens))
-            .kv("tokensOut", static_cast<std::int64_t>(reply->completionTokens)).kv("cachedTokens", static_cast<std::int64_t>(reply->cachedTokens)).kv("promptMs", reply->promptMs).kv("predictedMs", reply->predictedMs);
+            .kv("tokensOut", static_cast<std::int64_t>(reply->completionTokens)).kv("cachedTokens", static_cast<std::int64_t>(reply->cachedTokens))
+            .kv("cacheWriteTokens", static_cast<std::int64_t>(reply->cacheWriteTokens)).kv("costUsd", reply->costUsd).kv("promptMs", reply->promptMs).kv("predictedMs", reply->predictedMs);
     else {
         w.kv("error", reply.error());
         if (!raw.raw.empty()) w.kv("errorBody", raw.raw);
@@ -574,25 +596,10 @@ std::expected<ChatResult, std::string> wholeChat(const EngineProfile& e, const s
                         }
                         break;
                     }
-                } else if (k == "usage") {
-                    for (auto uf : v.get_object()) {
-                        const std::string_view uk = uf.unescaped_key();
-                        if (uk == "prompt_tokens") r.promptTokens = uf.value().get_int64();
-                        else if (uk == "completion_tokens") r.completionTokens = uf.value().get_int64();
-                        else if (uk == "prompt_tokens_details" && uf.value().type().value() == simdjson::ondemand::json_type::object) {
-                            for (auto df : uf.value().get_object()) {
-                                const std::string_view dk = df.unescaped_key();
-                                if (dk == "cached_tokens") r.cachedTokens = static_cast<long>(df.value().get_int64());
-                            }
-                        }
-                    }
-                } else if (k == "timings") {
-                    for (auto tf : v.get_object()) {
-                        const std::string_view tk = tf.unescaped_key();
-                        if (tk == "prompt_ms") r.promptMs = tf.value().get_double();
-                        else if (tk == "predicted_ms") r.predictedMs = tf.value().get_double();
-                        else if (tk == "cache_n") r.cachedTokens = static_cast<long>(tf.value().get_int64());
-                    }
+                } else if (k == "usage" && v.type().value() == simdjson::ondemand::json_type::object) {
+                    readUsage(v.get_object(), r);
+                } else if (k == "timings" && v.type().value() == simdjson::ondemand::json_type::object) {
+                    readTimings(v.get_object(), r);
                 }
             }
         });

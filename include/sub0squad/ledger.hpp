@@ -30,6 +30,10 @@ struct LedgerRecord
     double decodeTps = 0;
     bool offMachine = false;   ///< the attempt's engine sent its prompts off this machine (GW8)
     bool voided = false;       ///< infrastructure failure: retain spend, exclude from work attempts
+    // What the job's model calls used (call_usage.hpp): the same for every engine, so runs on different models compare.
+    double tokensCached = 0, tokensCacheWrite = 0;   ///< prompt tokens read from and written to a prompt cache (both part of tokensIn)
+    double costUsd = 0;        ///< what the provider charged, where it said (0 for a local engine)
+    double calls = 0, cutOff = 0, refused = 0, replayed = 0;
 };
 
 /// Notional price: local tiers cost nothing in units (their cost is time, recorded separately); `hosted` and frontier-stub tokens are priced
@@ -44,7 +48,14 @@ struct LedgerRecord
 [[nodiscard]] std::vector<LedgerRecord> readStoreLedger(const std::filesystem::path& storeDir);
 
 struct TierTotals { int attempts = 0, voidedAttempts = 0; double tokensIn = 0, tokensOut = 0, costUnits = 0, durationSec = 0; };
-struct EngineTotals { int attempts = 0, voidedAttempts = 0; double tokensIn = 0, tokensOut = 0, decodeTpsSum = 0; int decodeSamples = 0; bool offMachine = false; };
+/// Per engine: attempts, tokensIn, tokensOut and decode speed over worker attempts; the cache, cost and call counts over every job of the engine.
+struct EngineTotals
+{
+    int attempts = 0, voidedAttempts = 0;
+    double tokensIn = 0, tokensOut = 0, tokensCached = 0, tokensCacheWrite = 0, costUsd = 0, calls = 0, cutOff = 0, refused = 0, decodeTpsSum = 0;
+    int decodeSamples = 0;
+    bool offMachine = false;
+};
 struct LedgerSummary
 {
     std::map<std::string, TierTotals> byTier;

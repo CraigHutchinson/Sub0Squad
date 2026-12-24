@@ -1,0 +1,112 @@
+"""One headless Claude call through the `claude` command line, and what it used: the one place the squad's validation tools build that call.
+
+EVERY PROMPT GIVEN HERE LEAVES THE MACHINE. Callers run only when the owner asked for such a run (docs/core/status.md section 5).
+
+The call has no tools, no settings, no slash commands, no saved session and an empty working directory: the model sees the system prompt and the
+message, nothing of this machine. The command line uses the sign-in it already has; nothing here reads a credential.
+
+Caching. The command line marks its prompt for Claude's prompt cache itself; this module decides only the layout. Text that is the same across calls
+goes in the system prompt, which is sent first, so a later call with the same system prompt reads it from the cache (at a tenth of the input price, or
+a twentieth on Sonnet 5.6) instead of paying for it again. A system prompt under the model's minimum (512 tokens on Haiku 5.5 and Sonnet 5.6) is not
+cached at all. What a call wrote to and read from the cache is in its usage, so a run shows whether the layout works.
+"""
+import json
+import os
+import subprocess
+import tempfile
+import time
+from pathlib import Path
+
+import prices
+
+EFFORTS = ("low", "medium", "high", "xhigh", "max")
+# The command line's own outcome words (`subtype`) and what the squad makes of them.
+FAILURES = (("max_budget", "quota_exhausted"), ("rate_limit", "rate_limited"), ("429", "rate_limited"), ("overloaded", "rate_limited"),
+            ("credit", "quota_exhausted"), ("usage limit", "quota_exhausted"), ("quota", "quota_exhausted"), ("billing", "quota_exhausted"),
+            ("401", "auth_required"), ("auth", "auth_required"), ("login", "auth_required"), ("api key", "auth_required"))
+
+
+class ClaudeError(RuntimeError):
+    """A call that gave no reply: `kind` is the squad's failure class (quota_exhausted, rate_limited, auth_required, engine_timeout,
+    engine_unavailable), `usage` what it may still have cost."""
+    def __init__(self, kind, detail, usage=None):
+        super().__init__(detail)
+        self.kind, self.usage = kind, usage or {}
+
+
+def kind_of(text):
+    lower = text.lower()
+    return next((kind for word, kind in FAILURES if word in lower), "engine_unavailable")
+
+
+def command(cli, model, effort, system_file, budget_usd=None):
+    """The argument vector of one call. `budget_usd` is the command line's own stop for this call (its `--max-budget-usd`)."""
+    argv = [*cli, "-p", "--model", model, "--tools", "", "--strict-mcp-config", "--setting-sources", "", "--disable-slash-commands",
+            "--no-session-persistence", "--system-prompt-file", str(system_file), "--output-format", "json"]
+    if effort:
+        argv += ["--effort", effort]
+    if budget_usd is not None:
+        argv += ["--max-budget-usd", f"{max(budget_usd, 0.0):.4f}"]
+    return argv
+
+
+def usage_of(reply):
+    """The four usage parts (prices.PARTS) of a command-line result."""
+    usage = reply.get("usage") or {}
+    return {"input": usage.get("input_tokens") or 0, "cacheWrite": usage.get("cache_creation_input_tokens") or 0,
+            "cacheRead": usage.get("cache_read_input_tokens") or 0, "output": usage.get("output_tokens") or 0}
+
+
+def finish_of(stop_reason):
+    """The OpenAI-style finish reason the squad reads: `length` for a reply cut off at its limit, `content_filter` for a refusal."""
+    return {"max_tokens": "length", "refusal": "content_filter"}.get(stop_reason or "", "stop")
+
+
+def call(cli, model, system, prompt, *, effort=None, max_output=None, budget_usd=None, timeout=300):
+    """One reply: a dict of `text`, `finish`, `stop` (Claude's stop reason), `usage` (prices.PARTS), `costUsd` (the command line's own figure),
+    `listUsd` (prices.json's), `seconds`, `turns` and `denied`. Raises ClaudeError."""
+    began = time.monotonic()
+    with tempfile.TemporaryDirectory(prefix="s0q-claude-") as work:
+        empty = Path(work, "cwd")
+        empty.mkdir()
+        system_file = Path(work, "system.txt")
+        system_file.write_text(system or "Follow the instructions in the message.", encoding="utf-8")
+        env = dict(os.environ)
+        if max_output:
+            env["CLAUDE_CODE_MAX_OUTPUT_TOKENS"] = str(int(max_output))   # the reply's limit, thinking included
+        try:
+            done = subprocess.run(command(cli, model, effort, system_file, budget_usd), input=prompt, capture_output=True, text=True,
+                                  encoding="utf-8", errors="replace", cwd=empty, env=env, timeout=timeout)
+        except subprocess.TimeoutExpired:
+            raise ClaudeError("engine_timeout", f"no reply within {timeout} s") from None
+        except OSError as error:
+            raise ClaudeError("engine_unavailable", str(error)) from None
+    try:
+        reply = json.loads(done.stdout)
+    except ValueError:
+        detail = f"claude exited {done.returncode}: {(done.stderr or done.stdout).strip()[:500]}"
+        raise ClaudeError(kind_of(detail), detail) from None
+    usage = usage_of(reply)
+    if reply.get("is_error") or not isinstance(reply.get("result"), str):
+        detail = f"claude reported an error: {str(reply.get('subtype') or '')} {str(reply.get('result') or '')[:400]}".strip()
+        raise ClaudeError(kind_of(detail), detail, usage)
+    listed = prices.cost(model, usage)
+    return {"text": reply["result"], "stop": reply.get("stop_reason"), "finish": finish_of(reply.get("stop_reason")), "usage": usage,
+            "costUsd": reply.get("total_cost_usd") or 0.0, "listUsd": listed, "seconds": round(time.monotonic() - began, 2),
+            "turns": reply.get("num_turns"), "denied": len(reply.get("permission_denials") or []), "models": sorted(reply.get("modelUsage") or {})}
+
+
+def charge_of(result):
+    """What a reply is charged against a budget: the higher of the two cost figures, so a stale price table never lets a run spend past its cap."""
+    usage = result.get("usage") or {}
+    return {"usd": max(result.get("costUsd") or 0.0, result.get("listUsd") or 0.0),
+            "tokens_in": usage.get("input", 0) + usage.get("cacheWrite", 0) + usage.get("cacheRead", 0), "tokens_out": usage.get("output", 0),
+            "tokens_cached": usage.get("cacheRead", 0), "tokens_cache_write": usage.get("cacheWrite", 0)}
+
+
+def openai_usage(result):
+    """A reply's usage as the squad's engine client reads it: the whole prompt, the reply, and the cache parts under `prompt_tokens_details`."""
+    charge = charge_of(result)
+    return {"prompt_tokens": charge["tokens_in"], "completion_tokens": charge["tokens_out"],
+            "prompt_tokens_details": {"cached_tokens": charge["tokens_cached"], "cache_write_tokens": charge["tokens_cache_write"]},
+            "cost_usd": round(charge["usd"], 6)}

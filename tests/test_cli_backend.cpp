@@ -217,14 +217,15 @@ int main(int argc, char** argv)
         WorkerTask task;
         task.model = "claude-sonnet-4-6";
         task.promptText = "Implement add()";
-        const auto args = buildClaudeCliArgs(task, "/tmp/mcp.json", true);
+        const auto args = buildClaudeCliArgs(task, "/tmp/mcp.json", true, {"canvas"});
         auto has = [&](std::string_view needle) {
             for (const auto& a : args) if (a == needle) return true;
             return false;
         };
         CHECK(!args.empty() && args[0] == "claude");
         CHECK(has("-p"));
-        CHECK(has("--bare"));
+        CHECK(!has("--bare"));   // --bare reads only an API key, so a signed-in machine could not run a worker
+        CHECK(has("--setting-sources"));
         CHECK(has("--no-session-persistence"));
         CHECK(has("--restricted"));
         CHECK(has("--strict-mcp-config"));
@@ -232,7 +233,16 @@ int main(int argc, char** argv)
         CHECK(has("/tmp/mcp.json"));
         CHECK(has("--tools"));
         CHECK(has("--model"));
-        CHECK_EQ(args.back(), std::string{"Implement add()"});
+        CHECK(!has("Implement add()"));   // the prompt goes on stdin, so a long card is not refused as too long an argument
+        const auto after = [](const std::vector<std::string>& v, std::string_view flag) {
+            const auto at = std::ranges::find(v, flag);
+            return at == v.end() || at + 1 == v.end() ? std::string{} : *(at + 1);
+        };
+        CHECK_EQ(after(args, "--allowedTools"), std::string{"mcp__canvas"});   // only the canvas server's tools, and no built-in one
+        CHECK_EQ(after(args, "--tools"), std::string{});
+        CHECK_EQ(after(args, "--permission-prompts"), std::string{"none"});
+        const auto files = buildClaudeCliArgs(task, "", true);
+        CHECK_EQ(after(files, "--allowedTools"), std::string{"Read,Write,Edit,Glob,Grep"});   // a headless worker may write, inside the workspace
     }
 
     // 4b. A server is locked in its own `env`, whatever the command-line passes on; a configuration that cannot be locked is refused.
@@ -250,11 +260,12 @@ int main(int argc, char** argv)
     {
         const std::string okStream =
             "{\"type\":\"assistant\",\"message\":{\"usage\":{\"input_tokens\":150,\"output_tokens\":45,\"cache_read_input_tokens\":100}}}\n"
-            "{\"type\":\"result\",\"subtype\":\"success\",\"is_error\":false,\"total_cost_usd\":0.0125,\"usage\":{\"input_tokens\":150,\"output_tokens\":45,\"cache_read_input_tokens\":100}}\n";
+            "{\"type\":\"result\",\"subtype\":\"success\",\"is_error\":false,\"total_cost_usd\":0.0125,\"usage\":{\"input_tokens\":150,\"output_tokens\":45,\"cache_read_input_tokens\":100,\"cache_creation_input_tokens\":30}}\n";
         const WorkerOutcome okOut = parseClaudeStreamJson(okStream, "claude-sonnet-4-6", 0, 820);
         CHECK(okOut.ok);
         CHECK(!okOut.failureClass.has_value());
-        CHECK(okOut.usage.promptTokens == std::optional<std::int64_t>{150});
+        CHECK(okOut.usage.promptTokens == std::optional<std::int64_t>{280});   // fresh, written to the cache and read from it
+        CHECK(okOut.usage.cacheWriteTokens == std::optional<std::int64_t>{30});
         CHECK(okOut.usage.completionTokens == std::optional<std::int64_t>{45});
         CHECK(okOut.usage.cachedTokens == std::optional<std::int64_t>{100});
         CHECK(!okOut.usage.reviewerTokens.has_value());

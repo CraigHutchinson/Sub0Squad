@@ -73,6 +73,8 @@ struct ChatResult
     long promptTokens = 0, completionTokens = 0;
     double promptMs = 0, predictedMs = 0;
     long cachedTokens = 0;            ///< prompt tokens the server did not have to process because the slot already held them (timings.cache_n)
+    long cacheWriteTokens = 0;        ///< prompt tokens a provider wrote to its prompt cache, priced above plain input (0 where writing is free)
+    double costUsd = 0;               ///< what the call cost, when the server says (a priced bridge); 0 for a local engine
     std::size_t reasoningChars = 0;   ///< characters of reasoning_content (thinking), which the completion token count includes
     std::string reasoning;            ///< the reasoning text itself when the server returns it (kept in the conversation trace)
 };

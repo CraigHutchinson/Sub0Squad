@@ -1,4 +1,5 @@
 #include "sub0squad/event_channel.hpp"
+#include "sub0squad/call_usage.hpp"
 
 #include "json_util.hpp"
 
@@ -39,3 +40,20 @@ void note(std::string_view text)
 }
 
 }  // namespace sub0squad::events
+
+namespace sub0squad {
+
+void CallUsage::report() const
+{
+    events::metric(usage_metric::tokensIn, tokensIn);
+    events::metric(usage_metric::tokensOut, tokensOut);
+    events::metric(usage_metric::tokensCached, tokensCached);
+    events::metric(usage_metric::tokensCacheWrite, tokensCacheWrite);
+    events::metric(usage_metric::costUsd, costUsd);
+    events::metric(usage_metric::calls, calls);
+    events::metric(usage_metric::cutOff, cutOff);
+    events::metric(usage_metric::refused, refused);
+    events::metric(usage_metric::replayed, replayed);
+}
+
+}  // namespace sub0squad

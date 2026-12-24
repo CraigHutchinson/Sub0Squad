@@ -13,6 +13,16 @@ Before adding a rule, find the cause in the run's evidence and ask whether an ex
 | 7 | **What is left of language and project rules as kit data:** `checkWebScaffoldImports` (web-only plan check); JavaScript mend patterns (G13: no web mend has fired, and `add-section` is unproven on JavaScript); the overseer's fatal signs and guidance (L21: only under `--ask`); the web kits' style preferences (K04: a prompt experiment, needs a model) | A new language still needs C++ for these | Kit fixtures; census | — |
 | 11 | **Finish the [adoption programme](../sessions/canvas-view-adoption.md)** (each step's "Left"): the session executor, planner and validator on the composer and the project view; a logged run canvas as the record, with resume; forked sections as library sessions bounded by `applyWithinClaims`; kept folds as view records; findings anchored to blocks; hosted workers served views over MCP | What is left of one view and one fit | Each step's proof; then a paired model run | — |
 
+## Proving ladder (goal state)
+
+The owner set this goal on 2026-12-24: one product proven on three models, then a larger one. Each run is compared with `validation/run_kpis.py`, and
+each hosted rung needs the owner's go-ahead and cap ([claude endpoint review](../sessions/claude-endpoint-review-2026-12-24.md)).
+
+| Rung | Product | qwen | Claude Haiku 5.5 | Claude Sonnet 5.6 |
+|---|---|---|---|---|
+| 1 | The tiny calculator (`docs/proving/element-runs/request-calculator-tiny.txt`) | the gate (calc runs) | next: probe, then run (cap $5) | after Haiku (cap $40) |
+| 2 | Lylat Wars | after rung 1 | after rung 1 | after rung 1 |
+
 ## Proofs that need a model (each on the owner's request)
 
 A module-planned run since the planner changes of 2026-12-23; qwen elements E2 to E7 ([qwen-element-tests](../proving/qwen-element-tests.md)); real `iterative`

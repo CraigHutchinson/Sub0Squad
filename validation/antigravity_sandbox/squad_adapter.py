@@ -1,8 +1,9 @@
 #!/usr/bin/env -S python3 -E -s -B
 """Sub0Squad cli-adapter: one hosted model request per job, so Squad's off-machine call count stays true.
 
-A ``qwen*`` model goes through the loopback bridge (qwen_bridge.py), which holds the key and the spend cap. A
-``claude*`` model goes through ``claude -p`` with no tools. The prompt is the work card from plan.json, the files the
+A ``qwen*`` model goes through its loopback bridge (qwen_bridge.py, which holds the key), a ``claude*`` model through
+validation/engines/claude_bridge.py (``SUB0SQUAD_CLAUDE_BRIDGE``, default port 8193). Each bridge holds its run's spend cap, so the workers and every
+other role of a run spend from one budget, and each reports what a call wrote to and read from the provider's prompt cache and what it cost. The prompt is the work card from plan.json, the files the
 card includes, the files to write as they stand, and prior failure evidence. A reviewed repair includes the selected
 review guidance and best judged coherent draft. Only the allowed files are written.
 """
@@ -12,14 +13,12 @@ import math
 import os
 from pathlib import Path
 import re
-import subprocess
 import sys
-import tempfile
 import time
 import urllib.error
 import urllib.request
 
-BRIDGE = "http://127.0.0.1:8095/v1/chat/completions"
+BRIDGES = {"qwen": "http://127.0.0.1:8095/v1", "claude": os.environ.get("SUB0SQUAD_CLAUDE_BRIDGE", "http://127.0.0.1:8193/v1")}
 LIMIT = 60000  # characters of one included file
 PROMPT_BUDGET = (65536 - 24000) * 3  # conservative input estimate, reserving the existing completion allowance
 SYSTEM = (
@@ -32,6 +31,10 @@ SYSTEM = (
 SPECIALIST_SYSTEM = SYSTEM.replace(
     "ES modules, no external dependencies, no placeholders or elided code. Tests use node:test and node:assert/strict.",
     "Follow the pinned kit's source format and dependency rules. No placeholders or elided content.")
+# What a more capable model is told beside the shared instructions: a way to say what the harness lacks, which the run report counts (run_kpis.py).
+NEED_TOOL = ("\nIf doing this well needs a tool or information you were not given (a command to run, a page to look at, a file not shown), say "
+             "what and why in a === CONCERN: need-tool === block before the files, then do all you can without it.")
+SYSTEM_EXTRA = {"claude": NEED_TOOL}
 FILE = re.compile(r"^=== (FILE|EDIT): (\S+) ===\n", re.M)
 FOOTER = re.compile(r"^=== END(?: (?:FILE|EDIT))? ===$", re.M)
 HUNK = re.compile(r"^<<<<<<< SEARCH\n(.*?)\n=======\n(.*?)\n>>>>>>> REPLACE$", re.M | re.S)
@@ -325,33 +328,28 @@ def prompt_for(task):
     return "\n\n".join(parts), item.get("files", []), SPECIALIST_SYSTEM if specialist else SYSTEM
 
 
-def ask_qwen(model, prompt, system=SYSTEM):
-    body = dict(model=model, max_tokens=24000, temperature=0.2,
-                messages=[dict(role="system", content=system), dict(role="user", content=prompt)])
-    request = urllib.request.Request(BRIDGE, data=json.dumps(body).encode(), headers={"Content-Type": "application/json"})
-    with urllib.request.urlopen(request, timeout=600) as response:
+def ask_bridge(url, body):
+    """One reply from a loopback bridge: (text, usage) with the prompt, completion, cache-read and cache-write tokens, cost and finish reason."""
+    request = urllib.request.Request(url + "/chat/completions", data=json.dumps(body).encode(), headers={"Content-Type": "application/json"})
+    with urllib.request.urlopen(request, timeout=900) as response:
         answer = json.load(response)
     usage = answer.get("usage", {})
-    cached = (usage.get("prompt_tokens_details") or {}).get("cached_tokens")
+    details = usage.get("prompt_tokens_details") or {}
     return answer["choices"][0]["message"]["content"], dict(
         finish=answer["choices"][0].get("finish_reason"),
         promptTokens=usage.get("prompt_tokens"), completionTokens=usage.get("completion_tokens"),
-        cachedTokens=cached)
+        cachedTokens=details.get("cached_tokens"), cacheWriteTokens=details.get("cache_write_tokens"), costUsd=usage.get("cost_usd"))
+
+
+def ask_qwen(model, prompt, system=SYSTEM):
+    return ask_bridge(BRIDGES["qwen"], dict(model=model, max_tokens=24000, temperature=0.2,
+                                            messages=[dict(role="system", content=system), dict(role="user", content=prompt)]))
 
 
 def ask_claude(model, prompt, system=SYSTEM):
-    with tempfile.TemporaryDirectory(prefix="s0q-claude-") as empty:
-        ran = subprocess.run(["claude", "-p", "--model", model, "--tools", "", "--strict-mcp-config",
-                              "--setting-sources", "", "--no-session-persistence", "--output-format", "json",
-                              "--system-prompt", system], input=prompt, cwd=empty, capture_output=True, text=True, timeout=600)
-    answer = json.loads(ran.stdout)
-    if ran.returncode or answer.get("is_error"):
-        raise RuntimeError("claude failed: " + str(answer.get("result", ran.returncode))[:300])
-    usage = answer.get("usage", {})
-    read_in = usage.get("cache_read_input_tokens", 0)
-    return answer["result"], dict(
-        promptTokens=usage.get("input_tokens", 0) + usage.get("cache_creation_input_tokens", 0) + read_in,
-        completionTokens=usage.get("output_tokens"), cachedTokens=read_in, costUsd=answer.get("total_cost_usd"))
+    """No sampling settings (Claude's current models refuse them); the reply limit counts thinking, so it is larger than qwen's."""
+    return ask_bridge(BRIDGES["claude"], dict(model=model, max_tokens=32000,
+                                              messages=[dict(role="system", content=system), dict(role="user", content=prompt)]))
 
 
 def write_files(reply, allowed, root, base_contents=None, complete=False):
@@ -457,14 +455,19 @@ def run(task, ask=None):
         if not allowed:
             return dict(outcome, failureClass="protocol_error", errorDetail="the task names no file to write")
         prompt += "\n\nWrite these files: " + ", ".join(allowed)
+        system += SYSTEM_EXTRA.get(model.split("-")[0], "")
         Path(task["artifactsDir"], "prompt.txt").write_text(system + "\n\n" + prompt)
         if ask:
             reply, outcome["usage"] = when_free(lambda: ask(model, prompt))
-        elif system == SPECIALIST_SYSTEM:
-            reply, outcome["usage"] = when_free(lambda: provider(model)(model, prompt, system))
-        else:
+        elif system == SYSTEM:
             reply, outcome["usage"] = when_free(lambda: provider(model)(model, prompt))
+        else:
+            reply, outcome["usage"] = when_free(lambda: provider(model)(model, prompt, system))
         finish = outcome["usage"].pop("finish", None)
+        outcome["usage"] = {name: value for name, value in outcome["usage"].items() if value is not None}
+        if finish == "content_filter":   # a provider's refusal: nothing to write, and the run report counts it
+            Path(task["artifactsDir"], "reply.txt").write_text(reply)
+            return dict(outcome, failureClass="format_error", errorDetail="the model declined the request (refusal)")
         Path(task["artifactsDir"], "reply.txt").write_text(reply)
         if concerns := reported_concerns(reply):
             outcome["concerns"] = concerns
@@ -483,7 +486,7 @@ def run(task, ask=None):
             retry_after = 0
         if math.isfinite(retry_after) and retry_after > 0:
             outcome["retryAfterSec"] = retry_after
-        outcome.update(failureClass=http_failure(error), errorDetail=f"Qwen bridge HTTP {error.code}")
+        outcome.update(failureClass=http_failure(error), errorDetail=f"bridge HTTP {error.code}")
     except Exception as error:
         outcome.update(failureClass="engine_unavailable", errorDetail=f"{type(error).__name__}: {error}"[:300])
     return outcome

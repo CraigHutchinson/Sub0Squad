@@ -1,0 +1,12 @@
+{
+  "schema": "prices-1",
+  "unit": "USD per million tokens",
+  "checked": "2026-12-24",
+  "notes": "List prices of the hosted models the proving runs use: one table, read by the bridges and the run report. A Claude cache write is the 5-minute one (the CLI's default); thinking is billed as output. A tier's `over` prices apply to a whole call whose prompt (input, cache write and cache read together) is above `promptTokens`.",
+  "models": {
+    "qwen4-35b-a3b": {"source": "the model card", "input": 0.06, "cacheWrite": 0.06, "cacheRead": 0.003, "output": 0.36},
+    "claude-haiku-5-5": {"source": "platform.claude.com/docs/en/models/haiku-5-5/overview", "input": 0.10, "cacheWrite": 0.125, "cacheRead": 0.01, "output": 0.50,
+                         "over": {"promptTokens": 100000, "input": 0.50, "cacheWrite": 0.625, "cacheRead": 0.05, "output": 2.50}},
+    "claude-sonnet-5-6": {"source": "platform.claude.com/docs/en/models/sonnet-5-6/overview", "input": 2.00, "cacheWrite": 2.50, "cacheRead": 0.10, "output": 10.00}
+  }
+}

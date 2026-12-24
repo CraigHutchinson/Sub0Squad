@@ -61,7 +61,7 @@ def reads_of(run):
             role = role_of(messages[0].get("content") or "")
             row = rows.setdefault(role, {"role": role, "replies": 0, "ranges": 0, "redundant": 0})
             row["replies"] += 1
-            seen = shown_lines("\n".join(m.get("content") or "" for m in messages[1:]))
+            seen = shown_lines("\n".join(text_of(m.get("content")) for m in messages[1:]))
             for path, first, last in READ.findall(reply):
                 row["ranges"] += 1
                 row["redundant"] += set(range(int(first), int(last or first) + 1)) <= seen.get(path, set())
@@ -119,6 +119,13 @@ def git(repo, *args):
     return done.stdout.strip() if done and done.returncode == 0 else ""
 
 
+def text_of(content):
+    """A message's text: a string, or the text parts of a list (a message with images is a list of parts)."""
+    if isinstance(content, list):
+        return "".join(part.get("text") or "" for part in content if isinstance(part, dict))
+    return content or ""
+
+
 def role_of(system):
     """The role a system prompt names: "## ROLE\\nYou are the PLAN REVIEWER of ..." is `plan reviewer`."""
     found = re.search(r"You are (?:the |a |an )?([A-Za-z][A-Za-z &/-]*?)(?: of\b| on\b| for\b| in\b| who\b|[.,:(\n])", system)
@@ -136,8 +143,8 @@ def calls_of(run):
                 messages = call["request"]["messages"]
             except (ValueError, KeyError, TypeError):
                 continue
-            sent = "".join(m.get("content") or "" for m in messages)
-            system = messages[0].get("content") or "" if messages else ""
+            sent = "".join(text_of(m.get("content")) for m in messages)
+            system = text_of(messages[0].get("content")) if messages else ""
             yield (role_of(system), len(sent), call.get("tokensIn"), call.get("finish") == "length", bool(CUT.search(sent)),
                    call.get("cachedTokens") or 0, call.get("promptMs") or 0)
     for task in sorted(run.glob("sandbox/nodes/*/pass-*/task.json")):

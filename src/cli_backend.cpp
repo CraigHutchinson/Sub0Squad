@@ -6,6 +6,7 @@
 
 #include "json_util.hpp"
 #include "sub0squad/attempt_failure.hpp"
+#include "sub0squad/call_usage.hpp"
 #include "sub0squad/event_channel.hpp"
 #include "sub0squad/item_checks.hpp"
 #include "sub0squad/plan.hpp"
@@ -140,16 +141,33 @@ void writeRunStoreRecord(const fs::path& storeDir, const std::string& item, int 
     (void)writer.emitActivity(touch);
 }
 
+/// Claude's `input_tokens` are only the prompt tokens read afresh: the prompt is those, the ones written to the cache and the ones read from it.
 void extractClaudeUsage(simdjson::ondemand::object obj, UsageTelemetry& usage)
 {
+    std::int64_t fresh = 0, written = 0, read = 0;
+    bool prompt = false;
     for (auto uf : obj) {
         const std::string_view uk = uf.unescaped_key();
         auto uv = uf.value();
-        if (uv.type().value() == simdjson::ondemand::json_type::null) continue;
-        if (uk == "input_tokens") usage.promptTokens = uv.get_int64();
+        if (uv.type().value() != simdjson::ondemand::json_type::number) continue;
+        if (uk == "input_tokens") { fresh = uv.get_int64(); prompt = true; }
         else if (uk == "output_tokens") usage.completionTokens = uv.get_int64();
-        else if (uk == "cache_read_input_tokens") usage.cachedTokens = uv.get_int64();
+        else if (uk == "cache_read_input_tokens") { read = uv.get_int64(); usage.cachedTokens = read; prompt = true; }
+        else if (uk == "cache_creation_input_tokens") { written = uv.get_int64(); usage.cacheWriteTokens = written; prompt = true; }
     }
+    if (prompt) usage.promptTokens = fresh + written + read;
+}
+
+/// The names of the servers an MCP configuration starts (empty when it cannot be read).
+std::vector<std::string> mcpServerNames(std::string_view config)
+{
+    std::vector<std::string> names;
+    simdjson::dom::parser parser;
+    const simdjson::padded_string padded{config};
+    simdjson::dom::object root, servers;
+    if (parser.parse(padded).get(root) || root["mcpServers"].get(servers)) return names;
+    for (const auto& [name, value] : servers) names.emplace_back(name);
+    return names;
 }
 
 }  // namespace
@@ -267,12 +285,13 @@ WorkerOutcome ExternalAdapterBackend::run(const WorkerTask& task) const
     return *parsed;
 }
 
-std::vector<std::string> buildClaudeCliArgs(const WorkerTask& task, std::string_view mcpConfigPath, bool restricted)
+std::vector<std::string> buildClaudeCliArgs(const WorkerTask& task, std::string_view mcpConfigPath, bool restricted, const std::vector<std::string>& mcpServers)
 {
     std::vector<std::string> argv{
         "claude",
         "-p",
-        "--bare",
+        "--setting-sources", "",   // no user or project settings, hooks or plugins; unlike --bare this keeps the machine's sign-in
+        "--disable-slash-commands",
         "--no-session-persistence",
         "--output-format",
         "stream-json",
@@ -280,18 +299,23 @@ std::vector<std::string> buildClaudeCliArgs(const WorkerTask& task, std::string_
     };
     if (restricted) argv.emplace_back("--restricted");
     argv.emplace_back("--strict-mcp-config");   // always: a server the operator's own settings name would start without the workspace lock
+    // Nobody answers a prompt in a headless run, so what the worker may use is allowed up front and the rest is refused without asking: with a canvas
+    // server, its tools and no built-in one; without, the file tools, which --restricted keeps inside the workspace.
+    std::string allowed;
     if (!mcpConfigPath.empty()) {
-        argv.emplace_back("--mcp-config");
-        argv.emplace_back(mcpConfigPath);
-        argv.emplace_back("--tools");
-        argv.emplace_back("");
+        argv.insert(argv.end(), {"--mcp-config", std::string{mcpConfigPath}, "--tools", ""});
+        for (const auto& server : mcpServers) allowed += (allowed.empty() ? "mcp__" : ",mcp__") + server;
+    } else {
+        allowed = "Read,Write,Edit,Glob,Grep";
+        argv.insert(argv.end(), {"--tools", allowed});
     }
+    if (!allowed.empty()) argv.insert(argv.end(), {"--allowedTools", allowed});
+    argv.insert(argv.end(), {"--permission-prompts", "none"});
     if (!task.model.empty()) {
         argv.emplace_back("--model");
         argv.emplace_back(task.model);
     }
-    argv.push_back(task.promptText);
-    return argv;
+    return argv;   // the prompt goes on stdin: a whole card with its files can be longer than one argument may be
 }
 
 std::expected<std::string, std::string> lockedMcpConfig(std::string_view config, std::string_view workspace)
@@ -470,6 +494,7 @@ WorkerOutcome ClaudeCliBackend::run(const WorkerTask& task) const
     }
 
     std::string mcpConfig = mcpConfigPath_;
+    std::vector<std::string> servers;
     if (!mcpConfig.empty()) {
         const auto locked = lockedMcpConfig(sub0platform::readFileText(mcpConfig), fs::absolute(task.workspaceDir).string());
         mcpConfig = fs::absolute(artifactsDir / "mcp-locked.json").string();
@@ -478,11 +503,13 @@ WorkerOutcome ClaudeCliBackend::run(const WorkerTask& task) const
             out.errorDetail = locked ? "cannot write " + mcpConfig : locked.error();
             return out;
         }
+        servers = mcpServerNames(*locked);
     }
 
     sub0platform::ProcessSpec spec;
-    spec.argv = buildClaudeCliArgs(task, mcpConfig, restricted_);
+    spec.argv = buildClaudeCliArgs(task, mcpConfig, restricted_, servers);
     spec.argv[0] = resolved.string();
+    spec.stdinFrom = task.promptText;
     if (!task.workspaceDir.empty() && fs::exists(task.workspaceDir, ec)) spec.cwd = task.workspaceDir;
     spec.stderrTo = sub0platform::Piped{};
     spec.newSession = true;
@@ -764,8 +791,13 @@ int runCliAgent(const std::vector<std::string>& args)
         publishConcerns(outcome.concerns);
     }
     // What the provider said it used: the daemon's ledger reads these, as it does a completion job's (none said: the record stays at 0).
-    if (outcome.usage.promptTokens) events::metric("tokens.in", static_cast<double>(*outcome.usage.promptTokens));
-    if (outcome.usage.completionTokens) events::metric("tokens.out", static_cast<double>(*outcome.usage.completionTokens));
+    if (const UsageTelemetry& u = outcome.usage; u.promptTokens || u.completionTokens) {   // one request (squad_adapter.py, or the claude command line)
+        CallUsage usage;
+        const std::string_view finish = outcome.errorDetail.contains("(refusal)") ? "refusal" : outcome.errorDetail.contains("cut off") ? "length" : "stop";
+        usage.add(static_cast<double>(u.promptTokens.value_or(0)), static_cast<double>(u.completionTokens.value_or(0)), static_cast<double>(u.cachedTokens.value_or(0)),
+                  static_cast<double>(u.cacheWriteTokens.value_or(0)), u.costUsd.value_or(0.0), finish);
+        usage.report();
+    }
     (void)sub0platform::writeFile(fs::path{artifacts} / "outcome.json", outcome.toJson() + "\n");
     if (!attemptDir.empty() && !engineName.empty()) {   // who built it and where its prompts went: the report's provenance reads this
         json::Writer record;

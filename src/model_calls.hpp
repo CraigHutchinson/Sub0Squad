@@ -3,6 +3,7 @@
 /// Private to the agents layer: the model calls of one job, made and recorded one way. A call streams into a live feed, lands in the run store as a transcript
 /// (or, when the engine fails, as a verdict saying so), and its tokens are added to what the job reports.
 
+#include "sub0squad/call_usage.hpp"
 #include "sub0squad/engine.hpp"
 #include "sub0squad/run_store.hpp"
 
@@ -59,7 +60,7 @@ private:
     std::set<std::filesystem::path> earlier_;   ///< the replies a job before this one left when a call failed, each given once
     std::set<std::filesystem::path> lost_;      ///< the markers of the calls it lost
     mutable std::mutex mutex_;
-    long in_ = 0, out_ = 0;
+    CallUsage usage_;
 };
 
 }  // namespace sub0squad::agent

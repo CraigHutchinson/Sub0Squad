@@ -2,7 +2,7 @@
 # the build (CMakeLists.txt makes one static library per list). A stem is a `src/<stem>.cpp`, an `include/sub0squad/<stem>.hpp`, or both.
 # Operating-system code is not in these layers: it is Sub0Platform, the library below layer 0 (docs/architecture/components.md, docs/architecture/components.md).
 set(SUB0SQUAD_LAYER_NAMES kernel runtime domain harnesses agents orchestration presentation)
-set(LAYER0 build_id paths frame journal job_spec job_store progress event_channel host_guard footprint)
+set(LAYER0 build_id paths frame journal job_spec job_store progress event_channel call_usage host_guard footprint)
 set(LAYER1 shim supervisor status mock_worker)
 set(LAYER2 attempt_failure failure_class clarify stance engine engine_ladder engine_health plan design shared_page division policy predicate mends contract composer scenario_compare moves loop_process node budget review termination plan_lint plan_checks ledger workflow workflow_jobs loop_engine workflow_status orchestration_layer event_log run_store run_document coverage overseer briefing recall triage edits outline canvas doc_layers throughput qa registry_files prompts kit fixtures stubs kit_snapshot test_report verdict gate_records referee enhance)
 set(LAYER3 base_product kit_process runner runner_node runner_ctest runner_unittest runner_mesh kit_gate kit_replay plan_scaffold item_checks sandbox)

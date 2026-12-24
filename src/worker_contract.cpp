@@ -174,6 +174,7 @@ std::string WorkerOutcome::toJson() const
     writeOptInt(w, "promptTokens", usage.promptTokens);
     writeOptInt(w, "completionTokens", usage.completionTokens);
     writeOptInt(w, "cachedTokens", usage.cachedTokens);
+    writeOptInt(w, "cacheWriteTokens", usage.cacheWriteTokens);
     writeOptInt(w, "reasoningTokens", usage.reasoningTokens);
     writeOptInt(w, "reviewerTokens", usage.reviewerTokens);
     writeOptInt(w, "wallMs", usage.wallMs);
@@ -232,6 +233,7 @@ std::expected<WorkerOutcome, std::string> WorkerOutcome::fromJson(std::string_vi
                         if (uk == "promptTokens") out.usage.promptTokens = readOptInt(uv);
                         else if (uk == "completionTokens") out.usage.completionTokens = readOptInt(uv);
                         else if (uk == "cachedTokens") out.usage.cachedTokens = readOptInt(uv);
+                        else if (uk == "cacheWriteTokens") out.usage.cacheWriteTokens = readOptInt(uv);
                         else if (uk == "reasoningTokens") out.usage.reasoningTokens = readOptInt(uv);
                         else if (uk == "reviewerTokens") out.usage.reviewerTokens = readOptInt(uv);
                         else if (uk == "wallMs") out.usage.wallMs = readOptInt(uv);

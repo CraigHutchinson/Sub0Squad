@@ -42,9 +42,9 @@ Status: open (<date>). Backlog: [../core/backlog.md](../core/backlog.md).
 
 | Brief | Focus | Priority / Milestone |
 |---|---|---|
+| [claude-endpoint-review-2026-12-24.md](claude-endpoint-review-2026-12-24.md) | Claude endpoints: findings, fixes, the Haiku and Sonnet calculator runs with caps and cost estimates | open (2026-12-24) |
 | [canvas-view-adoption.md](canvas-view-adoption.md) | Every stage sees the project through budgeted canvas views: an adoption plan | open (2026-12-22) |
 | [harness-rule-audit-2026-12-23.md](harness-rule-audit-2026-12-23.md) | Every rule the harness imposes, the case for and against, and a verdict | open (2026-12-23) |
-| [squad-review-2026-12-23.md](squad-review-2026-12-23.md) | Ledger of the end-to-end review: each finding, what was done and why | open (2026-12-23) |
 | [squad-review-2026-12-23.md](squad-review-2026-12-23.md) | Ledger of the end-to-end review: each finding, what was done and why | open (2026-12-23) |
 | [verification-shape.md](verification-shape.md) | How work is verified at each level; whether test-first pairs are the right default | open (2026-12-22) |
 | [on-demand-context.md](on-demand-context.md) | Agents ask for plan, code and other layered data when they need it: a planning session first | open (2026-12-22) |

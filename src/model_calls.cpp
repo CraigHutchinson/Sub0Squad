@@ -59,6 +59,8 @@ std::expected<ChatResult, std::string> ModelCalls::ask(const EngineProfile& engi
                 ChatResult before;
                 before.finishReason = text.substr(0, at);
                 before.content = at == std::string::npos ? std::string{} : text.substr(at + 1);
+                ++usage_.replayed;
+                usage_.report();
                 return before;
             }
             // The run is past what was lost: what fails from here on is not replayed by the next job.
@@ -88,11 +90,9 @@ std::expected<ChatResult, std::string> ModelCalls::ask(const EngineProfile& engi
         std::filesystem::remove(lost, ec);   // asked again and answered: nothing was lost, and a job that fails later for its content asks afresh
         (void)sub0platform::writeFile(kept, reply->finishReason + "\n" + reply->content);
     }
-    in_ += reply->promptTokens;
-    out_ += reply->completionTokens;
-    // Said after every call, so a job that is killed has still reported what it spent.
-    events::metric("tokens.in", static_cast<double>(in_));
-    events::metric("tokens.out", static_cast<double>(out_));
+    usage_.add(static_cast<double>(reply->promptTokens), static_cast<double>(reply->completionTokens), static_cast<double>(reply->cachedTokens),
+               static_cast<double>(reply->cacheWriteTokens), reply->costUsd, reply->finishReason);
+    usage_.report();
     if (reply->predictedMs > 0) events::metric("engine.decode_tps", static_cast<double>(reply->completionTokens) / (reply->predictedMs / 1000.0));
     return reply;
 }
@@ -112,13 +112,13 @@ void ModelCalls::refused(const ModelCall& call, const std::string& kind, const s
 long ModelCalls::promptTokens() const
 {
     const std::scoped_lock lock(mutex_);
-    return in_;
+    return static_cast<long>(usage_.tokensIn);
 }
 
 long ModelCalls::completionTokens() const
 {
     const std::scoped_lock lock(mutex_);
-    return out_;
+    return static_cast<long>(usage_.tokensOut);
 }
 
 }  // namespace sub0squad::agent

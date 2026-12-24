@@ -1,112 +1,128 @@
 #!/usr/bin/env python3
-"""An OpenAI-compatible engine on loopback, answered by headless Claude calls: for the squad smoke test.
+"""An OpenAI-compatible engine on loopback, answered by headless Claude calls (claude_cli.py): every model role of a squad run can use it, and the
+squad's hosted workers reach it through squad_adapter.py, so one bridge holds one run's whole spend.
 
 EVERY PROMPT IT SERVES LEAVES THE MACHINE (the task card, the plan, the project's code). The standing rule is local models only (docs/core/status.md
 section 5), so it does not start without --send-off-machine, and it is run only when the owner asks for such a run.
 
-Each request is one `claude -p` call with no tools, no settings, no slash commands, no saved session and an empty working directory: the model sees
-the squad's messages and nothing of this machine. The CLI uses the sign-in it already has; this program reads no credential.
+Spend. Every call is reserved against a persistent per-port budget before it is sent (bridge_core.py): a USD cap and a call ceiling the owner sets.
+At either the bridge answers 402 without a call, and the squad pauses the workflow; `--adjust-budget` or `--reset-budget` then lets `project resume`
+go on from where it stopped. Each call is also given the cap's remainder as the command line's own `--max-budget-usd`. A charge is the higher of the
+command line's cost figure and prices.json's, so the cap holds even when one of them is stale.
 
-What differs from llama-server, so results here say nothing about a local model:
-  - sampling settings, seeds, `max_tokens` and `chat_template_kwargs` are ignored;
-  - an unfinished assistant message cannot be prefilled: it is shown to the model, which is asked to continue it;
-  - the reply arrives whole, so a stream is one piece and early abort saves nothing.
+Cache. Claude's prompt cache keeps a marked prefix; the command line is expected to mark the end of the system prompt (unproven until a probe). The squad's role rules are its system
+messages, so they are cached for every call of a role; the bridge also moves the prefix a role's calls share inside their message to the system
+prompt (Prefixes), as qwen's server reuses it by itself. Each call's cache writes and reads are in its usage, its log line and the squad's ledger.
 
-    python validation/engines/claude_bridge.py --send-off-machine --port 8193 --log <dir>
-    sub0squad do "..." --agent llm --engine haiku=http://127.0.0.1:8193/v1,model=claude-haiku-5-5,ctx=100000,slots=2
+What a request may set: `reasoning_effort` (an engine profile's `effort=`) is the call's effort, otherwise the bridge's `--effort`; `max_tokens` is the
+reply's limit, thinking included. Sampling settings, seeds, slots and the rest of `chat_template_kwargs` have no meaning here and are ignored. The reply arrives
+whole, so a stream is one piece and early abort saves nothing. An unfinished assistant message cannot be prefilled: it is shown, and the model is
+asked to continue it.
+
+    python validation/engines/claude_bridge.py --send-off-machine --model claude-haiku-5-5 --cap 5 --max-calls 1500 --log <dir>
+    sub0squad do "..." --agent llm --engine plan=http://127.0.0.1:8193/v1,model=claude-haiku-5-5,ctx=200000,slots=4,offmachine=1
+    claude_bridge.py --budget-status | --adjust-budget --cap N | --reset-budget      (no call is made)
 """
 
 import argparse
+import hashlib
 import json
+import os
 import shutil
-import subprocess
 import sys
-import tempfile
 import threading
-import time
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import bridge_core  # noqa: E402
+import claude_cli  # noqa: E402
+
+LEDGER = Path.home() / ".local/state/sub0squad/claude-bridge.sqlite3"
 LOOPBACK_HOSTS = ("127.0.0.1", "localhost")
-MAX_BODY = 4 * 1024 * 1024
+MAX_BODY = 8 * 1024 * 1024
+# A shared prefix is moved into the system prompt only when it is long enough for Claude to cache: about the 512-token minimum, at the 3 to 4
+# characters a token these prompts run at.
+SPLIT_MIN = 4096
+MARK = "\n\n[The message to you starts here and goes on after this system prompt.]\n"
+STATUS = {"quota_exhausted": 402, "rate_limited": 429, "auth_required": 401, "engine_timeout": 504}
+
+
+def text_of(content):
+    """A message's text: a plain string, or the text parts of a list (an image cannot go through the command line, and is said to be left out)."""
+    if isinstance(content, str):
+        return content
+    parts = content if isinstance(content, list) else []
+    texts = [str(part.get("text", "")) for part in parts if isinstance(part, dict) and part.get("type") == "text"]
+    if any(isinstance(part, dict) and part.get("type") != "text" for part in parts):
+        texts.append("[an image was attached here; this engine cannot pass images on]")
+    return "\n".join(texts)
 
 
 def render(messages):
-    """(system prompt, user prompt) for a conversation, which one headless call takes as two texts."""
+    """(system prompt, user prompt) for a conversation, which one headless call takes as two texts. Every system message goes in the system prompt,
+    which the command line sends first and the cache keeps: the squad's role rules are the same on every call of a role. Later turns are appended to
+    the first message, so each turn's text starts with the one before it (Prefixes)."""
     system = "\n\n".join(m["content"] for m in messages if m["role"] == "system")
     turns = [m for m in messages if m["role"] != "system"]
-    if len(turns) == 1 and turns[0]["role"] == "user":
-        return system, turns[0]["content"]
     parts = []
-    for m in turns:
-        parts.append(("[your earlier reply]\n" if m["role"] == "assistant" else "[message to you]\n") + m["content"])
+    for index, m in enumerate(turns):   # the first message stands as it is, so a conversation's text only ever grows at its end
+        parts.append(m["content"] if index == 0 and m["role"] == "user" else
+                     ("[your earlier reply]\n" if m["role"] == "assistant" else "[message to you]\n") + m["content"])
     if turns and turns[-1]["role"] == "assistant":
         parts.append("[message to you]\nYour last reply above is unfinished. Output only what comes next, starting exactly where it stops: "
                      "no repetition, no preamble, no fence.")
     return system, "\n\n".join(parts)
 
 
-class Bridge:
-    def __init__(self, args):
-        self.args = args
+class Prefixes:
+    """Claude's cache for the command line: what qwen's server does by itself. A prompt cache keeps a prefix only up to a marked point, and the
+    command line marks the end of the system prompt; one user message is one block, so text two calls share inside it is paid for twice. So the
+    bridge remembers, per system prompt, the last message it sent, and moves the whole lines a new message shares with it (or with the prefix it
+    moved before, which it keeps while messages still start with it) to the end of the system prompt. A growing conversation, flattened into one
+    message, then reads all its earlier turns from the cache. A prefix shorter than SPLIT_MIN is left where it is."""
+    def __init__(self):
         self.lock = threading.Lock()
-        self.slots = threading.Semaphore(args.parallel)
-        self.calls = 0
-        self.cost = 0.0
-        self.work = Path(tempfile.mkdtemp(prefix="claude-bridge-"))
-        self.empty = self.work / "cwd"
-        self.empty.mkdir()
+        self.known = {}   # digest of the system prompt: (the prefix moved last, the last message)
+
+    def split(self, system, prompt):
+        """(system prompt, message) to send: `system` with the shared prefix after MARK, and the rest of `prompt`, never empty."""
+        key = hashlib.sha256(system.encode("utf-8")).hexdigest()
+        with self.lock:
+            kept, last = self.known.get(key, ("", ""))
+            if kept and prompt.startswith(kept) and len(prompt) > len(kept):
+                chosen = kept
+            else:
+                common = os.path.commonprefix([last, prompt[:-1]])
+                chosen = common[:common.rfind("\n") + 1]
+                chosen = chosen if len(chosen) >= SPLIT_MIN else ""
+            self.known[key] = (chosen or kept, prompt)
+        return (system + MARK + chosen, prompt[len(chosen):]) if chosen else (system, prompt)
+
+
+class Bridge:
+    def __init__(self, args, meter):
+        self.args, self.meter = args, meter
+        self.lock = threading.Lock()
+        self.prefixes = Prefixes()
         self.log = Path(args.log).resolve() if args.log else None
         if self.log:
             self.log.mkdir(parents=True, exist_ok=True)
 
-    def complete(self, messages):
-        """One reply as a dict (content, finish, prompt, completion), or raises RuntimeError with the reason."""
-        with self.lock:
-            if self.calls >= self.args.max_calls:
-                raise RuntimeError(f"the bridge's call limit is reached ({self.args.max_calls}; --max-calls)")
-            self.calls += 1
-            number = self.calls
-        system, prompt = render(messages)
-        system_file = self.work / f"system-{number}.txt"
-        system_file.write_text(system or "Follow the instructions in the message.", encoding="utf-8")
-        command = [*self.args.cli, "-p", "--model", self.args.model, "--effort", self.args.effort, "--tools", "", "--strict-mcp-config",
-                   "--setting-sources", "", "--disable-slash-commands", "--no-session-persistence", "--system-prompt-file", str(system_file),
-                   "--output-format", "json"]
-        began = time.monotonic()
-        record = {"call": number}
-        try:
-            with self.slots:
-                done = subprocess.run(command, input=prompt, capture_output=True, text=True, encoding="utf-8", errors="replace",
-                                      cwd=self.empty, timeout=self.args.timeout)
-            try:
-                reply = json.loads(done.stdout)
-            except ValueError:
-                raise RuntimeError(f"claude exited {done.returncode}: {(done.stderr or done.stdout).strip()[:500]}") from None
-            if reply.get("is_error") or not isinstance(reply.get("result"), str):
-                raise RuntimeError(f"claude reported an error: {str(reply.get('result') or reply.get('subtype'))[:500]}")
-            usage = reply.get("usage", {})
-            record.update(models=sorted(reply.get("modelUsage", {})), stop=reply.get("stop_reason"), costUsd=reply.get("total_cost_usd", 0.0),
-                          turns=reply.get("num_turns"), denied=len(reply.get("permission_denials", [])),
-                          prompt=sum(usage.get(k, 0) for k in ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens")),
-                          completion=usage.get("output_tokens", 0), chars=len(reply["result"]))
-            with self.lock:
-                self.cost += record["costUsd"] or 0.0
-            return {"content": reply["result"], "finish": "length" if record["stop"] == "max_tokens" else "stop",
-                    "prompt": record["prompt"], "completion": record["completion"]}
-        except subprocess.TimeoutExpired:
-            record["error"] = f"no reply within {self.args.timeout} s"
-            raise RuntimeError(record["error"]) from None
-        except (RuntimeError, OSError) as error:
-            record["error"] = str(error)
-            raise RuntimeError(str(error)) from None
-        finally:
-            system_file.unlink(missing_ok=True)
-            record["seconds"] = round(time.monotonic() - began, 2)
-            self.note(record)
+    def complete(self, request):
+        """(one reply from claude_cli.call, the effort it ran at). Raises claude_cli.ClaudeError; the caller has reserved the call and charges it."""
+        messages = [{"role": str(m["role"]), "content": text_of(m.get("content"))} for m in request["messages"]]
+        effort = request.get("reasoning_effort") or (request.get("chat_template_kwargs") or {}).get("reasoning_effort")   # the squad sends it in the latter
+        effort = effort if effort in claude_cli.EFFORTS else self.args.effort
+        limit = request.get("max_tokens")
+        system, prompt = self.prefixes.split(*render(messages))
+        result = claude_cli.call(self.args.cli, self.args.model, system, prompt, effort=effort,
+                                 max_output=limit if isinstance(limit, int) and limit > 0 else None,
+                                 budget_usd=self.meter.remaining_usd(), timeout=self.args.timeout)
+        return dict(result, systemChars=len(system), messageChars=len(prompt)), effort
 
     def note(self, record):
-        """Counts and cost only: the squad's own traces hold the texts."""
+        """Counts, cost and timing only: the squad's own traces hold the texts."""
         line = json.dumps(record)
         print(line, flush=True)
         if self.log:
@@ -122,7 +138,7 @@ def handler_for(bridge):
             pass
 
         def send(self, status, body, kind="application/json"):
-            data = body.encode("utf-8")
+            data = (body if isinstance(body, str) else json.dumps(body)).encode("utf-8")
             self.send_response(status)
             self.send_header("Content-Type", kind)
             self.send_header("Content-Length", str(len(data)))
@@ -134,49 +150,70 @@ def handler_for(bridge):
         def refused(self):
             """A web page must not spend the owner's quota: no request from a browser, none for another host name (DNS rebinding)."""
             if self.headers.get("Origin") or self.headers.get("Host", "").rsplit(":", 1)[0] not in LOOPBACK_HOSTS:
-                self.send(403, json.dumps({"error": "only a local program may call this engine"}))
+                self.send(403, {"error": "only a local program may call this engine"})
                 return True
             return False
 
         def do_GET(self):
             if self.refused():
                 return
+            meter = bridge.meter
             if self.path == "/health":
-                self.send(200, json.dumps({"status": "ok", "calls": bridge.calls, "costUsd": round(bridge.cost, 6)}))
+                self.send(200, {"status": "ok", **meter.report()})
+            elif self.path == "/usage":
+                self.send(200, meter.report())
+            elif self.path == "/ready":
+                self.send(*meter.readiness())
+            elif self.path == "/props":
+                self.send(200, {"total_slots": meter.slots, "model_alias": bridge.args.model, "default_generation_settings": {"n_ctx": bridge.args.context}})
+            elif self.path == "/slots":
+                self.send(200, meter.slot_status())
             elif self.path == "/v1/models":
-                self.send(200, json.dumps({"object": "list", "data": [{"id": bridge.args.model, "object": "model"}]}))
+                self.send(200, {"object": "list", "data": [{"id": bridge.args.model, "object": "model"}]})
             else:
-                self.send(404, json.dumps({"error": "not served"}))
+                self.send(404, {"error": "not served"})
 
         def do_POST(self):
             if self.refused():
                 return
             if self.path != "/v1/chat/completions":
-                self.send(404, json.dumps({"error": "not served"}))
-                return
+                return self.send(404, {"error": "not served"})
             try:
                 length = int(self.headers.get("Content-Length", ""))
                 if not 0 < length <= MAX_BODY or self.headers.get_content_type() != "application/json":
                     raise ValueError("a JSON body with its length is needed")
                 request = json.loads(self.rfile.read(length))
-                messages = [{"role": str(m["role"]), "content": str(m["content"])} for m in request["messages"]]
-                if not messages:
+                if not isinstance(request.get("messages"), list) or not request["messages"] or not all("role" in m for m in request["messages"]):
                     raise ValueError("no messages")
-            except (ValueError, KeyError, TypeError) as error:
-                self.send(400, json.dumps({"error": f"bad request: {error}"}))
-                return
+            except (ValueError, KeyError, TypeError, AttributeError) as error:
+                return self.send(400, {"error": f"bad request: {error}"})
+            admission = bridge.meter.begin()
+            if admission == 402:
+                return self.send(402, {"error": "quota_exhausted: the bridge's spend cap or call ceiling is used up (--adjust-budget or --reset-budget)"})
+            if admission == 429:
+                return self.send(429, {"error": "all bridge slots busy"})
+            charge, record, failed = None, {"model": bridge.args.model}, None
             try:
-                reply = bridge.complete(messages)
-            except RuntimeError as error:
-                self.send(502, json.dumps({"error": str(error)}))
-                return
-            usage = {"prompt_tokens": reply["prompt"], "completion_tokens": reply["completion"]}
+                result, effort = bridge.complete(request)
+                charge = claude_cli.charge_of(result)
+                record.update(effort=effort, finish=result["finish"], stop=result["stop"], **result["usage"], costUsd=result["costUsd"],
+                              listUsd=result["listUsd"], seconds=result["seconds"], turns=result["turns"], denied=result["denied"],
+                              systemChars=result["systemChars"], messageChars=result["messageChars"])
+            except claude_cli.ClaudeError as error:
+                charge = claude_cli.charge_of({"usage": error.usage, "listUsd": claude_cli.prices.cost(bridge.args.model, error.usage)}) if error.usage else None
+                record.update(error=error.kind, detail=str(error)[:300])
+                failed = (STATUS.get(error.kind, 502), {"error": f"{error.kind}: {error}"})
+            finally:
+                bridge.meter.end(charge)   # charged before the answer goes out: whoever reads the budget next sees this call
+                bridge.note(record)
+            if failed:
+                return self.send(*failed)
+            usage = claude_cli.openai_usage(result)
             if not request.get("stream"):
-                self.send(200, json.dumps({"choices": [{"index": 0, "finish_reason": reply["finish"],
-                                                        "message": {"role": "assistant", "content": reply["content"]}}], "usage": usage}))
-                return
-            events = [{"choices": [{"index": 0, "delta": {"content": reply["content"]}, "finish_reason": None}]},
-                      {"choices": [{"index": 0, "delta": {}, "finish_reason": reply["finish"]}], "usage": usage}]
+                return self.send(200, {"choices": [{"index": 0, "finish_reason": result["finish"],
+                                                    "message": {"role": "assistant", "content": result["text"]}}], "usage": usage})
+            events = [{"choices": [{"index": 0, "delta": {"content": result["text"]}, "finish_reason": None}]},
+                      {"choices": [{"index": 0, "delta": {}, "finish_reason": result["finish"]}], "usage": usage}]
             self.send(200, "".join(f"data: {json.dumps(e)}\n\n" for e in events) + "data: [DONE]\n\n", "text/event-stream")
 
     return Handler
@@ -184,36 +221,49 @@ def handler_for(bridge):
 
 def main(argv):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--send-off-machine", action="store_true", help="required: every prompt served is sent to the model's provider")
-    parser.add_argument("--port", type=int, default=8193, help="loopback port (0: any free one, printed)")
+    bridge_core.add_budget_arguments(parser).add_argument("--send-off-machine", action="store_true",
+                                                          help="serve: every prompt served is sent to the model's provider")
+    parser.add_argument("--port", type=int, default=8193, help="loopback port")
     parser.add_argument("--model", default="claude-haiku-5-5")
-    parser.add_argument("--effort", default="low", choices=("low", "medium", "high", "max"))
-    parser.add_argument("--parallel", type=int, default=2, help="calls in flight at once (give the engine the same slots=)")
-    parser.add_argument("--max-calls", type=int, default=150, help="refuse every call after this many: a bound on spend")
-    parser.add_argument("--timeout", type=int, default=300, help="seconds one call may take")
-    parser.add_argument("--log", help="directory for calls.jsonl (counts and cost, no texts)")
+    parser.add_argument("--effort", default="medium", choices=claude_cli.EFFORTS, help="when a request names none")
+    parser.add_argument("--slots", type=int, default=4, help="calls in flight at once (give the engine the same slots=)")
+    parser.add_argument("--context", type=int, default=200000, help="the context the bridge reports (give the engine the same ctx=)")
+    parser.add_argument("--timeout", type=int, default=600, help="seconds one call may take")
+    parser.add_argument("--log", help="directory for calls.jsonl (counts, cost and timing, no texts)")
     parser.add_argument("--cli", nargs="+", default=None, help="the command to run instead of `claude` (tests use a stand-in)")
+    parser.add_argument("--ledger", type=Path, default=LEDGER, help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
+    if args.slots < 1 or not 1 <= args.port <= 65535:
+        parser.error("slots must be positive and port must be valid")
+    budget = bridge_core.BridgeBudget(args.ledger, args.port)
+    if (done := bridge_core.budget_command(parser, args, budget)) is not None:
+        return done
     if not args.send_off_machine:
         print("claude_bridge: not started. It sends every prompt off this machine; pass --send-off-machine when the owner asked for such a run.", file=sys.stderr)
         return 2
+    try:
+        budget.report()
+    except ValueError:
+        if args.cap is None or args.max_calls is None:
+            parser.error("a new budget needs --cap (USD) and --max-calls: nothing is spent without both")
     if args.cli is None:
         found = shutil.which("claude")
         if not found:
             print("claude_bridge: no `claude` on PATH", file=sys.stderr)
             return 2
         args.cli = [found]
-    bridge = Bridge(args)
-    server = ThreadingHTTPServer(("127.0.0.1", args.port), handler_for(bridge))
-    print(f"claude_bridge: {args.model} ({args.effort}) on http://127.0.0.1:{server.server_port}/v1, at most {args.max_calls} calls; PROMPTS LEAVE THIS MACHINE", flush=True)
-    try:
-        server.serve_forever()
-    except KeyboardInterrupt:
-        pass
-    finally:
-        server.server_close()
-        shutil.rmtree(bridge.work, ignore_errors=True)
-        print(f"claude_bridge: {bridge.calls} call(s), {bridge.cost:.4f} USD reported", flush=True)
+    # Bind the port before restoring or changing the budget: a competing server must not alter it.
+    with bridge_core.BridgeServer(("127.0.0.1", args.port), None, args.slots) as server:
+        meter = bridge_core.Meter(args.ledger, args.cap, args.max_calls, args.slots, args.port)
+        meter.budget.recover_interrupted()
+        server.RequestHandlerClass = handler_for(Bridge(args, meter))
+        print(f"claude_bridge: {args.model} (effort {args.effort}) on http://127.0.0.1:{args.port}/v1; budget "
+              + json.dumps(meter.report()["budget"]) + "; PROMPTS LEAVE THIS MACHINE", flush=True)
+        try:
+            server.serve_forever()
+        except KeyboardInterrupt:
+            pass
+        print("claude_bridge: " + json.dumps(meter.report()), flush=True)
     return 0
 
 

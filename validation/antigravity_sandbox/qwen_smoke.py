@@ -11,6 +11,7 @@ from pathlib import Path
 import re
 import sqlite3
 import ssl
+import sys
 import time
 import warnings
 
@@ -18,8 +19,10 @@ MODEL = "qwen4-35b-a3b"
 HOST = "ap-southeast-1.maas.qwencloudapi.com"
 DAILY = 12
 ATTEMPTS = 3
-# USD per million tokens, from the model card. The bucket is what the owner put on the account.
-PRICE = dict(input=0.06, cached=0.003, output=0.36)
+# USD per million tokens, from the one price table (validation/engines/prices.json). The bucket is what the owner put on the account.
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "engines"))
+import prices  # noqa: E402
+PRICE = dict(input=prices.table()[MODEL]["input"], cached=prices.table()[MODEL]["cacheRead"], output=prices.table()[MODEL]["output"])
 BUCKET_USD = 5.0
 BODY = json.dumps({
     "model": MODEL, "enable_thinking": False, "max_completion_tokens": 16,

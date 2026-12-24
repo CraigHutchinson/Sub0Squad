@@ -25,7 +25,9 @@ std::string toJson(const LedgerRecord& r)
         .kv("run", r.run).kv("attempt", r.attempt).kv("tier", r.tier).kvBool("stub", r.stub).kv("outcome", r.outcome)
         .kv("durationSec", r.durationSec).kv("tokensIn", r.tokensIn).kv("tokensOut", r.tokensOut).kv("costUnits", r.costUnits)
         .kv("engine", r.engine).kv("tokensSystem", r.tokensSystem).kv("tokensCard", r.tokensCard).kv("tokensFeedback", r.tokensFeedback)
-        .kv("tokensWork", r.tokensWork).kv("harnessBytes", r.harnessBytes).kv("decodeTps", r.decodeTps).kvBool("offMachine", r.offMachine).kvBool("voided", r.voided).endObject();
+        .kv("tokensWork", r.tokensWork).kv("harnessBytes", r.harnessBytes).kv("decodeTps", r.decodeTps).kvBool("offMachine", r.offMachine).kvBool("voided", r.voided)
+        .kv("tokensCached", r.tokensCached).kv("tokensCacheWrite", r.tokensCacheWrite).kv("costUsd", r.costUsd).kv("calls", r.calls).kv("cutOff", r.cutOff)
+        .kv("refused", r.refused).kv("replayed", r.replayed).endObject();
     return w.take();
 }
 
@@ -72,6 +74,13 @@ std::optional<LedgerRecord> parseLedgerJson(std::string_view line, bool requireL
                 else if (k == "decodeTps") r.decodeTps = v.get_double();
                 else if (k == "offMachine") r.offMachine = v.get_bool();
                 else if (k == "voided") r.voided = v.get_bool();
+                else if (k == "tokensCached") r.tokensCached = v.get_double();
+                else if (k == "tokensCacheWrite") r.tokensCacheWrite = v.get_double();
+                else if (k == "costUsd") r.costUsd = v.get_double();
+                else if (k == "calls") r.calls = v.get_double();
+                else if (k == "cutOff") r.cutOff = v.get_double();
+                else if (k == "refused") r.refused = v.get_double();
+                else if (k == "replayed") r.replayed = v.get_double();
             }
         });
     } catch (const simdjson::simdjson_error&) {
@@ -129,6 +138,11 @@ LedgerSummary summarise(const std::vector<LedgerRecord>& records, const std::str
         t.tokensIn += r.tokensIn; t.tokensOut += r.tokensOut; t.costUnits += r.costUnits; t.durationSec += r.durationSec;
         all += r.tokensIn + r.tokensOut;
         if (r.tier == "frontier-stub" || r.tier == "hosted") frontier += r.tokensIn + r.tokensOut;
+        if (!r.engine.empty()) {   // what each engine used, whatever the role: a run's cost and cache share
+            auto& e = s.byEngine[r.engine];
+            e.tokensCached += r.tokensCached; e.tokensCacheWrite += r.tokensCacheWrite; e.costUsd += r.costUsd;
+            e.calls += r.calls; e.cutOff += r.cutOff; e.refused += r.refused;
+        }
         if (r.role != "agent" && r.role != "decompose" && r.role != "rearchitect" && r.role != "answer" && r.role != "referee") continue;  // architect jobs are overhead in the work ratio
         s.totalTokens += r.tokensIn + r.tokensOut;
         if (r.role != "agent") continue;

@@ -20,7 +20,8 @@ struct UsageTelemetry
 {
     std::optional<std::int64_t> promptTokens;
     std::optional<std::int64_t> completionTokens;
-    std::optional<std::int64_t> cachedTokens;
+    std::optional<std::int64_t> cachedTokens;      ///< prompt tokens read from the provider's prompt cache (part of promptTokens)
+    std::optional<std::int64_t> cacheWriteTokens;  ///< prompt tokens written to the provider's prompt cache (part of promptTokens, priced above input)
     std::optional<std::int64_t> reasoningTokens;
     std::optional<std::int64_t> reviewerTokens;
     std::optional<std::int64_t> wallMs;

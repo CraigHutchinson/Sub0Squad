@@ -336,6 +336,21 @@ int main()
         CHECK_EQ(sum.byEngine.at("hosted").tokensIn, 20.0);
         std::filesystem::remove(file);
 
+        // What a priced engine's calls used survives the ledger, and its totals take every role's jobs (a reviewer's calls cost as a worker's do).
+        LedgerRecord review;
+        review.workflow = "w-000001"; review.role = "review"; review.engine = "hosted"; review.tokensIn = 900; review.tokensCached = 600; review.tokensCacheWrite = 200;
+        review.costUsd = 0.25; review.calls = 3; review.cutOff = 1; review.refused = 1; review.replayed = 2;
+        CHECK(appendLedger(file, far_) && appendLedger(file, review));
+        const auto back = readLedger(file);
+        CHECK(back.size() == 2 && back[1].tokensCacheWrite == 200 && back[1].costUsd == 0.25 && back[1].replayed == 2 && back[1].refused == 1);
+        const EngineTotals priced = summarise(back, "w-000001").byEngine.at("hosted");
+        CHECK_EQ(priced.tokensCached, 600.0);
+        CHECK_EQ(priced.costUsd, 0.25);
+        CHECK_EQ(priced.calls, 3.0);
+        CHECK_EQ(priced.cutOff, 1.0);
+        CHECK_EQ(priced.tokensIn, 20.0);   // worker tokens only, as before
+        std::filesystem::remove(file);
+
         // Unified store bench ledger round-trip (`readStoreLedger`).
         const std::filesystem::path wfStore = std::filesystem::temp_directory_path() / "sub0squad-store-ledger-test";
         std::filesystem::remove_all(wfStore);

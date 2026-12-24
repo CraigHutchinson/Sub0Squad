@@ -59,8 +59,11 @@ private:
 /// the lock does not depend on the command-line passing its environment on. A configuration that cannot be locked is refused, never passed through.
 [[nodiscard]] std::expected<std::string, std::string> lockedMcpConfig(std::string_view config, std::string_view workspace);
 
-/// Builds a non-interactive, containment-scoped `claude` CLI argument vector (validated against Claude Code 2.1.322 flags).
-[[nodiscard]] std::vector<std::string> buildClaudeCliArgs(const WorkerTask& task, std::string_view mcpConfigPath, bool restricted = true);
+/// Builds a non-interactive, containment-scoped `claude` CLI argument vector (validated against Claude Code 2.1.322 flags). The prompt is not in it: it
+/// goes on the process's stdin. `mcpServers` are the servers of the configuration at `mcpConfigPath`, whose tools are the only ones allowed; without a
+/// configuration the file tools are, confined to the workspace by `--restricted`. No `--bare`: it reads only `ANTHROPIC_API_KEY`, never the machine's sign-in.
+[[nodiscard]] std::vector<std::string> buildClaudeCliArgs(const WorkerTask& task, std::string_view mcpConfigPath, bool restricted = true,
+                                                          const std::vector<std::string>& mcpServers = {});
 
 /// Parses `claude -p --output-format stream-json --verbose` NDJSON lines into a normalized `WorkerOutcome`.
 [[nodiscard]] WorkerOutcome parseClaudeStreamJson(std::string_view ndjson, std::string_view model, int exitCode, std::int64_t wallMs);

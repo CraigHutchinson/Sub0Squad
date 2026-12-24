@@ -198,14 +198,16 @@ void printWorkflows(const std::string& text, bool detail)
                                 else if (lk == "byEngine") {
                                     for (auto en : lf.value().get_object()) {
                                         std::string name{std::string_view{en.unescaped_key()}};
-                                        std::int64_t attempts = 0; double tin = 0, tout = 0, tps = 0;
+                                        std::int64_t attempts = 0; double tin = 0, tout = 0, tps = 0, cached = 0, usd = 0;
                                         for (auto m : en.value().get_object()) {
                                             const std::string_view mk = m.unescaped_key();
                                             if (mk == "attempts") attempts = m.value().get_int64(); else if (mk == "tokensIn") tin = m.value().get_double();
                                             else if (mk == "tokensOut") tout = m.value().get_double(); else if (mk == "decodeTps") tps = m.value().get_double();
+                                            else if (mk == "tokensCached") cached = m.value().get_double(); else if (mk == "costUsd") usd = m.value().get_double();
                                         }
-                                        char buf[200];
-                                        std::snprintf(buf, sizeof buf, "  engine %-14s %3lld attempt(s)  tokens in %.0f out %.0f  decode %.1f tok/s", name.c_str(), static_cast<long long>(attempts), tin, tout, tps);
+                                        char buf[240];
+                                        std::snprintf(buf, sizeof buf, "  engine %-14s %3lld attempt(s)  tokens in %.0f out %.0f  cached %.0f  US$%.4f  decode %.1f tok/s", name.c_str(),
+                                                      static_cast<long long>(attempts), tin, tout, cached, usd, tps);
                                         engines.emplace_back(buf);
                                     }
                                 }

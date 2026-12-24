@@ -62,7 +62,7 @@ struct Fake
             sendAll(fd, chunk("data: {\"choices\":[{\"delta\":{\"reasoning_content\":\"think \"},\"finish_reason\":null}]}\n\n")); pause();
             sendAll(fd, chunk("data: {\"choices\":[{\"delta\":{\"content\":\"Hel\"},\"finish_reason\":null}]}\n\ndata: {\"choices\":[{\"delta\":{\"con")); pause();   // an event split across two chunks
             sendAll(fd, chunk("tent\":\"lo\"},\"finish_reason\":null}]}\n\n")); pause();
-            sendAll(fd, chunk("data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"stop\"}],\"usage\":{\"prompt_tokens\":11,\"completion_tokens\":3},\"timings\":{\"prompt_ms\":12.5,\"predicted_ms\":300.0,\"cache_n\":4}}\n\ndata: [DONE]\n\n"));
+            sendAll(fd, chunk("data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"stop\"}],\"usage\":{\"prompt_tokens\":11,\"completion_tokens\":3,\"prompt_tokens_details\":{\"cached_tokens\":2,\"cache_write_tokens\":5},\"cost_usd\":0.0125},\"timings\":{\"prompt_ms\":12.5,\"predicted_ms\":300.0,\"cache_n\":4}}\n\ndata: [DONE]\n\n"));
             finishedAtMs = std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now() - t0).count();
             sendAll(fd, "0\r\n\r\n");
         });
@@ -90,6 +90,7 @@ int main()
             CHECK_EQ(r->promptTokens, 11L);
             CHECK_EQ(r->completionTokens, 3L);
             CHECK(r->predictedMs == 300.0 && r->promptMs == 12.5 && r->cachedTokens == 4);
+            CHECK(r->cacheWriteTokens == 5 && r->costUsd == 0.0125);   // a priced bridge's cache write and cost (validation/engines/claude_bridge.py)
         }
         CHECK_EQ(content, std::string("Hello"));
         CHECK_EQ(reasoning, std::string("think "));

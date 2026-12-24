@@ -3,6 +3,7 @@
 
 #include "daemon_impl.hpp"
 
+#include "sub0squad/call_usage.hpp"
 #include "sub0squad/attempt_failure.hpp"
 #include "sub0squad/paths.hpp"
 #include "sub0squad/workflow_jobs.hpp"
@@ -478,9 +479,10 @@ LedgerRecord Daemon::Impl::ledgerRecordOf(const JobRecord& job) const
     r.voided = voidsTaskAttempt(job);
     r.durationSec = job.startedAt > 0 ? job.finishedAt - job.startedAt : 0.0;
     const Progress pr = readProgress(opts.paths.runDir(job.id, job.run), job.spec.adapter, job.spec.cwd);
-    if (auto it = pr.metrics.find("tokens.in"); it != pr.metrics.end()) r.tokensIn = it->second;
-    if (auto it = pr.metrics.find("tokens.out"); it != pr.metrics.end()) r.tokensOut = it->second;
-    auto metric = [&](const char* name) { auto it = pr.metrics.find(name); return it == pr.metrics.end() ? 0.0 : it->second; };
+    auto metric = [&](std::string_view name) { auto it = pr.metrics.find(std::string{name}); return it == pr.metrics.end() ? 0.0 : it->second; };
+    r.tokensIn = metric(usage_metric::tokensIn); r.tokensOut = metric(usage_metric::tokensOut);
+    r.tokensCached = metric(usage_metric::tokensCached); r.tokensCacheWrite = metric(usage_metric::tokensCacheWrite); r.costUsd = metric(usage_metric::costUsd);
+    r.calls = metric(usage_metric::calls); r.cutOff = metric(usage_metric::cutOff); r.refused = metric(usage_metric::refused); r.replayed = metric(usage_metric::replayed);
     r.tokensSystem = metric("tokens.system"); r.tokensCard = metric("tokens.card"); r.tokensFeedback = metric("tokens.feedback");
     r.tokensWork = metric("tokens.work"); r.harnessBytes = metric("harness.bytes"); r.decodeTps = metric("engine.decode_tps"); r.offMachine = metric("engine.off_machine") > 0;
     // Provenance comes from the engine's own profile, not from what the job chose to report: the `--engine` a completion job was given, or for a command-line
