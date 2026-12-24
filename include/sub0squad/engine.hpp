@@ -98,7 +98,9 @@ using StreamGuard = std::function<bool(const std::string& contentSoFar)>;
 /// Single system+user turn. A negative `temperature` means "use the profile's".
 [[nodiscard]] std::expected<ChatResult, std::string> chatComplete(const EngineProfile& engine, const std::string& system, const std::string& user,
                                                                   int maxTokens, double temperature, int timeoutSec);
-/// Token count of `text` using the engine's own tokenizer (`<server root>/tokenize`); falls back to length/3.5 and says so via `estimated`.
+/// The characters per token assumed where an engine cannot be asked.
+inline constexpr double kCharsPerToken = 3.5;
+/// Token count of `text` using the engine's own tokenizer (`<server root>/tokenize`); falls back to length/`kCharsPerToken` and says so via `estimated`.
 [[nodiscard]] long countTokens(const EngineProfile& engine, const std::string& text, bool& estimated);
 
 /// A request whose response body is handed to `onBody` in pieces as it arrives (chunked transfer decoded). Returns the HTTP status; a non-200 body goes to `onBody` too.

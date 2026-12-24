@@ -424,7 +424,7 @@ int runLlmPlanner(const std::vector<std::string>& args)
     // READ requests (the repair prompt offers them): answered from the plan document as it stands, and a reply that only reads is not a turn. The read allowance,
     // a cost guard, is as many free reads as the run has turns; past it a reply that only reads is a turn like any other.
     const std::string_view discoveryRequest = std::ranges::find(args, "--kit-discovery") != args.end() ? std::string_view{request} : std::string_view{};
-    const std::size_t readRoom = static_cast<std::size_t>(std::max(engine->contextTokens, 4096)) * 3 / 4;
+    const std::size_t readRoom = windowRoom(std::max(engine->contextTokens, 4096), 4);
     const auto appendReadAnswer = [&](const ReadRequest& read, std::string answer, std::string& accumulated, std::size_t earlier = 0) {
         if (answer.size() + accumulated.size() + earlier <= readRoom) {
             accumulated += answer;

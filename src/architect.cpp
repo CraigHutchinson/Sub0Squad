@@ -311,11 +311,10 @@ int runLlmArchitect(const std::vector<std::string>& args)
         system = renderPrompt("architect/repair-review-system");
         user = cardText(it) + examplesText(it.card) + "\nEligible actions: " + jobArg(args, "options") + "\nFailure history:\n" + failureHistory(dir, itemId, attempt + 1) + builtText;
         const WorkflowLayout layout{dir};
-        // Fit causal evidence to the actual configured context, preserving reply room. Three
-        // characters per estimated token is the conservative sizing used by the worker path.
+        // Fit causal evidence to the actual configured context, preserving reply room (`windowRoom`, the one conservative sizing of a document).
         const int context = std::min(engine->contextTokens, 65536);
         const int replyRoom = std::min(4500, std::max(512, context / 4));
-        const auto charBudget = static_cast<std::size_t>(std::max(0, context - replyRoom - 512)) * 3;
+        const auto charBudget = windowRoom(context - replyRoom - 512, 1);
         const auto appendEvidence = [&](const std::string& label, const std::string& text) {
             const std::string heading = "\n" + label + ":\n";
             if (system.size() + user.size() + heading.size() >= charBudget) return;

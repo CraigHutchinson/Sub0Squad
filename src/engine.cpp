@@ -626,7 +626,7 @@ long countTokens(const EngineProfile& e, const std::string& text, bool& estimate
         } catch (const simdjson::simdjson_error&) {}
     }
     estimated = true;
-    return static_cast<long>(static_cast<double>(text.size()) / 3.5);
+    return static_cast<long>(static_cast<double>(text.size()) / kCharsPerToken);
 }
 
 }  // namespace sub0squad
