@@ -38,7 +38,8 @@ std::string resolutionOf(std::string_view option)
 
 bool needsResolution(const RequestRecord& r)
 {
-    return std::ranges::any_of(r.options, [](const std::string& o) { return resolutionOf(o) == "uphold"; });
+    // Only a blocker judges a rule: the arbitrator's question of intent may offer its decision, `uphold`, as a word to answer in.
+    return r.kind == "blocker" && std::ranges::any_of(r.options, [](const std::string& o) { return resolutionOf(o) == "uphold"; });
 }
 
 const char* toString(WorkflowState s)

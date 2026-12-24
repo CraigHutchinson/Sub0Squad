@@ -836,7 +836,7 @@ bool retryLost(const WorkflowRecord& wf, const std::string& node, int n, long lo
 {
     std::vector<const RequestRecord*> asked;
     for (const auto& r : wf.requests)
-        if (r.kind == "blocker" && r.from == "harness" && r.attempt == n && r.scope.size() == 1 && r.scope[0] == node) asked.push_back(&r);
+        if (r.kind == "blocker" && r.from == "harness" && r.attempt == n && r.scope.size() == 1 && r.scope[0] == node && r.title == title) asked.push_back(&r);
     if (lost == 1) { out.push_back(again()); return true; }
     if (static_cast<long>(asked.size()) < lost - 1) {
         WorkflowAction rq;
