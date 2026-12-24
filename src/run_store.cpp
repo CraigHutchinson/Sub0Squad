@@ -2,6 +2,9 @@
 #include "text_util.hpp"
 
 #include "json_util.hpp"
+#include "sub0canvas/canvas_events.hpp"
+#include "sub0canvas/view.hpp"
+#include "sub0canvas/virtual_blocks.hpp"
 #include "sub0canvas/content_id.hpp"
 #include "sub0platform/file.hpp"
 
@@ -265,6 +268,9 @@ sub0canvas::ReducerRegistry fullReducerRegistry()
     auto reg = sub0canvas::ReducerRegistry::core();
     (void)sub0canvas::registerSubscriptionReducers(reg);
     (void)sub0canvas::registerClaimReducers(reg, sub0canvas::ClaimPolicy::standard());
+    (void)sub0canvas::registerCanvasReducers(reg);
+    (void)sub0canvas::registerViewReducers(reg);   // view.put@1: what each role keeps open
+    (void)sub0canvas::registerVirtualBlockReducers(reg);
     return reg;
 }
 

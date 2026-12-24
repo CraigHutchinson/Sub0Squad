@@ -2,6 +2,7 @@
 // verdict: plan-4 and its checks; every step of the flow on a real Python workspace; deadlines; leftovers; reuse; a gate that cannot judge. argv[1] is the
 // program (the `kit-gate` job is run as the daemon runs it).
 #include "sub0platform/file.hpp"
+#include "sub0squad/run_record.hpp"
 #include "sub0squad/gate_records.hpp"
 #include "workflow_sim.hpp"
 
@@ -148,7 +149,7 @@ void flow(const fs::path& base, const fs::path& exe)
     const GateOutcome tester = gate(dir, "test-engine", 1);
     CHECK(tester.verdict.outcome == Outcome::pass);
     CHECK(has(text(dir / "nodes/test-engine/accepted.json"), "\"kit\":\"py/app@1\""));
-    CHECK(fs::exists(dir / "nodes/test-engine/accepted/tests/eval_test.py"));
+    CHECK(acceptedText(dir, "test-engine", "tests/eval_test.py").has_value());
     CHECK(has(text(dir / "nodes/test-engine/pass-1/gate.txt"), "GATE PASS: test-engine attempt 1"));
     CHECK(has(text(tester.verdictFile), "\"role\":\"tests\"") && has(text(tester.verdictFile), "\"schema\":\"verdict-1\""));
     CHECK(!fs::exists(dir / "nodes/test-engine/pass-1/ws/.s0q"));
@@ -189,7 +190,7 @@ void flow(const fs::path& base, const fs::path& exe)
     const GateOutcome good = gate(dir, "dev-engine", 3);
     CHECK(!good.reused);
     CHECK(good.verdict.outcome == Outcome::pass);
-    CHECK(fs::exists(dir / "nodes/dev-engine/accepted/calc/engine.py"));
+    CHECK(acceptedText(dir, "dev-engine", "calc/engine.py").has_value());
     CHECK(!fs::exists(dir / "nodes/dev-engine/pass-3/failure.json"));
 
     // a test name once accepted must run again
@@ -208,7 +209,7 @@ void flow(const fs::path& base, const fs::path& exe)
     CHECK(gate(dir, "dev-engine", 5).verdict.cls == FailureClass::formatError);
 
     // a self-check publishes nothing
-    fs::remove_all(dir / "nodes/dev-engine/accepted");
+    withdrawAccepted(dir, "dev-engine");
     fs::remove(dir / "nodes/dev-engine/accepted.json");
     writeAttempt(dir, "dev-engine", 6, fixture, plan);
     CHECK(gate(dir, "dev-engine", 6, false).verdict.outcome == Outcome::pass);
@@ -275,32 +276,28 @@ void flow(const fs::path& base, const fs::path& exe)
     CHECK(fs::exists(dir / "product/calc/engine.py"));
     // an enhancement whose whole does not integrate is taken back: what had passed is put back and integrated
     fs::create_directories(dir / "enhancement-base");
-    fs::copy(dir / "nodes/dev-app/accepted", dir / "enhancement-base/dev-app", fs::copy_options::recursive);
-    std::string broken;
-    for (const auto& entry : fs::recursive_directory_iterator(dir / "nodes/dev-app/accepted"))
-        if (entry.is_regular_file()) {
-            broken = entry.path().string();
-            put(entry.path(), "raise SystemExit('the improved version is broken')\n");
-        }
+    fs::copy_file(acceptedList(dir, "dev-app"), dir / "enhancement-base/dev-app");
+    const auto [broken, sound] = *acceptedTexts(dir, "dev-app").begin();
+    CHECK(amendAccepted(dir, "dev-app", broken, "raise SystemExit('the improved version is broken')\n", "test").has_value());
     CHECK_EQ(runIntegrate(dir, std::chrono::seconds(120)), 0);
-    CHECK(!has(text(broken), "broken") && !fs::exists(dir / "enhancement-base"));
-    // a file that cannot be copied into the product fails the integration: it is never delivered without it
-    put(dir / "nodes/test-engine/accepted/calc/engine.py/x", "a folder where the product has a file\n");
+    CHECK(acceptedText(dir, "dev-app", broken) == sound && !fs::exists(dir / "enhancement-base"));
+    // a file that cannot be written into the product fails the integration: it is never delivered without it
+    const ProjectTexts engineTests = acceptedTexts(dir, "test-engine");
+    CHECK(amendAccepted(dir, "test-engine", "calc/engine.py/x", "a folder where the product has a file\n", "test").has_value());
     CHECK_EQ(runIntegrate(dir, std::chrono::seconds(120)), 1);
-    fs::remove_all(dir / "nodes/test-engine/accepted/calc");
-    {   // accepted files that cannot be stored leave the version accepted before as it was (a link to nothing cannot be copied, whatever the file system)
+    CHECK(accept(dir, "test-engine", engineTests, "test").has_value());
+    {   // accepted files that cannot be stored leave the version accepted before as it was (a link to nothing is no file, whatever the file system)
         const fs::path dangling = dir / "nodes/dev-app/pass-7/out/calc/half.py";
         fs::create_directories(dangling.parent_path());
         std::error_code linked;
         fs::create_symlink(dir / "no-such-file", dangling, linked);
         if (!linked) {   // Windows without the right to make links
-            put(dir / "nodes/dev-app/accepted/before", "kept\n");
+            const ProjectTexts before = acceptedTexts(dir, "dev-app");
             CHECK(!publishAccepted(plan, *plan.find("dev-app"), 7, dir, 1, 0).has_value());
-            CHECK(fs::exists(dir / "nodes/dev-app/accepted/before"));
-            fs::remove(dir / "nodes/dev-app/accepted/before");
+            CHECK(acceptedTexts(dir, "dev-app") == before);
         }
     }
-    fs::remove_all(dir / "nodes/dev-app/accepted");
+    withdrawAccepted(dir, "dev-app");
     CHECK_EQ(runIntegrate(dir, std::chrono::seconds(120)), 1);
 
     // no snapshot: the workspace cannot be what the workflow said
@@ -316,7 +313,7 @@ void capture(const fs::path& base)
     const Plan plan = fixturePlan("calculator-cpp");
     const fs::path dir = workflow(base, "cpp", plan);
     for (const auto& item : plan.items)
-        for (const auto& file : item.files) put(dir / "nodes" / item.id / "accepted" / file, fixture.file(file, false));
+        for (const auto& file : item.files) CHECK(amendAccepted(dir, item.id, file, fixture.file(file, false), "test").has_value());
     CHECK_EQ(runIntegrate(dir, std::chrono::seconds(280)), 0);
     CHECK(fs::exists(dir / "capture.txt"));
     CHECK(has(text(dir / "deliverables.json"), "screen-capture"));
@@ -432,11 +429,11 @@ void leftovers(const fs::path& base)
     CHECK(plan.has_value());
     if (!plan || !findRunner("node-test")->probe(builtinKit("web/app@1")).empty()) return;   // no node or Chrome: the missing-tool cases cover it
     const fs::path dir = workflow(base, "leftovers", *plan);
-    put(dir / "nodes/test-double/accepted/tests/double.test.mjs",
+    (void)amendAccepted(dir, "test-double", "tests/double.test.mjs",
         "import test from 'node:test';\nimport assert from 'node:assert/strict';\nimport { double } from '../src/double.js';\nlet used = 0;\n"
         "test('doubles one', () => { used++; assert.equal(double(1), 2); });\n"
         "test('starts unused (with [brackets])', () => assert.equal(used, 0));\n"
-        "test('doubles two wrongly', () => assert.equal(double(2), 5));\n");
+        "test('doubles two wrongly', () => assert.equal(double(2), 5));\n", "test");
     put(dir / "nodes/dev-double/pass-1/out/src/double.js", "export function double(n) { return n * 2; }\n");
     const std::string said = gate(dir, "dev-double", 1).verdict.forWorker;
     const auto lineOf = [&](std::string_view test) {
@@ -639,10 +636,9 @@ void flexibleDivisionGate(const fs::path& base)
     CHECK(!merge(invalid).has_value());
     invalid = fragment; invalid.items.front().files.push_back("tests/double_test.py");
     CHECK(!merge(invalid).has_value());
-    const fs::path accepted = dir / "nodes/spec/accepted/tests/double_test.py";
-    put(accepted, doubleTest + "# changed after review\n");
+    CHECK(amendAccepted(dir, "spec", "tests/double_test.py", doubleTest + "# changed after review\n", "test").has_value());
     CHECK(!merge(fragment).has_value());
-    put(accepted, doubleTest);
+    CHECK(amendAccepted(dir, "spec", "tests/double_test.py", doubleTest, "test").has_value());
     Plan revised = plan; revised.items.front().rev = 2;
     CHECK(!amendFlexibleDivision(revised, "engine", fragment, dir, *evidence, &acceptedOwners).has_value());
     CHECK(!amendFlexibleDivision(plan, "engine", fragment, dir, "{}", &acceptedOwners).has_value());
@@ -665,7 +661,7 @@ void flexibleDivisionGate(const fs::path& base)
     const auto integrated = gate(dir, "engine", 1);
     CHECK(integrated.verdict.outcome == Outcome::pass);
     if (integrated.verdict.outcome != Outcome::pass) std::fprintf(stderr, "%s\n", integrated.verdict.forWorker.c_str());
-    CHECK_EQ(text(accepted), doubleTest);
+    CHECK_EQ(acceptedText(dir, "spec", "tests/double_test.py").value_or(""), doubleTest);
 }
 
 /// A node that writes tests and code (plan-4) under the test-intent rule: its own tests run against a baseline first, in the same job; a pass is refused for a test that

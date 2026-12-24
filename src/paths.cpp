@@ -43,7 +43,6 @@ std::filesystem::path WorkflowLayout::nodeDir(std::string_view node) const
     return node.empty() ? dir / kRootDir : dir / kNodesDir / std::string{node};
 }
 std::filesystem::path WorkflowLayout::passDir(std::string_view node, int pass) const { return nodeDir(node) / passDirName(pass); }
-std::filesystem::path WorkflowLayout::acceptedDir(std::string_view node) const { return nodeDir(node) / "accepted"; }
 std::filesystem::path WorkflowLayout::productDir() const { return dir / kProductDir; }
 std::filesystem::path WorkflowLayout::kitsDir() const { return dir / "kits"; }
 

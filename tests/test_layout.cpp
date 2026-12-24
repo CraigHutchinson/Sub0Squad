@@ -26,7 +26,6 @@ int main()
         CHECK_EQ(l.nodeDir("").generic_string(), std::string{"/w/root"});
         CHECK_EQ(l.passDir("a", 3).generic_string(), std::string{"/w/nodes/a/pass-3"});
         CHECK_EQ(l.passDir("", 1).generic_string(), std::string{"/w/root/pass-1"});
-        CHECK_EQ(l.acceptedDir("a").generic_string(), std::string{"/w/nodes/a/accepted"});
         CHECK_EQ(l.productDir().generic_string(), std::string{"/w/product"});
         CHECK_EQ(l.kitsDir().generic_string(), std::string{"/w/kits"});
         CHECK_EQ(WorkflowLayout::productRel("src/x.js"), std::string{"product/src/x.js"});

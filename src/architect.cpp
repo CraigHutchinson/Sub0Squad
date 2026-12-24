@@ -5,6 +5,7 @@
 #include "job_args.hpp"
 #include "agent_impl.hpp"
 #include "model_calls.hpp"
+#include "sub0squad/run_record.hpp"
 #include "sub0squad/prompts.hpp"
 #include "sub0squad/paths.hpp"
 #include "file_util.hpp"
@@ -291,13 +292,9 @@ int runLlmArchitect(const std::vector<std::string>& args)
     // The accepted modules this item builds on, as they are on disk: the architect sees only cards, and a card's guess at an import is what the worker writes.
     ModuleMap built;
     if (!ofRoot)
-        for (const auto& dep : plan->dependencyClosure(itemId)) {
-            const fs::path from = WorkflowLayout{dir}.acceptedDir(dep);
-            std::error_code ec;
-            for (fs::recursive_directory_iterator f{from / "src", ec}, end; !ec && f != end; f.increment(ec))
-                if (const auto ext = f->path().extension(); f->is_regular_file() && (ext == ".js" || ext == ".mjs"))
-                    built[fs::relative(f->path(), from).generic_string()] = exportsOfModule(slurp(f->path()));
-        }
+        for (const auto& dep : plan->dependencyClosure(itemId))
+            for (const auto& [path, text] : acceptedTexts(dir, dep))
+                if (path.starts_with("src/") && (path.ends_with(".js") || path.ends_with(".mjs"))) built[path] = exportsOfModule(text);
     const std::string builtText = built.empty() ? std::string{} : "\n" + renderPrompt("architect/accepted-modules", {{"imports", importLines(built)}});
     const auto wrongIn = [&](const WorkCard& card) {
         std::string text = card.context + "\n" + card.contract;
@@ -332,7 +329,7 @@ int runLlmArchitect(const std::vector<std::string>& args)
             if (const auto observed = slurp(current / "ws" / file); !observed.empty()) return observed;
             for (const auto& owner : plan->items)
                 if (std::ranges::find(owner.files, file) != owner.files.end())
-                    if (const auto accepted = slurp(layout.acceptedDir(owner.id) / file); !accepted.empty()) return accepted;
+                    if (const auto accepted = acceptedText(dir, owner.id, file); accepted && !accepted->empty()) return *accepted;
             for (const auto& given : plan->given) if (given.path == file) return given.content;
             if (const auto* pinned = kit->file(file)) return pinned->content;
             return std::string{};
@@ -373,14 +370,14 @@ int runLlmArchitect(const std::vector<std::string>& args)
         appendEvidence("Pinned kit brief and instrument facts", kit->brief + "\n" + kit->facts);
     } else if (mode == "referee") {
         std::vector<std::string> testFiles;
-        fs::path testsFrom;
+        std::string testsFrom;
         for (const auto& dep : it.deps)
-            if (const WorkItem* tests = plan->find(dep); tests && workOf(*tests) == Work::tests) { testFiles = tests->files; testsFrom = WorkflowLayout{dir}.acceptedDir(dep); break; }
+            if (const WorkItem* tests = plan->find(dep); tests && workOf(*tests) == Work::tests) { testFiles = tests->files; testsFrom = dep; break; }
         std::string cases;
         std::vector<std::pair<std::string, std::string>> rounded;
         for (auto& v : disputedValues(slurp(WorkflowLayout{dir}.passDir(itemId, attempt) / "verdict.json"), testFiles)) {
             if (onlyRounding(v)) { rounded.emplace_back(v.file, v.name); continue; }
-            const std::string blind = blindCase(slurp(testsFrom / v.file), v);
+            const std::string blind = blindCase(acceptedText(dir, testsFrom, v.file).value_or(std::string{}), v);
             if (blind.empty()) continue;
             cases += "\nCase " + std::to_string(disputed.size() + 1) + ":\n" + blind;
             disputed.push_back(std::move(v));

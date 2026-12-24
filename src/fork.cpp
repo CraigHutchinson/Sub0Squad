@@ -13,6 +13,7 @@
 //               attempt carries on from this canvas.
 // Throughput by default: sections run side by side up to the idle slots (planParallel); one at a time needs a stated reason; memory pressure sheds forks.
 #include "job_args.hpp"
+#include "sub0squad/run_record.hpp"
 #include "sub0squad/verdict.hpp"
 #include "sub0squad/paths.hpp"
 #include "sub0squad/fork.hpp"
@@ -473,7 +474,8 @@ ForkResult runCanvasFork(const ForkOptions& o)
     const auto seeded = [&](const std::string& label) { EngineProfile e = o.engine; e.slot = EngineProfile::kAnySlot; e.seed = turnSeed(o.engine.seed, o.itemId + "#" + std::to_string(o.attempt) + "#" + label); e.label = label; return e; };
 
     Canvas canvas;
-    std::mutex mu;                                   // guards the canvas and the result counters
+    AttemptLog attemptLog(o.dir, o.itemId, o.attempt);
+    std::mutex mu;                                   // guards the canvas, its log and the result counters
     // The wall budget: a base plus an allowance per section (known once the skeleton is). Every call is bounded by what is left; none starts after it is spent.
     std::atomic<int> budget{o.wallBudgetSec};
     const auto remainingSec = [&]() -> int { return o.wallBudgetSec <= 0 ? o.timeoutSec : std::max(0, std::min(o.timeoutSec, budget.load() - static_cast<int>(since(t0)))); };
@@ -500,7 +502,7 @@ ForkResult runCanvasFork(const ForkOptions& o)
         for (const auto& [path, text] : best->canvas.files())
             if (canvas.text(path) != text) (void)canvas.replaceText(path, text, "harness", canvas.revision(path));
         for (std::size_t i = 0; i < res.sections.size() && i < best->removed.size(); ++i) res.sections[i].removed = best->removed[i];
-        persistCanvas(canvas, attemptDir);
+        persistCanvas(canvas, attemptDir, attemptLog);
         ++res.reverted;
         std::println("assembly: {}: back to the best state ({} of {} tests failing)", why, best->failed, best->total);
         events::note("assembly: back to the best state (" + std::to_string(best->failed) + " of " + std::to_string(best->total) + " failing)");
@@ -585,10 +587,11 @@ ForkResult runCanvasFork(const ForkOptions& o)
         // Sections an earlier assembly removed because nobody called them: with a new caller they may be needed, so their last committed text comes back
         // (from the canvas history the attempt kept); assembly removes them again if they are still uncalled.
         std::vector<std::string> restored;
+        const std::optional<Canvas> history = replayAttempt(o.dir, o.itemId, o.attempt - 1);
         for (auto& s : res.sections) {
-            if (!s.removed || s.file != path) continue;
-            for (int rev = 400; rev >= 1; --rev) {
-                const std::string old = slurp(before / "canvas" / revisionFileName(path, rev));
+            if (!s.removed || s.file != path || !history || !history->has(path)) continue;
+            for (int rev = history->revision(path); rev >= 1; --rev) {
+                const std::string old = history->textAt(path, rev);
                 if (old.empty()) continue;
                 const std::string fn = functionText(old, path, s.symbol);
                 if (fn.empty() || fn.find("not implemented: " + s.name) != std::string::npos) continue;
@@ -731,7 +734,7 @@ ForkResult runCanvasFork(const ForkOptions& o)
             }
         }
     }
-    persistCanvas(canvas, attemptDir);
+    persistCanvas(canvas, attemptDir, attemptLog);
     if (o.wallBudgetSec > 0) budget = o.wallBudgetSec + o.wallPerSectionSec * static_cast<int>(res.sections.size());
     std::println("fork document: {} file(s), {} section(s), wall budget {} s{}", canvas.paths().size(), res.sections.size(), budget.load(), res.resumedFrom ? " (resumed)" : "");
 
@@ -915,7 +918,7 @@ ForkResult runCanvasFork(const ForkOptions& o)
                     const bool unchanged = canvas.text(s.file) == before;
                     if (!unchanged) {
                         trial.keep();
-                        persistCanvas(canvas, attemptDir);
+                        persistCanvas(canvas, attemptDir, attemptLog);
                     }
                     committedText[s.name] = function;
                     s.committed = true;
@@ -1099,7 +1102,7 @@ ForkResult runCanvasFork(const ForkOptions& o)
                 }
             }
             if (!removedOne) break;
-            persistCanvas(canvas, attemptDir);
+            persistCanvas(canvas, attemptDir, attemptLog);
             strict = precheckCanvas(canvas, checks, o.attempt, attemptDir, false);
         }
         // A name the compiler calls unused is marked `[[maybe_unused]]` by the harness (the mend `silence-unused`, mends.hpp): run-v10 sent one such error to
@@ -1110,7 +1113,7 @@ ForkResult runCanvasFork(const ForkOptions& o)
             const auto mended = silenceUnused(canvas.text(m->file), m->file, m->line, m->column, m->symbol);
             if (!mended || !canvas.replaceText(m->file, *mended, "harness", canvas.revision(m->file)).ok) break;
             ++res.mechanicalMends;
-            persistCanvas(canvas, attemptDir);
+            persistCanvas(canvas, attemptDir, attemptLog);
             std::println("assembly: `{}` at {}:{} is unused: marked [[maybe_unused]] by the harness", m->symbol, m->file, m->line);
             events::note("assembly: marked the unused name " + m->symbol + " [[maybe_unused]]");
             strict = precheckCanvas(canvas, checks, o.attempt, attemptDir, false);

@@ -5,6 +5,7 @@
 #include "sub0canvas/event.hpp"
 #include "sub0canvas/presence.hpp"
 #include "sub0canvas/query.hpp"
+#include "sub0squad/run_record.hpp"
 #include "sub0squad/portal.hpp"
 #include "sub0squad/paths.hpp"
 #include "sub0squad/referee.hpp"
@@ -1341,7 +1342,7 @@ std::string resolveNodeStatus(const WorkflowSource& ws, std::string_view nodeId,
     }
     std::error_code ec;
     const std::string_view nodeArg = (nodeId == "root") ? std::string_view{} : nodeId;
-    if (fs::is_directory(WorkflowLayout{ws.sandbox}.acceptedDir(nodeArg), ec)) return "accepted";
+    if (hasAccepted(ws.sandbox, nodeArg)) return "accepted";
     return "pending";
 }
 

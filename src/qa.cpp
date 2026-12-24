@@ -1,3 +1,4 @@
+#include "sub0squad/run_record.hpp"
 #include "sub0squad/qa.hpp"
 #include "sub0squad/paths.hpp"
 
@@ -148,8 +149,7 @@ fs::path qaCollect(const fs::path& sandbox, const fs::path& into)
     fs::remove_all(into, ec);
     fs::create_directories(into, ec);
     for (const auto& e : fs::directory_iterator(WorkflowLayout{sandbox}.nodesDir(), ec)) {
-        const fs::path acc = e.path() / "accepted";
-        if (fs::exists(acc, ec)) fs::copy(acc, into, fs::copy_options::recursive | fs::copy_options::overwrite_existing, ec);
+        (void)writeAccepted(sandbox, e.path().filename().string(), into);
     }
     return into;
 }

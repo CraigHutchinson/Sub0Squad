@@ -3,6 +3,7 @@
 // must be accepted on what the executor itself produced (a stub could rescue nothing), and the integrated project must run. This is the test that was missing:
 // the executors had only been driven by the agents' own unit tests, never as a workflow's jobs.
 #include "agent_bench.hpp"
+#include "sub0squad/run_record.hpp"
 #include "sub0squad/fixtures.hpp"
 #include "sub0squad/coverage.hpp"
 #include "sub0squad/runner.hpp"
@@ -118,7 +119,7 @@ static void runWorkflow(const std::string& exe, const char* executor, const char
     CHECK(status.find("\"status\":\"failed\"") == std::string::npos && status.find("frontier-stub") == std::string::npos);   // nothing was rescued by the stub tier
     const fs::path dir = sq.home() / "state" / "workflows" / wf;
     CHECK(fs::exists(dir / "report.md"));
-    for (const char* item : {"test-engine", "test-app", "dev-engine", "dev-app"}) CHECK(fs::exists(dir / "nodes" / item / "accepted"));
+    for (const char* item : {"test-engine", "test-app", "dev-engine", "dev-app"}) CHECK(sub0squad::hasAccepted(dir, item));
     const fs::path project = dir / "product";
     CHECK_EQ(sq.cli({"submit", "--cwd", project.string(), "--wall", "30", "--", "python3", "-m", "calc", "2^3^2"}).exitCode, 0);
     // The executor really ran: what each leaves in the attempt directory.
@@ -155,7 +156,7 @@ static void runWorkflow(const std::string& exe, const char* executor, const char
             CHECK(forkDecode > 0);
             CHECK(sawLocalOffMachine);   // GW8: a loopback engine is recorded as staying on the machine
         }
-        CHECK(slurp(dev / "canvas" / "calc%2Fengine.py.r1").find("not implemented:") != std::string::npos);   // revision 1 is the skeleton the harness completed
+        CHECK(sub0squad::replayAttempt(dir, "dev-engine", 1)->textAt("calc/engine.py", 1).find("not implemented:") != std::string::npos);   // revision 1 is the skeleton the harness completed
         CHECK(fs::exists(dir / "nodes" / "test-engine" / "pass-1" / "canvas.json"));                  // a tester's item runs on the canvas, not as a fork
         CHECK(!fs::exists(dir / "nodes" / "test-engine" / "pass-1" / "fork.json"));
     } else {
@@ -304,19 +305,19 @@ int main(int, char** argv)
         // the job that repairs fails on something else; the daemon's retry of it passes and still has the repair to keep
         const std::string audit2 = audit + "=== FILE: tests/sys-other_test.py ===\nimport unittest\nfrom calc import engine\n\n\nclass Other(unittest.TestCase):\n    def test_other(self):\n        self.assertTrue(engine.OTHER)\n=== END FILE ===\n";
         CHECK_EQ(validate({{audit2}, {"The check is right."}, {"=== FILE: calc/engine.py ===\n" + repaired + "=== END FILE ===\n"}, {"I cannot repair this."}}), 1);
-        CHECK(!has(sub0platform::readFileText(dir / "nodes/dev-engine/accepted/calc/engine.py"), "VALIDATED"));
+        CHECK(!has(sub0squad::acceptedText(dir, "dev-engine", "calc/engine.py").value_or(""), "VALIDATED"));
         fs::remove(dir / "product/tests/sys-other_test.py");
         CHECK_EQ(validate({{audit}}), 0);
-        CHECK(has(sub0platform::readFileText(dir / "nodes/dev-engine/accepted/calc/engine.py"), "VALIDATED"));
+        CHECK(has(sub0squad::acceptedText(dir, "dev-engine", "calc/engine.py").value_or(""), "VALIDATED"));
         CHECK_EQ(runIntegrate(dir, std::chrono::seconds(120)), 0);
         CHECK(has(sub0platform::readFileText(dir / "product/calc/engine.py"), "VALIDATED"));
 
         CHECK(sub0platform::writeFile(dir / "enhancement-unproved", "\n").has_value());
-        CHECK(sub0platform::writeFile(dir / "nodes/dev-engine/accepted/calc/engine.py", fixture.file("calc/engine.py", false) + "\nENHANCED = True\n").has_value());
+        CHECK(sub0squad::amendAccepted(dir, "dev-engine", "calc/engine.py", fixture.file("calc/engine.py", false) + "\nENHANCED = True\n", "test").has_value());
         CHECK_EQ(runIntegrate(dir, std::chrono::seconds(120)), 0);
         CHECK_EQ(validate({{audit}, {"The check is right."}, {"I cannot repair this."}}), 0);
-        for (const char* path : {"product/calc/engine.py", "nodes/dev-engine/accepted/calc/engine.py"})
-            CHECK(has(sub0platform::readFileText(dir / path), "VALIDATED") && !has(sub0platform::readFileText(dir / path), "ENHANCED"));
+        for (const std::string& kept : {sub0platform::readFileText(dir / "product/calc/engine.py"), sub0squad::acceptedText(dir, "dev-engine", "calc/engine.py").value_or("")})
+            CHECK(has(kept, "VALIDATED") && !has(kept, "ENHANCED"));
         CHECK(!fs::exists(dir / "enhancement-unproved"));
         // The copy that would be put back is staged: what a killed validator left half made is never taken for it.
         CHECK(sub0platform::writeFile(dir / "validated-product.next/calc/half.py", "half\n").has_value());

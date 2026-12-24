@@ -2,6 +2,7 @@
 // parser of whole-file replies. The attempt loop is in llm_agent.cpp, the canvas loop in canvas_agent.cpp, forked sessions in fork_agent.cpp.
 #include "job_args.hpp"
 #include "agent_impl.hpp"
+#include "sub0squad/run_record.hpp"
 #include "sub0squad/gate_records.hpp"
 #include "sub0squad/prompts.hpp"
 #include "sub0squad/paths.hpp"
@@ -102,12 +103,12 @@ std::string buildCard(const fs::path& dir, const Plan& plan, const WorkItem& ite
         if (std::ranges::find(item->files, test) == item->files.end() && std::ranges::find(provided, test) == provided.end()) provided.push_back(test);
     for (const auto& inc : provided) {
         std::string content;
-        for (const auto& dep : plan.dependencyClosure(itemId)) { const fs::path f = WorkflowLayout{dir}.acceptedDir(dep) / inc; if (fs::exists(f)) { content = slurp(f); break; } }
+        for (const auto& dep : plan.dependencyClosure(itemId)) if (auto held = acceptedText(dir, dep, inc)) { content = std::move(*held); break; }
         if (content.empty())   // a file of the plan's own scaffold (the project's header) or a test its author gave: shown as it was planned
             for (const auto* list : {&plan.scaffold, &plan.given, &plan.base})
                 for (const auto& f : *list) if (content.empty() && f.path == inc) content = f.content;
         if (content.empty() && std::ranges::find(item->gate.tests, inc) != item->gate.tests.end())   // a gate test accepted from an item outside the build
-            if (const auto held = acceptedFiles(plan, dir); held.contains(inc)) content = slurp(held.at(inc).source);
+            if (const auto held = acceptedFiles(plan, dir); held.contains(inc)) content = held.at(inc).text;
         if (content.empty()) continue;
         const std::string allNames = testNames(content);
         testCount += std::count(allNames.begin(), allNames.end(), '\n');

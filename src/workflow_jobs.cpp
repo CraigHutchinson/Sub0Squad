@@ -1,4 +1,5 @@
 #include "job_args.hpp"
+#include "sub0squad/run_record.hpp"
 #include "sub0squad/plan_checks.hpp"
 #include "sub0squad/referee.hpp"
 #include "sub0squad/workflow_jobs.hpp"
@@ -1008,7 +1009,7 @@ bool refereed(const WorkflowRecord& wf, const WorkflowSettings& st, const NodeRu
                 const auto asked = disputedValues(sub0platform::readFileText(layout.passDir(v.item->id, static_cast<int>(v.referee->spec.attempt)) / "verdict.json"), tests->files);
                 if (std::ranges::all_of(values, [&](const DisputedValue& d) { return std::ranges::any_of(asked, [&](const DisputedValue& a) { return a.name == d.name; }); })) return false;
             }
-            const bool hideable = std::ranges::any_of(values, [&](const DisputedValue& d) { return onlyRounding(d) || !blindCase(sub0platform::readFileText(layout.acceptedDir(dep) / d.file), d).empty(); });
+            const bool hideable = std::ranges::any_of(values, [&](const DisputedValue& d) { return onlyRounding(d) || !blindCase(acceptedText(layout.dir, dep, d.file).value_or(std::string{}), d).empty(); });
             if (!hideable) return false;
             out.push_back(start(architectJob(wf, st, *v.item, n, "referee", rules.wall)));
             return true;
@@ -1031,7 +1032,7 @@ void advanceLeaf(const NodeCtx& nc, const NodeView& v, std::vector<WorkflowActio
                     const WorkItem* tests = plan.find(dep);
                     if (!tests || workOf(*tests) != Work::tests) continue;
                     for (const auto& file : tests->files)
-                        sources.push_back(sub0platform::readFileText(WorkflowLayout{std::filesystem::path{wf.spec.sandboxDir}}.acceptedDir(dep) / file));
+                        sources.push_back(acceptedText(wf.spec.sandboxDir, dep, file).value_or(std::string{}));
                 }
             std::string waits;
             for (const auto& dep : testImportWaits(plan, v.item->id, sources)) waits += (waits.empty() ? "" : ",") + dep;
@@ -1374,7 +1375,7 @@ void advanceLeaf(const NodeCtx& nc, const NodeView& v, std::vector<WorkflowActio
                 for (const auto& dep : v.item->deps)
                     if (const WorkItem* tests = plan.find(dep); tests && workOf(*tests) == Work::tests) {
                         std::vector<std::string> sources, names;
-                        for (const auto& file : tests->files) sources.push_back(sub0platform::readFileText(WorkflowLayout{sandbox}.acceptedDir(dep) / file));
+                        for (const auto& file : tests->files) sources.push_back(acceptedText(sandbox, dep, file).value_or(std::string{}));
                         for (const auto& [file, name] : failing) names.push_back(name);
                         // A statement only failing tests cover would be delivered unchecked: the run fails on it instead.
                         if (!onlyCoveredBy(sources, names).empty()) break;

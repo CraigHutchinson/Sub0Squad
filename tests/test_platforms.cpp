@@ -4,6 +4,7 @@
 #include "check.hpp"
 #include "kit_run.hpp"
 #include "page_syntax.hpp"
+#include "sub0squad/run_record.hpp"
 #include "sub0squad/fixtures.hpp"
 #include "sub0squad/kit_process.hpp"
 #include "sub0squad/plan.hpp"
@@ -225,7 +226,7 @@ int main()
         // The same item passes on the next attempt (the correct file).
         CHECK_EQ(agent(d, "dev-engine", 2), 0);
         CHECK_EQ(gate(d, "dev-engine", 2), 0);
-        CHECK(fs::exists(d / "nodes" / "dev-engine" / "accepted"));
+        CHECK(sub0squad::hasAccepted(d, "dev-engine"));
 
         // The app with the defect fails; a file that does not compile or parse is named with its location.
         CHECK_EQ(agent(d, "dev-app", 1, {"dev-app:1"}), 0);
@@ -307,9 +308,9 @@ int main()
             const fs::path d = makeTempDir("platform-web-page");
             put(d / "plan.json", planJson);
             adoptKits(d);
-            put(d / "nodes" / "test-page" / "accepted" / "tests" / "page.test.mjs", "import test from 'node:test';\ntest('t', () => {});\n");
-            put(d / "nodes" / "dev-page" / "accepted" / "index.html", page);
-            put(d / "nodes" / "dev-page" / "accepted" / "style.css", "body {}\n");
+            CHECK(sub0squad::amendAccepted(d, "test-page", "tests/page.test.mjs", "import test from 'node:test';\ntest('t', () => {});\n", "test").has_value());
+            CHECK(sub0squad::amendAccepted(d, "dev-page", "index.html", page, "test").has_value());
+            CHECK(sub0squad::amendAccepted(d, "dev-page", "style.css", "body {}\n", "test").has_value());
             return integrated(d);
         };
         CHECK(Plan::fromJson(planJson).has_value());
@@ -360,11 +361,11 @@ int main()
             const fs::path d = makeTempDir("platform-web-one-file");
             put(d / "plan.json", planJson);
             adoptKits(d);
-            put(d / "nodes" / "test-page" / "accepted" / "tests" / "page.test.mjs", "import test from 'node:test';\ntest('t', () => {});\n");
-            put(d / "nodes" / "dev-page" / "accepted" / "index.html", "<!doctype html><title>os</title><link rel=\"stylesheet\" href=\"style.css\"><script type=\"module\">import { a } from './src/a.js'; a();</script>\n");
-            put(d / "nodes" / "dev-page" / "accepted" / "style.css", "body { color: red }\n");
-            put(d / "nodes" / "dev-page" / "accepted" / "src" / "a.js", "import { b } from './b.js';\nexport function a() { b(); }\n");
-            put(d / "nodes" / "dev-page" / "accepted" / "src" / "b.js", "export function b() {}\n");
+            CHECK(sub0squad::amendAccepted(d, "test-page", "tests/page.test.mjs", "import test from 'node:test';\ntest('t', () => {});\n", "test").has_value());
+            CHECK(sub0squad::amendAccepted(d, "dev-page", "index.html", "<!doctype html><title>os</title><link rel=\"stylesheet\" href=\"style.css\"><script type=\"module\">import { a } from './src/a.js'; a();</script>\n", "test").has_value());
+            CHECK(sub0squad::amendAccepted(d, "dev-page", "style.css", "body { color: red }\n", "test").has_value());
+            CHECK(sub0squad::amendAccepted(d, "dev-page", "src/a.js", "import { b } from './b.js';\nexport function a() { b(); }\n", "test").has_value());
+            CHECK(sub0squad::amendAccepted(d, "dev-page", "src/b.js", "export function b() {}\n", "test").has_value());
             CHECK_EQ(integrated(d), 0);
             const std::string one = slurp(d / "product" / "standalone.html");
             CHECK(one.find("importmap") != std::string::npos && one.find("s0q/src/b.js") != std::string::npos && one.find("color: red") != std::string::npos);
@@ -376,9 +377,9 @@ int main()
             const fs::path d = makeTempDir("platform-web-defer");
             put(d / "plan.json", planJson);
             adoptKits(d);
-            put(d / "nodes" / "test-page" / "accepted" / "tests" / "page.test.mjs", "import test from 'node:test';\ntest('t', () => {});\n");
-            put(d / "nodes" / "dev-page" / "accepted" / "index.html", "<!doctype html><title>os</title><script defer src=\"late.js\"></script>\n");
-            put(d / "nodes" / "dev-page" / "accepted" / "late.js", "document.title = 'late';\n");
+            CHECK(sub0squad::amendAccepted(d, "test-page", "tests/page.test.mjs", "import test from 'node:test';\ntest('t', () => {});\n", "test").has_value());
+            CHECK(sub0squad::amendAccepted(d, "dev-page", "index.html", "<!doctype html><title>os</title><script defer src=\"late.js\"></script>\n", "test").has_value());
+            CHECK(sub0squad::amendAccepted(d, "dev-page", "late.js", "document.title = 'late';\n", "test").has_value());
             CHECK_EQ(integrated(d), 0);
             CHECK(slurp(d / "product" / "standalone.html").find("<script defer src=\"data:text/javascript;base64,") != std::string::npos);
         }
@@ -388,8 +389,8 @@ int main()
                 const fs::path d = makeTempDir("platform-web-drive");
                 put(d / "plan.json", planJson);
                 adoptKits(d);
-                put(d / "nodes" / "test-page" / "accepted" / "tests" / "page.test.mjs", "import test from 'node:test';\ntest('t', () => {});\n");
-                put(d / "nodes" / "dev-page" / "accepted" / "index.html", "<!doctype html><title>os</title><canvas width=50 height=50></canvas><script>const c = document.querySelector('canvas').getContext('2d'); c.fillRect(0, 0, 10, 10); " + script + "</script>\n");
+                CHECK(sub0squad::amendAccepted(d, "test-page", "tests/page.test.mjs", "import test from 'node:test';\ntest('t', () => {});\n", "test").has_value());
+                CHECK(sub0squad::amendAccepted(d, "dev-page", "index.html", "<!doctype html><title>os</title><canvas width=50 height=50></canvas><script>const c = document.querySelector('canvas').getContext('2d'); c.fillRect(0, 0, 10, 10); " + script + "</script>\n", "test").has_value());
                 CHECK_EQ(integrated(d, drive ? std::vector<std::string>{"--drive", "1"} : std::vector<std::string>{}), 0);
                 return slurp(d / "drive.txt");
             };

@@ -20,6 +20,10 @@
 #include <string>
 #include <vector>
 
+namespace sub0squad {
+class AttemptLog;
+}
+
 namespace sub0squad::agent {
 
 [[nodiscard]] std::string slurp(const std::filesystem::path& p);
@@ -70,8 +74,8 @@ struct AttemptContext
 /// The item's cheapest check over the canvas's current files: "" when they pass (or there is nothing to check them with).
 /// `partial`: the file is still being written in sections (stubs leave helpers and parameters unused), so only what is wrong regardless is reported.
 [[nodiscard]] std::string precheckCanvas(const Canvas& canvas, const ItemChecks& checks, int attempt, const std::filesystem::path& attemptDir, bool partial = false);
-/// Write `canvas.json` (the log) and every file's current revision under `canvas/` in the attempt directory.
-void persistCanvas(const Canvas& canvas, const std::filesystem::path& attemptDir);
+/// Write `canvas.json` (who changed what) into the attempt directory and log every new revision (run_record.hpp).
+void persistCanvas(const Canvas& canvas, const std::filesystem::path& attemptDir, AttemptLog& log);
 /// The fixed system block of a canvas worker (transaction forms, a worked SEARCH/REPLACE example, the read rule), stance and work kind last.
 [[nodiscard]] std::string canvasSystemBlock(Work work, const std::string& brief, const std::string& stance = "baseline");
 /// A seed derived from the run's base seed and a label (item, attempt, turn), so retries differ and a rerun replays; -1 stays -1.

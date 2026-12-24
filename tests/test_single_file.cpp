@@ -13,6 +13,7 @@
 #include "page_syntax.hpp"
 #include "agent_bench.hpp"
 #include "kit_run.hpp"
+#include "sub0squad/run_record.hpp"
 #include "sub0squad/contract.hpp"
 #include "sub0squad/coverage.hpp"
 #include "sub0squad/fork.hpp"
@@ -185,7 +186,7 @@ void rungS0(const std::string& exe)
     CHECK(o.succeeded());
     if (!o.succeeded()) return;
     CHECK(!has(o.status, "\"status\":\"failed\"") && !has(o.status, "frontier-stub"));       // no stub rescued anything
-    CHECK(fs::exists(o.dir / "nodes" / "test-page" / "accepted") && fs::exists(o.dir / "nodes" / "dev-page" / "accepted"));
+    CHECK(sub0squad::hasAccepted(o.dir, "test-page") && sub0squad::hasAccepted(o.dir, "dev-page"));
     CHECK(has(slurp(o.dir / "nodes" / "dev-page" / "pass-1" / "gate.txt"), "GATE PASS"));   // the gate passed
     const fs::path project = o.dir / "product";
     CHECK(fs::exists(project / "index.html"));

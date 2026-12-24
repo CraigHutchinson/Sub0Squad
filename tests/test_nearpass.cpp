@@ -11,6 +11,7 @@
 //              `undefined-declared-member`, ONE decision `mend`, attempt 2 makes every declared member a section and the gate passes.
 //     prevent  the standard process: the harness makes every declared member a section in attempt 1; nothing to mend.
 #include "calculator_fake.hpp"
+#include "sub0squad/run_record.hpp"
 #include "sub0squad/runner.hpp"
 #include "sub0squad/recall.hpp"
 #include "sub0squad/run_store.hpp"
@@ -77,12 +78,11 @@ int main(int, char** argv)
         CHECK(log1.find("\"by\":\"harness\"") != std::string::npos);
         int revisions1 = 0;
         bool worseKept = false;
-        constexpr std::string_view kRevision = "src%2Fcalc.cpp.r";   // sub0canvas::revisionFileName("src/calc.cpp", N), without N
-        for (const auto& e : fs::directory_iterator(item / "pass-1" / "canvas")) {
-            const std::string name = e.path().filename().string();
-            if (name.rfind(kRevision, 0) != 0) continue;
-            revisions1 = std::max(revisions1, std::stoi(name.substr(kRevision.size())));
-            if (slurp(e.path()).find("double term()\n    {\n        return 0.0;\n    }") != std::string::npos) worseKept = true;
+        const auto history = sub0squad::replayAttempt(dir, "dev-engine", 1);
+        CHECK(history.has_value());
+        for (int revision = 1; history && revision <= history->revision("src/calc.cpp"); ++revision) {
+            revisions1 = revision;
+            if (history->textAt("src/calc.cpp", revision).find("double term()\n    {\n        return 0.0;\n    }") != std::string::npos) worseKept = true;
         }
         CHECK(worseKept);
         CHECK(log1.find("\"src/calc.cpp\":" + std::to_string(revisions1) + "}") != std::string::npos);
@@ -166,7 +166,7 @@ int main(int, char** argv)
         const fs::path item = dir / "nodes" / "dev-engine";
         const std::string fork1 = slurp(item / "pass-1" / "fork.json");
         CHECK(fork1.find("\"passed\":true") != std::string::npos && fork1.find("\"contractSections\":1") != std::string::npos && fork1.find("\"memberSections\":0") == std::string::npos);
-        const std::string r1 = slurp(item / "pass-1" / "canvas" / "src%2Fcalc.cpp.r1");
+        const std::string r1 = sub0squad::replayAttempt(dir, "dev-engine", 1)->textAt("src/calc.cpp", 1);
         CHECK(r1.find("double Parser::term()\n{\n    throw std::logic_error(\"not implemented: Parser::term\");\n}\n") != std::string::npos);   // revision 1 already defines every declared member as a stub
         CHECK(!fs::exists(item / "pass-2"));
     }

@@ -4,6 +4,7 @@
 // reason for sequential, forks shed under memory pressure), ownership (an edit outside the section is refused and the holder named), the precheck as the
 // commit gate, the integration round, and that no edit is lost in the merge.
 #include "agent_bench.hpp"
+#include "sub0squad/run_record.hpp"
 #include "sub0squad/runner.hpp"
 #include "sub0squad/fixtures.hpp"
 #include "sub0squad/fork.hpp"
@@ -303,7 +304,7 @@ int main()
         const std::string merged = slurp(attempt / "out" / file);
         CHECK_EQ(squeeze(merged), squeeze(cref));                                                                    // the reference, but for blank lines
         CHECK(merged.find("spare") == std::string::npos);                                                            // the uncalled helper and its prototype are gone
-        const std::string r1 = slurp(attempt / "canvas" / "src%2Fcalc.cpp.r1");
+        const std::string r1 = replayAttempt(d, "dev-engine", 1)->textAt("src/calc.cpp", 1);
         CHECK(r1.find("@@") == std::string::npos && r1.find("static double spare(double x);\n") != std::string::npos);  // revision 1 is the completed skeleton, prototype included
         CHECK(r1.find("    double call(const std::string& f, const std::vector<double>& a)\n    {\n        (void)f;\n        (void)a;\n        throw std::logic_error(\"not implemented: call\");\n    }\n") != std::string::npos);   // a warning-clean placeholder
         const std::string stats = slurp(attempt / "fork.json");
@@ -404,8 +405,12 @@ int main()
             put(a1 / "out" / file, withoutEvaluate);
             std::string older = withoutEvaluate;                                    // an earlier revision of the canvas still had the helper
             older.insert(older.find("class Parser"), "static double spare(double x)\n{\n    return x * 2;\n}\n\n");
-            put(a1 / "canvas" / "src%2Fcalc.cpp.r3", older);
-            put(a1 / "canvas" / "src%2Fcalc.cpp.r4", withoutEvaluate);
+            {
+                Canvas history;
+                history.addFile(file, older);
+                (void)history.replaceText(file, withoutEvaluate, "harness", 1);
+                AttemptLog(d, "dev-engine", 1).record(history);
+            }
             put(a1 / "fork.json", "{\"failure\":\"tests\",\"sections\":[{\"name\":\"spare\",\"file\":\"src/calc.cpp\",\"symbol\":\"spare\",\"signature\":\"static double spare(double x)\",\"indent\":\"\",\"removed\":true}]}\n");
             CHECK(kitGateCode({"--workflow-dir", d.string(), "--item", "dev-engine", "--attempt", "1", "--no-publish", "1"}) != 0);
             CHECK(slurp(a1 / "mend.json").find("\"name\":\"undefined-contract-symbol\"") != std::string::npos);

@@ -3,6 +3,7 @@
 // a reply is a transaction; the cheap check gates the commit; the conversation never carries files; a worse revision is undone; reads are bounded and a
 // path-only read gives the outline; a runaway reply is cancelled while it streams; a cut-off edit is continued by appending with the overlap trimmed.
 #include "agent_bench.hpp"
+#include "sub0squad/run_record.hpp"
 #include "sub0squad/gate_records.hpp"
 #include "sub0squad/coverage.hpp"
 #include "sub0squad/runner.hpp"
@@ -78,11 +79,28 @@ int main()
         CHECK(composed.find("\"focus\":") != std::string::npos && composed.find("\"revision\":") != std::string::npos && composed.find("\"budget\":") != std::string::npos);
         const std::string log = slurp(attemptDir(d, 2) / "canvas.json");
         CHECK(log.find("\"calc/engine.py\":2") != std::string::npos && log.find("\"by\":\"dev-engine\"") != std::string::npos);
-        CHECK_EQ(slurp(attemptDir(d, 2) / "canvas" / "calc%2Fengine.py.r1"), bad);    // every revision is kept
-        CHECK_EQ(slurp(attemptDir(d, 2) / "canvas" / "calc%2Fengine.py.r2"), ref);
+        CHECK_EQ(replayAttempt(d, "dev-engine", 2)->textAt("calc/engine.py", 1), bad);    // every revision is kept
+        CHECK_EQ(replayAttempt(d, "dev-engine", 2)->textAt("calc/engine.py", 2), ref);
         CHECK(slurp(attemptDir(d, 2) / "calls.ndjson").find("\"schema\":\"call-1\"") != std::string::npos);   // D3: the canvas agent records each engine call
         const std::string stats = slurp(attemptDir(d, 2) / "agent.json");
         CHECK(stats.find("\"selfcheck\":true") != std::string::npos && stats.find("\"commits\":1") != std::string::npos && stats.find("\"refused\":0") != std::string::npos);
+    }
+    {   // A job killed after a commit wrote no result: run again, it goes on from what it had committed, not from the earlier draft.
+        const fs::path d = workflow("canvas-resume");
+        failedAttempt(d, 1, bad);
+        std::string committed = bad;
+        committed.insert(0, "# committed before the job was stopped\n");
+        {
+            fake::Engine engine({{std::string{"=== FILE: "} + kFile + " ===\n" + committed + "=== END FILE ===\n"}});
+            (void)runLlmAgent(canvasArgsCtx(d, engine, 2, 0, kSmallWindow));
+        }
+        CHECK(replayAttempt(d, "dev-engine", 2).has_value());
+        fs::remove(attemptDir(d, 2) / "agent.json");   // as a killed job leaves it
+        fake::Engine engine({{fixByLine}});
+        (void)runLlmAgent(canvasArgsCtx(d, engine, 2, 0, kSmallWindow));
+        const auto rq = engine.requests();
+        CHECK(!rq.empty());
+        if (!rq.empty()) CHECK(rq[0].last().find("last committed") != std::string::npos && rq[0].last().find("# committed before the job was stopped") != std::string::npos);
     }
     {   // Request-bound ranges use the visible margin. A range crossing a fold must leave the entire revision untouched.
 #ifdef _WIN32
@@ -249,7 +267,7 @@ int main()
             CHECK(rq[1].last().find("(revision 3,") != std::string::npos);          // 1 draft, 2 the worse edit, 3 the revert
             CHECK(rq[1].last().find("return 0.0") == std::string::npos);
         }
-        CHECK_EQ(slurp(attemptDir(d, 2) / "canvas" / "calc%2Fengine.py.r3"), bad);
+        CHECK_EQ(replayAttempt(d, "dev-engine", 2)->textAt("calc/engine.py", 3), bad);
         CHECK(slurp(attemptDir(d, 2) / "agent.json").find("\"reverted\":1") != std::string::npos);
         CHECK(slurp(attemptDir(d, 2) / "canvas.json").find("\"by\":\"harness\"") != std::string::npos);   // the log says who changed what
     }
@@ -329,10 +347,7 @@ int main()
         Plan plan;
         for (const char* id : {"z-first", "a-later", "dev-me"}) { plan.items.emplace_back(); plan.items.back().id = id; }
         plan.items.back().deps = {"z-first"};
-        const auto put = [&](const char* id, const char* path, const char* text) {
-            fs::create_directories((dir / "nodes" / id / "accepted" / path).parent_path());
-            std::ofstream(dir / "nodes" / id / "accepted" / path) << text;
-        };
+        const auto put = [&](const char* id, const char* path, const char* text) { CHECK(amendAccepted(dir, id, path, text, id).has_value()); };
         put("z-first", "src/shared.js", "export function first() { return 1; }\n");
         put("a-later", "src/shared.js", "export function later(x) { return x * 41; }\n");
         put("a-later", "src/other.js", "export function other(y) { return y * 41; }\n");
@@ -346,18 +361,14 @@ int main()
         put("z-first", "src/both.js", "one\ntwo\nthree\n");
         WorkItem me = *plan.find("dev-me");
         me.files = {"src/both.js"};
-        const auto stage = [&](const char* text) {
-            const auto at = dir / "staged";
-            fs::create_directories(at / "src");
-            std::ofstream(at / "src/both.js") << text;
-            return at;
-        };
-        const auto landed = [&] { return landOverAccepted(plan, me, 1, dir, dir / "staged"); };
+        std::map<std::string, std::string> staged;
+        const auto stage = [&](const char* text) { staged["src/both.js"] = text; };
+        const auto landed = [&] { return landOverAccepted(plan, me, 1, dir, staged); };
         pinAccepted(plan, me, 1, dir);
         put("z-first", "src/both.js", "ONE\ntwo\nthree\n");             // theirs, after the pin
         stage("one\ntwo\nTHREE\n");
         CHECK(landed().has_value());
-        CHECK_EQ(slurp(dir / "staged/src/both.js"), std::string{"ONE\ntwo\nTHREE\n"});
+        CHECK_EQ(staged["src/both.js"], std::string{"ONE\ntwo\nTHREE\n"});
         stage("uno\ntwo\nthree\n");
         CHECK(!landed().has_value() && landed().error().find("'z-first' on the same lines") != std::string::npos);
         fs::remove_all(dir / "nodes" / "dev-me");
@@ -365,6 +376,26 @@ int main()
         CHECK(!landed().has_value() && landed().error().find("never saw it") != std::string::npos);
         fs::remove_all(dir / "nodes" / "dev-me");
         CHECK(landed().has_value());                                          // a worker that pins nothing (mock, human) lands as before
+        fs::remove_all(dir);
+    }
+    {   // The record is a list of content ids over the run store's bodies, its changes logged: no folder of files. A run recorded with folders is taken in.
+        const auto dir = fs::temp_directory_path() / "s0q-record";
+        fs::remove_all(dir);
+        CHECK(!hasAccepted(dir, "dev-a"));
+        CHECK(accept(dir, "dev-a", {{"src/a.js", "one\n"}, {"src/b.js", "two\n"}}, "dev-a").has_value());
+        CHECK(amendAccepted(dir, "dev-a", "src/a.js", "ONE\n", "harness").has_value());
+        CHECK(!fs::exists(dir / "nodes/dev-a/accepted"));
+        CHECK_EQ(acceptedText(dir, "dev-a", "src/a.js").value_or(""), std::string{"ONE\n"});
+        const std::string log = slurp(dir / "store/segments/accept-dev-a.ndjson");
+        CHECK(log.find("canvas.edit@1") != std::string::npos && log.find("harness") != std::string::npos);
+        CHECK(accept(dir, "dev-a", {{"src/b.js", "two\n"}}, "dev-a").has_value());   // what an attempt no longer writes is no longer accepted
+        CHECK(!acceptedText(dir, "dev-a", "src/a.js"));
+        withdrawAccepted(dir, "dev-a");
+        CHECK(!hasAccepted(dir, "dev-a"));
+        fs::create_directories(dir / "nodes/dev-old/accepted/src");
+        std::ofstream(dir / "nodes/dev-old/accepted/src/old.js") << "old\n";
+        CHECK_EQ(acceptedText(dir, "dev-old", "src/old.js").value_or(""), std::string{"old\n"});
+        CHECK(hasAccepted(dir, "dev-old") && !fs::exists(dir / "nodes/dev-old/accepted"));
         fs::remove_all(dir);
     }
     {   // A project read is as large as the model can take, not a fixed cut: a long file is whole in a wide window and folded in a narrow one.
@@ -908,10 +939,11 @@ int main()
         canvas.addFile("src/a.cpp", "one\n");
         CHECK(canvas.replaceText("src/a.cpp", "two\n", "dev", canvas.revision("src/a.cpp")).ok);
         CHECK(canvas.replaceText("src/a.cpp", "three\n", "dev", canvas.revision("src/a.cpp")).ok);
-        sub0squad::agent::persistCanvas(canvas, d);
-        CHECK_EQ(slurp(d / "canvas" / "src%2Fa.cpp.r1"), std::string("one\n"));
-        CHECK_EQ(slurp(d / "canvas" / "src%2Fa.cpp.r2"), std::string("two\n"));
-        CHECK_EQ(slurp(d / "canvas" / "src%2Fa.cpp.r3"), std::string("three\n"));
+        const fs::path pass = d / "nodes" / "dev" / "pass-1";
+        AttemptLog log(d, "dev", 1);
+        sub0squad::agent::persistCanvas(canvas, pass, log);
+        const auto replayed = replayAttempt(d, "dev", 1);
+        CHECK(replayed && replayed->revision("src/a.cpp") == 3 && replayed->textAt("src/a.cpp", 2) == "two\n" && replayed->text("src/a.cpp") == "three\n");
     }
     return finish();
 }

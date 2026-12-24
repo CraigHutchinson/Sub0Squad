@@ -69,12 +69,12 @@ std::map<std::string, ProjectFile> projectFiles(const std::map<std::string, std:
     built.insert(forItem);
     for (const auto& [path, file] : acceptedFiles(plan, dir)) {
         if (!plan.find(forItem) || built.contains(file.item)) {
-            files[path] = {slurp(file.source), "accepted from " + file.item};
+            files[path] = {file.text, "accepted from " + file.item};
             continue;
         }
         // Accepted, but not part of this item's build (its gate never sees it): its names only, so nothing is written against its insides.
         std::string names;
-        for (const auto& signature : publicSignatures(slurp(file.source))) names += signature + "\n";
+        for (const auto& signature : publicSignatures(file.text)) names += signature + "\n";
         files[path] = {names.empty() ? std::string{"(it declares no function)\n"} : names, "accepted from " + file.item + ", which is not built with you: its functions only"};
     }
     // The plan beside the code, read only (canvas-view-adoption.md step 6): what every item promises, and what the last pass of this item was told by the

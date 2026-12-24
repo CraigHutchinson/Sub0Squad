@@ -1,3 +1,4 @@
+#include "sub0squad/run_record.hpp"
 #include "sub0squad/item_checks.hpp"
 #include "sub0squad/paths.hpp"
 #include "sub0squad/kit_gate.hpp"
@@ -84,13 +85,10 @@ int runReplay(const ReplayOptions& o)
         if (fs::is_directory(kitSnapshotDir(o.sandbox), ec))   // the variant is judged by the same kits
             fs::copy(kitSnapshotDir(o.sandbox), kitSnapshotDir(v.dir), fs::copy_options::recursive | fs::copy_options::overwrite_existing, ec);
         for (const auto& dep : plan->dependencyClosure(o.node)) {   // what the node is given: the accepted outputs of everything it depends on
-            const fs::path acc = WorkflowLayout{o.sandbox}.acceptedDir(dep);
-            if (fs::exists(acc, ec)) fs::copy(acc, WorkflowLayout{v.dir}.acceptedDir(dep), fs::copy_options::recursive | fs::copy_options::overwrite_existing, ec);
+            if (hasAccepted(o.sandbox, dep)) (void)accept(v.dir, dep, acceptedTexts(o.sandbox, dep), "replay");
         }
         for (const auto& ov : o.accepted) {   // the case under test: a dependency's accepted file replaced (validated above)
-            const fs::path to = WorkflowLayout{v.dir}.acceptedDir(ov.item) / ov.file;
-            fs::create_directories(to.parent_path(), ec);
-            fs::copy_file(ov.from, to, fs::copy_options::overwrite_existing, ec);
+            (void)amendAccepted(v.dir, ov.item, ov.file, sub0platform::readFileText(ov.from), "replay");
         }
         for (const auto& e : fs::directory_iterator(WorkflowLayout{o.sandbox}.nodeDir(o.node), ec)) {   // earlier failures: a division is asked with them in view
             const std::string n = e.path().filename().string();

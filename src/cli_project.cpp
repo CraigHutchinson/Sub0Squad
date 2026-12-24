@@ -2,6 +2,7 @@
 #include "cli_impl.hpp"
 #include "first_use.hpp"
 
+#include "sub0squad/run_record.hpp"
 #include "sub0squad/base_product.hpp"
 #include "sub0squad/client.hpp"
 #include "cmd_archive.hpp"
@@ -696,13 +697,14 @@ int bundleProject(const RuntimePaths& paths, int argc, char** argv)
     out << "# Workflow Bundle: " << target << " (scope=" << scope << ")\n\n";
     out << "Directory: `" << wfDir.string() << "`\n\n";
 
-    const auto appendFile = [&](const std::string& heading, const fs::path& p, const std::string& fence) {
-        if (!fs::is_regular_file(p, ec)) return;
-        const std::string text = slurpFile(p.string());
+    const auto appendText = [&](const std::string& heading, const std::string& text, const std::string& fence) {
         if (text.empty()) return;
         out << "## " << heading << "\n\n";
         if (!fence.empty()) out << "```" << fence << "\n" << text << (text.back() == '\n' ? "" : "\n") << "```\n\n";
         else out << text << (text.back() == '\n' ? "\n" : "\n\n");
+    };
+    const auto appendFile = [&](const std::string& heading, const fs::path& p, const std::string& fence) {
+        if (fs::is_regular_file(p, ec)) appendText(heading, slurpFile(p.string()), fence);
     };
 
     const fs::path storeDir = wfDir / "store";
@@ -759,14 +761,7 @@ int bundleProject(const RuntimePaths& paths, int argc, char** argv)
                 break;
             }
         }
-        const fs::path accDir = wfDir / "accepted" / nodeId;
-        if (fs::is_directory(accDir, ec)) {
-            std::vector<fs::path> files;
-            for (const auto& e : fs::recursive_directory_iterator(accDir, ec))
-                if (e.is_regular_file(ec)) files.push_back(e.path());
-            std::sort(files.begin(), files.end());
-            for (const auto& f : files) appendFile("Accepted `" + fs::relative(f, accDir, ec).generic_string() + "`", f, "");
-        }
+        for (const auto& [path, text] : acceptedTexts(wfDir, nodeId)) appendText("Accepted `" + path + "`", text, "");
         if (loaded) {
             sub0canvas::Query iq;
             iq.layers.insert("issues");

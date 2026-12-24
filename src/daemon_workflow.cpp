@@ -1,6 +1,7 @@
 /// @file daemon_workflow.cpp
 /// Daemon: executing workflow actions, advancing workflows, submitting, planning and cancelling them.
 
+#include "sub0squad/run_record.hpp"
 #include "sub0squad/workflow_status.hpp"
 #include "daemon_impl.hpp"
 #include "sub0squad/predicate.hpp"
@@ -179,8 +180,9 @@ void Daemon::Impl::executeWorkflowAction(const std::string& wfId, const Workflow
             const auto aside = a.note == "failing" ? failingTestsIn(sub0platform::readFileText(pass / "verdict.json")) : setAsideIn(sub0platform::readFileText(pass / "referee.json"));
             if (a.note == "failing") (void)sub0platform::writeFile(pass / "gaps.json", setAsideJson(aside));
             for (const auto& [file, name] : aside) {
-                const std::filesystem::path test = layout.acceptedDir(a.item) / file;
-                (void)sub0platform::writeFile(test, skipTest(sub0platform::readFileText(test), name));
+                const std::filesystem::path sandbox{wf->spec.sandboxDir};
+                if (const auto test = acceptedText(sandbox, a.item, file))
+                    (void)amendAccepted(sandbox, a.item, file, skipTest(*test, name), "harness");
                 logf("workflow %s: test '%s' of '%s' set aside for '%s' (%s)", wfId.c_str(), name.c_str(), a.item.c_str(), a.fromItem.c_str(), a.note == "failing" ? "a known gap: nothing left to try" : "a blind check or rounding showed it wrong");
             }
             if (a.note != "failing") (void)sub0platform::writeFile(pass / "referee-applied", "");
@@ -404,8 +406,8 @@ void Daemon::Impl::applyEnhancement(const std::string& id)
     std::filesystem::remove_all(base, ec);
     std::filesystem::create_directories(base, ec);
     for (const auto& [node, guidance] : pending) {
-        if (!std::filesystem::exists(layout.acceptedDir(node))) continue;   // nothing accepted yet: nothing to take back
-        if (!ec) std::filesystem::copy(layout.acceptedDir(node), base / node, std::filesystem::copy_options::recursive, ec);
+        if (!hasAccepted(wf->spec.sandboxDir, node)) continue;   // nothing accepted yet: nothing to take back
+        if (!ec) std::filesystem::copy_file(acceptedList(wf->spec.sandboxDir, node), base / node, ec);
     }
     if (ec) {   // without the copy a round that does not integrate could not be taken back: it is not started
         logf("workflow %s: enhancement round %d not applied: what passed cannot be kept in %s: %s", id.c_str(), record.round, base.string().c_str(), ec.message().c_str());

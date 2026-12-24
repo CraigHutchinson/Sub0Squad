@@ -1,6 +1,7 @@
 #include "sub0squad/gate_records.hpp"
 #include "sub0canvas/canvas.hpp"
 #include "sub0squad/paths.hpp"
+#include "sub0squad/run_record.hpp"
 #include "sub0squad/node.hpp"
 
 #include "file_util.hpp"
@@ -197,11 +198,11 @@ void pinAccepted(const Plan& plan, const WorkItem& item, int attempt, const fs::
     for (const auto& file : item.files)
         if (const auto at = held.find(file); at != held.end()) {
             fs::create_directories((pin / file).parent_path(), ec);
-            writeFile(pin / file, slurp(at->second.source));
+            writeFile(pin / file, at->second.text);
         }
 }
 
-std::expected<void, std::string> landOverAccepted(const Plan& plan, const WorkItem& item, int attempt, const fs::path& dir, const fs::path& staged)
+std::expected<void, std::string> landOverAccepted(const Plan& plan, const WorkItem& item, int attempt, const fs::path& dir, ProjectTexts& staged)
 {
     const fs::path pin = WorkflowLayout{dir}.passDir(item.id, attempt) / "pin";
     std::error_code ec;
@@ -209,8 +210,9 @@ std::expected<void, std::string> landOverAccepted(const Plan& plan, const WorkIt
     const auto held = acceptedByOthers(plan, item.id, dir);
     for (const auto& file : item.files) {
         const auto other = held.find(file);
-        if (other == held.end() || !fs::is_regular_file(staged / file, ec)) continue;
-        const std::string theirs = slurp(other->second.source), ours = slurp(staged / file);
+        const auto mine = staged.find(file);
+        if (other == held.end() || mine == staged.end()) continue;
+        const std::string theirs = other->second.text, ours = mine->second;
         if (theirs == ours) continue;
         if (!fs::is_regular_file(pin / file, ec))
             return std::unexpected("'" + file + "' was accepted by '" + other->second.item + "' and this attempt never saw it: build on that text");
@@ -218,7 +220,7 @@ std::expected<void, std::string> landOverAccepted(const Plan& plan, const WorkIt
         if (base == theirs) continue;   // the attempt worked on their text
         const auto merged = rebased(file, base, theirs, ours, item.id, other->second.item);
         if (!merged) return std::unexpected("'" + file + "' was changed by '" + other->second.item + "' on the same lines since this attempt began: redo the change on their text");
-        writeFile(staged / file, *merged);
+        mine->second = *merged;
     }
     return {};
 }
@@ -229,18 +231,19 @@ std::expected<void, std::string> publishAccepted(const Plan& plan, const WorkIte
     const fs::path attemptDir = WorkflowLayout{dir}.passDir(item.id, attempt);
     const bool coordinator = workOf(item) == Work::compose;
     const bool revisionOnly = (plan.document == "shared" && !item.region.empty());
-    const fs::path accDir = WorkflowLayout{dir}.acceptedDir(item.id);
     std::error_code ec;
-    // Made beside the old one and swapped in: a copy that fails part way leaves the version accepted before as it was.
-    const fs::path staged = accDir.string() + ".new";
-    fs::remove_all(staged, ec);
-    if (coordinator || revisionOnly) fs::create_directories(staged, ec);
-    else if (auto copied = copyTree(attemptDir / "out", staged); !copied) return copied;
-    else if (auto landed = landOverAccepted(plan, item, attempt, dir, staged); !landed) return landed;
-    fs::remove_all(accDir, ec);
-    fs::create_directories(staged, ec);   // an attempt that wrote nothing is accepted as nothing
-    fs::rename(staged, accDir, ec);
-    if (ec) return std::unexpected("cannot store the accepted files of '" + item.id + "': " + ec.message());
+    ProjectTexts texts;
+    if (!coordinator && !revisionOnly && fs::is_directory(attemptDir / "out", ec))
+        for (fs::recursive_directory_iterator it(attemptDir / "out", ec), end; !ec && it != end; it.increment(ec)) {
+            if (it->is_directory(ec)) continue;
+            const std::string path = it->path().lexically_relative(attemptDir / "out").generic_string();
+            // A link to nothing, or anything else that is no file: the acceptance is refused rather than stored without it.
+            if (!it->is_regular_file(ec)) return std::unexpected("cannot store the accepted '" + path + "' of '" + item.id + "': it is not a file");
+            texts[path] = slurp(it->path());
+        }
+    if (!texts.empty())
+        if (auto landed = landOverAccepted(plan, item, attempt, dir, texts); !landed) return landed;
+    if (auto stored = accept(dir, item.id, texts, item.id); !stored) return stored;
     // What the acceptance says about itself (GW26 item 1) plus content-addressed file provenance (traceability-f1.md)
     // and K3 revision-based acceptance (`{revision, region, document}`) for shared-document region items.
     const auto nowMs = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
@@ -272,10 +275,10 @@ std::expected<void, std::string> publishAccepted(const Plan& plan, const WorkIte
         .key("files").beginArray();
     if (!coordinator && !revisionOnly) {
         std::vector<std::string> accFiles;
-        for (const auto& f : item.files) if (fs::is_regular_file(accDir / f, ec)) accFiles.push_back(f);
+        for (const auto& f : item.files) if (texts.contains(f)) accFiles.push_back(f);
         std::sort(accFiles.begin(), accFiles.end());
         for (const auto& f : accFiles) {
-            aw.beginObject().kv("path", f).kv("textId", sub0canvas::contentId(slurp(accDir / f)));
+            aw.beginObject().kv("path", f).kv("textId", sub0canvas::contentId(texts.at(f)));
             if (auto itRev = fileRevs.find(f); itRev != fileRevs.end()) aw.kv("revision", itRev->second);
             aw.endObject();
         }
@@ -287,14 +290,10 @@ std::expected<void, std::string> publishAccepted(const Plan& plan, const WorkIte
 
 std::map<std::string, AcceptedFile> acceptedFiles(const Plan& plan, const std::filesystem::path& workflowDir, const std::set<std::string>* only)
 {
-    namespace fs = std::filesystem;
     std::map<std::string, AcceptedFile> out;
     for (const auto& item : plan.items) {
         if (only && !only->contains(item.id)) continue;
-        const fs::path accepted = WorkflowLayout{workflowDir}.acceptedDir(item.id);
-        std::error_code ec;
-        for (fs::recursive_directory_iterator it(accepted, ec), last; !ec && it != last; it.increment(ec))
-            if (it->is_regular_file(ec)) out[it->path().lexically_relative(accepted).generic_string()] = {it->path(), item.id};
+        for (auto& [path, text] : acceptedTexts(workflowDir, item.id)) out[path] = {std::move(text), item.id};
     }
     return out;
 }

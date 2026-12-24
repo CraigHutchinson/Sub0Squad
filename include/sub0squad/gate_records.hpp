@@ -19,10 +19,10 @@
 
 namespace sub0squad {
 
-/// One file of the project as accepted: where it is, and whose work it is.
+/// One file of the project as accepted: its text, and whose work it is.
 struct AcceptedFile
 {
-    std::filesystem::path source;
+    std::string text;
     std::string item;
 };
 
@@ -46,12 +46,12 @@ using ContractOfFile = std::function<std::vector<ContractFunction>(const std::st
 [[nodiscard]] std::string suiteRatchet(const std::filesystem::path& workflowDir, const std::string& itemId, const std::vector<std::string>& ran, bool keep);
 /// Records what other items had accepted at each of `item`'s files when its attempt began (`<pass>/pin/`): what the acceptance lands against.
 void pinAccepted(const Plan& plan, const WorkItem& item, int attempt, const std::filesystem::path& workflowDir);
-/// The attempt's files in `staged` landed over what other items have had accepted since its pin (docs/sessions/canvas-view-adoption.md step 4): a change to
+/// The attempt's files in `staged` (path to text, rewritten where merged) landed over what other items have had accepted since its pin (docs/sessions/canvas-view-adoption.md step 4): a change to
 /// other lines is merged, one that meets theirs, or that was made without seeing their file, is refused naming them. Attempts that pinned nothing (mock and
 /// human workers) are accepted as they are.
 [[nodiscard]] std::expected<void, std::string> landOverAccepted(const Plan& plan, const WorkItem& item, int attempt, const std::filesystem::path& workflowDir,
-                                                               const std::filesystem::path& staged);
-/// Publish an accepted attempt: `nodes/<id>/accepted/` and `accepted.json` (provenance; `extra` adds string fields). On failure what was accepted before stands.
+                                                               std::map<std::string, std::string>& staged);
+/// Publish an accepted attempt into the run record (run_record.hpp) and `accepted.json` (provenance; `extra` adds string fields). On failure what was accepted before stands.
 [[nodiscard]] std::expected<void, std::string> publishAccepted(const Plan& plan, const WorkItem& item, int attempt, const std::filesystem::path& workflowDir, int tests, int failing,
                      const std::vector<std::pair<std::string, std::string>>& extra = {});
 

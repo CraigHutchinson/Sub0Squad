@@ -1,3 +1,4 @@
+#include "sub0squad/run_record.hpp"
 #include "sub0squad/division.hpp"
 #include "sub0squad/node.hpp"
 #include "sub0squad/kit_snapshot.hpp"
@@ -120,10 +121,9 @@ Pins acceptedTests(const WorkItem& owner, const KitManifest& kit, const Workflow
     for (const auto& path : owner.files) {
         if (!isTestPath(path) || path.starts_with("tests/helpers/") || (!kit.testSuffix.empty() && !path.ends_with(kit.testSuffix))) continue;
         const auto marker = recorded.find(path);
-        const auto file = layout.acceptedDir(owner.id) / path;
-        std::error_code ec;
-        if (marker == recorded.end() || !fs::is_regular_file(file, ec) || fs::is_symlink(file, ec)) continue;
-        if (const auto actual = sub0canvas::contentId(sub0platform::readFileText(file)); actual == marker->second)
+        const auto held = acceptedText(layout.dir, owner.id, path);
+        if (marker == recorded.end() || !held) continue;
+        if (const auto actual = sub0canvas::contentId(*held); actual == marker->second)
             found.emplace(path, owner.id + " contract " + std::to_string(owner.rev) + " pass " + std::to_string(attempt) + " content " + actual);
     }
     return found;

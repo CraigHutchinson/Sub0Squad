@@ -52,7 +52,7 @@ struct RuntimePaths
 
 /// Where everything of ONE workflow lives under its directory (`<state>/workflows/<id>`): the one place that builds these paths, so a layout change is one edit.
 /// The directory names are decided here and nowhere else (a guard in `test_topic` refuses them as literals in `src/` and `include/`).
-///   `nodes/<id>/pass-N/`  one pass of a node (the root node's are `root/pass-N/`), `nodes/<id>/accepted/` what the node last had accepted,
+///   `nodes/<id>/pass-N/`  one pass of a node (the root node's are `root/pass-N/`), `nodes/<id>/accepted.files` the list of what the node last had accepted (run_record.hpp),
 ///   `product/` the built output, `kits/` the kit snapshot. Pure: builds paths, touches nothing.
 struct WorkflowLayout
 {
@@ -67,8 +67,6 @@ struct WorkflowLayout
     [[nodiscard]] std::filesystem::path nodeDir(std::string_view node) const;
     /// Pass `pass` of a node (an empty id is the root node).
     [[nodiscard]] std::filesystem::path passDir(std::string_view node, int pass) const;
-    /// What the node last had accepted.
-    [[nodiscard]] std::filesystem::path acceptedDir(std::string_view node) const;
     /// The built output of the workflow.
     [[nodiscard]] std::filesystem::path productDir() const;
     /// The workflow's kit snapshot.

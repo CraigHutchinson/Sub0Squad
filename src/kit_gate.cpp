@@ -1,3 +1,4 @@
+#include "sub0squad/run_record.hpp"
 #include "sub0squad/kit_gate.hpp"
 #include "sub0squad/enhance.hpp"
 #include "sub0squad/stubs.hpp"
@@ -306,10 +307,7 @@ void sweep(const fs::path& itemDir)
 [[nodiscard]] std::expected<void, std::string> copyAccepted(const std::map<std::string, AcceptedFile>& files, const fs::path& to)
 {
     for (const auto& [path, file] : files) {
-        std::error_code ec;
-        fs::create_directories((to / path).parent_path(), ec);
-        fs::copy_file(file.source, to / path, fs::copy_options::overwrite_existing, ec);
-        if (ec) return std::unexpected("cannot copy '" + path + "' of item '" + file.item + "': " + ec.message());
+        if (!writeFile(to / path, file.text)) return std::unexpected("cannot write '" + path + "' of item '" + file.item + "'");
     }
     return {};
 }
@@ -612,7 +610,7 @@ std::expected<void, std::string> buildBaseline(const KitManifest& kit, const Pla
                                                const std::filesystem::path& out, const std::vector<std::string>& ownTests, const GateWorkspace& ws)
 {
     if (auto built = buildWorkspace(kit, plan, itemId, workflowDir, ws); !built) return built;
-    if (auto copied = copyTree(WorkflowLayout{workflowDir}.acceptedDir(itemId), ws.root); !copied) return copied;   // what the node itself last had accepted
+    if (auto copied = writeAccepted(workflowDir, itemId, ws.root); !copied) return copied;   // what the node itself last had accepted
     for (const auto& t : ownTests)
         if (!writeFile(ws.root / t, slurp(out / t))) return std::unexpected("cannot write '" + (ws.root / t).generic_string() + "'");
     return {};
@@ -839,7 +837,7 @@ int runIntegrate(const std::filesystem::path& workflowDir, std::chrono::millisec
     events::progress(0, 3, "merge");
     if (auto written = writeFiles(startingFiles(l.kit, l.plan), project); !written) return fail(written.error());
     for (const auto& it : l.plan.items)
-        if (!fs::exists(WorkflowLayout{workflowDir}.acceptedDir(it.id), ec)) return fail("item '" + it.id + "' has no accepted output");
+        if (!hasAccepted(workflowDir, it.id)) return fail("item '" + it.id + "' has no accepted output");
     const auto accepted = acceptedFiles(l.plan, workflowDir);
     if (const auto copied = copyAccepted(accepted, project); !copied) return fail(copied.error());
     if (const fs::path repairs = workflowDir / "repairs"; fs::exists(repairs, ec))
@@ -870,9 +868,8 @@ int runIntegrate(const std::filesystem::path& workflowDir, std::chrono::millisec
     if (!done.ok && fs::exists(base, ec)) {
         // An improvement never costs a working product: put back what each redone item had accepted and integrate that.
         for (fs::directory_iterator it(base, ec), end; !ec && it != end; it.increment(ec)) {
-            const fs::path accepted = WorkflowLayout{workflowDir}.acceptedDir(it->path().filename().string());
-            fs::remove_all(accepted, ec);
-            if (const auto copied = copyTree(it->path(), accepted); !copied) return fail("the enhancement could not be taken back (what had passed is under enhancement-base): " + copied.error());
+            fs::copy_file(it->path(), acceptedList(workflowDir, it->path().filename().string()), fs::copy_options::overwrite_existing, ec);
+            if (ec) return fail("the enhancement could not be taken back (what had passed is listed under enhancement-base): " + ec.message());
         }
         fs::remove_all(base, ec);
         noteEnhancementRolledBack(workflowDir);
@@ -923,10 +920,13 @@ std::expected<void, std::string> keepValidated(const fs::path& workflowDir, cons
     for (const std::string& path : repaired) {
         if (!fs::is_regular_file(project / path, ec)) continue;
         const auto owned = accepted.find(path);
-        const fs::path to = owned != accepted.end() ? owned->second.source : workflowDir / "repairs" / path;
         const std::string text = slurp(project / path);
         if (const auto start = starting.find(path); owned == accepted.end() && start != starting.end() && start->second == text) continue;   // rolled back
-        if (slurp(to) != text && !writeFile(to, text)) return std::unexpected("cannot keep the validated repair of '" + path + "'");
+        if (owned != accepted.end()) {
+            if (owned->second.text != text)
+                if (auto kept = amendAccepted(workflowDir, owned->second.item, path, text, "validator"); !kept) return kept;
+        } else if (const fs::path to = workflowDir / "repairs" / path; slurp(to) != text && !writeFile(to, text))
+            return std::unexpected("cannot keep the validated repair of '" + path + "'");
     }
     // Staged and swapped: a validator killed while copying must not leave half a product to be put back as the validated one.
     const fs::path staged = workflowDir / "validated-product.next";
@@ -952,8 +952,9 @@ std::expected<bool, std::string> restoreValidated(const fs::path& workflowDir, c
     fs::remove_all(project, ec);
     if (auto copied = copyTree(kept, project); !copied) return std::unexpected(copied.error());
     for (const auto& [path, file] : acceptedFiles(plan, workflowDir))
-        if (fs::is_regular_file(kept / path, ec) && slurp(file.source) != slurp(kept / path) && !writeFile(file.source, slurp(kept / path)))
-            return std::unexpected("cannot put back '" + path + "' of item '" + file.item + "'");
+        if (fs::is_regular_file(kept / path, ec) && file.text != slurp(kept / path))
+            if (!amendAccepted(workflowDir, file.item, path, slurp(kept / path), "harness"))
+                return std::unexpected("cannot put back '" + path + "' of item '" + file.item + "'");
     fs::remove(workflowDir / kEnhancementUnproved, ec);
     noteEnhancementRolledBack(workflowDir);
     return true;

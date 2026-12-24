@@ -12,6 +12,7 @@
 #include "sub0squad/attempt_failure.hpp"
 
 #include "sub0squad/canvas.hpp"
+#include "sub0squad/run_record.hpp"
 #include "sub0squad/doc_layers.hpp"
 #include "sub0squad/edits.hpp"
 #include "sub0squad/event_channel.hpp"
@@ -194,17 +195,25 @@ std::string precheckCanvas(const Canvas& canvas, const ItemChecks& checks, int a
     return bad;
 }
 
-void persistCanvas(const Canvas& canvas, const fs::path& attemptDir)
+void persistCanvas(const Canvas& canvas, const fs::path& attemptDir, AttemptLog& log)
 {
     (void)writeFile(attemptDir / "canvas.json", canvas.logJson() + "\n");
-    for (const auto& path : canvas.paths()) {   // every revision is kept, so any of them can be restored or compared afterwards
-        const int newest = canvas.revision(path);   // one reply can commit several times between two calls here, so the ones not yet on disk are written too
-        for (int revision = 1; revision <= newest; ++revision) {
-            const fs::path file = attemptDir / "canvas" / revisionFileName(path, revision);
-            if (std::error_code ec; revision == newest || !fs::exists(file, ec)) (void)writeFile(file, canvas.textAt(path, revision));
-        }
-    }
+    log.record(canvas);
 }
+
+namespace {
+/// What a job that was stopped had committed: the canvas of this attempt, or of the one before, when its job wrote no result and the worker had changed it.
+std::optional<Canvas> interruptedCanvas(const AttemptContext& a)
+{
+    const WorkflowLayout layout{a.dir};
+    for (const int attempt : {a.attempt, a.attempt - 1}) {
+        if (attempt < 1 || fs::exists(layout.passDir(a.itemId, attempt) / "agent.json")) continue;
+        auto canvas = replayAttempt(a.dir, a.itemId, attempt);
+        if (canvas && std::ranges::any_of(canvas->log(), [&](const auto& entry) { return entry.by == a.itemId; })) return canvas;
+    }
+    return std::nullopt;
+}
+}  // namespace
 
 int runCanvasAttempt(const AttemptContext& a)
 {
@@ -219,21 +228,30 @@ int runCanvasAttempt(const AttemptContext& a)
     const bool visibleRanges = rangeMode != nullptr && std::string_view{rangeMode} == "visible-range";
     if (visibleRanges) useVisibleRangePrompt(system);
 
+    const std::optional<Canvas> interrupted = interruptedCanvas(a);   // read before this attempt's log starts
+    AttemptLog attemptLog(a.dir, a.itemId, a.attempt);
     Canvas canvas;
-    for (const auto& [path, text] : a.baselineFiles) canvas.addFile(path, text);
+    if (interrupted)
+        for (const auto& [path, text] : interrupted->files()) { if (allowed.contains(path)) canvas.addFile(path, text); }
+    else
+        for (const auto& [path, text] : a.baselineFiles) canvas.addFile(path, text);
     // No earlier draft: the canvas starts from what the workspace starts with (the harness's stubs, the plan's scaffold), so the first turn edits a file that
     // compiles instead of writing every file from nothing in one reply (tier 1 of 2026-11-17: an 11k-character first draft, cut off three times, refused).
     std::vector<std::string> seeded;
-    if (a.baselineFiles.empty())
+    if (!interrupted && a.baselineFiles.empty())
         for (const auto& [path, text] : checks.startingFiles())
             if (allowed.count(path) && !text.empty()) { canvas.addFile(path, text); seeded.push_back(path); }
-    persistCanvas(canvas, attemptDir);
+    persistCanvas(canvas, attemptDir, attemptLog);
 
     // What the next message says about the last turn: the failure of the earlier draft to begin with, then a gate failure, a refusal or the lines a read asked for.
     std::string seededNote;
     for (const auto& p : seeded) seededNote += (seededNote.empty() ? "" : ", ") + p;
     std::string verdict = a.baselineFiles.empty() ? (seeded.empty() ? std::string{} : "These files are what the workspace starts with (" + seededNote + "): change them with edits, or write one whole when it is only a stub.") : (a.draftOrigin.empty() ? "These files are your best earlier draft. It failed:\n" : "These files are an earlier draft from before '" + a.draftOrigin + "' was divided (keep what is right, fix the rest). It failed:\n") + a.draftGate;
-    std::string focus = a.draftGate;      // the text whose file:line references keep regions of the view open
+    if (interrupted) {
+        verdict = "These files are your own, as you last committed them before your job was stopped: go on from here.";
+        for (const auto& path : canvas.paths()) seeded.push_back(path);   // judged before the first turn, as starting files are
+    }
+    std::string focus = interrupted ? std::string{} : a.draftGate;      // the text whose file:line references keep regions of the view open
     std::string partial;                  // a reply cut off at the token limit, so far: the next reply is appended to it
     std::string prefill;                  // this turn continues `partial` as the assistant's own message, from this text (empty: not a prefill turn)
     int prefilled = 0;                    // continuations sent as a prefill (the rest fell back to the tail prompt)
@@ -356,10 +374,10 @@ int runCanvasAttempt(const AttemptContext& a)
         std::string undone;
         for (const auto& [path, rev] : bestRevision)
             if (canvas.has(path) && canvas.revision(path) != rev) { undone += (undone.empty() ? "" : ", ") + path + " r" + std::to_string(canvas.revision(path)); (void)canvas.revertTo(path, rev, "harness", canvas.revision(path)); }
-        persistCanvas(canvas, attemptDir);
+        persistCanvas(canvas, attemptDir, attemptLog);
         return undone;
     };
-    if (const int f = failingTests(a.draftGate); f >= 0 && !a.baselineFiles.empty()) markBest(f, false);
+    if (const int f = failingTests(a.draftGate); f >= 0 && !a.baselineFiles.empty() && !interrupted) markBest(f, false);
 
     // The issues layer (Sub0Canvas docs/LAYERED_DOCUMENT.md): a verdict is parsed into issues bound to stable block ids, the worker is shown their summary (every
     // failure, each with the function it is in or likely in), the first few in full with their functions' code (slice 2), and reads any one in full with
@@ -974,7 +992,7 @@ int runCanvasAttempt(const AttemptContext& a)
         for (std::size_t i = canvas.log().size(); i < scratch.log().size(); ++i) { const auto& e = scratch.log()[i]; changedLines += std::max(e.to - e.from + 1, e.to - e.from + 1 + e.delta); }
         const std::string bad = precheckCanvas(scratch, checks, a.attempt, attemptDir);
         canvas = std::move(scratch);
-        persistCanvas(canvas, attemptDir);
+        persistCanvas(canvas, attemptDir, attemptLog);
         if (!bad.empty()) {
             recordRefusalInStore(runStore, storeDir, model.document(), a.itemId, "", a.attempt, call, "precheck-failed", bad, text);
             // Staged, not discarded (tier 1b of 2026-11-17: 54k tokens of drafts refused over compile errors and warnings, every one written again from

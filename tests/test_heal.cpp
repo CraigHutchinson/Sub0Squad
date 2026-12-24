@@ -6,6 +6,7 @@
 //            gate passes. The workflow succeeds and the status shows `healed`.
 //   prevent  the standard process: the harness declares the contract function itself, so the SAME skeleton passes in attempt 1 with no mend at all.
 #include "calculator_fake.hpp"
+#include "sub0squad/run_record.hpp"
 #include "sub0squad/runner.hpp"
 #include "sub0squad/recall.hpp"
 #include "sub0squad/run_store.hpp"
@@ -68,7 +69,7 @@ int main(int, char** argv)
         const std::string healed = slurp(item / "pass-2" / "out" / "src" / "calc.cpp");
         CHECK(healed.find("double evaluate(const std::string& expr, bool degrees)") != std::string::npos && healed.find("not implemented") == std::string::npos);
         CHECK(slurp(item / "pass-2" / "gate.txt").rfind("GATE PASS", 0) == 0 && !fs::exists(item / "pass-2" / "mend.json") && !fs::exists(item / "pass-3"));
-        CHECK(fs::exists(item / "accepted") && fs::exists(dir / "report.md"));
+        CHECK(sub0squad::hasAccepted(dir, "dev-engine") && fs::exists(dir / "report.md"));
         // The failed gate JOB carried the mend in its result, which is how it reached the journal (the engine reads no file).
         const std::string jobs = sq.cli({"status", "--json"}).out;
         CHECK(jobs.find("\"result\":{\"mend\":{\"name\":\"undefined-contract-symbol\"") != std::string::npos);
@@ -88,7 +89,7 @@ int main(int, char** argv)
         const fs::path item = dir / "nodes" / "dev-engine";
         const std::string fork1 = slurp(item / "pass-1" / "fork.json");
         CHECK(fork1.find("\"passed\":true") != std::string::npos && fork1.find("\"contractSections\":1") != std::string::npos);
-        const std::string r1 = slurp(item / "pass-1" / "canvas" / "src%2Fcalc.cpp.r1");
+        const std::string r1 = sub0squad::replayAttempt(dir, "dev-engine", 1)->textAt("src/calc.cpp", 1);
         CHECK(r1.find("double evaluate(const std::string& expr, bool degrees)") != std::string::npos && r1.find("not implemented: evaluate") != std::string::npos);   // revision 1 already has the stub the model did not declare
         CHECK(!fs::exists(item / "pass-2"));
         CHECK_EQ(calc.askedCount("evaluate"), 1);

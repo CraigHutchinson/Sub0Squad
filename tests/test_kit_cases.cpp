@@ -4,6 +4,7 @@
 #include "e2e.hpp"
 #include "kit_run.hpp"
 
+#include "sub0squad/run_record.hpp"
 #include "sub0squad/fixtures.hpp"
 #include "sub0squad/journal.hpp"
 #include "sub0squad/runner.hpp"
@@ -221,7 +222,7 @@ void cases(Sequences& out)
         if (std::string_view{platform.kit} != "web/app@1") {
             // Tests that pass whatever the program prints, over an app that gets 2^3^2 wrong: only the delivery run can refuse it.
             const auto accepted = [&](const std::string& item, const std::map<std::string, std::string>& files) {
-                for (const auto& [path, content] : files) pair.write("nodes/" + item + "/accepted/" + path, content);
+                for (const auto& [path, content] : files) CHECK(sub0squad::amendAccepted(pair.dir, item, path, content, "test").has_value());
             };
             const bool py = std::string_view{platform.kit} == "py/app@1";
             for (const char* item : {"test-engine", "test-app"})

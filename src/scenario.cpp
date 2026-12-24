@@ -1,3 +1,4 @@
+#include "sub0squad/run_record.hpp"
 #include "sub0squad/scenario.hpp"
 #include "sub0squad/paths.hpp"
 
@@ -126,11 +127,13 @@ bool makeFixture(const PlatformDef& pd, const Def& def, const fs::path& dir, Fix
     for (const char* key : def.acceptedKeys) {   // the reference outputs of the items this one depends on, as if already accepted
         const WorkItem* it = fx.plan.find(itemId(pd, key));
         if (!it) { err = std::string("no item ") + itemId(pd, key); return false; }
+        ProjectTexts reference;
         for (const auto& f : it->files) {
             const std::string text = fx.fixture->file(f, false);
             if (text.empty()) { err = "no reference file for " + f; return false; }
-            writeFile(WorkflowLayout{dir}.acceptedDir(it->id) / f, text);
+            reference[f] = text;
         }
+        if (auto held = accept(dir, it->id, reference, "scenario"); !held) { err = held.error(); return false; }
         writeFile(WorkflowLayout{dir}.nodeDir(it->id) / "accepted.json", "{\"item\":\"" + it->id + "\",\"attempt\":1}");
     }
     return true;
@@ -174,8 +177,11 @@ bool judge(const Fixture& fx, const Def& def, const std::string& item, int attem
     const WorkItem* dev = fx.plan.find(fx.platform->dev);
     if (!tester || !dev) return false;
     std::error_code ec;
-    fs::remove_all(WorkflowLayout{fx.dir}.acceptedDir(item), ec);
-    if (!copyTree(WorkflowLayout{fx.dir}.passDir(item, attempt) / "out", WorkflowLayout{fx.dir}.acceptedDir(item))) return false;
+    ProjectTexts candidate;
+    const fs::path produced = WorkflowLayout{fx.dir}.passDir(item, attempt) / "out";
+    if (fs::is_directory(produced, ec))
+        for (const std::string& path : files::filesUnder(produced)) candidate[path] = slurp(produced / path);
+    if (!accept(fx.dir, item, candidate, "scenario")) return false;
     writeAttempt(fx, dev->id, 900, referenceFiles(fx, *dev, false));
     return gatePasses(fx, dev->id, 900);
 }
