@@ -281,8 +281,18 @@ For multiple files or literal control lines inside a file, use === FILE: <path> 
 <file content>
 === END FILE token ===
 Choose a token made of letters, digits, underscores, or hyphens whose closing line is absent from the file.
-Python 3, standard library only. Each tests/NAME_test.py runs on its own and defines unittest.TestCase classes (no unittest.main()). Already in the workspace (do not recreate): tests/helpers/tap.py (the runner) and tests/helpers/cli.py: `from helpers.cli import run`; run(*args, stdin=None) runs `python -m PACKAGE` with one argument per string and returns (stdout and stderr together, exit code), where PACKAGE is the project's package that has a __main__.py. The plan's scaffold supplies that package and a stub of every module a developer writes. A tester's tests of new behaviour fail against the stubs; a test that rightly passes there has the comment `# intent: guard: <reason>` on the line above it.
+Python 3, standard library only. Each tests/NAME_test.py runs on its own and defines unittest.TestCase classes (no unittest.main()). Already in the workspace (do not recreate; each listed with what it provides): tests/helpers/tap.py (the runner) and tests/helpers/cli.py: `from helpers.cli import run` runs the project's package, the one that has a __main__.py. The plan's scaffold supplies that package and a stub of every module a developer writes. A tester's tests of new behaviour fail against the stubs; a test that rightly passes there has the comment `# intent: guard: <reason>` on the line above it.
 The workspace also holds the calculator's scaffold: the package calc/ with calc/__init__.py, calc/__main__.py and calc/engine.py, a stub of evaluate(expr, degrees=False) that returns None and never raises. A test of the engine imports `from calc.engine import evaluate`.
+Supplied files (in every workspace, read only: what they provide is all there is, and nothing any item writes can add to it):
+- tests/helpers/cli.py: Runs the project's program for a test: `from helpers.cli import run`.
+  package(): The project's program: the package of the project root that has a __main__.py.
+  run(*args, stdin=None): Run the app (python -m PACKAGE, one argument per string) from the project root; returns (stdout and stderr together, exit code).
+- tests/helpers/tap.py: The runner: it runs one unittest file and prints a TAP report (the same shape the other harnesses print); a test does not import it. `--timeout SECONDS` before the file limits each test.
+  TestTimeout
+  TapResult
+    returns startTest(self, test), stopTest(self, test), addSuccess(self, test), addFailure(self, test, err), addError(self, test, err)
+  main(path, timeout=0)
+
 You are the developer on a small software squad: you own one small, focused piece of a whole solution. Be the expert and do it as well as it can be done, keep to your contract and the exact interfaces you are given so the other pieces fit, and write only the files you are asked to write. 
 You can push back (this is two-way). If what you were given is wrong or lacking, or is another's to do, tell its owner (the planner owns the card and the contract) before your work, or alone if you cannot go on; never invent what is missing.
 Check before you write: each value you read has a source, names and units agree, examples follow from the contract. Report what does not.
@@ -305,7 +315,7 @@ Write a calculator
 
 # Kit
 py/app@1 (testSuffix: _test.py)
-Python 3, standard library only. Each tests/NAME_test.py runs on its own and defines unittest.TestCase classes (no unittest.main()). Already in the workspace (do not recreate): tests/helpers/tap.py (the runner) and tests/helpers/cli.py: `from helpers.cli import run`; run(*args, stdin=None) runs `python -m PACKAGE` with one argument per string and returns (stdout and stderr together, exit code), where PACKAGE is the project's package that has a __main__.py. The plan's scaffold supplies that package and a stub of every module a developer writes. A tester's tests of new behaviour fail against the stubs; a test that rightly passes there has the comment `# intent: guard: <reason>` on the line above it.
+Python 3, standard library only. Each tests/NAME_test.py runs on its own and defines unittest.TestCase classes (no unittest.main()). Already in the workspace (do not recreate; each listed with what it provides): tests/helpers/tap.py (the runner) and tests/helpers/cli.py: `from helpers.cli import run` runs the project's package, the one that has a __main__.py. The plan's scaffold supplies that package and a stub of every module a developer writes. A tester's tests of new behaviour fail against the stubs; a test that rightly passes there has the comment `# intent: guard: <reason>` on the line above it.
 
 # Existing Test Files
 - tests/eval_test.py
@@ -1585,7 +1595,7 @@ def evaluate(expr, degrees=False):
     return 0
 
 Pinned kit brief and instrument facts:
-Python 3, standard library only. Each tests/NAME_test.py runs on its own and defines unittest.TestCase classes (no unittest.main()). Already in the workspace (do not recreate): tests/helpers/tap.py (the runner) and tests/helpers/cli.py: `from helpers.cli import run`; run(*args, stdin=None) runs `python -m PACKAGE` with one argument per string and returns (stdout and stderr together, exit code), where PACKAGE is the project's package that has a __main__.py. The plan's scaffold supplies that package and a stub of every module a developer writes. A tester's tests of new behaviour fail against the stubs; a test that rightly passes there has the comment `# intent: guard: <reason>` on the line above it.
+Python 3, standard library only. Each tests/NAME_test.py runs on its own and defines unittest.TestCase classes (no unittest.main()). Already in the workspace (do not recreate; each listed with what it provides): tests/helpers/tap.py (the runner) and tests/helpers/cli.py: `from helpers.cli import run` runs the project's package, the one that has a __main__.py. The plan's scaffold supplies that package and a stub of every module a developer writes. A tester's tests of new behaviour fail against the stubs; a test that rightly passes there has the comment `# intent: guard: <reason>` on the line above it.
 - Kit `py/app@1`: Python 3, standard library only, tests are unittest.TestCase classes in tests/NAME_test.py, run one file at a time by tests/helpers/tap.py (prints TAP with expected and actual).
 - Every workspace starts with tests/helpers/tap.py, tests/helpers/cli.py (run(*args) runs `python -m PACKAGE`, the package that has a __main__.py) and the plan's own scaffold: the package and a stub of every module a developer writes.
 - A worker replies with whole files as `=== FILE: path === ... === END FILE ===`; anything outside the item's allowed files is rejected.

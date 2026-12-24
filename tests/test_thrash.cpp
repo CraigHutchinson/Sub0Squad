@@ -87,7 +87,9 @@ int main(int, char** argv)
         CHECK(section.find("\"thought\":true") != std::string::npos);
         CHECK(fork1.find("\"thrashTurns\":5") != std::string::npos && fork1.find("\"progressTurns\":0") != std::string::npos);
         CHECK(!fs::exists(item / "pass-1" / "conversation-evaluate.md"));
-        const std::string talk = sub0squad::recallLastConversation(dir, "dev-engine", 200000, 1);
+        // The whole conversation (each session's system block carries the kit's brief, with what its supplied files provide): nothing is cut from it.
+        const std::string talk = sub0squad::recallLastConversation(dir, "dev-engine", 1000000, 1);
+        CHECK(talk.size() < 1000000);
         CHECK(talk.find("Your reply is IDENTICAL to your previous one, so it fails in exactly the same way.") != std::string::npos);
         CHECK(talk.find("refused (thrash: the identical reply again)") != std::string::npos);
         CHECK_EQ(occurrences(talk, "\nrefused: "), 2);      // only the FIRST refusal of each session is the plain one
