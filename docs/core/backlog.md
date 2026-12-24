@@ -11,7 +11,7 @@ Before adding a rule, find the cause in the run's evidence and ask whether an ex
 | # | Change | Why | Proof | Needs |
 |---|---|---|---|---|
 | 7 | **What is left of language and project rules as kit data:** `checkWebScaffoldImports` (web-only plan check); JavaScript mend patterns (G13: no web mend has fired, and `add-section` is unproven on JavaScript); the overseer's fatal signs and guidance (L21: only under `--ask`); the web kits' style preferences (K04: a prompt experiment, needs a model) | A new language still needs C++ for these | Kit fixtures; census | — |
-| 11 | **Finish the [adoption programme](../sessions/canvas-view-adoption.md)** (each step's "Left"): the session executor, planner and validator on the composer and the project view; a logged run canvas as the record, with resume; forked sections as library sessions bounded by `applyWithinClaims`; kept folds as view records; findings anchored to blocks; hosted workers served views over MCP | What is left of one view and one fit | Each step's proof; then a paired model run | — |
+| 11 | **Close the [adoption programme](../sessions/canvas-view-adoption.md#what-is-left)**: read a paired model run of the one view (executors, validator, reviewer), then decide each waiting item (run canvas with resume, library sessions for forks, kept folds as view records, anchored findings, hosted views) | Tokens, turns and repairs under the views are unproven; the waiting items change nothing those runs need | The paired run's `run_kpis.py` and `context_report.py` | A model run the owner approves |
 
 ## Proving ladder (goal state)
 

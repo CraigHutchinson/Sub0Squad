@@ -1,7 +1,8 @@
 # Programme: the canvas as the backbone of what Squad's agents see and write (Sub0Canvas and Sub0Squad together)
 
-Status: in progress (2026-12-22, owner goal: complete, merged to main in both repositories). Every step has landed something (2026-12-23); what each still
-lacks is under its "Left". Nothing here has been run on a model. Backlog: [../core/backlog.md](../core/backlog.md). Both
+Status: in progress (2026-12-22, owner goal: complete, merged to main in both repositories). Every step has landed something (2026-12-23); the validator and
+session executor followed (2026-12-24). What each step still lacks is under its "Left", with whether it is worth doing ([what is left](#what-is-left)). Nothing
+here has been run on a model. Backlog: [../core/backlog.md](../core/backlog.md). Both
 repositories are ours: one set of work, planned together, each change made where it belongs. Companions: [on-demand-context.md](on-demand-context.md) (what an
 agent may ask for) and [verification-shape.md](verification-shape.md) (who checks what).
 
@@ -42,7 +43,7 @@ the project, unfolded around an area of interest within a budget, and sessions t
   product each do it differently). Unpinned project reads. Three ways to delegate inside one file (the fork executor, `RunDocument`/`shared_page`, and the
   library's sessions, unused). Exact token counts from the engine (`/tokenize`). The prompt composer is a design, not code. `cachedTokens` is logged per call.
 
-## Where Squad builds what an agent sees today
+## Where Squad built what an agent saw (2026-12-22, before this programme)
 | builder | folding | fixed cuts and counts |
 |---|---|---|
 | canvas executor | older presets (`draftView`), `compactFolds` regex | clamp 800 to 9000 per file, read carry 4000, gate clips 1100 and 1200, two reads per attempt, project reads whole up to 6000 |
@@ -119,8 +120,11 @@ Steps 6 and 7 can run beside 4 and 5 once 3 has landed.
   and its nearest neighbours before far files. Header rows never push a view past its maximum. An infeasible band says by how much.
 - **Done** (2026-12-23). Canvas has the floor, the caller's ranking (`nearest`), a hard maximum and a consumer's cost function. Squad prices views in the
   model's tokens (`view.hpp`, `tokenScale`): the engine profile's `cpt=` when it states one, else measured once per attempt with `/tokenize`, else 3.5.
-- **Left:** the ratio is measured per attempt, not written back into the engine profile; a raise priced as a delta and "minimum over maximum by n" are Canvas
-  items (a view reports by how much it is over). The `*3`, `*3.2` and `/3.5` estimates remain in the planner, architect, reviewer and session executor.
+- **Since** (2026-12-24): the session executor and validator price their views the same way; the planner and architect size documents with the one
+  `windowRoom` (three characters a token, deliberately low), and the fallback ratio has one name (`kCharsPerToken`).
+- **Left, not worth doing:** writing the measured ratio back into the engine profile. Measuring is one local `/tokenize` call a job, and an engine that
+  cannot count (the hosted bridges) would have nothing to write. A raise priced as a delta and "minimum over maximum by n" are Canvas items that no
+  measure asks for yet (a view reports by how much it is over).
 
 ### 2. The composer core, and the canvas executor on a project view
 - **Canvas:** promote `CanvasSource` from the tests into the library. Add a composite source: mounts with their own ids (FOLDING.md 11.10), lifted from
@@ -141,10 +145,17 @@ Steps 6 and 7 can run beside 4 and 5 once 3 has landed.
   `SUB0SQUAD_FOLDS` modes, the clamp, the reserves, the gate clips and the per-turn system rewrite are gone: the system message is the same on every turn.
   Included files are given whole when they fit half the window, else folded with their lines numbered (the 7,000 character clip and the 1,500 character
   dispute clip are gone).
-- **Left:** `draftView` still serves the session executor, the validator and whole project reads. `CanvasSource`, `EditedSource` over the run canvas and
-  `CompositeSource` mounts wait for step 4; today one memory source holds the pin, with `EditedSource` over it.
+- **Since** (2026-12-24): `draftView` is gone. A file shown on its own (a card's provided file, a project read, a session draft) is `fileView`, the same
+  fold. The session executor's repair turn is composed (`compose.ndjson`) and shows its files by `renderView`, without the project section. The validator's
+  audit and repair turns are composed (`validator/compose.ndjson`): the product's sources whole while they fit a third of the turn, else one view of them
+  (`productSources`), in place of the 90,000, 24,000 and 1,600 character cuts.
+- **Left, not worth doing:** a project section for the session executor (its card already carries the provided files and contracts; the canvas executor is
+  the place for the project view); the planner on the composer (it cuts nothing, so there is nothing to fit, and the ledger has its tokens); Canvas
+  `CompositeSource` mounts and `EditedSource` over a run canvas, which wait for a run canvas (step 4). One memory source holds the pin.
 - **Proof:** `test_view`, `test_canvas_agent`, the census (reviewed: the read rule's words, the plan-turn line moved from the system message to the turn).
-  **Unproven on a model:** that the band does not cost more tokens or turns than the old per-file cuts, and that a project section helps rather than distracts.
+  **Unproven on a model:** that the band does not cost more tokens or turns than the old per-file cuts, that a project section helps rather than distracts,
+  and that a validator's view of a large product repairs as well as the old cuts did. A product larger than a third of the window now sends the validator
+  more source than the old fixed budgets on a large window (a third of 131,000 tokens is about 39,000, against about 26,000).
 
 ### 3. Views with identity that keep expansions; one READ surface
 - **Canvas:** fold state on a session view: requests kept as held anchors (block id plus `SourceAnchor`) in a `view.fold@1` event or a `ViewRecord` field,
@@ -159,9 +170,15 @@ Steps 6 and 7 can run beside 4 and 5 once 3 has landed.
 - **Done** (2026-12-23): reads are kept per role and item (`views/<role>--<item>.views`, by definition name, so they follow the code); a later pass opens
   with them; one whose code is gone is dropped and recorded. One answer to every READ (`resolveRead`) for the canvas and session executors. The read
   allowance is progress-based: free while it shows lines not yet shown, free once when it only repeats, then a turn (ceiling 16).
-- **Left:** kept reads are Squad records, not Canvas `HeldFold`s on a session view; no `view.put@1` event or `since` brief; a blind failure's lines open only
-  through the gate text (`path:line`); no per-project view policy file; the planner's and validator's READ loops keep their own counts.
-- **Proof:** `test_view` (kept, dropped, role not shared), `test_canvas_agent` ("canvas-readfocus", "canvas-reads", "canvas-readloop").
+- **Since** (2026-12-24): the canvas and session executors share one allowance (`ReadAllowance`): free while a read shows something new, free once when it
+  only repeats, then a turn, ceiling 16. The validator answers by `resolveRead` too; a reply of reads that asks for something new costs no attempt (the
+  same ceiling), in place of two read rounds and a 32,000 character store.
+- **Left, not worth doing now:** kept reads as Canvas `HeldFold`s recorded by `view.put@1` (the same behaviour in another store; nothing an agent sees
+  changes); a `since` brief (an attempt stays at its pin and landing already rebases or refuses by name, so the brief would add tokens and ask for no
+  action); a per-project view policy file (no run has wanted a different policy). A blind failure's lines open through the gate's `path:line`. The
+  planner's READ loop answers from the plan document and kit catalogue, not the project, and keeps its own count.
+- **Proof:** `test_view` (kept, dropped, role not shared), `test_canvas_agent` ("canvas-readfocus", "canvas-reads", "canvas-readloop"), `test_agent`
+  ("agent-read", "agent-reread", "agent-readloop"), `test_reviewer` ("validator-turns": a read answered without spending the only attempt).
   **Unproven on a model:** that progress-based reads do not let a model read until its turns run out more often than two free reads did.
 
 ### 4. The run canvas; attempts fork and land
@@ -179,8 +196,10 @@ Steps 6 and 7 can run beside 4 and 5 once 3 has landed.
   `READ`; views are pinned when an attempt begins. An attempt records what other items had accepted at its files (`<pass>/pin/`), and acceptance lands over
   it (`landOverAccepted`): a change to other lines is rebased by `Canvas::apply`; one that meets theirs, or a file the attempt never saw, is refused naming
   the item. `Workspace` is `GateWorkspace`.
-- **Left:** the `accepted/` folders are still the record, not a logged run canvas with its own revisions; an interrupted attempt does not resume from its
-  log; mock and human workers pin nothing; `persistCanvas` still writes a file per revision.
+- **Left, not worth doing now:** a logged run canvas in place of the `accepted/` folders, and resume of an attempt from its log. One union
+  (`acceptedFiles`) already serves every reader, and landing refuses or rebases by name, which is what the calculator and Lylat Wars runs need. It is a
+  large rewrite of acceptance, gates and product for per-revision history nobody reads. A job run again after a lost call is given the replies it had
+  (`ModelCalls`); a job killed outright starts again and pays again. Mock and human workers pin nothing; `persistCanvas` still writes a file per revision.
 - **Proof:** `test_canvas_agent` (merge, refusal by name, unseen file).
 - **First increment:** the run canvas as the read model only. It is built at each acceptance and replaces `projectFiles` for every reader, with the
   dependency-closure rule. On its own it fixes the inconsistent unions and the unpinned reads.
@@ -198,7 +217,9 @@ Steps 6 and 7 can run beside 4 and 5 once 3 has landed.
 - **First increment:** pinned section views, so fork prompts stop depending on thread timing.
 - **Partly done** (2026-12-23): every section of a phase is shown the files as they stand when the phase begins (`test_fork`, "fork-pinned"), and a
   commit is a `CanvasTrial` on the canvas, not a copy of it.
-- **Left:** sections are not library sessions; `RunDocument` and `shared_page` are unchanged; the cross-section bound is still Squad's own string check, not
+- **Left, not worth doing for these runs:** hosted command-line workers never fork, so this changes nothing on the calculator or Lylat Wars runs that use
+  them, and on a local engine it changes what refuses a stray edit, not what a model sees. Sections are not library sessions; `RunDocument` and
+  `shared_page` are unchanged; the cross-section bound is still Squad's own string check, not
   `applyWithinClaims` over volatile regions (a section's claim is a region name with no lines yet: each needs `putRegion` over its function and the claim
   bound with `bindClaimRegions`). `foldedViewFor` and `sectionViewFor` no longer exist in Canvas. The census still compares `test_fork`'s system messages
   only: a retry's compiler text names line numbers that depend on which sibling committed first.
@@ -215,7 +236,9 @@ Steps 6 and 7 can run beside 4 and 5 once 3 has landed.
 - **Done** (2026-12-23): every project `READ` and view serves `@plan/<item>.md`, `@gate/<item>.txt` and `@findings/<item>.md` (the item's last pass). The
   12000 and 3000 planner cuts were already gone when this was checked. The architect's part-way clips (1500, 4000, 2000, 3000, 1200, 2500) are now whole
   text or `fitText` at a share of the reader's window.
-- **Left:** `@decisions/` is not mounted; the plan reviewer and module authors do not get a band view of siblings; plan findings are not review-layer items.
+- **Left, not worth doing now:** `@decisions/` is not mounted (no prompt asks a worker to read the run's decisions; what concerns a pass reaches it as
+  guidance). The plan reviewer is already sent the whole candidate plan every round, so a band view of siblings would show it nothing more. Plan findings
+  are not review-layer items.
 
 ### 7. Reviewers and testers: change views and independence
 - **Canvas:** a filtered source (scope plus hidden prefixes, as `visibility.hpp` does for store items) if mount policy is not enough.
@@ -228,7 +251,9 @@ Steps 6 and 7 can run beside 4 and 5 once 3 has landed.
 - **Done** (2026-12-23): files that fit half the reviewer's window are shown whole, as before; else one view of them, folded from the lines that differ
   from what was accepted and from what the harness named, with `READ` answered before the review (new lines only, ceiling 8). Nothing is "not shown". A
   tester's view already holds an implementation that depends on its tests at names only (decision 8), by the dependency-closure rule.
-- **Left:** no role policy file and no refusal message for a denied read; findings are not anchored to blocks or overlaid for the author.
+- **Left, not worth doing now:** no role policy file and no refusal message for a denied read (the dependency closure is the one policy, and it holds);
+  findings are not anchored to blocks or overlaid for the author (they reach the author as text with the reviewer's anchor, and the next pass is one
+  reading away from stale).
   **Unproven on a model:** that a folded review with reads cuts unseen-content findings.
 
 ### 8. Harness mends as canvas transactions
@@ -241,7 +266,7 @@ Steps 6 and 7 can run beside 4 and 5 once 3 has landed.
 - **Done** (2026-12-23): both the gate's test-first stubs and the planner's scaffold mend use one rule (`stubs.hpp`): the kit states how an import is
   written and what a stub is (`importPattern`, `moduleFiles`, `stubFunction`; web kits and `py/app@1`), and `declarationsOf`/`usesOf` say whether the
   file has the name. Stubs are written as text to the gate's workspace and the scaffold, not as logged canvas transactions, which would add nothing: there
-  is no second writer. `checkWebScaffoldImports` stays web-only.
+  is no second writer. `checkWebScaffoldImports` stays web-only (backlog, language rules as kit data). **Not worth doing:** canvas transactions for these.
 - **Proof:** `test_plan` (JavaScript and Python), the kit gate tests.
 
 ### 9. Hosted workers over MCP
@@ -256,7 +281,9 @@ Steps 6 and 7 can run beside 4 and 5 once 3 has landed.
 - **Fails closed** (2026-12-23): the lock no longer rests on the command-line passing its environment on. Squad's `claude` backend always passes
   `--strict-mcp-config` (no server of the operator's own settings starts) and rewrites a given `--mcp-config` so every server's own `env` carries the lock
   (`lockedMcpConfig`; one that cannot be rewritten is refused). Sub0Canvas's Codex plugin now forwards the lock variable.
-- **Left:** no view or bookmark is served over MCP and the whole-file paste stays. An external adapter (`--backend adapter`) only inherits the variables:
+- **Left, not worth doing now:** no view or bookmark is served over MCP and the whole-file paste stays. The adapter the hosted runs use makes one call
+  with no tools, and a whole-file reply needs the whole file, so a view would only hide what the worker must send back. The cost to watch on Lylat Wars is
+  the card's provided files, which a hosted worker is sent whole (`run_kpis.py`); replies as edits would be the change that pays, and needs a model. An external adapter (`--backend adapter`) only inherits the variables:
   one that starts MCP servers must pass them on. **Unproven on a host:** a real `claude` run with a canvas server configured.
 
 ### 10. The sweep
@@ -265,12 +292,16 @@ Steps 6 and 7 can run beside 4 and 5 once 3 has landed.
 - **Squad:** delete leftover fixed cuts. The composer is the only fit. Close this brief and on-demand-context.md with an outcome. Move open points to the
   backlog.
 - **Proof:** grep finds no caller of the old presets in either repository. The quick tiers are green in both.
-- **Partly done** (2026-12-23): Canvas's string views are gone; in Squad the canvas executor's clamps, reserves and gate clips, the architect's and fork's
-  part-way clips, the 7,000 and 1,500 character card clips and the reviewer's "not shown" rule are gone, and a design polish revises the brief (kept only if
-  it loses no heading, name or number) instead of appending to it.
-- **Left:** `draftView` in the session executor, the validator and project reads; the character estimates (`* 3`, `* 3.2`, `/ 3.5`) in the session
-  executor, planner and architect; the validator's `fitText` sizes and 1,600-character source views; the briefing file's 2,500/900/400 fits. The brief stays
-  open until those move. **Unproven on a model:** the revised design brief.
+- **Partly done** (2026-12-23, 2026-12-24): Canvas's string views and Squad's `draftView` are gone, and with them the canvas executor's clamps, reserves and
+  gate clips, the session executor's reserves and 3.2 estimate, the validator's source cuts, the architect's and fork's part-way clips, the 7,000 and 1,500
+  character card clips and the reviewer's "not shown" rule. A design polish revises the brief (kept only if it loses no heading, name or number).
+- **Kept, deliberately:** `fitText` (whole lines, saying what it left out) on gate text and documents at a share of the window; the briefing file's
+  2,500, 900 and 400 fits (a summary for a decision, whole lines); the 12,000 on a hosted worker's last gate text; the Portal's 1,600 character shape of a
+  product file (a display, not a prompt). **Unproven on a model:** the revised design brief.
+
+## What is left
+Nothing left is needed for the calculator or Lylat Wars runs to start; each step's "Left" says why it waits. The brief closes when the paired model run
+(replays cannot show tokens, turns or repairs under the new views) has been read and the waiting items are either moved to the backlog or dropped.
 
 ## Failure and recovery
 | case | behaviour |
