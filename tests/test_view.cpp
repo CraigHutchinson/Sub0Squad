@@ -143,15 +143,23 @@ int main()
         CHECK(accept(dir, "dev-b", {{"dev-b.py", "def secret(x):\n    return x * 41\n"}}, "dev-b").has_value());
         CHECK(sub0platform::writeFile(dir / "nodes/dev-a/pass-1/referee.json", setAsideJson({{"tests/t.py", "exact timing"}})).has_value());
         CHECK(sub0platform::writeFile(dir / "nodes/dev-a/pass-1/gate.txt", "GATE FAIL\n").has_value());
-        CHECK(sub0platform::writeFile(dir / "nodes/dev-a/pass-1/review.json", "{\"schema\":\"review-1\",\"node\":\"dev-a\",\"pass\":1,\"reviewer\":\"reviewer:x\",\"independence\":\"fresh-context\",\"artefact\":\"x\",\"verdict\":\"revise\",\"findings\":[]}").has_value());
+        Review earlier;
+        earlier.node = "dev-a";
+        earlier.reviewer = "reviewer:x";
+        earlier.artefact = "x";
+        earlier.verdict = "revise";
+        earlier.findings.push_back({"F1", "the sum is wrong", "dev-a.py:1", "a1", "", Question::wrong});
+        CHECK(sub0platform::writeFile(dir / "nodes/dev-a/pass-1/review.json", toJson(earlier)).has_value());
         const auto project = agent::projectFiles({}, plan, dir, "dev-a");
         CHECK(project.at("@decisions/plan.md").text.find("names are lower case") != std::string::npos && project.at("@decisions/plan.md").text.find("none") == std::string::npos);
         CHECK(project.at("@decisions/dev-a.md").text.find("`exact timing` of tests/t.py is set aside") != std::string::npos);
         const auto refused = agent::resolveRead({"dev-b.py", 1, 2, {}}, {}, project, 20000);
         CHECK(refused.text.find("refused: 'dev-b' is not part of your build") != std::string::npos && refused.text.find("CONCERN") != std::string::npos);
         CHECK(refused.text.find("41") == std::string::npos);
-        if (const auto at = agent::projectFiles({}, plan, dir, "dev-a", "reviewer"); at.contains("@findings/dev-a.md"))
-            CHECK(at.at("@findings/dev-a.md").text.find("not shown: a review judges the work afresh") != std::string::npos);
+        CHECK(project.at("@findings/dev-a.md").text.find("the sum is wrong") != std::string::npos);
+        const auto judging = agent::projectFiles({}, plan, dir, "dev-a", "reviewer");
+        CHECK(judging.at("@findings/dev-a.md").text.find("not shown: a review judges the work afresh") != std::string::npos);
+        CHECK(agent::resolveRead({"@findings/dev-a.md", 1, 2, {}}, {}, judging, 20000).text.find("refused:") != std::string::npos);
         fs::remove_all(dir);
     }
     {   // A measured ratio is kept in the workflow's record of the engine's profile: later jobs read it instead of measuring again.
