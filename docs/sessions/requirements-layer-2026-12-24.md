@@ -166,12 +166,40 @@ there is always scope for a kit to evolve. Hence two authorities:
 | Phase | Step | Size | Measure |
 |---|---|---|---|
 | 0 | **Census over recorded runs, no harness change.** A model-free script (`validation/requirements_census.py`, reading the run store through the common reader once it lands, `design-brief.md` until then) classifies each brief line of calc-haiku-1 to 9 and full-1 by the quote test, and each Errata and Decision line by conflict with the kit's fixed fields and the request. | A day | Counts per run: lines, request-quoted, unmarked inferences, binding lines against fixed items. Expected for full-1: R6, R9 and half of R7 unmarked; both decisions against fixed items. If the census finds no such lines elsewhere, stop at phase 1 step 1. |
-| 1 | Framer quotes; `obligationsOf` returns origin and standing; items are put on `requirements`; the rendered brief adds the suffix; rule 1 (only fixed or accepted block) in plan review, decide and the gate's citations. Errata and Decisions become items. K10's map goes. | Days | Replay full-1's planner fixture: no binding decision against the kit; R9 advisory. Census figures go to `run_kpis.py`. |
-| 2 | The met axis: `implements` and `tests` links from cards, journeys and tests; one coverage view; an unchecked fixed item is a harness finding at plan acceptance (a missing link, not text matching). | A week | calc-haiku-8 replay: R1 reported "owned, no check" before any build. |
-| 3 | Harness rules: `registry/rules.json`, standing from the corpus and trials, demotion; kit proposals; the ratchets move. | One to two weeks | Overturned-refusal share per rule; the longest identical-refusal streak stays at 2 or under. |
+| 1 | Framer quotes; `obligationsOf` returns origin and standing; items are put on `requirements`; the rendered brief adds the suffix; rule 1 (only fixed or accepted block) in plan review, decide and the gate's citations. Errata and Decisions become items. K10's map goes. The kit choice says its source (section 9, item 10). | Days | Replay full-1's planner fixture: no binding decision against the kit; R9 advisory. Census figures go to `run_kpis.py`. |
+| 2 | The met axis: `implements` and `tests` links from cards, journeys and tests; one coverage view; an unchecked fixed item is a harness finding at plan acceptance (a missing link, not text matching). Coverage links are claimed or evidenced; findings say `observed` or `read`; visual verdicts list the shots seen (section 9, items 2, 4, 6). | A week | calc-haiku-8 replay: R1 reported "owned, no check" before any build. |
+| 3 | Harness rules: `registry/rules.json`, standing from the corpus and trials, demotion; kit proposals; the ratchets move; concerns that name an id become contests (section 9, items 3, 5). | One to two weeks | Overturned-refusal share per rule; the longest identical-refusal streak stays at 2 or under. |
 | 4 | Cross-run carry for enhancement runs: verified items import as accepted, learned items as proposed; expiry by orphaned anchors. | Later | A second run on the same product neither re-litigates verified items nor inherits unverified ones as binding. |
 
-## 9. Decisions (provisional, as recommended)
+## 9. Other claims the pipeline treats as equally true (owner follow-on)
+
+A survey of claims that a role makes and another acts on. For each: who asserts it, what acts on it, whether source and standing would have
+changed a recorded outcome, and where it belongs. The same test applies throughout: **weight only what has a source the harness can check and
+a decision that would come out differently.** Weighting costs tokens and code, and a number nobody can check is invented precision. So no claim
+below gets a model-assigned score. Review findings already carry a model's `value` 1 to 3 and `cost` S/M/L (`review.hpp`), and those stay
+advisory inputs to the guard, not standing.
+
+Ranked by expected gain in resolution and accuracy:
+
+| # | Claim | Asserted by, acted on by | Would source and standing change an outcome? | Fit |
+|---|---|---|---|---|
+| 1 | **Brief errata, binding decisions, plan findings that bind** | plan reviewer and decide; every card author | Yes: calc-haiku-full-1 (sections 1, 4) | this layer, phase 1 |
+| 2 | **Coverage credit**: `Covers:`, test `covers:`, journey `covers` | designer, tester, check writer; the acceptance floor, the observable table | Yes: calc-haiku-8 o8 "proved" by a rewritten journey (K9), R1 unchecked (K8). A credit is a claim until its check has run and been seen to assert the item: standing `claimed` / `evidenced` on the link | this layer, the "met" axis, phase 2 |
+| 3 | **Refusals and gate verdicts** | gate rules, the harness; loop, ladder, blame | Yes: calc-haiku-4, nine identical refusals of a correct test (row 213) | this layer, `harness/<rule>` items, phase 3 (M1's record) |
+| 4 | **Review and arbitration findings, referee rulings, check-judge rulings** | node reviewer, arbitrator, referee, check judge; send-backs, repairs, accept/fail | Partly. A finding that cites a proposed requirement must not refuse (rule 1, phase 1). Beyond that, the source that matters is the **evidence kind**: an observed value (drive, test output, witness) against a reading of code. Two cases: calc-8, the check judge ruled with no observed value (rows 180 to 182); calc-haiku-7 F6, a false major on an intentionally empty line. Tag each finding `observed` or `read`. A `read` finding that an observed passing check contradicts goes to the arbitrator, not straight to a send-back | the `review` layer of the canvas audit, with an evidence-kind field; phase 2 |
+| 5 | **Worker concerns and disputes** | any worker; routed to the owner of what they name | Yes, routing more than weight: rows 209 and 210, and `concernOwner` routes to the first file mentioned (fault classes, section 5, item 7). A concern naming a requirement or rule id becomes a contest (rule 2). Other concerns stay unweighted: raising one should stay cheap | this layer for id-naming concerns; the rest unchanged |
+| 6 | **Visual review verdicts** | multimodal reviewer; validator pass or fail | Yes, as evidence completeness, not weight: calc-haiku-9, 4 of 15 shots reviewed (K12); calc-haiku-7, a cut-off reply passed (K7). A verdict records which shots it saw; a rubric line verdict counts as met only for shots seen | `evidence` layer; the K7/K12 fixes already do most of it |
+| 7 | **Diagnostics reports** | the harness model, Haiku-class, as agent | Only as triage: calc-haiku-6 gave 28 reports, nearly all about three faults. The useful weight is **recurrence across calls and runs**, which `run_kpis.py` already groups. Linked `discusses` to the item they name; never standing, as their design requires | `harness` layer as built; link only |
+| 8 | **Mends and repair guidance** | the mends table, the daemon from owner answers; the worker card | Low. A mend is code with a fixture (its standing is its test). Guidance from an owner answer is already owner origin. A mend's record (fired, then the pass accepted or not) is worth showing; no new standing | `registry/mends.json` evidence counts in `run_kpis.py`; later |
+| 9 | **Plan estimates and sizing** (about 350 tokens plus 30 a test; `divideAt`) | the harness's formula; division | Not by weight: a wrong estimate is corrected by measuring (the engine's `/tokenize`, already used for views), not by trusting it more or less | stays unweighted; measure instead |
+| 10 | **Kit selection** (`kitOfDesign`, `requestWords`) | triage from words; the whole run | Rarely, but costly when wrong. The choice should say its source (named in the request, inferred from words, or the default) so the owner or the framer can contest an inferred one before planning | one `kit` origin field on the run's kit choice, reported; phase 1, small |
+| 11 | **Engine and model capability and health** | the ladder, the ledger; who gets which rung | Already evidence-based: typed infrastructure faults, voided attempts, the ledger's cut-offs and refusals. A cut-off read as an engine outage was a misclassification (K7), not a missing weight | stays as is |
+| 12 | **Accepted records and context views** | the run record; every later reader | No. Accepted work is the result of evidence (the gate) and is already the one truth. Its weakness is two other copies that disagree (canvas audit), which needs one record, not a weight | the canvas audit's plan |
+
+Folded into the phases: items 1 and 10 in phase 1; items 2, 4 and 6 in phase 2 (evidence kind and seen-evidence on findings, claimed or
+evidenced coverage links); items 3 and 5 in phase 3; item 8 when the ledger exists. Items 7, 9, 11 and 12 add nothing here.
+
+## 10. Decisions (provisional, as recommended)
 
 1. Standing is earned from evidence and moved only by the harness, the owner or the run review; no model-assigned score.
 2. Request origin is proved by a verbatim quote; anything else starts proposed.
