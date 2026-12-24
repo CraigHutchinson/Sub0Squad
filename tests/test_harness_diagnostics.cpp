@@ -119,6 +119,12 @@ int main()
         CHECK(has(md, "- `src/app-page.js`: 3; 1, 2\n"));
         CHECK(!has(md, "- `dev-app-page`") && !has(md, "- `tests/helpers/browser.mjs`"));   // named by one group only
     }
+    {   // a subject that names one file or item groups by it, however it is worded around it (calc-haiku-full-1: one stub fault in four groups per file)
+        const auto key = [](const std::string& subject) { return harnessGroupKey({"model", "contradictory", subject, "x"}); };
+        CHECK(key("src/app-arith.js") == "src/app-arith.js" && key("src/app-arith.js stub") == "src/app-arith.js");
+        CHECK(key("FILE: src/app-arith.js") == "src/app-arith.js" && key("stub FILE block `src/app-arith.js`") == "src/app-arith.js");
+        CHECK(key("Kit Selection") == "kit selection" && key("src/a.js and src/b.js") == "src/a.js and src/b.js");   // none, or two: the words
+    }
     {   // the call seam: off, the request is the caller's and nothing is recorded; on, the reply comes back without its reports, which are recorded and grouped
         const fs::path d = makeTempDir("diag-calls");
         const std::string reply = block("missing: Supplied/page.js - no openPage\n") + "{\"ok\":true}";
@@ -157,7 +163,7 @@ int main()
                 CHECK(groups[2].source == "harness" && groups[2].category == "repeated-refusal" && groups[2].subject == "plan-refused" && groups[2].calls == 1);
             }
             const std::string md = slurp(d / "harness-diagnostics.md");
-            CHECK(has(md, "## 1. missing: Supplied/page.js") && has(md, "2 call(s); planner, reviewer") && has(md, "- no openPage") && has(md, "(noticed by the harness)"));
+            CHECK(has(md, "## 1. missing: Supplied/page.js") && has(md, "2 call(s); planner, reviewer") && has(md, "- no openPage (`call/x/1`)") && has(md, "(noticed by the harness)"));   // each report with the call that gave it (calc-haiku-9)
             CHECK(has(records(d), "\"schema\":\"harness-report-1\"") && has(records(d), "harness/w-on/"));   // on the layer, by the call's own writer
             const std::string published = records(d);
             {   // a job run again over the same replies publishes nothing new: one item per report of a call

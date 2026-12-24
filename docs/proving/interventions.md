@@ -3,7 +3,7 @@
 **Rule:** every manual fix is a missing self-mending rule—unfinished until it has (a) a regression fixture, (b) a detector, and (c) a mending action.
 Classes: **H** harness · **P** plan/architect · **M** model weakness · **C** contract/test · **I** infra/host · **O** operation.
 
-**Next new row number: `246`.**
+**Next new row number: `248`.**
 Resolved historical rows (1–106, pre-consolidation) are preserved verbatim in [../archive.md](../archive.md) (commit `9902b38`). Only **built self-mending tables** and **open / unverified rows** stay here.
 
 ## Built Self-Mending Data
@@ -181,6 +181,8 @@ Resolved historical rows (1–106, pre-consolidation) are preserved verbatim in 
 | 243 | H | The harness noticed "the same refusal again" 16 times and kept spending: only the gates had a repeated-refusal rule; the card author stopped at two per round but every review round asked again; the document planner, the node reviewer and the architect asked again to their turn limits. | `ModelCalls::refused` is the one count of a refusal repeated (kind and reason, per part and section, across rounds, until an acceptance) and returns it; the card author, the document planner, the node reviewer and the architect stop at the second. | `test_module_planner`, the suite. |
 | 244 | H | A model judge imposed a rule against the harness's fixed facts and nothing bound it: the framer invented "opens directly from disk" (R9), the design polish (not shown the kit) answered it with classic scripts, the plan review and a binding decision demanded "no export or import", and the card parse check requires stubs to export. Every revision was refused, five review rounds ran, and the planner failed with no items (calc-haiku-full-1). | The kit brief is shown to the design polish, the plan review, the plan decision and the plan polish (`existingSection`), each told it is fixed; the web kit says the one-file copy opens from disk; the framer marks an unrequested requirement `(proposed)` and lets none change how the kit builds or delivers. The backstop: a finding whose revision the harness refused twice for one reason, cards that stood before it, is overruled (`overruledBy`, `overrule`): it neither blocks nor is sent again. | `test_module_planner`, prompt census. |
 | 245 | H | At ambitious scope the vision added sound and vibration on errors and "opens from disk" to a two-box calculator (calc-haiku-full-1): "rich and memorable" asked for effect, not relevance. | The ambitious scope asks for additions a person using this kind of product would value for what they use it for, not effects for their own sake, and none that changes how the kit builds or delivers. | prompt census; the next full-lever run. |
+| 246 | H | 48 reports came out in 25 groups, one stub fault split per file four ways ("src/app-arith.js", "src/app-arith.js stub", "FILE: src/app-arith.js", ...). | A subject that names exactly one file or item groups by that name, worked out again on reading, so stores written before group the same way. | `test_harness_diagnostics`. |
+| 247 | H | `harness-diagnostics.md` showed a module card's "no item owns main.js" as open, though the plan polish then gave the page module main.js and styles.css (calc-haiku-9): a report is what its call saw, and nothing said when. | Each report is shown with the call that gave it, and the file says a later step may have answered it. | `test_harness_diagnostics`. |
 
 ## Unbuilt Self-Mending Infrastructure
 

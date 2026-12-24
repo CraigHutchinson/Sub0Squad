@@ -73,8 +73,8 @@ struct HarnessCallSite
     std::string engine;   ///< the engine's name
 };
 
-/// What two reports of one fault share: the subject without case, quotes, back-ticks or runs of space; with no subject, the evidence's first words.
-/// Published with each item (`data.group`), so every reader groups the same way.
+/// What two reports of one fault share: the one file or item the subject names, when it names exactly one; else the subject without case, quotes,
+/// back-ticks or runs of space; with no subject, the evidence's first words. Published with each item (`data.group`) and worked out again on reading.
 [[nodiscard]] std::string harnessGroupKey(const HarnessReport& report);
 
 /// Publishes `reports` on the `harness` layer through `writer` (the actor's own segment of `<workflowDir>/store`): one item each, keyed by the call and
@@ -92,6 +92,9 @@ struct HarnessReportGroup
     int calls = 0;                        ///< the calls that reported it
     std::set<std::string> roles;
     std::vector<std::string> texts;       ///< the distinct evidence, in the order given
+    /// The call that first gave each of `texts`: a report says what that call saw then, which a later step may have answered (calc-haiku-9: a module
+    /// card's "no item owns main.js", which the plan polish then gave it, read as open).
+    std::vector<std::string> saidBy{};
 };
 
 /// The run's `harness` layer (`<workflowDir>/store`), grouped, the most reported first.

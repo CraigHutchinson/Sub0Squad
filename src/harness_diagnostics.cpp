@@ -69,6 +69,13 @@ constexpr std::string_view kCategories[] = {"missing", "contradictory", "refused
 
 std::string harnessGroupKey(const HarnessReport& r)
 {
+    // A subject that names one file or item is about that thing, however it is worded around it ("src/a.js stub", "FILE: src/a.js", "stub FILE block
+    // src/a.js"): grouped by the name, so calc-haiku-full-1's 25 groups did not split one fault four ways.
+    if (const auto names = namedThings(r.subject); names.size() == 1) {
+        std::string name = *names.begin();
+        for (char& c : name) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));   // as the words are: one fault, written in either case
+        return name;
+    }
     const std::string_view from = r.subject.empty() ? std::string_view{r.text}.substr(0, 60) : std::string_view{r.subject};
     std::string key;
     for (const char c : from) {
@@ -211,11 +218,15 @@ std::vector<HarnessReportGroup> harnessReportGroups(const fs::path& workflowDir)
         } catch (const simdjson::simdjson_error&) {
             continue;
         }
+        if (!r.subject.empty()) group = harnessGroupKey(r);   // read again, so a store written before a change of the key groups the same way
         Building& b = groups[{r.source, r.category, group}];
         if (b.calls.empty()) { b.group.source = r.source; b.group.category = r.category; b.group.subject = r.subject; b.first = order++; }
         if (b.calls.insert(it->source + "\n" + call).second) ++b.group.calls;
         if (!role.empty()) b.group.roles.insert(role);
-        if (!r.text.empty() && b.texts.insert(r.text).second) b.group.texts.push_back(r.text);
+        if (!r.text.empty() && b.texts.insert(r.text).second) {
+            b.group.texts.push_back(r.text);
+            b.group.saidBy.push_back(call);
+        }
     }
     std::vector<std::pair<std::size_t, HarnessReportGroup>> out;
     for (auto& [key, b] : groups) out.emplace_back(b.first, std::move(b.group));
@@ -232,7 +243,8 @@ std::string harnessDiagnosticsMarkdown(const std::vector<HarnessReportGroup>& gr
     std::string md = "# Harness diagnostics\n\n"
                      "What the models of this run reported about the harness itself, and what the harness noticed about its own calls (the developer option "
                      "`--harness-diagnostics`), read from the run store's `harness` layer. It is data for whoever builds the harness: no model reads it, and nothing "
-                     "in it changed a verdict, a revision or a count.\n\n" +
+                     "in it changed a verdict, a revision or a count. Each report is what its call saw when it was made, and names that call: a later step "
+                     "may have answered it.\n\n" +
                      std::format("{} report(s) from calls, in {} group(s), the most reported first.\n", reports, groups.size());
     // The groups are by the words a call chose; the files and items they name are the harness's own, so several groups about one fault meet here.
     struct Named { std::string name; int reports = 0; std::vector<int> groups; };
@@ -263,7 +275,8 @@ std::string harnessDiagnosticsMarkdown(const std::vector<HarnessReportGroup>& gr
         for (const auto& r : g.roles) roles += (roles.empty() ? "" : ", ") + r;
         md += std::format("\n## {}. {}: {}{}\n\n{} call(s){}{}\n\n", ++n, g.category, g.subject.empty() ? std::string{"(nothing named)"} : g.subject,
                           g.source == "harness" ? "  (noticed by the harness)" : "", g.calls, roles.empty() ? "" : "; ", roles);
-        for (const std::string& text : g.texts) md += "- " + text + "\n";   // each distinct wording once
+        for (std::size_t i = 0; i < g.texts.size(); ++i)   // each distinct wording once, with the call that gave it
+            md += "- " + g.texts[i] + (i < g.saidBy.size() && !g.saidBy[i].empty() ? " (`" + g.saidBy[i] + "`)" : std::string{}) + "\n";
     }
     return md;
 }
