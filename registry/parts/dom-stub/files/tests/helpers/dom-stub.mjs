@@ -98,30 +98,38 @@ function matches(element, selector) {
   });
 }
 
-const TAGS = new Set(('a abbr article aside audio b body br button canvas caption code dd details dialog div dl dt em fieldset figcaption figure footer ' +
-  'form h1 h2 h3 h4 h5 h6 header hr i iframe img input kbd label legend li main mark menu meter nav ol optgroup option output p path pre progress ' +
-  'section select slot small span strong sub summary sup svg table tbody td template textarea tfoot th thead time tr u ul video').split(' '));
+// A name a browser's createElement takes: an HTML, SVG or custom element (`blockquote`, `circle`, `calc-display`).
+const ELEMENT_NAME = /^[A-Za-z][^\t\n\f\r />\0]*$/;
 
 export function createDom() {
   const root = new Element('html');
   const body = root.appendChild(new Element('body'));
+  const added = new Set();   // what add() made with no id
   const add = (tag, props = {}, parent = body) => {
-    // `add('input-a')` would make an <input-a> element with no id: a test so written fails against every correct program.
-    if (!TAGS.has(String(tag).toLowerCase()))
-      throw new Error(`S0Q-MISUSE: add(tag, props) takes a tag first, and '${tag}' is not one. For an element with that id: add('div', { id: '${tag}' }).`);
+    if (!ELEMENT_NAME.test(String(tag)))
+      throw new Error(`S0Q-MISUSE: add(tag, props) takes a tag first, and '${tag}' is no element name. For an element with that id: add('div', { id: '${tag}' }).`);
     const element = new Element(tag, props.id || '');
+    if (!element.id) added.add(element);
     const { dataset, ...rest } = props;
     Object.assign(element, rest);
     Object.assign(element.dataset, dataset);
     return parent.appendChild(element);
+  };
+  // `add('input-a')` makes an <input-a> with no id. Any name may be a custom element's, so that is only known to be an id given as a tag when the id is
+  // looked for: then no program can find it, and the test is the one to correct.
+  const misnamed = (id) => {
+    for (const element of added)
+      if (!element.id && element.tagName === String(id).toUpperCase())
+        throw new Error(`S0Q-MISUSE: add('${id}') made an element <${id}> with no id, and the code looks for the id '${id}'. add(tag, props) takes a tag first: add('div', { id: '${id}' }).`);
+    return null;
   };
   Element.focused = null;
   const document = {
     body, documentElement: root,
     get activeElement() { return Element.focused ?? body; },   // read-only, as in a browser: assigning it throws
     createElement: (tag) => new Element(tag),
-    getElementById: (id) => root.querySelector('#' + id),   // null for what nothing made, as in a browser
-    querySelector: (selector) => root.querySelector(selector),
+    getElementById: (id) => root.querySelector('#' + id) ?? misnamed(id),   // null for what nothing made, as in a browser
+    querySelector: (selector) => root.querySelector(selector) ?? (/^#[\w-]+$/.test(selector) ? misnamed(selector.slice(1)) : null),
     querySelectorAll: (selector) => root.querySelectorAll(selector),
     addEventListener: (type, fn) => root.addEventListener(type, fn),
     removeEventListener: (type, fn) => root.removeEventListener(type, fn),

@@ -19,6 +19,18 @@ one.after(two);
 assert.deepEqual([box.firstChild, box.lastChild, one.nextElementSibling, two.parentElement], [one, two, two, box]);
 box.replaceChildren(two);
 assert.equal(box.firstChild, two);
-assert.throws(() => createDom().add('input-a'), /S0Q-MISUSE: add\(tag, props\)/);   // an id passed as the tag
+// add() takes every element a browser has, custom ones too; an id given as the tag is a misuse once the id is looked for, and only then
+for (const tag of ['blockquote', 'script', 'style', 'meta', 'circle', 'calc-display', 'input-a'])
+  assert.equal(createDom().add(tag).tagName, tag.toUpperCase());
+assert.throws(() => createDom().add('#input-a'), /S0Q-MISUSE: add\(tag, props\)/);
+const misused = createDom();
+misused.add('input-a');
+assert.throws(() => misused.document.getElementById('input-a'), /S0Q-MISUSE: add\('input-a'\)/);
+assert.throws(() => misused.document.querySelector('#input-a'), /S0Q-MISUSE: add\('input-a'\)/);
+assert.equal(misused.document.getElementById('other'), null);   // what nothing made is null, as in a browser
+const custom = createDom();
+custom.add('calc-display', { id: 'calc-display' });
+assert.equal(custom.document.getElementById('calc-display').tagName, 'CALC-DISPLAY');
+assert.equal(custom.document.querySelector('calc-display').tagName, 'CALC-DISPLAY');
 assert.equal(createDom().add('input', { id: 'input-a' }).id, 'input-a');
 console.log('the fake DOM refuses what a browser refuses, and does what it does');

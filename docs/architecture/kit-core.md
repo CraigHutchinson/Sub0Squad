@@ -404,8 +404,10 @@ script's exports (a function's signature, its doc line, and the members of the o
   namespace or dynamic import, and a member read of what one of its functions returned. The gate refuses such a test when it is written
   (section 7), as "a test that cannot pass", and tells its author to raise a CONCERN if the acceptance asks for more.
 
-A supplied helper that is called in a way no program can satisfy (the fake DOM's `add('input-a')`) throws an error that starts
-`S0Q-MISUSE:` (`kMisuseMarker`): the judge holds the test's author to it although, against stubs, a failure was expected.
+A supplied helper that is called in a way no program can satisfy throws an error that starts `S0Q-MISUSE:` (`kMisuseMarker`): the judge
+holds the test's author to it although, against stubs, a failure was expected. The fake DOM's `add()` takes any element name a browser
+takes (HTML, SVG, custom: `calc-display`), so an id given as the tag (`add('input-a')`) is known for one only when that id is looked for
+and an element of that tag with no id is what the test made.
 
 The briefs say how to use the helpers (which to choose, what to close, what to wait for) and no longer list their methods.
 
