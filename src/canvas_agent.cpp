@@ -137,7 +137,6 @@ constexpr std::string_view kPlanStepNote =
     "\nThink about the root cause, the next useful edit and the check it should satisfy. Aim for about 150 words for the current step. "
     "Use more detail when the next edit needs it. Note unresolved evidence, dependencies and work that can be planned separately later. "
     "This turn, reply with your plan only between === PLAN === and === END PLAN ===. You write the transaction in the next turn.";
-constexpr int kReadCeiling = 16;                       ///< runaway guard: a read of new lines is free; past this many replies of reads each costs a turn
 constexpr std::size_t kVerdictFloor = 700;            ///< tokens a gate's verdict keeps when the window is short (the count line, the first failures, the last)
 constexpr std::size_t kViewFloorPerFile = 250;        ///< tokens of view each of the files keeps however short the window: a worker cannot edit what it cannot see
 constexpr std::size_t kReadsFloor = 600;              ///< tokens the reads carried keep
@@ -239,7 +238,7 @@ int runCanvasAttempt(const AttemptContext& a)
     std::string prefill;                  // this turn continues `partial` as the assistant's own message, from this text (empty: not a prefill turn)
     int prefilled = 0;                    // continuations sent as a prefill (the rest fell back to the tail prompt)
     int spent = 0;                        // turns used of repairTurns + 1
-    int readReplies = 0, rejects = 0, aborts = 0, continuations = 0, calls = 0, commits = 0, reverts = 0, concernCount = 0, concernOnly = 0;
+    int rejects = 0, aborts = 0, continuations = 0, calls = 0, commits = 0, reverts = 0, concernCount = 0, concernOnly = 0;
     std::vector<Concern> raised;   // every concern of this attempt: the job's result (stance.hpp)
     const char* const simpleProfile = std::getenv("SUB0SQUAD_T0_SIMPLE");
     const bool simpleT0 = simpleProfile && std::string_view{simpleProfile} == "1";
@@ -332,9 +331,7 @@ int runCanvasAttempt(const AttemptContext& a)
         for (const auto& [path, target] : gone) names += (names.empty() ? "" : ", ") + path + "#" + target;
         recordVerdictInStore(runStore, storeDir, a.itemId, "", a.attempt, -1, "kept reads whose code is gone were dropped: " + names);
     }
-    std::map<std::string, std::set<int>> seenLines;   // lines this attempt has been shown, per file: a read of nothing else is redundant
-    std::set<std::string> seenReads;                  // ... and the reads of files it does not hold, by address
-    int redundantReads = 0;
+    ReadAllowance reads;   // what this attempt has been shown, and what reading it again costs
 
     // What the loop does in several places, each said once.
     const auto writeOut = [&] {   // out/ holds exactly the canvas's current files: what the gate judges and what the attempt hands on
@@ -624,7 +621,7 @@ int runCanvasAttempt(const AttemptContext& a)
                 if (shownAnswers.find(answer) != std::string::npos) rememberVisibleLines(shownLines, read.path, answer);
             }
         }
-        for (const auto& [path, lines] : shownLines) seenLines[path].insert(lines.begin(), lines.end());
+        for (const auto& [path, lines] : shownLines) reads.lines[path].insert(lines.begin(), lines.end());
         if (visibleRanges && partial.empty()) issuedLines = shownLines;
         const std::string user = composed.texts[1] + composed.texts[2] + evidenceSent + verdictSent + "\n" + readsSent + state + composed.texts[8];
         verdictIsRead = false;
@@ -894,16 +891,11 @@ int runCanvasAttempt(const AttemptContext& a)
                 for (const auto& rq : parsed.reads) {
                     const auto shown = resolveRead(rq, canvas.files(), project, projectReadRoom(a.engine.contextTokens, a.maxTokens));
                     answer += shown.text;
-                    if (!shown.found) { ++notFound; showsNew = true; }
+                    if (!shown.found) ++notFound;
+                    showsNew = reads.note(rq, shown) || showsNew;
                     const int from = shown.from, to = shown.to;
                     if (const auto texts = currentTexts(); texts.contains(rq.path)) views.keep(rq.path, keptTarget(rq.path, texts.at(rq.path), rq));
-                    if (!canvas.has(rq.path)) {
-                        showsNew = seenReads.insert(rq.path + " " + rq.symbol + " " + std::to_string(rq.from) + "-" + std::to_string(rq.to)).second || showsNew;
-                        readEarlier = -2;
-                        continue;
-                    }
-                    if (from <= 0) { showsNew = true; readEarlier = -2; continue; }   // an outline or a notice: nothing to keep open
-                    for (int l = from; l <= std::max(from, to); ++l) showsNew = seenLines[rq.path].insert(l).second || showsNew;
+                    if (!canvas.has(rq.path) || from <= 0) { readEarlier = -2; continue; }   // not its own file, or an outline: nothing to keep open
                     readKept.push_back(rq);
                     for (int l = from; l <= std::max(from, to); l += 8) readFocus += rq.path + ":" + std::to_string(l) + "\n";
                     const std::string key = rq.path + (rq.symbol.empty() ? " LINES " + std::to_string(rq.from) + "-" + std::to_string(rq.to) : " SYMBOL " + rq.symbol);
@@ -920,15 +912,13 @@ int runCanvasAttempt(const AttemptContext& a)
                     answer += n >= 1 && n <= static_cast<int>(issues.size()) ? layerDetail(issues[static_cast<std::size_t>(n) - 1], blockIndex, canvas.files())
                                                                              : "=== ISSUE " + std::to_string(n) + ": there is no such issue (" + std::to_string(issues.size()) + " listed) ===\n";
                 }
-                ++readReplies;
-                if (!showsNew) ++redundantReads;
-                const bool costs = (!showsNew && redundantReads > 1) || readReplies > kReadCeiling;
+                const bool costs = reads.spend(showsNew);
                 if (costs) ++spent;
                 if (handoffRead) {
                     if (!editAfterRead) verdictBeforeRead = verdict;
                     carriedPlan = std::move(planForTurn);
                 }
-                verdict = renderPrompt("worker/canvas/after-read", {{"fresh", showsNew}, {"costs", !showsNew && costs}, {"repeat", !showsNew && !costs}}) + "\n";
+                verdict = renderPrompt("worker/after-read", {{"fresh", showsNew}, {"costs", !showsNew && costs}, {"repeat", !showsNew && !costs}}) + "\n";
                 verdict += "The lines you asked to read:\n" + answer;
                 verdictIsRead = true;
                 recordVerdictInStore(runStore, storeDir, a.itemId, "", a.attempt, call, "read request: " + std::to_string(parsed.reads.size() + issueAsks.size() - notFound) + " region(s) or issue(s) shown" +
@@ -1089,15 +1079,15 @@ int runCanvasAttempt(const AttemptContext& a)
     events::metric("canvas.staged", static_cast<double>(staged));
     events::metric("canvas.thinking_stops", static_cast<double>(thinkingStops));
     events::metric("canvas.aborted", static_cast<double>(aborts));
-    events::metric("canvas.reads", static_cast<double>(readReplies));
-    events::metric("canvas.redundant_reads", static_cast<double>(redundantReads));
+    events::metric("canvas.reads", static_cast<double>(reads.replies));
+    events::metric("canvas.redundant_reads", static_cast<double>(reads.redundant));
     events::metric("canvas.changed_lines", static_cast<double>(changedLines));
     events::metric("agent.concerns", static_cast<double>(concernCount));
     events::metric("canvas.issue_reads", static_cast<double>(issueReads));
     if (decodeTps > 0) events::metric("engine.decode_tps", decodeTps);
     if (a.engine.leavesMachine()) events::metric("engine.off_machine", 1.0);
     if (prefillTps > 0) events::metric("engine.prefill_tps", prefillTps);
-    std::println("done after {} call(s): canvas, {} commit(s), {} refused, {} read(s), {} cancelled, {} reverted, self-check {}, finish={}", calls, commits, rejects, readReplies, aborts, reverts, verified ? "passed" : "not passed", lastFinish);
+    std::println("done after {} call(s): canvas, {} commit(s), {} refused, {} read(s), {} cancelled, {} reverted, self-check {}, finish={}", calls, commits, rejects, reads.replies, aborts, reverts, verified ? "passed" : "not passed", lastFinish);
     if (!haveFiles && !a.baselineFiles.empty()) haveFiles = writeOut();   // nothing was committed: the earlier draft stands, the best there is to hand on
     events::metric("tokens.work", haveFiles ? deliverableTokens(a.engine, out, totOut) : 0.0);   // the ledger's work ratio
     {
@@ -1106,7 +1096,7 @@ int runCanvasAttempt(const AttemptContext& a)
         m << "{\"treatment\":\"" << a.treatment << "\",\"stance\":\"" << a.stance << "\",\"concerns\":" << concernCount << ",\"engine\":\"" << a.engine.name << "\",\"offMachine\":" << (a.engine.leavesMachine() ? "true" : "false") << ",\"tokensIn\":" << totIn << ",\"tokensOut\":" << totOut << ",\"turns\":" << calls << ",\"issueLayer\":" << (issueLayer ? "true" : "false") << ",\"issueMode\":" << issueMode
           << ",\"issueInline\":" << inlineIssues << ",\"storeEvents\":" << (runStore ? runStore->store().eventCount() : 0) << ",\"layerShown\":" << layerShown << ",\"layerPassed\":" << layerPassed << ",\"issueReads\":" << issueReads
           << ",\"selfcheck\":" << (verified ? "true" : "false") << ",\"seconds\":" << secs
-          << ",\"canvas\":{\"commits\":" << commits << ",\"refused\":" << rejects << ",\"reads\":" << readReplies << ",\"redundantReads\":" << redundantReads << ",\"aborted\":" << aborts << ",\"continued\":" << continuations << ",\"prefilled\":" << prefilled
+          << ",\"canvas\":{\"commits\":" << commits << ",\"refused\":" << rejects << ",\"reads\":" << reads.replies << ",\"redundantReads\":" << reads.redundant << ",\"aborted\":" << aborts << ",\"continued\":" << continuations << ",\"prefilled\":" << prefilled
           << ",\"reverted\":" << reverts << ",\"restructuredAt\":" << restructuredAt << ",\"staged\":" << staged << ",\"thinkingStops\":" << thinkingStops << ",\"changedLines\":" << changedLines << ",\"fileLines\":" << fileLines << "}}";
         (void)writeFile(attemptDir / "agent.json", m.str());
     }

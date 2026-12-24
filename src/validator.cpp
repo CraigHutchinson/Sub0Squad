@@ -2,6 +2,7 @@
 #include "sub0squad/validator.hpp"
 
 #include "sub0squad/canvas.hpp"
+#include "sub0squad/composer.hpp"
 #include "sub0squad/design.hpp"
 #include "sub0squad/sandbox.hpp"
 #include "sub0canvas/canvas.hpp"
@@ -21,6 +22,7 @@
 #include "agent_impl.hpp"
 #include "model_calls.hpp"
 #include "file_util.hpp"
+#include "view.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -28,6 +30,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <format>
+#include <fstream>
 #include <map>
 #include <regex>
 #include <set>
@@ -125,19 +128,6 @@ void forProductFiles(const fs::path& project, Fn&& fn)
     return out;
 }
 
-/// Fold a source file using Sub0Canvas's tree-sitter skeleton/draftView so untouched modules stay compact and focused modules zoom in on error sites.
-[[nodiscard]] std::string canvasFoldFile(const std::string& path, const std::string& body, const std::string& focus, std::size_t budget)
-{
-    if (body.size() <= budget) return body;
-    return agent::draftView(path, body, focus, budget);
-}
-
-/// Extract compact exported symbol/function signatures via Sub0Canvas folding for files omitted due to prompt budget.
-[[nodiscard]] std::string extractExportSignatures(const std::string& body, const std::string& path = "module.js")
-{
-    return agent::draftView(path, body, "", 1600);
-}
-
 [[nodiscard]] std::string formatFailureSummary(const RunReport& report)
 {
     std::ostringstream os;
@@ -231,7 +221,7 @@ std::vector<RankedSource> rankSources(const std::map<std::string, std::string>& 
         const auto besideNamed = [&](const std::set<std::string>& others) { return std::ranges::any_of(others, named); };
         const bool near = besideNamed(uses[path]) || besideNamed(usedBy[path]);
         one.score = (named(path) ? 1000 : 0) + (near ? 200 : 0) + (entry ? 100 : 0) + static_cast<int>(usedBy[path].size());
-        one.whole = named(path) || entry || body.size() <= 4000;
+        one.focused = named(path) || entry;
         out.push_back(std::move(one));
     }
     std::ranges::stable_sort(out, std::greater<>{}, &RankedSource::score);
@@ -262,14 +252,35 @@ std::string observableTable(const std::vector<std::string>& observables, const s
     return out + "\n";
 }
 
-std::vector<std::string> answerProductReads(const std::string& reply, const std::filesystem::path& project, std::set<std::string>& seen)
+std::string productSources(const std::map<std::string, std::string>& sources, const std::string& hint, std::size_t room, double charsPerToken)
+{
+    const agent::TokenScale scale{charsPerToken, false};
+    std::size_t whole = 0;
+    for (const auto& [path, body] : sources) whole += scale.tokens(body);
+    const auto block = [](const std::string& path, const std::string& text, const char* how) {
+        return "=== FILE: " + path + how + " ===\n" + text + (text.empty() || text.back() == '\n' ? "" : "\n") + "=== END FILE ===\n\n";
+    };
+    std::string out;
+    if (whole <= room) {
+        for (const auto& [path, body] : sources) out += block(path, body, "");
+        return out;
+    }
+    agent::ViewInput input;
+    input.attempt = sources;
+    for (const RankedSource& ranked : rankSources(sources, hint)) (ranked.focused ? input.own : input.nearest).push_back(ranked.path);
+    if (input.own.empty() && !input.nearest.empty()) input.own = {input.nearest.front()};
+    const agent::RenderedView view = agent::renderView(input, {hint, {}}, {room / 2, room, scale});
+    for (const auto& [path, rows] : view.own) out += block(path, rows, " (view)");   // by path, whatever their rank: the prompt cache shares it
+    if (!view.context.empty()) out += "=== PROJECT (the other source files; READ any of it) ===\n" + view.context + "=== END PROJECT ===\n\n";
+    return out;
+}
+
+std::vector<std::string> answerProductReads(const std::string& reply, const std::map<std::string, std::string>& files, std::set<std::string>& seen, std::size_t room)
 {
     std::vector<std::string> answers;
-    std::error_code ec;
     for (const ReadRequest& read : parseReadRequests(reply)) {
         if (!seen.insert(std::format("{}:{}-{}:{}", read.path, read.from, read.to, read.symbol)).second) continue;
-        const bool present = safeRelPath(read.path) && fs::is_regular_file(project / read.path, ec);
-        answers.push_back(present ? answerRead(read, files::slurp(project / read.path)) : "=== READ RESULT: " + read.path + ": no such file ===\n");
+        answers.push_back(agent::resolveRead(read, files, {}, room).text);
     }
     return answers;
 }
@@ -426,6 +437,29 @@ int runLlmValidator(const std::vector<std::string>& args)
     reportMd << "- Validation rounds configured: " << validationRounds << " (max " << repairAttempts << " repair attempts/round)\n\n";
 
     int calls = 0;
+    // What a turn may hold, and what its sources may take of it: a third, so the failures, the tests and the reads always have the rest.
+    const std::size_t turnRoom = turnBudget(engine->contextTokens, maxTokens), sourceRoom = turnRoom / 3;
+    std::optional<agent::TokenScale> scale;   // the engine's characters per token, measured once when a turn first needs it
+    const auto tokenScaleOf = [&](const std::map<std::string, std::string>& sources) {
+        if (!scale) {
+            std::string sample;
+            for (const auto& [path, body] : sources) if (sample.size() < 20000) sample += body;
+            scale = agent::tokenScale(*engine, sample);
+        }
+        return *scale;
+    };
+    // One turn, fitted by the composer and recorded (`validator/compose.ndjson`): the sections in the order given.
+    const auto composeTurn = [&](std::vector<Section> sections, const std::string& focus) {
+        const auto count = [&](std::string_view text) { return scale->tokens(text); };
+        const Composed composed = compose(std::move(sections), turnRoom, count);
+        fs::create_directories(dir / "validator", ec);
+        std::ofstream(dir / "validator" / "compose.ndjson", std::ios::app | std::ios::binary) << composeLine(calls, composed.record, focus, turnRoom, composed.over) << '\n';
+        std::string user;
+        for (const auto& text : composed.texts) user += text;
+        return user;
+    };
+    // A document of the design: whole while it fits a share of the window, else in whole lines that say what was left out.
+    const auto documentRoom = windowRoom(engine->contextTokens, 4);
     int unresolvedCount = 0;
     std::vector<std::string> sysTestsCreated;
 
@@ -459,9 +493,9 @@ int runLlmValidator(const std::vector<std::string>& args)
         if (imgs.empty()) return out;
         std::ostringstream vu;
         vu << "# Request\n" << request << "\n\n";
-        if (!vision.empty()) vu << "# Design Vision\n" << fitText(vision, 8000) << "\n\n";
+        if (!vision.empty()) vu << "# Design Vision\n" << fitText(vision, documentRoom) << "\n\n";
         const std::string pcText = files::slurp(project / "project-checks.json");
-        if (!pcText.empty()) vu << "# Project Checks & Visual Rubric (project-checks.json)\n" << fitText(pcText, 8000) << "\n\n";
+        if (!pcText.empty()) vu << "# Project Checks & Visual Rubric (project-checks.json)\n" << fitText(pcText, documentRoom) << "\n\n";
         if (!driveText.empty()) vu << "# Browser Drive Telemetry (drive.txt)\n" << driveText << "\n\n";
         vu << "# Attached Screenshots (in order)\n";
         std::vector<std::string> uris;
@@ -517,7 +551,7 @@ int runLlmValidator(const std::vector<std::string>& args)
     const auto correctChecks = [&](int round, const std::string& failures) -> std::vector<std::string> {
         std::ostringstream u;
         u << "# Request\n" << request << "\n\n";
-        if (!brief.empty()) u << "# Design Brief (what the product must do)\n" << fitText(brief, 24000) << "\n\n";
+        if (!brief.empty()) u << "# Design Brief (what the product must do)\n" << fitText(brief, documentRoom) << "\n\n";
         u << "# Validation Checks\n";
         for (const auto& t : listTests(project, kit.testSuffix))
             if (!l1Tests.contains(t)) u << "=== FILE: " << t << " ===\n" << files::slurp(project / t) << "\n=== END FILE ===\n\n";
@@ -573,38 +607,34 @@ int runLlmValidator(const std::vector<std::string>& args)
         bool updatedProjectChecks = false;
         bool convergedAudit = false;
         if (!skipAuditThisRound) {
-            const auto orderedSources = rankSources(sources, driveText);
+            const agent::TokenScale measured = tokenScaleOf(sources);
             std::expected<ChatResult, std::string> auditReply = std::unexpected(std::string{"not run"});
-            constexpr std::size_t kAuditBudgets[3] = {120000, 80000, 50000};
             for (int netTry = 0; netTry < 3; ++netTry) {
                 if (netTry > 0) std::this_thread::sleep_for(seconds{3 * netTry});
-                std::ostringstream auditUser;
-                auditUser << "# Request\n" << request << "\n\n";
-                auditUser << "# Kit\n" << kit.id.str() << " (testSuffix: " << kit.testSuffix << ")\n" << kit.brief << "\n\n";
-                if (!vision.empty()) auditUser << "# Feature Vision\n" << fitText(vision, 24000) << "\n\n";
-                if (!brief.empty()) auditUser << "# Design Brief\n" << fitText(brief, 24000) << "\n\n";
+                const auto sourcesAt = [&](std::size_t room) { return "# Assembled Product Sources\n" + productSources(sources, driveText, room, measured.charsPerToken); };
+                const auto documentAt = [&](const std::string& whole) { return [&whole, &measured](std::size_t room) { return fitText(whole, measured.chars(room)) + "\n\n"; }; };
+                const std::string head = "# Request\n" + request + "\n\n# Kit\n" + kit.id.str() + " (testSuffix: " + kit.testSuffix + ")\n" + kit.brief + "\n\n";
+                const std::string visionText = vision.empty() ? std::string{} : "# Feature Vision\n" + vision, briefText = brief.empty() ? std::string{} : "# Design Brief\n" + brief;
+                std::string middle;
                 if (!numbered.empty()) {
-                    auditUser << "# Observables (a journey names those it exercises in its `covers`)\n";
-                    for (const auto& line : numbered) auditUser << line << "\n";
-                    auditUser << "\n";
+                    middle += "# Observables (a journey names those it exercises in its `covers`)\n";
+                    for (const auto& line : numbered) middle += line + "\n";
+                    middle += "\n";
                 }
-                if (!driveText.empty()) auditUser << "# Browser Drive Report (drive.txt)\n" << driveText << "\n\n";
-                auditUser << "# Existing Test Files\n";
-                for (const auto& t : allTestsNow) auditUser << "- " << t << "\n";
-                auditUser << "\n# Assembled Product Sources\n";
-                std::size_t budget = kAuditBudgets[netTry];
-                for (const auto& [path, body, score, whole] : orderedSources) {
-                    if (body.size() <= budget) {
-                        auditUser << "=== FILE: " << path << " ===\n" << body << "\n=== END FILE ===\n\n";
-                        budget -= body.size();
-                    } else {
-                        auditUser << "=== FILE EXPORTS (body omitted, " << body.size() << " bytes): " << path << " ===\n"
-                                  << extractExportSignatures(body) << "=== END EXPORTS ===\n\n";
-                    }
-                }
-                auditUser << "# Validation Round " << round << "\n";
+                if (!driveText.empty()) middle += "# Browser Drive Report (drive.txt)\n" + driveText + "\n\n";
+                middle += "# Existing Test Files\n";
+                for (const auto& t : allTestsNow) middle += "- " + t + "\n";
+                middle += "\n";
+                const std::string user = composeTurn({{"request", head, 9, 0, {}},
+                                                      {"vision", visionText.empty() ? visionText : visionText + "\n\n", 6, 0, documentAt(visionText)},
+                                                      {"brief", briefText.empty() ? briefText : briefText + "\n\n", 7, 0, documentAt(briefText)},
+                                                      {"state", middle, 8, 0, {}},
+                                                      // A third less on each retry: the engine may have refused the size.
+                                                      {"view", sourcesAt(sourceRoom * static_cast<std::size_t>(3 - netTry) / 3), 4, turnRoom / 16, sourcesAt},
+                                                      {"closer", "# Validation Round " + std::to_string(round) + "\n", 9, 0, {}}},
+                                                     driveText);
                 ++calls;
-                const std::vector<ChatMessage> auditMsgs{{"system", renderPrompt("validator/test-audit-system")}, {"user", auditUser.str()}};
+                const std::vector<ChatMessage> auditMsgs{{"system", renderPrompt("validator/test-audit-system")}, {"user", user}};
                 auditReply = model.ask(*engine, auditMsgs, {std::format("call/validator/audit/r{}", round), std::format("validator audit r{}", round), "validator",
                                                             std::format("audit-r{}", round), "validator", 1, calls}, maxTokens, timeoutSec);
                 if (auditReply) break;
@@ -729,7 +759,7 @@ int runLlmValidator(const std::vector<std::string>& args)
         int bestFailed = initialFailed;
         std::vector<std::string> zoomedReads;   // whole answers, oldest first
         std::set<std::string> seenReads;
-        int readRoundsUsed = 0;
+        int readRounds = 0;
         for (int attempt = 1; attempt <= repairAttempts && !fixed; ++attempt) {
             events::progress(round - 1, validationRounds + 1, std::format("repairing integration/visual defects (round {}, attempt {})", round, attempt));
             const auto curSources = readProductSources(project, kit.testSuffix);
@@ -738,55 +768,47 @@ int runLlmValidator(const std::vector<std::string>& args)
             std::vector<std::string> repImageUris;
             if (!curImgs.empty()) repImageUris.push_back(curImgs.front().second);   // attach primary drive.png so repair engineer sees current visual state
             std::expected<ChatResult, std::string> repReply = std::unexpected(std::string{"not run"});
-            constexpr std::size_t kRepairBudgets[3] = {90000, 60000, 36000};
+            const agent::TokenScale measured = tokenScaleOf(curSources);
             for (int netTry = 0; netTry < 3; ++netTry) {
                 if (netTry > 0) std::this_thread::sleep_for(seconds{3 * netTry});
-                std::ostringstream repUser;
-                // Cache-friendly layout: stable prefix FIRST (Request + deterministic alphabetical Sub0Canvas folded project view + test files),
-                // volatile diagnostics LAST (project checks, drive report, failing tests, visual findings, attempt note) so KV cache hits across retries.
-                repUser << "# Request\n" << request << "\n\n";
-                if (!brief.empty()) repUser << "# Design Brief (what the product must do)\n" << fitText(brief, 24000) << "\n\n";
-                repUser << "# Product Source Files (Sub0Canvas Folded View)\n";
-                std::size_t rBudget = kRepairBudgets[netTry];
-                std::set<std::string> zoom;
-                for (const RankedSource& ranked : rankSources(curSources, focus))
-                    if (ranked.whole) zoom.insert(ranked.path);
-                for (const auto& [path, body] : curSources) {
-                    const bool zoomed = zoom.contains(path);
-                    const std::size_t fileBudget = zoomed ? std::min<std::size_t>(rBudget, 24000) : std::min<std::size_t>(rBudget, 1600);
-                    if (fileBudget >= 600) {
-                        const std::string view = canvasFoldFile(path, body, zoomed ? focus : std::string{}, fileBudget);
-                        repUser << "=== FILE: " << path << (view.size() < body.size() ? " (Sub0Canvas folded)" : "") << " ===\n"
-                                << view << (view.empty() || view.back() == '\n' ? "" : "\n") << "=== END FILE ===\n\n";
-                        rBudget = (view.size() < rBudget) ? (rBudget - view.size()) : 0;
-                    } else {
-                        repUser << "=== FILE EXPORTS (folded, " << body.size() << " bytes): " << path << " ===\n"
-                                << extractExportSignatures(body, path) << "\n=== END EXPORTS ===\n\n";
-                    }
-                }
+                // Cache-friendly layout: stable prefix FIRST (request, brief, the sources by path, the test files), volatile diagnostics LAST (project checks,
+                // drive report, failing tests, reads, attempt note) so the prompt cache hits across retries.
+                const std::string briefText = brief.empty() ? std::string{} : "# Design Brief (what the product must do)\n" + brief;
+                const auto sourcesAt = [&](std::size_t room) { return "# Product Source Files\n" + productSources(curSources, focus, room, measured.charsPerToken); };
+                const auto fitted = [&](const std::string& whole) { return [&whole, &measured](std::size_t room) { return fitText(whole, measured.chars(room)) + "\n\n"; }; };
                 // Every test that grades the repair is here or can be READ: the unit tests are protected and long, so only those the failures name are shown whole.
-                repUser << "# Validation Test Files\n";
-                std::string unshown;
+                std::string tests = "# Validation Test Files\n", unshown;
                 for (const auto& t : listTests(project, kit.testSuffix)) {
                     if (l1Tests.contains(t) && !lastSummary.contains(fs::path{t}.filename().string())) { unshown += "- " + t + "\n"; continue; }
-                    repUser << "=== FILE: " << t << " ===\n" << files::slurp(project / t) << "\n=== END FILE ===\n\n";
+                    tests += "=== FILE: " + t + " ===\n" + files::slurp(project / t) + "\n=== END FILE ===\n\n";
                 }
-                if (!unshown.empty()) repUser << "# Unit Tests That Also Grade This Product (read only; ask with === READ: <path> === to see one)\n" << unshown << "\n";
+                if (!unshown.empty()) tests += "# Unit Tests That Also Grade This Product (read only; ask with === READ: <path> === to see one)\n" + unshown + "\n";
                 const std::string pcText = files::slurp(project / "project-checks.json");
-                if (!pcText.empty()) repUser << "# Project Checks (project-checks.json)\n" << pcText << "\n\n";
-                if (!driveText.empty()) repUser << "# Browser Drive Report (drive.txt)\n" << driveText << "\n\n";
-                repUser << "# Failing Tests, Drive & Visual Findings\n" << lastSummary << "\n";
-                if (!zoomedReads.empty()) {
-                    repUser << "# Zoomed-In Source Lines (from your READ requests)\n";
-                    for (const std::string& answer : zoomedReads) repUser << answer << "\n";
-                    repUser << "\n";
-                }
-                if (!extraNote.empty()) repUser << "# Previous Attempt Note\n" << extraNote << "\n" << unapplied << "\n";
-                if (!extraNote.empty() && !previousReply.empty()) repUser << "# Your Previous Reply\n" << fitText(previousReply, 8000) << "\n\n";
+                const std::string checks = pcText.empty() ? std::string{} : "# Project Checks (project-checks.json)\n" + pcText + "\n\n";
+                const std::string drive = driveText.empty() ? std::string{} : "# Browser Drive Report (drive.txt)\n" + driveText;
+                // What was read this round, newest kept longest: whole answers, never part of one.
+                const auto readsAt = [&](std::size_t room) {
+                    std::string held;
+                    for (auto answer = zoomedReads.rbegin(); answer != zoomedReads.rend() && measured.tokens(held) + measured.tokens(*answer) <= room; ++answer)
+                        held = *answer + "\n" + held;
+                    return held.empty() ? held : "# Zoomed-In Source Lines (from your READ requests)\n" + held + "\n";
+                };
+                const std::string previous = extraNote.empty() || previousReply.empty() ? std::string{} : "# Your Previous Reply\n" + previousReply;
+                const std::string user = composeTurn({{"request", "# Request\n" + request + "\n\n", 9, 0, {}},
+                                                      {"brief", briefText.empty() ? briefText : briefText + "\n\n", 8, 0, fitted(briefText)},
+                                                      {"view", sourcesAt(sourceRoom * static_cast<std::size_t>(3 - netTry) / 3), 4, turnRoom / 16, sourcesAt},
+                                                      {"tests", tests, 9, 0, {}},
+                                                      {"checks", checks, 9, 0, {}},
+                                                      {"drive", drive.empty() ? drive : drive + "\n\n", 3, 0, fitted(drive)},
+                                                      {"failures", "# Failing Tests, Drive & Visual Findings\n" + lastSummary + "\n", 9, 0, {}},
+                                                      {"reads", readsAt(turnRoom), 5, turnRoom / 16, readsAt},
+                                                      {"note", extraNote.empty() ? std::string{} : "# Previous Attempt Note\n" + extraNote + "\n" + unapplied + "\n", 9, 0, {}},
+                                                      {"previous", previous.empty() ? previous : previous + "\n\n", 1, 0, fitted(previous)}},
+                                                     focus);
                 ++calls;
                 // Drop attached screenshot on final retry in case a text-only model rejects image_url.
                 const std::vector<std::string> tryImgs = (netTry < 2) ? repImageUris : std::vector<std::string>{};
-                const std::vector<ChatMessage> repMsgs{{"system", renderPrompt("validator/repair-system")}, {"user", repUser.str(), tryImgs}};
+                const std::vector<ChatMessage> repMsgs{{"system", renderPrompt("validator/repair-system")}, {"user", user, tryImgs}};
                 repReply = model.ask(*engine, repMsgs, {std::format("call/validator/repair/r{}-a{}", round, attempt), std::format("validator repair r{} a{}", round, attempt),
                                                         "validator", std::format("repair-r{}-a{}", round, attempt), "validator", attempt, calls}, maxTokens, timeoutSec);
                 if (repReply) break;
@@ -803,20 +825,17 @@ int runLlmValidator(const std::vector<std::string>& args)
             unapplied.clear();
             for (const auto& problem : repair.problems) unapplied += "- not applied: " + problem + "\n";
             if (!repair.hasEdits) {
-                const std::vector<std::string> readAns = answerProductReads(repReply->content, project, seenReads);
-                if (!readAns.empty() && readRoundsUsed < 2) {
-                    ++readRoundsUsed;
+                // A reply of reads costs no attempt while it asks for something new (the one read rule of every worker, with its runaway ceiling).
+                const std::vector<std::string> readAns = answerProductReads(repReply->content, readRepairFiles(project), seenReads,
+                                                                           agent::projectReadRoom(engine->contextTokens, maxTokens));
+                if (!readAns.empty() && readRounds < agent::kReadCeiling) {
+                    ++readRounds;
                     zoomedReads.insert(zoomedReads.end(), readAns.begin(), readAns.end());
-                    std::size_t held = 0;
-                    for (const std::string& answer : zoomedReads) held += answer.size();
-                    for (; held > 32000 && zoomedReads.size() > 1; zoomedReads.erase(zoomedReads.begin())) held -= zoomedReads.front().size();   // whole answers, never part of one
-                    extraNote = (readRoundsUsed >= 2)
-                        ? "Your requested source lines are shown above under 'Zoomed-In Source Lines'. Reads are now closed for this round — reply with surgical === EDIT: <path> === patches now."
-                        : "Your requested source lines are shown above under 'Zoomed-In Source Lines'. Now reply with surgical === EDIT: <path> === patches to fix the root causes.";
-                    --attempt;   // READ zoom-in does not burn a repair attempt
+                    extraNote = "Your requested source lines are shown above under 'Zoomed-In Source Lines'. Now reply with surgical === EDIT: <path> === patches to fix the root causes.";
+                    --attempt;
                     continue;
                 }
-                extraNote = "Reply contained no === EDIT: ... === or === FILE: ... === blocks (requested lines were already shown above or read budget is exhausted; reply with edits now).";
+                extraNote = "Reply contained no === EDIT: ... === or === FILE: ... === blocks, and nothing it asked to read is new: reply with edits now.";
                 continue;
             }
 
@@ -981,7 +1000,7 @@ int runLlmValidator(const std::vector<std::string>& args)
             const auto lines = static_cast<std::size_t>(std::count(body.begin(), body.end(), '\n')) + (body.empty() ? 0 : 1);
             sub0canvas::ItemInput ci;
             ci.item = {"code", 0, rel, std::format("{} ({} lines, {} bytes)", rel, lines, body.size()), "product/" + rel, {}, "code/" + rel};
-            ci.data = agent::draftView(rel, body, "", 1600);
+            ci.data = agent::fileView(rel, body, "", 1600);   // what the portal shows of it: its shape
             (void)runStore->putItem("code", "validator", ci);
         }
     }

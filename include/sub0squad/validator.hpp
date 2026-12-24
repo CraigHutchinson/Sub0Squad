@@ -26,12 +26,12 @@ struct RepairEdits
 [[nodiscard]] std::string observableTable(const std::vector<std::string>& observables, const std::string& driven);
 
 /// A product source, ranked for a prompt: what failures name first, then what imports or is imported by that, then where the program starts, then what most
-/// files import. `whole` marks those shown unfolded.
+/// files import. `focused` marks those a view is made around: the ones the failures name and where the program starts.
 struct RankedSource
 {
     std::string path, body;
     int score = 0;
-    bool whole = false;
+    bool focused = false;
 };
 [[nodiscard]] std::vector<RankedSource> rankSources(const std::map<std::string, std::string>& sources, const std::string& hint);
 
@@ -45,9 +45,15 @@ struct RankedSource
 /// How many assertions, test cases and journey expectations a check file holds.
 [[nodiscard]] std::size_t checkCount(std::string_view text);
 
-/// The answers to the `=== READ:` requests of a repair reply over the product under `project`, by the library's one read reader (`LINES`, `SYMBOL`, or a bare path
-/// for the outline). A request in `seen` is not answered again; "" when there is nothing new to show.
-[[nodiscard]] std::vector<std::string> answerProductReads(const std::string& reply, const std::filesystem::path& project, std::set<std::string>& seen);
+/// The product's sources as one turn of validation is given them: every file whole when they all fit `room` tokens (at `charsPerToken`), else one view of
+/// them (the composer's view section, view.hpp): the focused files (`rankSources` over `hint`) with the lines the hint names open, the others raised in rank
+/// order while the view is under half its room. Nothing is cut: a folded region says what it hides and can be READ.
+[[nodiscard]] std::string productSources(const std::map<std::string, std::string>& sources, const std::string& hint, std::size_t room, double charsPerToken);
+
+/// The answers to the `=== READ:` requests of a repair reply over the product's `files`, by the one READ answer of every worker (view.hpp). A request in `seen`
+/// is not answered again; empty when there is nothing new to show. `room`: the characters a whole file may take before it is folded.
+[[nodiscard]] std::vector<std::string> answerProductReads(const std::string& reply, const std::map<std::string, std::string>& files, std::set<std::string>& seen,
+                                                          std::size_t room);
 
 /// The severity field of a `VISUAL_FINDING | severity | file | description` line: `blocking`, `major` or `minor`; empty when it is none of those.
 /// Only the field counts, so a description that says "major" does not raise a minor finding.

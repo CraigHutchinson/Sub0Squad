@@ -31,7 +31,7 @@ struct ProjectFile { std::string text, origin; };
 /// states one. `estimated`: the engine could not count, and the ratio is the fallback.
 struct TokenScale
 {
-    double charsPerToken = 3.5;
+    double charsPerToken = kCharsPerToken;
     bool estimated = true;
     [[nodiscard]] std::size_t tokens(std::string_view text) const;
     [[nodiscard]] std::size_t chars(std::size_t tokens) const;
@@ -67,6 +67,10 @@ struct RenderedView
 };
 [[nodiscard]] RenderedView renderView(const ViewInput& input, const ViewOpen& open, const ViewBand& band);
 
+/// One file fitted to `room` characters by the same fold, numbered as a view numbers it: whole when it fits, else its shape with what `focus` names open. For a
+/// prompt that shows a file on its own (a provided file of a card, a project read).
+[[nodiscard]] std::string fileView(const std::string& path, const std::string& text, const std::string& focus, std::size_t room);
+
 /// The name under which a read is remembered so that a later pass opens with it: the definition that holds it (`SYMBOL`, or the function around the first line),
 /// empty when the lines belong to no definition.
 [[nodiscard]] std::string keptTarget(std::string_view path, const std::string& text, const ReadRequest& request);
@@ -100,6 +104,19 @@ struct ReadResolved
 };
 [[nodiscard]] ReadResolved resolveRead(const ReadRequest& request, const std::map<std::string, std::string>& own,
                                        const std::map<std::string, ProjectFile>& project, std::size_t room);
+/// The most replies of reads alone that cost a worker nothing while they show something new: a runaway guard, not an allowance.
+inline constexpr int kReadCeiling = 16;
+/// What a worker's READs have shown it, and what they cost: free while they show something new, free once when they only repeat, then a turn each.
+struct ReadAllowance
+{
+    std::map<std::string, std::set<int>> lines;   ///< lines shown, per file (by a view or a read)
+    std::set<std::string> others;                 ///< reads that show no line to keep (an outline, a notice), as asked
+    int replies = 0, redundant = 0;
+    /// Records what `request` was answered with and says whether any of it is new.
+    bool note(const ReadRequest& request, const ReadResolved& shown);
+    /// Counts one reply of reads alone and says whether it costs a turn.
+    bool spend(bool showedNew);
+};
 /// The characters one project read may show whole: what a model with this window and reply budget can take in, and never under 6,000.
 [[nodiscard]] std::size_t projectReadRoom(int contextTokens, int maxTokens);
 

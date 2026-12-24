@@ -79,7 +79,7 @@ int main()
         CHECK_EQ(ranked[1].path, std::string("src/alpha.js"));   // it imports what failed
         CHECK_EQ(ranked[2].path, std::string("index.html"));      // where the program starts
         CHECK_EQ(ranked.back().path, std::string("src/app-renderer.js"));
-        CHECK(!ranked.back().whole && ranked[0].whole);
+        CHECK(!ranked.back().focused && ranked[0].focused);
     }
     {   // a repair reply is read by the library's parser: every form applies, a part that cannot never costs the others, the unit tests stay as they are
         const std::map<std::string, std::string> files{{"src/a.js", "export function f() {\n  return 1;\n}\n"}, {"tests/a.test.mjs", "keep\n"}};
@@ -94,20 +94,50 @@ int main()
         CHECK(sub0squad::applyRepairReply("=== FILE: ../out.js ===\nx\n=== END FILE ===\n", files, unit).changed.empty());
         CHECK(!sub0squad::applyRepairReply("=== READ: src/a.js ===", files, unit).hasEdits);
     }
-    {   // the validator reads the product by the library's READ rules: a symbol is answered with that function, not with the top of the file
-        const fs::path product = makeTempDir("validator-reads");
-        fs::create_directories(product / "src");
+    {   // the validator reads the product by the one READ answer: a symbol is answered with that function, not with the top of the file
         std::string source;
         for (int i = 0; i < 300; ++i) source += "// filler " + std::to_string(i) + "\n";
         source += "\nconst gap = 1;\n\nexport function deep() {\n  return 'deep-marker';\n}\n";
-        CHECK(sub0platform::writeFile(product / "src/a.js", source).has_value());
+        const std::map<std::string, std::string> files{{"src/a.js", source}};
         std::set<std::string> seen;
-        const auto answers = sub0squad::answerProductReads("=== READ: src/a.js SYMBOL deep ===\n=== READ: ../secret ===\n", product, seen);
+        const auto answers = sub0squad::answerProductReads("=== READ: src/a.js SYMBOL deep ===\n=== READ: ../secret ===\n", files, seen, 6000);
         CHECK_EQ(answers.size(), std::size_t{2});
         CHECK(answers.size() == 2 && answers[0].contains("deep-marker") && !answers[0].contains("filler 29"));
         CHECK(answers.size() == 2 && answers[1].contains("no such file"));
-        CHECK(sub0squad::answerProductReads("=== READ: src/a.js SYMBOL deep ===", product, seen).empty());   // already shown
-        removeTree(product);
+        CHECK(sub0squad::answerProductReads("=== READ: src/a.js SYMBOL deep ===", files, seen, 6000).empty());   // already shown
+    }
+    {   // sources that fit their room are given whole; else one view of them, the failing function open, the rest folded and saying so
+        std::string big = "export function broken() {\n  return 'broken-marker';\n}\n";
+        for (int i = 0; i < 60; ++i) big += "export function other" + std::to_string(i) + "() {\n  const a = " + std::to_string(i) + ";\n  const b = a + 1;\n  return 'hidden-" + std::to_string(i) + "' + b;\n}\n";
+        const std::map<std::string, std::string> sources{{"src/main.js", "import { broken } from './big.js';\nbroken();\n"}, {"src/big.js", big}};
+        const std::string whole = sub0squad::productSources(sources, "TypeError at src/big.js:2", 100000, 3.5);
+        CHECK(whole.contains("hidden-59") && whole.contains("=== FILE: src/big.js ===") && !whole.contains("(view)"));
+        const std::string view = sub0squad::productSources(sources, "TypeError at src/big.js:2", 900, 3.5);
+        CHECK(view.contains("(view)") && view.contains("broken-marker") && !view.contains("hidden-59"));
+        CHECK(view.contains("=== READ:") && view.size() < whole.size() / 2);
+    }
+    {   // a validation repair turn: the product's sources whole while they fit, a read answered without spending the attempt, the turn recorded
+        const fs::path d = workflow("validator-turns");
+        failedAttempt(d, 1, defective());
+        const fs::path product = d / "product";
+        fs::remove_all(product);
+        fs::copy(attemptDir(d, 1) / "ws", product, fs::copy_options::recursive);
+        const int line = lineOf(defective(), "v = v / d");
+        fake::Engine engine([&](const fake::Request& r, int) -> fake::Reply {
+            const std::string all = r.all();
+            if (!all.contains("REPAIR ENGINEER")) return {"CONVERGED\n"};
+            if (!all.contains("Zoomed-In Source Lines")) return {std::string{"=== READ: "} + kFile + " SYMBOL term ===\n"};
+            return {std::string{"=== EDIT: "} + kFile + " LINES " + std::to_string(line) + " ===\n                v = v % d\n=== END EDIT ===\n"};
+        });
+        CHECK_EQ(sub0squad::runLlmValidator({"--workflow-dir", d.string(), "--request", "Write a calculator", "--engine", engine.profile() + ",ctx=65536", "--validation-rounds", "1",
+                                             "--repair-attempts", "1", "--drive-strict", "0"}), 0);
+        CHECK(slurp(product / kFile).contains("v = v % d"));
+        std::vector<std::string> repairs;
+        for (const auto& rq : engine.requests()) if (rq.all().contains("REPAIR ENGINEER")) repairs.push_back(rq.last());
+        CHECK_EQ(repairs.size(), std::size_t{2});
+        CHECK(repairs.size() == 2 && repairs[0].contains(defective()) && repairs[1].contains("def term(self):"));
+        CHECK(slurp(d / "validator" / "compose.ndjson").contains("\"view\""));
+        removeTree(d);
     }
     {   // a validation check that expects the wrong thing is corrected; one that is emptied is refused
         const std::map<std::string, std::string> files{{"tests/sys-e2e-r1.test.mjs", "test('a', () => { assert.equal(x, 32); });\n"}};

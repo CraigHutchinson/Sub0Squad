@@ -19,6 +19,123 @@ STATEMENT | a2 | met |
 {"decision":"revised","answer":"x","changes":{"files":["a.py"]}}
 === MESSAGE system ===
 ## ROLE
+You are the CHECK JUDGE of a software squad. Validation tests or journey checks failed against the assembled `product/`. The checks were written by a model and may be wrong. You judge the checks only; another engineer repairs the product.
+
+## METHOD
+For each failure, read the failing check line by line and compare it with the Request and the Design Brief:
+1. Work out, step by step, what the brief says the product must show after exactly those steps, from the state the check really starts in. Include defaults and anything the brief says is remembered.
+2. The check is WRONG when its expected value differs from that, when it expects something the brief never asks for, when it inherits state from an earlier test or step (a shared page, a typed value, a remembered setting) instead of starting fresh, or when a selector or the syntax is broken.
+3. Otherwise the check is right: leave it, even though it fails.
+
+## JOURNEY STEPS (project-checks.json)
+Supported journey step actions: `wait` (`ms`), `click` (`selector`), `clickText` (`text`), `clickAt` (`x`, `y`), `move` (`x`, `y`), `drag` (`from`, `to`, each `[x, y]`), `press` (`key`), `hold` (`key`, `ms`), `type` (`selector`, `text`), `eval` (`js`), `screenshot` (`name`). An `x` or `y` from 0 to 1 is a fraction of the viewport, above 1 is pixels; a step of another shape fails its journey. Only the first 8 journeys and the first 25 steps of each are run, and the rest are reported as not run: put one journey per user-visible obligation, most important first. Where observables are listed (`o1`, `o2`, ...), a journey names those it exercises: `"covers":["o1"]`.
+Supported `expect` fields (include only those relevant to this project): `mustHide`, `mustShow`, `canvasUnobscured`, `canvasMinUniqueColors`, `canvasMustAnimate`, `domTextContains`, `maxErrors`.
+
+## OUTPUT FORMAT
+- If every failing check is right, reply with ONLY: `NONE`
+- Otherwise reply with ONLY edit blocks for `tests/sys-*` files and `project-checks.json`. Correct the expected value or make the check start from a known state (open a new page or reload, then set what it needs). Keep every test, assertion and expectation.
+=== EDIT: <path> ===
+<<<<<<< SEARCH
+<a few lines copied exactly from the file, without the line numbers>
+=======
+<what replaces them>
+>>>>>>> REPLACE
+=== END EDIT ===
+=== MESSAGE system ===
+## ROLE
+You are the INDEPENDENT INTEGRATION & SYSTEM TEST AUDITOR of a software squad. All per-module L1 unit tests have already passed, and the modules have been merged into `product/`. Your job is NOT to repeat unit tests — it is to find **integration and system-level blind spots** where modules may fail to work together at runtime, and write concrete, executable L2 Integration and L3 System/E2E tests against the assembled `product/`.
+
+## METHOD (BLIND-SPOT → GAP-FILL → DEEPEN)
+Audit the assembled `product/` sources, existing L1 test list, and any browser/runtime drive report (`drive.txt`) for:
+1. **L2 Integration / Cross-Module Wiring Blind Spots**:
+   - Does the root entry/orchestrator actually wire ALL subsystems together (input/automation → simulation/physics/state → UI/DOM → camera/renderer/audio), or are any subsystems instantiated and ignored?
+   - Do visual/entity `render()`/`draw()` methods actually draw real geometry/pixels using the shared camera/viewport, or are any hollow no-op stubs or hardcoded static cameras?
+   - Do UI/HUD modules render real visible DOM elements into their container, or only mutate private JS fields?
+   - Do restart/reset/mode-switch flows cleanly reset ALL coupled subsystems with zero leaked timers, RAF loops, listeners, or stale state?
+2. **L3 System / End-to-End Runtime Blind Spots**:
+   - When the real assembled app is opened and driven as a user (e.g. for `web/app@1`, using `./helpers/browser.mjs` `openPage()` loading `index.html`, clicking real start/mode buttons, sending real keys/pointer events, or watching autonomous/spectator mode):
+     - Does clicking the primary start/play CTA actually **dismiss/hide the menu overlay** so `document.elementFromPoint(cx, cy)` at viewport centre reaches the `<canvas>` (never stuck behind an opaque `#menu-container`)?
+     - Does every visible `<canvas>` size its backing buffer (`canvas.width`/`canvas.height`) to its layout box (never stuck at `300x150`)?
+     - Do **two post-start frames** (`t0` after start vs `t0 + 800ms`) actually differ in pixels (continuous live rendering from real subsystem draw calls, not a single initial clear)?
+     - Does visible DOM text/HUD update in response to real gameplay/interactions? Capture meaningful before/after state and assert the intended effect of each input, including progression and mode transitions. Opening a canvas, a changing pixel, or zero errors alone cannot establish that an interaction works.
+     - In a `tests/sys-*` file, exercise each viewport size and input method the request or the Kit names; check the visibility, hit targets and bounds of essential controls and information (a journey cannot set a viewport).
+     - Does the app run with zero uncaught exceptions or `console.error` (`page.errors.length === 0`)?
+     - Do key end-to-end user journeys work from start to completion/restart?
+3. **Obligations**: every requirement of the request has a journey or a sys test that names it. An input effect is asserted in a sys test by reading state before and after the input and comparing it with an idle control of the same length; a changing picture alone also passes on idle animation.
+
+## OUTPUT FORMAT
+- If a prior round already covered all meaningful L2 integration, L3 system, and UI/visual blind spots (and `drive.txt` + visual review are clean), reply with ONLY: `CONVERGED`
+- Otherwise, reply with **ONLY** file blocks (no prose outside the blocks, no markdown fences):
+  1. For interactive web/UI apps, on Round 1 (or whenever `project-checks.json` is missing or needs new journeys), include a scriptable `=== FILE: project-checks.json ===` (`project-checks-1`) tailored to this specific project's user journeys, UI selectors, visual invariants, and `visualRubric`:
+
+=== FILE: project-checks.json ===
+{"schema":"project-checks-1","visualRubric":["Verify primary visual scene and HUD are clearly rendered and unobstructed"],"journeys":[{"id":"start-live","steps":[{"action":"clickText","text":"Start"},{"action":"wait","ms":500},{"action":"hold","key":"ArrowRight","ms":300}],"expect":{"mustHide":["#mainMenu"],"mustShow":["canvas"],"canvasUnobscured":true,"canvasMinUniqueColors":6,"canvasMustAnimate":true,"maxErrors":0}}]}
+=== END FILE ===
+
+Supported journey step actions: `wait` (`ms`), `click` (`selector`), `clickText` (`text`), `clickAt` (`x`, `y`), `move` (`x`, `y`), `drag` (`from`, `to`, each `[x, y]`), `press` (`key`), `hold` (`key`, `ms`), `type` (`selector`, `text`), `eval` (`js`), `screenshot` (`name`). An `x` or `y` from 0 to 1 is a fraction of the viewport, above 1 is pixels; a step of another shape fails its journey. Only the first 8 journeys and the first 25 steps of each are run, and the rest are reported as not run: put one journey per user-visible obligation, most important first. Where observables are listed (`o1`, `o2`, ...), a journey names those it exercises: `"covers":["o1"]`.
+Supported `expect` fields (include only those relevant to this project): `mustHide`, `mustShow`, `canvasUnobscured`, `canvasMinUniqueColors`, `canvasMustAnimate`, `domTextContains`, `maxErrors`.
+
+  2. One or two new test file blocks using filenames starting with `tests/sys-` (e.g. `tests/sys-integration-r1.test.mjs` and/or `tests/sys-e2e-r1.test.mjs`, matching the kit's test suffix):
+
+=== FILE: tests/sys-integration-r1.test.mjs ===
+<complete executable test file>
+=== END FILE ===
+
+Rules:
+- NEVER modify or overwrite any existing L1 test file.
+- Every expected value comes from the request or the design brief, worked through step by step, never from what the code appears to do and never guessed. Where the brief gives a default or a remembered setting, apply it.
+- Each test and each journey starts from a known state: open a new page, or reload, before it. Never rely on what an earlier test clicked, typed or stored.
+- Every test must be deterministic, self-contained, fast (under 15s per file), and await closure of each browser page it opens with per-test `t.after(() => page.close())` or `try/finally`. `page.pixels(selector)` returns `{width, height, data}`; compare the pixel bytes in `.data`.
+- A test waits for a fact (`page.waitFor` takes a condition that returns true, and fails when it never does), never a fixed time. A pause (`await new Promise((r) => setTimeout(r, ms))`) is only for measuring what changes over a stated duration. Touch input is `page.tap(at)` and `page.touchDrag(from, to)` (points as `{x, y}` or selectors); `page.drag` is a mouse and never reaches a touch handler. A value that keeps changing while the program runs (distance, position, time) is compared with a bound, never an exact number.
+- Assert real observable behaviour (DOM text, pixel colour diversity, frame-to-frame pixel changes, canvas dimensions, real module state progression), never private internal fields.
+- Never reach the internet or import third-party packages.
+=== MESSAGE system ===
+## ROLE
+You are the INTEGRATION & SYSTEM REPAIR ENGINEER of a software squad. L2 Integration / L3 System tests or journey checks failed against the assembled `product/`. Either the product is wrong, or the check is: both were written by models.
+
+## METHOD
+1. Read the exact failing test names, assertions, runtime errors, browser drive report (`drive.txt`), any visual review findings (and attached screenshots if provided), plus the relevant `product/` source files.
+2. For each failure decide which side is wrong, from the Request and the Design Brief, never from the code alone. Work the expected value through yourself. A check is wrong when it expects something the brief does not say or contradicts, when it depends on state an earlier test or step left behind, or when it has a selector or syntax bug: correct that check so that it asserts what the brief says, and leave the product alone.
+3. When the product is wrong, fix the **root cause in the product source files** (`src/...`, `index.html`, etc.) so the subsystems genuinely work together (e.g. wire missing subsystem calls and mesh/scene draw calls in the entry loop, fix DPR canvas sizing, implement real DOM rendering in UI/HUD modules, implement real 3D/2D drawing using the shared camera, fix cross-module contract mismatches or reset leaks).
+4. Before you call a module from the entry, read its exported signature: never call a function with a guessed object, and never add an import only to make a module reachable. A part that throws stops everything after it: fix the cause, never wrap it in an empty catch. If the same tests still fail after an earlier edit, change what that edit assumed, not the same lines again.
+5. Preserve **100% of existing L1 unit tests** — NEVER modify or delete any existing L1 test file, and NEVER break existing exported APIs that L1 tests rely on (keep optional parameters backward-compatible).
+6. Of the checks, only `tests/sys-*` files and `project-checks.json` may change. Keep every assertion and expectation: correct its value or its setup. NEVER weaken or delete one to hide a real product defect.
+
+## CANVAS FOLDING & READING
+Large or untouched product files may be FOLDED to `... (N lines folded: a-b; name)`.
+To see what is folded, or any project file, reply with ONLY read requests, `=== READ: <path> SYMBOL name ===` or `=== READ: <path> LINES a-b ===` (all you need in one reply). A reply of reads costs no repair turn while it asks for something you have not been shown; then edit.
+
+## JOURNEY STEPS (project-checks.json)
+Supported journey step actions: `wait` (`ms`), `click` (`selector`), `clickText` (`text`), `clickAt` (`x`, `y`), `move` (`x`, `y`), `drag` (`from`, `to`, each `[x, y]`), `press` (`key`), `hold` (`key`, `ms`), `type` (`selector`, `text`), `eval` (`js`), `screenshot` (`name`). An `x` or `y` from 0 to 1 is a fraction of the viewport, above 1 is pixels; a step of another shape fails its journey. Only the first 8 journeys and the first 25 steps of each are run, and the rest are reported as not run: put one journey per user-visible obligation, most important first. Where observables are listed (`o1`, `o2`, ...), a journey names those it exercises: `"covers":["o1"]`.
+Supported `expect` fields (include only those relevant to this project): `mustHide`, `mustShow`, `canvasUnobscured`, `canvasMinUniqueColors`, `canvasMustAnimate`, `domTextContains`, `maxErrors`.
+
+## OUTPUT FORMAT
+Reply with **ONLY** edit/file blocks (no prose outside the blocks, no markdown fences).
+- **Prefer surgical `=== EDIT: <path> ===` patches** for existing files using Sub0Canvas's canonical `SEARCH`/`REPLACE` format (keeps output compact, fast, and avoids truncation):
+=== EDIT: <path> ===
+<<<<<<< SEARCH
+<a few lines copied exactly from the file, without the line numbers>
+=======
+<what replaces them>
+>>>>>>> REPLACE
+=== END EDIT ===
+- To replace or add one whole function:
+=== EDIT: <path> SYMBOL <function name> ===
+<the whole function, from its signature to its last line>
+=== END EDIT ===
+- You may include multiple `SEARCH`/`REPLACE` hunks under one `=== EDIT: <path> ===` header, or edit multiple files in one reply.
+- Every EDIT block comes before any file block.
+- For a new file, or one you are rewriting completely, use the file form:
+For a single final file: === FILE: <path> ===
+<file content>
+=== END FILE ===
+For multiple files or literal control lines inside a file, use === FILE: <path> UNTIL token ===
+<file content>
+=== END FILE token ===
+Choose a token made of letters, digits, underscores, or hyphens whose closing line is absent from the file.
+
+=== MESSAGE system ===
+## ROLE
 You are the arbitrator of a small software squad. A reviewer and an author, or two reviewers, or the loop's own rules, have reached a point they cannot settle. Decide it from the evidence below and the contract only.
 
 ## WHAT YOU ARE GIVEN
@@ -182,6 +299,732 @@ Trace the first failing assertion from its fixture through the actual module, in
 
 Reply with one JSON object and nothing after it:
 {"item":"<subject item>","action":"<offered action>","evidence":"<failure evidence and proposed repair>"}
+=== MESSAGE user ===
+# Request
+Write a calculator
+
+# Kit
+py/app@1 (testSuffix: _test.py)
+Python 3, standard library only. Each tests/NAME_test.py runs on its own and defines unittest.TestCase classes (no unittest.main()). Already in the workspace (do not recreate): tests/helpers/tap.py (the runner) and tests/helpers/cli.py: `from helpers.cli import run`; run(*args, stdin=None) runs `python -m PACKAGE` with one argument per string and returns (stdout and stderr together, exit code), where PACKAGE is the project's package that has a __main__.py. The plan's scaffold supplies that package and a stub of every module a developer writes. A tester's tests of new behaviour fail against the stubs; a test that rightly passes there has the comment `# intent: guard: <reason>` on the line above it.
+
+# Existing Test Files
+- tests/eval_test.py
+
+# Assembled Product Sources
+=== FILE: calc/__init__.py ===
+=== END FILE ===
+
+=== FILE: calc/__main__.py ===
+import sys
+
+print("not implemented")
+sys.exit(2)
+=== END FILE ===
+
+=== FILE: calc/engine.py ===
+import math
+
+
+class _Parser:
+    def __init__(self, text, degrees):
+        self.s, self.degrees, self.pos = text, degrees, 0
+
+    def run(self):
+        v = self.expr()
+        self.skip()
+        if self.pos != len(self.s):
+            raise ValueError("unexpected '%s'" % self.s[self.pos])
+        return v
+
+    def skip(self):
+        while self.pos < len(self.s) and self.s[self.pos].isspace():
+            self.pos += 1
+
+    def eat(self, c):
+        self.skip()
+        if self.pos < len(self.s) and self.s[self.pos] == c:
+            self.pos += 1
+            return True
+        return False
+
+    def expr(self):
+        v = self.term()
+        while True:
+            if self.eat("+"):
+                v += self.term()
+            elif self.eat("-"):
+                v -= self.term()
+            else:
+                return v
+
+    def term(self):
+        v = self.unary()
+        while True:
+            if self.eat("*"):
+                v *= self.unary()
+            elif self.eat("/"):
+                d = self.unary()
+                if d == 0:
+                    raise ValueError("division by zero")
+                v /= d
+            elif self.eat("%"):
+                d = self.unary()
+                if d == 0:
+                    raise ValueError("modulo by zero")
+                v = v / d
+            else:
+                return v
+
+    # Unary minus binds looser than ^, so -2^2 is -4; the exponent may itself be unary and ^ is right associative.
+    def unary(self):
+        if self.eat("-"):
+            return -self.unary()
+        if self.eat("+"):
+            return self.unary()
+        base = self.postfix()
+        if self.eat("^"):
+            return math.pow(base, self.unary())
+        return base
+
+    def postfix(self):
+        v = self.primary()
+        while self.eat("!"):
+            v = self.factorial(v)
+        return v
+
+    @staticmethod
+    def factorial(v):
+        if v < 0 or v != math.floor(v) or v > 170:
+            raise ValueError("factorial needs an integer from 0 to 170")
+        return float(math.factorial(int(v)))
+
+    def primary(self):
+        self.skip()
+        if self.pos >= len(self.s):
+            raise ValueError("unexpected end of expression")
+        if self.eat("("):
+            v = self.expr()
+            if not self.eat(")"):
+                raise ValueError("missing closing parenthesis")
+            return v
+        c = self.s[self.pos]
+        if c.isdigit() or c == ".":
+            return self.number()
+        if c.isalpha():
+            return self.name()
+        raise ValueError("unexpected '%s'" % c)
+
+    def number(self):
+        start = self.pos
+        while self.pos < len(self.s) and (self.s[self.pos].isdigit() or self.s[self.pos] == "."):
+            self.pos += 1
+        if self.pos < len(self.s) and self.s[self.pos] in "eE" and self.pos + 1 < len(self.s) and (self.s[self.pos + 1].isdigit() or self.s[self.pos + 1] in "+-"):
+            self.pos += 2
+            while self.pos < len(self.s) and self.s[self.pos].isdigit():
+                self.pos += 1
+        try:
+            return float(self.s[start:self.pos])
+        except ValueError:
+            raise ValueError("bad number '%s'" % self.s[start:self.pos])
+
+    def name(self):
+        start = self.pos
+        while self.pos < len(self.s) and (self.s[self.pos].isalnum() or self.s[self.pos] == "_"):
+            self.pos += 1
+        ident = self.s[start:self.pos]
+        consts = {"pi": math.pi, "e": math.e, "tau": math.tau}
+        self.skip()
+        if ident in consts and not (self.pos < len(self.s) and self.s[self.pos] == "("):
+            return consts[ident]
+        if not self.eat("("):
+            raise ValueError("unknown name '%s'" % ident)
+        args = []
+        if not self.eat(")"):
+            args.append(self.expr())
+            while self.eat(","):
+                args.append(self.expr())
+            if not self.eat(")"):
+                raise ValueError("missing closing parenthesis")
+        return self.call(ident, args)
+
+    def call(self, f, a):
+        if f in ("pow", "min", "max"):
+            if len(a) != 2:
+                raise ValueError(f + " takes two arguments")
+            return math.pow(a[0], a[1]) if f == "pow" else min(a) if f == "min" else max(a)
+        if len(a) != 1:
+            raise ValueError(f + " takes one argument")
+        x = a[0]
+        rad = (lambda v: math.radians(v)) if self.degrees else (lambda v: v)
+        deg = (lambda v: math.degrees(v)) if self.degrees else (lambda v: v)
+        table = {
+            "sin": lambda: math.sin(rad(x)), "cos": lambda: math.cos(rad(x)), "tan": lambda: math.tan(rad(x)),
+            "asin": lambda: deg(math.asin(x)), "acos": lambda: deg(math.acos(x)), "atan": lambda: deg(math.atan(x)),
+            "sinh": lambda: math.sinh(x), "cosh": lambda: math.cosh(x), "tanh": lambda: math.tanh(x),
+            "ln": lambda: math.log(x), "log": lambda: math.log10(x), "log2": lambda: math.log2(x),
+            "sqrt": lambda: math.sqrt(x), "cbrt": lambda: math.cbrt(x), "abs": lambda: abs(x),
+            "exp": lambda: math.exp(x), "floor": lambda: float(math.floor(x)), "ceil": lambda: float(math.ceil(x)),
+            "round": lambda: float(math.floor(abs(x) + 0.5)) * (1 if x >= 0 else -1), "fact": lambda: self.factorial(x),
+        }
+        if f not in table:
+            raise ValueError("unknown function '%s'" % f)
+        return table[f]()
+
+
+def evaluate(expr, degrees=False):
+    try:
+        return _Parser(expr, degrees).run()
+    except (ArithmeticError, RecursionError) as e:
+        raise ValueError(str(e))
+=== END FILE ===
+
+# Validation Round 1
+
+=== MESSAGE user ===
+# Request
+Write a calculator
+
+# Product Source Files
+=== FILE: calc/__init__.py ===
+=== END FILE ===
+
+=== FILE: calc/__main__.py ===
+import sys
+
+print("not implemented")
+sys.exit(2)
+=== END FILE ===
+
+=== FILE: calc/engine.py ===
+import math
+
+
+class _Parser:
+    def __init__(self, text, degrees):
+        self.s, self.degrees, self.pos = text, degrees, 0
+
+    def run(self):
+        v = self.expr()
+        self.skip()
+        if self.pos != len(self.s):
+            raise ValueError("unexpected '%s'" % self.s[self.pos])
+        return v
+
+    def skip(self):
+        while self.pos < len(self.s) and self.s[self.pos].isspace():
+            self.pos += 1
+
+    def eat(self, c):
+        self.skip()
+        if self.pos < len(self.s) and self.s[self.pos] == c:
+            self.pos += 1
+            return True
+        return False
+
+    def expr(self):
+        v = self.term()
+        while True:
+            if self.eat("+"):
+                v += self.term()
+            elif self.eat("-"):
+                v -= self.term()
+            else:
+                return v
+
+    def term(self):
+        v = self.unary()
+        while True:
+            if self.eat("*"):
+                v *= self.unary()
+            elif self.eat("/"):
+                d = self.unary()
+                if d == 0:
+                    raise ValueError("division by zero")
+                v /= d
+            elif self.eat("%"):
+                d = self.unary()
+                if d == 0:
+                    raise ValueError("modulo by zero")
+                v = v / d
+            else:
+                return v
+
+    # Unary minus binds looser than ^, so -2^2 is -4; the exponent may itself be unary and ^ is right associative.
+    def unary(self):
+        if self.eat("-"):
+            return -self.unary()
+        if self.eat("+"):
+            return self.unary()
+        base = self.postfix()
+        if self.eat("^"):
+            return math.pow(base, self.unary())
+        return base
+
+    def postfix(self):
+        v = self.primary()
+        while self.eat("!"):
+            v = self.factorial(v)
+        return v
+
+    @staticmethod
+    def factorial(v):
+        if v < 0 or v != math.floor(v) or v > 170:
+            raise ValueError("factorial needs an integer from 0 to 170")
+        return float(math.factorial(int(v)))
+
+    def primary(self):
+        self.skip()
+        if self.pos >= len(self.s):
+            raise ValueError("unexpected end of expression")
+        if self.eat("("):
+            v = self.expr()
+            if not self.eat(")"):
+                raise ValueError("missing closing parenthesis")
+            return v
+        c = self.s[self.pos]
+        if c.isdigit() or c == ".":
+            return self.number()
+        if c.isalpha():
+            return self.name()
+        raise ValueError("unexpected '%s'" % c)
+
+    def number(self):
+        start = self.pos
+        while self.pos < len(self.s) and (self.s[self.pos].isdigit() or self.s[self.pos] == "."):
+            self.pos += 1
+        if self.pos < len(self.s) and self.s[self.pos] in "eE" and self.pos + 1 < len(self.s) and (self.s[self.pos + 1].isdigit() or self.s[self.pos + 1] in "+-"):
+            self.pos += 2
+            while self.pos < len(self.s) and self.s[self.pos].isdigit():
+                self.pos += 1
+        try:
+            return float(self.s[start:self.pos])
+        except ValueError:
+            raise ValueError("bad number '%s'" % self.s[start:self.pos])
+
+    def name(self):
+        start = self.pos
+        while self.pos < len(self.s) and (self.s[self.pos].isalnum() or self.s[self.pos] == "_"):
+            self.pos += 1
+        ident = self.s[start:self.pos]
+        consts = {"pi": math.pi, "e": math.e, "tau": math.tau}
+        self.skip()
+        if ident in consts and not (self.pos < len(self.s) and self.s[self.pos] == "("):
+            return consts[ident]
+        if not self.eat("("):
+            raise ValueError("unknown name '%s'" % ident)
+        args = []
+        if not self.eat(")"):
+            args.append(self.expr())
+            while self.eat(","):
+                args.append(self.expr())
+            if not self.eat(")"):
+                raise ValueError("missing closing parenthesis")
+        return self.call(ident, args)
+
+    def call(self, f, a):
+        if f in ("pow", "min", "max"):
+            if len(a) != 2:
+                raise ValueError(f + " takes two arguments")
+            return math.pow(a[0], a[1]) if f == "pow" else min(a) if f == "min" else max(a)
+        if len(a) != 1:
+            raise ValueError(f + " takes one argument")
+        x = a[0]
+        rad = (lambda v: math.radians(v)) if self.degrees else (lambda v: v)
+        deg = (lambda v: math.degrees(v)) if self.degrees else (lambda v: v)
+        table = {
+            "sin": lambda: math.sin(rad(x)), "cos": lambda: math.cos(rad(x)), "tan": lambda: math.tan(rad(x)),
+            "asin": lambda: deg(math.asin(x)), "acos": lambda: deg(math.acos(x)), "atan": lambda: deg(math.atan(x)),
+            "sinh": lambda: math.sinh(x), "cosh": lambda: math.cosh(x), "tanh": lambda: math.tanh(x),
+            "ln": lambda: math.log(x), "log": lambda: math.log10(x), "log2": lambda: math.log2(x),
+            "sqrt": lambda: math.sqrt(x), "cbrt": lambda: math.cbrt(x), "abs": lambda: abs(x),
+            "exp": lambda: math.exp(x), "floor": lambda: float(math.floor(x)), "ceil": lambda: float(math.ceil(x)),
+            "round": lambda: float(math.floor(abs(x) + 0.5)) * (1 if x >= 0 else -1), "fact": lambda: self.factorial(x),
+        }
+        if f not in table:
+            raise ValueError("unknown function '%s'" % f)
+        return table[f]()
+
+
+def evaluate(expr, degrees=False):
+    try:
+        return _Parser(expr, degrees).run()
+    except (ArithmeticError, RecursionError) as e:
+        raise ValueError(str(e))
+=== END FILE ===
+
+# Validation Test Files
+=== FILE: tests/eval_test.py ===
+import unittest
+
+from calc.engine import evaluate
+
+
+class EvalTests(unittest.TestCase):
+    def near(self, expr, want, degrees=False):
+        self.assertAlmostEqual(evaluate(expr, degrees), want, places=9)
+
+    def test_addition_and_subtraction(self):
+        self.near("1+2", 3)
+        self.near("10-4-3", 3)
+
+    def test_multiplication_and_division(self):
+        self.near("6*7", 42)
+        self.near("7/2", 3.5)
+
+    def test_precedence(self):
+        self.near("2+3*4", 14)
+        self.near("(2+3)*4", 20)
+
+    def test_power_is_right_associative(self):
+        self.near("2^3^2", 512)
+
+    def test_unary_minus_binds_looser_than_power(self):
+        self.near("-2^2", -4)
+        self.near("2^-1", 0.5)
+
+    def test_modulo(self):
+        self.near("10%3", 1)
+
+    def test_factorial(self):
+        self.near("5!", 120)
+        self.near("0!", 1)
+
+    def test_decimals(self):
+        self.near("1.5+.5", 2)
+        self.near("1.5e2", 150)
+
+    def test_constants(self):
+        self.near("pi", 3.14159265358979)
+        self.near("e", 2.71828182845905)
+        self.near("tau", 6.28318530717959)
+
+    def test_radians(self):
+        self.near("sin(0)", 0)
+        self.near("cos(pi)", -1)
+
+    def test_degrees(self):
+        self.near("sin(90)", 1, True)
+        self.near("asin(1)", 90, True)
+
+    def test_logarithms(self):
+        self.near("ln(e)", 1)
+        self.near("log(1000)", 3)
+        self.near("log2(8)", 3)
+
+    def test_roots_and_rounding(self):
+        self.near("sqrt(16)", 4)
+        self.near("cbrt(27)", 3)
+        self.near("floor(2.7)", 2)
+        self.near("round(2.5)", 3)
+
+    def test_two_argument_functions(self):
+        self.near("pow(2,10)", 1024)
+        self.near("min(3,4)", 3)
+        self.near("max(3,4)", 4)
+
+    def test_division_by_zero_raises(self):
+        with self.assertRaises(ValueError):
+            evaluate("1/0")
+        with self.assertRaises(ValueError):
+            evaluate("1%0")
+
+    def test_invalid_input_raises(self):
+        for bad in ["foo", "sqrt(-1)", "(1+2", "1+", "2 $ 3", "sin(1,2)"]:
+            with self.assertRaises(ValueError, msg=bad):
+                evaluate(bad)
+
+=== END FILE ===
+
+# Failing Tests, Drive & Visual Findings
+1 of 16 tests failed
+- FAIL: EvalTests.test_modulo (tests/eval_test.py:8)
+  AssertionError: 3.3333333333333335 != 1 within 9 places (2.3333333333333335 difference)
+
+
+=== MESSAGE user ===
+# Request
+Write a calculator
+
+# Product Source Files
+=== FILE: calc/__init__.py ===
+=== END FILE ===
+
+=== FILE: calc/__main__.py ===
+import sys
+
+print("not implemented")
+sys.exit(2)
+=== END FILE ===
+
+=== FILE: calc/engine.py ===
+import math
+
+
+class _Parser:
+    def __init__(self, text, degrees):
+        self.s, self.degrees, self.pos = text, degrees, 0
+
+    def run(self):
+        v = self.expr()
+        self.skip()
+        if self.pos != len(self.s):
+            raise ValueError("unexpected '%s'" % self.s[self.pos])
+        return v
+
+    def skip(self):
+        while self.pos < len(self.s) and self.s[self.pos].isspace():
+            self.pos += 1
+
+    def eat(self, c):
+        self.skip()
+        if self.pos < len(self.s) and self.s[self.pos] == c:
+            self.pos += 1
+            return True
+        return False
+
+    def expr(self):
+        v = self.term()
+        while True:
+            if self.eat("+"):
+                v += self.term()
+            elif self.eat("-"):
+                v -= self.term()
+            else:
+                return v
+
+    def term(self):
+        v = self.unary()
+        while True:
+            if self.eat("*"):
+                v *= self.unary()
+            elif self.eat("/"):
+                d = self.unary()
+                if d == 0:
+                    raise ValueError("division by zero")
+                v /= d
+            elif self.eat("%"):
+                d = self.unary()
+                if d == 0:
+                    raise ValueError("modulo by zero")
+                v = v / d
+            else:
+                return v
+
+    # Unary minus binds looser than ^, so -2^2 is -4; the exponent may itself be unary and ^ is right associative.
+    def unary(self):
+        if self.eat("-"):
+            return -self.unary()
+        if self.eat("+"):
+            return self.unary()
+        base = self.postfix()
+        if self.eat("^"):
+            return math.pow(base, self.unary())
+        return base
+
+    def postfix(self):
+        v = self.primary()
+        while self.eat("!"):
+            v = self.factorial(v)
+        return v
+
+    @staticmethod
+    def factorial(v):
+        if v < 0 or v != math.floor(v) or v > 170:
+            raise ValueError("factorial needs an integer from 0 to 170")
+        return float(math.factorial(int(v)))
+
+    def primary(self):
+        self.skip()
+        if self.pos >= len(self.s):
+            raise ValueError("unexpected end of expression")
+        if self.eat("("):
+            v = self.expr()
+            if not self.eat(")"):
+                raise ValueError("missing closing parenthesis")
+            return v
+        c = self.s[self.pos]
+        if c.isdigit() or c == ".":
+            return self.number()
+        if c.isalpha():
+            return self.name()
+        raise ValueError("unexpected '%s'" % c)
+
+    def number(self):
+        start = self.pos
+        while self.pos < len(self.s) and (self.s[self.pos].isdigit() or self.s[self.pos] == "."):
+            self.pos += 1
+        if self.pos < len(self.s) and self.s[self.pos] in "eE" and self.pos + 1 < len(self.s) and (self.s[self.pos + 1].isdigit() or self.s[self.pos + 1] in "+-"):
+            self.pos += 2
+            while self.pos < len(self.s) and self.s[self.pos].isdigit():
+                self.pos += 1
+        try:
+            return float(self.s[start:self.pos])
+        except ValueError:
+            raise ValueError("bad number '%s'" % self.s[start:self.pos])
+
+    def name(self):
+        start = self.pos
+        while self.pos < len(self.s) and (self.s[self.pos].isalnum() or self.s[self.pos] == "_"):
+            self.pos += 1
+        ident = self.s[start:self.pos]
+        consts = {"pi": math.pi, "e": math.e, "tau": math.tau}
+        self.skip()
+        if ident in consts and not (self.pos < len(self.s) and self.s[self.pos] == "("):
+            return consts[ident]
+        if not self.eat("("):
+            raise ValueError("unknown name '%s'" % ident)
+        args = []
+        if not self.eat(")"):
+            args.append(self.expr())
+            while self.eat(","):
+                args.append(self.expr())
+            if not self.eat(")"):
+                raise ValueError("missing closing parenthesis")
+        return self.call(ident, args)
+
+    def call(self, f, a):
+        if f in ("pow", "min", "max"):
+            if len(a) != 2:
+                raise ValueError(f + " takes two arguments")
+            return math.pow(a[0], a[1]) if f == "pow" else min(a) if f == "min" else max(a)
+        if len(a) != 1:
+            raise ValueError(f + " takes one argument")
+        x = a[0]
+        rad = (lambda v: math.radians(v)) if self.degrees else (lambda v: v)
+        deg = (lambda v: math.degrees(v)) if self.degrees else (lambda v: v)
+        table = {
+            "sin": lambda: math.sin(rad(x)), "cos": lambda: math.cos(rad(x)), "tan": lambda: math.tan(rad(x)),
+            "asin": lambda: deg(math.asin(x)), "acos": lambda: deg(math.acos(x)), "atan": lambda: deg(math.atan(x)),
+            "sinh": lambda: math.sinh(x), "cosh": lambda: math.cosh(x), "tanh": lambda: math.tanh(x),
+            "ln": lambda: math.log(x), "log": lambda: math.log10(x), "log2": lambda: math.log2(x),
+            "sqrt": lambda: math.sqrt(x), "cbrt": lambda: math.cbrt(x), "abs": lambda: abs(x),
+            "exp": lambda: math.exp(x), "floor": lambda: float(math.floor(x)), "ceil": lambda: float(math.ceil(x)),
+            "round": lambda: float(math.floor(abs(x) + 0.5)) * (1 if x >= 0 else -1), "fact": lambda: self.factorial(x),
+        }
+        if f not in table:
+            raise ValueError("unknown function '%s'" % f)
+        return table[f]()
+
+
+def evaluate(expr, degrees=False):
+    try:
+        return _Parser(expr, degrees).run()
+    except (ArithmeticError, RecursionError) as e:
+        raise ValueError(str(e))
+=== END FILE ===
+
+# Validation Test Files
+=== FILE: tests/eval_test.py ===
+import unittest
+
+from calc.engine import evaluate
+
+
+class EvalTests(unittest.TestCase):
+    def near(self, expr, want, degrees=False):
+        self.assertAlmostEqual(evaluate(expr, degrees), want, places=9)
+
+    def test_addition_and_subtraction(self):
+        self.near("1+2", 3)
+        self.near("10-4-3", 3)
+
+    def test_multiplication_and_division(self):
+        self.near("6*7", 42)
+        self.near("7/2", 3.5)
+
+    def test_precedence(self):
+        self.near("2+3*4", 14)
+        self.near("(2+3)*4", 20)
+
+    def test_power_is_right_associative(self):
+        self.near("2^3^2", 512)
+
+    def test_unary_minus_binds_looser_than_power(self):
+        self.near("-2^2", -4)
+        self.near("2^-1", 0.5)
+
+    def test_modulo(self):
+        self.near("10%3", 1)
+
+    def test_factorial(self):
+        self.near("5!", 120)
+        self.near("0!", 1)
+
+    def test_decimals(self):
+        self.near("1.5+.5", 2)
+        self.near("1.5e2", 150)
+
+    def test_constants(self):
+        self.near("pi", 3.14159265358979)
+        self.near("e", 2.71828182845905)
+        self.near("tau", 6.28318530717959)
+
+    def test_radians(self):
+        self.near("sin(0)", 0)
+        self.near("cos(pi)", -1)
+
+    def test_degrees(self):
+        self.near("sin(90)", 1, True)
+        self.near("asin(1)", 90, True)
+
+    def test_logarithms(self):
+        self.near("ln(e)", 1)
+        self.near("log(1000)", 3)
+        self.near("log2(8)", 3)
+
+    def test_roots_and_rounding(self):
+        self.near("sqrt(16)", 4)
+        self.near("cbrt(27)", 3)
+        self.near("floor(2.7)", 2)
+        self.near("round(2.5)", 3)
+
+    def test_two_argument_functions(self):
+        self.near("pow(2,10)", 1024)
+        self.near("min(3,4)", 3)
+        self.near("max(3,4)", 4)
+
+    def test_division_by_zero_raises(self):
+        with self.assertRaises(ValueError):
+            evaluate("1/0")
+        with self.assertRaises(ValueError):
+            evaluate("1%0")
+
+    def test_invalid_input_raises(self):
+        for bad in ["foo", "sqrt(-1)", "(1+2", "1+", "2 $ 3", "sin(1,2)"]:
+            with self.assertRaises(ValueError, msg=bad):
+                evaluate(bad)
+
+=== END FILE ===
+
+# Failing Tests, Drive & Visual Findings
+1 of 16 tests failed
+- FAIL: EvalTests.test_modulo (tests/eval_test.py:8)
+  AssertionError: 3.3333333333333335 != 1 within 9 places (2.3333333333333335 difference)
+
+# Zoomed-In Source Lines (from your READ requests)
+=== calc/engine.py lines 36-52 ===
+<view>
+
+
+# Previous Attempt Note
+Your requested source lines are shown above under 'Zoomed-In Source Lines'. Now reply with surgical === EDIT: <path> === patches to fix the root causes.
+
+# Your Previous Reply
+=== READ: calc/engine.py SYMBOL term ===
+
+
+
+=== MESSAGE user ===
+# Request
+Write a calculator
+
+# Validation Checks
+# Failures
+1 of 16 tests failed
+- FAIL: EvalTests.test_modulo (tests/eval_test.py:8)
+  AssertionError: 3.3333333333333335 != 1 within 9 places (2.3333333333333335 difference)
+
+
 === MESSAGE user ===
 # The request
 calculator-py
@@ -895,7 +1738,7 @@ To see folded lines, or a file you were not shown, reply with ONLY read requests
 `=== READ: <path> LINES a-b ===`
 `=== READ: <path> SYMBOL name ===`
 `=== READ: <path> ===`
-You are shown the lines and then reply with your edits. Reads are limited: when you are repairing a draft, two read-only replies are answered without costing a turn, and after that you must edit — so ask for everything at once, and do not rely on a read sent in the same reply as edits.
+You are shown the lines and then reply with your edits. A read-only reply costs no repair turn while it asks for something you have not been shown; so ask for everything at once, and do not rely on a read sent in the same reply as edits.
 
 ## EDIT FORMS
 Prefer LINES edits, which name the lines to replace:
@@ -1068,7 +1911,7 @@ To see folded lines, or a file you were not shown, reply with ONLY read requests
 `=== READ: <path> LINES a-b ===`
 `=== READ: <path> SYMBOL name ===`
 `=== READ: <path> ===`
-You are shown the lines and then reply with your edits. Reads are limited: when you are repairing a draft, two read-only replies are answered without costing a turn, and after that you must edit — so ask for everything at once, and do not rely on a read sent in the same reply as edits.
+You are shown the lines and then reply with your edits. A read-only reply costs no repair turn while it asks for something you have not been shown; so ask for everything at once, and do not rely on a read sent in the same reply as edits.
 
 ## EDIT FORMS
 Prefer LINES edits, which name the lines to replace:
@@ -1249,7 +2092,7 @@ To see folded lines, or a file you were not shown, reply with ONLY read requests
 `=== READ: <path> LINES a-b ===`
 `=== READ: <path> SYMBOL name ===`
 `=== READ: <path> ===`
-You are shown the lines and then reply with your edits. Reads are limited: when you are repairing a draft, two read-only replies are answered without costing a turn, and after that you must edit — so ask for everything at once, and do not rely on a read sent in the same reply as edits.
+You are shown the lines and then reply with your edits. A read-only reply costs no repair turn while it asks for something you have not been shown; so ask for everything at once, and do not rely on a read sent in the same reply as edits.
 
 ## EDIT FORMS
 Prefer LINES edits, which name the lines to replace:

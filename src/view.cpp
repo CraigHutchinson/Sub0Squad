@@ -186,6 +186,31 @@ RenderedView renderView(const ViewInput& input, const ViewOpen& open, const View
     return out;
 }
 
+std::string fileView(const std::string& path, const std::string& text, const std::string& focus, std::size_t room)
+{
+    ViewInput input;
+    input.attempt[path] = text;
+    input.own = {path};
+    return renderView(input, {focus, {}}, {0, room, {1.0, false}}).own[path];
+}
+
+bool ReadAllowance::note(const ReadRequest& request, const ReadResolved& shown)
+{
+    if (!shown.found) return true;
+    if (shown.from <= 0)
+        return others.insert(request.path + " " + request.symbol + " " + std::to_string(request.from) + "-" + std::to_string(request.to)).second;
+    bool fresh = false;
+    for (int line = shown.from; line <= std::max(shown.from, shown.to); ++line) fresh = lines[request.path].insert(line).second || fresh;
+    return fresh;
+}
+
+bool ReadAllowance::spend(bool showedNew)
+{
+    ++replies;
+    if (!showedNew) ++redundant;
+    return (!showedNew && redundant > 1) || replies > kReadCeiling;
+}
+
 std::string keptTarget(std::string_view path, const std::string& text, const ReadRequest& request)
 {
     if (!request.symbol.empty()) return targetExists(path, text, request.symbol) ? stableTarget(request.symbol) : std::string{};
@@ -281,7 +306,7 @@ ReadResolved resolveRead(const ReadRequest& request, const std::map<std::string,
         return {"=== " + request.path + ": no such file in the project ===\nThe project's files: " + names + "\n", 0, 0, false};
     }
     std::string answer = "=== " + asked.path + ": read only, " + file->second.origin + " ===\n";
-    if (asked.from == 0 && asked.symbol.empty()) return {answer + draftView(asked.path, file->second.text, "", room) + "\n", 0, 0, true};
+    if (asked.from == 0 && asked.symbol.empty()) return {answer + fileView(asked.path, file->second.text, "", room) + "\n", 0, 0, true};
     const auto shown = readAnswer(asked, file->second.text);
     return {answer + shown.text, shown.from, shown.to, true};
 }
