@@ -3,7 +3,8 @@
 EVERY PROMPT GIVEN HERE LEAVES THE MACHINE. Callers run only when the owner asked for such a run (docs/core/status.md section 5).
 
 The call has no tools, no settings, no slash commands, no saved session and an empty working directory: the model sees the system prompt and the
-message, nothing of this machine. The command line uses the sign-in it already has; nothing here reads a credential.
+message, nothing of this machine. The command line uses the sign-in it already has; nothing here reads a credential. With a claude.ai sign-in the command line itself adds the
+account's e-mail, a line naming the Claude agent and a block about the call's machine to what the model sees (probe of 2026-12-24).
 
 Caching. The command line marks its prompt for Claude's prompt cache itself; this module decides only the layout. Text that is the same across calls
 goes in the system prompt, which is sent first, so a later call with the same system prompt reads it from the cache (at a tenth of the input price, or
@@ -12,7 +13,6 @@ cached at all. What a call wrote to and read from the cache is in its usage, so 
 """
 import json
 import os
-import re
 import subprocess
 import tempfile
 import time
@@ -21,7 +21,8 @@ from pathlib import Path
 import prices
 
 EFFORTS = ("low", "medium", "high", "xhigh", "max")
-IDENTITY = re.compile(r"^CLAUDE\w*(EMAIL|_UUID|SESSION_ID)")
+# The `CLAUDE*` variables that carry the sign-in or the provider; every other one belongs to the session the caller happens to be in.
+SIGN_IN = ("CLAUDE_CONFIG_DIR", "CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX", "CLAUDE_CODE_MAX_OUTPUT_TOKENS")
 # The command line's own outcome words (`subtype`) and what the squad makes of them.
 FAILURES = (("max_budget", "quota_exhausted"), ("rate_limit", "rate_limited"), ("429", "rate_limited"), ("overloaded", "rate_limited"),
             ("credit", "quota_exhausted"), ("usage limit", "quota_exhausted"), ("quota", "quota_exhausted"), ("billing", "quota_exhausted"),
@@ -73,8 +74,8 @@ def call(cli, model, system, prompt, *, effort=None, max_output=None, budget_usd
         empty.mkdir()
         system_file = Path(work, "system.txt")
         system_file.write_text(system or "Follow the instructions in the message.", encoding="utf-8")
-        # Who the caller is, and which session it is in, are no part of the call: a squad run started from a Claude session would pass them on.
-        env = {name: value for name, value in os.environ.items() if not IDENTITY.search(name)}
+        # A squad run started from a Claude session would pass that session on: the caller's identity, and some 250 prompt tokens a call.
+        env = {name: value for name, value in os.environ.items() if not name.startswith("CLAUDE") or name in SIGN_IN}
         if max_output:
             env["CLAUDE_CODE_MAX_OUTPUT_TOKENS"] = str(int(max_output))   # the reply's limit, thinking included
         try:

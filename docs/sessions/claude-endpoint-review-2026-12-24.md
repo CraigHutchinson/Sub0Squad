@@ -80,6 +80,13 @@ read.
 Budget: `claude_bridge.py --port 8193 --budget-status` (no call). At the cap, the workflow pauses; `--adjust-budget --cap N` then
 `sub0squad project resume w-000001` continues.
 
+## Probe (2026-12-24, Haiku 5.5, claude 2.1.358, claude.ai sign-in)
+
+The system prompt and the message reach the model whole, with no tools, project instructions, memory or git status. Prompt caching works: the second
+and third calls read 3,795 of about 4,700 prompt tokens from cache, so decision 3 is not needed for caching. The command line also adds a "You are a
+Claude agent" line, a block about the call's machine and the account's e-mail, and no option tried removes the last two lines with this sign-in; an API
+key (`--bare`, or the Messages API) is the likely way. Sonnet 5.6 answers on this version.
+
 ## Cost estimates
 
 These use calc-8's recorded tokens (4.66 M in, 0.51 M out, over 166 jobs, all prompts under 100 K tokens) at the 2026-12-24 list prices in
