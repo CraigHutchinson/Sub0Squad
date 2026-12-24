@@ -438,7 +438,7 @@ void everyRow()
         CHECK_EQ(plain.findings.size(), 8u);   // the file holds every one
         CHECK(plain.findings[0].file == "tests/a.test.mjs" && plain.findings[0].line == 1 && plain.findings[0].expected == "2");
         {   // a helper called wrongly is the test's own fault, though against stubs a failure is what was expected
-            const Verdict misused = judged(seenAs(Role::tests, report(3, 3, "Error: FAKE-DOM MISUSE: add(tag, props) takes a tag first")));
+            const Verdict misused = judged(seenAs(Role::tests, report(3, 3, "Error: S0Q-MISUSE: add(tag, props) takes a tag first")));
             CHECK(misused.cls == FailureClass::formatError && misused.outcome != Outcome::pass);
         }
         {   // a method missing on a value of the test's own is a failing test; on something the tests import, a gap

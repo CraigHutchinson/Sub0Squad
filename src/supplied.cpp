@@ -477,7 +477,7 @@ std::vector<std::string> unsuppliedUses(const KitManifest& kit, const std::strin
     for (const Bound& b : bound) {
         if (b.local.empty() || b.member->returns.empty()) continue;
         const std::string call = "\\s*=\\s*(?:await\\s+)?" + b.local + "\\s*\\(";
-        const std::regex result{"\\b([A-Za-z_$][\\w$]*)" + call}, destructured{"\\{([^}]*)\\}" + call};
+        const std::regex result{"\\b([A-Za-z_$][\\w$]*)" + call}, destructured{"\\{([^{}]*)\\}" + call};   // the innermost braces: not a block that holds the line
         std::set<std::string> holders;
         for (std::sregex_iterator it{text.begin(), text.end(), result}, end; it != end; ++it) holders.insert((*it)[1]);
         for (std::sregex_iterator it{text.begin(), text.end(), destructured}, end; it != end; ++it) {

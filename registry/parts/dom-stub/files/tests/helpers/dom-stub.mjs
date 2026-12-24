@@ -108,7 +108,7 @@ export function createDom() {
   const add = (tag, props = {}, parent = body) => {
     // `add('input-a')` would make an <input-a> element with no id: a test so written fails against every correct program.
     if (!TAGS.has(String(tag).toLowerCase()))
-      throw new Error(`FAKE-DOM MISUSE: add(tag, props) takes a tag first, and '${tag}' is not one. For an element with that id: add('div', { id: '${tag}' }).`);
+      throw new Error(`S0Q-MISUSE: add(tag, props) takes a tag first, and '${tag}' is not one. For an element with that id: add('div', { id: '${tag}' }).`);
     const element = new Element(tag, props.id || '');
     const { dataset, ...rest } = props;
     Object.assign(element, rest);

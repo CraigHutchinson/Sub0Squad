@@ -645,6 +645,7 @@ void checkSupplied()
                                         "test('x', async () => { await page.fill('#a', '1'); await page.fillForm('#a'); assert.deepEqual(page.errors, []); });\n",
             "`page.fillForm`");
     refused(app, "tests/logic.test.mjs", "import { createDom } from './helpers/dom-stub.mjs';\nconst { document, add, body } = createDom();\n", "`body`");
+    refused(app, "tests/logic.test.mjs", "import { createDom } from './helpers/dom-stub.mjs';\ntest('x', () => {\n  const { add, frames } = createDom();\n});\n", "`frames`");
     refused(app, "tests/a.test.mjs", "import guard from './helpers/net-guard.mjs';\n", "has none");
     refused(builtinKit("py/app@1"), "tests/app_test.py", "from helpers.cli import run, runner\n", "`runner` of tests/helpers/cli.py");
     // What the supplied files do provide, and what is not theirs (the project's own modules, node's), is no business of the rule.

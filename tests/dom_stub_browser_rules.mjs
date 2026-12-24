@@ -19,6 +19,6 @@ one.after(two);
 assert.deepEqual([box.firstChild, box.lastChild, one.nextElementSibling, two.parentElement], [one, two, two, box]);
 box.replaceChildren(two);
 assert.equal(box.firstChild, two);
-assert.throws(() => createDom().add('input-a'), /FAKE-DOM MISUSE: add\(tag, props\)/);   // an id passed as the tag
+assert.throws(() => createDom().add('input-a'), /S0Q-MISUSE: add\(tag, props\)/);   // an id passed as the tag
 assert.equal(createDom().add('input', { id: 'input-a' }).id, 'input-a');
 console.log('the fake DOM refuses what a browser refuses, and does what it does');

@@ -402,7 +402,10 @@ script's exports (a function's signature, its doc line, and the members of the o
   names only what exists (calc-haiku-1's plan required a `serveStatic` that `serve.mjs` never had);
 - `unsuppliedUses(kit, path, source)` lists what a test uses of a supplied file that the file does not provide: a named, default,
   namespace or dynamic import, and a member read of what one of its functions returned. The gate refuses such a test when it is written
-  (section 7).
+  (section 7), as "a test that cannot pass", and tells its author to raise a CONCERN if the acceptance asks for more.
+
+A supplied helper that is called in a way no program can satisfy (the fake DOM's `add('input-a')`) throws an error that starts
+`S0Q-MISUSE:` (`kMisuseMarker`): the judge holds the test's author to it although, against stubs, a failure was expected.
 
 The briefs say how to use the helpers (which to choose, what to close, what to wait for) and no longer list their methods.
 

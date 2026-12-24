@@ -664,6 +664,29 @@ void flexibleDivisionGate(const fs::path& base)
     CHECK_EQ(acceptedText(dir, "spec", "tests/double_test.py").value_or(""), doubleTest);
 }
 
+/// A test that relies on something a supplied file does not provide is refused when it is written (calc-haiku-1 required `serve.serveStatic`): no
+/// program can make it pass, since the supplied files are read only. What the files do provide is no business of the rule.
+void unsuppliedGate(const fs::path& base)
+{
+    const auto plan = Plan::fromJson(R"J({"schema":"plan-4","task":"a doubling app","kit":"py/app@1","project":"double",
+"items":[{"id":"spec","title":"tests","goal":"test the app","files":["tests/app_test.py"],"deps":[],"complexity":1,
+  "card":{"context":"c","contract":"python -m calc 2 prints 4","acceptance":["it doubles"],"include":[],"notes":[],"examples":["2 -> 4"]},
+  "gate":{"minTests":1,"tests":["tests/app_test.py"]},"rev":1}],
+"scaffold":[{"path":"calc/__init__.py","content":"\n"},{"path":"calc/__main__.py","content":"import sys\nprint('not implemented')\nsys.exit(2)\n"}]})J");
+    CHECK(plan.has_value());
+    if (!plan) { std::fprintf(stderr, "%s\n", plan.error().c_str()); return; }
+    if (!findRunner("unittest")->probe(builtinKit("py/app@1")).empty()) return;
+    const fs::path dir = workflow(base, "unsupplied-gate", *plan);
+    const std::string test = "import unittest\n\nfrom helpers.cli import run, run_app\n\n\nclass AppTests(unittest.TestCase):\n"
+                             "    def test_doubles(self):\n        self.assertEqual(run_app('2'), ('4\\n', 0))\n";
+    put(dir / "nodes/spec/pass-1/out/tests/app_test.py", test);
+    const GateOutcome refused = runGate(GateRequest{.workflowDir = dir, .itemId = "spec", .attempt = 1, .publish = true});
+    CHECK(refused.verdict.outcome == Outcome::fail && refused.verdict.cls == FailureClass::intentMismatch);
+    CHECK(has(refused.verdict.forWorker, "`run_app` of tests/helpers/cli.py, which provides only: package, run"));
+    CHECK(has(refused.verdict.forWorker, "raise a CONCERN"));
+    if (!has(refused.verdict.forWorker, "run_app")) std::fprintf(stderr, "%s\n", refused.verdict.forWorker.c_str());
+}
+
 /// A node that writes tests and code (plan-4) under the test-intent rule: its own tests run against a baseline first, in the same job; a pass is refused for a test that
 /// does not do what it says; the observation of identical bytes is read back only when the baseline is the same too.
 void intentGate(const fs::path& base, const fs::path& exe)
@@ -762,6 +785,7 @@ int main(int argc, char** argv)
     dataOnly(base);
     fixtureSuites(base);
     intentGate(base, fs::absolute(argv[1]));
+    unsuppliedGate(base);
     flexibleDivisionGate(base);
     removeTree(base);
     return finish();

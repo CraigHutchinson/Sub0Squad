@@ -469,11 +469,23 @@ void gate(const GateRequest& req, GateOutcome& out, std::unique_ptr<Loaded>& l, 
         seen.precheck = std::move(missing);
         return done();
     }
-    for (const auto& file : seen.ownTests)
-            if (const std::string why = unpassablePageTest(l->plan, file, slurp(mine / file)); !why.empty()) {
-                seen.precheck = {finding(FailureClass::intentMismatch, why)};
-                return done();
-            }
+    for (const auto& file : seen.ownTests) {
+        const std::string source = slurp(mine / file);
+        if (const std::string why = unpassablePageTest(l->plan, file, source); !why.empty()) {
+            seen.precheck = {finding(FailureClass::intentMismatch, why)};
+            return done();
+        }
+        // A test that relies on something a supplied file does not provide can pass against no program (calc-haiku-1: `serve.serveStatic`): the
+        // supplied files are read only, so it is refused when it is written, not after a developer has tried.
+        if (const auto unsupplied = unsuppliedUses(l->kit, file, source); !unsupplied.empty()) {
+            std::string why;
+            for (const auto& line : unsupplied) why += (why.empty() ? "" : "\n") + line;
+            seen.precheck = {finding(FailureClass::intentMismatch,
+                                     why + "\nThe supplied files are read only and nothing any item writes can add to them: use what they provide. If the item's "
+                                           "acceptance asks for something they lack, raise a CONCERN that says so.")};
+            return done();
+        }
+    }
     // The test-intent rule's baseline (loop-core.md 5.7): a node that wrote tests and code has its own tests run before its change as well. A tester's own run
     // against the stubs is its baseline; a node that wrote no test has none.
     std::vector<std::string> baselineTests;

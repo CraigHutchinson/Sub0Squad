@@ -2,6 +2,7 @@
 
 #include "report_json.hpp"
 #include "sub0squad/prompts.hpp"
+#include "sub0squad/supplied.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -493,7 +494,7 @@ void judgeRun(Verdict& v, const GateObservation& seen, const JudgeRules& rules)
     // Row 9: the tests this node wrote, each against its own intent. A node with no test of its own is judged below as a code node (every test must pass).
     if (seen.role == Role::tests || !seen.ownTests.empty()) {
         // A test that calls a helper wrongly fails against stubs as expected, and then against every program (calc-20): it is the test's fault now.
-        if (const std::string said = failuresText(run); said.contains("FAKE-DOM MISUSE:")) {
+        if (const std::string said = failuresText(run); said.contains(kMisuseMarker)) {
             std::vector<Diagnostic> misuse(1);
             misuse[0].message = "a test calls a test helper wrongly";
             return refuse(v, FailureClass::formatError, std::move(misuse), "a test calls a test helper wrongly", said, "call the helper as its message says.");
@@ -718,7 +719,7 @@ Verdict judgeObserved(const GateObservation& seen, const JudgeRules& rules)
             }
 
     if (!seen.precheck.empty() && seen.precheck.front().cls == FailureClass::intentMismatch)   // refused before any run: tests that could not pass
-        refuse(v, FailureClass::intentMismatch, seen.precheck, "a test that cannot pass", seen.precheck.front().message + "\n", "change how that test loads the module.");
+        refuse(v, FailureClass::intentMismatch, seen.precheck, "a test that cannot pass", seen.precheck.front().message + "\n", "change the test as the message says.");
     else if (!seen.precheck.empty() && seen.precheck.front().cls == FailureClass::testFailure)   // the entry's live page: it loaded and ran, and did the wrong thing
         refuse(v, FailureClass::testFailure, seen.precheck, "the page fails in the browser", seen.precheck.front().message + "\n", "fix what the browser reported.");
     else if (!seen.precheck.empty()) refuseCompile(v, seen, seen.precheck, "does not compile");

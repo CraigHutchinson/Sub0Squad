@@ -3,7 +3,7 @@
 **Rule:** every manual fix is a missing self-mending rule—unfinished until it has (a) a regression fixture, (b) a detector, and (c) a mending action.
 Classes: **H** harness · **P** plan/architect · **M** model weakness · **C** contract/test · **I** infra/host · **O** operation.
 
-**Next new row number: `204`.**
+**Next new row number: `206`.**
 Resolved historical rows (1–106, pre-consolidation) are preserved verbatim in [../archive.md](../archive.md) (commit `9902b38`). Only **built self-mending tables** and **open / unverified rows** stay here.
 
 ## Built Self-Mending Data
@@ -139,6 +139,8 @@ Resolved historical rows (1–106, pre-consolidation) are preserved verbatim in 
 | 201 | H | An accepted test called `add('input-a')`, making an element with no id: no program could pass it, the developer failed six times and the tester revised it thrice without seeing why (calc-20). | The brief states `add`'s shape; the fake refuses a non-tag and says what to write; the gate fails the test's author for it. | `test_dom_stub`, `test_judge`; calc-21. |
 | 202 | H | A Claude call inherited the caller's session variables, the owner's e-mail among them. | Identity and session variables are not passed on. | Stand-in capture. |
 | 203 | H | A ladder could not choose the planning roles' engine, and the Claude bridge ran its own `--model` whatever an engine named: two rungs would have been one model. | The ladder selects those roles; the bridge runs the named model and refuses one it cannot price. | `test_ladder_failover`, `test_claude_bridge`. |
+| 204 | H | An accepted test imported `serveStatic` from `serve.mjs`, which exports only `startServer`: the planner's acceptance had asked for it (and for a `launchChrome` nothing provides), no brief said what `serve.mjs` exports, and the gate accepted the test (calc-haiku-1). | What each supplied file provides is read from its code and given to the planner (each kit's files and exports) and to every worker (signatures, folded to a room); the gate refuses, when the test is written, a test that uses what a supplied file lacks, and says to raise a CONCERN if the acceptance asks for it. | `test_kit` (the views, `unsuppliedUses`), `test_kit_gate` (`unsuppliedGate`). |
+| 205 | H | The same helper files were kept in up to four kits (13 copies), and a fix to one copy left the others behind. | Kit parts (`registry/parts`), laid by the kits that name them; `test_kit` refuses two identical embedded files. | `test_kit`. |
 
 ## Unbuilt Self-Mending Infrastructure
 
