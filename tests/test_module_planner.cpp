@@ -263,6 +263,37 @@ int main()
         CHECK_EQ(reviews.load(), 5);
         removeTree(d);
     }
+    {   // a review finding the harness refuses is overruled: the module's revision was refused twice for one reason, so the next round does not send it
+        // again or hold the plan on it, and a refusal repeated across rounds is asked once (calc-haiku-full-1: "classic scripts, no export" against
+        // the stub check; five rounds re-asked every module twice and the plan was held)
+        const fs::path d = makeTempDir("module-cards-overruled");
+        std::string classic = beta;
+        classic.replace(classic.find("export function"), 15, "function");
+        std::atomic<int> betaAsked{0}, reviews{0};
+        fake::Engine engine([&](const fake::Request& r, int) {
+            if (about(r, "app.alpha")) return fake::Reply{alpha};
+            if (about(r, "app.beta")) return fake::Reply{betaAsked++ == 0 ? beta : classic};
+            ++reviews;
+            return fake::Reply{"FINDING | interface | dev-app-beta | blocking | write src/app-beta.js as a classic script with no export\nVERDICT: revise\n"};
+        });
+        auto a = args(d, engine);
+        a.push_back("--plan-review");
+        CHECK_EQ(runLlmPlanner(a), 0);
+        CHECK_EQ(betaAsked.load(), 3);   // written once, revised twice and refused twice for one reason
+        CHECK_EQ(reviews.load(), 2);     // the second round's same finding is overruled: nothing needs work, the plan is accepted
+        CHECK(slurp(d / "plan-review.json").contains("overruled: the harness refused the revision it asks for: stub FILE block for src/app-beta.js has no export"));
+        const auto plan = Plan::fromJson(slurp(d / "plan.json"));
+        CHECK(plan && plan->find("dev-app-beta"));
+        removeTree(d);
+        // the rule itself: overruled by key, once; a finding sent to a module whose revision was made is not
+        std::map<std::string, std::string> overruled;
+        const PlanFinding asked{"interface", "dev-a", "blocking", "no export"}, other{"interface", "dev-b", "blocking", "x"};
+        const auto added = overruledBy({{&asked, {0}}, {&other, {0, 1}}}, {{0, "stub has no export"}}, overruled);
+        CHECK(added.size() == 1 && added[0].first == &asked && overruled.size() == 1 && overruled.contains("interface|dev-a"));
+        std::vector<PlanFinding> again{{"interface", "dev-a", "blocking", "still no export"}, {"domain", "dev-a", "blocking", "units"}};
+        CHECK(overrule(again, overruled) == 1 && again[0].severity == "overruled" && !again[0].needsWork() && again[1].blocks());
+        CHECK(overrule(again, overruled) == 0);
+    }
     {   // Round 6: a design of one module that calls nothing gives it the page; a review that asks for a module to own the page moves it there (calc-11 held for this)
         const fs::path d = makeTempDir("module-cards-page");
         std::atomic<int> reviews{0};

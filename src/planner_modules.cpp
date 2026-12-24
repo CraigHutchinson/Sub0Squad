@@ -142,6 +142,7 @@ int planPerModule(PlanningRun& run)
     std::mutex sharedMu;
     int totalCalls = 0;
 
+    std::map<std::size_t, std::string> refusedRevisions;   // a revision the harness refused twice for one reason, by module (ModuleSet::refusedRevisions)
     const auto authorOne = [&](std::size_t idx, const std::vector<std::string>& reviewNotes) -> bool {
         const DesignModule& m = design->leaves[idx];
         const std::string slug = slugOf(m.id);
@@ -352,11 +353,16 @@ int planPerModule(PlanningRun& run)
             if (err == prevErr) ++sameErrCount; else { prevErr = err; sameErrCount = 1; }
             if (sameErrCount >= 2) break;
         }
+        if (!reviewNotes.empty() && timesRefused >= 2) {   // its cards stood before these findings, and the harness refuses what they ask: said, for the review
+            const std::scoped_lock lk(sharedMu);
+            if (!authored[idx].devItem.id.empty()) refusedRevisions[idx] = err;
+        }
         std::println(stderr, "llm-planner: per-module '{}' failed: {}", m.id, err);
         return false;
     };
 
     const auto runBatch = [&](const std::vector<std::pair<std::size_t, std::vector<std::string>>>& batch) -> bool {
+        { const std::scoped_lock lk(sharedMu); refusedRevisions.clear(); }
         const std::size_t workers = std::max<std::size_t>(1, std::min<std::size_t>(static_cast<std::size_t>(std::max(1, slots)), batch.size()));
         std::atomic<std::size_t> next{0};
         std::atomic<bool> ok{true};
@@ -478,7 +484,8 @@ int planPerModule(PlanningRun& run)
                           },
                       .revise = runBatch,
                       .assemble = assemble,
-                      .fixStaticScaffolds = fixStaticScaffolds};
+                      .fixStaticScaffolds = fixStaticScaffolds,
+                      .refusedRevisions = [&] { const std::scoped_lock lk(sharedMu); return refusedRevisions; }};
     const bool unresolvedBlocking = reviewModulePlan(run, modules, publisher, finalPlan);
     // Calls no dependency exports, and existing functions a contract no longer keeps, go back to the authors (docs/sessions/vertical-slices-roadmap.md).
     std::string prevFaults;

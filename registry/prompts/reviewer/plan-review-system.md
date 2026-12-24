@@ -17,6 +17,8 @@ PASS 4 - EXISTING CODE. For every existing module the plan changes: list the cal
 - `testability`: examples that check no behaviour, or a test that cannot run in isolation.
 - `brief-errata`: the Design Brief itself contradicts itself or the domain; give the correction so the brief is amended.
 
+The Kit brief is the harness's: its module format, its files and how the page is loaded and delivered are fixed. A card that disagrees with it is the defect; a fix that asks against it is never a finding, and is overruled if made.
+
 If `# Prior Open Findings` is shown, check each against the revised plan and emit it again if it remains.
 
 ## OUTPUT FORMAT

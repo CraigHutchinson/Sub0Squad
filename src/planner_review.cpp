@@ -147,6 +147,9 @@ bool reviewModulePlan(PlanningRun& run, ModuleSet& modules, PlanPublisher& publi
         int fewestAt = 0;
         Plan best;
         std::vector<PlanFinding> priorOpen;
+        // A finding whose revision the harness refused (category and item -> the refusal): it asks for what the harness's fixed facts forbid, so it is
+        // overruled from then on, never sent again and never holds the plan (calc-haiku-full-1: "classic scripts, no export" against the stub check).
+        std::map<std::string, std::string> overruled;
         reviewEngine.thinking = true;   // a trace needs to reason before it judges
         for (int r = 1; r <= maxPlanReviews; ++r) {
             const std::string revUser = reviewOf(finalPlan, &priorOpen, r);
@@ -164,6 +167,10 @@ bool reviewModulePlan(PlanningRun& run, ModuleSet& modules, PlanPublisher& publi
             PlanReviewRound rr{.round = r, .turn = totalCalls, .verdict = said.verdict, .raw = revReply->content, .findings = said.findings, .dropped = said.dropped};
             if (std::erase_if(rr.findings, asksTesterToAwaitItsCode) > 0) {   // test-first: what only makes a cycle is no finding
                 std::println(stderr, "llm-planner: plan-review round {} asked a tester to wait for its own code: dropped", r);
+                if (std::ranges::none_of(rr.findings, [](const PlanFinding& f) { return f.needsWork(); }) && rr.verdict == "revise") rr.verdict = "accept";
+            }
+            if (overrule(rr.findings, overruled) > 0) {
+                std::println(stderr, "llm-planner: plan-review round {}: a finding the harness refused before is overruled", r);
                 if (std::ranges::none_of(rr.findings, [](const PlanFinding& f) { return f.needsWork(); }) && rr.verdict == "revise") rr.verdict = "accept";
             }
             writeFile(dir / ("plan-trace-r" + std::to_string(r) + ".md"), revReply->content + "\n");   // what was traced, for whoever checks the review
@@ -312,6 +319,7 @@ bool reviewModulePlan(PlanningRun& run, ModuleSet& modules, PlanPublisher& publi
                     std::println(stderr, "llm-planner: {} had no owner: module {} added", path, id);
                 }
             }
+            std::vector<std::pair<const PlanFinding*, std::set<std::size_t>>> routes;   // where each finding went: a revision refused there may overrule it
             for (const auto& f : rr.findings) {   // minor findings are for the polish pass: revising sound cards for them breeds new contradictions
                 if (!f.needsWork() && !planReviewStrict) continue;   // strict carries minor findings forward, so their authors are told of them
                 std::vector<std::string> leafIds;
@@ -321,6 +329,7 @@ bool reviewModulePlan(PlanningRun& run, ModuleSet& modules, PlanPublisher& publi
                 if (f.category == "brief-errata" && hit.empty())
                     for (std::size_t i = 0; i < leafIds.size(); ++i) hit.insert(i);
                 for (const std::size_t i : hit) notesByMod[i].push_back("[" + f.category + "] " + f.text);
+                if (f.needsWork()) routes.emplace_back(&f, std::move(hit));
             }
             if (notesByMod.empty()) break;
             std::vector<std::pair<std::size_t, std::vector<std::string>>> revBatch;
@@ -328,6 +337,8 @@ bool reviewModulePlan(PlanningRun& run, ModuleSet& modules, PlanPublisher& publi
                 revBatch.push_back({idx, std::move(notes)});
             }
             (void)runBatch(revBatch);
+            for (const auto& [finding, why] : overruledBy(routes, modules.refusedRevisions(), overruled))
+                std::println(stderr, "llm-planner: plan-review: {} {} is overruled: its revision was refused twice by the harness: {}", finding->category, finding->item, why);
             finalPlan = assemble();
             fixStaticScaffolds();
             const std::string prevPlan = publisher.planKey;

@@ -483,6 +483,8 @@ int runLlmDesigner(const std::vector<std::string>& args)
             std::string pUser = "# Request\n" + request + "\n";
             if (!vision.empty()) pUser += "\n# Feature Vision\n" + vision + "\n";
             if (!brief.empty()) pUser += "\n# Design Brief\n" + brief + "\n";
+            // What the kit fixes (module format, files, delivery): a polish not shown it moved the page to classic scripts (calc-haiku-full-1).
+            if (designKit) pUser += "\n# Kit brief (" + designKit->id.str() + ")\n" + designKit->brief + "\n";
             pUser += "\n# Module Design (design.md)\n" + design + "\n";
             const std::vector<ChatMessage> pMsgs{{"system", renderPrompt("designer/polish-system", scoped)}, {"user", pUser}};
             const auto pReply = model.ask(*engine, pMsgs, {std::format("call/designer/polish/r{}", pr), std::format("designer polish r{}", pr), "designer",

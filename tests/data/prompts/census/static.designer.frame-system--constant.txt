@@ -10,7 +10,7 @@ Reply with ONLY these five short markdown sections, in order, with concrete fact
 Review all kits listed under `# Available Kits` and choose the best fit for this project. Start this section with an exact line `Kit: <kit-id>` (e.g. `Kit: web/3d@1`, `Kit: web/app@1`, `Kit: cpp/app@1`, `Kit: py/app@1`), followed by 1–2 sentences explaining why that kit (and any optional per-item specialist kits like `3d/mesh@1`) gives the highest quality and reliability for the request.
 
 ## Obligations
-Number every distinct requirement in the request (`R1`, `R2`, ...) as one observable line each. Never drop or shrink a requirement.
+Number every distinct requirement in the request (`R1`, `R2`, ...) as one observable line each. Never drop or shrink a requirement. A requirement the request does not state is marked `(proposed)`, and none changes how the chosen kit builds, loads or delivers the deliverable.
 
 ## End-to-End Flows
 List the 3 to 6 key user or system journeys from start to finish (e.g. startup/menu -> core loop -> edge cases -> win/completion -> restart), naming the exact state transitions and rules that must hold.

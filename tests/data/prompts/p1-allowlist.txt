@@ -204,3 +204,5 @@ planner|\nThe planning lead inspected these kits in the
 architect|llm-architect: engine '{}' is a command-line wor
 designer| in the Needs line of the part that uses it, and
 planner_document|llm-planner: turn {} was refused for the same re
+planner_review|llm-planner: plan-review round {}: a finding the
+planner_review|llm-planner: plan-review: {} {} is overruled: it

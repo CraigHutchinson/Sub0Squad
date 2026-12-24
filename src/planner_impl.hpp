@@ -137,6 +137,9 @@ struct ModuleSet
     std::function<bool(const std::vector<std::pair<std::size_t, std::vector<std::string>>>&)> revise;   ///< the authors of these modules write their cards again
     std::function<Plan()> assemble;
     std::function<void()> fixStaticScaffolds;   ///< over the plan under review
+    /// The modules whose revision `revise` could not make, with the harness's refusal: cards that were accepted before were refused twice running for
+    /// one reason once the findings were added. Cleared by each `revise`.
+    std::function<std::map<std::size_t, std::string>()> refusedRevisions = [] { return std::map<std::size_t, std::string>{}; };
 };
 
 /// The review and polish rounds over `plan`, which they revise. True when it is held: blocking findings stand.

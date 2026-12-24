@@ -670,6 +670,33 @@ std::vector<std::string> checkWebScaffoldImports(const Plan& plan)
     return problems;
 }
 
+std::string overruleKey(const PlanFinding& finding) { return finding.category + "|" + finding.item; }
+
+std::size_t overrule(std::vector<PlanFinding>& findings, const std::map<std::string, std::string>& overruled)
+{
+    std::size_t n = 0;
+    for (PlanFinding& f : findings) {
+        const auto why = overruled.find(overruleKey(f));
+        if (why == overruled.end() || f.severity == "overruled") continue;
+        f.severity = "overruled";
+        f.text += " (overruled: the harness refused the revision it asks for: " + why->second + ")";
+        ++n;
+    }
+    return n;
+}
+
+std::vector<std::pair<const PlanFinding*, std::string>> overruledBy(const std::vector<std::pair<const PlanFinding*, std::set<std::size_t>>>& routes,
+                                                                   const std::map<std::size_t, std::string>& refused, std::map<std::string, std::string>& overruled)
+{
+    std::vector<std::pair<const PlanFinding*, std::string>> out;
+    for (const auto& [finding, modules] : routes) {
+        if (modules.empty() || !std::ranges::all_of(modules, [&](std::size_t i) { return refused.contains(i); })) continue;
+        const std::string& why = refused.at(*modules.begin());
+        if (overruled.emplace(overruleKey(*finding), why).second) out.emplace_back(finding, why);
+    }
+    return out;
+}
+
 std::vector<std::string> checkPlanCoversDesign(const Plan& plan, const DesignProjection& design)
 {
     std::vector<std::string> problems;

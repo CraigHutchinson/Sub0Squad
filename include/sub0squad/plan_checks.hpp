@@ -13,6 +13,7 @@
 
 #include <cstddef>
 #include <optional>
+#include <map>
 #include <set>
 #include <string>
 #include <vector>
@@ -90,6 +91,21 @@ struct PlanFinding
     [[nodiscard]] bool blocks() const { return severity == "blocking"; }
     [[nodiscard]] bool needsWork() const { return severity == "blocking" || severity == "major"; }
 };
+
+/// What a plan review finding asks is bound by the harness's own rules (the kit's module format, its files, the parse checks of a card), which no reviewer
+/// can change: a finding whose revision every module it went to had refused twice for one reason, cards that stood before it, asks for what the harness
+/// refuses. It is overruled: from then on a finding of that category about that item is marked `overruled`, which neither blocks nor needs work, so it
+/// is not sent again and does not hold the plan (calc-haiku-full-1: "classic scripts with no export" against the stub check, five rounds, no plan).
+/// The key of a finding for that: its category and item.
+[[nodiscard]] std::string overruleKey(const PlanFinding& finding);
+
+/// Marks each finding of `findings` whose key is in `overruled` (key -> the refusal) as `overruled`, saying why in its text. Returns how many.
+std::size_t overrule(std::vector<PlanFinding>& findings, const std::map<std::string, std::string>& overruled);
+
+/// The findings of `routes` (each with the modules it was sent to) that every one of their modules' revisions was refused for (`refused`: module ->
+/// the refusal), added to `overruled`; each with the refusal.
+std::vector<std::pair<const PlanFinding*, std::string>> overruledBy(const std::vector<std::pair<const PlanFinding*, std::set<std::size_t>>>& routes,
+                                                                   const std::map<std::size_t, std::string>& refused, std::map<std::string, std::string>& overruled);
 
 /// Whether a contract declares any function (`name(`): a module whose contract declares none has nothing to export.
 [[nodiscard]] bool declaresFunctions(std::string_view contract);
