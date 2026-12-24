@@ -861,7 +861,8 @@ std::vector<DriveDefect> driveDefects(const std::string& driven)
         found.push_back({Kind::blankCanvas, "visible <canvas> rendered blank/monochrome (no multi-colour scene geometry)"});
     if (const auto pos = driven.find("WARNING: unreachable/dead modules: "); pos != std::string::npos) {
         const auto eol = driven.find('\n', pos);
-        found.push_back({Kind::deadModules, driven.substr(pos, eol == std::string::npos ? std::string::npos : eol - pos)});
+        found.push_back({Kind::deadModules, driven.substr(pos, eol == std::string::npos ? std::string::npos : eol - pos) +
+                                            " (the page must load them, with a module script and imports; code copied into the page does not count)"});
     }
     std::istringstream lines(driven);
     for (std::string line; std::getline(lines, line);) {
