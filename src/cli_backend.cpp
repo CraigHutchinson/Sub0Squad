@@ -158,6 +158,10 @@ void extractClaudeUsage(simdjson::ondemand::object obj, UsageTelemetry& usage)
     if (prompt) usage.promptTokens = fresh + written + read;
 }
 
+/// A provided file longer than this is shown folded to a worker that can open it: about four thousand tokens, past which pasting it whole costs more than
+/// the reads it saves.
+constexpr std::size_t kLargeProvided = 16000;
+
 /// The names of the servers an MCP configuration starts (empty when it cannot be read).
 std::vector<std::string> mcpServerNames(std::string_view config)
 {
@@ -756,6 +760,10 @@ int runCliAgent(const std::vector<std::string>& args)
     task.workspaceDir = workspace;
     task.artifactsDir = artifacts;
     task.promptText = prompt;
+    // A worker with the canvas server can open what is not pasted: a large provided file is then shown folded, and whole in its workspace while it runs.
+    const bool hasViews = backendKind == "claude" && !mcpConfig.empty() &&
+                          std::ranges::any_of(mcpServerNames(sub0platform::readFileText(mcpConfig)), [](const std::string& name) { return name.contains("canvas"); });
+    std::map<std::string, std::string> provided;   // path to text of the files shown folded
     // The worker gets what the built-in agent's workers get: its card, the files it edits as they are now, why the pass before failed, and the project type.
     if (!workflowDir.empty())
         if (const auto plan = Plan::fromJson(sub0platform::readFileText(fs::path{workflowDir} / "plan.json")))
@@ -765,7 +773,7 @@ int runCliAgent(const std::vector<std::string>& args)
                 pinAccepted(*plan, *work, attempt, workflowDir);
                 // Who the worker is, that checking is part of the work and how to push back: the built-in agent's workers are told this too.
                 task.promptText = stanceText("baseline", workOf(*work), WorkerShape::files) + "\n\n" + task.promptText;
-                task.promptText += "\n\n" + agent::buildCard(workflowDir, *plan, *work, item, "baseline", testCount, std::string::npos);   // a hosted model reads them whole
+                task.promptText += "\n\n" + agent::buildCard(workflowDir, *plan, *work, item, "baseline", testCount, hasViews ? kLargeProvided : std::string::npos, &provided);
                 for (const std::string& said : {agent::takeDispute(workflowDir, item, attempt), agent::reviewFindingsFor(workflowDir, item, attempt)})
                     if (!said.empty()) task.promptText += "\n" + said + "\n";
                 const auto project = agent::projectFiles(checks.startingFiles(), *plan, workflowDir, item);
@@ -777,6 +785,11 @@ int runCliAgent(const std::vector<std::string>& args)
                     if (const std::string why = sub0platform::readFileText(WorkflowLayout{fs::path{workflowDir}}.passDir(item, attempt - 1) / "gate.txt"); !why.empty() && !why.starts_with("GATE PASS"))   // redone for a review or an enhancement: nothing failed
                         task.promptText += "\nYour last attempt failed its check:\n" + fitText(why, 12000) + "\n";
                 if (const std::string brief = checks.brief(); !brief.empty()) task.promptText += "\n\nThe project type:\n" + brief;
+                if (!provided.empty()) {
+                    task.promptText += "\n\nProvided files shown folded above are whole in your workspace: open what is hidden with the canvas server (canvas_zoom, canvas_grep):";
+                    for (const auto& [path, text] : provided) task.promptText += " " + path;
+                    task.promptText += "\n";
+                }
             }
     task.allowedWritePaths = std::move(allowed);
     task.model = model;
@@ -785,7 +798,18 @@ int runCliAgent(const std::vector<std::string>& args)
     // A Sub0Canvas MCP server the worker starts serves this attempt's directory and refuses every other (canvas-view-adoption.md step 9): it inherits these.
     sub0platform::setEnvironment("SUB0CANVAS_WORKSPACE", fs::absolute(workspace).string());
     sub0platform::setEnvironment("SUB0CANVAS_WORKSPACE_LOCKED", "1");
+    // Laid into the workspace the canvas server is locked to, and taken out again before anything reads what the worker wrote.
+    std::vector<fs::path> laid;
+    for (const auto& [path, text] : provided) {
+        const fs::path at = fs::path{workspace} / path;
+        if (std::error_code ec; !fs::exists(at, ec) && sub0platform::writeFile(at, text)) laid.push_back(at);
+    }
     const WorkerOutcome outcome = backend->run(task);
+    for (const fs::path& at : laid) {
+        std::error_code ec;
+        fs::remove(at, ec);
+        for (fs::path up = at.parent_path(); up != fs::path{workspace} && fs::is_empty(up, ec); up = up.parent_path()) fs::remove(up, ec);
+    }
     if (!attemptDir.empty() && !outcome.concerns.empty()) {
         (void)recordConcerns(attemptDir, item, 1, outcome.concerns);
         publishConcerns(outcome.concerns);

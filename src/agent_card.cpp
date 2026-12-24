@@ -83,7 +83,7 @@ const std::string& editSyntax()
 // The work card as the worker reads it: the task, the files, the context, the contract, the acceptance list, the provided tests of accepted dependencies
 // (whole, or by name with the `index` treatment) and the notes. Counts the tests it showed.
 std::string buildCard(const fs::path& dir, const Plan& plan, const WorkItem& itemRef, const std::string& itemId, const std::string& treatment, long& testCount,
-                      std::size_t includeRoom)
+                      std::size_t includeRoom, std::map<std::string, std::string>* folded)
 {
     const WorkItem* item = &itemRef;
     std::ostringstream card;
@@ -114,7 +114,11 @@ std::string buildCard(const fs::path& dir, const Plan& plan, const WorkItem& ite
         testCount += std::count(allNames.begin(), allNames.end(), '\n');
         const std::string names = treatment == "index" ? allNames : std::string{};
         if (!names.empty()) card << "\nThe provided tests in " << inc << " are named as follows (the file itself is not shown; implement the contract so tests with these names pass):\n" << names;
-        else card << "\nProvided file " << inc << ":\n=== FILE: " << inc << " ===\n" << (content.size() <= includeRoom ? content : fileView(inc, content, "", includeRoom)) << "\n=== END FILE ===\n";
+        else {
+            const bool whole = content.size() <= includeRoom;
+            if (!whole && folded) (*folded)[inc] = content;
+            card << "\nProvided file " << inc << ":\n=== FILE: " << inc << " ===\n" << (whole ? content : fileView(inc, content, "", includeRoom)) << "\n=== END FILE ===\n";
+        }
     }
     if (!item->card.notes.empty()) { card << "\nNotes:\n"; for (const auto& x : item->card.notes) card << "- " << x << "\n"; }
     if (const std::string said = slurp(WorkflowLayout{dir}.nodeDir(itemId) / "owner-requirements.txt"); !said.empty())

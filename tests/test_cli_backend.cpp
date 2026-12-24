@@ -409,6 +409,38 @@ int main(int argc, char** argv)
             CHECK(task.has_value() && task->timeoutSec >= 1200);
         }
 
+        {   // With the canvas server, a large provided file is shown folded and is whole in the workspace only while the worker runs; without it, pasted whole.
+            std::string large = "export const first = 1;\n";
+            for (int i = 0; i < 700; ++i) large += "export function f" + std::to_string(i) + "(x) {\n    return x + " + std::to_string(i) + ";\n}\n";
+            std::string escaped;
+            for (const char c : large) escaped += c == '\n' ? std::string{"\\n"} : std::string{c};
+            CHECK(sub0platform::writeFile(wfDir / "plan.json", R"({"schema":"plan-4","task":"t","kit":"web/app@1","project":"p","reasons":["r"],"scaffold":[{"path":"src/big.js","content":")" + escaped + R"("}],)"
+                      R"("items":[{"id":"core","title":"t","goal":"g","complexity":1,"card":{"context":"c","contract":"k","acceptance":["a"],"include":["src/big.js"]},)"
+                      R"("gate":{"tests":["tests/a.test.mjs"],"minTests":1},"files":["src/a.js"],"deps":[],"rev":1}]})").has_value());
+            const fs::path claude = wfDir / "claude.py", got = wfDir / "claude-saw.txt";
+            CHECK(sub0platform::writeFile(claude, "#!" + pythonExe.string() + "\nimport os, sys, json\nif '--version' in sys.argv: print('1.0'); sys.exit(0)\n"
+                      "prompt = sys.stdin.read()\nopen(r'" + got.string() + "', 'w').write(str(os.path.exists('src/big.js')) + '\\n' + prompt)\n"
+                      "print(json.dumps({'type': 'result', 'subtype': 'success', 'is_error': False, 'usage': {'input_tokens': 1, 'output_tokens': 1}}))\n").has_value());
+            fs::permissions(claude, fs::perms::owner_all, fs::perm_options::add);
+            const fs::path mcp = wfDir / "mcp.json";
+            CHECK(sub0platform::writeFile(mcp, R"({"mcpServers":{"sub0canvas":{"command":"true"}}})").has_value());
+            const auto run = [&](const char* attempt, bool views) {
+                sub0platform::ProcessSpec sp;
+                sp.argv = {exe, "cli-agent", "--backend", "claude", "--claude-exe", claude.string(), "--workflow-dir", wfDir.string(), "--item", "core",
+                           "--attempt", attempt, "--model", "ok", "--prompt", "Implement add()"};
+                if (views) sp.argv.insert(sp.argv.end(), {"--mcp-config", mcp.string()});
+                sp.stderrTo = sub0platform::Piped{};
+                sp.newSession = true;
+                const auto cap = sub0platform::runCaptured(sp, {.timeout = std::chrono::seconds{15}});
+                if (!cap || cap->status.code != 0) std::fprintf(stderr, "cli-agent: %s\n%s\n", cap ? cap->output.c_str() : "not run", cap ? cap->errorOutput.c_str() : "");
+                return sub0platform::readFileText(got);
+            };
+            const std::string folded = run("7", true), pasted = run("8", false);
+            CHECK(folded.starts_with("True\n") && folded.find("canvas_zoom") != std::string::npos && folded.find("return x + 650;") == std::string::npos);
+            CHECK(!fs::exists(wfDir / "nodes" / "core" / "pass-7" / "out" / "src"));   // nothing provided is left to be judged or accepted
+            CHECK(pasted.starts_with("False\n") && pasted.find("return x + 650;") != std::string::npos);
+        }
+
         {   // A canvas MCP server a hosted worker starts is locked to its attempt's directory: the variables it reads are set for the worker's process.
             const fs::path seen = wfDir / "seen-env.txt", probe = wfDir / "env_adapter.py";
             CHECK(sub0platform::writeFile(probe, "import os, sys\nopen(r'" + seen.string() + "', 'w').write(os.environ.get('SUB0CANVAS_WORKSPACE', '') + '|' + os.environ.get('SUB0CANVAS_WORKSPACE_LOCKED', ''))\n"

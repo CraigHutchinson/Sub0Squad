@@ -52,7 +52,7 @@ bool writeFile(const std::filesystem::path& p, const std::string& text);
 /// The work card as the worker reads it. Counts the tests it showed. An included file is given whole when it fits `includeRoom` characters, else folded with
 /// every line numbered so it can be read: never cut.
 [[nodiscard]] std::string buildCard(const std::filesystem::path& dir, const Plan& plan, const WorkItem& item, const std::string& itemId, const std::string& treatment, long& testCount,
-                                    std::size_t includeRoom);
+                                    std::size_t includeRoom, std::map<std::string, std::string>* folded = nullptr);   ///< `folded`: the provided files shown folded, whole
 
 /// Everything an attempt's turn loop needs, prepared once by `runLlmAgent` (the card, the best earlier draft and its failure, the guidance).
 struct AttemptContext
