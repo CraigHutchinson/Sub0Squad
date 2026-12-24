@@ -63,6 +63,9 @@ int main(int, char** argv)
         const std::string ship = "// { not code }\nexport function createShip(scene) {\n  function update(dt, shipState) { return `}`; }\n  function helper() {}\n"
                                  "  return { update, reset() { helper(); }, group };\n}\n";
         CHECK(sub0squad::publicSignatures(ship) == (std::vector<std::string>{"createShip(scene)", "update(dt, shipState)", "reset()"}));
+        // A quote in a regular expression is no string's start: the functions after it are still read (a hand lexer blanked the rest of the file).
+        const std::string quoted = "export function strip(s) { return s.replace(/[\"']/g, ''); }\nexport function count(s, by = 1) { return s.length * by; }\n";
+        CHECK(sub0squad::publicSignatures(quoted) == (std::vector<std::string>{"strip(s)", "count(s, by)"}));
         sub0squad::Plan p;
         sub0squad::WorkItem dev, combat, camera;
         dev.id = "dev-app-ship";

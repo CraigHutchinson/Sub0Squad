@@ -55,6 +55,8 @@ kit versions side by side. External kits and parts need an explicit flag and use
   [tool box](../architecture/tool-box.md); the [prompt composer](../architecture/prompt-composer.md) (awaits the owner).
 - **Hygiene:** `snprintf` into buffers to `std::format`; prompt prose still in code ([inventory](../proving/prompt-remnants-2026-12-21.md)); CI toolchain
   update and a declared compiler floor (owner decision, issue #19); a `test_planner` flake, not reproduced in 25 runs (record the failing check when it
-  next happens).
+  next happens); code still read by hand lexing or raw regular expressions rather than the syntax tree (`code_names.hpp`): `returnedMembers` in
+  `supplied.cpp` skips strings by their quotes (a quote in a regular expression hides a factory's `return`), and the plan's scaffold checks
+  (`checkWebScaffoldImports`, `plan_checks.cpp`) find imports, exports and loops by regular expression.
 - **Sibling repositories:** Sub0Canvas gaps ([unified-workflow](../sessions/unified-workflow.md), [front door](../sessions/canvas-front-door.md));
   `Sub0Platform#1`; `Sub0LlmEngine`, `Sub0Pub` and `Sub0Llm` CI failures.

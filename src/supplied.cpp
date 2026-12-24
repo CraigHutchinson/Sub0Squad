@@ -426,6 +426,8 @@ std::string suppliedView(const KitManifest& kit, SuppliedDetail detail, std::siz
     return view;
 }
 
+std::vector<SuppliedMember> scriptInterface(const std::string& path, const std::string& text) { return scriptMembers(path, text); }
+
 std::vector<Refusal> unsuppliedUses(const KitManifest& kit, const std::string& path, std::string_view source)
 {
     std::vector<Refusal> out;

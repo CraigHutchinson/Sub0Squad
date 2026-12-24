@@ -1,6 +1,7 @@
 #include "sub0squad/base_product.hpp"
 
 #include "sub0squad/plan_checks.hpp"
+#include "sub0squad/supplied.hpp"
 
 #include "sub0platform/file.hpp"
 
@@ -48,70 +49,21 @@ std::string signatureOf(const std::string& name, std::string_view params)
     return out + ")";
 }
 
-/// The source with comments and string contents blanked, so braces and words are the code's.
-std::string codeOnly(std::string_view s)
-{
-    std::string out{s};
-    for (std::size_t i = 0; i < out.size(); ++i) {
-        if (out[i] == '/' && i + 1 < out.size() && (out[i + 1] == '/' || out[i + 1] == '*')) {
-            const std::size_t end = out[i + 1] == '/' ? out.find('\n', i) : out.find("*/", i + 2);
-            const std::size_t stop = end == std::string::npos ? out.size() : end + (out[i + 1] == '/' ? 0 : 2);
-            for (; i < stop; ++i) if (out[i] != '\n') out[i] = ' ';
-            --i;
-        } else if (out[i] == '\'' || out[i] == '"' || out[i] == '`') {
-            const char quote = out[i];
-            for (++i; i < out.size() && out[i] != quote; ++i) {
-                if (out[i] == '\\') out[i++] = ' ';
-                if (i < out.size() && out[i] != '\n') out[i] = ' ';
-            }
-        }
-    }
-    return out;
-}
-
 }  // namespace
 
 std::vector<std::string> publicSignatures(std::string_view source)
 {
-    const std::string code = codeOnly(source);
-    const auto wordAt = [&](std::size_t i) { std::size_t j = i; while (j < code.size() && wordChar(code[j])) ++j; return code.substr(i, j - i); };
-    const auto paramsAt = [&](std::size_t open) { const std::size_t close = code.find(')', open); return close == std::string::npos ? std::string{} : code.substr(open + 1, close - open - 1); };
-    std::map<std::string, std::string> defined;   // every `function name(params)`
+    // Read as a supplied script is (supplied.hpp), from its syntax tree: a comment, a string or a regular expression holds no function.
     std::vector<std::string> out;
-    const auto offer = [&](std::string signature) { if (std::ranges::find(out, signature) == out.end()) out.push_back(std::move(signature)); };
-    for (std::size_t at = code.find("function "); at != std::string::npos; at = code.find("function ", at + 1)) {
-        std::size_t i = at + 9;
-        while (i < code.size() && code[i] == ' ') ++i;
-        const std::string name = wordAt(i);
-        const std::size_t open = code.find('(', i);
-        if (name.empty() || open == std::string::npos) continue;
-        defined[name] = signatureOf(name, paramsAt(open));
-        const std::size_t line = code.rfind('\n', at);
-        if (code.substr(line == std::string::npos ? 0 : line + 1, at - (line == std::string::npos ? 0 : line + 1)).find("export") != std::string::npos) offer(defined[name]);
-    }
-    int depth = 0;
-    for (std::size_t i = 0; i < code.size(); ++i) {
-        if (code[i] == '{') ++depth;
-        else if (code[i] == '}') --depth;
-        else if (depth == 1 && code.compare(i, 8, "return {") == 0) {   // what a top-level factory hands out
-            int in = 1;
-            bool member = true;   // at the start of a property of the returned object
-            for (std::size_t k = i + 8; k < code.size() && in > 0; ++k) {
-                const char ch = code[k];
-                if (ch == '{' || ch == '(' || ch == '[') ++in;
-                else if (ch == '}' || ch == ')' || ch == ']') --in;
-                else if (ch == ',' && in == 1) member = true;
-                else if (member && in == 1 && wordChar(ch)) {
-                    const std::string name = wordAt(k);
-                    std::size_t after = k + name.size();
-                    while (after < code.size() && (code[after] == ' ' || code[after] == '\n')) ++after;
-                    if (after < code.size() && code[after] == '(') offer(signatureOf(name, paramsAt(after)));
-                    else if (defined.contains(name)) offer(defined[name]);
-                    k += name.size() - 1;
-                    member = false;
-                }
-            }
-        }
+    const auto offer = [&](const SuppliedMember& m) {
+        if (!m.signature.starts_with('(') || !m.signature.ends_with(')')) return;
+        std::string signature = signatureOf(m.name, std::string_view{m.signature}.substr(1, m.signature.size() - 2));
+        if (std::ranges::find(out, signature) == out.end()) out.push_back(std::move(signature));
+    };
+    for (const SuppliedMember& m : scriptInterface("module.js", std::string{source})) {
+        if (m.signature.empty()) continue;   // a class or a value: no function of its own, and no factory
+        offer(m);
+        for (const SuppliedMember& r : m.returns) offer(r);
     }
     return out;
 }

@@ -63,6 +63,9 @@ inline constexpr std::size_t kSuppliedRoom = 6000;
 /// are reduced to their names, then to a count that says how to open the file, until the view fits.
 [[nodiscard]] std::string suppliedView(const KitManifest& kit, SuppliedDetail detail, std::size_t room = 0);
 
+/// What the script at `path` offers, read as a supplied script is: its exports, and the members of what an exported function returns.
+[[nodiscard]] std::vector<SuppliedMember> scriptInterface(const std::string& path, const std::string& text);
+
 /// The uses of supplied files in `source` (a test or a module at `path`) that the files do not provide: a name imported (statically or dynamically) that the
 /// file does not export, or a member read on the result of a supplied function that its returned object does not have. One refusal each (rule
 /// `supplied-uses`, refusal.hpp), whose message says what is provided instead. Empty when every use is provided, and for a language whose uses are not read
