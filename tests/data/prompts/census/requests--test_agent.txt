@@ -205,11 +205,11 @@ Write tests for the contract; do not write the implementation. Test what the cod
 === MESSAGE user ===
 === calc/engine.py lines 36-52 ===
 <view>
-Now reply with your edits (or complete files).
+Now reply with your edit.
 === MESSAGE user ===
 === calc/engine.py lines 36-52 ===
 <view>
-You have used your reads: your next reply MUST be an edit (=== EDIT: ... ===) or a complete file, not another read.
+You already have every line you asked for: do not read them again, reply with your edit.
 === MESSAGE user ===
 Item 'test-games' (tests): Write tests for a playable snake game.
 Files: tests/games.test.mjs
@@ -479,7 +479,7 @@ To see folded lines, or a file you were not shown, reply with ONLY read requests
 `=== READ: <path> LINES a-b ===`
 `=== READ: <path> SYMBOL name ===`
 `=== READ: <path> ===`
-You are shown the lines and then reply with your edits. Reads are limited: when you are repairing a draft, two read-only replies are answered without costing a turn, and after that you must edit — so ask for everything at once, and do not rely on a read sent in the same reply as edits.
+You are shown the lines and then reply with your edits. A read-only reply costs no repair turn while it asks for something you have not been shown; so ask for everything at once, and do not rely on a read sent in the same reply as edits.
 
 ## EDIT FORMS
 Prefer LINES edits, which name the lines to replace:

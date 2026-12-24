@@ -109,6 +109,16 @@ int main()
         CHECK_EQ(rq.size(), static_cast<std::size_t>(2));
         CHECK(rq.size() == 2 && rq[1].last().find("def term(self):") != std::string::npos);
     }
+    {   // The one read rule: reading the same lines again is answered free once, told so, and the edit still follows without a repair turn.
+        const fs::path d = workflow("agent-reread");
+        failedAttempt(d, 1, bad);
+        const std::string read = std::string{"=== READ: "} + kFile + " SYMBOL term ===\n";
+        fake::Engine engine({{read}, {read}, {std::string{"=== EDIT: "} + kFile + " LINES " + std::to_string(bugLine) + " ===\n" + fixedLine + "\n=== END EDIT ===\n"}});
+        CHECK_EQ(runLlmAgent(agentArgs(d, engine, 2, 0)), 0);
+        const auto rq = engine.requests();
+        CHECK_EQ(rq.size(), static_cast<std::size_t>(3));
+        CHECK(rq.size() == 3 && rq[2].last().find("do not read them again") != std::string::npos);
+    }
     {   // A file cut off at the token limit is continued, not started over: the two replies make one file.
         const fs::path d = workflow("agent-cut");
         const auto cut = ref.rfind('\n', ref.size() / 2) + 1;   // at a line boundary
@@ -159,14 +169,14 @@ int main()
         CHECK(rq.size() == 2 && rq[1].last().find("SEARCH block copied more than 40 lines") != std::string::npos);
         CHECK(!rq.empty() && rq[0].last().find("=== EDIT: src/labels.cpp LINES 41 ===") != std::string::npos);   // the worked LINES example is in the edit prompt
     }
-    {   // Row 36: reads cannot loop. Two are free; the third spends the only turn, so the attempt ends after three calls with the earlier draft's failure standing.
+    {   // Row 36: reads cannot loop. New lines are free and a repeat is free once; the third spends the only turn, so the attempt ends after three calls with the earlier draft's failure standing.
         const fs::path d = workflow("agent-readloop");
         failedAttempt(d, 1, bad);
         fake::Engine engine({{std::string{"=== READ: "} + kFile + " SYMBOL term ===\n"}});
         CHECK_EQ(runLlmAgent(agentArgs(d, engine, 2, 0)), 3);
         CHECK_EQ(engine.requestCount(), static_cast<std::size_t>(3));
         const auto rq = engine.requests();
-        CHECK(rq.size() == 3 && rq[2].last().find("MUST be an edit") != std::string::npos);
+        CHECK(rq.size() == 3 && rq[2].last().find("do not read them again") != std::string::npos);
     }
     // ---- the stance and the CONCERN channel (stance.hpp, docs/proving/experiments.md E1) ----
     {   // Baseline: the earlier wording, and the worker is told openly how to push back (the reply format allows the block first).

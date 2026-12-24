@@ -114,7 +114,6 @@ designer|` quotes no clause of the request: quote the req
 designer|there is no `## app.core` section with a Provide
 llm_agent| token limit and the item's tests do not pass: i
 llm_agent|' was divided is below (it may be incomplete or 
-llm_agent|You have used your reads: your next reply MUST b
 llm_agent|Your previous attempt produced nothing usable. R
 llm_agent|Your reply was cut off at the token limit before
 llm_agent|Your reply was cut off at the token limit, so th

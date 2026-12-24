@@ -8,7 +8,7 @@ To see folded lines, or a file you were not shown, reply with ONLY read requests
 `=== READ: <path> LINES a-b ===`
 `=== READ: <path> SYMBOL name ===`
 `=== READ: <path> ===`
-You are shown the lines and then reply with your edits. Reads are limited: when you are repairing a draft, two read-only replies are answered without costing a turn, and after that you must edit — so ask for everything at once, and do not rely on a read sent in the same reply as edits.
+You are shown the lines and then reply with your edits. A read-only reply costs no repair turn while it asks for something you have not been shown; so ask for everything at once, and do not rely on a read sent in the same reply as edits.
 
 ## EDIT FORMS
 Prefer LINES edits, which name the lines to replace:

@@ -19,6 +19,7 @@
 #include "sub0squad/node.hpp"
 #include "sub0squad/review.hpp"
 #include "sub0squad/briefing.hpp"
+#include "sub0squad/composer.hpp"
 
 #include <algorithm>
 #include <regex>
@@ -117,7 +118,7 @@ int runLlmAgent(const std::vector<std::string>& args)
                 }
             }
             if (text.empty()) continue;
-            drafts += "=== DRAFT: " + f + " (" + std::to_string(std::count(text.begin(), text.end(), '\n') + 1) + " lines) ===\n" + draftView(f, text, g, windowRoom(engine->contextTokens, 2)) + "=== END DRAFT ===\n";
+            drafts += "=== DRAFT: " + f + " (" + std::to_string(std::count(text.begin(), text.end(), '\n') + 1) + " lines) ===\n" + fileView(f, text, g, windowRoom(engine->contextTokens, 2)) + "=== END DRAFT ===\n";
             baselineFiles[f] = text;
             if (draftGate.empty()) draftGate = g;
         }
@@ -209,8 +210,10 @@ int runLlmAgent(const std::vector<std::string>& args)
     std::string lastFinish, lastGate, previousFiles;
     bool stagnated = false;
     std::size_t lastFiles = 0, lastRejected = 0;
-    int continuations = 0, reads = 0, aborts = 0, concernCount = 0, concernOnly = 0;
+    int continuations = 0, aborts = 0, concernCount = 0, concernOnly = 0;
     std::vector<Concern> raised;   // every concern of this attempt: the job's result (stance.hpp)
+    ReadAllowance reads;           // what this attempt has read, and what reading it again costs
+    std::optional<TokenScale> scale;   // the engine's characters per token, measured once when a view first needs it
     std::string partialReply;                            // a reply cut off at the token limit, so far: the next reply is appended to it
     std::map<std::string, std::string> currentFiles = baselineFiles;  // the files of the latest turn (or the best earlier attempt): what an edit applies to
     int turnLimit = repairTurns;   // continuing a cut-off file does not use up a repair turn
@@ -287,20 +290,21 @@ int runLlmAgent(const std::vector<std::string>& args)
             if (!requests.empty()) {
                 std::string answer;
                 std::size_t notFound = 0;
+                bool fresh = false;
                 const auto project = projectFiles(checks.startingFiles(), *plan, dir, itemId);
                 for (const auto& rq : requests) {
                     const auto shown = resolveRead(rq, currentFiles, project, projectReadRoom(engine->contextTokens, maxTokens));
                     answer += shown.text;
+                    fresh = reads.note(rq, shown) || fresh;
                     if (!shown.found) ++notFound;
                 }
-                // Reads are bounded (row 36): two read-only replies are answered without using a turn; from the third each one is a spent turn.
-                ++reads;
-                const bool freeRead = reads <= 2;
-                if (freeRead) ++turnLimit;
-                recordVerdictInStore(runStore, storeDir, itemId, "", attempt, turn, "read request: " + std::to_string(requests.size() - notFound) + " region(s) shown" + (notFound ? ", " + std::to_string(notFound) + " not found" : std::string{}) + (freeRead ? ", no repair turn used" : ", counted as a turn (reads are used up)"));
-                std::println("turn {}: read request answered ({} region(s)){}", turn, requests.size(), freeRead ? "" : ", turn spent");
+                // The one read rule of every worker (view.hpp): free while it shows something new, free once when it only repeats, then a turn each.
+                const bool costs = reads.spend(fresh);
+                if (!costs) ++turnLimit;
+                recordVerdictInStore(runStore, storeDir, itemId, "", attempt, turn, "read request: " + std::to_string(requests.size() - notFound) + " region(s) shown" + (notFound ? ", " + std::to_string(notFound) + " not found" : std::string{}) + (fresh ? "" : ", all of them shown before") + (costs ? ", counted as a turn" : ", no repair turn used"));
+                std::println("turn {}: read request answered ({} region(s)){}", turn, requests.size(), costs ? ", turn spent" : "");
                 if (turn == turnLimit) break;
-                continueWith(reply->content, false, answer + (reads >= 2 ? "You have used your reads: your next reply MUST be an edit (=== EDIT: ... ===) or a complete file, not another read." : "Now reply with your edits (or complete files)."));
+                continueWith(reply->content, false, answer + renderPrompt("worker/after-read", {{"fresh", fresh}, {"costs", !fresh && costs}, {"repeat", !fresh && !costs}}));
                 continue;
             }
         }
@@ -371,16 +375,32 @@ int runLlmAgent(const std::vector<std::string>& args)
         events::note(rc == 0 ? "self-check passed" : "self-check failed");
         if (rc == 0) { verified = true; break; }
         if (turn == turnLimit) break;
-        // The files as they now stand, numbered so the fix can name lines. The slot is small (the first real use overflowed it: 7,913 prompt tokens of 8,192 left
-        // 279 for the reply), so the view gets only what the window still has after the system block, the card with its draft, the gate text and the reply room.
-        const std::size_t fixedChars = convo[0].content.size() + convo[1].content.size();
-        const long availTokens = static_cast<long>(engine->contextTokens) - maxTokens - 300;
-        const long availChars = static_cast<long>(static_cast<double>(availTokens) * 3.2) - static_cast<long>(fixedChars) - 1500 - 1200;
-        const std::size_t perFile = static_cast<std::size_t>(std::max(availChars / std::max<long>(1, static_cast<long>(currentFiles.size())), 800L));
-        std::string numbered;
-        for (const auto& [path, text] : currentFiles) numbered += "=== DRAFT: " + path + " ===\n" + draftView(path, text, lastGate, perFile) + "=== END DRAFT ===\n";
+        // The files as they now stand, numbered so the fix can name lines, as the one view shows them (view.hpp). The composer gives them the room the window
+        // has after what is already in the conversation and the reply, then the gate's text gives way, never part of a line.
+        if (!scale) scale = tokenScale(*engine, convo[0].content + convo[1].content);
+        const auto count = [&](std::string_view text) { return scale->tokens(text); };
+        const auto draftsAt = [&](std::size_t room) {
+            ViewInput input;
+            input.attempt = currentFiles;
+            for (const auto& [path, text] : currentFiles) input.own.push_back(path);
+            const RenderedView view = renderView(input, {lastGate, {}}, {0, room, *scale});
+            std::string drafts;
+            for (const auto& path : input.own) drafts += "=== DRAFT: " + path + " ===\n" + view.own.at(path) + "=== END DRAFT ===\n";
+            return drafts;
+        };
+        const std::size_t budget = turnBudget(engine->contextTokens, maxTokens), before = count(convo[0].content) + count(convo[1].content);
+        const std::size_t room = budget > before ? budget - before : 0, floor = scale->tokens(std::string(800, ' ')) * currentFiles.size();
+        const std::string gateText = fitText(lastGate, windowRoom(engine->contextTokens, 16));
+        const Composed composed = compose({{"lead", std::string{reply->finishReason == "length" ? "Your reply was cut off at the token limit, so the file is incomplete. " : ""} +
+                                                        (leftOut.empty() ? std::string{} : "Not applied from your reply:\n" + leftOut) + "Your files were checked by running the tests and failed:\n", 9, 0, {}},
+                                           {"gate", gateText, 2, 0, {}},
+                                           {"view", draftsAt(room), 1, floor, draftsAt},
+                                           {"closer", "Fix exactly these failures. " + std::string{editSyntax()}, 9, 0, {}}},
+                                          std::max(room, floor), count);
+        std::ofstream(attemptDir / "compose.ndjson", std::ios::app | std::ios::binary) << composeLine(turn + 1, composed.record, lastGate, budget, composed.over) << '\n';
         // The earlier reply is not repeated: the numbered files are the current state, and a long edit reply would only crowd the window.
-        continueWith("[your previous reply is not repeated: the files as they now stand are shown below]", false, std::string{reply->finishReason == "length" ? "Your reply was cut off at the token limit, so the file is incomplete. " : ""} + (leftOut.empty() ? std::string{} : "Not applied from your reply:\n" + leftOut) + "Your files were checked by running the tests and failed:\n" + fitText(lastGate, windowRoom(engine->contextTokens, 16)) + "\n" + numbered + "Fix exactly these failures. " + std::string{editSyntax()});
+        continueWith("[your previous reply is not repeated: the files as they now stand are shown below]", false,
+                     composed.texts[0] + composed.texts[1] + "\n" + composed.texts[2] + composed.texts[3]);
     }
     events::metric("tokens.in", totIn);
     events::metric("tokens.out", totOut);
