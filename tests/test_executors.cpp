@@ -309,6 +309,12 @@ int main(int, char** argv)
         fs::remove(dir / "product/tests/sys-other_test.py");
         CHECK_EQ(validate({{audit}}), 0);
         CHECK(has(sub0squad::acceptedText(dir, "dev-engine", "calc/engine.py").value_or(""), "VALIDATED"));
+        {   // the validator's report and the product's sources reach the run record (every one of them was once refused)
+            std::string record;
+            for (const auto& entry : fs::recursive_directory_iterator(dir / "store"))
+                if (entry.is_regular_file() && entry.path().parent_path().filename() != ".bodies") record += sub0platform::readFileText(entry.path());
+            CHECK(has(record, "validation-report") && has(record, "code/calc/engine.py"));
+        }
         CHECK_EQ(runIntegrate(dir, std::chrono::seconds(120)), 0);
         CHECK(has(sub0platform::readFileText(dir / "product/calc/engine.py"), "VALIDATED"));
 

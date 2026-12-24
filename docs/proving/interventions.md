@@ -3,7 +3,7 @@
 **Rule:** every manual fix is a missing self-mending rule—unfinished until it has (a) a regression fixture, (b) a detector, and (c) a mending action.
 Classes: **H** harness · **P** plan/architect · **M** model weakness · **C** contract/test · **I** infra/host · **O** operation.
 
-**Next new row number: `197`.**
+**Next new row number: `201`.**
 Resolved historical rows (1–106, pre-consolidation) are preserved verbatim in [../archive.md](../archive.md) (commit `9902b38`). Only **built self-mending tables** and **open / unverified rows** stay here.
 
 ## Built Self-Mending Data
@@ -132,6 +132,10 @@ Resolved historical rows (1–106, pre-consolidation) are preserved verbatim in 
 | 194 | H | The fake DOM had no `removeAttribute`: a developer's correct module failed its tests six times (calc-17, nine of twelve items accepted). | The fake has the ordinary element methods, and its test holds it to them. | `test_dom_stub`; calc-18. |
 | 195 | H | The send-back revision of a contract was refused three times for being over 1,000 bytes, which the planned contract already was (calc-17). | A revised card's text has no such cap. | calc-18. |
 | 196 | H | `input.removeAttribute is not a function` was judged a missing export, so the developer was asked for names it already provided and the card was rewritten (calc-17). | A missing function is a gap only when it names something the tests import. | `test_judge`; calc-18. |
+| 197 | H | The adapter and two report tools still read the removed `accepted/` folders: hosted workers were not shown accepted dependency code; the test built the folder itself. | They read the run record; the test writes it as the harness does. | `test_qwen_smoke`, `context_report`. |
+| 198 | H | Every validator publication of the report and the sources was refused as not a JSON object, silently (calc-19). | The item is an object naming a stored body; a refusal is printed. | calc-20. |
+| 199 | H | A retry prompt carried the current file and an identical draft of it (calc-19). | A draft already shown is not sent again. | calc-20. |
+| 200 | H | The status said nothing was sent anywhere after a hosted run, and printed 0.0 for unmeasured work ratio and speed (calc-19). | It says what left the machine, and "not measured". | calc-20. |
 
 ## Unbuilt Self-Mending Infrastructure
 

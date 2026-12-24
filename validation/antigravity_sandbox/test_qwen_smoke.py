@@ -1,6 +1,7 @@
 """Mock the network boundary, keeping the real persistent budget."""
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone, timedelta
+import hashlib
 import json
 from pathlib import Path
 import sqlite3
@@ -11,6 +12,18 @@ from unittest.mock import Mock, patch
 
 import qwen_smoke as smoke
 import matrix_state as state
+
+
+def record_accepted(workflow, owner, name, text):
+    """A node's accepted file as the harness records it: a stored body, and a line of the node's `accepted.files`."""
+    identity = hashlib.sha1(text.encode()).hexdigest()
+    body = workflow / "store" / ".bodies" / identity
+    body.parent.mkdir(parents=True, exist_ok=True)
+    body.write_text(text)
+    node = workflow / "nodes" / owner
+    node.mkdir(parents=True, exist_ok=True)
+    with (node / "accepted.files").open("a") as record:
+        record.write(f"{identity}\t{name}\n")
 
 
 class Smoke(unittest.TestCase):
@@ -312,9 +325,7 @@ class Smoke(unittest.TestCase):
         ])))
         for owner, name, value in (("tester", dependency, "accepted failing test"),
                                    ("unrelated", unrelated, "unrelated node contents")):
-            accepted = workflow / "nodes" / owner / "accepted" / name
-            accepted.parent.mkdir(parents=True)
-            accepted.write_text(value)
+            record_accepted(workflow, owner, name, value)
         frozen = workflow / "kits" / "web" / "fixture@1" / "files" / kit_input
         frozen.parent.mkdir(parents=True)
         frozen.write_text("workflow-pinned kit test")
@@ -357,9 +368,7 @@ class Smoke(unittest.TestCase):
         workflow = self.path.parent / "evidence"
         node = workflow / "nodes" / "author"
         test_path = "tests/part.test.mjs"
-        gate = workflow / "nodes" / "tester" / "accepted" / test_path
-        gate.parent.mkdir(parents=True)
-        gate.write_text("accepted causal test")
+        record_accepted(workflow, "tester", test_path, "accepted causal test")
         (workflow / "plan.json").write_text(json.dumps(dict(task="fixture", items=[
             dict(id="tester", files=[test_path]),
             dict(id="author", files=["src/part.js"], deps=["tester"], gate=dict(tests=[test_path]))
@@ -385,14 +394,10 @@ class Smoke(unittest.TestCase):
             name = f"src/module{i}.js"
             owner = f"module{i}"
             items.append(dict(id=owner, files=[name], card=dict(contract=f"Module {i} public contract")))
-            source = workflow / "nodes" / owner / "accepted" / name
-            source.parent.mkdir(parents=True)
-            source.write_text(f"export function operation{i}() {{\n" + "// implementation detail\n" * 400 + "}\n")
+            record_accepted(workflow, owner, name, f"export function operation{i}() {{\n" + "// implementation detail\n" * 400 + "}\n")
         test_name = "tests/integration.test.mjs"
         items.append(dict(id="tests", files=[test_name]))
-        test = workflow / "nodes" / "tests" / "accepted" / test_name
-        test.parent.mkdir(parents=True)
-        test.write_text("complete causal integration test")
+        record_accepted(workflow, "tests", test_name, "complete causal integration test")
         items.append(dict(id="integration", files=["src/main.js"], deps=[entry["id"] for entry in items], gate=dict(tests=[test_name])))
         (workflow / "plan.json").write_text(json.dumps(dict(task="large public fixture", items=items)))
         prompt, allowed, _ = adapter.prompt_for(dict(artifactsDir=str(attempt), promptText="integrate all modules"))

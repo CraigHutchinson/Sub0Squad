@@ -57,6 +57,19 @@ def read(path, limit=LIMIT):
         return None
 
 
+def accepted_files(workflow, node):
+    """What the run record holds as a node's accepted work: path to the stored body (`nodes/<id>/accepted.files`, a content id and a path a line)."""
+    out = {}
+    record = workflow / "nodes" / node / "accepted.files"
+    if record.is_file():
+        for line in record.read_text(encoding="utf-8").splitlines():
+            identity, tab, path = line.partition("\t")
+            body = workflow / "store" / ".bodies" / identity
+            if tab and re.fullmatch(r"[0-9a-f]{40}", identity) and body.is_file():
+                out[path] = body
+    return out
+
+
 def accepted_inputs(workflow, items, item):
     """Mirror the gate's dependency closure and file ownership in the worker prompt."""
     by_id = {entry["id"]: entry for entry in items}
@@ -75,10 +88,10 @@ def accepted_inputs(workflow, items, item):
             pending.extend(by_id[dependency].get("deps", []))
     out = {}
     for dependency in sorted(dependencies):
+        record = accepted_files(workflow, dependency)
         for path in by_id[dependency].get("files", []):
-            cand = workflow / "nodes" / dependency / "accepted" / path
-            if cand.is_file():
-                out[path] = cand
+            if path in record:
+                out[path] = record[path]
     return out
 
 
@@ -143,7 +156,7 @@ def gate_history(attempt_dir):
     return "\n".join(lines)
 
 
-def repair_context(attempt_dir, editable, specialist=False):
+def repair_context(attempt_dir, editable, specialist=False, shown=""):
     """Keep the latest diagnostic and scoped draft across control-only passes."""
     diagnostic = None
     gate_diagnostic = None
@@ -164,7 +177,8 @@ def repair_context(attempt_dir, editable, specialist=False):
                 gate_attempt = attempt
         for path in editable:
             if path not in drafts and (text := read(attempt / "out" / path, 48000)):
-                drafts[path] = f"Draft from {previous} ({path}):\n```\n{text}\n```"
+                # A draft the prompt already holds as the file's current content is not sent twice (calc-19: a retry prompt more than doubled).
+                drafts[path] = "" if text.strip() in shown else f"Draft from {previous} ({path}):\n```\n{text}\n```"
         if diagnostic and len(drafts) == len(editable) and gate_diagnostic:
             break
     guidance, best = reviewed_draft(attempt_dir, editable)
@@ -173,7 +187,7 @@ def repair_context(attempt_dir, editable, specialist=False):
         drafts = {path: f"Best judged draft {previous} ({path}):\n```\n{text}\n```"
                   for path, text in texts.items()}
     feedback = gate_diagnostic or diagnostic
-    out = ([feedback] if feedback else []) + list(drafts.values())
+    out = ([feedback] if feedback else []) + [draft for draft in drafts.values() if draft]
     if guidance:
         out.insert(1 if feedback else 0, f"Validated adaptive repair guidance:\n{guidance}")
     if not specialist and diagnostic and gate_diagnostic and diagnostic_attempt != gate_attempt:
@@ -261,7 +275,7 @@ def prompt_for(task):
                 for group in ("scaffold", "given") for entry in plan.get(group, [])}
     accepted = accepted_inputs(workflow, plan["items"], item)
     # Also surface any already-accepted non-test source file explicitly named in the card's contract/context or latest gate diagnostic.
-    repair_parts = repair_context(attempt_dir, item.get("files", []), specialist)
+    repair_parts = repair_context(attempt_dir, item.get("files", []), specialist, task["promptText"])
     card_blob = (card.get("contract", "") or "") + "\n" + (card.get("context", "") or "") + "\n" + "\n".join(repair_parts[:1])
     for entry in plan["items"]:
         if entry["id"] == item_id:
@@ -271,8 +285,8 @@ def prompt_for(task):
                 continue
             base = Path(rel).name
             if rel in card_blob or base in card_blob:
-                cand = workflow / "nodes" / entry["id"] / "accepted" / rel
-                if cand.is_file():
+                cand = accepted_files(workflow, entry["id"]).get(rel)
+                if cand:
                     accepted[rel] = cand
     given = {entry["path"] for entry in plan.get("given", [])}
     gate_tests = item.get("gate", {}).get("tests", [])

@@ -20,6 +20,7 @@
 #include "sub0squad/test_report.hpp"
 #include "sub0squad/verdict.hpp"
 #include "agent_impl.hpp"
+#include "json_util.hpp"
 #include "model_calls.hpp"
 #include "file_util.hpp"
 #include "view.hpp"
@@ -986,6 +987,17 @@ int runLlmValidator(const std::vector<std::string>& args)
     }
 
     reportMd << observableTable(observables, driveText);
+    // The store takes a JSON object: the text goes to the run's bodies and the item names it. A refusal is said, never dropped.
+    const auto publish = [&](const char* layer, sub0canvas::ItemInput& in, std::string_view kind, std::string_view path, const std::string& text,
+                             const std::string& view) {
+        json::Writer w;
+        w.beginObject().kv("kind", kind).kv("path", path).kv("bodyId", storeBody(storeDir, text)).kv("bytes", static_cast<std::int64_t>(text.size()));
+        if (!view.empty()) w.kv("view", view);
+        w.endObject();
+        in.data = w.take();
+        if (const auto put = runStore->putItem(layer, "validator", in); !put)
+            std::println(stderr, "llm-validate: the run record refused '{}': {}", path, put.error());
+    };
     // A browser that could not start says nothing about the product: the run is paused for the host's repair, not failed or passed.
     const bool noBrowser = driveText.find("S0Q-INFRA:") != std::string::npos;
     if (noBrowser) reportMd << "## Browser\n- **NOT VERIFIED**: the browser could not start, so nothing above was checked in it\n\n";
@@ -993,15 +1005,13 @@ int runLlmValidator(const std::vector<std::string>& args)
     if (runStore) {
         sub0canvas::ItemInput vr;
         vr.item = {"planning", 0, "validation-report", "Post-build integration, drive & visual validation report", "validation-report.md", {}, "planning/validation-report"};
-        vr.data = reportMd.str();
-        (void)runStore->putItem("planning", "validator", vr);
+        publish("planning", vr, "validation-report", "validation-report.md", reportMd.str(), "");
         // Publish assembled/repaired product source files onto the Canvas `code` layer so the Portal and bundle reflect live source state.
         for (const auto& [rel, body] : readProductSources(project, kit.testSuffix)) {
             const auto lines = static_cast<std::size_t>(std::count(body.begin(), body.end(), '\n')) + (body.empty() ? 0 : 1);
             sub0canvas::ItemInput ci;
             ci.item = {"code", 0, rel, std::format("{} ({} lines, {} bytes)", rel, lines, body.size()), "product/" + rel, {}, "code/" + rel};
-            ci.data = agent::fileView(rel, body, "", 1600);   // what the portal shows of it: its shape
-            (void)runStore->putItem("code", "validator", ci);
+            publish("code", ci, "source", rel, body, agent::fileView(rel, body, "", 1600));   // `view` is what the portal shows of it: its shape
         }
     }
 

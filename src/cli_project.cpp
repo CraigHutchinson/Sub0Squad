@@ -95,6 +95,7 @@ void printWorkflows(const std::string& text, bool detail)
                     std::string id, task, state, note, sandbox;
                     std::int64_t jobs = 0, active = 0;
                     double share = 0, workRatio = 0, acceptedWork = 0, rework = 0, totalTok = 0, overhead = 0, harnessBytes = 0;
+                    bool offMachine = false;
                     std::vector<std::string> engines;
                     std::vector<std::string> reasons, items, decisions, tiers, nodes;
                     int nodeCount = 0, nodesStale = 0, nodesDeficient = 0, nodesHeld = 0;
@@ -199,16 +200,19 @@ void printWorkflows(const std::string& text, bool detail)
                                 else if (lk == "byEngine") {
                                     for (auto en : lf.value().get_object()) {
                                         std::string name{std::string_view{en.unescaped_key()}};
-                                        std::int64_t attempts = 0; double tin = 0, tout = 0, tps = 0, cached = 0, usd = 0;
+                                        std::int64_t attempts = 0; double tin = 0, tout = 0, tps = 0, cached = 0, usd = 0; bool away = false;
                                         for (auto m : en.value().get_object()) {
                                             const std::string_view mk = m.unescaped_key();
                                             if (mk == "attempts") attempts = m.value().get_int64(); else if (mk == "tokensIn") tin = m.value().get_double();
                                             else if (mk == "tokensOut") tout = m.value().get_double(); else if (mk == "decodeTps") tps = m.value().get_double();
                                             else if (mk == "tokensCached") cached = m.value().get_double(); else if (mk == "costUsd") usd = m.value().get_double();
+                                            else if (mk == "offMachine") away = m.value().get_bool();
                                         }
                                         char buf[240];
-                                        std::snprintf(buf, sizeof buf, "  engine %-14s %3lld attempt(s)  tokens in %.0f out %.0f  cached %.0f  US$%.4f  decode %.1f tok/s", name.c_str(),
-                                                      static_cast<long long>(attempts), tin, tout, cached, usd, tps);
+                                        offMachine = offMachine || away;
+                                        const std::string speed = tps > 0 ? std::format("{:.1f} tok/s", tps) : "not measured";
+                                        std::snprintf(buf, sizeof buf, "  engine %-14s %3lld attempt(s)  tokens in %.0f out %.0f  cached %.0f  US$%.4f  decode %s", name.c_str(),
+                                                      static_cast<long long>(attempts), tin, tout, cached, usd, speed.c_str());
                                         engines.emplace_back(buf);
                                     }
                                 }
@@ -250,11 +254,12 @@ void printWorkflows(const std::string& text, bool detail)
                     for (const auto& i : items) std::println("{}", i);
                     if (!decisions.empty()) std::println("decisions:");
                     for (const auto& d : decisions) std::println("{}", d);
-                    if (!tiers.empty()) std::println("ledger (notional, nothing was sent anywhere): frontier token share {:.1f} %", share * 100.0);
+                    if (!tiers.empty()) std::println("ledger ({}): frontier token share {:.1f} %", offMachine ? "prompts left this machine; cost units are notional" : "notional, nothing was sent anywhere", share * 100.0);
                     for (const auto& t : tiers) std::println("{}", t);
                     for (const auto& e : engines) std::println("{}", e);
                     if (totalTok > 0)
-                        std::println("work vs harness (estimates): work ratio {:.1f} % (accepted deliverable tokens {:.0f} of {:.0f} total), rework {:.0f}, prompt overhead {:.0f}, harness supplied {:.0f} bytes", workRatio * 100.0, acceptedWork, totalTok, rework, overhead, harnessBytes);
+                        std::println("work vs harness (estimates): work ratio {} (accepted deliverable tokens {:.0f} of {:.0f} total), rework {:.0f}, prompt overhead {:.0f}, harness supplied {:.0f} bytes",
+                                     acceptedWork + rework > 0 ? std::format("{:.1f} %", workRatio * 100.0) : std::string{"not measured"}, acceptedWork, totalTok, rework, overhead, harnessBytes);
                 }
             }
         });

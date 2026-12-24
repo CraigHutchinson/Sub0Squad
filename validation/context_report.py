@@ -92,10 +92,9 @@ def blind_failures(run):
 def shared_paths(run):
     """Paths more than one item had accepted, with the items: the second acceptance wrote over, or beside, the first."""
     owners = {}
-    for accepted in sorted(run.glob("sandbox/nodes/*/accepted")):
-        for file in sorted(accepted.rglob("*")):
-            if file.is_file():
-                owners.setdefault(file.relative_to(accepted).as_posix(), []).append(accepted.parent.name)
+    for record in sorted(run.glob("sandbox/nodes/*/accepted.files")):
+        for line in record.read_text(encoding="utf-8").splitlines():
+            owners.setdefault(line.partition("\t")[2], []).append(record.parent.name)
     return {path: items for path, items in owners.items() if len(items) > 1}
 
 
@@ -246,8 +245,8 @@ def selftest():
             more.write("=== FILE: tests/b.mjs ===\nx\ny\n=== END FILE ===\n")
         assert blind_failures(run) == [("test-a/pass-1", "a.py", 7)], blind_failures(run)
         for item in ("one", "two"):
-            (run / "sandbox/nodes" / item / "accepted").mkdir(parents=True)
-            (run / "sandbox/nodes" / item / "accepted" / "a.py").write_text("")
+            (run / "sandbox/nodes" / item).mkdir(parents=True)
+            (run / "sandbox/nodes" / item / "accepted.files").write_text("e69de29bb2d1d6434b8b29ae775ad8c2e48c5391\ta.py\n")
         assert shared_paths(run) == {"a.py": ["one", "two"]}, shared_paths(run)
         (run / "sandbox/run-info.json").write_text(json.dumps({"build": "9.9+abc"}))
         assert revisions(run).startswith("squad ") and revisions(run).endswith("run build 9.9+abc"), revisions(run)

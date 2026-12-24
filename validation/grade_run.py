@@ -55,8 +55,11 @@ def find_scaffold(wf):
 
 
 def accepted_or_best(wf, item, rel):
-    acc = os.path.join(wf, "nodes", item, "accepted", rel)
-    if os.path.exists(acc): return acc, "accepted"
+    record = os.path.join(wf, "nodes", item, "accepted.files")
+    if os.path.exists(record):
+        with open(record, encoding="utf-8") as lines:
+            for identity, _, path in (line.rstrip("\n").partition("\t") for line in lines):
+                if path == rel: return os.path.join(wf, "store", ".bodies", identity), "accepted"
     best = None
     d = os.path.join(wf, "nodes", item)
     if os.path.isdir(d):
