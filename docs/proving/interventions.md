@@ -3,7 +3,7 @@
 **Rule:** every manual fix is a missing self-mending rule—unfinished until it has (a) a regression fixture, (b) a detector, and (c) a mending action.
 Classes: **H** harness · **P** plan/architect · **M** model weakness · **C** contract/test · **I** infra/host · **O** operation.
 
-**Next new row number: `228`.**
+**Next new row number: `229`.**
 Resolved historical rows (1–106, pre-consolidation) are preserved verbatim in [../archive.md](../archive.md) (commit `9902b38`). Only **built self-mending tables** and **open / unverified rows** stay here.
 
 ## Built Self-Mending Data
@@ -163,6 +163,7 @@ Resolved historical rows (1–106, pre-consolidation) are preserved verbatim in 
 | 225 | H | `publicSignatures` (what an existing module offers, which a plan's contract must keep) blanked comments and strings with its own hand lexer, so a quote in a regular expression blanked the rest of the file and the functions after it were not read. | It reads the module as a supplied script is read (`scriptInterface`, supplied.hpp: the syntax tree's declarations, the exports, the members an exported function returns); the lexer is gone. | `test_project`. |
 | 226 | H | Row 223's trial read any answer but `uphold` or `stop` as "the rule was wrong": an answer in words (the portal sent only text, and never showed the request's detail or options; the CLI's `--resolution` is optional) such as "uphold: the rule is right" voided the worker's charged attempts and judged the pass again, the rule refused again, and so on for ever, so the owner could not uphold from the portal. And a pass voided its attempts when *any* trial at it found the rule wrong, so `retry` then `uphold` left them uncharged. | A request that offers `uphold` judges a rule (`needsResolution`): an answer with no resolution is refused, naming the choices (unknown ones already were). The latest judgement decides: attempts are voided only when the latest answered trial at the pass says `retry` and the rule was never upheld for the node (`foundWrong`). `state runs` gives every request its `choices` (each option with the resolution it sends, `resolutionOf`); the portal shows a request's detail (open when it judges a rule) and its options as buttons that send their resolution, an option in words going into the answer box, and the confirmation shows the resolution; `request list` prints an open request's detail and choices. | `test_kit_gate` (`suspectEngine`), `test_project` (inbox), `test_portal`, `test_portal_inbox_browser` (real Chrome). |
 | 227 | H | The arbitrator's question of intent, offering `uphold`, was taken for a rule on trial: it could not be answered in words, and the only button said the opposite of "decide differently"; a trial also counted as leave to re-run a lost job. | Only a blocker judges a rule; a lost job counts only its own requests. | `test_project`. |
+| 228 | H | A harness report with no END line swallowed the whole JSON or VERDICT reply after it, and the role was refused for saying nothing. | An open harness report takes only the lines written as one. | `test_harness_diagnostics`. |
 
 ## Unbuilt Self-Mending Infrastructure
 

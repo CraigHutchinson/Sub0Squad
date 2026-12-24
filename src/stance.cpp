@@ -40,6 +40,17 @@ std::string stanceText(std::string_view stance, Work work, WorkerShape shape)
     return renderPrompt(std::string{specialist ? "stance/specialist-" : "stance/plain-"} + (section ? "section" : "piece"), values);
 }
 
+namespace {
+/// Whether `line` is one a harness report is made of (stance/harness-diagnostics.md): empty, indented, a list item, or opening with its category.
+[[nodiscard]] bool reportLine(std::string_view line)
+{
+    if (line.empty() || line == "\r" || line.front() == ' ' || line.front() == '\t' || line.front() == '-' || line.front() == '*') return true;
+    for (const std::string_view word : {"missing:", "contradictory:", "refused:", "wasted:", "other:"})
+        if (line.starts_with(word)) return true;
+    return false;
+}
+}  // namespace
+
 std::vector<Concern> takeConcerns(std::string& reply) { return takeConcernsOf(reply, {}); }
 
 std::vector<Concern> takeConcernsOf(std::string& reply, std::string_view onlyKind)
@@ -67,13 +78,19 @@ std::vector<Concern> takeConcernsOf(std::string& reply, std::string_view onlyKin
         // The body runs to the END line, else to the next line that opens another block, else to the end of the reply.
         std::size_t bodyFrom = lineEnd < reply.size() ? lineEnd + 1 : reply.size();
         std::size_t bodyTo = reply.size(), next = reply.size();
+        std::size_t unlike = std::string::npos;   // the first line that is not written as a report's own
+        bool closed = false;
         for (std::size_t line = bodyFrom; line < reply.size();) {
             const std::size_t e = std::min(reply.find('\n', line), reply.size());
             const std::string_view l{reply.data() + line, e - line};
-            if (l.substr(0, tail.size()) == tail) { bodyTo = line; next = e < reply.size() ? e + 1 : e; break; }
-            if (l.substr(0, 4) == "=== ") { bodyTo = line; next = line; break; }
+            if (l.substr(0, tail.size()) == tail) { bodyTo = line; next = e < reply.size() ? e + 1 : e; closed = true; break; }
+            if (l.substr(0, 4) == "=== ") { bodyTo = line; next = line; closed = true; break; }
+            if (unlike == std::string::npos && !reportLine(l)) unlike = line;
             line = e + 1;
         }
+        // A harness report changes nothing in the task, so one left open takes only its own lines: the reply after it (a JSON answer, a VERDICT)
+        // stays the reply. Another kind's block is read as before.
+        if (!closed && kind == "harness" && unlike != std::string::npos) bodyTo = next = unlike;
         if (!onlyKind.empty() && kind != onlyKind) {   // a block of another kind stays in the reply as it was written, for the reader of that kind
             kept += reply.substr(at, next - at);
             pos = next;

@@ -71,6 +71,13 @@ int main()
         CHECK(other.size() == 1 && other[0].category == "other" && other[0].subject.empty() && other[0].text == "the brief never says which runner");
         CHECK(parseHarnessReports("\n  \n").empty());
     }
+    {   // A report left open takes its own lines only: the answer after it is still the reply.
+        for (const std::string answer : {"{\"decision\":\"revised\"}", "VERDICT: accept\nISSUE: none\n"}) {
+            std::string open = "=== CONCERN: harness ===\nmissing: kit index - no runner\n" + answer;
+            const auto found = takeHarnessReports(open);
+            CHECK(found.size() == 1 && open == answer);
+        }
+    }
     {   // taken from any reply before it is parsed; every other byte stays, other concerns included; a block inside a file is file text
         std::string json = block("missing: kit index - no runner named\n") + "{\"decision\":\"revised\"}";
         const auto taken = takeHarnessReports(json);
