@@ -15,7 +15,7 @@ One home for what is proven, what awaits the owner, and the binding standing rul
 | Built-in static 3D mesh kit: box and capsule geometry, editable Blender source, checked GLB revision and independent browser preview | [Mesh kit and primitive-stack proofs](../architecture/3d-modelling-kits.md#implementation-order-and-acceptance) |
 | An enhancement round never costs a product that passed: validated repairs outlive re-integration, and a round that fails validation is taken back | `test_reviewer`, `test_kit_gate` |
 | Nothing raised is narrowed or lost: a later version of the project checks never covers less; a finding that needs another node's files is registered for that owner, never sent back; every concern of an accepted node reaches the report and the node that can act on it | `test_reviewer`, `test_nodes`, `test_loop_engine`, `test_project`, `test_stance` |
-| README mock path end to end | `test_readme` |
+| README mock path end to end; its run, as the real writer wrote it, is the golden the Python readers are tested on (`tests/data/golden-run/`, drift by structure fails) | `test_readme`, `test_golden_run`, `test_run_kpis`, `test_context_report`, `test_qwen_smoke` |
 | Fresh-build guard (fails on stale/unlinked Ninja builds) | `build_current` |
 | Executors `session`, `canvas`, `fork` (recorded replies + real daemon) | `test_agent`, `test_canvas_agent`, `test_fork`, `test_executors` |
 | Turn control: early abort, continuation, overlap trimming, bounded reads | `test_stream`, `test_agent` |

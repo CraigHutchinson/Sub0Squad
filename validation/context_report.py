@@ -107,7 +107,7 @@ def revisions(run):
     for name, repo in (("squad", here), ("canvas", canvas)):
         out.append(f"{name} {git(repo, 'rev-parse', '--short', 'HEAD') or 'unknown'}")
     try:
-        out.append("run build " + json.loads((run / "sandbox/run-info.json").read_text())["build"])
+        out.append("run build " + json.loads((run / "home/state/run-info.json").read_text())["build"])   # the daemon's, in its state directory
     except (OSError, ValueError, KeyError, TypeError):
         pass
     return ", ".join(out)
@@ -248,9 +248,13 @@ def selftest():
             (run / "sandbox/nodes" / item).mkdir(parents=True)
             (run / "sandbox/nodes" / item / "accepted.files").write_text("e69de29bb2d1d6434b8b29ae775ad8c2e48c5391\ta.py\n")
         assert shared_paths(run) == {"a.py": ["one", "two"]}, shared_paths(run)
-        (run / "sandbox/run-info.json").write_text(json.dumps({"build": "9.9+abc"}))
-        assert revisions(run).startswith("squad ") and revisions(run).endswith("run build 9.9+abc"), revisions(run)
         assert "Paths accepted by two or more items: 1" in render_findings(reads_of(run), blind_failures(run), shared_paths(run))
+    # What the real writer wrote (tests/data/golden-run, from the README's mock run): the build it names, each accepted path one owner's, no blind faults.
+    golden = pathlib.Path(__file__).resolve().parent.parent / "tests/data/golden-run"
+    build = json.loads((golden / "home/state/run-info.json").read_text())["build"]
+    assert revisions(golden).startswith("squad ") and revisions(golden).endswith("run build " + build), revisions(golden)
+    accepted = list(golden.glob("sandbox/nodes/*/accepted.files"))
+    assert accepted and shared_paths(golden) == {} and blind_failures(golden) == [], (shared_paths(golden), blind_failures(golden))
     print("context_report selftest: ok")
 
 

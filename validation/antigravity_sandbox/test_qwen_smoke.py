@@ -14,9 +14,18 @@ import qwen_smoke as smoke
 import matrix_state as state
 
 
+GOLDEN = Path(__file__).resolve().parents[2] / "tests" / "data" / "golden-run"   # a run the real writer wrote (validation/golden_run.py)
+
+
+def content_id(data):
+    """The id the harness stores a body under: git's blob id (sub0canvas::contentId)."""
+    return hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest()
+
+
 def record_accepted(workflow, owner, name, text):
-    """A node's accepted file as the harness records it: a stored body, and a line of the node's `accepted.files`."""
-    identity = hashlib.sha1(text.encode()).hexdigest()
+    """A node's accepted file as the harness records it: a stored body, and a line of the node's `accepted.files`. `test_record_is_the_writers` holds
+    it to what the real writer wrote."""
+    identity = content_id(text.encode())
     body = workflow / "store" / ".bodies" / identity
     body.parent.mkdir(parents=True, exist_ok=True)
     body.write_text(text)
@@ -27,6 +36,26 @@ def record_accepted(workflow, owner, name, text):
 
 
 class Smoke(unittest.TestCase):
+    def test_record_is_the_writers(self):
+        """The adapter reads the real writer's record of accepted work, and the hand-built record below is the same shape (row 197: a test that built the
+        folder itself passed while the writer wrote another)."""
+        import squad_adapter as adapter
+        workflow = GOLDEN / "sandbox"
+        nodes = sorted(p.name for p in (workflow / "nodes").iterdir() if (p / "accepted.files").is_file())
+        self.assertTrue(nodes)
+        for node in nodes:
+            files = adapter.accepted_files(workflow, node)
+            lines = (workflow / "nodes" / node / "accepted.files").read_text().splitlines()
+            self.assertEqual(sorted(files), sorted(line.split("\t", 1)[1] for line in lines))
+            for body in files.values():
+                self.assertEqual(content_id(body.read_bytes()), body.name)
+        with tempfile.TemporaryDirectory() as folder:
+            mine = Path(folder)
+            text = adapter.accepted_files(workflow, nodes[0])
+            name, body = next(iter(text.items()))
+            record_accepted(mine, nodes[0], name, body.read_text())
+            self.assertEqual((mine / "nodes" / nodes[0] / "accepted.files").read_text(), (workflow / "nodes" / nodes[0] / "accepted.files").read_text())
+
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)

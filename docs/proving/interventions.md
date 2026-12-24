@@ -3,7 +3,7 @@
 **Rule:** every manual fix is a missing self-mending rule—unfinished until it has (a) a regression fixture, (b) a detector, and (c) a mending action.
 Classes: **H** harness · **P** plan/architect · **M** model weakness · **C** contract/test · **I** infra/host · **O** operation.
 
-**Next new row number: `217`.**
+**Next new row number: `218`.**
 Resolved historical rows (1–106, pre-consolidation) are preserved verbatim in [../archive.md](../archive.md) (commit `9902b38`). Only **built self-mending tables** and **open / unverified rows** stay here.
 
 ## Built Self-Mending Data
@@ -152,6 +152,7 @@ Resolved historical rows (1–106, pre-consolidation) are preserved verbatim in 
 | 214 | H | The web brief's "the one-file page cannot load paths" was read as an order to paste the modules into `index.html`; the plan said so, the gate then found them unused, and no page could pass (calc-haiku-5, eleven attempts). | The brief says the page loads modules and the harness builds the one-file copy; the finding says what to do. | `test_kit`; calc-haiku-6. |
 | 215 | H | A refusing rule went live without being run over work already known to be good: the supplied-file rule (row 204) refused calc-haiku-4's correct test nine times (row 213), and nothing ran it over earlier accepted tests first. | `tests/data/corpus/` holds the plan and every accepted file of the recorded runs (`scripts/corpus.py`), plus calc-haiku-4's refused test; the gate's static refusals and the plan checks must accept all of it but what `refused.tsv` lists with its row. | `test_kit` (`checkCorpus`; it fails with row 213's fix taken out). |
 | 216 | H | A gate rule's refusal was free text with no line, could not be disputed, and was charged to the worker however often it repeated: nine identical refusals of a correct, changing test ended calc-haiku-4 (row 213), and the worker's concerns about it went nowhere. | Each static refusal names its rule, file, line and excerpt (`refusal.hpp`) and is kept per pass (`refusals.json`). The same refusal of changed work, or a refusal by a rule the worker disputed by name in a `wrong` concern, is a harness defect: the attempts it refused are voided and the owner is asked at once, with the refusal quoted. | `test_kit_gate` (`unsuppliedGate`, `suspectRefusals` on calc-haiku-4's record: paused at pass 3, not 9; `suspectEngine`), `test_kit`, `test_plan`. |
+| 217 | H | The Python readers' tests built run folders by hand, so they agreed with themselves and not with the writer: `context_report` looked for the run's build in `sandbox/run-info.json`, which the daemon writes to `home/state/`, so no real run's report named its build; the smoke tests' record of accepted files used a plain SHA-1 where the store names a body by its git blob id. | `tests/data/golden-run/` is the README's mock run as the real writer wrote it (`validation/golden_run.py`, paths replaced, cut to what readers read); `test_golden_run` compares each new run with it by structure, and `run_kpis`, `context_report` and `test_qwen_smoke` are tested on it. Both readers fixed. | `test_golden_run`, `test_run_kpis`, `test_context_report`, `test_qwen_smoke` (`test_record_is_the_writers`). |
 
 ## Unbuilt Self-Mending Infrastructure
 

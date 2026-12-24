@@ -1,6 +1,7 @@
 // The README's "First use" section cannot rot: this test RUNS the commands printed there, in order, exactly as written (the word `sub0squad` becomes the
 // built binary), against a private home and a free portal port, with the mock agent (no model). Every command must succeed, the project the README
-// promises must exist where it says, and nothing may be left running. argv[1] is the binary, argv[2] the README.
+// promises must exist where it says, and nothing may be left running. argv[1] is the binary, argv[2] the README, and argv[3], when given, a file this test
+// writes its home's path to: the run the real writer wrote, which validation/golden_run.py compares with tests/data/golden-run.
 #include "check.hpp"
 #include "readme_commands.hpp"
 #include "sub0platform/proc.hpp"
@@ -24,7 +25,7 @@ static Result run(std::vector<std::string> argv)
 
 int main(int argc, char** argv)
 {
-    if (argc < 3) { std::fprintf(stderr, "usage: test_readme <sub0squad> <README.md>\n"); return 2; }
+    if (argc < 3) { std::fprintf(stderr, "usage: test_readme <sub0squad> <README.md> [<file for the home's path>]\n"); return 2; }
     const std::string exe = fs::absolute(argv[1]).string();
     std::ifstream in(argv[2]);
     std::stringstream ss;
@@ -38,6 +39,7 @@ int main(int argc, char** argv)
     CHECK(commands.size() >= 11);   // doctor, up, do, wait, status, process list/add, do --process, wait, process show, down
 
     const fs::path home = makeTempDir("readme");
+    if (argc > 3) std::ofstream{argv[3], std::ios::binary | std::ios::trunc} << home.string() << "\n";
     sub0platform::setEnvironment("SUB0SQUAD_HOME", home.string());
     sub0platform::setEnvironment("SUB0SQUAD_EXIT_WITH", std::to_string(sub0platform::currentProcess()));   // `up`'s daemon ends with this test
     // Port 0: the portal takes a free pair from the system and `up` prints the one it got, so neither a real portal nor a parallel test can collide.

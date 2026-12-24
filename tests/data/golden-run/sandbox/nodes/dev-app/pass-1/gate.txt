@@ -1,0 +1,1 @@
+GATE PASS: dev-app attempt 1 (6 tests, 0 failing against stubs where expected)

@@ -171,7 +171,7 @@ def selftest():
         unsaid = dict(schema="ledger-1", job="j-2", run=1, engine="qwen", durationSec=3600, tokensIn=1_000_000, tokensOut=0, calls=20)   # 50K a prompt
         old = dict(unsaid, tokensIn=5)   # the same job run, recorded again: the later record counts
         lines = [{"payload": {"data": record}} for record in (said, old, unsaid)]
-        (run / "sandbox/store/segments/daemon-ledger.ndjson").write_text("\n".join(map(json.dumps, lines)) + "\n")
+        (run / "sandbox/store/segments/ledger.ndjson").write_text("\n".join(map(json.dumps, lines)) + "\n")
         for item, attempts, accepted_at in (("dev-a", 1, 1), ("dev-b", 3, 3), ("dev-c", 2, None)):
             for n in range(1, attempts + 1):
                 (run / f"sandbox/nodes/{item}/pass-{n}").mkdir(parents=True)
@@ -188,6 +188,13 @@ def selftest():
         h = result["harness"]
         assert h["decisions"] == {"retry": 1, "accept": 1} and h["concerns"]["need-tool"] == 1 and h["reviewFindings"] == {"registered": 2, "declined": 1}, h
         assert "need-tool 1" in render(result) and "at list price" in render(result)
+    # What the real writer wrote (tests/data/golden-run, from the README's mock run): every node, its acceptance and its ledger records are read.
+    golden = HERE.parent / "tests/data/golden-run"
+    nodes = [p for p in (golden / "sandbox/nodes").iterdir() if p.is_dir()]
+    result = report(golden)
+    o = result["outcome"]
+    assert nodes and (o["items"], o["accepted"], o["firstPass"], o["passes"]) == (len(nodes), len(nodes), len(nodes), len(nodes)), o
+    assert result["total"]["jobs"] > 0 and result["total"]["hours"] > 0, result["total"]
     print("run_kpis selftest: ok")
     return 0
 
