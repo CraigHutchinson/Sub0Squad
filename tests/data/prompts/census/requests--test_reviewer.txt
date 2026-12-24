@@ -66,7 +66,7 @@ Audit the assembled `product/` sources, existing L1 test list, and any browser/r
 ## OUTPUT FORMAT
 - If a prior round already covered all meaningful L2 integration, L3 system, and UI/visual blind spots (and `drive.txt` + visual review are clean), reply with ONLY: `CONVERGED`
 - Otherwise, reply with **ONLY** file blocks (no prose outside the blocks, no markdown fences):
-  1. For interactive web/UI apps, on Round 1 (or whenever `project-checks.json` is missing or needs new journeys), include a scriptable `=== FILE: project-checks.json ===` (`project-checks-1`) tailored to this specific project's user journeys, UI selectors, visual invariants, and `visualRubric`:
+  1. For interactive web/UI apps, on Round 1 (or whenever `project-checks.json` is missing or needs new journeys), include a scriptable `=== FILE: project-checks.json ===` (`project-checks-1`) tailored to this specific project's user journeys, UI selectors, visual invariants, and `visualRubric`. It replaces the current file whole: keep each current journey, correcting one that is wrong; one you leave out that covers what no new journey covers is kept as it was:
 
 === FILE: project-checks.json ===
 {"schema":"project-checks-1","visualRubric":["Verify primary visual scene and HUD are clearly rendered and unobstructed"],"journeys":[{"id":"start-live","steps":[{"action":"clickText","text":"Start"},{"action":"wait","ms":500},{"action":"hold","key":"ArrowRight","ms":300}],"expect":{"mustHide":["#mainMenu"],"mustShow":["canvas"],"canvasUnobscured":true,"canvasMinUniqueColors":6,"canvasMustAnimate":true,"maxErrors":0}}]}

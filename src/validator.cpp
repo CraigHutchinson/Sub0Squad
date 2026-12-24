@@ -314,7 +314,14 @@ RepairEdits applyRepairReply(const std::string& reply, const std::map<std::strin
     for (const auto& [path, text] : canvas.files()) {
         const auto before = files.find(path);
         if (before != files.end() && before->second == text) continue;
-        // A wrong check is corrected, never emptied: a repair that leaves a check file with less to fail is refused.
+        // A wrong check is corrected, never emptied: a repair that leaves a check file covering less, or with less to fail, is refused.
+        if (path == "project-checks.json" && before != files.end())
+            if (const auto dropped = droppedCoverage(before->second, text); !dropped.empty()) {
+                std::string named;
+                for (const auto& key : dropped) named += (named.empty() ? "" : ", ") + key;
+                out.problems.push_back(path + ": refused, no journey would cover " + named + " any more; a journey the runner cannot read is corrected in its form, never removed");
+                continue;
+            }
         if (isCheckFile(path) && before != files.end() && checkCount(text) < checkCount(before->second)) {
             out.problems.push_back(path + ": refused, it removes assertions or expectations; correct the wrong value and keep every check");
             continue;
@@ -337,6 +344,118 @@ std::size_t checkCount(std::string_view text)
     for (const std::string_view mark : kMarks)
         for (auto at = text.find(mark); at != std::string_view::npos; at = text.find(mark, at + mark.size())) ++n;
     return n;
+}
+
+namespace {
+
+/// One journey of a checks file as written, with its id and what it covers (`checksCoverage`).
+struct CheckJourney
+{
+    std::string raw, id;
+    std::set<std::string> covers;
+};
+
+/// The journeys of a checks file, in order, and each other top-level field as written; nullopt when the text is not a JSON object.
+struct ChecksFile
+{
+    std::vector<std::pair<std::string, std::string>> fields;   ///< key and raw value, `journeys` left out
+    std::vector<CheckJourney> journeys;
+};
+
+[[nodiscard]] std::optional<ChecksFile> readChecks(std::string_view text)
+{
+    ChecksFile out;
+    try {
+        json::withObject(text, [&](simdjson::ondemand::object& obj) {
+            for (auto field : obj) {
+                const std::string key{json::keyOf(field)};
+                simdjson::ondemand::value value = field.value();
+                if (key != "journeys") {
+                    out.fields.emplace_back(key, std::string{value.raw_json().value()});
+                    continue;
+                }
+                simdjson::ondemand::array list;
+                if (value.get_array().get(list)) continue;   // not a list: nothing a runner drives
+                for (auto element : list) {
+                    simdjson::ondemand::value journey = element.value();
+                    out.journeys.push_back({std::string{journey.raw_json().value()}, {}, {}});
+                }
+            }
+        });
+        for (CheckJourney& journey : out.journeys) {
+            try {
+                json::withObject(journey.raw, [&](simdjson::ondemand::object& obj) {
+                    for (auto field : obj) {
+                        const std::string_view key = json::keyOf(field);
+                        simdjson::ondemand::value value = field.value();
+                        std::string_view s;
+                        if (key == "id" && !value.get_string().get(s)) journey.id = s;
+                        else if (key == "covers") {
+                            simdjson::ondemand::array ids;
+                            if (value.get_array().get(ids)) continue;
+                            for (auto one : ids)
+                                if (!one.get_string().get(s) && !s.empty()) journey.covers.emplace(s);
+                        }
+                    }
+                });
+            } catch (const simdjson::simdjson_error&) {}   // a journey that is not an object covers nothing
+            if (journey.covers.empty() && !journey.id.empty()) journey.covers.insert("journey:" + journey.id);
+        }
+    } catch (const simdjson::simdjson_error&) { return std::nullopt; }
+    return out;
+}
+
+[[nodiscard]] std::set<std::string> coverageOf(const ChecksFile& checks)
+{
+    std::set<std::string> out;
+    for (const CheckJourney& journey : checks.journeys) out.insert(journey.covers.begin(), journey.covers.end());
+    return out;
+}
+
+}  // namespace
+
+std::set<std::string> checksCoverage(std::string_view checks)
+{
+    const auto read = readChecks(checks);
+    return read ? coverageOf(*read) : std::set<std::string>{};
+}
+
+std::vector<std::string> droppedCoverage(std::string_view before, std::string_view after)
+{
+    const std::set<std::string> kept = checksCoverage(after);
+    std::vector<std::string> out;
+    for (const std::string& key : checksCoverage(before))
+        if (!kept.contains(key)) out.push_back(key);
+    return out;
+}
+
+std::string keepCoverage(std::string_view before, std::string_view after, std::vector<std::string>& carried)
+{
+    carried.clear();
+    const auto earlier = readChecks(before);
+    if (!earlier || earlier->journeys.empty()) return std::string{after};
+    const auto later = readChecks(after);
+    if (!later) {
+        for (const CheckJourney& journey : earlier->journeys) carried.push_back(journey.id);
+        return std::string{before};
+    }
+    std::set<std::string> covered = coverageOf(*later);
+    std::vector<std::string> journeys;
+    for (const CheckJourney& journey : later->journeys) journeys.push_back(journey.raw);
+    for (const CheckJourney& journey : earlier->journeys) {
+        if (std::ranges::all_of(journey.covers, [&](const std::string& key) { return covered.contains(key); })) continue;
+        covered.insert(journey.covers.begin(), journey.covers.end());
+        journeys.push_back(journey.raw);
+        carried.push_back(journey.id);
+    }
+    if (carried.empty()) return std::string{after};
+    json::Writer w;
+    w.beginObject();
+    for (const auto& [key, raw] : later->fields) w.kvRaw(key, raw);
+    w.key("journeys").beginArray();
+    for (const std::string& raw : journeys) w.raw(raw);
+    w.endArray().endObject();
+    return w.take();
 }
 
 std::string visualFindingSeverity(const std::string& line)
@@ -604,7 +723,7 @@ int runLlmValidator(const std::vector<std::string>& args)
             if (!preDefects.empty() || !preVis.passed) skipAuditThisRound = true;
         }
 
-        std::vector<std::string> roundNewTests;
+        std::vector<std::string> roundNewTests, keptJourneys;
         bool updatedProjectChecks = false;
         bool convergedAudit = false;
         if (!skipAuditThisRound) {
@@ -663,14 +782,21 @@ int runLlmValidator(const std::vector<std::string>& args)
             for (const auto& b : blocks) {
                 if (l1Tests.contains(b.path)) continue;   // never overwrite L1 unit tests
                 if (b.path == "project-checks.json") {
-                    files::writeFile(project / "project-checks.json", b.content);
-                    files::writeFile(dir / "project-checks.json", b.content);
+                    // A later version keeps what the earlier covered: the journeys the audit left out that covered something no new one does stay.
+                    std::vector<std::string> carried;
+                    const std::string checks = keepCoverage(files::slurp(project / "project-checks.json"), b.content, carried);
+                    if (!carried.empty()) {
+                        keptJourneys.insert(keptJourneys.end(), carried.begin(), carried.end());
+                        std::println(stderr, "llm-validate: the audit's project checks dropped {} journey(s) that covered what no new one does; kept", carried.size());
+                    }
+                    files::writeFile(project / "project-checks.json", checks);
+                    files::writeFile(dir / "project-checks.json", checks);
                     updatedProjectChecks = true;
                     if (runStore) {
-                        const std::string bodyId = storeBody(storeDir, b.content);
+                        const std::string bodyId = storeBody(storeDir, checks);
                         sub0canvas::ItemInput in;
                         in.item = {"planning", 0, "project-checks", std::format("project-checks (rev {})", round), "project-checks.json", {}, std::format("planning/project-checks@r{}", round)};
-                        in.data = std::format("{{\"kind\":\"project-checks\",\"revision\":{},\"bodyId\":\"{}\",\"bytes\":{}}}", round, bodyId, b.content.size());
+                        in.data = std::format("{{\"kind\":\"project-checks\",\"revision\":{},\"bodyId\":\"{}\",\"bytes\":{}}}", round, bodyId, checks.size());
                         (void)runStore->putItem("planning", "validator", in);
                     }
                     continue;
@@ -715,6 +841,11 @@ int runLlmValidator(const std::vector<std::string>& args)
         reportMd << "## Round " << round << "\n";
         for (const auto& path : correctedChecks) reportMd << "- Corrected a check that disagreed with the brief: `" << path << "`\n";
         if (updatedProjectChecks) reportMd << "- Updated `project-checks.json` (scriptable UI journeys & visual rubric)\n";
+        if (!keptJourneys.empty()) {
+            reportMd << "- Kept journeys the update dropped, which covered what no new journey does:";
+            for (const auto& id : keptJourneys) reportMd << " `" << (id.empty() ? std::string{"(no id)"} : id) << "`";
+            reportMd << "\n";
+        }
         if (!roundNewTests.empty()) {
             reportMd << "- Authored tests: ";
             for (std::size_t i = 0; i < roundNewTests.size(); ++i) reportMd << (i ? ", " : "") << "`" << roundNewTests[i] << "`";

@@ -36,7 +36,8 @@ struct RankedSource
 [[nodiscard]] std::vector<RankedSource> rankSources(const std::map<std::string, std::string>& sources, const std::string& hint);
 
 /// A repair reply read by the library's parser (every reply form it reads) and applied part by part to `files`: a part that cannot apply never costs the ones beside it.
-/// Files in `protectedFiles` (the accepted unit tests) and paths that leave the product are refused, and so is an edit that leaves a validation check file with less to fail.
+/// Files in `protectedFiles` (the accepted unit tests) and paths that leave the product are refused, and so is an edit that leaves a validation check file with less
+/// to fail or project checks that cover less (`droppedCoverage`).
 [[nodiscard]] RepairEdits applyRepairReply(const std::string& reply, const std::map<std::string, std::string>& files, const std::set<std::string>& protectedFiles);
 
 /// A check validation wrote itself (a `sys-*` test or `project-checks.json`): the only files a wrong expectation may be corrected in.
@@ -44,6 +45,18 @@ struct RankedSource
 
 /// How many assertions, test cases and journey expectations a check file holds.
 [[nodiscard]] std::size_t checkCount(std::string_view text);
+
+/// What a `project-checks.json` covers: each observable a journey names in `covers`, and `journey:<id>` for a journey that names none. Empty when the text
+/// is not a checks object.
+[[nodiscard]] std::set<std::string> checksCoverage(std::string_view checks);
+
+/// What `after`, a later version of the project checks `before`, no longer covers (`checksCoverage`), sorted. A later version never drops it: a check the
+/// runner could not read is corrected in its form, never taken away (calc-haiku-3 narrowed seven journeys to two and passed).
+[[nodiscard]] std::vector<std::string> droppedCoverage(std::string_view before, std::string_view after);
+
+/// `after` as the next version of the checks `before`, covering at least what `before` covered: `after` itself when it does; else `after` with each journey
+/// of `before` that covers what it dropped appended, their ids in `carried`; `before` whole when `after` cannot be read.
+[[nodiscard]] std::string keepCoverage(std::string_view before, std::string_view after, std::vector<std::string>& carried);
 
 /// The product's sources as one turn of validation is given them: every file whole when they all fit `room` tokens (at `charsPerToken`), else one view of
 /// them (the composer's view section, view.hpp): the focused files (`rankSources` over `hint`) with the lines the hint names open, the others raised in rank

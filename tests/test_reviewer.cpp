@@ -146,6 +146,26 @@ int main()
         const auto emptied = sub0squad::applyRepairReply("=== FILE: tests/sys-e2e-r1.test.mjs ===\ntest('a', () => {});\n=== END FILE ===\n", files, {});
         CHECK(emptied.changed.empty() && emptied.problems.size() == 1);
     }
+    {   // a later version of the project checks never covers less (calc-haiku-3: seven journeys the runner misread became two, and validation passed)
+        const std::string seven = R"({"schema":"project-checks-1","visualRubric":["x"],"journeys":[{"id":"load","covers":["o9"],"expect":{"maxErrors":0}},)"
+                                  R"({"id":"zero","covers":["o1","o11"],"expect":{"domTextContains":[{"selector":"#r","text":"cannot divide by zero"}]}},{"id":"bare","expect":{"maxErrors":0}}]})";
+        const std::string two = R"({"schema":"project-checks-1","journeys":[{"id":"load","covers":["o9"],"expect":{"maxErrors":0}},{"id":"sum","covers":["o6"],"expect":{"domTextContains":["0.3"]}}]})";
+        CHECK(sub0squad::checksCoverage(seven) == std::set<std::string>({"journey:bare", "o1", "o11", "o9"}));
+        CHECK(sub0squad::droppedCoverage(seven, two) == std::vector<std::string>({"journey:bare", "o1", "o11"}));
+        CHECK(sub0squad::droppedCoverage(seven, seven).empty() && sub0squad::droppedCoverage("not json", two).empty());
+        // a repair or a check correction that narrows them is refused, naming what would go
+        const auto narrowed = sub0squad::applyRepairReply("=== FILE: project-checks.json ===\n" + two + "\n=== END FILE ===\n", {{"project-checks.json", seven}}, {});
+        CHECK(narrowed.changed.empty() && narrowed.problems.size() == 1 && narrowed.problems.front().contains("o1, o11"));
+        // an audit that rewrites them keeps the dropped journeys that covered what no new one does, after its own
+        std::vector<std::string> carried;
+        const std::string merged = sub0squad::keepCoverage(seven, two, carried);
+        CHECK(carried == std::vector<std::string>({"zero", "bare"}));
+        CHECK(sub0squad::droppedCoverage(seven, merged).empty() && sub0squad::checksCoverage(merged).contains("o6"));
+        CHECK(merged.find("\"sum\"") < merged.find("\"zero\"") && !merged.contains("visualRubric\":[\"x\"]"));
+        CHECK_EQ(sub0squad::keepCoverage(seven, merged, carried), merged);   // nothing dropped: the new version as written
+        CHECK(carried.empty());
+        CHECK_EQ(sub0squad::keepCoverage(seven, "{\"journeys\":[", carried), seven);   // unreadable: the earlier stands
+    }
     const std::string ref = reference(), bad = defective();
 
     {   // Adaptive repair uses the best judged draft and the two failed gates; the retry receives the approved guidance.

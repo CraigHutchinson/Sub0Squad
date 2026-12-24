@@ -3,7 +3,7 @@
 **Rule:** every manual fix is a missing self-mending rule—unfinished until it has (a) a regression fixture, (b) a detector, and (c) a mending action.
 Classes: **H** harness · **P** plan/architect · **M** model weakness · **C** contract/test · **I** infra/host · **O** operation.
 
-**Next new row number: `208`.**
+**Next new row number: `209`.**
 Resolved historical rows (1–106, pre-consolidation) are preserved verbatim in [../archive.md](../archive.md) (commit `9902b38`). Only **built self-mending tables** and **open / unverified rows** stay here.
 
 ## Built Self-Mending Data
@@ -143,6 +143,7 @@ Resolved historical rows (1–106, pre-consolidation) are preserved verbatim in 
 | 205 | H | The same helper files were kept in up to four kits (13 copies), and a fix to one copy left the others behind. | Kit parts (`registry/parts`), laid by the kits that name them; `test_kit` refuses two identical embedded files. | `test_kit`. |
 | 206 | H | The Claude bridge dropped the screenshots of a visual review: the reviewer reported each as a major finding and validation failed a product that passes its usage test (calc-haiku-2). | Images go to the model as content blocks; what cannot be passed on is refused. | `test_claude_bridge`; one real call. |
 | 207 | H | Project checks written as `{selector, text}` failed with `DOM missing text: [object Object]`, and the validator spent repair attempts on a correct page (calc-haiku-3). | The shape is read; any other is named in the failure; the prompt states both. | `test_runner_node`. |
+| 208 | H | The checker misread every journey; six repairs rewrote `project-checks.json` and two audits replaced it whole, so seven journeys became two, the divide-by-zero observables ended not exercised and validation passed (calc-haiku-3). | A later version of the checks never covers less: a repair or check correction that drops a covered observable (or an uncovered journey) is refused naming it; an audit's rewrite keeps the earlier journeys that covered what no new one does, and the report says so. | `test_reviewer` (`droppedCoverage`, `keepCoverage`). |
 
 ## Unbuilt Self-Mending Infrastructure
 
