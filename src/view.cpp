@@ -7,6 +7,7 @@
 #include "sub0squad/briefing.hpp"
 #include "sub0canvas/composed_source.hpp"
 #include "sub0canvas/memory_source.hpp"
+#include "sub0canvas/view.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -233,11 +234,14 @@ bool targetExists(std::string_view path, const std::string& text, std::string_vi
 }
 
 KeptViews::KeptViews(const fs::path& workflowDir, std::string_view role, std::string_view itemId)
-    : file_(workflowDir / "views" / (std::string{role} + "--" + std::string{itemId} + ".views"))
+    : view_(std::string{role} + "--" + std::string{itemId})
 {
-    std::istringstream in(slurp(file_));
-    for (std::string line; std::getline(in, line);)
-        if (const auto tab = line.find('\t'); tab != std::string::npos) held_.emplace_back(line.substr(0, tab), line.substr(tab + 1));
+    const std::string writerName = "views-" + view_;
+    writer_ = std::make_unique<RunStoreWriter>(RunStoreWriter::segmentPath(workflowDir / "store", writerName), workflowDir.filename().string(), writerName);
+    const sub0canvas::LogViewStore views(writer_->store());
+    if (const sub0canvas::ViewRecord* record = views.view(view_))
+        for (const sub0canvas::HeldFold& fold : record->folds)
+            if (const auto hash = fold.target.find('#'); hash != std::string::npos) held_.emplace_back(fold.target.substr(0, hash), fold.target.substr(hash + 1));
 }
 
 void KeptViews::keep(const std::string& path, const std::string& target)
@@ -260,13 +264,19 @@ std::vector<std::pair<std::string, std::string>> KeptViews::dropOrphans(const st
     return gone;
 }
 
-void KeptViews::save() const
+void KeptViews::save()
 {
-    std::string out;
-    for (const auto& [path, target] : held_) out += path + "\t" + target + "\n";
-    std::error_code ec;
-    fs::create_directories(file_.parent_path(), ec);
-    (void)writeFile(file_, out);
+    sub0canvas::ViewRecord record;
+    record.id = record.session = view_;
+    record.owner = writer_->writer();
+    record.label = view_;
+    for (const auto& [path, target] : held_) {
+        sub0canvas::HeldFold fold;
+        fold.target = path + "#" + target;
+        fold.anchor.path = path;
+        record.folds.push_back(std::move(fold));
+    }
+    sub0canvas::LogViewStore(writer_->store()).putView(record);
 }
 
 std::size_t projectReadRoom(int contextTokens, int maxTokens)

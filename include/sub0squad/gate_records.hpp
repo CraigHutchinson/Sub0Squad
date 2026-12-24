@@ -51,6 +51,9 @@ void pinAccepted(const Plan& plan, const WorkItem& item, int attempt, const std:
 /// human workers) are accepted as they are.
 [[nodiscard]] std::expected<void, std::string> landOverAccepted(const Plan& plan, const WorkItem& item, int attempt, const std::filesystem::path& workflowDir,
                                                                std::map<std::string, std::string>& staged);
+/// What others have had accepted at `item`'s files since its attempt's pin: the lines that landing would refuse a change to. Empty when nothing has, or the
+/// attempt pinned nothing.
+[[nodiscard]] std::string landedSincePin(const Plan& plan, const WorkItem& item, int attempt, const std::filesystem::path& workflowDir);
 /// Publish an accepted attempt into the run record (run_record.hpp) and `accepted.json` (provenance; `extra` adds string fields). On failure what was accepted before stands.
 [[nodiscard]] std::expected<void, std::string> publishAccepted(const Plan& plan, const WorkItem& item, int attempt, const std::filesystem::path& workflowDir, int tests, int failing,
                      const std::vector<std::pair<std::string, std::string>>& extra = {});

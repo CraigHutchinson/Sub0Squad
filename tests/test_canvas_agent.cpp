@@ -102,6 +102,21 @@ int main()
         CHECK(!rq.empty());
         if (!rq.empty()) CHECK(rq[0].last().find("last committed") != std::string::npos && rq[0].last().find("# committed before the job was stopped") != std::string::npos);
     }
+    {   // Another item's work landing on the file during an attempt is said at the next turn, and only then.
+        const fs::path d = workflow("canvas-since");
+        failedAttempt(d, 1, bad);
+        fake::Engine engine([&](const fake::Request&, int call) {
+            if (call == 0) CHECK(amendAccepted(d, "dev-app", kFile, "# landed by another item\n", "dev-app").has_value());
+            return fake::Reply{call == 0 ? std::string{"=== READ: "} + kFile + " LINES 1-2 ===\n" : fixByLine};
+        });
+        (void)runLlmAgent(canvasArgsCtx(d, engine, 2, 0, kSmallWindow));
+        const auto rq = engine.requests();
+        CHECK_EQ(rq.size(), static_cast<std::size_t>(2));
+        if (rq.size() == 2) {
+            CHECK(rq[0].last().find("Since your attempt began") == std::string::npos);
+            CHECK(rq[1].last().find("'dev-app' has accepted `calc/engine.py`, which you have not seen") != std::string::npos);
+        }
+    }
     {   // Request-bound ranges use the visible margin. A range crossing a fold must leave the entire revision untouched.
 #ifdef _WIN32
         _putenv_s("SUB0SQUAD_EDIT_ADDRESS", "visible-range");
@@ -342,8 +357,7 @@ int main()
         CHECK(read.found && answer.find("evaluate(expr) -> float") != std::string::npos && answer.find("read only") != std::string::npos);
     }
     {   // Accepted work is one project, unioned in plan order; what an item's gate never builds with is shown by its names only.
-        const auto dir = fs::temp_directory_path() / "s0q-accepted-union";
-        fs::remove_all(dir);
+        const fs::path dir = makeTempDir("accepted-union");
         Plan plan;
         for (const char* id : {"z-first", "a-later", "dev-me"}) { plan.items.emplace_back(); plan.items.back().id = id; }
         plan.items.back().deps = {"z-first"};
@@ -379,8 +393,7 @@ int main()
         fs::remove_all(dir);
     }
     {   // The record is a list of content ids over the run store's bodies, its changes logged: no folder of files. A run recorded with folders is taken in.
-        const auto dir = fs::temp_directory_path() / "s0q-record";
-        fs::remove_all(dir);
+        const fs::path dir = makeTempDir("record");
         CHECK(!hasAccepted(dir, "dev-a"));
         CHECK(accept(dir, "dev-a", {{"src/a.js", "one\n"}, {"src/b.js", "two\n"}}, "dev-a").has_value());
         CHECK(amendAccepted(dir, "dev-a", "src/a.js", "ONE\n", "harness").has_value());
@@ -440,8 +453,10 @@ int main()
             CHECK(viewOf(rq[2].last()).find("v = v / d") != std::string::npos);   // open after it was read, an edit later
             CHECK(rq[2].last().find("The lines you read earlier") == std::string::npos);   // the view holds it: nothing carried
         }
-        // ... and on the item's later passes: the read is remembered for the role (`views/<role>--<item>.views`).
-        CHECK_EQ(slurp(d / "views" / (std::string{toString(Work::code)} + "--" + kItem + ".views")), std::string{kFile} + "\tterm\n");
+        // ... and on the item's later passes: the read is remembered for the role (`view.put@1` in the run store).
+        const auto kept = agent::KeptViews(d, toString(Work::code), kItem).held();
+        CHECK(kept.size() == 1 && kept.front() == std::pair(std::string{kFile}, std::string{"term"}));
+        CHECK(slurp(d / "store" / "segments" / ("views-" + std::string{toString(Work::code)} + "--" + kItem + ".ndjson")).find("view.put@1") != std::string::npos);
         {   // A short window (ctx 6144) has no room to keep it open: it is answered again from the file as it now stands and shown above the view.
             const fs::path ds = workflow("canvas-readfocus-short");
             failedAttempt(ds, 1, bad);

@@ -12,6 +12,7 @@
 #include "sub0squad/attempt_failure.hpp"
 
 #include "sub0squad/canvas.hpp"
+#include "sub0squad/gate_records.hpp"
 #include "sub0squad/run_record.hpp"
 #include "sub0squad/doc_layers.hpp"
 #include "sub0squad/edits.hpp"
@@ -223,6 +224,7 @@ int runCanvasAttempt(const AttemptContext& a)
     fs::create_directories(out, ec);
     const std::set<std::string> allowed(a.item->files.begin(), a.item->files.end());
     const ItemChecks checks{a.dir, *a.plan, a.itemId};
+    pinAccepted(*a.plan, *a.item, a.attempt, a.dir);   // what the acceptance lands against, and what a `since` brief is measured from
     std::string system = canvasSystemBlock(workOf(*a.item), checks.brief(), a.stance);
     const char* const rangeMode = std::getenv("SUB0SQUAD_EDIT_ADDRESS");
     const bool visibleRanges = rangeMode != nullptr && std::string_view{rangeMode} == "visible-range";
@@ -615,7 +617,9 @@ int runCanvasAttempt(const AttemptContext& a)
         const std::string verdictText = verdict.empty() ? std::string{} : "\n" + verdict + "\n";
         // What gives way first: the plan (to an eighth of the turn), the verdict (a read answer is what the worker asked to see, and gives way last),
         // the evidence, the view, and then the reads carried because the view could not keep them.
-        const std::string fixedSystem = system, cardText = a.card, guidance = a.guidance.empty() ? std::string{} : "\n" + a.guidance + "\n";
+        const std::string fixedSystem = system, cardText = a.card;
+        const std::string since = landedSincePin(*a.plan, *a.item, a.attempt, a.dir);   // said only while another item's work has landed on these files
+        const std::string guidance = (since.empty() ? std::string{} : "\n" + since) + (a.guidance.empty() ? std::string{} : "\n" + a.guidance + "\n");
         std::vector<Section> sections{
             {"system", fixedSystem, 9, 0, {}},
             {"card", cardText, 9, 0, {}},

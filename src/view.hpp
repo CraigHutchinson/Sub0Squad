@@ -7,10 +7,12 @@
 #include "sub0squad/engine.hpp"
 #include "sub0squad/outline.hpp"
 #include "sub0squad/plan.hpp"
+#include "sub0squad/run_store.hpp"
 
 #include <cstddef>
 #include <filesystem>
 #include <map>
+#include <memory>
 #include <set>
 #include <string>
 #include <string_view>
@@ -77,7 +79,8 @@ struct RenderedView
 /// Whether `target` still names something in `text`: a kept read whose code is gone is dropped and reported.
 [[nodiscard]] bool targetExists(std::string_view path, const std::string& text, std::string_view target);
 
-/// The definitions a role has read while working on an item, kept across its passes (`<workflow>/views/<role>--<item>.views`).
+/// The definitions a role has read while working on an item, kept across its passes: the folds of its view `<role>--<item>` in the run store (`view.put@1`,
+/// segment `store/segments/views-<role>--<item>.ndjson`), so who kept what, and when, is in the log.
 class KeptViews
 {
 public:
@@ -89,8 +92,9 @@ public:
     [[nodiscard]] std::vector<std::pair<std::string, std::string>> dropOrphans(const std::map<std::string, std::string>& files);
 
 private:
-    void save() const;
-    std::filesystem::path file_;
+    void save();
+    std::unique_ptr<RunStoreWriter> writer_;
+    std::string view_;   ///< the view's id
     std::vector<std::pair<std::string, std::string>> held_;
 };
 

@@ -225,6 +225,31 @@ std::expected<void, std::string> landOverAccepted(const Plan& plan, const WorkIt
     return {};
 }
 
+std::string landedSincePin(const Plan& plan, const WorkItem& item, int attempt, const fs::path& dir)
+{
+    const fs::path pin = WorkflowLayout{dir}.passDir(item.id, attempt) / "pin";
+    std::error_code ec;
+    if (!fs::is_directory(pin, ec)) return {};
+    const auto held = acceptedByOthers(plan, item.id, dir);
+    std::string brief;
+    for (const auto& file : item.files) {
+        const auto other = held.find(file);
+        if (other == held.end()) continue;
+        if (!fs::is_regular_file(pin / file, ec)) {
+            brief += "- '" + other->second.item + "' has accepted `" + file + "`, which you have not seen: your own copy of it will be refused.\n";
+            continue;
+        }
+        const std::string base = slurp(pin / file);
+        if (base == other->second.text) continue;
+        const sub0canvas::CanvasOp change = changeOf(base, other->second.text);
+        const std::string where = change.kind == sub0canvas::CanvasOp::Kind::insertAfter
+                                      ? "added lines after line " + std::to_string(change.from)
+                                      : "changed lines " + std::to_string(change.from) + "-" + std::to_string(change.to);
+        brief += "- '" + other->second.item + "' has " + where + " of `" + file + "` as you started from it: leave those lines, or your work is refused.\n";
+    }
+    return brief.empty() ? brief : "Since your attempt began:\n" + brief;
+}
+
 std::expected<void, std::string> publishAccepted(const Plan& plan, const WorkItem& item, int attempt, const fs::path& dir, int tests, int failing,
                      const std::vector<std::pair<std::string, std::string>>& extra)
 {
