@@ -51,7 +51,8 @@ struct RankedSource
 [[nodiscard]] std::set<std::string> checksCoverage(std::string_view checks);
 
 /// What `after`, a later version of the project checks `before`, no longer covers (`checksCoverage`), sorted. A later version never drops it: a check the
-/// runner could not read is corrected in its form, never taken away (calc-haiku-3 narrowed seven journeys to two and passed).
+/// runner could not read is corrected in its form, never taken away (calc-haiku-3 narrowed seven journeys to two and passed). A journey that named no
+/// `covers` (`journey:<id>`) is kept while a journey of that id stays, whatever it now names.
 [[nodiscard]] std::vector<std::string> droppedCoverage(std::string_view before, std::string_view after);
 
 /// `after` as the next version of the checks `before`, covering at least what `before` covered: `after` itself when it does; else `after` with each journey

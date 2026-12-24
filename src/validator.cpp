@@ -412,6 +412,16 @@ struct ChecksFile
     return out;
 }
 
+/// What a later version answers for of what an earlier covered: its coverage, and each of its journeys by id. A journey the earlier version identified
+/// by its id alone (`journey:<id>`) is still there when it names what it covers (validator/journey-steps.md asks for `covers`).
+[[nodiscard]] std::set<std::string> answeredBy(const ChecksFile& checks)
+{
+    std::set<std::string> out = coverageOf(checks);
+    for (const CheckJourney& journey : checks.journeys)
+        if (!journey.id.empty()) out.insert("journey:" + journey.id);
+    return out;
+}
+
 }  // namespace
 
 std::set<std::string> checksCoverage(std::string_view checks)
@@ -422,7 +432,8 @@ std::set<std::string> checksCoverage(std::string_view checks)
 
 std::vector<std::string> droppedCoverage(std::string_view before, std::string_view after)
 {
-    const std::set<std::string> kept = checksCoverage(after);
+    const auto later = readChecks(after);
+    const std::set<std::string> kept = later ? answeredBy(*later) : std::set<std::string>{};
     std::vector<std::string> out;
     for (const std::string& key : checksCoverage(before))
         if (!kept.contains(key)) out.push_back(key);
@@ -439,7 +450,7 @@ std::string keepCoverage(std::string_view before, std::string_view after, std::v
         for (const CheckJourney& journey : earlier->journeys) carried.push_back(journey.id);
         return std::string{before};
     }
-    std::set<std::string> covered = coverageOf(*later);
+    std::set<std::string> covered = answeredBy(*later);
     std::vector<std::string> journeys;
     for (const CheckJourney& journey : later->journeys) journeys.push_back(journey.raw);
     for (const CheckJourney& journey : earlier->journeys) {

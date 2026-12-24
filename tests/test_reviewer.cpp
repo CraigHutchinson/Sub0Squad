@@ -153,6 +153,16 @@ int main()
         CHECK(sub0squad::checksCoverage(seven) == std::set<std::string>({"journey:bare", "o1", "o11", "o9"}));
         CHECK(sub0squad::droppedCoverage(seven, two) == std::vector<std::string>({"journey:bare", "o1", "o11"}));
         CHECK(sub0squad::droppedCoverage(seven, seven).empty() && sub0squad::droppedCoverage("not json", two).empty());
+        {   // a journey known by its id alone that comes to name what it covers covers no less (validator/journey-steps.md asks for `covers`)
+            std::string named = seven;
+            named.replace(named.find(R"({"id":"bare",)"), 13, R"({"id":"bare","covers":["o3"],)");
+            CHECK(sub0squad::droppedCoverage(seven, named).empty());
+            const auto repaired = sub0squad::applyRepairReply("=== FILE: project-checks.json ===\n" + named + "\n=== END FILE ===\n", {{"project-checks.json", seven}}, {});
+            CHECK(repaired.changed.size() == 1 && repaired.problems.empty());
+            std::vector<std::string> none;
+            CHECK_EQ(sub0squad::keepCoverage(seven, named, none), named);
+            CHECK(none.empty());
+        }
         // a repair or a check correction that narrows them is refused, naming what would go
         const auto narrowed = sub0squad::applyRepairReply("=== FILE: project-checks.json ===\n" + two + "\n=== END FILE ===\n", {{"project-checks.json", seven}}, {});
         CHECK(narrowed.changed.empty() && narrowed.problems.size() == 1 && narrowed.problems.front().contains("o1, o11"));
