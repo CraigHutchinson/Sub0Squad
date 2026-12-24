@@ -390,11 +390,14 @@ int planPerModule(PlanningRun& run)
         return p;
     };
 
-    /// The modules a harness finding is about: by the item ids and the source files it names, and the entry when it is about the page.
+    /// The modules a harness finding is for: the owner of the item it is about, when it names one; else by the item ids and the source files it names,
+    /// and the entry when it is about the page.
     const auto modulesNaming = [&](const std::string& problem) {
         std::set<std::size_t> named;
         std::vector<std::string> leafIds;
         for (const auto& leaf : design->leaves) leafIds.push_back(leaf.id);
+        if (const std::string subject = planCheckSubject(problem); !subject.empty())
+            if (const auto owners = leavesForFinding(subject, leafIds); !owners.empty()) return std::set<std::size_t>(owners.begin(), owners.end());
         named = leavesNamed(problem, leafIds);
         for (std::size_t i = 0; i < design->leaves.size(); ++i)
             if (problem.find(canonicalSrc(slugOf(design->leaves[i].id))) != std::string::npos || (isWebApp && i == entryLeaf && problem.find("index.html") != std::string::npos))

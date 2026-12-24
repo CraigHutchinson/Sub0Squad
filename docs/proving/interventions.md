@@ -3,7 +3,7 @@
 **Rule:** every manual fix is a missing self-mending rule—unfinished until it has (a) a regression fixture, (b) a detector, and (c) a mending action.
 Classes: **H** harness · **P** plan/architect · **M** model weakness · **C** contract/test · **I** infra/host · **O** operation.
 
-**Next new row number: `236`.**
+**Next new row number: `237`.**
 Resolved historical rows (1–106, pre-consolidation) are preserved verbatim in [../archive.md](../archive.md) (commit `9902b38`). Only **built self-mending tables** and **open / unverified rows** stay here.
 
 ## Built Self-Mending Data
@@ -171,6 +171,7 @@ Resolved historical rows (1–106, pre-consolidation) are preserved verbatim in 
 | 233 | H | The drive read `project-checks.json` by hand, apart from the prompt that states it: a bare `{selector, text}` crashed the whole drive (calc-haiku-7, three reports), an unreadable file was "no checks", an unknown `expect` field passed with nothing checked, and `"abc"` typed into a number input left it empty while the journey "proved" o6. | `journeyExpectFields()` is the one statement of the `expect` fields and shapes, written into the drive: a list given as one value is a list of one, any other field or shape, an unreadable file, a journey that throws, and a `type` whose field did not take the text each fail, named; the prompt partial is held to the same fields. | `test_runner_node`. |
 | 234 | H | Row 214 corrected the brief and left the web plan brief and the plan check saying a single-file page has "its CSS and script embedded, and it loads no module", which the drive refuses: calc-haiku-5's unsatisfiable plan. Also the module card prompt stated a dependency rule the harness overrides, the module index and the card named the entry's file two ways, and the polish step and the web brief gave canvas and camera rules to every project (calc-haiku-7 report 1). | The text that disagreed is gone: one statement that the page loads modules and the harness builds the one-file copy (`test_kit` refuses the contrary in any kit text); the card's ids, files and deps are the harness's and it says they hold; the entry's file stated once; the drawing rules apply to a page that draws. | `test_kit`, `test_platforms`, prompt census. |
 | 235 | H | Roles asked to judge calls on the supplied files were never shown them: the plan reviewer ("I was not shown the helper or server contents", calc-haiku-6), the test audit (how to read DOM text, whether `page.type` replaces a value, calc-haiku-7), the check judge, the validator repair and the repair reviewer. | Each is given the supplied files' signatures read from their code (`suppliedView`), as workers are. | `test_view`, prompt census. |
+| 236 | H | A plan-check line went to every author whose item or file it named: "item A ... does not depend on item B" reached B's author and a third, who could not change A's deps (calc-haiku-6 reports 17, 19, 28). | It goes to the owner of the item it is about (`planCheckSubject`; every check names its subject first), and only a line with no subject to everyone it names. | `test_planner`. |
 
 ## Unbuilt Self-Mending Infrastructure
 

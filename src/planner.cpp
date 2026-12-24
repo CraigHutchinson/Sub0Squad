@@ -338,6 +338,14 @@ bool hollowAcceptance(const std::vector<std::string>& acceptance)
     });
 }
 
+std::string planCheckSubject(const std::string& line)
+{
+    static const std::regex first(R"(^(?:tester |developer )?item '([^']+)')"), bracketed(R"(\(item '([^']+)'\))");
+    std::smatch m;
+    if (std::regex_search(line, m, first) || std::regex_search(line, m, bracketed)) return m[1].str();
+    return {};
+}
+
 std::vector<std::size_t> leavesForFinding(const std::string& item, const std::vector<std::string>& leafIds)
 {
     const auto slug = [](const std::string& id) {

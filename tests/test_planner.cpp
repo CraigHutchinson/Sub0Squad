@@ -87,6 +87,11 @@ int main()
         CHECK_EQ(leavesForFinding("app.ui", leaves), (std::vector<std::size_t>{0, 1}));
         CHECK_EQ(leavesForFinding("`app.ui`", leaves), (std::vector<std::size_t>{0, 1}));
         CHECK(leavesForFinding("plan", leaves).empty());
+        // a plan check's line is for the owner of the item it is about, not for every item it names (calc-haiku-6)
+        CHECK_EQ(planCheckSubject("item 'dev-app-page' loads 'src/app-wiring.js' but does not depend on item 'dev-app-wiring': add it to deps"), std::string("dev-app-page"));
+        CHECK_EQ(planCheckSubject("developer item 'dev-a' has no gate.tests: name the tester's test files it must pass"), std::string("dev-a"));
+        CHECK_EQ(planCheckSubject("the plan has no stub for 'src/b.js' (item 'dev-b'): add a scaffold file block"), std::string("dev-b"));
+        CHECK(planCheckSubject("no developer item writes index.html: it is the page").empty());
         CHECK(hollowAcceptance({}));
         CHECK(hollowAcceptance({"every test in tests/a.test.mjs passes"}));
         CHECK(hollowAcceptance({"All tests in tests/a.test.mjs pass"}));
