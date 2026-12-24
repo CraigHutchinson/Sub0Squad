@@ -45,7 +45,7 @@ Status: open (<date>). Backlog: [../core/backlog.md](../core/backlog.md).
 | [claude-endpoint-review-2026-12-24.md](claude-endpoint-review-2026-12-24.md) | Claude endpoints: findings, fixes, the Haiku and Sonnet calculator runs with caps and cost estimates | open (2026-12-24) |
 | [canvas-view-adoption.md](canvas-view-adoption.md) | Every stage sees the project through budgeted canvas views: an adoption plan | open (2026-12-22) |
 | [canvas-file-path-audit-2026-12-24.md](canvas-file-path-audit-2026-12-24.md) | Where the harness uses file paths instead of the canvas: inventory, two-truth faults, the common discovery and audit interface, phased plan | open (2026-12-24) |
-| [run-fault-classes-2026-12-24.md](run-fault-classes-2026-12-24.md) | The faults of calc-14 to calc-haiku-7 as classes: collation, sweep, fixes by one mechanism per class, recorded designs | done (2026-12-24) |
+| [run-fault-classes-2026-12-24.md](run-fault-classes-2026-12-24.md) | The faults of calc-14 to calc-haiku-8 as classes: collation, sweep, fixes by one mechanism per class, recorded designs | done (2026-12-24) |
 | [harness-resilience-2026-12-24.md](harness-resilience-2026-12-24.md) | The fault classes the harness keeps hitting, the invariants and mechanisms that would design them out, and a phased plan (design study) | open (2026-12-24) |
 | [harness-rule-audit-2026-12-23.md](harness-rule-audit-2026-12-23.md) | Every rule the harness imposes, the case for and against, and a verdict | open (2026-12-23) |
 | [squad-review-2026-12-23.md](squad-review-2026-12-23.md) | Ledger of the end-to-end review: each finding, what was done and why | open (2026-12-23) |

@@ -49,7 +49,7 @@ Done work lives in `git log`; retired docs live in [archive.md](archive.md).
 | [sessions/harness-resilience-2026-12-24.md](sessions/harness-resilience-2026-12-24.md) | Design study: the recurring harness fault classes, the invariants that design them out, and a phased plan |
 | [proving/lylat-full-plan-audit-2026-12-22.md](proving/lylat-full-plan-audit-2026-12-22.md) | Independent score of the re-planned whole game: 3.9 against the milestone's 3.2 |
 | [proving/lylat-flight-slice-audit-2026-12-22.md](proving/lylat-flight-slice-audit-2026-12-22.md) | Independent score of the flight-slice run against the milestone |
-| [sessions/run-fault-classes-2026-12-24.md](sessions/run-fault-classes-2026-12-24.md) | The real runs' faults as classes: collation with evidence, a sweep per class, what was fixed by one mechanism, the designs recorded, what is left |
+| [sessions/run-fault-classes-2026-12-24.md](sessions/run-fault-classes-2026-12-24.md) | The real runs' faults as classes: collation with evidence, a sweep per class, what was fixed by one mechanism, the designs recorded, what is left; calc-haiku-8's three classes in section 6 |
 | [sessions/canvas-file-path-audit-2026-12-24.md](sessions/canvas-file-path-audit-2026-12-24.md) | Audit: what a run keeps as files instead of on the canvas, two truths that disagree, a common interface for discovery and audit, a phased plan |
 | [sessions/visual-evidence.md](sessions/visual-evidence.md) | Design: visual checks with meaning, and a seeing reviewer to keep them honest |
 | [sessions/vertical-slices-roadmap.md](sessions/vertical-slices-roadmap.md) | The next phases: plan feedback, then one reviewed vertical slice at a time |

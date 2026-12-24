@@ -188,6 +188,13 @@ int planPerModule(PlanningRun& run)
         if (!m.provides.empty()) mUser += "Provides: " + m.provides + "\n";
         for (const auto& o : m.observable) mUser += "Observable: " + o + "\n";
         if (!m.check.empty()) mUser += "Check: " + m.check + "\n";
+        {   // the brief's obligations the design gave this module (`Covers:`): its card is where each gets a check, or none does
+            std::string owned;
+            const std::vector<std::string> ids = coveredIds(m.covers);
+            for (const Obligation& o : obligationsOf(designBriefText))
+                if (std::ranges::contains(ids, o.id)) owned += "- " + o.id + ": " + o.text + "\n";
+            if (!owned.empty()) mUser += "\n# Obligations it meets\n" + owned;
+        }
         mUser += "\nKit: " + kitId + "\nTest id: " + testId + "\nDev id: " + devId + "\nTest file: " + testFile + "\nSource file: " +
                  (isEntry ? "index.html, which you stub; a script of its own, only if it needs one, is " + srcFile : srcFile) + "\nTest deps: " + (testDepsStr.empty() ? "(none)" : testDepsStr) + "\nDev deps: " + depsStr + "\n";
         if (kitPtr && !kitPtr->planBrief.empty()) mUser += "Kit brief: " + kitPtr->planBrief + "\n";

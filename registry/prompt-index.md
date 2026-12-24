@@ -24,6 +24,7 @@ Call sites are by file, not line. This index is not embedded in the binary. The 
 | `common/plan-item-form` | JSON shape of one plan item (test-first) | format only | - | `architect/decompose-system`, `planner/system`, `planner/module-card-system`, `triage/needs-plan` | none (partial) |
 | `common/plan-item-rules` | Field rules for that shape | ids, files, deps, gate, card size | - | `architect/decompose-system`, `planner/system`, `triage/needs-plan` | `cardBudget` (partial) |
 | `designer/frame-system` | Think through subsystems and conventions before any module tree | design facts; writes no cards or code | `designer.cpp` | - | none |
+| `designer/covers` | Ask the root division to name, for each module, the design brief's obligations it meets | the obligation-to-module trace; the code refuses an obligation no module names | `designer.cpp`; census | - | none |
 | `designer/ideate-converge-system` | Distil brainstorm rounds into a product vision | selects; does not widen | `designer.cpp` | - | none |
 | `designer/ideate-deepen-system` | Expansion brainstorm round over an earlier one | widens and fills gaps; does not converge | `designer.cpp` | - | none |
 | `designer/ideate-diverge-system` | First divergent brainstorm | widens ambition; no requirements yet | `designer.cpp` | - | none |

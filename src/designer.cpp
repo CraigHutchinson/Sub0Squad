@@ -35,7 +35,7 @@ namespace fs = std::filesystem;
 
 struct Section
 {
-    std::string id, text, provides, split;
+    std::string id, text, provides, split, covers;
     std::vector<std::string> observable, needs;
     int size = 0;
 };
@@ -186,7 +186,7 @@ std::vector<Section> childrenIn(const std::string& reply, const std::string& par
         if (line.starts_with("## ")) {
             const std::string id = line.substr(3);
             inside = id.starts_with(parent + ".") && id.find('.', parent.size() + 1) == std::string::npos && id.find(' ') == std::string::npos;
-            if (inside) out.push_back({.id = id, .text = line + "\n", .provides = {}, .split = {}, .observable = {}, .needs = {}, .size = 0});
+            if (inside) out.push_back({.id = id, .text = line + "\n", .provides = {}, .split = {}, .covers = {}, .observable = {}, .needs = {}, .size = 0});
             continue;
         }
         if (!inside || line.starts_with("```") || line.starts_with("Directive:")) continue;   // a directive is the root's alone
@@ -212,6 +212,7 @@ std::vector<Section> childrenIn(const std::string& reply, const std::string& par
         if (line.starts_with("Provides:")) s.provides = value("Provides:");
         else if (line.starts_with("Observable:")) s.observable.push_back(value("Observable:"));
         else if (line.starts_with("Split:")) s.split = value("Split:");
+        else if (line.starts_with("Covers:")) s.covers = value("Covers:");
         else if (line.starts_with("Size:")) s.size = std::atoi(value("Size:").c_str());
     }
     return out;
@@ -242,7 +243,7 @@ int runLlmDesigner(const std::vector<std::string>& args)
     const fs::path& storeDir = model.storeDir();
     RunStoreWriter* const runStore = model.store();
 
-    Section root{.id = "app", .text = "## app\n" + request + "\nCheck: every clause of the request is met in the assembled project\n", .provides = {}, .split = "divide", .observable = {}, .needs = {}, .size = 0};
+    Section root{.id = "app", .text = "## app\n" + request + "\nCheck: every clause of the request is met in the assembled project\n", .provides = {}, .split = "divide", .covers = {}, .observable = {}, .needs = {}, .size = 0};
     std::string design = root.text + "\n";
     std::deque<Section> toDivide{root};
     std::vector<std::string> deficiencies;
@@ -326,6 +327,7 @@ int runLlmDesigner(const std::vector<std::string>& args)
         }
     }
     // Only a kit whose pages are built as modules has markup and styling that are no module of their own.
+    const std::vector<Obligation> obligations = obligationsOf(brief);   // each is owned by a module at the root (`Covers:`), and its leaves carry it
     const KitManifest* designKit = builtinKits().find(kitOfDesign(brief, request, builtinKits()));
     const bool webPages = designKit && designKit->planRules == "web-modules";
     while (!toDivide.empty()) {
@@ -346,6 +348,7 @@ int runLlmDesigner(const std::vector<std::string>& args)
             }
             if (sortClauses && parent.id == "app") user += kSortClauses;
             if (coreFirst && parent.id == "app") user += kCore;
+            if (!obligations.empty() && parent.id == "app") user += "\n" + renderPrompt("designer/covers") + "\n";
             if (!directives.empty()) {
                 user += "\nDecided for the whole deliverable; never a reason to divide or not to divide:\n";
                 for (const auto& d : directives) user += "- " + d + "\n";
@@ -375,6 +378,17 @@ int runLlmDesigner(const std::vector<std::string>& args)
                     problem = c.id + " restates its parent: its Provides and Observable lines are the same. Give each child a part of the work";
             if (problem.empty() && coreFirst) problem = coreSlips(parent.id, children);
             if (problem.empty()) problem = slipsIn(reply->content, parent, children, known);
+            if (problem.empty() && parent.id == "app" && !obligations.empty()) {
+                std::vector<std::string> covers;
+                for (const auto& c : children) covers.push_back(c.covers);
+                if (const auto unowned = unownedObligations(obligations, covers); !unowned.empty()) {
+                    std::string ids;
+                    for (const auto& id : unowned) ids += (ids.empty() ? "" : ", ") + id;
+                    const std::string said = "no module's `Covers:` line names " + ids + " of the design brief; name each in the module that meets it";
+                    if (attempt == 0) problem = said;   // asked once; still unowned, the design goes on and the report names it
+                    else deficiencies.push_back("obligations-unowned: " + ids);
+                }
+            }
             // A page cut into its markup, its styles and its behaviour has parts nothing can test as a page: asked once, and below the root refused until the
             // page is kept whole (a refused division is built whole).
             if (problem.empty() && webPages && (attempt == 0 || parent.id != "app"))

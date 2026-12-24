@@ -409,6 +409,38 @@ Split: write
         CHECK_EQ(runLlmDesigner({"--workflow-dir", d2.string(), "--engine", invented.profile(), "--request", request, "--timeout", "30", "--directives"}), 0);
         CHECK(invented.requestCount() == 2 && invented.requests()[1].last().find("quotes no clause") != std::string::npos);
     }
+    {   // brief-obligations-have-owners: each obligation of the framed brief is named by a root module's Covers line, asked once; a leaf carries what its
+        // divided ancestor covers (calc-haiku-8: "HTML, CSS and plain JavaScript" reached no module, and the page shipped with no style)
+        const std::string brief = "## Kit Selection\nKit: web/app@1\nA page.\n\n## Obligations\n- R1: one page in HTML, CSS and plain JavaScript\n- **R2:** two number inputs\n"
+                                  "- R3: a result line\n\n## End-to-End Flows\n1. Load.\n";
+        const auto root = [](const std::string& pageCovers) {
+            return "## app.page\nProvides: index.html\nObservable: the page shows two inputs\nCovers: " + pageCovers + "\nCheck: x\nSplit: write\n\n"
+                   "## app.calc\nProvides: add(a, b); sub(a, b)\nObservable: 6 plus 3 is 9\nCovers: R3\nCheck: x\nSplit: divide - two parts\n";
+        };
+        const std::string calc = "## app.calc.add\nProvides: add(a, b)\nObservable: 6 plus 3 is 9\nCheck: x\nSplit: write\n\n"
+                                 "## app.calc.sub\nProvides: sub(a, b)\nObservable: 6 minus 3 is 3\nCheck: x\nSplit: write\n";
+        const fs::path d = makeTempDir("designer-obligations");
+        fake::Engine engine({{brief}, {root("R2")}, {root("R1, R2")}, {calc}});
+        CHECK_EQ(runLlmDesigner({"--workflow-dir", d.string(), "--engine", engine.profile(), "--request", "a calculator page", "--timeout", "30", "--frame"}), 0);
+        const auto rq = engine.requests();
+        CHECK_EQ(rq.size(), static_cast<std::size_t>(4));
+        if (rq.size() == 4) {
+            CHECK(rq[1].last().contains("`Covers:` line") && !rq[3].last().contains("`Covers:` line"));   // asked at the root, where the brief is shown
+            CHECK(rq[2].last().contains("names R1 of the design brief"));
+        }
+        CHECK(obligationsOf(brief).size() == 3 && obligationsOf(brief)[1].id == "R2" && obligationsOf(brief)[1].text == "two number inputs");
+        CHECK((coveredIds("R1, R12 and r3, PR4, R5x, `R6`") == std::vector<std::string>{"R1", "R12", "R6"}));
+        const auto projected = projectDesign(slurp(d / "design.md"));
+        CHECK(projected && projected->leaves.size() == 3);
+        if (projected && projected->leaves.size() == 3)
+            for (const auto& leaf : projected->leaves) CHECK(leaf.covers == (leaf.id == "app.page" ? "R1, R2" : "R3"));
+        CHECK(unownedObligations(obligationsOf(brief), {"R1", "R2, R3"}).empty() && unownedObligations(obligationsOf(brief), {"R2"}) == std::vector<std::string>({"R1", "R3"}));
+        // still unowned after the one retry: the design goes on, and the deficiencies name it
+        const fs::path d2 = makeTempDir("designer-obligations-unowned");
+        fake::Engine twice({{brief}, {root("R2")}, {root("R2")}, {calc}});
+        CHECK_EQ(runLlmDesigner({"--workflow-dir", d2.string(), "--engine", twice.profile(), "--request", "a calculator page", "--timeout", "30", "--frame"}), 0);
+        CHECK(slurp(d2 / "design-deficiencies.txt").contains("obligations-unowned: R1"));
+    }
     {   // The third trial's slips: a note where there is no need ("(omitted - standalone)", "(none)") is no module, and a kind copied as the whole list is refused.
         const fs::path d = makeTempDir("designer-notes");
         const std::string reply = "## app.a\nNeeds: (omitted - standalone, app embeds it)\nCheck: x\nSplit: write\n\n## app.b\nNeeds: app.a, (none)\nCheck: x\nSplit: write\n";

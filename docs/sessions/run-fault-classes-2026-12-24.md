@@ -1,6 +1,6 @@
 # Run faults as classes: collation, sweep and fixes (2026-12-24)
 
-Status: done for this pass (2026-12-24). Branch `fix/run-classes`. It follows the [resilience study](harness-resilience-2026-12-24.md) and the
+Status: done for this pass (2026-12-24). Branches `fix/run-classes`, then `fix/run-classes-2` for calc-haiku-8 (section 6). It follows the [resilience study](harness-resilience-2026-12-24.md) and the
 [canvas file-path audit](canvas-file-path-audit-2026-12-24.md), and covers the faults that the real runs `calc-14` to `calc-21` and `calc-haiku-1` to
 `calc-haiku-7` showed (under `out/proving/e2e/`), the [interventions](../proving/interventions.md) rows 175 to 231 and the harness-diagnostics reports
 of `calc-haiku-6` (28) and `calc-haiku-7` (7). Each fault had been patched where it appeared. This pass asks what class each belongs to, sweeps the
@@ -153,3 +153,37 @@ calc-haiku-7 gave 7 and missed the worst fault, a review that never happened, wh
 6. `Plan::read`, the designer's section reader and the repair-review proposal ignore unknown keys (K3).
 7. Enhancement's `concernOwner` routes a concern to the first plan file it mentions (K6).
 8. Scope `asked`: the plan added styling and messages nobody asked for (calc-haiku-7 F5); a scope fault of the plan, not a harness class.
+
+## 6. calc-haiku-8: three more classes (branch `fix/run-classes-2`)
+
+calc-haiku-8 succeeded end to end and failed the clean-run bar on independent review. Each fault was checked in the run's files (`sandbox/` and the
+model calls), classed, and swept by two read-only subagents; every lead used was checked in the code.
+
+| Fault | Evidence | Class | Rows |
+|---|---|---|---|
+| F1: the page has no CSS, no viewport meta and unlabelled inputs | `design-brief.md` R1 ("HTML, CSS and plain browser JavaScript"); `plan.json` `dev-app-page`: context "markup, styling and the click wiring", contract and acceptance silent on styling; no observable traces R1; `visualRubric` asks visibility only | K8. A brief obligation that is not an observable has no owner and no check | 242 |
+| F2: o8 "proved" by a check of the opposite | `project-checks.json` `load-controls` (covers o8) now types 6 and 3 and clicks plus; the judge did it (`j-000019` call 2); `validation-report.md` o8 proved | K9. A status read from a label, while a corrector may change what the labelled check checks | 240 |
+| F3: two roles not shown the supplied files | plan reviewer (`j-000002` call 3): `package.json` listed, contents not shown; card author (call 11): not told `tests/helpers/browser.mjs` is supplied | K6, not yet reaching every role | 239 |
+| o1 to o7 "not exercised" | the table read the drive only; the node tests passed | K9's reporting side | 241 |
+
+**K8. Obligations without an owner.** The framer numbers the request's obligations (`R1`, ...) and the designer was told to cover them, but nothing read
+them: no id list, no module field, no check (the sweep found `DesignModule::covers` parsed and used nowhere). The fix is one owner of the trace,
+`obligationsOf` in `design.cpp`, read by four consumers: the designer's root check (each obligation named by a `Covers:` line, asked once), the
+projection (a leaf carries its divided ancestors' obligations), the card request (`# Obligations it meets`), and the validator (an Obligations table
+and the visual review's input). **Case against:** a `Covers:` line is the model's own claim; it gives an obligation an owner and a place in a card, not
+proof that the card's acceptance checks it. **Left:** a coded check that the owner's developer card has an acceptance line for each obligation it
+carries would need the card text matched to the obligation, which is judgment; the plan reviewer is the place. The brief's `R` ids and `plan.acceptance`
+root clauses (`rootClauseIds`) are two namespaces both written `R<n>`; the per-module path writes no root clauses, so they do not meet today, but a
+later merge should rename one. A viewport fault is not visible in a desktop screenshot; a phone-size drive frame would make it so.
+
+**K9. Status from a label.** `observableTable` marks an observable proved from the journey's `covers` and a PASS; the coverage ratchet compares only
+`covers` and journey ids, and `checkCount` counts key names, so replacing a journey's steps passed both guards. The fix keeps the label honest instead
+of reading the assertion: a journey's actions are fixed once written (`rewrittenJourneys`, in `applyRepairReply`, which the check judge and the repair
+share), so a correction can make a check right but not make it check another state. The cause of the first failure, `mustShow` on an empty element,
+is fixed in the drive. **Sweep, not fixed:** the acceptance floor credits a passing test whose comment says `covers: <id>` whatever its body asserts
+(`verdict.cpp` `addEvidence`, `review.cpp` `floorOf`); an `intent: guard` needs only a free-text reason and is exempt from failing first; `sys-*`
+tests the audit writes replace the old ones with no comparison. Each is the same class; the guard on a test that weakens after it earned credit would
+be the test's own `checkCount` at acceptance against its count when credited.
+
+**K6, continued.** `suppliedView` is the one owner; the two roles it had not reached now read it. A data file that cannot carry an opening comment
+(`package.json`) is shown whole when small, so the view answers what a reader asks of it.

@@ -213,7 +213,8 @@ int main()
         });
         auto a = args(d, engine);
         put(d / "design.md", "## app\nA counter page.\nSplit: divide\n\n## app.alpha\nProvides: alpha(n)\nCheck: x\nSplit: write\n\n## app.page\nProvides: index.html with #a and #result\n"
-                             "Check: x\nSplit: write\n\n## app.beta\nProvides: beta(n)\nNeeds: app.alpha\nCheck: x\nSplit: write\n");
+                             "Covers: R1\nCheck: x\nSplit: write\n\n## app.beta\nProvides: beta(n)\nNeeds: app.alpha\nCheck: x\nSplit: write\n");
+        put(d / "design-brief.md", "Kit: web/app@1\n\n## Obligations\n- R2: beta doubles\n- R1: the page is styled with CSS\n");
         CHECK_EQ(runLlmPlanner(a), 0);
         const auto plan = Plan::fromJson(slurp(d / "plan.json"));
         CHECK(plan && plan->find("dev-app-page") && std::ranges::count(plan->find("dev-app-page")->files, "index.html") == 1);
@@ -221,6 +222,8 @@ int main()
         CHECK((plan && plan->find("dev-app-page") && plan->find("dev-app-page")->deps == std::vector<std::string>{"test-app-page", "dev-app-alpha", "dev-app-beta"}));
         CHECK(asked.contains("app.page (`dev-app-page`, file: `index.html`)") && !asked.contains("Source file: src/app-page.js\n"));   // one file stated, the one it writes
         CHECK(asked.contains("tests/helpers/browser.mjs (") && asked.contains("openPage"));   // told what is supplied, read from the files (calc-haiku-8)
+        // the brief's obligations the design gave the page are on its cards' request, and only those (calc-haiku-8: styling reached no card's acceptance)
+        CHECK(asked.contains("# Obligations it meets\n- R1: the page is styled with CSS\n") && !asked.contains("# Obligations it meets\n- R2"));
         removeTree(d);
     }
     {   // every prompt of the path, for the census (cmake/CheckCensus.cmake): an existing product, a brief, refused and hollow cards, revisions from review

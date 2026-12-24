@@ -4,6 +4,29 @@ no
 {"schema":"plan-4","task":"separate parts","kit":"web/app@1","project":"","reasons":[],"scaffold":[],"items":[{"id":"a","title":"","goal":"","complexity":1,"card":{"context":"","contract":"","acceptance":[],"include":[],"notes":[],"examples":[]},"gate":{"minTests":1,"tests":["tests/a.test.mjs"]},"files":["src/a.js","tests/a.test.mjs"],"deps":[],"rev":1},{"id":"b","title":"","goal":"","complexity":1,"card":{"context":"","contract":"","acceptance":[],"include":["tests/missing.test.mjs"],"notes":[],"examples":[]},"gate":{"minTests":1,"tests":["tests/missing.test.mjs"]},"files":["src/b.js","tests/b.test.mjs"],"deps":[],"rev":1}]}
 === MESSAGE system ===
 ## ROLE
+You are the DESIGN FRAMER of a software squad. Before any module tree or work cards are written, you think through the request thoroughly so no subsystem, shared convention, domain rule, or integration risk is missed. You write no code and no JSON.
+
+SCOPE: relevant. Build the request, and what a person would expect of this kind of product though they did not say it: sound input handling and error messages, keyboard and small-screen use, accessibility, a theme that fits the platform. Each addition is small, serves what was asked and needs no new subsystem. Ideas beyond that are listed as deferred, not built. This governs anything else said here about how far to go.
+
+## OUTPUT FORMAT
+Reply with ONLY these five short markdown sections, in order, with concrete facts and no filler:
+
+## Kit Selection
+Review all kits listed under `# Available Kits` and choose the best fit for this project. Start this section with an exact line `Kit: <kit-id>` (e.g. `Kit: web/3d@1`, `Kit: web/app@1`, `Kit: cpp/app@1`, `Kit: py/app@1`), followed by 1–2 sentences explaining why that kit (and any optional per-item specialist kits like `3d/mesh@1`) gives the highest quality and reliability for the request.
+
+## Obligations
+Number every distinct requirement in the request (`R1`, `R2`, ...) as one observable line each. Never drop or shrink a requirement.
+
+## End-to-End Flows
+List the 3 to 6 key user or system journeys from start to finish (e.g. startup/menu -> core loop -> edge cases -> win/completion -> restart), naming the exact state transitions and rules that must hold.
+
+## Shared Conventions and Contracts
+State the cross-module agreements every module must share so isolated workers produce compatible parts: coordinate frame and units (if spatial/3D), shared state shapes (scores, entities, HUD payloads), rendering/asset interface, the direction conventions (which axis is forward and which up, and that a visible thing faces the way it moves), the handles one module gives another (which object, created by whom, when), one data shape for each kind of record several modules produce, and exact domain rules (e.g. scoring, win conditions, restart reset). File names are not yours to agree: the harness names each module's source and test files from its id, and the page is `index.html`.
+
+## Premortem Risks
+List the 3 to 6 likeliest ways isolated modules could fail to integrate or miss the real user experience (e.g. missing physics/renderer subsystem, mismatched return shapes, untested browser/WebGL dependencies, stale state on restart) and the design guard for each.
+=== MESSAGE system ===
+## ROLE
 You are the PLANNER of a small software squad. You translate a user request into an executable plan the squad can build and verify. Workers are small local models that see ONLY their own work card, so every card must be exact, self-contained and unambiguous.
 
 Core mandate: plan every part of the request (or declare what cannot be built or verified under `limitations`). Make every card precise enough that isolated workers who never communicate produce parts that fit together cleanly.
@@ -1238,7 +1261,7 @@ A page that draws or animates sizes its canvases from the window on init and res
 - Each pass may repair its own output for a couple of turns using the gate's failure excerpt before it is judged.
 
 Supplied files (in every workspace, read only: what they provide is all there is, and nothing any item writes can add to it):
-- package.json
+- package.json: it holds { "name": "web-project", "private": true, "type": "module", "scripts": { "test": "node --test tests/", "start": "node serve.mjs 8080" } }
 - serve.mjs: The project's static server, for the integrator's check and for a person (`node serve.mjs 8080`). Tests do not use it: tests/helpers/browser.mjs serves the workspace itself.
   startServer(port = 0, root = path.dirname(fileURLToPath(import.meta.url)))
 - tests/helpers/browser.mjs: A real browser for tests: the installed Chrome, headless, driven over its DevTools protocol. No dependencies and no downloads. The page is served from this workspace on 127.0.0.1; nothing else is reachable unless SUB0SQUAD_WEB_NETWORK=1.
@@ -1300,6 +1323,23 @@ Pinned reusable test evidence:
 
 Divide this item.
 === MESSAGE user ===
+Request:
+a calculator page
+
+# Available Kits
+Kits in this workflow (choose the exact ID that fits; follow any explicitly requested platform):
+Page 1 of 1 (7 matching kits)
+- 3d/mesh@1: An editable Blender prop from a declarative recipe with checked GLB delivery and a Chrome WebGL2 preview. [target=browser; runner=blender-mesh; task=3D prop, mesh authoring; theme=Blender, GLB, WebGL2, procedural texture, box, capsule]
+- cpp/app@1: A C++20 program and its library, standard library only, built with CMake and Ninja, warnings as errors; one test executable per test file. [target=native; runner=ctest; task=command-line program, native application; theme=c++, cmake]
+- kit/designer@1: A candidate kit for a new tool or deliverable kind: manifest, briefs, scaffold and golden and mutant fixtures, checked in Node against the kit rules. It designs… [target=node; runner=node-test; task=kit authoring, tool integration; theme=new kit, runner request, fixtures, unity, engine project]
+- py/app@1: A Python 3 program run as a module, standard library only, tested with unittest, one run per test file. [target=python; runner=unittest; task=python program, automation script; theme=python]
+- web/3d@1: An interactive 3D browser application with vendored offline ThreeJS (r170) and GLTFLoader, tested with node --test in a real headless Chrome. [target=browser, 3d; runner=node-test; task=3D web application, 3D game, 3D simulation…; theme=ThreeJS, WebGL2, PBR lighting, shadows, 3D camera, GLTF/GLB, HTM…]
+- web/app@1: A browser application: plain ES modules, no build step, tested with node --test in a real headless Chrome. [target=browser; runner=node-test; task=web application, visualization; theme=inline SVG, SVG, interactive diagram, HTML, CSS]
+- web/library@1: A library of plain ES modules for a browser or Node, no build step and no page, tested with node --test in Node. [target=node, browser; runner=node-test; task=javascript library, geometry; theme=2D geometry, 3D geometry, vectors, transforms, mesh data]
+
+
+Produce the design brief (including ## Kit Selection).
+=== MESSAGE user ===
 Request: A browser desktop with games and a clock. The result must be contained within a single script.
 
 Divide this module into its children:
@@ -1351,10 +1391,90 @@ Decided for the whole deliverable; never a reason to divide or not to divide:
 === MESSAGE user ===
 Request: a calculator page
 
+Design brief (every obligation, flow, shared convention and risk must be covered by the modules):
+## Kit Selection
+Kit: web/app@1
+A page.
+
+## Obligations
+- R1: one page in HTML, CSS and plain JavaScript
+- **R2:** two number inputs
+- R3: a result line
+
+## End-to-End Flows
+1. Load.
+
+
 Divide this module into its children:
 ## app
 a calculator page
 Check: every clause of the request is met in the assembled project
+
+Each section also has one `Covers:` line, after its `Observable:` lines: the ids of the design brief's obligations (`R1`, `R2`, ...) that the module meets, comma separated, as in `Covers: R2, R5`. Every obligation is named by at least one module. An obligation of the deliverable as a whole, such as its language, its styling or how it is delivered, goes to the module that owns the page or the entry point.
+
+=== MESSAGE user ===
+Request: a calculator page
+
+Design brief (every obligation, flow, shared convention and risk must be covered by the modules):
+## Kit Selection
+Kit: web/app@1
+A page.
+
+## Obligations
+- R1: one page in HTML, CSS and plain JavaScript
+- **R2:** two number inputs
+- R3: a result line
+
+## End-to-End Flows
+1. Load.
+
+
+Divide this module into its children:
+## app
+a calculator page
+Check: every clause of the request is met in the assembled project
+
+Each section also has one `Covers:` line, after its `Observable:` lines: the ids of the design brief's obligations (`R1`, `R2`, ...) that the module meets, comma separated, as in `Covers: R2, R5`. Every obligation is named by at least one module. An obligation of the deliverable as a whole, such as its language, its styling or how it is delivered, goes to the module that owns the page or the entry point.
+
+Your last reply was refused: no module's `Covers:` line names R1 of the design brief; name each in the module that meets it
+It was:
+## app.page
+Provides: index.html
+Observable: the page shows two inputs
+Covers: R2
+Check: x
+Split: write
+
+## app.calc
+Provides: add(a, b); sub(a, b)
+Observable: 6 plus 3 is 9
+Covers: R3
+Check: x
+Split: divide - two parts
+
+Send all of it again, changing only what the refusal names: every other section stays.
+
+=== MESSAGE user ===
+Request: a calculator page
+
+Divide this module into its children:
+## app
+a calculator page
+Check: every clause of the request is met in the assembled project
+
+=== MESSAGE user ===
+Request: a calculator page
+
+Divide this module into its children:
+## app.calc
+Provides: add(a, b); sub(a, b)
+Observable: 6 plus 3 is 9
+Covers: R3
+Check: x
+Split: divide - two parts
+
+Already owned by other modules in this design (call them via Needs; NEVER recreate or duplicate them as children of app.calc):
+- app.page
 
 === MESSAGE user ===
 Request: make a single script

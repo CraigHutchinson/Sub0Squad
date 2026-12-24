@@ -12,7 +12,8 @@ namespace sub0squad {
 struct DesignModule
 {
     std::string id;
-    std::string provides, check, split, covers, prose;
+    std::string provides, check, split, prose;
+    std::string covers;                    // the design brief's obligations it meets (`R1, R3`); a projected leaf's include its ancestors' ones
     std::vector<std::string> needs;        // module ids; a divided module stands for all its leaves
     std::vector<std::string> observable;   // what a test or a person can see
     int size = 0;                          // estimated tokens of its implementation; 0: not stated
@@ -32,6 +33,23 @@ struct DesignProjection
     std::vector<DesignModule> leaves;        // dependency order; otherwise the document's order
     std::vector<std::string> deficiencies;   // "<id>: ..." naming the lever
 };
+
+/// One obligation of a design brief: its id (`R1`) and what it asks.
+struct Obligation
+{
+    std::string id, text;
+};
+
+/// The obligations of a design brief (designer/frame-system.md numbers them): each line `R<n>: <text>`, bulleted or not, in order, each id once. The one
+/// reading of them that the designer's check, the planner's cards and the validation report share, so an obligation has one owner and is never lost
+/// between them (calc-haiku-8: "HTML, CSS and plain JavaScript" reached no module, card or check, and the page shipped with no style).
+[[nodiscard]] std::vector<Obligation> obligationsOf(std::string_view brief);
+
+/// The obligation ids a `Covers:` value names, in order (`R1, R3`; any other word is dropped).
+[[nodiscard]] std::vector<std::string> coveredIds(std::string_view covers);
+
+/// The ids of `obligations` that none of `covers` (each a `Covers:` value) names: obligations no module owns.
+[[nodiscard]] std::vector<std::string> unownedObligations(const std::vector<Obligation>& obligations, const std::vector<std::string>& covers);
 
 /// Errors, naming the module: no module, an id twice, a missing parent, a need nothing answers, needs that form a cycle, a leaf without a `Check`.
 /// `existing` names modules that are already built (a run on an existing product): a need of one is answered without it being written here.

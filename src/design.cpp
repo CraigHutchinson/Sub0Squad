@@ -195,8 +195,61 @@ std::expected<DesignProjection, std::string> projectDesign(std::string_view mark
             return std::unexpected("a cycle of needs among: " + left);
         }
         placed[next] = true;
-        out.leaves.push_back(*leaves[next]);
+        DesignModule leaf = *leaves[next];
+        for (std::string at = parentOf(leaf.id); !at.empty(); at = parentOf(at))   // what a divided module meets, each of its leaves carries
+            for (const std::string& id : coveredIds(modules[byId.at(at)].covers))
+                if (!std::ranges::contains(coveredIds(leaf.covers), id)) leaf.covers += (leaf.covers.empty() ? "" : ", ") + id;
+        out.leaves.push_back(std::move(leaf));
     }
+    return out;
+}
+
+std::vector<Obligation> obligationsOf(std::string_view brief)
+{
+    std::vector<Obligation> out;
+    for (std::size_t start = 0; start < brief.size();) {
+        const auto end = std::min(brief.find('\n', start), brief.size());
+        std::string_view line = trimmed(brief.substr(start, end - start));
+        start = end + 1;
+        if (line.starts_with("- ") || line.starts_with("* ")) line = trimmed(line.substr(2));
+        while (line.starts_with("*") || line.starts_with("`")) line.remove_prefix(1);   // **R1:** or `R1`:
+        if (line.size() < 3 || line[0] != 'R' || !std::isdigit(static_cast<unsigned char>(line[1]))) continue;
+        std::size_t digits = 1;
+        while (digits < line.size() && std::isdigit(static_cast<unsigned char>(line[digits]))) ++digits;
+        std::string id{line.substr(0, digits)};
+        std::string_view rest = line.substr(digits);
+        while (rest.starts_with("*") || rest.starts_with("`")) rest.remove_prefix(1);
+        if (!rest.starts_with(":")) continue;
+        rest = trimmed(rest.substr(1));
+        while (rest.starts_with("*")) rest.remove_prefix(1);
+        if (trimmed(rest).empty() || std::ranges::contains(out, id, &Obligation::id)) continue;
+        out.push_back({std::move(id), std::string{trimmed(rest)}});
+    }
+    return out;
+}
+
+std::vector<std::string> coveredIds(std::string_view covers)
+{
+    std::vector<std::string> out;
+    for (std::size_t i = 0; i < covers.size(); ++i) {
+        if (covers[i] != 'R' || (i > 0 && std::isalnum(static_cast<unsigned char>(covers[i - 1])))) continue;
+        std::size_t j = i + 1;
+        while (j < covers.size() && std::isdigit(static_cast<unsigned char>(covers[j]))) ++j;
+        if (j == i + 1 || (j < covers.size() && std::isalpha(static_cast<unsigned char>(covers[j])))) continue;
+        if (std::string id{covers.substr(i, j - i)}; !std::ranges::contains(out, id)) out.push_back(std::move(id));
+        i = j - 1;
+    }
+    return out;
+}
+
+std::vector<std::string> unownedObligations(const std::vector<Obligation>& obligations, const std::vector<std::string>& covers)
+{
+    std::set<std::string> owned;
+    for (const std::string& c : covers)
+        for (std::string& id : coveredIds(c)) owned.insert(std::move(id));
+    std::vector<std::string> out;
+    for (const Obligation& o : obligations)
+        if (!owned.contains(o.id)) out.push_back(o.id);
     return out;
 }
 

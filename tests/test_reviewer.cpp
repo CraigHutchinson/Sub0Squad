@@ -97,6 +97,15 @@ int main()
         CHECK_EQ(sub0squad::testFileReading(run, "tests/b.test.mjs"), std::string("tests/b.test.mjs: 1 of 1 fail"));
         CHECK_EQ(sub0squad::testFileReading(run, "tests/c.test.mjs"), std::string("tests/c.test.mjs: did not load"));
         CHECK_EQ(sub0squad::testFileReading(run, "tests/d.test.mjs"), std::string("tests/d.test.mjs: no test ran"));
+        // the brief's obligations with the leaves that own them; one nobody owns is said (calc-haiku-8: R1 "HTML, CSS and plain JavaScript")
+        sub0squad::DesignModule page, calc;
+        page.id = "app.page";
+        page.covers = "R1, R2";
+        calc.id = "app.calc";
+        calc.covers = "R2";
+        const std::string owned = sub0squad::obligationTable(sub0squad::obligationsOf("## Obligations\n- R1: styled with CSS\n- R2: adds\n- R3: remembers\n"), {page, calc});
+        CHECK(owned.contains("| R1 | styled with CSS | app.page |") && owned.contains("| R2 | adds | app.page, app.calc |") && owned.contains("| R3 | remembers | no module |"));
+        CHECK(sub0squad::obligationTable({}, {page}).empty());
         const std::string both = sub0squad::observableTable({"a adds", "b shows"}, "check y [o2]: PASS\n", {"tests/a.test.mjs: 2 pass", ""});
         CHECK(both.contains("| o1 | a adds | not exercised | tests/a.test.mjs: 2 pass |") && both.contains("| o2 | b shows | proved | none |"));
     }

@@ -261,6 +261,19 @@ std::string observableTable(const std::vector<std::string>& observables, const s
     return out + "\n";
 }
 
+std::string obligationTable(const std::vector<Obligation>& obligations, const std::vector<DesignModule>& leaves)
+{
+    if (obligations.empty()) return {};
+    std::string out = "## Obligations\n\n| id | obligation | met by |\n|---|---|---|\n";
+    for (const Obligation& o : obligations) {
+        std::string owners;
+        for (const DesignModule& leaf : leaves)
+            if (std::ranges::contains(coveredIds(leaf.covers), o.id)) owners += (owners.empty() ? "" : ", ") + leaf.id;
+        out += std::format("| {} | {} | {} |\n", o.id, o.text, owners.empty() ? "no module" : owners);
+    }
+    return out + "\n";
+}
+
 std::string testFileReading(const RunReport& run, const std::string& file)
 {
     if (std::ranges::any_of(run.loadErrors, [&](const Diagnostic& d) { return d.file == file; })) return file + ": did not load";
@@ -648,6 +661,7 @@ int runLlmValidator(const std::vector<std::string>& args)
     std::string driveText = files::slurp(dir / "drive.txt");
     std::vector<std::string> observables, numbered;   // the design's, in its order: what the report gives a row each
     std::vector<std::string> observableTests;          // for each, the test file of its module's tester item ("" when it has none)
+    const std::vector<Obligation> obligations = obligationsOf(brief);
     std::vector<DesignModule> leaves;
     if (const auto design = projectDesign(files::slurp(dir / "design.md"))) leaves = design->leaves;
     for (const DesignModule& leaf : leaves) {
@@ -726,6 +740,11 @@ int runLlmValidator(const std::vector<std::string>& args)
         std::ostringstream vu;
         vu << "# Request\n" << request << "\n\n";
         if (!vision.empty()) vu << "# Design Vision\n" << fitText(vision, documentRoom) << "\n\n";
+        if (!obligations.empty()) {   // what the brief obliges, styling and layout among it: a screenshot is where some of it can be seen (calc-haiku-8)
+            vu << "# Obligations (design brief)\n";
+            for (const Obligation& o : obligations) vu << "- " << o.id << ": " << o.text << "\n";
+            vu << "\n";
+        }
         const std::string pcText = files::slurp(project / "project-checks.json");
         if (!pcText.empty()) vu << "# Project Checks & Visual Rubric (project-checks.json)\n" << fitText(pcText, documentRoom) << "\n\n";
         if (!driveText.empty()) vu << "# Browser Drive Telemetry (drive.txt)\n" << driveText << "\n\n";
@@ -1229,6 +1248,7 @@ int runLlmValidator(const std::vector<std::string>& args)
         for (const std::string& t : observableTests) byTests.push_back(std::ranges::find(files, t) == files.end() ? std::string{} : testFileReading(moduleRun, t));
         reportMd << observableTable(observables, driveText, byTests);
     }
+    reportMd << obligationTable(obligations, leaves);
     // The store takes a JSON object: the text goes to the run's bodies and the item names it. A refusal is said, never dropped.
     const auto publish = [&](const char* layer, sub0canvas::ItemInput& in, std::string_view kind, std::string_view path, const std::string& text,
                              const std::string& view) {
