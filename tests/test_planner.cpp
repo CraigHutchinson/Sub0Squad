@@ -353,6 +353,12 @@ Split: write
         CHECK_EQ(runLlmDesigner({"--workflow-dir", d2.string(), "--engine", loop.profile(), "--request", "x", "--timeout", "30"}), 0);
         const auto again = loop.requests();
         CHECK(again.size() == 2 && again[1].last().find("each other") != std::string::npos);
+        // One concern under two parents (a theme module, and a theme inside the page) is sent back: the two would never agree in review.
+        const fs::path d4 = makeTempDir("designer-twice");
+        const std::string parts = child("app.theme", "") + "## app.page\nProvides: app.page()\nCheck: unit tests\nSplit: divide - parts\n\n";
+        fake::Engine twice({{parts}, {child("app.page.theme", "") + child("app.page.body", "")}, {child("app.page.body", "app.theme") + child("app.page.shell", "")}});
+        CHECK_EQ(runLlmDesigner({"--workflow-dir", d4.string(), "--engine", twice.profile(), "--request", "x", "--timeout", "30"}), 0);
+        CHECK(twice.requestCount() == 3 && twice.requests()[2].last().find("named twice") != std::string::npos);
         const fs::path d3 = makeTempDir("designer-need");
         fake::Engine unknown({{child("app.shell", "app.nothing")}, {child("app.shell", "")}});
         CHECK_EQ(runLlmDesigner({"--workflow-dir", d3.string(), "--engine", unknown.profile(), "--request", "x", "--timeout", "30"}), 0);

@@ -61,6 +61,10 @@ std::string slipsIn(const std::string& reply, const Section& parent, const std::
             if (leafNameOf(need) == shortName)
                 return c.id + " duplicates existing module '" + need + "' that " + parent.id + " already needs: call " + need + " via Needs instead of recreating it as a child";
         }
+        // The same name under another parent is the same concern twice (calc-14: app.theme and app.page.theme), and two owners never agree in review.
+        for (const auto& other : known)
+            if (other != c.id && other != parent.id && leafNameOf(other) == shortName && !parent.id.starts_with(other + "."))
+                return c.id + " and the existing module '" + other + "' are one concern named twice: name " + other + " in the Needs line of the part that uses it, and create no second one";
     }
     std::map<std::string, const Section*> siblings;
     for (const auto& c : children) siblings[c.id] = &c;

@@ -183,8 +183,12 @@ std::string existingSection(const Plan& plan)
     const std::string signatures = baseSignatures(plan);
     std::string out = signatures.empty() ? std::string{} : "\n# Existing modules (keep these signatures)\n" + signatures;
     if (const KitManifest* kit = builtinKits().find(plan.kit)) {   // or a review asks for a file that is already there, and a card writes it
+        // A kit's stub that a card writes (index.html) is that card's, not a supplied file: listed as supplied, the review ruled that no card may write it,
+        // which no card could obey (calc-14).
         std::string supplied;
-        for (const KitFile& f : kit->files) supplied += (supplied.empty() ? "" : ", ") + f.path;
+        for (const KitFile& f : kit->files)
+            if (std::ranges::none_of(plan.items, [&](const WorkItem& item) { return std::ranges::find(item.files, f.path) != item.files.end(); }))
+                supplied += (supplied.empty() ? "" : ", ") + f.path;
         if (!supplied.empty()) out += "\n# Files already supplied (no card writes them)\n" + supplied + "\n";
     }
     return out;
