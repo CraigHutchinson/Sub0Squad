@@ -648,6 +648,12 @@ void checkSupplied()
     refused(app, "tests/logic.test.mjs", "import { createDom } from './helpers/dom-stub.mjs';\ntest('x', () => {\n  const { add, frames } = createDom();\n});\n", "`frames`");
     refused(app, "tests/a.test.mjs", "import guard from './helpers/net-guard.mjs';\n", "has none");
     refused(builtinKit("py/app@1"), "tests/app_test.py", "from helpers.cli import run, runner\n", "`runner` of tests/helpers/cli.py");
+    // A name in a comment, a title or a path is not a read (calc-haiku-4: `app-page.js` taken for `page.js`); code in a template's hole still is.
+    CHECK(unsuppliedUses(app, "tests/page.test.mjs",
+                         "import { openPage } from './helpers/browser.mjs';\n// does not depend on app-page.js\n/* page.gone */\ntest('src/app-page.js loads', async () => {\n"
+                         "  const page = await openPage();\n  assert.equal(src, \"app-page.js\");\n  console.log(`page.lost ${page.errors.length}`);\n});\n")
+              .empty());
+    refused(app, "tests/page.test.mjs", "import { openPage } from './helpers/browser.mjs';\nconst page = await openPage();\nlog(`at ${page.flyAway()}`);\n", "flyAway");
     // What the supplied files do provide, and what is not theirs (the project's own modules, node's), is no business of the rule.
     CHECK(unsuppliedUses(app, "tests/page.test.mjs",
                          "import { startServer } from '../serve.mjs';\nimport { openPage as open } from './helpers/browser.mjs';\nimport { thing } from '../src/thing.js';\n"

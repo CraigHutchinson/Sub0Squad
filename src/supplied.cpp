@@ -15,6 +15,34 @@ namespace sub0squad {
 
 namespace {
 
+/// A script with its comments and the contents of its strings blanked: what is read THERE is code. `app-page.js` in a title or a comment is not a
+/// read of `page.js` (calc-haiku-4: nine attempts refused for it). Code inside a template's `${}` is kept.
+[[nodiscard]] std::string codeOnly(std::string text)
+{
+    std::vector<int> holes;   // the brace depth of each open `${`
+    char quote = 0;
+    for (std::size_t at = 0; at < text.size(); ++at) {
+        const char c = text[at], next = at + 1 < text.size() ? text[at + 1] : '\0';
+        if (quote) {
+            if (c == '\\') { text[at] = ' '; if (at + 1 < text.size()) text[++at] = ' '; }
+            else if (c == quote) quote = 0;
+            else if (quote == '`' && c == '$' && next == '{') { holes.push_back(0); quote = 0; ++at; }
+            else if (c != '\n') text[at] = ' ';
+        } else if (c == '/' && (next == '/' || next == '*')) {
+            const std::size_t close = next == '/' ? text.find('\n', at) : text.find("*/", at + 2);
+            const std::size_t end = close == std::string::npos ? text.size() : close + (next == '/' ? 0 : 2);
+            for (; at < end; ++at)
+                if (text[at] != '\n') text[at] = ' ';
+            --at;
+        } else if (c == '\'' || c == '"' || c == '`') quote = c;
+        else if (!holes.empty() && c == '{') ++holes.back();
+        else if (!holes.empty() && c == '}') {
+            if (holes.back()-- == 0) { holes.pop_back(); quote = '`'; }
+        }
+    }
+    return text;
+}
+
 enum class Lang { script, python, native, other };
 
 [[nodiscard]] Lang langOf(std::string_view path)
@@ -456,9 +484,10 @@ std::vector<std::string> unsuppliedUses(const KitManifest& kit, const std::strin
                 if (const SuppliedFile* f = resolve((*it)[2])) namespaces.emplace_back((*it)[1], f);
         for (std::sregex_iterator it{text.begin(), text.end(), dynamicRead}, end; it != end; ++it)
             if (const SuppliedFile* f = resolve((*it)[1])) check(*f, (*it)[2], {});
+        const std::string code = codeOnly(text);
         for (const auto& [ns, f] : namespaces) {
             const std::regex read{"(?:^|[^\\w$./'\"])" + ns + "\\s*\\.\\s*([A-Za-z_$][\\w$]*)"};   // not `../serve.mjs` in a path
-            for (std::sregex_iterator it{text.begin(), text.end(), read}, end; it != end; ++it) check(*f, (*it)[1], {});
+            for (std::sregex_iterator it{code.begin(), code.end(), read}, end; it != end; ++it) check(*f, (*it)[1], {});
         }
     } else {
         // `from helpers.cli import run` in tests/x_test.py reads tests/helpers/cli.py.
@@ -474,13 +503,14 @@ std::vector<std::string> unsuppliedUses(const KitManifest& kit, const std::strin
         }
     }
     // What is read on the result of a supplied function: `const page = await openPage()`, `page = await openPage()`, `const { add } = createDom()`.
+    const std::string code = lang == Lang::script ? codeOnly(text) : text;
     for (const Bound& b : bound) {
         if (b.local.empty() || b.member->returns.empty()) continue;
         const std::string call = "\\s*=\\s*(?:await\\s+)?" + b.local + "\\s*\\(";
         const std::regex result{"\\b([A-Za-z_$][\\w$]*)" + call}, destructured{"\\{([^{}]*)\\}" + call};   // the innermost braces: not a block that holds the line
         std::set<std::string> holders;
-        for (std::sregex_iterator it{text.begin(), text.end(), result}, end; it != end; ++it) holders.insert((*it)[1]);
-        for (std::sregex_iterator it{text.begin(), text.end(), destructured}, end; it != end; ++it) {
+        for (std::sregex_iterator it{code.begin(), code.end(), result}, end; it != end; ++it) holders.insert((*it)[1]);
+        for (std::sregex_iterator it{code.begin(), code.end(), destructured}, end; it != end; ++it) {
             static const std::regex entry{R"(([A-Za-z_$][\w$]*)(?:\s*:\s*[A-Za-z_$][\w$]*)?)"};
             const std::string list = (*it)[1];
             for (std::sregex_iterator e{list.begin(), list.end(), entry}, end2; e != end2; ++e)
@@ -491,7 +521,7 @@ std::vector<std::string> unsuppliedUses(const KitManifest& kit, const std::strin
         for (const std::string& holder : holders) {
             if (holder == "const" || holder == "let" || holder == "var") continue;
             const std::regex read{"(?:^|[^\\w$./'\"])" + holder + "\\s*\\.\\s*([A-Za-z_$][\\w$]*)"};
-            for (std::sregex_iterator it{text.begin(), text.end(), read}, end; it != end; ++it)
+            for (std::sregex_iterator it{code.begin(), code.end(), read}, end; it != end; ++it)
                 if (!find(b.member->returns, (*it)[1].str()))
                     refuse(std::format("{} reads `{}.{}`, but what {}() ({}) returns has only: {}", path, holder, (*it)[1].str(), b.member->name, b.file->path,
                                        provided(SuppliedFile{{}, {}, false, b.member->returns})));
