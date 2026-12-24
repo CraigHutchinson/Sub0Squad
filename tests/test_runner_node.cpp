@@ -300,7 +300,7 @@ void checkDeliver()
         // The check file's shape is the drive's to state: a list given as one value is a list of one, any other field or shape fails its journey by
         // name, a journey the drive cannot run fails alone, and a typed value the field did not take fails (calc-haiku-7: a bare object ended the
         // whole drive; "abc" typed into a number box left it empty and the journey "proved" o6 without reaching the page).
-        ws.put("index.html", R"html(<!doctype html><title>x</title><input id="n" type="number"><input id="t"><p id="out">10</p>)html");
+        ws.put("index.html", R"html(<!doctype html><title>x</title><input id="n" type="number"><input id="t"><p id="out">10</p><div id="blank"></div><div style="display:none"><div id="tucked"></div></div><div id="unseen" style="visibility:hidden"></div>)html");
         ws.put("project-checks.json", R"json({"journeys":[
           {"id":"bare","steps":[],"expect":{"domTextContains":{"selector":"#out","text":"10"}}},
           {"id":"unknown","steps":[],"expect":{"mustContain":["10"]}},
@@ -308,7 +308,10 @@ void checkDeliver()
           {"id":"untaken","steps":[{"action":"type","selector":"#n","text":"abc"}]},
           {"id":"taken","steps":[{"action":"type","selector":"#t","text":"abc"}]},
           {"id":"absent","steps":[{"action":"type","selector":"#gone","text":"1"}]},
-          {"id":"after","steps":[],"expect":{"mustShow":"#out"}}
+          {"id":"after","steps":[],"expect":{"mustShow":"#out"}},
+          {"id":"blank","steps":[],"expect":{"mustShow":["#blank"]}},
+          {"id":"tucked","steps":[],"expect":{"mustShow":["#tucked"]}},
+          {"id":"unseen","steps":[],"expect":{"mustShow":["#unseen"]}}
         ]})json");
         const Delivery shaped = ws.runner->deliver(drive);
         CHECK(shaped.driven.find("check bare: PASS") != std::string::npos);
@@ -318,6 +321,10 @@ void checkDeliver()
         CHECK(shaped.driven.find("check taken: PASS") != std::string::npos);
         CHECK(shaped.driven.find("check absent: FAIL (type target missing: #gone") != std::string::npos);
         CHECK(shaped.driven.find("check after: PASS") != std::string::npos);
+        // An empty element takes no room and is shown unless a style hides it (calc-haiku-8: "the result line is empty on load" failed mustShow).
+        CHECK(shaped.driven.find("check blank: PASS") != std::string::npos);
+        CHECK(shaped.driven.find("check tucked: FAIL (mustShow missing/hidden: #tucked") != std::string::npos);
+        CHECK(shaped.driven.find("check unseen: FAIL (mustShow missing/hidden: #unseen") != std::string::npos);
         ws.put("project-checks.json", "{\"journeys\": [");
         CHECK(ws.runner->deliver(drive).driven.find("check project-checks: FAIL (project-checks.json is not JSON") != std::string::npos);
         // ...and the prompt that asks for the file names exactly the fields the drive reads

@@ -12,5 +12,5 @@ For each failure, read the failing check line by line and compare it with the Re
 
 ## OUTPUT FORMAT
 - If every failing check is right, reply with ONLY: `NONE`
-- Otherwise reply with ONLY edit blocks for `tests/sys-*` files and `project-checks.json`. Correct the expected value or make the check start from a known state (open a new page or reload, then set what it needs). Keep every test, assertion and expectation.
+- Otherwise reply with ONLY edit blocks for `tests/sys-*` files and `project-checks.json`. Correct the expected value or make the check start from a known state (open a new page or reload, then set what it needs). Keep every test, assertion and expectation. A journey's actions (every step but `wait` and `screenshot`) are the state it checks what it `covers` in: keep them, and correct a selector, a typed text, a wait or the expectation.
 {{> forms/search-replace}}

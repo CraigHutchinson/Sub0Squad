@@ -490,12 +490,14 @@ if (projectChecks && Array.isArray(projectChecks.journeys) && projectChecks.jour
       if (vis) fails.push('mustHide still visible: ' + sel);
     }
     for (const sel of (exp.mustShow || [])) {
+      // An element with nothing in it takes no room and hides nothing: it is shown when no style hides it (calc-haiku-8: an empty result line on load).
       const vis = await page.eval((s) => {
         const el = document.querySelector(s);
         if (!el) return false;
         const st = window.getComputedStyle(el);
         const r = el.getBoundingClientRect();
-        return st.display !== 'none' && st.visibility !== 'hidden' && Number(st.opacity) > 0.01 && r.width > 0 && r.height > 0;
+        const empty = el.children.length === 0 && (el.textContent || '').trim() === '' && !('value' in el && el.value);
+        return st.display !== 'none' && st.visibility !== 'hidden' && Number(st.opacity) > 0.01 && ((r.width > 0 && r.height > 0) || (empty && el.getClientRects().length > 0));
       }, sel);
       if (!vis) fails.push('mustShow missing/hidden: ' + sel);
     }

@@ -37,7 +37,7 @@ struct RankedSource
 
 /// A repair reply read by the library's parser (every reply form it reads) and applied part by part to `files`: a part that cannot apply never costs the ones beside it.
 /// Files in `protectedFiles` (the accepted unit tests) and paths that leave the product are refused, and so is an edit that leaves a validation check file with less
-/// to fail or project checks that cover less (`droppedCoverage`).
+/// to fail, project checks that cover less (`droppedCoverage`) or a journey whose actions change (`rewrittenJourneys`).
 [[nodiscard]] RepairEdits applyRepairReply(const std::string& reply, const std::map<std::string, std::string>& files, const std::set<std::string>& protectedFiles);
 
 /// A check validation wrote itself (a `sys-*` test or `project-checks.json`): the only files a wrong expectation may be corrected in.
@@ -54,6 +54,10 @@ struct RankedSource
 /// runner could not read is corrected in its form, never taken away (calc-haiku-3 narrowed seven journeys to two and passed). A journey that named no
 /// `covers` (`journey:<id>`) is kept while a journey of that id stays, whatever it now names.
 [[nodiscard]] std::vector<std::string> droppedCoverage(std::string_view before, std::string_view after);
+
+/// The journeys of `before` (by id) whose actions `after` changes: the steps but `wait` and `screenshot`, in order, by kind. A journey's actions are the
+/// state its expectation is checked in, so a correction that adds, removes or reorders one checks another state under the same `covers`.
+[[nodiscard]] std::vector<std::string> rewrittenJourneys(std::string_view before, std::string_view after);
 
 /// `after` as the next version of the checks `before`, covering at least what `before` covered: `after` itself when it does; else `after` with each journey
 /// of `before` that covers what it dropped appended, their ids in `carried`; `before` whole when `after` cannot be read.

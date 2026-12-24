@@ -187,6 +187,27 @@ int main()
         CHECK(carried.empty());
         CHECK_EQ(sub0squad::keepCoverage(seven, "{\"journeys\":[", carried), seven);   // unreadable: the earlier stands
     }
+    {   // a correction keeps what a person does in a journey: its expectation, selectors, typed text and waits may change, its actions may not (calc-haiku-8:
+        // the check judge put typing and a click before "both inputs and the result are empty on load", and o8 still read proved)
+        const std::string load = R"({"journeys":[{"id":"load-controls","covers":["o8"],"steps":[{"action":"wait","ms":100}],"expect":{"mustShow":["#left","#result"]}},)"
+                                 R"({"id":"plus","covers":["o9"],"steps":[{"action":"type","selector":"#l","text":"6"},{"action":"click","selector":"#plus"}],"expect":{"domTextContains":["9"]}}]})";
+        std::string acted = load;
+        acted.replace(acted.find(R"([{"action":"wait","ms":100}])"), 28, R"([{"action":"type","selector":"#left","text":"6"},{"action":"click","selector":"#plus"}])");
+        CHECK(sub0squad::rewrittenJourneys(load, acted) == std::vector<std::string>({"load-controls"}));
+        const auto refused = sub0squad::applyRepairReply("=== FILE: project-checks.json ===\n" + acted + "\n=== END FILE ===\n", {{"project-checks.json", load}}, {});
+        CHECK(refused.changed.empty() && refused.problems.size() == 1 && refused.problems.front().contains("load-controls"));
+        std::string corrected = load;   // another selector, another typed text, a longer wait and another expectation: the same state, checked better
+        corrected.replace(corrected.find(R"("ms":100)"), 8, R"("ms":400)");
+        corrected.replace(corrected.find(R"("selector":"#l")"), 15, R"("selector":"#left")");
+        corrected.replace(corrected.find(R"("text":"6")"), 10, R"("text":"6.0")");
+        corrected.replace(corrected.find(R"(["#left","#result"])"), 19, R"(["#left","#right","#result"])");
+        CHECK(sub0squad::rewrittenJourneys(load, corrected).empty());
+        CHECK(sub0squad::applyRepairReply("=== FILE: project-checks.json ===\n" + corrected + "\n=== END FILE ===\n", {{"project-checks.json", load}}, {}).changed.size() == 1);
+        std::string swapped = load;   // the same actions in another order check another state
+        swapped.replace(swapped.find(R"({"action":"type","selector":"#l","text":"6"},{"action":"click","selector":"#plus"})"), 82,
+                        R"({"action":"click","selector":"#plus"},{"action":"type","selector":"#l","text":"6"})");
+        CHECK(sub0squad::rewrittenJourneys(load, swapped) == std::vector<std::string>({"plus"}));
+    }
     const std::string ref = reference(), bad = defective();
 
     {   // Adaptive repair uses the best judged draft and the two failed gates; the retry receives the approved guidance.

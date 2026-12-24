@@ -3,7 +3,7 @@
 **Rule:** every manual fix is a missing self-mending rule—unfinished until it has (a) a regression fixture, (b) a detector, and (c) a mending action.
 Classes: **H** harness · **P** plan/architect · **M** model weakness · **C** contract/test · **I** infra/host · **O** operation.
 
-**Next new row number: `240`.**
+**Next new row number: `241`.**
 Resolved historical rows (1–106, pre-consolidation) are preserved verbatim in [../archive.md](../archive.md) (commit `9902b38`). Only **built self-mending tables** and **open / unverified rows** stay here.
 
 ## Built Self-Mending Data
@@ -175,6 +175,7 @@ Resolved historical rows (1–106, pre-consolidation) are preserved verbatim in 
 | 237 | H | Classes swept and recorded, not built: raw-text detectors still refuse or route (the drive's dead-module check, scaffold import scans, test waits, `mendPlan`), and replies or parts are still dropped silently (a reply with no choices, an unencodable screenshot, unknown keys in plans and designer lines). | Designs in [run-fault-classes-2026-12-24.md](../sessions/run-fault-classes-2026-12-24.md) (one syntax-tree owner of source facts; one schema per format). | Open. |
 | 238 | H | The harness check let each call name its subject in its own words: calc-haiku-6's 28 reports came out as 28 groups about three faults, and a small model had no pattern to copy. | The subject is one name spelt as the prompt spells it (a file path, an item id, a heading), with one worked line, the costliest fault first. Faults no role can see (a judge that judged nothing, a dropped part) are the harness's own signals, not a model's report. | prompt census; the next Haiku run. |
 | 239 | H | Row 235 reached the roles that judge tests and not two more: the plan reviewer was listed `package.json` and not shown it, so it could not tell whether `"type": "module"` was set (calc-haiku-8 report 2), and the module-card author was not told what the kit supplies, so it reported that no item owns `tests/helpers/browser.mjs` (report 3). | A small data file with no opening comment is shown whole in the supplied view (`kSuppliedWholeAt`), and the module-card request carries the supplied index, both read from the files (`suppliedView`). | `test_kit`, `test_module_planner`, prompt census. |
+| 240 | H | The check judge put typing and a click before journey `load-controls` ("both inputs and the result line are empty on load", o8), so it checked the opposite, and the report still said o8 proved: a correction could change what a journey does and keep its `covers`, and "proved" is read from `covers` plus PASS (calc-haiku-8). The journey failed in the first place because `mustShow` called an empty `#result` hidden: it takes no room. | A correction (check judge or repair) that changes a journey's actions, every step but `wait` and `screenshot` by kind and order, is refused (`rewrittenJourneys`), and the judge is told so; selectors, typed text, waits and the expectation may change. `mustShow` takes an empty element that no style hides as shown. | `test_reviewer`, `test_runner_node`, prompt census. |
 
 ## Unbuilt Self-Mending Infrastructure
 

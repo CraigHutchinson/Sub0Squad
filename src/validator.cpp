@@ -323,6 +323,16 @@ RepairEdits applyRepairReply(const std::string& reply, const std::map<std::strin
                 out.problems.push_back(path + ": refused, no journey would cover " + named + " any more; a journey the runner cannot read is corrected in its form, never removed");
                 continue;
             }
+        // A journey's actions are the state it checks its covers in: a correction changes a selector, a typed text, a wait or the expectation, never what a
+        // person does first (calc-haiku-8: "empty on load" became "after typing 6 and 3 and pressing plus", and o8 still read proved).
+        if (path == "project-checks.json" && before != files.end())
+            if (const auto rewritten = rewrittenJourneys(before->second, text); !rewritten.empty()) {
+                std::string named;
+                for (const auto& id : rewritten) named += (named.empty() ? "" : ", ") + id;
+                out.problems.push_back(path + ": refused, it changes what a person does in " + named +
+                                       ", so the journey would check another state than the one it covers; correct a selector, a typed text, a wait or the expectation");
+                continue;
+            }
         if (isCheckFile(path) && before != files.end() && checkCount(text) < checkCount(before->second)) {
             out.problems.push_back(path + ": refused, it removes assertions or expectations; correct the wrong value and keep every check");
             continue;
@@ -354,6 +364,7 @@ struct CheckJourney
 {
     std::string raw, id;
     std::set<std::string> covers;
+    std::vector<std::string> actions;   ///< what a person does, in order: each step's `action` but `wait` and `screenshot`, which do nothing to the page
 };
 
 /// The journeys of a checks file, in order, and each other top-level field as written; nullopt when the text is not a JSON object.
@@ -379,7 +390,7 @@ struct ChecksFile
                 if (value.get_array().get(list)) continue;   // not a list: nothing a runner drives
                 for (auto element : list) {
                     simdjson::ondemand::value journey = element.value();
-                    out.journeys.push_back({std::string{journey.raw_json().value()}, {}, {}});
+                    out.journeys.push_back({std::string{journey.raw_json().value()}, {}, {}, {}});
                 }
             }
         });
@@ -396,6 +407,19 @@ struct ChecksFile
                             if (value.get_array().get(ids)) continue;
                             for (auto one : ids)
                                 if (!one.get_string().get(s) && !s.empty()) journey.covers.emplace(s);
+                        }
+                        else if (key == "steps") {
+                            simdjson::ondemand::array steps;
+                            if (value.get_array().get(steps)) continue;
+                            for (auto step : steps) {
+                                simdjson::ondemand::object one;
+                                std::string_view action;
+                                if (step.get_object().get(one) || one["action"].get_string().get(action)) {
+                                    journey.actions.emplace_back("?");   // a step of another shape is a step all the same
+                                    continue;
+                                }
+                                if (action != "wait" && action != "screenshot") journey.actions.emplace_back(action);
+                            }
                         }
                     }
                 });
@@ -438,6 +462,19 @@ std::vector<std::string> droppedCoverage(std::string_view before, std::string_vi
     std::vector<std::string> out;
     for (const std::string& key : checksCoverage(before))
         if (!kept.contains(key)) out.push_back(key);
+    return out;
+}
+
+std::vector<std::string> rewrittenJourneys(std::string_view before, std::string_view after)
+{
+    const auto earlier = readChecks(before), later = readChecks(after);
+    std::vector<std::string> out;
+    if (!earlier || !later) return out;
+    for (const CheckJourney& was : earlier->journeys) {
+        if (was.id.empty()) continue;
+        const auto now = std::ranges::find(later->journeys, was.id, &CheckJourney::id);
+        if (now != later->journeys.end() && now->actions != was.actions) out.push_back(was.id);
+    }
     return out;
 }
 
