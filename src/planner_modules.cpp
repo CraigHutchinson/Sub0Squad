@@ -125,7 +125,8 @@ int planPerModule(PlanningRun& run)
     /// The file each module is known by, stated once for every prompt: an owner of the page that the design gives no function is known by index.html alone.
     const auto fileOf = [&](std::size_t idx) {
         const DesignModule& m = design->leaves[idx];
-        return isWebApp && idx == entryLeaf && !declaresFunctions(m.provides) ? std::string{"index.html"} : canonicalSrc(slugOf(m.id));
+        if (!isWebApp || idx != entryLeaf) return canonicalSrc(slugOf(m.id));
+        return declaresFunctions(m.provides) ? "index.html` and `" + canonicalSrc(slugOf(m.id)) : std::string{"index.html"};
     };
     const auto moduleIndex = [&] {
         std::string index;

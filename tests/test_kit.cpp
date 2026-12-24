@@ -495,6 +495,10 @@ void checkKitTexts()
         std::vector<std::pair<std::string, std::string>> shipped;
         for (const KitFile& f : kit.files) shipped.emplace_back(f.path, f.content);
         const auto declared = writtenByPlanOrHarness.find(kit.id.str());
+        // One fact, one statement: the harness assembles the one-file page, so no kit text asks for the modules' code inside it (row 214 changed the
+        // brief and left the plan brief and the plan check saying "embedded ... loads no module": calc-haiku-5's unsatisfiable plan).
+        for (const KitText& t : kitTexts(kit))
+            CHECK(!t.text.contains("loads no module") && !t.text.contains("script embedded") && !t.text.contains("cannot load paths"));
         std::size_t total = 0;
         for (const KitText& t : kitTexts(kit)) {
             const std::size_t tokens = (t.text.size() + 3) / 4;

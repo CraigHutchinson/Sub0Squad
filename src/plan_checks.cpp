@@ -486,8 +486,7 @@ std::string checkWebModules(const Plan& plan)
         return writesCode(workOf(i)) && std::find(i.files.begin(), i.files.end(), "index.html") != i.files.end(); });
     if (!page && std::none_of(plan.base.begin(), plan.base.end(), [](const PlanFile& f) { return f.path == "index.html"; }))
         missing += "no developer item writes index.html: it is the page a person opens, and nothing assembles it after the items. Add it to a developer item (with its "
-                   "tester item; its tests open it in the browser) that depends on the modules it loads; when the request asks for a single file, one item writes "
-                   "all of index.html with its CSS and script embedded, and it loads no module\n";
+                   "tester item; its tests open it in the browser) that depends on the modules it loads; it loads them, and the harness builds the one-file copy\n";
     // A developer item is written with sight of what it depends on only: one that wires modules without depending on their items writes them blind.
     // The page depends on every module's item; any other item on those its card says it imports from.
     const auto reaches = [&](const WorkItem& from, const std::string& id) {

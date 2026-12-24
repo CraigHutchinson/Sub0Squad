@@ -325,6 +325,7 @@ int main()
             headless->items[1].files = {"src/app.js"};
             headless->scaffold = {{"src/app.js", "export function start() {}\n"}};
             CHECK(checkWeb(headless->toJson()).find("no developer item writes index.html") != std::string::npos);
+            CHECK(checkWeb(headless->toJson()).find("loads no module") == std::string::npos);   // the one-file page is the harness's, never a plan's (calc-haiku-5)
             auto modules = Plan::fromJson(planJson);
             modules->items[1].files = {"index.html", "src/app.js"};
             CHECK(checkWeb(modules->toJson()).find("no stub for 'src/app.js'") != std::string::npos);
