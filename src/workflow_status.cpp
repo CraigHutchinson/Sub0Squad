@@ -144,19 +144,17 @@ void writeEngineHealth(json::Writer& w, const WorkflowSpec& spec, const EngineHe
     if (health.skippedFaults() > 0) w.kv("engineHealthSkipped", health.skippedFaults());
 }
 
-/// Finds a uniquely attributable rung for a journaled agent lease.
-const LadderRung* activeRung(const LadderSpec& ladder, std::string_view role, std::string_view engineId)
+/// The rung an active agent job runs on: the first rung from its attempt's own (`ladderRung`) upward, then downward, that names its engine, as
+/// `resolveEngine` searched them.
+const LadderRung* activeRung(const WorkflowRecord& wf, std::string_view role, const std::string& item, int attempt, std::string_view engineId)
 {
-    const auto* rungs = ladder.rungsFor(role);
-    if (!rungs) rungs = ladder.rungsFor("default");
-    if (!rungs) return nullptr;
-    const LadderRung* match = nullptr;
-    for (const auto& rung : *rungs) {
-        if (!std::ranges::any_of(rung.candidates, [engineId](std::string_view candidate) { return candidate == engineId; })) continue;
-        if (match) return nullptr;
-        match = &rung;
-    }
-    return match;
+    const auto* rungs = wf.spec.ladder ? wf.spec.ladder->rungsOf(role) : nullptr;
+    if (!rungs || rungs->empty()) return nullptr;
+    const std::size_t from = ladderRung(wf, role, item, attempt);
+    const auto names = [engineId](const LadderRung& rung) { return std::ranges::find(rung.candidates, engineId) != rung.candidates.end(); };
+    for (std::size_t i = from; i < rungs->size(); ++i) if (names((*rungs)[i])) return &(*rungs)[i];
+    for (std::size_t i = from; i-- > 0;) if (names((*rungs)[i])) return &(*rungs)[i];
+    return nullptr;
 }
 
 }  // namespace
@@ -181,6 +179,21 @@ void writeSettings(json::Writer& w, const WorkflowSpec& spec)
     }
     row("review of passing work", spec.process.critique.reviewer);
     row("passes (leaf, branch, root)", std::to_string(spec.process.budget.leafPasses) + ", " + std::to_string(spec.process.budget.branchPasses) + ", " + std::to_string(spec.process.budget.rootPasses));
+    // Which engines each role runs on: a route names one; a ladder's rungs are climbed in order (a role with none of its own takes the planner's, if it
+    // completes chat, else the default ones).
+    for (const auto& [role, engine] : spec.route) row("engine of " + role, engine);
+    if (spec.ladder)
+        for (const auto& [role, rungs] : spec.ladder->roles) {
+            std::string climb;
+            for (std::size_t i = 0; i < rungs.size(); ++i) {
+                const LadderRung& rung = rungs[i];
+                std::string names;
+                for (const auto& candidate : rung.candidates) names += (names.empty() ? "" : ", ") + candidate;
+                climb += (climb.empty() ? "" : " → ") + std::string{"L"} + std::to_string(rung.level) + (rung.name.empty() ? "" : " " + rung.name) + ": " + names +
+                         (rung.requiresOffMachine ? " (off-machine)" : "") + (i + 1 < rungs.size() ? " ×" + std::to_string(rung.maxTaskAttempts) : "");
+            }
+            row("engines of " + role, climb);
+        }
     w.endArray();
 }
 
@@ -239,7 +252,7 @@ std::string workflowStatusJson(const RuntimePaths& paths, const WorkflowStore& w
             w.endArray();
         }
         int jobsTotal = 0, jobsActive = 0, reservedCalls = 0;
-        std::map<std::string_view, std::string_view> activeAgentEngines;
+        std::map<std::string_view, std::pair<std::string_view, int>> activeAgentEngines;   // item: the engine and attempt of its active agent job
         constexpr std::string_view engineLeasePrefix = "engine:";
         for (const auto& j : jobs.jobs()) {
             if (j.spec.workflow != wf.id) continue;
@@ -248,7 +261,7 @@ std::string workflowStatusJson(const RuntimePaths& paths, const WorkflowStore& w
             if (isTerminal(j.state)) continue;
             ++jobsActive;
             if (wf.spec.ladder && j.spec.role == "agent" && j.spec.leaseResource.starts_with(engineLeasePrefix))
-                activeAgentEngines.insert_or_assign(j.spec.item, std::string_view{j.spec.leaseResource}.substr(engineLeasePrefix.size()));
+                activeAgentEngines.insert_or_assign(j.spec.item, std::pair{std::string_view{j.spec.leaseResource}.substr(engineLeasePrefix.size()), j.spec.attempt});
         }
         if (authorization && !wf.spec.engines.empty()) {
             const bool mock = mockScopes && mockScopes->contains(wf.id);
@@ -276,8 +289,8 @@ std::string workflowStatusJson(const RuntimePaths& paths, const WorkflowStore& w
             w.key("activeLadderRung");
             const auto active = activeAgentEngines.find(it.id);
             const LadderRung* rung = active != activeAgentEngines.end() && pi
-                ? activeRung(*wf.spec.ladder, engineRoleOf(workOf(*pi)), active->second) : nullptr;
-            if (rung) w.beginObject().kv("level", rung->level).kv("name", rung->name).kv("engineId", active->second).endObject();
+                ? activeRung(wf, workRoute(wf, *pi), it.id, active->second.second, active->second.first) : nullptr;
+            if (rung) w.beginObject().kv("level", rung->level).kv("name", rung->name).kv("engineId", active->second.first).endObject();
             else w.null();
             if (compact) {
                 if (it.status == "accepted")

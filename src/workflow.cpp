@@ -211,25 +211,10 @@ std::optional<EngineProfile> WorkflowSpec::engineFor(const std::string& role) co
     if (engines.empty()) return std::nullopt;
     std::string want;
     if (auto it = route.find(role); it != route.end()) want = it->second;
-    // The ladder chooses the planning roles too (they escalate to nothing: the first one that can complete a chat). An unrouted role takes its own rungs,
-    // else the planner's, else the default ones.
-    if (want.empty() && ladder && (role == "planner" || role == "architect" || role == "arbitrator")) {
-        for (const std::string_view key : {std::string_view{role}, std::string_view{"planner"}, std::string_view{"default"}}) {
-            const auto* rungs = ladder->rungsFor(key);
-            if (!rungs) continue;
-            for (const auto& rung : *rungs)
-                for (const auto& candidate : rung.candidates)
-                    for (const auto& e : engines)
-                        if (auto p = EngineProfile::parse(e); p && p->name == candidate && !p->isCli()) {
-                            if (rung.requiresOffMachine) p->offMachine = true;
-                            return std::optional<EngineProfile>{std::move(*p)};
-                        }
-        }
-    }
-    // The architect, the arbitrator and the reviewer complete chat messages (`chatCompleteMessages`), which a command-line worker cannot do: left unrouted they take the
-    // planner's completion engine (run 8: with hosted command-line workers every architect job failed on the worker's program path), else the first
-    // completion engine. Only a spec with no completion engine at all reaches them with a command-line one, which `llm-architect` refuses by name.
-    if (want.empty() && (role == "architect" || role == "arbitrator" || role == "reviewer")) {
+    // A role that completes chat messages (`chatCompleteMessages`) cannot use a command-line worker: left unrouted it takes the planner's completion engine
+    // (run 8: with hosted command-line workers every architect job failed on the worker's program path), else the first completion engine. Only a spec with
+    // no completion engine at all reaches it with a command-line one, which `llm-architect` refuses by name.
+    if (want.empty() && completesChat(role)) {
         std::optional<EngineProfile> first;
         const auto planned = route.find("planner");
         for (const auto& e : engines) {
@@ -244,34 +229,40 @@ std::optional<EngineProfile> WorkflowSpec::engineFor(const std::string& role) co
     return std::nullopt;
 }
 
-std::optional<EngineProfile> WorkflowSpec::resolveEngine(std::string_view role, const EngineHealthStore* health, const OffMachineAuthorization& auth, double nowSec, int reservedCalls, const std::function<bool(const EngineProfile&)>& eligible) const
+std::optional<EngineProfile> WorkflowSpec::resolveEngine(std::string_view role, const EngineHealthStore* health, const OffMachineAuthorization& auth, double nowSec, int reservedCalls,
+                                                         const std::function<bool(const EngineProfile&)>& eligible, std::size_t fromRung) const
 {
     if (engines.empty()) return std::nullopt;
-    std::map<std::string, EngineProfile> byName;
-    std::map<std::string, bool> engineOffMachine;
-    for (const auto& raw : engines) {
-        if (auto p = EngineProfile::parse(raw)) {
-            engineOffMachine[p->name] = p->leavesMachine();
-            byName.emplace(p->name, std::move(*p));
+    if (ladder.has_value() && !route.contains(std::string{role})) {   // a route names its role's engine, ladder or not
+        const auto* rungs = ladder->rungsOf(role);
+        if (!rungs || rungs->empty()) return std::nullopt;
+        std::map<std::string, EngineProfile> byName;
+        std::map<std::string, bool> engineOffMachine;
+        for (const auto& raw : engines) {
+            if (auto p = EngineProfile::parse(raw)) {
+                engineOffMachine[p->name] = p->leavesMachine();
+                byName.emplace(p->name, std::move(*p));
+            }
         }
-    }
-    if (ladder.has_value()) {
-        const auto* rungs = ladder->rungsFor(role);
-        if (!rungs) rungs = ladder->rungsFor("default");
-        if (!rungs) return std::nullopt;
         const EngineHealthStore emptyHealth;
         const EngineHealthStore& h = health ? *health : emptyHealth;
-        for (const auto& rung : *rungs) {
+        const bool chat = completesChat(role);
+        // The item's rung, then the ones above it; with none free there, the ones below it when the ladder allows that.
+        std::vector<std::size_t> order;
+        const std::size_t from = std::min(fromRung, rungs->size() - 1);
+        for (std::size_t i = from; i < rungs->size(); ++i) order.push_back(i);
+        if (ladder->allowDegradeOnExhaustion)
+            for (std::size_t i = from; i-- > 0;) order.push_back(i);
+        for (const std::size_t i : order) {
+            const LadderRung& rung = (*rungs)[i];
             LadderRung filtered = rung;
-            if (eligible) {
-                std::erase_if(filtered.candidates, [&](const auto& name) {
-                    const auto at = byName.find(name);
-                    if (at == byName.end()) return true;
-                    auto effective = at->second;
-                    if (rung.requiresOffMachine) effective.offMachine = true;
-                    return !eligible(effective);
-                });
-            }
+            std::erase_if(filtered.candidates, [&](const auto& name) {
+                const auto at = byName.find(name);
+                if (at == byName.end()) return true;
+                auto effective = at->second;
+                if (rung.requiresOffMachine) effective.offMachine = true;
+                return (chat && effective.isCli()) || (eligible && !eligible(effective));
+            });
             const auto picked = h.selectCandidate(filtered, auth, engineOffMachine, dataClass, reservedCalls, nowSec);
             if (!picked) continue;
             if (const auto it = byName.find(*picked); it != byName.end()) {

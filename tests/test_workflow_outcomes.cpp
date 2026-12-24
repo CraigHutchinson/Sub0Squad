@@ -404,6 +404,7 @@ int main()
             if (withFallback) {
                 auto& rungs = spec.ladder.emplace().roles["default"];
                 rungs.emplace_back().candidates = {"small"};
+                rungs.back().maxTaskAttempts = 10;   // more than the decision ladder spends: only the `engine` strategy climbs to `big`
                 rungs.emplace_back().candidates = {"big"};
                 rungs.back().level = 1;
                 rungs.front().name = "small";

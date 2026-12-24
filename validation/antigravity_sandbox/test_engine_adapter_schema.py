@@ -17,7 +17,6 @@ from engine_adapter_schema import (  # noqa: E402
     validate_adapter_probe,
     validate_agent_outcome,
     validate_agent_task,
-    validate_ladder_spec,
 )
 
 
@@ -69,28 +68,6 @@ class EngineAdapterSchemaTests(unittest.TestCase):
         self.assertEqual(validate_agent_outcome(valid), [])
         bad = dict(valid, status="ok", failureClass="quota_exhausted")
         self.assertIn("failureClass must be null when status is 'ok'", validate_agent_outcome(bad))
-
-    def test_valid_and_invalid_ladder(self) -> None:
-        valid = {
-            "schema": "ladder-1",
-            "roles": {
-                "developer": [
-                    {"level": 0, "name": "local", "candidates": ["basalt"], "maxTaskAttempts": 2},
-                    {"level": 1, "name": "mid", "candidates": ["codex", "claude"], "selection": "ordered", "maxTaskAttempts": 1},
-                ]
-            },
-        }
-        self.assertEqual(validate_ladder_spec(valid), [])
-        bad = {
-            "schema": "ladder-1",
-            "roles": {
-                "developer": [
-                    {"level": 1, "candidates": ["a"]},
-                    {"level": 1, "candidates": [], "selection": "random", "maxTaskAttempts": 0},
-                ]
-            },
-        }
-        self.assertGreaterEqual(len(validate_ladder_spec(bad)), 4)
 
     def test_mock_adapter_probe_and_outcomes(self) -> None:
         mock_py = SANDBOX_DIR / "mock_adapter.py"

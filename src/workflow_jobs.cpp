@@ -26,6 +26,8 @@ namespace sub0squad {
 
 namespace {
 constexpr std::string_view kHostedReservationLimit = "hosted call reservation limit reached; owner approval is required to resume";
+/// How a refusal for want of an engine begins when the ladder pauses the workflow for it (`pauseWhenAllExhausted`) rather than failing it.
+constexpr std::string_view kAwaitingEngine = "waiting for an engine: ";
 /// How often one pass is asked again after a fault of the provider (a timeout, a 503, a reset): 15, 30, 60, 120 and 240 s of cooldown, about eight minutes of
 /// outage and six reserved calls, then the node asks the owner. A used-up cap or quota is not counted here: waiting does not mend it.
 constexpr long kMaxProviderRetries = 5;
@@ -176,9 +178,9 @@ const RequestRecord* escalationFor(const WorkflowRecord& wf, const std::string& 
     for (const auto& r : wf.requests) if ((r.kind == "escalation" || r.kind == "blocker") && r.attempt == attempt && r.scope.size() == 1 && r.scope[0] == item) return &r;
     return nullptr;
 }
+}  // namespace
 
-/// Prefer the Kit's qualified author route when the owner configured one; test authors use the test role.
-[[nodiscard]] std::string workRoute(const WorkflowRecord& wf, const WorkItem& it)
+std::string workRoute(const WorkflowRecord& wf, const WorkItem& it)
 {
     const Work work = workOf(it);
     if (work == Work::tests || !wf.plan || !writesCode(work)) return std::string{engineRoleOf(work)};
@@ -194,17 +196,36 @@ const RequestRecord* escalationFor(const WorkflowRecord& wf, const std::string& 
     return std::string{engineRoleOf(work)};
 }
 
+namespace {
+
+/// The task attempts `item` has spent before `attempt`: the attempts before it less those a provider fault voided by a hop to a sibling engine.
+int taskAttemptsBefore(const WorkflowRecord& wf, const std::string& item, int attempt)
+{
+    int voided = 0;
+    for (const auto& d : wf.decisions) if (d.item == item && d.action == "failover" && d.attempt < attempt) ++voided;
+    return std::max(0, attempt - 1 - voided);
+}
+
+}  // namespace
+
+std::size_t ladderRung(const WorkflowRecord& wf, std::string_view role, const std::string& item, int attempt)
+{
+    const auto* rungs = wf.spec.ladder ? wf.spec.ladder->rungsOf(role) : nullptr;
+    if (!rungs || rungs->empty()) return 0;
+    std::size_t climbed = 0;   // each `engine` strategy the manager applied before this attempt is one rung more
+    for (const auto& d : wf.decisions) if (d.item == item && d.action == "strategy" && d.tier == "engine" && d.attempt < attempt) ++climbed;
+    return std::min(LadderSpec::rungAfter(*rungs, taskAttemptsBefore(wf, item, attempt)) + climbed, rungs->size() - 1);
+}
+
+namespace {
+
 // The manager's strategies, tried in order when an item's ladder is spent, before anything reaches the owner: think (reasoning on, a bigger
-// budget), then a stronger local engine when one is configured. The owner decides intent and permissions, never how to solve a task.
-std::vector<std::string> strategyOrder(const WorkflowRecord& wf, std::string_view role, bool strategies)
+// budget), then a stronger engine when the item's rung has one above it. The owner decides intent and permissions, never how to solve a task.
+std::vector<std::string> strategyOrder(const WorkflowRecord& wf, std::string_view role, const std::string& item, int attempt, bool strategies)
 {
     if (!strategies) return {};   // the process turns the manager's strategies off (tier 0)
     std::vector<std::string> o{"think"};
-    if (wf.spec.ladder) {
-        const auto* rungs = wf.spec.ladder->rungsFor(role);
-        if (!rungs) rungs = wf.spec.ladder->rungsFor("default");
-        if (rungs && rungs->size() > 1) o.push_back("engine");
-    }
+    if (const auto* rungs = wf.spec.ladder ? wf.spec.ladder->rungsOf(role) : nullptr; rungs && ladderRung(wf, role, item, attempt + 1) + 1 < rungs->size()) o.push_back("engine");
     return o;
 }
 int strategiesUsed(const WorkflowRecord& wf, const std::string& item)
@@ -217,6 +238,21 @@ bool hasStrategy(const WorkflowRecord& wf, const std::string& item, const char* 
 {
     for (const auto& d : wf.decisions) if (d.item == item && d.action == "strategy" && d.tier == name) return true;
     return false;
+}
+
+/// The refusal of a job for want of an engine for `role`: one the owner can mend pauses the workflow when its ladder says so, and fails it otherwise.
+std::string noEngine(const WorkflowRecord& wf, std::string_view role, const std::string& what)
+{
+    const bool waits = wf.spec.ladder && wf.spec.ladder->pauseWhenAllExhausted;
+    return (waits ? std::string{kAwaitingEngine} : std::string{}) + "no healthy authorized engine for the " + std::string{role} + " role" + what +
+           (waits ? "; enable, approve or reset one (`sub0squad engine`), then `sub0squad project resume " + wf.id + "`" : std::string{});
+}
+
+/// The engine of a role that completes chat (designer, planner, validator, architect, arbitrator, reviewer): the ladder's, or the routes', healthy and
+/// permitted under the workflow's off-machine consent, never a command-line worker.
+std::optional<EngineProfile> chatEngine(const WorkflowRecord& wf, const WorkflowSettings& st, std::string_view role)
+{
+    return wf.spec.resolveEngine(role, st.engineHealth, st.offMachine, st.nowSec, st.reservedCalls);
 }
 
 /// How an item with this work is executed: the spec's override if it has one (a tests node's `fork` is the canvas), else the process's choice.
@@ -457,19 +493,9 @@ void addScopeArgs(JobSpec& job, const WorkflowRecord& wf)
 
 std::expected<JobSpec, std::string> agentJob(const WorkflowRecord& wf, WorkflowSettings& st, const WorkItem& it, int attempt, const std::string& tier, const AuthorParams& author, const WallParams& wall)
 {
-    std::optional<EngineProfile> engine;
     const std::string role = workRoute(wf, it);
-    if (wf.spec.ladder.has_value()) {
-        engine = wf.spec.resolveEngine(role, st.engineHealth, st.offMachine, st.nowSec, st.reservedCalls);
-        if (hasStrategy(wf, it.id, "engine")) {
-            auto promoted = wf.spec;
-            for (auto& [role, rungs] : promoted.ladder->roles)
-                if (!rungs.empty()) rungs.erase(rungs.begin());
-            if (auto next = promoted.resolveEngine(role, st.engineHealth, st.offMachine, st.nowSec, st.reservedCalls)) engine = next;
-        }
-    } else {
-        engine = wf.spec.resolveEngine(role, st.engineHealth, st.offMachine, st.nowSec, st.reservedCalls);
-    }
+    const std::size_t rung = ladderRung(wf, role, it.id, attempt);
+    std::optional<EngineProfile> engine = wf.spec.resolveEngine(role, st.engineHealth, st.offMachine, st.nowSec, st.reservedCalls, {}, rung);
     // A timed outage can leave one queued retry, held by the daemon until a half-open trial is due. With no such engine, one that is used up holds it too: the
     // workflow is then paused (`advancePass`), not failed, and `resume` admits the job.
     for (const bool timed : {true, false}) {
@@ -479,12 +505,12 @@ std::expected<JobSpec, std::string> agentJob(const WorkflowRecord& wf, WorkflowS
             if (!health) return false;
             const bool waits = health->status == EngineHealthStatus::cooldown || health->status == EngineHealthStatus::exhausted;
             return waits && (!timed || health->untilSec > 0.0);
-        });
+        }, rung);
     }
     if (wf.spec.agent == "llm" && !engine) {
         if (st.offMachine.policy == OffMachinePolicy::ownerApprovedRun && st.reservedCalls >= st.offMachine.maxCalls)
             return std::unexpected(std::string{kHostedReservationLimit});
-        return std::unexpected("no healthy authorized engine for the " + std::string{role} + " role on item " + it.id);
+        return std::unexpected(noEngine(wf, role, " on item " + it.id));
     }
     const bool llm = wf.spec.agent == "llm" && engine.has_value();
     JobSpec s = baseJob(wf, st, "agent", llm ? "llm-agent" : "mock-agent", tier, llm && tier == "local" ? wall.agentLlm : wall.agentOther);
@@ -559,10 +585,11 @@ JobSpec gateJob(const WorkflowRecord& wf, const WorkflowSettings& st, const Work
     return s;
 }
 
-JobSpec architectJob(const WorkflowRecord& wf, const WorkflowSettings& st, const WorkItem& it, int attempt, const char* mode, const WallParams& wall)
+std::expected<JobSpec, std::string> architectJob(const WorkflowRecord& wf, const WorkflowSettings& st, const WorkItem& it, int attempt, const char* mode, const WallParams& wall)
 {
-    const auto engine = wf.spec.engineFor("architect");
-    const bool llm = wf.spec.agent == "llm" && engine.has_value();
+    const bool llm = wf.spec.agent == "llm";
+    const auto engine = llm ? chatEngine(wf, st, "architect") : std::nullopt;
+    if (llm && !engine) return std::unexpected(noEngine(wf, "architect", " (" + std::string{mode} + " of item " + it.id + ")"));
     JobSpec s = baseJob(wf, st, mode, llm ? "llm-architect" : "mock-architect", "local", llm ? wall.architectLlm : wall.architectOther);  // three turns of up to 1700 s each: the first real timeout killed a correction mid-turn
     s.item = it.id;
     s.attempt = attempt;
@@ -581,7 +608,7 @@ WorkflowAction finish(WorkflowState s, std::string note) { WorkflowAction a; a.k
 /// Fail closed when a role has no eligible engine. A mock result would hide a routing failure.
 WorkflowAction start(std::expected<JobSpec, std::string> job)
 {
-    if (!job) return finish(job.error() == kHostedReservationLimit ? WorkflowState::paused : WorkflowState::failed, job.error());
+    if (!job) return finish(job.error() == kHostedReservationLimit || job.error().starts_with(kAwaitingEngine) ? WorkflowState::paused : WorkflowState::failed, job.error());
     return start(std::move(*job));
 }
 
@@ -645,20 +672,24 @@ std::string engineOf(std::string_view actor)
 
 namespace {
 
-/// Explicit reviewer settings take precedence over the legacy process fallback ordering.
-[[nodiscard]] bool routedReviewer(const WorkflowSpec& spec)
+/// The engine of a review that is `how` (`other-engine` or `fresh-context`) of the work of `author`'s engine. A ladder or a route says the reviewer's
+/// engines (`resolveEngine`); otherwise they are the completion engines in order. `other-engine` takes none named `author`; `fresh-context` takes the
+/// author's own when it can review, else the first that can. Always healthy, permitted under the owner's consent, never a command-line worker.
+[[nodiscard]] std::optional<EngineProfile> reviewerEngine(const WorkflowRecord& wf, const WorkflowSettings& st, std::string_view author, std::string_view how)
 {
-    return spec.ladder ? spec.ladder->rungsFor("reviewer") != nullptr : spec.route.contains("reviewer");
-}
-
-[[nodiscard]] std::optional<EngineProfile> configuredReviewer(const WorkflowRecord& wf, const WorkflowSettings& st,
-                                                               std::string_view author, bool otherEngine)
-{
-    return wf.spec.resolveEngine("reviewer", st.engineHealth, st.offMachine, st.nowSec, st.reservedCalls,
-        [&](const EngineProfile& engine) {
-            return !engine.isCli() && !engine.leavesMachine() && (!otherEngine || engine.name != author) &&
-                (!st.engineHealth || st.engineHealth->isEligible(engine.name, st.nowSec));
-        });
+    const bool other = how == "other-engine";
+    if (wf.spec.ladder || wf.spec.route.contains("reviewer"))
+        return wf.spec.resolveEngine("reviewer", st.engineHealth, st.offMachine, st.nowSec, st.reservedCalls,
+                                     [&](const EngineProfile& engine) { return !other || engine.name != author; });
+    std::optional<EngineProfile> first;
+    for (const auto& raw : wf.spec.engines) {
+        auto p = EngineProfile::parse(raw);
+        if (!p || p->isCli() || (other && p->name == author) || !st.offMachine.permits(p->name, p->leavesMachine(), wf.spec.dataClass, st.reservedCalls) ||
+            (st.engineHealth && !st.engineHealth->isEligible(p->name, st.nowSec))) continue;
+        if (!other && p->name == author) return std::move(*p);
+        if (!first) first = std::move(*p);
+    }
+    return first;
 }
 
 } // namespace
@@ -669,16 +700,7 @@ std::string independenceFor(const WorkflowRecord& wf, const WorkflowSettings& st
     for (const std::string& how : fallback) {
         if (how == "mechanical") return how;
         if (!llm) return how;   // scripted reviewers: every way a reviewer can be found is available, and the script says which it was
-        if (routedReviewer(wf.spec)) {
-            if (configuredReviewer(wf, st, authorEngine, how == "other-engine")) return how;
-            continue;
-        }
-        if (how == "other-engine") {
-            for (const auto& raw : wf.spec.engines) {
-                const auto p = EngineProfile::parse(raw);
-                if (p && p->name != authorEngine && st.offMachine.permits(p->name, p->leavesMachine(), wf.spec.dataClass, st.reservedCalls)) return how;
-            }
-        } else if (how == "fresh-context" && wf.spec.resolveEngine("reviewer", st.engineHealth, st.offMachine, st.nowSec, st.reservedCalls)) return how;
+        if (reviewerEngine(wf, st, authorEngine, how)) return how;
     }
     return "mechanical";
 }
@@ -687,19 +709,8 @@ std::expected<JobSpec, std::string> reviewJob(const WorkflowRecord& wf, Workflow
                                               std::string_view authorEngine, const CritiqueParams& critique, const WallParams& wall, int panel)
 {
     const bool llm = wf.spec.agent == "llm";
-    std::optional<EngineProfile> engine;
-    if (llm) {
-        const OffMachineAuthorization auth = st.offMachine;
-        if (routedReviewer(wf.spec)) engine = configuredReviewer(wf, st, authorEngine, independence == "other-engine");
-        else if (independence == "other-engine") {
-            for (const auto& raw : wf.spec.engines) {
-                auto p = EngineProfile::parse(raw);
-                if (p && p->name != authorEngine && auth.permits(p->name, p->leavesMachine(), wf.spec.dataClass, st.reservedCalls)) { engine = std::move(*p); break; }
-            }
-        } else if (const auto author = wf.spec.resolveEngine(engineRoleOf(workOf(it)), st.engineHealth, auth, st.nowSec, st.reservedCalls)) engine = author;
-        if (!engine) return std::unexpected("no healthy authorized engine for a " + independence + " review of item " + it.id);
-        if (engine->isCli()) return std::unexpected("a review by a CLI engine is not built: item " + it.id);
-    }
+    const std::optional<EngineProfile> engine = llm ? reviewerEngine(wf, st, authorEngine, independence) : std::nullopt;
+    if (llm && !engine) return std::unexpected(noEngine(wf, "reviewer", " (a " + independence + " review of item " + it.id + ")"));
     JobSpec s = baseJob(wf, st, "review", llm ? "llm-reviewer" : "mock-reviewer", "local", llm ? wall.reviewLlm : wall.reviewOther);
     s.item = it.id;
     s.attempt = attempt;
@@ -714,10 +725,11 @@ std::expected<JobSpec, std::string> reviewJob(const WorkflowRecord& wf, Workflow
     return s;
 }
 
-JobSpec arbitrateJob(const WorkflowRecord& wf, const WorkflowSettings& st, std::string_view node, int attempt, std::string_view question, const WallParams& wall)
+std::expected<JobSpec, std::string> arbitrateJob(const WorkflowRecord& wf, const WorkflowSettings& st, std::string_view node, int attempt, std::string_view question, const WallParams& wall)
 {
-    const auto engine = wf.spec.engineFor("arbitrator");
-    const bool llm = wf.spec.agent == "llm" && engine.has_value();
+    const bool llm = wf.spec.agent == "llm";
+    const auto engine = llm ? chatEngine(wf, st, "arbitrator") : std::nullopt;
+    if (llm && !engine) return std::unexpected(noEngine(wf, "arbitrator", " (" + std::string{question} + ")"));
     JobSpec s = baseJob(wf, st, "arbitrate", llm ? "llm-architect" : "mock-architect", "local", llm ? wall.architectLlm : wall.architectOther);
     s.item = std::string{node};
     s.attempt = attempt;
@@ -814,10 +826,8 @@ bool retryLostGate(const WorkflowRecord& wf, const WorkflowSettings& st, const N
 }  // namespace
 
 namespace {
-std::string substituted(std::string arg, const WorkflowRecord& wf)
+std::string substituted(std::string arg, const WorkflowRecord& wf, const std::string& engineArg)
 {
-    const auto engine = wf.spec.engineFor("planner");
-    const std::string engineArg = engine ? engine->toArg() : std::string{};
     const std::string& request = wf.spec.taskText.empty() ? wf.spec.task : wf.spec.taskText;
     const std::string cap = std::to_string(wf.spec.maxTokensGiven ? wf.spec.maxTokens : 0);   // 0: the run set no cap
     const std::pair<const char*, const std::string*> names[] = {{"${task}", &wf.spec.task}, {"${sandbox}", &wf.spec.sandboxDir}, {"${workflow}", &wf.id}, {"${engine}", &engineArg}, {"${request}", &request}, {"${maxTokens}", &cap}, {"${scope}", &wf.spec.scope}};
@@ -848,16 +858,19 @@ bool advanceJobStep(const WorkflowRecord& wf, const Mine& mine, const WorkflowSe
     }
     const auto it = snap.jobs.find(p.step);
     const Snapshot::JobFacts facts = it == snap.jobs.end() ? Snapshot::JobFacts{} : it->second;
+    // A step that names `${engine}` runs on the engine of its own role (the designer, the planner, the validator: the step's name).
+    const bool usesEngine = std::ranges::any_of(p.args, [](const std::string& a) { return a.contains("${engine}"); });
     const auto startIt = [&] {
+        const auto engine = usesEngine && wf.spec.agent == "llm" ? chatEngine(wf, st, p.step) : std::nullopt;
+        if (usesEngine && wf.spec.agent == "llm" && !engine) { out.push_back(start(std::expected<JobSpec, std::string>{std::unexpected(noEngine(wf, p.step, " (stage '" + name + "')"))})); return; }
         JobSpec s = baseJob(wf, st, p.step, command, p.tier, p.wallSeconds);
         s.argv = {st.exe, command};
-        for (const auto& a : p.args) s.argv.push_back(substituted(a, wf));
+        const std::string engineArg = engine ? engine->toArg() : std::string{};
+        for (const auto& a : p.args) s.argv.push_back(substituted(a, wf, engineArg));
         if (command == "kit-integrate") s.argv.insert(s.argv.end(), {"--budget-ms", budgetArg(p.wallSeconds)});
-        if (command == "llm-planner" || command == "llm-validate") {
-            if (const auto engine = wf.spec.engineFor("planner")) {
-                s.leaseResource = engine->endpoint;
-                s.leaseCap = std::max(1, engine->maxConcurrent);
-            }
+        if (engine) {
+            s.leaseResource = engine->endpoint;
+            s.leaseCap = std::max(1, engine->maxConcurrent);
         }
         out.push_back(start(std::move(s)));
     };
@@ -1001,7 +1014,7 @@ bool refereed(const WorkflowRecord& wf, const WorkflowSettings& st, const NodeRu
             }
         return false;
     }
-    if (v.referees >= kMostReferees || n < 2 || wf.spec.agent != "llm" || !wf.spec.engineFor("architect") || !writesCode(workOf(*v.item))) return false;
+    if (v.referees >= kMostReferees || n < 2 || wf.spec.agent != "llm" || !chatEngine(wf, st, "architect") || !writesCode(workOf(*v.item))) return false;
     for (const auto& dep : v.item->deps)
         if (const WorkItem* tests = wf.plan->find(dep); tests && workOf(*tests) == Work::tests) {
             const auto values = disputedValues(sub0platform::readFileText(layout.passDir(v.item->id, n) / "verdict.json"), tests->files);
@@ -1059,7 +1072,8 @@ void advanceLeaf(const NodeCtx& nc, const NodeView& v, std::vector<WorkflowActio
             if (fault && failureCategory(*fault) == FailureCategory::provider && st.engineHealth &&
                 (stoppedByProvider(*latest) || *fault == FailureClass::rateLimited || *fault == FailureClass::engineUnavailable || *fault == FailureClass::engineTimeout)) {
                 const auto health = st.engineHealth->stateOf(engineNameOf(latest->spec));
-                const auto eligible = wf.spec.resolveEngine(workRoute(wf, *v.item), st.engineHealth, st.offMachine, st.nowSec, st.reservedCalls);
+                const std::string route = workRoute(wf, *v.item);
+                const auto eligible = wf.spec.resolveEngine(route, st.engineHealth, st.offMachine, st.nowSec, st.reservedCalls, {}, ladderRung(wf, route, v.item->id, n));
                 const bool held = !eligible && health && !st.engineHealth->isEligible(health->engineId, st.nowSec);
                 const auto faults = std::ranges::count_if(v.attempts, [&](const JobRecord* j) {
                     return j->spec.attempt == n && j->spec.role == "agent" && j->state == JobState::failed && !stoppedByProvider(*j) && jobFailureClass(*j) &&
@@ -1212,7 +1226,8 @@ void advanceLeaf(const NodeCtx& nc, const NodeView& v, std::vector<WorkflowActio
             if (fc && (!burnsTaskAttempt(*fc) || wf.spec.ladder.has_value())) {
                 ctx.failureClass = *fc;
                 if (failureCategory(*fc) == FailureCategory::provider && wf.spec.ladder.has_value())
-                    if (const auto nextEng = wf.spec.resolveEngine(workRoute(wf, *v.item), st.engineHealth, st.offMachine, st.nowSec, st.reservedCalls))
+                    if (const auto nextEng = wf.spec.resolveEngine(workRoute(wf, *v.item), st.engineHealth, st.offMachine, st.nowSec, st.reservedCalls, {},
+                                                                   ladderRung(wf, workRoute(wf, *v.item), v.item->id, n)))
                         ctx.nextSiblingEngine = nextEng->name;
             }
             if (refereed(wf, st, rules, v, n, out)) return;
@@ -1298,7 +1313,7 @@ void advanceLeaf(const NodeCtx& nc, const NodeView& v, std::vector<WorkflowActio
                         options.emplace_back("reviseTests", std::move(d));
                     }
                     const bool llm = wf.spec.agent == "llm";
-                    const auto reviewer = llm ? wf.spec.resolveEngine("reviewer", st.engineHealth, st.offMachine, st.nowSec, st.reservedCalls, [](const EngineProfile& e) { return !e.isCli(); }) : std::nullopt;
+                    const auto reviewer = llm ? chatEngine(wf, st, "reviewer") : std::nullopt;
                     const bool reviewAvailable = !llm || (reviewer && !reviewer->isCli());
                     if (!v.repairReview && !options.empty() && reviewAvailable) {
                         JobSpec job = baseJob(wf, st, "repair-review", llm ? "llm-architect" : "mock-architect", "local", llm ? rules.wall.reviewLlm : rules.wall.reviewOther);
@@ -1360,7 +1375,7 @@ void advanceLeaf(const NodeCtx& nc, const NodeView& v, std::vector<WorkflowActio
             }
             // Fall back to the verified gate-passing version from before a dispute/critique when the ladder is spent OR post-critique polish oscillates on repeated/stuck failures.
             const bool restore = v.restorable && (dec.action == Action::fail || ((ctx.repeatedFailure || ctx.stuckNearPass) && v.taskAttempts >= 4));
-            const auto order = strategyOrder(wf, workRoute(wf, *v.item), rules.strategies);
+            const auto order = strategyOrder(wf, workRoute(wf, *v.item), v.item->id, n, rules.strategies);
             const int usedStrategies = strategiesUsed(wf, v.item->id);
             const bool thinkFirst = dec.action == Action::think;   // the policy chose the first strategy itself (a stuck near pass); recorded as that strategy
             const bool strategy = thinkFirst || (dec.action == Action::fail && !restore && usedStrategies < static_cast<int>(order.size()));  // the manager acts before anyone is asked
@@ -1420,7 +1435,13 @@ void advanceLeaf(const NodeCtx& nc, const NodeView& v, std::vector<WorkflowActio
                         out.push_back(std::move(rq));
                     } else if (!restore && !sendBack) failedNode = v.item->id;
                     break;
-                case Action::retry: case Action::escalate: case Action::failover: out.push_back(start(agentJob(wf, st, *v.item, n + 1, dec.tier.empty() ? "local" : dec.tier, rules.author, rules.wall))); break;
+                case Action::retry: case Action::escalate: out.push_back(start(agentJob(wf, st, *v.item, n + 1, dec.tier.empty() ? "local" : dec.tier, rules.author, rules.wall))); break;
+                case Action::failover: {   // a hop spends no task attempt: the next attempt stays on this rung, read from the decision just recorded
+                    WorkflowRecord shadow = wf;
+                    shadow.decisions.push_back({v.item->id, n, "failover", dec.tier, ""});
+                    out.push_back(start(agentJob(shadow, st, *v.item, n + 1, dec.tier.empty() ? "local" : dec.tier, rules.author, rules.wall)));
+                    break;
+                }
                 case Action::pause: {
                     WorkflowAction rq;
                     rq.kind = WorkflowAction::Kind::raiseRequest;

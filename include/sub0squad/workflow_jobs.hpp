@@ -131,11 +131,17 @@ struct ConcernSaid { std::string kind, text; };
 // ---- the jobs ----------------------------------------------------------------------------------------------------------
 [[nodiscard]] JobSpec baseJob(const WorkflowRecord& wf, const WorkflowSettings& st, const std::string& role, const std::string& tool, const std::string& tier, std::int64_t wall);
 /// The job of an author's attempt (`agent`, or `mend-apply` when the attempt before it ended in a mend the harness applies itself); an error when the role has no eligible engine.
+/// The engine role `item`'s author runs as: `test-author` for tests, else `author`, or `author.DISCIPLINE` when its kit names a discipline the routes or
+/// the ladder give an engine of its own.
+[[nodiscard]] std::string workRoute(const WorkflowRecord& wf, const WorkItem& item);
+/// The rung (an index into the ladder's rungs for `role`) on which `item`'s attempt `attempt` runs: each rung takes its `maxTaskAttempts` task attempts in
+/// turn (a hop to a sibling engine spends none), each `engine` strategy the manager applied climbs one more, and the last rung takes the rest. 0 without a ladder.
+[[nodiscard]] std::size_t ladderRung(const WorkflowRecord& wf, std::string_view role, const std::string& item, int attempt);
 [[nodiscard]] std::expected<JobSpec, std::string> agentJob(const WorkflowRecord& wf, WorkflowSettings& st, const WorkItem& item, int attempt, const std::string& tier, const AuthorParams& author, const WallParams& wall);
 /// The gate of an attempt (`role` `gate`, or `regate` for a stale node's accepted output).
 [[nodiscard]] JobSpec gateJob(const WorkflowRecord& wf, const WorkflowSettings& st, const WorkItem& item, int attempt, const std::string& tier, int wallSeconds, std::string_view role = "gate");
 /// A dedicated architect job: `mode` is `decompose`, `rearchitect`, `answer` or (loop core) `revise`.
-[[nodiscard]] JobSpec architectJob(const WorkflowRecord& wf, const WorkflowSettings& st, const WorkItem& item, int attempt, const char* mode, const WallParams& wall);
+[[nodiscard]] std::expected<JobSpec, std::string> architectJob(const WorkflowRecord& wf, const WorkflowSettings& st, const WorkItem& item, int attempt, const char* mode, const WallParams& wall);
 /// How a node's pass can be reviewed: the first of `fallback` (`other-engine`, `fresh-context`, `mechanical`) that is available. `other-engine` needs a configured engine, permitted
 /// for the workflow, whose name is not `authorEngine`'s (a run of mock agents always has one: its reviewer is scripted); `fresh-context` is the author's own engine in a separate
 /// job; `mechanical` is no job. An empty fallback is `mechanical`.
@@ -147,7 +153,7 @@ struct ConcernSaid { std::string kind, text; };
 [[nodiscard]] std::expected<JobSpec, std::string> reviewJob(const WorkflowRecord& wf, WorkflowSettings& st, const WorkItem& item, int attempt, const std::string& independence,
                                                             std::string_view authorEngine, const CritiqueParams& critique, const WallParams& wall, int panel = 1);
 /// The arbitrator's job for a node's pass (`node` empty: the root, whose pass is the root's).
-[[nodiscard]] JobSpec arbitrateJob(const WorkflowRecord& wf, const WorkflowSettings& st, std::string_view node, int attempt, std::string_view question, const WallParams& wall);
+[[nodiscard]] std::expected<JobSpec, std::string> arbitrateJob(const WorkflowRecord& wf, const WorkflowSettings& st, std::string_view node, int attempt, std::string_view question, const WallParams& wall);
 /// Who did the job (`author:qwen3-6`, `reviewer:mock`, `harness:kit-gate`): derived from its role, tool and `--engine`, never stored (B6).
 [[nodiscard]] std::string actorOf(const JobSpec& spec);
 /// What a reviewer reported in its result: `{"review": {"verdict", "now", "findings", "independence"}}`; nullopt when it did not.

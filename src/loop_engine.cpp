@@ -562,7 +562,9 @@ Ask askParentFlow(const PassCtx& c, const WorkItem& item, int pass, const std::s
     const std::string detailText = req->detail;
     const JobRecord* job = lastJob(c.mine, "revise", id, pass);
     const auto begin = [&] {
-        JobSpec spec = architectJob(wf, c.st, item, pass, "revise", c.rules.wall);
+        auto built = architectJob(wf, c.st, item, pass, "revise", c.rules.wall);
+        if (!built) return start(std::move(built));
+        JobSpec& spec = *built;
         std::string text = detailText, merged;
         if (job) {   // run again after a loss: the same requests
             text = jobArg(job->spec.argv, "request");

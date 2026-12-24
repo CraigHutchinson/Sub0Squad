@@ -37,7 +37,7 @@ struct WorkflowSpec
     int maxLocalAttempts = 2;
     std::string agent = "mock";                   ///< "mock" (templates) or "llm" (a real engine on the local tier)
     std::vector<std::string> engines;             ///< engine profiles in command-line form (EngineProfile::toArg); the first is the default
-    std::map<std::string, std::string> route;     ///< engine role -> engine name, e.g. test-author=qwen3-6 (roles: author, test-author, reviewer, arbitrator, planner, architect, designer)
+    std::map<std::string, std::string> route;     ///< engine role -> engine name, e.g. test-author=qwen3-6 (roles: author, test-author, reviewer, arbitrator, planner, architect, designer, validator)
     /// How an llm item is executed (docs/architecture/canvas.md): "session" one conversation that carries the files (the baseline); "canvas" replies are transactions on a
     /// revisioned document gated by the precheck; "fork" developers' items are written as forked sections on the canvas, side by side (testers use the canvas).
     /// "" (the default): the process says (developer's and tester's executor). Otherwise this overrides it for every item: developers' items run it, testers'
@@ -75,12 +75,14 @@ struct WorkflowSpec
     /// Whether a job of the process accepts a brief (a planning stage that asks the owner what the request leaves open).
     [[nodiscard]] bool asksBrief() const;
 
-    /// The engine profile for a role (route, else the first engine), or nullopt when none is configured.
+    /// The engine profile the routes give a role (no ladder, consent or health): its route, else (a role that completes chat) the planner's completion
+    /// engine or the first completion engine, else the first engine; nullopt when none is configured.
     [[nodiscard]] std::optional<EngineProfile> engineFor(const std::string& role) const;
-    /// Resolves the best eligible, authorized engine for `role` using `ladder` (if set) and `health`, or falls back to `engineFor`.
-    /// The optional predicate sees the engine with the rung’s effective off-machine setting.
+    /// The engine `role` runs on now: with a ladder (and no route for the role, which names its engine whatever the ladder says), the first candidate that is healthy and permitted under `auth`, from rung `fromRung` upward (then
+    /// downward, when the ladder allows degrading), never a command-line engine for a role that completes chat; without one, `engineFor` if it is healthy
+    /// and permitted. The optional predicate sees the engine with the rung's effective off-machine setting.
     [[nodiscard]] std::optional<EngineProfile> resolveEngine(std::string_view role, const EngineHealthStore* health, const OffMachineAuthorization& auth, double nowSec = 0.0, int reservedCalls = 0,
-                                                             const std::function<bool(const EngineProfile&)>& eligible = {}) const;
+                                                             const std::function<bool(const EngineProfile&)>& eligible = {}, std::size_t fromRung = 0) const;
     [[nodiscard]] std::string toJson() const;
     [[nodiscard]] static std::expected<WorkflowSpec, std::string> fromJson(std::string_view text);
 };

@@ -118,6 +118,9 @@ class Smoke(unittest.TestCase):
                                            "stream": True, "chat_template_kwargs": {"enable_thinking": False}}),
                          {"messages": [], "stream": True, "model": smoke.MODEL, "enable_thinking": False,
                           "stream_options": {"include_usage": True}})
+        self.assertEqual(bridge.translate({"messages": [], "model": smoke.MODEL})["model"], smoke.MODEL)
+        with self.assertRaises(ValueError):   # another model is not answered by this one
+            bridge.translate({"messages": [], "model": "qwen3-6"})
         usage = dict(prompt_tokens=10, completion_tokens=20)
         events = b'data: {"choices":[{"delta":{"content":"hi"}}]}\n\ndata: ' + json.dumps({"choices": [], "usage": usage}).encode() + b"\n\ndata: [DONE]\n\n"
         def send(body):

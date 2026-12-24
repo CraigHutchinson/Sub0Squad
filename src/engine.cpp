@@ -28,8 +28,8 @@ std::string EngineProfile::toJson() const
 
 bool EngineProfile::leavesMachine() const
 {
-    if (isCli()) return offMachine || kind == "cli-claude";
-    if (offMachine) return true;
+    if (offMachine || model.starts_with("claude")) return true;   // a Claude bridge on loopback still sends every prompt to Anthropic
+    if (isCli()) return kind == "cli-claude";
     const auto scheme = endpoint.find("://");
     const std::string rest = endpoint.substr(scheme == std::string::npos ? 0 : scheme + 3);
     const std::string host = rest.rfind('[', 0) == 0 ? rest.substr(0, rest.find(']') + 1) : rest.substr(0, rest.find_first_of(":/"));

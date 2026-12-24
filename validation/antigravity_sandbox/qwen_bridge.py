@@ -26,7 +26,11 @@ FORWARD = ("messages", "max_tokens", "temperature", "top_p", "top_k", "presence_
 
 
 def translate(request):
-    """Squad's llama.cpp-style request as QwenCloud accepts it. Slot, cache and min_p hints have no hosted meaning."""
+    """Squad's llama.cpp-style request as QwenCloud accepts it. Slot, cache and min_p hints have no hosted meaning. The bridge serves (and prices) one
+    model: a request that names another is refused (ValueError) rather than answered by this one."""
+    named = request.get("model")
+    if named and named != cloud.MODEL:
+        raise ValueError("this bridge serves " + cloud.MODEL + "; the engine names " + str(named))
     body = {name: request[name] for name in FORWARD if name in request}
     if body.get("top_k") == 0:
         del body["top_k"]
@@ -112,8 +116,8 @@ def handler(meter, send, context):
             try:
                 request = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
                 body = translate(request)
-            except (ValueError, TypeError, KeyError, AttributeError):
-                return self.reply(400, {"error": "unreadable request"})
+            except (ValueError, TypeError, KeyError, AttributeError) as error:
+                return self.reply(400, {"error": f"unreadable request: {error}"})
             admission = meter.begin()
             if admission == 402:
                 return self.reply(402, {"error": "spend cap, call limit or bucket used up"})

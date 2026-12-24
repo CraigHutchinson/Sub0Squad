@@ -89,16 +89,19 @@ key (`--bare`, or the Messages API) is the likely way. Sonnet 5.6 answers on thi
 
 ## Choosing Claude from the ladder
 
-Name each model as an engine on the one bridge and put the names on rungs (`--ladder FILE`, `ladder-1`). Authors and the reviewer escalate up the
-rungs; the designer, planner, validator, architect and arbitrator take the first completion engine of their role's rungs, else the planner's, else the
-default's. `--engine-for` still wins. The bridge calls the model each engine names, under its one spend cap, and refuses a model `prices.json` cannot
-price. The engines (`haiku`, `sonnet` adapters for workers; `plan` for the other roles) and the ladder:
+Name each model as an engine on the one bridge and put the names on rungs (`--ladder FILE`, `ladder-1`; every field is described in
+[multi-engine-backbone.md](../architecture/multi-engine-backbone.md#52-engine-ladder-configuration-ladder-1)). Workers climb their rungs: each rung takes its
+`maxTaskAttempts`, then the next attempt runs on the rung above. The designer, planner, validator, architect, arbitrator and reviewer take their own
+rungs, else the planner's, else the default's, never a command-line worker. Every role, these included, runs only an engine the owner's consent
+permits; with none, the workflow pauses. `--engine-for` names a role's engine, ladder or not. The bridge calls the model each engine names, under its one
+spend cap, and refuses a model it cannot price or that is not a Claude model. An engine whose model is a Claude model is off-machine whatever its
+address. The engines (`haiku`, `sonnet` adapters for workers; `plan` for the other roles) and the ladder:
 
 ```json
 {"schema": "ladder-1", "roles": {
-  "default": [{"level": 0, "name": "haiku", "requiresOffMachine": true, "candidates": ["haiku"], "maxTaskAttempts": 2},
-              {"level": 1, "name": "sonnet", "requiresOffMachine": true, "candidates": ["sonnet"], "maxTaskAttempts": 2}],
-  "planner": [{"level": 0, "name": "haiku", "requiresOffMachine": true, "candidates": ["plan"]}]}}
+  "default": [{"level": 0, "name": "haiku", "candidates": ["haiku"], "maxTaskAttempts": 2},
+              {"level": 1, "name": "sonnet", "candidates": ["sonnet"]}],
+  "planner": [{"level": 0, "name": "haiku", "candidates": ["plan"]}]}}
 ```
 
 A local engine can take level 0 in the same way, with Claude only above it. Each hosted engine still needs its `--approve-engine` on the daemon.

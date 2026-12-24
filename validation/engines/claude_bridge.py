@@ -123,9 +123,12 @@ class Bridge:
         return dict(result, model=model, systemChars=len(system), messageChars=len(prompt)), effort
 
     def model_of(self, request):
-        """The model this call runs: the one the engine profile names, so a ladder's rungs differ on one bridge; else `--model`. One cap covers them all."""
+        """The model this call runs: the one the engine profile names, so a ladder's rungs differ on one bridge; `--model` when it names none. One cap
+        covers them all. A name that is not a Claude model is refused (ValueError) rather than answered by another model than the profile says."""
         named = str(request.get("model") or "")
-        return named if named.startswith("claude") else self.args.model
+        if named and not named.startswith("claude"):
+            raise ValueError("this bridge runs Claude models; the engine names " + named)
+        return named or self.args.model
 
     def note(self, record):
         """Counts, cost and timing only: the squad's own traces hold the texts."""

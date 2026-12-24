@@ -348,12 +348,12 @@ static void editing()
     WorkflowSettings settings{.exe = "/bin/sub0squad"};
     WorkItem part; part.id = "part";
     const auto job = architectJob(wf, settings, part, 2, "decompose", p.wall);
-    CHECK(std::ranges::find(job.argv, "--flexible-division") != job.argv.end());
+    CHECK(job && std::ranges::find(job->argv, "--flexible-division") != job->argv.end());
     CHECK(!p.set("delegate.flexibleDivision", "perhaps").has_value());
     CHECK(p.set("delegate.flexibleDivision", "false").has_value() && !p.toJson().contains("flexibleDivision"));
     wf.spec.process = p;
     const auto ordinary = architectJob(wf, settings, part, 2, "decompose", p.wall);
-    CHECK(std::ranges::find(ordinary.argv, "--flexible-division") == ordinary.argv.end());
+    CHECK(ordinary && std::ranges::find(ordinary->argv, "--flexible-division") == ordinary->argv.end());
     CHECK(p.set("author.executor.code", "fork").has_value() && p.author.codeExecutor == "fork");
     CHECK(p.set("author.thrashControl", "false").has_value() && !p.author.thrashControl);
     CHECK(p.set("critique.reviewer", "independent").error().find("needs critique.fallback") != std::string::npos);

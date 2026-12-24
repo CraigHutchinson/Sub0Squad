@@ -336,7 +336,7 @@ int parseWorkflowFlags(int argc, char** argv, int from, WorkflowSpec& spec)
             if (!p) { std::println(stderr, "--engine: {}", p.error()); return 2; }
             if (p->leavesMachine()) offMachine.push_back(p->name);
             spec.engines.push_back(p->toArg());
-        } else if (a == "--engine-for") { std::string kv = val(); const auto eq = kv.find('='); if (eq == std::string::npos) { std::println(stderr, "--engine-for takes ROLE=ENGINE (roles: author, test-author, reviewer, arbitrator, planner, architect, designer)"); return 2; }
+        } else if (a == "--engine-for") { std::string kv = val(); const auto eq = kv.find('='); if (eq == std::string::npos) { std::println(stderr, "--engine-for takes ROLE=ENGINE (roles: author, test-author, reviewer, arbitrator, planner, architect, designer, validator)"); return 2; }
             if (const std::string retired = retiredRoleProblem(kv.substr(0, eq)); !retired.empty()) { std::println(stderr, "--engine-for {}", retired); return 2; }
             spec.route[kv.substr(0, eq)] = kv.substr(eq + 1); }
         else if (a == "--size-budget") spec.sizeBudget = std::atoi(val().c_str());

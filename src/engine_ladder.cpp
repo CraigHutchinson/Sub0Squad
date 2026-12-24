@@ -26,6 +26,7 @@ std::expected<LadderRung, std::string> parseRung(simdjson::ondemand::object obj,
 {
     LadderRung rung;
     bool hasLevel = false;
+    const std::string ctx = "roles." + std::string{role} + "[" + std::to_string(idx) + "]";
     for (auto field : obj) {
         const std::string_view key = field.unescaped_key();
         auto val = field.value();
@@ -38,22 +39,16 @@ std::expected<LadderRung, std::string> parseRung(simdjson::ondemand::object obj,
             rung.requiresOffMachine = val.get_bool();
         } else if (key == "candidates") {
             for (auto elem : val.get_array()) rung.candidates.push_back(json::toString(elem.value()));
-        } else if (key == "selection") {
-            rung.selection = json::toString(val);
         } else if (key == "maxTaskAttempts") {
             rung.maxTaskAttempts = static_cast<int>(val.get_int64());
-        } else if (key == "enterOn") {
-            for (auto elem : val.get_array()) rung.enterOn.push_back(json::toString(elem.value()));
+        } else {
+            return std::unexpected(ctx + " has no field '" + std::string{key} + "' (level, name, requiresOffMachine, candidates, maxTaskAttempts)");
         }
     }
-    const std::string ctx = "roles." + std::string{role} + "[" + std::to_string(idx) + "]";
     if (!hasLevel || rung.level < 0) return std::unexpected(ctx + ".level must be an integer >= 0");
     if (rung.candidates.empty()) return std::unexpected(ctx + ".candidates must not be empty");
     for (const auto& c : rung.candidates) {
         if (c.empty()) return std::unexpected(ctx + ".candidates must not contain empty engine ids");
-    }
-    if (rung.selection != "ordered" && rung.selection != "round-robin") {
-        return std::unexpected(ctx + ".selection must be 'ordered' or 'round-robin'");
     }
     if (rung.maxTaskAttempts < 1) return std::unexpected(ctx + ".maxTaskAttempts must be >= 1");
     return rung;
@@ -142,10 +137,30 @@ bool OffMachineAuthorization::permits(std::string_view engineId, bool offMachine
     return true;
 }
 
+bool completesChat(std::string_view role) noexcept
+{
+    return role == "designer" || role == "planner" || role == "validator" || role == "architect" || role == "arbitrator" || role == "reviewer";
+}
+
 const std::vector<LadderRung>* LadderSpec::rungsFor(std::string_view role) const noexcept
 {
     const auto it = roles.find(std::string{role});
     return it == roles.end() ? nullptr : &it->second;
+}
+
+const std::vector<LadderRung>* LadderSpec::rungsOf(std::string_view role) const noexcept
+{
+    if (const auto* own = rungsFor(role)) return own;
+    if (completesChat(role))
+        if (const auto* planner = rungsFor("planner")) return planner;
+    return rungsFor("default");
+}
+
+std::size_t LadderSpec::rungAfter(const std::vector<LadderRung>& rungs, int taskAttempts) noexcept
+{
+    std::size_t at = 0;
+    for (int spent = std::max(0, taskAttempts); at + 1 < rungs.size() && spent >= rungs[at].maxTaskAttempts; ++at) spent -= rungs[at].maxTaskAttempts;
+    return at;
 }
 
 std::string LadderSpec::toJson() const
@@ -155,7 +170,6 @@ std::string LadderSpec::toJson() const
     w.key("defaults")
         .beginObject()
         .kv("maxProviderHopsPerAttempt", maxProviderHopsPerAttempt)
-        .kv("maxTotalProviderFaultsPerWorkflow", maxTotalProviderFaultsPerWorkflow)
         .kvBool("allowDegradeOnExhaustion", allowDegradeOnExhaustion)
         .kvBool("pauseWhenAllExhausted", pauseWhenAllExhausted)
         .endObject();
@@ -168,9 +182,7 @@ std::string LadderSpec::toJson() const
                 .kv("name", r.name)
                 .kvBool("requiresOffMachine", r.requiresOffMachine);
             writeStringArray(w, "candidates", r.candidates);
-            w.kv("selection", r.selection).kv("maxTaskAttempts", r.maxTaskAttempts);
-            if (!r.enterOn.empty()) writeStringArray(w, "enterOn", r.enterOn);
-            w.endObject();
+            w.kv("maxTaskAttempts", r.maxTaskAttempts).endObject();
         }
         w.endArray();
     }
@@ -196,9 +208,12 @@ std::expected<LadderSpec, std::string> LadderSpec::fromJson(std::string_view tex
                         const std::string_view dk = df.unescaped_key();
                         auto dv = df.value();
                         if (dk == "maxProviderHopsPerAttempt") spec.maxProviderHopsPerAttempt = static_cast<int>(dv.get_int64());
-                        else if (dk == "maxTotalProviderFaultsPerWorkflow") spec.maxTotalProviderFaultsPerWorkflow = static_cast<int>(dv.get_int64());
                         else if (dk == "allowDegradeOnExhaustion") spec.allowDegradeOnExhaustion = dv.get_bool();
                         else if (dk == "pauseWhenAllExhausted") spec.pauseWhenAllExhausted = dv.get_bool();
+                        else {
+                            parseError = "defaults has no field '" + std::string{dk} + "' (maxProviderHopsPerAttempt, allowDegradeOnExhaustion, pauseWhenAllExhausted)";
+                            return;
+                        }
                     }
                 } else if (key == "roles") {
                     for (auto rf : val.get_object()) {
@@ -229,6 +244,9 @@ std::expected<LadderSpec, std::string> LadderSpec::fromJson(std::string_view tex
                         }
                         spec.roles.emplace(std::move(role), std::move(rungs));
                     }
+                } else {
+                    parseError = "a ladder has no field '" + std::string{key} + "' (schema, defaults, roles)";
+                    return;
                 }
             }
         });
@@ -238,7 +256,6 @@ std::expected<LadderSpec, std::string> LadderSpec::fromJson(std::string_view tex
     if (!parseError.empty()) return std::unexpected(parseError);
     if (schema != "ladder-1") return std::unexpected("ladder schema must equal 'ladder-1'");
     if (spec.maxProviderHopsPerAttempt < 0) return std::unexpected("maxProviderHopsPerAttempt must be >= 0");
-    if (spec.maxTotalProviderFaultsPerWorkflow < 0) return std::unexpected("maxTotalProviderFaultsPerWorkflow must be >= 0");
     if (spec.roles.empty()) return std::unexpected("ladder roles must not be empty");
     return spec;
 }

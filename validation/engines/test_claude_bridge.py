@@ -163,6 +163,7 @@ class BridgeTest(Served):
         given = json.loads(reply["choices"][0]["message"]["content"])
         self.assertEqual(given["args"][given["args"].index("--model") + 1], "claude-sonnet-5-6")
         self.assertEqual(self.refusal({"model": "claude-unknown-9", "messages": [{"role": "user", "content": "x"}]}), 400)
+        self.assertEqual(self.refusal({"model": "qwen4-35b-a3b", "messages": [{"role": "user", "content": "x"}]}), 400)   # not answered by --model instead
         self.assertEqual(self.made(), 1)
 
     def test_the_effort_the_squad_sends_in_its_template_settings_is_used(self):

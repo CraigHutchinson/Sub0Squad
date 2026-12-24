@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Canonical JSON schema validators for Sub0Squad's multi-engine backbone (M0).
 
-Covers adapter-probe-1, agent-task-1, agent-outcome-1, and ladder-1 using
-Python 3 stdlib only. Shared as the contract reference for native C++23
+Covers adapter-probe-1, agent-task-1 and agent-outcome-1 using
+Python 3 stdlib only. A ``ladder-1`` file is checked by the squad itself
+(``LadderSpec::fromJson``), the one parser of what runs. Shared as the contract reference for native C++23
 simdjson parsers (M1/M3) and optional external engine-adapter-1 wrappers.
 """
 
@@ -148,46 +149,4 @@ def validate_agent_outcome(doc: Any) -> list[str]:
         or not isinstance(concern.get("text"), str) or not concern["text"] for concern in doc["concerns"]
     )):
         errors.append("concerns must contain non-empty kind and text strings")
-    return errors
-
-
-def validate_ladder_spec(doc: Any) -> list[str]:
-    """Validate a ``ladder-1`` payload; returns error strings."""
-    errors: list[str] = []
-    if not isinstance(doc, dict):
-        return ["ladder document must be a JSON object"]
-    if doc.get("schema") != "ladder-1":
-        errors.append("schema must equal 'ladder-1'")
-    roles = doc.get("roles")
-    if not isinstance(roles, dict) or not roles:
-        errors.append("roles must be a non-empty object")
-        return errors
-
-    for role, rungs in roles.items():
-        if not isinstance(role, str) or not role:
-            errors.append("role name must be a non-empty string")
-            continue
-        if not isinstance(rungs, list) or not rungs:
-            errors.append(f"roles.{role} must be a non-empty list")
-            continue
-        prev_level = -1
-        for idx, rung in enumerate(rungs):
-            prefix = f"roles.{role}[{idx}]"
-            if not isinstance(rung, dict):
-                errors.append(f"{prefix} must be an object")
-                continue
-            level = rung.get("level")
-            if not _is_int(level) or level < 0 or level <= prev_level:
-                errors.append(f"{prefix}.level must be strictly increasing int >= 0")
-            else:
-                prev_level = level
-            candidates = rung.get("candidates")
-            if not _is_str_list(candidates) or not candidates:
-                errors.append(f"{prefix}.candidates must be a non-empty list of strings")
-            selection = rung.get("selection", "ordered")
-            if selection not in ("ordered", "round-robin"):
-                errors.append(f"{prefix}.selection must be 'ordered' or 'round-robin'")
-            max_attempts = rung.get("maxTaskAttempts", 1)
-            if not _is_int(max_attempts) or max_attempts < 1:
-                errors.append(f"{prefix}.maxTaskAttempts must be an integer >= 1")
     return errors

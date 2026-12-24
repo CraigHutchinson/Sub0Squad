@@ -12,6 +12,7 @@
 #include "sub0squad/policy.hpp"
 #include "sub0squad/workflow.hpp"
 #include "sub0squad/workflow_jobs.hpp"
+#include "sub0squad/workflow_status.hpp"
 
 #include <algorithm>
 #include <filesystem>
@@ -91,8 +92,8 @@ int main()
                 "schema": "ladder-1",
                 "roles": {
                     "author": [
-                        {"level": 0, "name": "local-pool", "requiresOffMachine": false, "candidates": ["eng-a", "eng-b"], "selection": "ordered", "maxTaskAttempts": 2},
-                        {"level": 1, "name": "cloud-mid", "requiresOffMachine": true, "candidates": ["eng-cloud"], "selection": "ordered", "maxTaskAttempts": 1}
+                        {"level": 0, "name": "local-pool", "requiresOffMachine": false, "candidates": ["eng-a", "eng-b"], "maxTaskAttempts": 2},
+                        {"level": 1, "name": "cloud-mid", "requiresOffMachine": true, "candidates": ["eng-cloud"], "maxTaskAttempts": 1}
                     ]
                 }
             }
@@ -168,16 +169,153 @@ int main()
         CHECK(!retiredRoute.has_value() && retiredRoute.error().find("'tester' is retired") != std::string::npos && retiredRoute.error().find("'test-author'") != std::string::npos);
         const auto routed = WorkflowSpec::fromJson(R"({"task":"custom","agent":"llm","engines":["eng-a=http://127.0.0.1:8092/v1,model=m1","eng-b=http://127.0.0.1:8093/v1,model=m2"],"route":{"test-author":"eng-b"}})");
         CHECK(routed.has_value() && routed->engineFor("test-author") && routed->engineFor("test-author")->name == "eng-b" && routed->engineFor("author")->name == "eng-a");
-        // A ladder chooses the planning roles too: its own rungs, else the planner's, else the default ones; a route given by name still wins.
-        const std::string two = R"("engines":["local=http://127.0.0.1:8092/v1,model=m1","claude=http://127.0.0.1:8193/v1,model=claude-haiku-5-5,offmachine=1"])";
-        const auto laddered = WorkflowSpec::fromJson(R"({"task":"custom","agent":"llm",)" + two + R"(,"ladder":{"schema":"ladder-1","roles":{
-            "default":[{"level":0,"name":"local","candidates":["local"]}],"planner":[{"level":0,"name":"hosted","requiresOffMachine":true,"candidates":["claude"]}]}}})");
+        // A ladder chooses the roles that complete chat too (designer, planner, validator, architect, arbitrator, reviewer): their own rungs, else the
+        // planner's, else the default ones, and only an engine the owner's consent permits. A hosted planner rung without consent runs nothing: the stage
+        // waits for the owner (the ladder's pauseWhenAllExhausted) instead of sending the request off the machine.
+        const std::string two = R"("engines":["local=http://127.0.0.1:8092/v1,model=m1","claude=http://127.0.0.1:8193/v1,model=claude-haiku-5-5,offmachine=1",
+            "draw=http://127.0.0.1:8094/v1,model=m2","cli=/opt/adapter,kind=cli-adapter,model=q","hcli=/opt/hosted,kind=cli-adapter,model=claude-haiku-5-5,offmachine=1"])";
+        const auto laddered = WorkflowSpec::fromJson(R"({"task":"custom","agent":"llm","dataClass":"public",)" + two + R"(,"ladder":{"schema":"ladder-1","roles":{
+            "default":[{"level":0,"name":"local","candidates":["cli","local"]}],"planner":[{"level":0,"name":"hosted","requiresOffMachine":true,"candidates":["claude"]}],
+            "designer":[{"level":0,"name":"draw","candidates":["draw"]}]}}})");
         CHECK(laddered.has_value());
         if (laddered) {
-            for (const char* role : {"planner", "architect", "arbitrator"}) CHECK(laddered->engineFor(role) && laddered->engineFor(role)->name == "claude" && laddered->engineFor(role)->leavesMachine());
+            WorkflowRecord wf;
+            wf.id = "w-000001";
+            wf.spec = *laddered;
+            wf.spec.sandboxDir = "/sb";
+            wf.spec.process = builtinProcess("full-polish");
+            WorkflowSettings st;
+            st.exe = "/bin/sub0squad";
+            const auto engineOf = [](const WorkflowAction& a) {
+                const auto at = std::ranges::find(a.job.argv, std::string{"--engine"});
+                return at == a.job.argv.end() || std::next(at) == a.job.argv.end() ? std::string{} : std::next(at)->substr(0, std::next(at)->find('='));
+            };
+            const auto stage = [&](const char* name, const WorkflowSettings& settings) {
+                std::vector<WorkflowAction> out;
+                (void)advanceJobStep(wf, Mine{}, settings, name, *wf.spec.jobStep(name), Snapshot{}, out);
+                return out;
+            };
+            // No consent: the planner's, the validator's, the architect's and the arbitrator's rungs (the planner's) leave the machine, so none of them runs.
+            for (const char* name : {"plan", "validate"}) {
+                const auto out = stage(name, st);
+                CHECK(out.size() == 1 && out[0].kind == WorkflowAction::Kind::finish && out[0].finalState == WorkflowState::paused && out[0].note.contains("waiting for an engine"));
+            }
+            WorkItem item;
+            item.id = "dev-calc";
+            const auto refused = architectJob(wf, st, item, 1, "decompose", WallParams{});
+            CHECK(!refused && refused.error().contains("architect"));
+            CHECK(start(refused).kind == WorkflowAction::Kind::finish && start(refused).finalState == WorkflowState::paused);
+            CHECK(!arbitrateJob(wf, st, "dev-calc", 1, "ceiling", WallParams{}).has_value());
+            // The designer's own rung runs, not the planner's.
+            const auto design = stage("design", st);
+            CHECK(design.size() == 1 && design[0].kind == WorkflowAction::Kind::startJob && engineOf(design[0]) == "draw" && design[0].job.leaseResource == "http://127.0.0.1:8094/v1");
+            // With the owner's consent for this run, the hosted rung runs for each of them.
+            WorkflowSettings armed = st;
+            armed.offMachine = {OffMachinePolicy::ownerApprovedRun, {"claude"}, {"public"}, 10, wf.id};
+            for (const char* name : {"plan", "validate"}) {
+                const auto out = stage(name, armed);
+                CHECK(out.size() == 1 && out[0].kind == WorkflowAction::Kind::startJob && engineOf(out[0]) == "claude");
+            }
+            const auto architect = architectJob(wf, armed, item, 1, "decompose", WallParams{});
+            CHECK(architect && std::ranges::find(architect->argv, std::string{"--engine"}) != architect->argv.end());
+            // A worker role takes the default rungs as they are; a role that completes chat never takes a command-line worker from them.
+            CHECK(wf.spec.resolveEngine("test-author", nullptr, st.offMachine)->name == "cli");
+            wf.spec.ladder->roles.erase("planner");
+            CHECK(wf.spec.resolveEngine("reviewer", nullptr, st.offMachine)->name == "local");
+            // A route given by name wins over the ladder, still under the owner's consent.
             auto named = *laddered;
             named.route["planner"] = "local";
-            CHECK(named.engineFor("planner") && named.engineFor("planner")->name == "local");
+            CHECK(named.resolveEngine("planner", nullptr, st.offMachine)->name == "local");
+            named.route["planner"] = "claude";
+            CHECK(!named.resolveEngine("planner", nullptr, st.offMachine).has_value() && named.resolveEngine("planner", nullptr, armed.offMachine)->name == "claude");
+        }
+
+        // A reviewer rung on a hosted engine runs under the owner's consent, as every other role's does; without it the review finds no engine.
+        const auto hostedReview = WorkflowSpec::fromJson(R"({"task":"custom","agent":"llm","dataClass":"public",)" + two + R"(,"ladder":{"schema":"ladder-1","roles":{
+            "default":[{"level":0,"name":"local","candidates":["local"]}],"reviewer":[{"level":0,"name":"hosted","candidates":["claude"]}]}}})");
+        CHECK(hostedReview.has_value());
+        if (hostedReview) {
+            WorkflowRecord wf;
+            wf.id = "w-000001";
+            wf.spec = *hostedReview;
+            wf.spec.sandboxDir = "/sb";
+            WorkflowSettings st;
+            st.exe = "/bin/sub0squad";
+            WorkItem item;
+            item.id = "dev-calc";
+            CHECK(independenceFor(wf, st, {"other-engine", "mechanical"}, "local") == "mechanical");
+            st.offMachine = {OffMachinePolicy::ownerApprovedRun, {"claude"}, {"public"}, 10, wf.id};
+            CHECK(independenceFor(wf, st, {"other-engine", "mechanical"}, "local") == "other-engine");
+            const auto review = reviewJob(wf, st, item, 1, "other-engine", "local", CritiqueParams{}, WallParams{}, 1);
+            CHECK(review && actorOf(*review) == "reviewer:claude");
+            // Without a ladder or a route the reviewer is a completion engine, never a command-line worker: `other-engine` passes over `cli`, and
+            // `fresh-context` is the author's own engine; both find the same engine in `independenceFor` and in the job.
+            wf.spec.ladder.reset();
+            wf.spec.engines = {"cli=/opt/adapter,kind=cli-adapter,model=q", "local=http://127.0.0.1:8092/v1,model=m1", "draw=http://127.0.0.1:8094/v1,model=m2"};
+            const auto other = reviewJob(wf, st, item, 1, "other-engine", "local", CritiqueParams{}, WallParams{}, 1);
+            CHECK(other && actorOf(*other) == "reviewer:draw");
+            const auto fresh = reviewJob(wf, st, item, 1, "fresh-context", "draw", CritiqueParams{}, WallParams{}, 1);
+            CHECK(fresh && actorOf(*fresh) == "reviewer:draw");
+            wf.spec.engines = {"cli=/opt/adapter,kind=cli-adapter,model=q", "local=http://127.0.0.1:8092/v1,model=m1"};
+            CHECK(independenceFor(wf, st, {"other-engine", "fresh-context", "mechanical"}, "local") == "fresh-context");
+        }
+
+        // Vertical escalation: each rung takes its maxTaskAttempts, a hop to a sibling spends none, and with the rung above out of reach (no consent) a
+        // lower rung serves when the ladder allows degrading, else nothing does.
+        const auto climbing = WorkflowSpec::fromJson(R"({"task":"custom","agent":"llm","dataClass":"public",)" + two + R"(,"ladder":{"schema":"ladder-1","roles":{
+            "author":[{"level":0,"name":"local","candidates":["local","draw"],"maxTaskAttempts":2},{"level":1,"name":"hosted","candidates":["hcli"],"maxTaskAttempts":1},
+                      {"level":2,"name":"last","candidates":["draw"]}]}}})");
+        CHECK(climbing.has_value());
+        if (climbing) {
+            WorkflowRecord wf;
+            wf.id = "w-000001";
+            wf.spec = *climbing;
+            wf.spec.sandboxDir = "/sb";
+            WorkItem item;
+            item.id = "dev-calc";
+            item.files = {"src/calc.js"};
+            WorkflowSettings armed;
+            armed.exe = "/bin/sub0squad";
+            armed.offMachine = {OffMachinePolicy::ownerApprovedRun, {"hcli"}, {"public"}, 10, wf.id};
+            const auto engineAt = [&](int attempt, WorkflowSettings st) {
+                const auto job = agentJob(wf, st, item, attempt, "local", AuthorParams{}, WallParams{});
+                return job ? actorOf(*job) : job.error();
+            };
+            // The owner sees what each role climbs: the run's settings name every rung, its engines, whether it leaves the machine and its attempts.
+            {
+                const fs::path home = makeTempDir("ladder-settings");
+                WorkflowStore wfs;
+                wfs.apply(JournalRecord{1, 1.0, "workflowSubmitted", wfbody::submitted(wf.id, wf.spec)});
+                const std::string status = workflowStatusJson(RuntimePaths{home, home}, wfs, JobStore{}, wf.id, "test");
+                CHECK(status.contains(R"({"name":"engines of author","value":"L0 local: local, draw ×2 → L1 hosted: hcli ×1 → L2 last: draw"})"));
+            }
+            CHECK_EQ(ladderRung(wf, "author", item.id, 1), std::size_t{0});
+            CHECK_EQ(engineAt(1, armed), std::string{"author:local"});
+            CHECK_EQ(engineAt(2, armed), std::string{"author:local"});
+            CHECK_EQ(ladderRung(wf, "author", item.id, 3), std::size_t{1});
+            CHECK_EQ(engineAt(3, armed), std::string{"author:hcli"});
+            CHECK_EQ(engineAt(4, armed), std::string{"author:draw"});
+            CHECK_EQ(engineAt(9, armed), std::string{"author:draw"});
+            // Attempt 2 hopped to a sibling (a failover decision): attempt 3 is the second task attempt, still on the first rung.
+            wf.decisions.push_back({item.id, 2, "failover", "local", ""});
+            CHECK_EQ(ladderRung(wf, "author", item.id, 3), std::size_t{0});
+            wf.decisions.clear();
+            // An `engine` strategy climbs one rung more.
+            wf.decisions.push_back({item.id, 1, "strategy", "engine", ""});
+            CHECK_EQ(ladderRung(wf, "author", item.id, 2), std::size_t{1});
+            wf.decisions.clear();
+            // No consent: the hosted rung is out of reach, so attempt 3 climbs past it to the last rung.
+            WorkflowSettings local = armed;
+            local.offMachine = {};
+            CHECK_EQ(engineAt(3, local), std::string{"author:draw"});
+            // The last rung out of reach as well (only the hosted rung above the item): the rungs below serve when the ladder allows degrading.
+            wf.spec.ladder->roles["author"].pop_back();
+            CHECK_EQ(engineAt(3, local), std::string{"author:local"});
+            wf.spec.ladder->allowDegradeOnExhaustion = false;
+            CHECK(engineAt(3, local).contains("waiting for an engine"));
+            wf.spec.ladder->pauseWhenAllExhausted = false;
+            const auto failed = agentJob(wf, local, item, 3, "local", AuthorParams{}, WallParams{});
+            CHECK(!failed && start(failed).finalState == WorkflowState::failed);
         }
 
         // Run 8: hosted command-line workers first, the planner's completion engine second. The architect and the arbitrator complete chat messages, so they take the
@@ -191,18 +329,21 @@ int main()
             WorkflowRecord wf;
             wf.spec = *hosted;
             wf.spec.sandboxDir = "/sb";
+            wf.id = "w-000001";
+            wf.spec.dataClass = "public";
             WorkflowSettings st;
             st.exe = "/bin/sub0squad";
+            st.offMachine = {OffMachinePolicy::ownerApprovedRun, {"cli", "plan"}, {"public"}, 10, wf.id};   // both leave the machine: the owner approved them
             WorkItem item;
             item.id = "dev-calc";
             for (const char* mode : {"revise", "decompose", "answer", "rearchitect"}) {
-                const JobSpec job = architectJob(wf, st, item, 1, mode, WallParams{});
+                const JobSpec job = *architectJob(wf, st, item, 1, mode, WallParams{});
                 CHECK_EQ(job.tool, std::string{"llm-architect"});
                 const auto at = std::ranges::find(job.argv, std::string{"--engine"});
                 CHECK(at != job.argv.end() && std::next(at) != job.argv.end() && std::next(at)->starts_with("plan=http://127.0.0.1:8095/v1"));
                 CHECK(job.leaseResource == "http://127.0.0.1:8095/v1");
             }
-            const JobSpec arbitrate = arbitrateJob(wf, st, "dev-calc", 1, "ceiling", WallParams{});
+            const JobSpec arbitrate = *arbitrateJob(wf, st, "dev-calc", 1, "ceiling", WallParams{});
             CHECK_EQ(arbitrate.tool, std::string{"llm-architect"});
             const auto engineAt = std::ranges::find(arbitrate.argv, std::string{"--engine"});
             CHECK(engineAt != arbitrate.argv.end() && std::next(engineAt) != arbitrate.argv.end() && std::next(engineAt)->starts_with("plan=http://127.0.0.1:8095/v1"));
@@ -274,10 +415,10 @@ int main()
             ],
             "ladder": {
                 "schema": "ladder-1",
-                "defaults": {"maxProviderHopsPerAttempt": 3, "maxTotalProviderFaultsPerWorkflow": 12, "allowDegradeOnExhaustion": true, "pauseWhenAllExhausted": true},
+                "defaults": {"maxProviderHopsPerAttempt": 3, "allowDegradeOnExhaustion": true, "pauseWhenAllExhausted": true},
                 "roles": {
                     "author": [
-                        {"level": 0, "name": "local-pool", "requiresOffMachine": false, "candidates": ["eng-a", "eng-b"], "selection": "ordered", "maxTaskAttempts": 2}
+                        {"level": 0, "name": "local-pool", "requiresOffMachine": false, "candidates": ["eng-a", "eng-b"], "maxTaskAttempts": 2}
                     ]
                 }
             }

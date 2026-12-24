@@ -39,7 +39,7 @@ int main()
 
     // A one-rung local ladder (what a single-engine run needs): parse, check the rung, and round-trip through JSON.
     const auto single = LadderSpec::fromJson(R"({"schema":"ladder-1","roles":{"default":[{"level":0,"name":"local-default","requiresOffMachine":false,
-        "candidates":["basalt-35b"],"selection":"ordered","maxTaskAttempts":3}]}})");
+        "candidates":["basalt-35b"],"maxTaskAttempts":3}]}})");
     CHECK(single.has_value());
     if (single) {
         const auto defRound = LadderSpec::fromJson(single->toJson());
@@ -59,14 +59,13 @@ int main()
         "schema": "ladder-1",
         "defaults": {
             "maxProviderHopsPerAttempt": 4,
-            "maxTotalProviderFaultsPerWorkflow": 10,
             "allowDegradeOnExhaustion": false,
             "pauseWhenAllExhausted": true
         },
         "roles": {
             "author": [
-                {"level": 0, "name": "local-fast", "requiresOffMachine": false, "candidates": ["basalt"], "selection": "ordered", "maxTaskAttempts": 2},
-                {"level": 1, "name": "frontier-mid", "requiresOffMachine": true, "candidates": ["codex", "claude"], "selection": "round-robin", "maxTaskAttempts": 1, "enterOn": ["local_exhausted"]}
+                {"level": 0, "name": "local-fast", "requiresOffMachine": false, "candidates": ["basalt"], "maxTaskAttempts": 2},
+                {"level": 1, "name": "frontier-mid", "requiresOffMachine": true, "candidates": ["codex", "claude"], "maxTaskAttempts": 1}
             ]
         }
     })";
@@ -74,18 +73,27 @@ int main()
     CHECK(parsed.has_value());
     if (parsed) {
         CHECK_EQ(parsed->maxProviderHopsPerAttempt, 4);
-        CHECK_EQ(parsed->maxTotalProviderFaultsPerWorkflow, 10);
         CHECK(!parsed->allowDegradeOnExhaustion);
         CHECK(parsed->pauseWhenAllExhausted);
         const auto* dev = parsed->rungsFor("author");
         CHECK(dev != nullptr && dev->size() == 2);
         if (dev && dev->size() == 2) {
             CHECK((*dev)[1].requiresOffMachine);
-            CHECK_EQ((*dev)[1].selection, std::string{"round-robin"});
-            CHECK((*dev)[1].enterOn.size() == 1 && (*dev)[1].enterOn[0] == "local_exhausted");
+            // Each rung takes its task attempts in turn; the last takes the rest.
+            CHECK_EQ(LadderSpec::rungAfter(*dev, 0), std::size_t{0});
+            CHECK_EQ(LadderSpec::rungAfter(*dev, 1), std::size_t{0});
+            CHECK_EQ(LadderSpec::rungAfter(*dev, 2), std::size_t{1});
+            CHECK_EQ(LadderSpec::rungAfter(*dev, 9), std::size_t{1});
         }
         const auto reparsed = LadderSpec::fromJson(parsed->toJson());
-        CHECK(reparsed.has_value());
+        CHECK(reparsed.has_value() && reparsed->toJson() == parsed->toJson());
+        // A role that completes chat takes its own rungs, else the planner's, else the default ones; a worker role takes its own, else the default ones.
+        auto roles = *parsed;
+        roles.roles["planner"] = roles.roles["author"];
+        roles.roles["default"] = {roles.roles["author"].front()};
+        for (const char* chat : {"designer", "validator", "architect", "arbitrator", "reviewer"}) CHECK(roles.rungsOf(chat) == roles.rungsFor("planner"));
+        CHECK(roles.rungsOf("test-author") == roles.rungsFor("default"));
+        CHECK(roles.rungsOf("author") == roles.rungsFor("author"));
     }
 
     // Validation failures.
@@ -94,7 +102,15 @@ int main()
     CHECK(!LadderSpec::fromJson(R"({"schema":"ladder-1","roles":{}})").has_value());
     CHECK(!LadderSpec::fromJson(R"({"schema":"ladder-1","roles":{"d":[{"level":1,"candidates":["a"]},{"level":1,"candidates":["b"]}]}})").has_value());
     CHECK(!LadderSpec::fromJson(R"({"schema":"ladder-1","roles":{"d":[{"level":0,"candidates":[]}]}})").has_value());
-    CHECK(!LadderSpec::fromJson(R"({"schema":"ladder-1","roles":{"d":[{"level":0,"candidates":["a"],"selection":"random"}]}})").has_value());
+    // A field that does nothing is refused, so a typo or a retired setting cannot pass for one that runs.
+    for (const char* unknown : {R"({"schema":"ladder-1","roles":{"d":[{"level":0,"candidates":["a"],"selection":"ordered"}]}})",
+                                R"({"schema":"ladder-1","roles":{"d":[{"level":0,"candidates":["a"],"enterOn":["escalate"]}]}})",
+                                R"({"schema":"ladder-1","roles":{"d":[{"level":0,"candidates":["a"],"maxTaskAttempt":2}]}})",
+                                R"({"schema":"ladder-1","defaults":{"maxTotalProviderFaultsPerWorkflow":12},"roles":{"d":[{"level":0,"candidates":["a"]}]}})",
+                                R"({"schema":"ladder-1","role":{},"roles":{"d":[{"level":0,"candidates":["a"]}]}})"}) {
+        const auto refused = LadderSpec::fromJson(unknown);
+        CHECK(!refused.has_value() && refused.error().contains("has no field"));
+    }
     CHECK(!LadderSpec::fromJson(R"({"schema":"ladder-1","roles":{"d":[{"level":0,"candidates":["a"],"maxTaskAttempts":0}]}})").has_value());
 
     // Owner consent for one hosted run: complete or refused, never private data, and off unless asked for.

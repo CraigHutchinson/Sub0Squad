@@ -179,48 +179,39 @@ A ladder is plain data (stored in `WorkflowSpec` and journaled so every run is r
     "pauseWhenAllExhausted": true
   },
   "roles": {
-    "author": [
-      {
-        "level": 0,
-        "name": "local-fast",
-        "candidates": ["basalt-inkling-35b"],
-        "maxTaskAttempts": 2
-      },
-      {
-        "level": 1,
-        "name": "local-deep",
-        "candidates": ["basalt-inkling-35b-think"],
-        "maxTaskAttempts": 1,
-        "enterOn": ["stuck_near_pass", "local_exhausted"]
-      },
-      {
-        "level": 2,
-        "name": "frontier-mid",
-        "requiresOffMachine": true,
-        "candidates": ["codex-medium", "claude-sonnet", "gemini-flash"],
-        "selection": "ordered",
-        "maxTaskAttempts": 1,
-        "enterOn": ["local_exhausted", "escalate"]
-      },
-      {
-        "level": 3,
-        "name": "frontier-high",
-        "requiresOffMachine": true,
-        "candidates": ["claude-opus", "codex-high", "gemini-pro"],
-        "selection": "ordered",
-        "maxTaskAttempts": 1,
-        "enterOn": ["escalate"]
-      }
+    "default": [
+      {"level": 0, "name": "local", "candidates": ["qwen-local"], "maxTaskAttempts": 3},
+      {"level": 1, "name": "haiku", "requiresOffMachine": true, "candidates": ["haiku"], "maxTaskAttempts": 2},
+      {"level": 2, "name": "sonnet", "requiresOffMachine": true, "candidates": ["sonnet"]}
+    ],
+    "planner": [
+      {"level": 0, "name": "hosted planner", "requiresOffMachine": true, "candidates": ["plan-sonnet", "plan-local"]}
     ]
   }
 }
 ```
 
-**Key properties:**
-- **Zero-config local default:** When no ladder is specified, a single-rung local ladder (`level 0` = configured local engine, optional `level 1` = `think` or `frontier-stub` in dev) is synthesized automatically — existing CLI commands keep working without ceremony.
-- **Horizontal failover on quota/outage:** If `codex-medium` returns `quota_exhausted`, `EngineHealthStore` latches `codex-medium` as exhausted (for this run or until `retryAfterSec` resets) and the router immediately tries `claude-sonnet` on the **same** attempt without losing progress or climbing to a more expensive tier.
-- **Role-specific ladders:** `planner`, `architect`, `arbitrator`, `author`, and `test-author` can each declare their own ladder (e.g., strong engine for `architect`/`arbitrator`, fast local pool for `developer` leaves).
-- **Lease safety & restart determinism (L5):** Engine leases key on `EngineSpec::id` (never raw endpoint strings). When a job ends with a `ProviderFault` on Engine A, its lease releases immediately, `engine.fault` is journaled, and the next `advance()` tick enqueues a fresh job requesting Engine B's lease. Because both `WorkflowStore` and `EngineHealthStore` are pure journal projections, daemon restarts mid-failover replay identically with zero leaked leases or deadlocks. `maxProviderHopsPerAttempt` and `maxTotalProviderFaultsPerWorkflow` prevent infinite failover loops when all providers degrade.
+**What each field does** (`LadderSpec`, the one parser; a field it does not know is refused, so a typo or a retired setting cannot pass for one that runs):
+
+- **`roles`:** a worker role (`author`, `author.DISCIPLINE`, `test-author`) climbs its own rungs, else the `default` ones. A role that completes chat
+  (`designer`, `planner`, `validator`, `architect`, `arbitrator`, `reviewer`) climbs its own, else the `planner`'s, else the `default` ones, and never takes a
+  command-line worker from them. A route (`--engine-for ROLE=NAME`) names its role's engine whatever the ladder says.
+- **`candidates`:** engine names, tried in order: the first that is healthy (`EngineHealthStore`) and permitted under the owner's consent serves; a provider
+  fault hops to the next on the same attempt (a hop spends no task attempt).
+- **`maxTaskAttempts`:** the task attempts an item spends on the rung before its next attempt climbs to the next rung; the last rung takes the rest. Each
+  `engine` strategy the manager applies (when the decision ladder is spent) climbs one rung more.
+- **`requiresOffMachine`:** treat every candidate as off-machine, so it needs the owner's consent whatever its profile says. (A profile whose model is a Claude
+  model, `kind=cli-claude`, `offmachine=1` or a non-loopback host is off-machine anyway.)
+- **`defaults.maxProviderHopsPerAttempt`:** hops to a sibling before an attempt pauses for the owner.
+- **`defaults.allowDegradeOnExhaustion`:** with no engine free at the item's rung or above (out of consent, exhausted, disabled), a lower rung serves rather than none.
+- **`defaults.pauseWhenAllExhausted`:** with no engine free on any rung, the workflow pauses for the owner (enable, approve or reset one, then `project resume`)
+  rather than failing.
+
+`project status` shows the rung each active author job runs on (`activeLadderRung`: level, name, engine), and the run manifest keeps the whole ladder.
+Horizontal failover, cooldowns and leases are as follows. Engine leases key on the engine's name (never raw endpoint strings) for workers. When a job ends with a
+`ProviderFault` on engine A, its lease releases immediately, `engine.fault` is journaled, and the next `advance()` tick enqueues a fresh job on engine B. Because both
+`WorkflowStore` and `EngineHealthStore` are pure journal projections, daemon restarts mid-failover replay identically. `maxProviderHopsPerAttempt`, the per-pass
+provider retry bound and the pass budget bound failover when every provider degrades.
 
 ### 5.3 C++23 Native CLI Backends & Optional `engine-adapter-1` Seam
 
