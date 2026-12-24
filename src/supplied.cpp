@@ -27,6 +27,7 @@ public:
         std::size_t at = 0;       ///< its byte offset in the text
         bool qualified = false;   ///< written after something (`x.name`, `(await import(...)).name`): a member, not the name itself
         bool import = false;      ///< in an import
+        std::string within;       ///< the declaration that holds it (a function, a `test('...')` callback), "" at the top of the file
     };
 
     CodeNames(std::string_view path, std::string_view text) : path_{path}, text_{text}, decls_{sub0canvas::declarationsOf(path, text)}
@@ -41,14 +42,14 @@ public:
     {
         if (const auto it = sites_.find(name); it != sites_.end()) return it->second;
         std::vector<Site> out;
-        const auto put = [&](int line, std::size_t column, bool qualified, bool import) {
+        const auto put = [&](int line, std::size_t column, bool qualified, bool import, std::string within) {
             if (line < 1 || static_cast<std::size_t>(line) > starts_.size()) return;
             const std::size_t at = starts_[static_cast<std::size_t>(line - 1)] + column;
             if (text_.compare(at, name.size(), name) != 0 || std::ranges::any_of(out, [&](const Site& s) { return s.at == at; })) return;
-            out.push_back({at, qualified, import});
+            out.push_back({at, qualified, import, std::move(within)});
         };
         for (const sub0canvas::NameUse& use : sub0canvas::usesOf(path_, text_, name).sites)
-            put(use.line, static_cast<std::size_t>(std::max(use.column - 1, 0)), !use.qualifier.empty(), use.kind == sub0canvas::NameUse::Kind::import);
+            put(use.line, static_cast<std::size_t>(std::max(use.column - 1, 0)), !use.qualifier.empty(), use.kind == sub0canvas::NameUse::Kind::import, use.within);
         // A declaration's own name is not a use of it, so it is found on its line: the first place the line writes it as a word.
         for (const sub0canvas::Declaration& d : decls_) {
             if (d.name != name || d.nameLine < 1 || static_cast<std::size_t>(d.nameLine) > starts_.size()) continue;
@@ -56,12 +57,26 @@ public:
             const std::string_view line = text_.substr(from, text_.find('\n', from) - from);
             for (std::size_t at = line.find(name); at != std::string_view::npos; at = line.find(name, at + 1))
                 if ((at == 0 || !word(line[at - 1])) && (at + name.size() >= line.size() || !word(line[at + name.size()]))) {
-                    put(d.nameLine, at, false, false);
+                    put(d.nameLine, at, false, false, d.qualifiedName.ends_with("." + name) ? d.qualifiedName.substr(0, d.qualifiedName.size() - name.size() - 1) : std::string{});
                     break;
                 }
         }
         std::ranges::sort(out, {}, &Site::at);
         return sites_.emplace(name, std::move(out)).first->second;
+    }
+
+    /// Whether the site of `name` at `at` gives it a value (`name = ...`, `const name = ...`, `let name;`): where a binding starts.
+    [[nodiscard]] bool binds(const std::string& name, const Site& site) const
+    {
+        const std::size_t next = text_.find_first_not_of(" \t\r\n", site.at + name.size());
+        if (next != std::string_view::npos && text_[next] == '=' && (next + 1 >= text_.size() || (text_[next + 1] != '=' && text_[next + 1] != '>'))) return true;
+        const std::size_t before = text_.find_last_not_of(" \t\r\n", site.at == 0 ? 0 : site.at - 1);
+        if (site.at == 0 || before == std::string_view::npos) return false;
+        for (const std::string_view keyword : {"const", "let", "var"})
+            if (before + 1 >= keyword.size() && text_.substr(before + 1 - keyword.size(), keyword.size()) == keyword &&
+                (before + 1 == keyword.size() || !word(text_[before - keyword.size()])))
+                return true;
+        return false;
     }
 
     /// Whether `name` is written as code at `at`.
@@ -199,6 +214,34 @@ void literalKeys(std::string_view body, std::vector<std::string>& keys, std::vec
         else if (text[i] == '}' && --depth == 0) return std::string{text.substr(at + 1, i - at - 1)};
     }
     return {};
+}
+
+/// One name a destructuring pattern (`{ a, b: c, d = null, ...rest }`) takes at its top level: the key read on the value, and where it is written.
+struct PatternKey
+{
+    std::string key;
+    std::size_t at = 0;   ///< its offset in the pattern's text
+};
+
+/// The keys a destructuring pattern's text takes. A default (`= null`) and a nested pattern are not keys, and a rest (`...rest`) takes whatever is left.
+[[nodiscard]] std::vector<PatternKey> patternKeys(std::string_view pattern)
+{
+    std::vector<PatternKey> out;
+    int depth = 0;
+    std::size_t from = 0;
+    for (std::size_t i = 0; i <= pattern.size(); ++i) {
+        const char c = i < pattern.size() ? pattern[i] : ',';
+        if (c == '(' || c == '{' || c == '[') ++depth;
+        else if (c == ')' || c == '}' || c == ']') --depth;
+        if (c != ',' || depth != 0) continue;
+        std::size_t at = pattern.find_first_not_of(" \t\r\n", from);
+        from = i + 1;
+        if (at == std::string_view::npos || at >= i || pattern.substr(at, 3) == "...") continue;
+        std::size_t stop = at;
+        while (stop < i && (pattern[stop] == '_' || pattern[stop] == '$' || std::isalnum(static_cast<unsigned char>(pattern[stop])))) ++stop;
+        if (stop > at && !std::isdigit(static_cast<unsigned char>(pattern[at]))) out.push_back({std::string{pattern.substr(at, stop - at)}, at});
+    }
+    return out;
 }
 
 struct ScriptRead
@@ -520,21 +563,26 @@ std::vector<Refusal> unsuppliedUses(const KitManifest& kit, const std::string& p
             dynamicNamed{R"(\b(?:const|let|var)\s*\{([^}]*)\}\s*=\s*await\s+import\s*\(\s*['"]([^'"]+)['"]\s*\))"},
             dynamicRead{R"(\(\s*await\s+import\s*\(\s*['"]([^'"]+)['"]\s*\)\s*\)\s*\.\s*([A-Za-z_$][\w$]*))"},
             entry{R"(([A-Za-z_$][\w$]*)(?:\s*(?:as|:)\s*([A-Za-z_$][\w$]*))?)"};
-        const auto names = [&](std::size_t at, const std::string& list, const SuppliedFile& f) {
-            for (std::sregex_iterator e{list.begin(), list.end(), entry}, end; e != end; ++e) check(at, f, (*e)[1], (*e)[2].matched ? (*e)[2].str() : (*e)[1].str());
-        };
+        // The patterns find an import in the text; it counts only where the tree writes its names as code, not in a comment or a string.
+        const auto at = [](const std::smatch& m, int group) { return static_cast<std::size_t>(m.position(group)); };
         for (std::sregex_iterator it{text.begin(), text.end(), named}, end; it != end; ++it)
-            if (const SuppliedFile* f = resolve((*it)[2])) names(static_cast<std::size_t>(it->position(0)), (*it)[1], *f);
+            if (const SuppliedFile* f = resolve((*it)[2])) {
+                const std::string list = (*it)[1];
+                for (std::sregex_iterator e{list.begin(), list.end(), entry}, stop; e != stop; ++e)
+                    if (code.writes((*e)[1], at(*it, 1) + static_cast<std::size_t>(e->position(1)))) check(at(*it, 0), *f, (*e)[1], (*e)[2].matched ? (*e)[2].str() : (*e)[1].str());
+            }
         for (std::sregex_iterator it{text.begin(), text.end(), dynamicNamed}, end; it != end; ++it)
-            if (const SuppliedFile* f = resolve((*it)[2])) names(static_cast<std::size_t>(it->position(0)), (*it)[1], *f);
+            if (const SuppliedFile* f = resolve((*it)[2]))
+                for (const PatternKey& k : patternKeys((*it)[1].str()))
+                    if (code.writes(k.key, at(*it, 1) + k.at)) check(at(*it, 0), *f, k.key, {});
         for (std::sregex_iterator it{text.begin(), text.end(), byDefault}, end; it != end; ++it)
-            if (const SuppliedFile* f = resolve((*it)[2]); f && !find(f->members, "default"))
-                refuse(static_cast<std::size_t>(it->position(0)), (*it)[1], std::format("{} imports a default from {}, which has none: it provides {}", path, f->path, provided(*f)));
+            if (const SuppliedFile* f = resolve((*it)[2]); f && !find(f->members, "default") && code.writes((*it)[1], at(*it, 1)))
+                refuse(at(*it, 0), (*it)[1], std::format("{} imports a default from {}, which has none: it provides {}", path, f->path, provided(*f)));
         for (const auto* pattern : {&star, &dynamicNs})
             for (std::sregex_iterator it{text.begin(), text.end(), *pattern}, end; it != end; ++it)
-                if (const SuppliedFile* f = resolve((*it)[2])) namespaces.emplace_back((*it)[1], f);
+                if (const SuppliedFile* f = resolve((*it)[2]); f && code.writes((*it)[1], at(*it, 1))) namespaces.emplace_back((*it)[1], f);
         for (std::sregex_iterator it{text.begin(), text.end(), dynamicRead}, end; it != end; ++it)
-            if (const SuppliedFile* f = resolve((*it)[1])) check(static_cast<std::size_t>(it->position(2)), *f, (*it)[2], {});
+            if (const SuppliedFile* f = resolve((*it)[1]); f && code.writes((*it)[2], at(*it, 2))) check(at(*it, 2), *f, (*it)[2], {});
         for (const auto& [ns, f] : namespaces)
             for (const CodeNames::Site& s : code.of(ns))
                 if (const auto [member, at] = code.memberAfter(s.at + ns.size()); !s.qualified && !s.import && !member.empty()) check(at, *f, member, {});
@@ -547,35 +595,60 @@ std::vector<Refusal> unsuppliedUses(const KitManifest& kit, const std::string& p
             const SuppliedFile* f = supplied((dir / (module + ".py")).lexically_normal().generic_string());
             if (!f) continue;
             std::string list = (*it)[2];
-            std::erase_if(list, [](char c) { return c == '(' || c == ')'; });
+            std::ranges::replace(list, '(', ' ');
+            std::ranges::replace(list, ')', ' ');
             for (std::sregex_iterator e{list.begin(), list.end(), entry}, end; e != end; ++e)
-                check(static_cast<std::size_t>(it->position(0)), *f, (*e)[1], (*e)[2].matched ? (*e)[2].str() : (*e)[1].str());
+                if (code.writes((*e)[1], static_cast<std::size_t>(it->position(2) + e->position(1))))
+                    check(static_cast<std::size_t>(it->position(0)), *f, (*e)[1], (*e)[2].matched ? (*e)[2].str() : (*e)[1].str());
         }
     }
     // What is read on the result of a supplied function: `const page = await openPage()`, `page = await openPage()`, `const { add } = createDom()`.
     // A match counts only where the tree has the call there: the function's name written as code.
+    std::map<std::string, std::map<std::size_t, const Bound*>> results;   // each name given a supplied call's result, where, and by which call
     for (const Bound& b : bound) {
         if (b.local.empty() || b.member->returns.empty()) continue;
         const std::string call = "\\s*=\\s*(?:await\\s+)?(" + std::regex_replace(b.local, std::regex{R"(\$)"}, "\\$&") + ")\\s*\\(";
         const std::regex result{"\\b([A-Za-z_$][\\w$]*)" + call}, destructured{"\\{([^{}]*)\\}" + call};   // the innermost braces: not a block that holds the line
         const auto called = [&](const std::smatch& m) { return code.writes(b.local, static_cast<std::size_t>(m.position(2))); };
-        std::set<std::string> holders;
         for (std::sregex_iterator it{text.begin(), text.end(), result}, end; it != end; ++it)
-            if (called(*it) && code.writes((*it)[1], static_cast<std::size_t>(it->position(1)))) holders.insert((*it)[1]);
+            if (called(*it) && code.writes((*it)[1], static_cast<std::size_t>(it->position(1)))) results[(*it)[1]][static_cast<std::size_t>(it->position(1))] = &b;
         for (std::sregex_iterator it{text.begin(), text.end(), destructured}, end; it != end; ++it) {
             if (!called(*it)) continue;
-            static const std::regex entry{R"(([A-Za-z_$][\w$]*)(?:\s*:\s*[A-Za-z_$][\w$]*)?)"};
-            const std::string list = (*it)[1];
-            for (std::sregex_iterator e{list.begin(), list.end(), entry}, end2; e != end2; ++e)
-                if (!find(b.member->returns, (*e)[1].str()))
-                    refuse(static_cast<std::size_t>(it->position(0)), (*e)[1].str(), std::format("{} takes `{}` from the result of {}() ({}), which has only: {}", path, (*e)[1].str(), b.member->name, b.file->path,
+            for (const PatternKey& k : patternKeys((*it)[1].str()))
+                if (!find(b.member->returns, k.key))
+                    refuse(static_cast<std::size_t>(it->position(1)) + k.at, k.key, std::format("{} takes `{}` from the result of {}() ({}), which has only: {}", path, k.key, b.member->name, b.file->path,
                                        provided(SuppliedFile{{}, {}, false, b.member->returns})));
         }
-        for (const std::string& holder : holders)
-            for (const CodeNames::Site& s : code.of(holder))
-                if (const auto [member, at] = code.memberAfter(s.at + holder.size()); !s.qualified && !s.import && !member.empty() && !find(b.member->returns, member))
-                    refuse(at, holder + "." + member, std::format("{} reads `{}.{}`, but what {}() ({}) returns has only: {}", path, holder, member, b.member->name, b.file->path,
-                                       provided(SuppliedFile{{}, {}, false, b.member->returns})));
+    }
+    // A read is of the binding the name had last where it is read: in its own declaration (a `test('...')` callback, a function) or one that holds it.
+    // A second, unrelated `page` elsewhere is not the supplied one. Where no binding reaches (a parameter, a value passed on), the name is the supplied
+    // result only when every binding the file gives it is that one result.
+    for (const auto& [holder, given] : results) {
+        const auto& sites = code.of(holder);
+        struct Binding { std::size_t at; const std::string* within; const Bound* bound; };
+        std::vector<Binding> bindings;
+        for (const CodeNames::Site& s : sites) {
+            if (s.qualified || s.import) continue;
+            const auto supplied = given.find(s.at);
+            if (supplied != given.end() || code.binds(holder, s)) bindings.push_back({s.at, &s.within, supplied == given.end() ? nullptr : supplied->second});
+        }
+        const Bound* only = bindings.empty() ? nullptr : bindings.front().bound;
+        for (const Binding& b : bindings)
+            if (b.bound != only) only = nullptr;
+        for (const CodeNames::Site& s : sites) {
+            if (s.qualified || s.import || std::ranges::any_of(bindings, [&](const Binding& b) { return b.at == s.at; })) continue;
+            const auto [member, at] = code.memberAfter(s.at + holder.size());
+            if (member.empty()) continue;
+            const Binding* last = nullptr;
+            for (const Binding& b : bindings) {
+                const bool reaches = b.within->empty() || *b.within == s.within || s.within.starts_with(*b.within + ".");
+                if (b.at < s.at && reaches && (!last || b.within->size() > last->within->size() || (b.within->size() == last->within->size() && b.at > last->at))) last = &b;
+            }
+            const Bound* read = last ? last->bound : only;
+            if (!read || find(read->member->returns, member)) continue;
+            refuse(at, holder + "." + member, std::format("{} reads `{}.{}`, but what {}() ({}) returns has only: {}", path, holder, member, read->member->name,
+                                                       read->file->path, provided(SuppliedFile{{}, {}, false, read->member->returns})));
+        }
     }
     return out;
 }

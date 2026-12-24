@@ -672,6 +672,24 @@ void checkSupplied()
                          "  const page = await openPage();\n  assert.deepEqual(scripts, [{ src: 'src/app-page.js', type: 'module' }]);\n  assert.equal(page.errors.length, 0);\n});\n")
               .empty());
     refused(app, "tests/page.test.mjs", "import { openPage } from './helpers/browser.mjs';\nconst re = /['\"]/;\nconst page = await openPage();\npage.flyAway();\n", "flyAway");
+    // A pattern's default and rest are no keys; a name is the supplied result only where that binding reaches; an import in a comment or a string is none.
+    CHECK(unsuppliedUses(app, "tests/logic.test.mjs",
+                         "import { createDom } from './helpers/dom-stub.mjs';\nconst { add = null, document: doc, ...rest } = createDom();\n"
+                         "const { createDom: make = null } = await import('./helpers/dom-stub.mjs');\n")
+              .empty());
+    CHECK(unsuppliedUses(app, "tests/page.test.mjs",
+                         "import { openPage } from './helpers/browser.mjs';\ntest('a', async () => {\n  const page = await openPage();\n  await page.click('#a');\n});\n"
+                         "test('b', () => {\n  const page = { title: 1 };\n  assert.equal(page.title, 1);\n});\n")
+              .empty());
+    refused(app, "tests/page.test.mjs",
+            "import { openPage } from './helpers/browser.mjs';\ntest('a', async () => {\n  const page = await openPage();\n  await page.title();\n});\n"
+            "test('b', () => {\n  const page = { title: 1 };\n  assert.equal(page.title, 1);\n});\n",
+            "`page.title`");
+    CHECK(unsuppliedUses(app, "tests/page.test.mjs",
+                         "// import { serveStatic } from '../serve.mjs';\nconst note = \"import netGuard from './helpers/net-guard.mjs'\";\n"
+                         "/* const s = (await import('../serve.mjs')).serveStatic; */\n")
+              .empty());
+    refused(app, "tests/logic.test.mjs", "import { createDom } from './helpers/dom-stub.mjs';\nconst { add = null, frames } = createDom();\n", "`frames`");
     // What the supplied files do provide, and what is not theirs (the project's own modules, node's), is no business of the rule.
     CHECK(unsuppliedUses(app, "tests/page.test.mjs",
                          "import { startServer } from '../serve.mjs';\nimport { openPage as open } from './helpers/browser.mjs';\nimport { thing } from '../src/thing.js';\n"

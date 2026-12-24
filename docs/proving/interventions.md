@@ -3,7 +3,7 @@
 **Rule:** every manual fix is a missing self-mending rule—unfinished until it has (a) a regression fixture, (b) a detector, and (c) a mending action.
 Classes: **H** harness · **P** plan/architect · **M** model weakness · **C** contract/test · **I** infra/host · **O** operation.
 
-**Next new row number: `222`.**
+**Next new row number: `223`.**
 Resolved historical rows (1–106, pre-consolidation) are preserved verbatim in [../archive.md](../archive.md) (commit `9902b38`). Only **built self-mending tables** and **open / unverified rows** stay here.
 
 ## Built Self-Mending Data
@@ -157,6 +157,7 @@ Resolved historical rows (1–106, pre-consolidation) are preserved verbatim in 
 | 219 | H | The fake DOM's `add()` refused any tag outside a hand list (blockquote, script, style, meta, SVG children, custom elements such as `calc-display`) with `S0Q-MISUSE`, which the judge charges to the test's author, to catch `add('input-a')`; but `input-a` is as valid a custom-element name as `calc-display`. | `add()` takes every name a browser's `createElement` takes; an id given as the tag is known only when that id is looked for (`getElementById`, `querySelector('#id')`) and an element of that tag that `add()` made with no id exists: then it throws `S0Q-MISUSE`. | `test_dom_stub`. |
 | 220 | H | A journey that named no `covers` counted as covering `journey:<id>`, so a repair that added `covers` to it (as validator/journey-steps.md asks) was refused for dropping `journey:<id>`, and an audit's rewrite that did so had the old journey appended again. | What a later version answers for is its coverage and each of its journeys by id: a journey known by its id alone is kept while a journey of that id stays, whatever it now names. | `test_reviewer` (`droppedCoverage`, `keepCoverage`). |
 | 221 | H | An audit's rewrite of the project checks kept each earlier journey that covered what no new one did by appending it, but the drive ran only the first 8 journeys and reported the rest NOT RUN: coverage kept on paper, never driven (a fixed count, against the standing rule on limits). | The drive runs every journey; its time is one check to open the page and one per journey. The observable table counts only PASS and FAIL. The journey prompt no longer promises a cut. | `test_runner_node` (a ninth journey passes), `test_reviewer`, prompt census. |
+| 222 | H | The supplied-file check refused `null` in `const { add = null } = createDom()` and `rest` in `...rest`; read a result's name file-wide, so a second, unrelated `const page = { title: 1 }` made `page.title` refused; and found imports in raw text, so one in a comment or a string was refused. | A destructuring pattern's keys are read by its own grammar (no defaults, no rest); a read is of the binding the name last had in its own declaration or one holding it (where none reaches, the result only when every binding of the name is that result); an import counts where the tree writes its names as code. Every recorded `*.test.mjs` re-run: what is still refused is listed in the commit. | `test_kit` (`checkSupplied`). |
 
 ## Unbuilt Self-Mending Infrastructure
 
