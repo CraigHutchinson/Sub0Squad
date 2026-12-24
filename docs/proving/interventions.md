@@ -3,7 +3,7 @@
 **Rule:** every manual fix is a missing self-mending rule—unfinished until it has (a) a regression fixture, (b) a detector, and (c) a mending action.
 Classes: **H** harness · **P** plan/architect · **M** model weakness · **C** contract/test · **I** infra/host · **O** operation.
 
-**Next new row number: `211`.**
+**Next new row number: `212`.**
 Resolved historical rows (1–106, pre-consolidation) are preserved verbatim in [../archive.md](../archive.md) (commit `9902b38`). Only **built self-mending tables** and **open / unverified rows** stay here.
 
 ## Built Self-Mending Data
@@ -146,6 +146,7 @@ Resolved historical rows (1–106, pre-consolidation) are preserved verbatim in 
 | 208 | H | The checker misread every journey; six repairs rewrote `project-checks.json` and two audits replaced it whole, so seven journeys became two, the divide-by-zero observables ended not exercised and validation passed (calc-haiku-3). | A later version of the checks never covers less: a repair or check correction that drops a covered observable (or an uncovered journey) is refused naming it; an audit's rewrite keeps the earlier journeys that covered what no new one does, and the report says so. | `test_reviewer` (`droppedCoverage`, `keepCoverage`). |
 | 209 | H | A review asked the developer for a test in the tester's file; the guard took it now, so the developer was sent back twice for what it could not write (revise, accept, revise, accepted with deficiencies), and the enhancement register would have re-opened the developer again (calc-haiku-3). | A finding that needs another node's files (anchored there, or evidence for a node that writes no tests) is registered for that file's owner, never taken now; the decision names it (`for`); the enhancement round gives it to the owner and the report says where it was raised. | `test_nodes` (`findingOwner`), `test_loop_engine` (`loop-finding-for-another`), `test_project`. |
 | 210 | H | Four workers raised concerns on items that were then accepted (the developer's named the test it could not add and wrote it out for the tester); only a revise or an arbitration reads concerns, so none reached the planner, the enhancement round or `report.md`, and the status counted the last pass only (calc-haiku-3). | Every concern of an accepted node is registered for the node whose file it names, else its own: the report lists it with where it was raised, and an enhancement round gives it to that node (value 2, at most half its guidance; no round at scope `asked`, so no tokens there). The status counts every pass's concerns. | `test_project`, `test_stance` (`recordedConcerns`). |
+| 211 | H | At scope `asked` every hosted worker was still told to build "the card's full scope with depth and polish" (calc-haiku-3): the one worker text that widened a request, outside the scope lever. | The worker builds all the card asks and nothing it does not; the card carries the run's scope, which the designer and planner were given. | `test_qwen_smoke` (`test_worker_system_builds_the_card_and_never_widens_it`). |
 
 ## Unbuilt Self-Mending Infrastructure
 

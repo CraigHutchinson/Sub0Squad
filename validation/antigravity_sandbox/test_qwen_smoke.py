@@ -305,6 +305,15 @@ class Smoke(unittest.TestCase):
         self.assertIn("stub", seen[0])
         self.assertEqual(len(seen), 1)
 
+    def test_worker_system_builds_the_card_and_never_widens_it(self):
+        """The card carries the run's scope (the planner was told it); the shared worker text widening it made `asked` build past the request (calc-haiku-3)."""
+        import squad_adapter as adapter
+        for system in (adapter.SYSTEM, adapter.SPECIALIST_SYSTEM):
+            self.assertIn("Build all the card asks", system)
+            self.assertIn("nothing it does not", system)
+            self.assertNotIn("full scope", system)
+            self.assertNotIn("polish", system)
+
     def test_adapter_reads_only_declared_accepted_dependency_context(self):
         import squad_adapter as adapter
         workflow = self.path.parent / "wf"
