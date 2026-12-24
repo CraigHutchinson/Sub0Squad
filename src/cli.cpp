@@ -69,7 +69,7 @@ const char* const kUsage =
     "  --process clarified                  a planning stage first: what the request leaves open (platform, executor) is asked ONCE in the inbox\n"
     "                                       (`request list`, then `request answer ID r-1 --answer go` or `--answer platform=python`); --defaults asks nothing\n"
     "  project answers [--forget]           the remembered answers to the planning questions\n"
-    "  request list [WF] | raise WF --kind K [--scope a,b] [--blocking] [--title T] [--detail D] [--option O]... | answer WF RID [--resolution retry|stop] [--answer TEXT]\n"
+    "  request list [WF] | raise WF --kind K [--scope a,b] [--blocking] [--title T] [--detail D] [--option O]... | answer WF RID [--resolution retry|uphold|stop] [--answer TEXT]\n"
     "                                       the inbox: questions, clarifications, requirements, blockers, proposals, escalations\n"
     "  replay WF NODE [--seeds 1,2,3] [--think] [--decompose] [--fork [--parallel N | --sequential-reason TEXT]] [--stance baseline|specialist] [--accepted ITEM:FILE=PATH]...   run one node again in isolation, several seeds side by side (minutes, not a whole workflow); --accepted replaces a dependency's accepted file in every variant (an A/B case: correct against faulty tests)\n"
     "  kit list [--task T] [--theme T] [--target T] [--runner R] [--query TEXT] [--workflow-dir DIR] [--json]   search installed or pinned kits\n"

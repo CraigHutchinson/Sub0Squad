@@ -710,7 +710,6 @@ Verdict judgeObserved(const GateObservation& seen, const JudgeRules& rules)
     for (const auto& d : seen.precheck)
         if (failureCategory(d.cls) == FailureCategory::harness) {
             refuseInfra(v, d);
-            v.voids = seen.voids;
             return v;
         }
     if (seen.run)
@@ -722,8 +721,10 @@ Verdict judgeObserved(const GateObservation& seen, const JudgeRules& rules)
                 return v;
             }
 
-    if (!seen.precheck.empty() && seen.precheck.front().cls == FailureClass::intentMismatch)   // refused before any run: tests that could not pass
+    if (!seen.precheck.empty() && seen.precheck.front().cls == FailureClass::intentMismatch) {   // refused before any run: tests that could not pass
         refuse(v, FailureClass::intentMismatch, seen.precheck, "a test that cannot pass", seen.precheck.front().message + "\n", "change the test as the message says.");
+        v.onTrial = seen.onTrial;
+    }
     else if (!seen.precheck.empty() && seen.precheck.front().cls == FailureClass::testFailure)   // the entry's live page: it loaded and ran, and did the wrong thing
         refuse(v, FailureClass::testFailure, seen.precheck, "the page fails in the browser", seen.precheck.front().message + "\n", "fix what the browser reported.");
     else if (!seen.precheck.empty()) refuseCompile(v, seen, seen.precheck, "does not compile");
@@ -784,11 +785,7 @@ std::string toJson(const Verdict& verdict)
         for (const auto& t : verdict.unproven) w.str(t);
         w.endArray();
     }
-    if (!verdict.voids.empty()) {
-        w.key("voids").beginArray();
-        for (const int attempt : verdict.voids) w.num(static_cast<std::int64_t>(attempt));
-        w.endArray();
-    }
+    if (verdict.onTrial) w.kvRaw("onTrial", toJson(*verdict.onTrial));
     w.kv("forWorker", verdict.forWorker).endObject();
     return w.take();
 }
@@ -811,7 +808,7 @@ std::expected<Verdict, std::string> verdictFromJson(std::string_view text)
                 else if (key == "findings") { for (auto entry : f.value().get_array()) v.findings.push_back(json::readDiagnostic(entry.get_object())); }
                 else if (key == "passing") { for (auto entry : f.value().get_array()) v.passing.push_back(json::toString(entry.value())); }
                 else if (key == "unproven") { for (auto entry : f.value().get_array()) v.unproven.push_back(json::toString(entry.value())); }
-                else if (key == "voids") { for (auto entry : f.value().get_array()) v.voids.push_back(static_cast<int>(entry.value().get_int64())); }
+                else if (key == "onTrial") { std::string_view raw = f.value().raw_json(); v.onTrial = ruleOnTrialFromJson(raw); }
                 else if (key == "statements") {
                     for (auto entry : f.value().get_array()) {
                         StatementEvidence e;

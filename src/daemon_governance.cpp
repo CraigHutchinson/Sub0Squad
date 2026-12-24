@@ -9,6 +9,8 @@
 #include "sub0squad/node.hpp"
 #include "sub0platform/file.hpp"
 
+#include <algorithm>
+
 namespace sub0squad {
 
 void Daemon::Impl::applyGuidance(const WorkflowRecord& wf, const std::vector<std::string>& scope, const std::string& text, bool voidAccepted, const std::string& source)
@@ -100,7 +102,8 @@ std::string Daemon::Impl::answerRequest(const std::string& wfId, const std::stri
     if (!req) return "no such request: " + rid;
     if (req->status != "open") return "request " + rid + " is already answered";
     if (answer.size() > 4000) return "answer is too long";
-    if (resolution != "" && resolution != "retry" && resolution != "stop") return "resolution must be retry or stop";
+    if (resolution != "" && resolution != "retry" && resolution != "stop" && resolution != "uphold") return "resolution must be retry, uphold or stop";
+    if (resolution == "uphold" && std::ranges::find(req->options, "uphold") == req->options.end()) return "request " + rid + " offers no uphold: answer retry or stop";
     if (req->from == "planner" && req->kind == "clarification" && resolution != "stop") {   // the planning questions: the answer must be one the brief can be made from
         std::ifstream in(std::filesystem::path{wf->spec.sandboxDir} / "questions.json");
         std::stringstream ss;

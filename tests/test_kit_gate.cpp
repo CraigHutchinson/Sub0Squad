@@ -693,21 +693,30 @@ void unsuppliedGate(const fs::path& base)
     // The worker sends the same file again: its own repeat, charged to it as before.
     put(dir / "nodes/spec/pass-2/out/tests/app_test.py", test);
     const GateOutcome resent = runGate(GateRequest{.workflowDir = dir, .itemId = "spec", .attempt = 2, .publish = true});
-    CHECK(resent.verdict.cls == FailureClass::intentMismatch && resent.verdict.voids.empty());
-    // Changed work refused for the same thing (calc-haiku-4: `page.js`, nine times): the rule is on trial. A harness defect, the earlier refused attempts
-    // voided, and the rule, file, line and excerpt said.
-    put(dir / "nodes/spec/pass-3/out/tests/app_test.py", test + "\n    def test_doubles_zero(self):\n        self.assertEqual(run_app('0'), ('0\\n', 0))\n");
-    const GateOutcome suspect = runGate(GateRequest{.workflowDir = dir, .itemId = "spec", .attempt = 3, .publish = true});
-    CHECK(suspect.verdict.outcome == Outcome::infra && suspect.verdict.cls == FailureClass::harnessDefect);
-    CHECK(suspect.verdict.voids == std::vector<int>{2});   // attempt 2 resent attempt 1's file: the run of changed work starts there
-    CHECK(has(suspect.verdict.forWorker, "rule supplied-uses refused attempts 2, 3") && has(suspect.verdict.forWorker, "line 3: from helpers.cli import run, run_app"));
-    CHECK(has(text(suspect.verdictFile), "\"voids\":[2]"));
-    if (!has(suspect.verdict.forWorker, "refused attempts")) std::fprintf(stderr, "%s\n", suspect.verdict.forWorker.c_str());
-    // A worker that disputes the rule by name: the next refusal by that rule of the file is suspect whatever it read.
-    put(dir / "nodes/spec/pass-4/out/tests/app_test.py", "import unittest\n\nfrom helpers.cli import run, runner\n");
-    put(dir / "nodes/spec/pass-4/concerns.md", "## CONCERN: wrong  (spec, turn 1)\n\nWhere: the gate's rule supplied-uses.\nWhy: it misreads my import.\n");
-    const GateOutcome disputed = runGate(GateRequest{.workflowDir = dir, .itemId = "spec", .attempt = 4, .publish = true});
-    CHECK(disputed.verdict.cls == FailureClass::harnessDefect && has(disputed.verdict.forWorker, "the worker disputed the rule"));
+    CHECK(resent.verdict.cls == FailureClass::intentMismatch && !resent.verdict.onTrial);
+    // Changed work refused for the same thing, the rule undisputed: the worker's, as a weak model repeating one mistake is. It was told how to dispute.
+    const std::string more = test + "\n    def test_doubles_zero(self):\n        self.assertEqual(run_app('0'), ('0\\n', 0))\n";
+    put(dir / "nodes/spec/pass-3/out/tests/app_test.py", more);
+    const GateOutcome undisputed = runGate(GateRequest{.workflowDir = dir, .itemId = "spec", .attempt = 3, .publish = true});
+    CHECK(undisputed.verdict.cls == FailureClass::intentMismatch && !undisputed.verdict.onTrial && has(undisputed.verdict.forWorker, "CONCERN of kind wrong"));
+    // The worker disputes the rule by name, and changed work is refused for the same thing again (calc-haiku-4: `page.js`, nine times): the rule is on trial.
+    // The refusal stands, and the verdict names the rule and the earlier attempts of the run, to be voided only if the owner finds the rule wrong.
+    const std::string dispute = "## CONCERN: wrong  (spec, turn 1)\n\nWhere: the gate's rule supplied-uses.\nWhy: it misreads my import.\n";
+    put(dir / "nodes/spec/pass-4/out/tests/app_test.py", more + "\n    def test_doubles_one(self):\n        self.assertEqual(run_app('1'), ('2\\n', 0))\n");
+    put(dir / "nodes/spec/pass-4/concerns.md", dispute);
+    const GateOutcome suspect = runGate(GateRequest{.workflowDir = dir, .itemId = "spec", .attempt = 4, .publish = true});
+    CHECK(suspect.verdict.outcome == Outcome::fail && suspect.verdict.cls == FailureClass::intentMismatch);
+    CHECK(suspect.verdict.onTrial == (RuleOnTrial{"supplied-uses", {2, 3}}));   // attempt 2 resent attempt 1's file: the run of changed work starts there
+    CHECK(has(suspect.verdict.forWorker, "the owner judges the rule") && has(suspect.verdict.forWorker, "line 3: from helpers.cli import run, run_app"));
+    CHECK(has(text(suspect.verdictFile), R"("onTrial":{"rule":"supplied-uses","attempts":[2,3]})"));
+    const auto back = verdictFromJson(text(suspect.verdictFile));
+    CHECK(back && back->onTrial == suspect.verdict.onTrial);
+    if (!suspect.verdict.onTrial) std::fprintf(stderr, "%s\n", suspect.verdict.forWorker.c_str());
+    // A dispute alone puts nothing on trial: a refusal for something else is a new refusal, however the worker argues.
+    put(dir / "nodes/spec/pass-5/out/tests/app_test.py", "import unittest\n\nfrom helpers.cli import run, runner\n");
+    put(dir / "nodes/spec/pass-5/concerns.md", dispute);
+    const GateOutcome other = runGate(GateRequest{.workflowDir = dir, .itemId = "spec", .attempt = 5, .publish = true});
+    CHECK(other.verdict.cls == FailureClass::intentMismatch && !other.verdict.onTrial);
 }
 
 /// The record a suspect refusal is found in (refusal.hpp), on calc-haiku-4's test-app-page as the supplied-file rule refused it before row 213: `page.js` in
@@ -723,15 +732,18 @@ void suspectRefusals()
         return p;
     };
     const std::vector<RefusedPass> before{pass(1, "33a6", {"page.js"})};
-    const auto third = suspectRefusal(pass(3, "4ede", {"page.async", "page.js"}), before);
-    CHECK(third && third->refusal.match == "page.js" && third->attempts == (std::vector<int>{1, 3}) && !third->disputed);   // paused at pass 3, not 9
-    CHECK(!suspectRefusal(pass(3, "33a6", {"page.js"}), before));          // the same file sent again: the worker's repeat
-    CHECK(!suspectRefusal(pass(3, "4ede", {"page.async"}), before));       // a different reading is a different refusal
-    const auto fromTwo = suspectRefusal(pass(3, "4ede", {"page.js"}), {pass(1, "33a6", {}), pass(2, "aaaa", {"page.js"})});
+    const std::vector<std::string> ruled{"supplied-uses"};
+    const auto third = suspectRefusal(pass(3, "4ede", {"page.async", "page.js"}, ruled), before);
+    CHECK(third && third->refusal.match == "page.js" && third->attempts == (std::vector<int>{1, 3}));   // on trial at pass 3, not 9
+    CHECK(!suspectRefusal(pass(3, "4ede", {"page.js"}), before));                  // undisputed: the worker's repeat, as a weak model's is
+    CHECK(!suspectRefusal(pass(3, "33a6", {"page.js"}, ruled), before));           // the same file sent again: the worker's repeat
+    CHECK(!suspectRefusal(pass(3, "4ede", {"page.async"}, ruled), before));        // a different reading is a different refusal, disputed or not
+    CHECK(!suspectRefusal(pass(3, "4ede", {"page.js"}, {"page-copy"}), before));   // a dispute of another rule
+    const auto fromTwo = suspectRefusal(pass(3, "4ede", {"page.js"}, ruled), {pass(1, "33a6", {}), pass(2, "aaaa", {"page.js"})});
     CHECK(fromTwo && fromTwo->attempts == (std::vector<int>{2, 3}));
-    CHECK(!suspectRefusal(pass(3, "4ede", {"page.js"}), {pass(1, "33a6", {"page.js"}), pass(2, "aaaa", {})}));   // a pass it accepted ends the run
-    const auto disputed = suspectRefusal(pass(3, "4ede", {"page.async"}, {"supplied-uses"}), before);
-    CHECK(disputed && disputed->disputed && disputed->attempts == (std::vector<int>{1, 3}));
+    CHECK(!suspectRefusal(pass(3, "4ede", {"page.js"}, ruled), {pass(1, "33a6", {"page.js"}), pass(2, "aaaa", {})}));   // a pass it accepted ends the run
+    const RuleOnTrial trial{"supplied-uses", {1, 2}};
+    CHECK(ruleOnTrialFromJson(toJson(trial)) == trial && !ruleOnTrialFromJson(R"({"rule":"x","attempts":[],"extra":1})"));
     // The record survives the file it is kept in, and refuses a field nobody reads.
     const RefusedPass kept = pass(5, "4a81", {"page.js"}, {"supplied-uses"});
     const auto back = refusedPassFromJson(toJson(kept));
@@ -743,38 +755,85 @@ void suspectRefusals()
     CHECK(!disputes("## CONCERN: wrong  (t, turn 1)\n\nrule supplied-uses-x\n", "supplied-uses"));
 }
 
-/// The engine on a suspect refusal: it asks the owner at once (the rule says the same on every run), quotes the refusal, and charges no one for the attempts
-/// it refused.
+/// The engine on a rule put on trial: it asks the owner at once (the rule says the same on every run) and quotes the refusal. Until the owner finds the rule
+/// wrong every attempt stays charged; `uphold` lets the ladder go on and puts the rule on trial for the node no more; `retry` judges the attempt again and
+/// voids the attempts the rule refused.
 void suspectEngine(const fs::path& base)
 {
-    const fs::path sandbox = base / "suspect-engine";
-    Sim s;
-    s.rawGates = true;
-    WorkflowSpec spec;
-    spec.task = "t";
-    spec.sandboxDir = sandbox.string();
-    s.feed("workflowSubmitted", wfbody::submitted("w-000001", spec));
-    s.feed("workflowPlanned", wfbody::planned("w-000001", onePlan()));
+    const auto onTrial = [](const char* attempts) {
+        return std::format(R"({{"code":1,"result":{{"testsRan":false,"verdict":{{"outcome":"fail","class":"intent_mismatch","tests":0,"failed":0,"onTrial":{{"rule":"supplied-uses","attempts":[{}]}}}}}}}})", attempts);
+    };
     const auto only = [&](const std::vector<std::string>& started) {
         CHECK_EQ(started.size(), std::size_t{1});
         return started.empty() ? std::string{} : started.front();
     };
-    s.finishJob(only(s.run(s.step())), JobState::succeeded);
-    s.finishJob(only(s.run(s.step())), JobState::failed, R"({"code":1,"result":{"testsRan":false,"verdict":{"outcome":"fail","class":"intent_mismatch","tests":0,"failed":0}}})");
-    const std::string second = only(s.run(s.step()));
-    CHECK(s.job(second) && s.job(second)->spec.role == "agent" && s.job(second)->spec.attempt == 2u);
-    s.finishJob(second, JobState::succeeded);
-    const std::string gate = only(s.run(s.step()));
-    put(sandbox / "nodes/a/pass-2/gate.txt", "GATE NOT RUN: rule supplied-uses refused attempts 1, 2 for the same thing\n  line 3: x\n");
-    s.finishJob(gate, JobState::failed, R"({"code":1,"result":{"testsRan":false,"verdict":{"outcome":"infra","class":"harness_defect","tests":0,"failed":0,"voids":[1]}}})");
-    CHECK(s.run(s.step()).empty());   // no second gate run: asked at once
-    std::vector<RequestRecord> asked;
-    for (const auto& r : s.wfs.find("w-000001")->requests)
-        if (r.kind == "blocker" && r.from == "harness") asked.push_back(r);
-    CHECK(asked.size() == 1 && asked[0].blocking && has(asked[0].detail, "the rule is suspect") && has(asked[0].detail, "refused attempts 1, 2"));
-    CHECK(s.wfs.find("w-000001")->decisions.size() == 1);   // attempt 1's retry; nothing decided on attempt 2
-    const auto items = itemStatuses(*s.wfs.find("w-000001"), s.jobs);
-    CHECK(items.size() == 1 && items[0].taskAttempts == 1 && items[0].voidedAttempts == 2);   // attempt 1 voided (and attempt 2's gate); attempt 2 waits to be judged again
+    const auto trials = [](Sim& s) {
+        std::vector<RequestRecord> asked;
+        for (const auto& r : s.wfs.find("w-000001")->requests)
+            if (r.kind == "blocker" && r.from == "harness") asked.push_back(r);
+        return asked;
+    };
+    // Attempt 1 refused, attempt 2 refused for the same thing after the worker disputed the rule: on trial.
+    const auto toTrial = [&](Sim& s, const fs::path& sandbox) {
+        s.rawGates = true;
+        WorkflowSpec spec;
+        spec.task = "t";
+        spec.sandboxDir = sandbox.string();
+        s.feed("workflowSubmitted", wfbody::submitted("w-000001", spec));
+        s.feed("workflowPlanned", wfbody::planned("w-000001", onePlan()));
+        s.finishJob(only(s.run(s.step())), JobState::succeeded);
+        s.finishJob(only(s.run(s.step())), JobState::failed, R"({"code":1,"result":{"testsRan":false,"verdict":{"outcome":"fail","class":"intent_mismatch","tests":0,"failed":0}}})");
+        const std::string second = only(s.run(s.step()));
+        CHECK(s.job(second) && s.job(second)->spec.role == "agent" && s.job(second)->spec.attempt == 2u);
+        s.finishJob(second, JobState::succeeded);
+        const std::string gate = only(s.run(s.step()));
+        put(sandbox / "nodes/a/pass-2/gate.txt", "GATE FAIL: tests/app_test.py relies on `run_app`\n  line 3: x\n  (rule supplied-uses)\n");
+        s.finishJob(gate, JobState::failed, onTrial("1"));
+        CHECK(s.run(s.step()).empty());   // no second gate run, no decision: asked at once
+        CHECK(s.run(s.step()).empty());   // and held until answered
+        const auto asked = trials(s);
+        CHECK(asked.size() == 1 && asked[0].blocking && has(asked[0].title, "Rule supplied-uses") && has(asked[0].detail, "line 3: x"));
+        CHECK(asked.size() == 1 && std::ranges::find(asked[0].options, "uphold") != asked[0].options.end());
+        CHECK(s.wfs.find("w-000001")->decisions.size() == 1);   // attempt 1's retry; nothing decided on attempt 2
+        const auto items = itemStatuses(*s.wfs.find("w-000001"), s.jobs);
+        CHECK(items.size() == 1 && items[0].taskAttempts == 2 && items[0].voidedAttempts == 0);   // nothing voided before the owner judges
+        return asked.empty() ? std::string{} : asked[0].id;
+    };
+    {   // The rule is right: the refusal stands, both attempts stay charged, and the ladder goes on.
+        Sim s;
+        const std::string rid = toTrial(s, base / "trial-upheld");
+        s.feed("workflowRequestAnswered", wfbody::requestAnswered("w-000001", rid, "the plan asks for what helpers.cli lacks", "uphold", "owner"));
+        const std::string third = only(s.run(s.step()));
+        CHECK(s.job(third) && s.job(third)->spec.role != "gate" && s.job(third)->spec.attempt == 3u);   // the ladder's next rung (here a rearchitect)
+        CHECK(s.wfs.find("w-000001")->decisions.size() == 2);
+        const auto items = itemStatuses(*s.wfs.find("w-000001"), s.jobs);
+        CHECK(items.size() == 1 && items[0].voidedAttempts == 0);
+        // Upheld once, the rule is not put on trial for the node again: the next repeat is decided by the ladder.
+        s.finishJob(third, JobState::succeeded);
+        std::string next = only(s.run(s.step()));
+        for (int guard = 0; guard < 4 && s.job(next) && s.job(next)->spec.role != "gate"; ++guard) {
+            s.finishJob(next, JobState::succeeded);
+            next = only(s.run(s.step()));
+        }
+        CHECK(s.job(next) && s.job(next)->spec.role == "gate");
+        const std::size_t decided = s.wfs.find("w-000001")->decisions.size();
+        s.finishJob(next, JobState::failed, onTrial("1, 2"));
+        (void)s.run(s.step());
+        CHECK(trials(s).size() == 1 && s.wfs.find("w-000001")->decisions.size() == decided + 1);
+    }
+    {   // The rule was wrong and is repaired: attempt 2 is judged again, and attempt 1 is charged to no one.
+        Sim s;
+        const std::string rid = toTrial(s, base / "trial-wrong");
+        s.feed("workflowRequestAnswered", wfbody::requestAnswered("w-000001", rid, "fixed the rule", "retry", "owner"));
+        const std::string regate = only(s.run(s.step()));
+        CHECK(s.job(regate) && s.job(regate)->spec.role == "gate" && s.job(regate)->spec.attempt == 2u);
+        const auto items = itemStatuses(*s.wfs.find("w-000001"), s.jobs);
+        CHECK(items.size() == 1 && items[0].taskAttempts == 1 && items[0].voidedAttempts == 1);
+        // Not repaired after all: the same rule on trial again is asked again.
+        s.finishJob(regate, JobState::failed, onTrial("1"));
+        CHECK(s.run(s.step()).empty());
+        CHECK(trials(s).size() == 2);
+    }
 }
 
 /// A node that writes tests and code (plan-4) under the test-intent rule: its own tests run against a baseline first, in the same job; a pass is refused for a test that

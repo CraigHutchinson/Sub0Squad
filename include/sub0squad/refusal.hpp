@@ -1,9 +1,10 @@
 #pragma once
 /// @file refusal.hpp
 /// A refusal by one of the gate's static rules, as a claim with evidence (docs/sessions/harness-resilience-2026-12-24.md, M1): the rule, the file, the line
-/// and what the rule read there. The worker is shown the line and can dispute the rule by its id. A rule that refuses the same thing in work that has
-/// changed, or again after the worker disputed it, is the suspect, not the worker: the gate says so as a harness defect, which pauses the node and voids the
-/// attempts it refused, instead of the worker being charged until its passes run out (calc-haiku-4: nine identical refusals of a correct test, row 213).
+/// and what the rule read there. The worker is shown the line and can dispute the rule by its id. A disputed rule that refuses the same thing again in work
+/// that has changed is put on trial: the refusal stands, and the owner judges it (`ruleOnTrial`, workflow_jobs.cpp) before another attempt is spent. Only an
+/// answer that the rule was wrong voids the attempts it refused (calc-haiku-4: nine identical refusals of a correct test, row 213); an answer that it is
+/// right keeps them charged and the ladder goes on.
 
 #include <cstddef>
 #include <optional>
@@ -48,17 +49,28 @@ struct RefusedPass
 /// rule's id as a word.
 [[nodiscard]] bool disputes(std::string_view concerns, std::string_view rule);
 
-/// A refusal the harness, not the worker, answers for, and the attempts it refused.
+/// A rule put on trial: what a gate's verdict carries for the owner to judge.
+struct RuleOnTrial
+{
+    std::string rule;           ///< the rule's id
+    std::vector<int> attempts;  ///< the earlier attempts of the run of refusals, oldest first: voided only if the owner finds the rule wrong
+    bool operator==(const RuleOnTrial&) const = default;
+};
+
+/// `{"rule": ..., "attempts": [...]}`, as a verdict and a gate's result carry it under `onTrial`.
+[[nodiscard]] std::string toJson(const RuleOnTrial& trial);
+/// nullopt when `text` is not that object.
+[[nodiscard]] std::optional<RuleOnTrial> ruleOnTrialFromJson(std::string_view text);
+
+/// The refusal of `now` that puts its rule on trial, and the attempts it refused, oldest first and this one last: this pass's worker disputed the rule, and
+/// the same rule, file and match refused the pass before (`before`, in any order; passes the gate did not run are absent), whose files were different. A
+/// pass that resent the same files ends the run: that repeat is the worker's. An undisputed repeat is the worker's as well: it was told how to dispute.
+/// nullopt when nothing is on trial.
 struct SuspectRefusal
 {
     Refusal refusal;            ///< as this pass's rule said it
     std::vector<int> attempts;  ///< every attempt of the run of refusals, oldest first, this one last
-    bool disputed = false;      ///< the worker disputed the rule, so any refusal by it counts as the same one
 };
-
-/// The refusal of `now` that repeats over the passes before it (`before`, in any order; passes the gate did not run are absent): the same rule, file and
-/// match in the pass before, whose files were different. When this pass's worker disputed the rule, any refusal of the file by the same rule counts. A
-/// pass that resent the same files ends the run: that repeat is the worker's. nullopt when nothing repeats.
 [[nodiscard]] std::optional<SuspectRefusal> suspectRefusal(const RefusedPass& now, const std::vector<RefusedPass>& before);
 
 }  // namespace sub0squad

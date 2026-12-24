@@ -4,6 +4,7 @@
 /// no environment. The same observation and rules give the same verdict on every machine, so a recorded run can be judged again.
 
 #include "sub0squad/kit.hpp"
+#include "sub0squad/refusal.hpp"
 #include "sub0squad/test_report.hpp"
 
 #include <expected>
@@ -67,9 +68,8 @@ struct GateObservation
     std::vector<std::string> unacceptedSections;  ///< fork sections still stubbed
     std::optional<Previous> previous;             ///< for "same failures" and "stuck near pass"
     std::vector<std::string> importedNames;       ///< "tests/x imports {a, b} from '../src/y'", for interface findings
-    /// Earlier attempts a static rule refused for what it refuses in this one (a suspect refusal, refusal.hpp): with a harness-defect precheck finding they are
-    /// charged to no one, and the verdict says which.
-    std::vector<int> voids;
+    /// The static rule this pass's refusal puts on trial (refusal.hpp): the verdict carries it for the owner to judge.
+    std::optional<RuleOnTrial> onTrial;
 };
 
 enum class Outcome { pass, fail, infra };
@@ -96,7 +96,7 @@ struct Verdict
     std::vector<StatementEvidence> statements;
     std::vector<std::string> passing;
     std::vector<std::string> unproven;   ///< `new` tests that pass before the change: accepted, and on record as proving nothing
-    std::vector<int> voids;              ///< earlier attempts the harness, not the worker, answers for (GateObservation::voids); only in a verdict that is not the worker's
+    std::optional<RuleOnTrial> onTrial;  ///< the rule its refusal puts on trial (GateObservation::onTrial): the refusal stands until the owner judges the rule
 };
 
 [[nodiscard]] Verdict judge(const GateObservation& seen, const JudgeRules& rules);

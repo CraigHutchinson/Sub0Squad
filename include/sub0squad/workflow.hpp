@@ -126,7 +126,7 @@ struct RequestRecord
     bool blocking = false;
     std::string status = "open";         ///< open | answered
     std::string triage, analysis;        ///< the first responder's class (guidance | fatal | owner) and its diagnosis
-    std::string answer, resolution, answeredBy;  ///< resolution: retry | stop | "" (escalations); answer is free text, handed to the scope's nodes as guidance
+    std::string answer, resolution, answeredBy;  ///< resolution: retry | stop | uphold (a rule on trial is right) | "" (escalations); answer is free text, handed to the scope's nodes as guidance
     double raisedAt = 0, answeredAt = 0;
 };
 

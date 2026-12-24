@@ -100,6 +100,24 @@ Disputed disputedOf(const WorkflowRecord& wf, const std::string& item)
     return out;
 }
 
+namespace {
+/// The request that asks the owner to judge `rule` for `node`: one title per rule and node, its attempt the pass that put the rule on trial.
+std::string trialTitle(const std::string& node, const std::string& rule) { return "Rule " + rule + " of the gate of '" + node + "' is disputed"; }
+
+/// The owner's trials of `rule` for `node`, in the order they were asked; at pass `n` only, unless `n` is 0.
+std::vector<const RequestRecord*> trialsOf(const WorkflowRecord& wf, const std::string& node, const std::string& rule, int n)
+{
+    std::vector<const RequestRecord*> asked;
+    const std::string title = trialTitle(node, rule);
+    for (const auto& r : wf.requests)
+        if (r.kind == "blocker" && r.from == "harness" && r.title == title && (n == 0 || r.attempt == n) && r.scope.size() == 1 && r.scope[0] == node) asked.push_back(&r);
+    return asked;
+}
+
+/// Whether the owner found the rule of a trial wrong: any answer but `uphold` or `stop` (`retry`, or none given, as everywhere a blocker is answered).
+bool foundWrong(const RequestRecord& r) { return r.status == "answered" && r.resolution != "uphold" && r.resolution != "stop"; }
+}  // namespace
+
 NodeView viewOf(const WorkItem& it, const Mine& mine, const WorkflowRecord& wf)
 {
     NodeView v;
@@ -111,11 +129,12 @@ NodeView viewOf(const WorkItem& it, const Mine& mine, const WorkflowRecord& wf)
     for (const auto& d : wf.decisions) {
         if (d.item == it.id && d.action == "askParent" && d.why == "failed" && it.rev > d.rev) oldContract = std::max(oldContract, d.attempt);
     }
-    // Attempts a gate found the harness answers for: a rule that refused the same thing in changed work (refusal.hpp) voids the attempts it refused.
+    // Attempts the harness answers for: those a rule on trial refused (refusal.hpp), once the owner has found the rule wrong (`ruleOnTrial`).
     std::set<int> harnessVoided;
     for (const JobRecord* j : mine.of(it.id))
         if (j->spec.role == "gate" && j->state == JobState::failed)
-            if (const auto said = verdictOf(*j)) harnessVoided.insert(said->voids.begin(), said->voids.end());
+            if (const auto said = verdictOf(*j); said && said->onTrial && std::ranges::any_of(trialsOf(wf, it.id, said->onTrial->rule, static_cast<int>(j->spec.attempt)), [](const RequestRecord* r) { return foundWrong(*r); }))
+                harnessVoided.insert(said->onTrial->attempts.begin(), said->onTrial->attempts.end());
     for (const JobRecord* j : mine.of(it.id)) {
         if (!terminalJob(j)) v.active = true;
         const std::string& role = j->spec.role;
@@ -331,7 +350,7 @@ std::optional<GateSaid> verdictOf(const JobRecord& job)
                         const std::string_view k = json::keyOf(h);
                         if (k == "outcome") said.outcome = json::toString(h.value());
                         else if (k == "class") said.cls = parseFailureClass(json::toString(h.value()));
-                        else if (k == "voids") for (auto a : h.value().get_array()) said.voids.push_back(static_cast<int>(a.value().get_int64()));
+                        else if (k == "onTrial") { std::string_view raw = h.value().raw_json(); said.onTrial = ruleOnTrialFromJson(raw); }
                     }
                     out = said;
                 }
@@ -829,16 +848,59 @@ bool retryLostGate(const WorkflowRecord& wf, const WorkflowSettings& st, const N
 {
     const auto lost = std::count_if(v.gates.begin(), v.gates.end(), [&](const JobRecord* g) { return g->spec.attempt == n && gateLost(*g); });
     const auto said = verdictOf(gate);
-    // A suspect refusal (refusal.hpp) is the same on every run of the same rule: the owner is asked at once, and shown it.
-    const bool suspect = said && !said->voids.empty();
     const std::string fault = !said ? std::string{toString(FailureClass::gateLost)} + ": the gate left no verdict (it was killed, or could not start)"
-                            : suspect ? sub0platform::readFileText(WorkflowLayout{std::filesystem::path{wf.spec.sandboxDir}}.passDir(v.item->id, n) / "gate.txt")
                                     : std::string{said->cls ? toString(*said->cls) : "harness_defect"} + ": see the gate.txt of the attempt";
-    return retryLost(wf, v.item->id, n, suspect ? lost + 1 : lost, "The gate of '" + v.item->id + "' cannot run",
-                     suspect ? "A rule of the gate refused the same thing in changed work, so the rule is suspect and the worker is not charged:\n" + fault +
-                                   "Repair the rule, then answer retry: the gate judges attempt " + std::to_string(n) + " again."
-                             : "Attempt " + std::to_string(n) + " could not be judged twice, and it is not the worker's fault (" + fault + "). Repair the cause, then answer retry; no attempt is spent.",
+    return retryLost(wf, v.item->id, n, lost, "The gate of '" + v.item->id + "' cannot run",
+                     "Attempt " + std::to_string(n) + " could not be judged twice, and it is not the worker's fault (" + fault + "). Repair the cause, then answer retry; no attempt is spent.",
                      [&] { return start(gateJob(wf, st, *v.item, n, tier, rules.wall.gate)); }, out);
+}
+
+enum class Held { no, yes, failed };
+
+/// A gate whose refusal put a disputed rule on trial (refusal.hpp): the owner judges the rule before another attempt is spent. `retry` (the rule was wrong
+/// and is repaired) judges pass `n` again, and the attempts it refused are charged to no one (`viewOf`); `uphold` (the rule is right) lets the refusal stand
+/// and the ladder go on, and the rule is not put on trial for this node again; `stop` fails the node.
+Held ruleOnTrial(const WorkflowRecord& wf, const WorkflowSettings& st, const NodeRules& rules, const NodeView& v, int n, const JobRecord& gate, const std::string& tier, std::vector<WorkflowAction>& out)
+{
+    const auto said = verdictOf(gate);
+    if (!said || !said->onTrial) return Held::no;
+    const std::string& rule = said->onTrial->rule;
+    if (std::ranges::any_of(trialsOf(wf, v.item->id, rule, 0), [](const RequestRecord* r) { return r->status == "answered" && r->resolution == "uphold"; })) return Held::no;
+    const auto asked = trialsOf(wf, v.item->id, rule, n);
+    const auto tried = std::ranges::count_if(v.gates, [&](const JobRecord* g) {
+        const auto other = g->spec.attempt == static_cast<unsigned>(n) ? verdictOf(*g) : std::nullopt;
+        return other && other->onTrial && other->onTrial->rule == rule;
+    });
+    if (static_cast<long>(asked.size()) < tried) {
+        std::string earlier;
+        for (const int a : said->onTrial->attempts) earlier += (earlier.empty() ? "" : ", ") + std::to_string(a);
+        WorkflowAction rq;
+        rq.kind = WorkflowAction::Kind::raiseRequest;
+        rq.request.kind = "blocker"; rq.request.from = "harness"; rq.request.attempt = n; rq.request.blocking = true;
+        rq.request.scope = {v.item->id};
+        rq.request.title = trialTitle(v.item->id, rule);
+        rq.request.detail = std::format("The worker of '{}' disputes rule {}, and the rule refused its changed work for the same thing in attempts {} and {}:\n{}\n"
+                                        "Judge the rule. If it misread the file, repair it and answer retry: attempt {} is judged again, and attempts {} are charged to "
+                                        "no one. If it is right, answer uphold: the refusal stands, every attempt stays charged and the ladder goes on.",
+                                        v.item->id, rule, earlier, n, sub0platform::readFileText(WorkflowLayout{std::filesystem::path{wf.spec.sandboxDir}}.passDir(v.item->id, n) / "gate.txt"),
+                                        n, earlier);
+        rq.request.options = {"retry", "uphold", "stop the workflow"};
+        out.push_back(std::move(rq));
+        return Held::yes;
+    }
+    const RequestRecord& last = *asked.back();
+    if (last.status != "answered") return Held::yes;
+    if (last.resolution == "stop") return Held::failed;
+    out.push_back(start(gateJob(wf, st, *v.item, n, tier, rules.wall.gate)));
+    return Held::yes;
+}
+
+/// A gate of pass `n` that holds the node: a rule on trial, or a gate that could not judge (`retryLostGate`). `failed` when the owner stopped the node.
+Held gateHolds(const WorkflowRecord& wf, const WorkflowSettings& st, const NodeRules& rules, const NodeView& v, int n, const JobRecord& gate, const std::string& tier, std::vector<WorkflowAction>& out)
+{
+    if (const Held trial = ruleOnTrial(wf, st, rules, v, n, gate, tier, out); trial != Held::no) return trial;
+    if (!gateLost(gate)) return Held::no;
+    return retryLostGate(wf, st, rules, v, n, gate, tier, out) ? Held::yes : Held::failed;
 }
 }  // namespace
 
@@ -974,8 +1036,8 @@ void advanceBranch(const NodeCtx& nc, const NodeView& v, std::vector<WorkflowAct
             for (const JobRecord* x : v.gates) if (x->spec.attempt >= round) { round = static_cast<int>(x->spec.attempt); g = x; }
             if (!g) { out.push_back(start(gateJob(wf, st, *v.item, 1, "local", rules.wall.gate))); return; }
             const DecisionRecord* cd = decisionFor(wf, v.item->id, round);
-            if (!cd && gateLost(*g)) {
-                if (!retryLostGate(wf, st, rules, v, round, *g, "local", out)) failedNode = v.item->id;
+            if (const Held held = cd ? Held::no : gateHolds(wf, st, rules, v, round, *g, "local", out); held != Held::no) {
+                if (held == Held::failed) failedNode = v.item->id;
                 return;
             }
             if (!cd) {
@@ -1108,8 +1170,8 @@ void advanceLeaf(const NodeCtx& nc, const NodeView& v, std::vector<WorkflowActio
             const JobRecord* gate = nullptr;
             for (const JobRecord* g : v.gates) if (g->spec.attempt == n) gate = g;
             if (latest->state == JobState::succeeded && !gate) { out.push_back(start(gateJob(wf, st, *v.item, n, v.latestTier, rules.wall.gate))); return; }
-            if (gate && !d && gateLost(*gate)) {
-                if (!retryLostGate(wf, st, rules, v, n, *gate, v.latestTier, out)) failedNode = v.item->id;
+            if (const Held held = gate && !d ? gateHolds(wf, st, rules, v, n, *gate, v.latestTier, out) : Held::no; held != Held::no) {
+                if (held == Held::failed) failedNode = v.item->id;
                 return;
             }
             failed = true;

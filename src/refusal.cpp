@@ -85,6 +85,32 @@ std::optional<RefusedPass> refusedPassFromJson(std::string_view text)
     return pass;
 }
 
+std::string toJson(const RuleOnTrial& trial)
+{
+    json::Writer w;
+    w.beginObject().kv("rule", trial.rule).key("attempts").beginArray();
+    for (const int attempt : trial.attempts) w.num(static_cast<std::int64_t>(attempt));
+    w.endArray().endObject();
+    return w.take();
+}
+
+std::optional<RuleOnTrial> ruleOnTrialFromJson(std::string_view text)
+{
+    RuleOnTrial trial;
+    try {
+        json::withObject(text, [&](simdjson::ondemand::object& obj) {
+            for (auto f : obj) {
+                const std::string_view key = json::keyOf(f);
+                if (key == "rule") trial.rule = json::toString(f.value());
+                else if (key == "attempts") for (auto a : f.value().get_array()) trial.attempts.push_back(static_cast<int>(a.value().get_int64()));
+                else throw simdjson::simdjson_error{simdjson::INCORRECT_TYPE};
+            }
+        });
+    } catch (const simdjson::simdjson_error&) { return std::nullopt; }
+    if (trial.rule.empty()) return std::nullopt;
+    return trial;
+}
+
 bool disputes(std::string_view concerns, std::string_view rule)
 {
     if (rule.empty()) return false;
@@ -107,13 +133,12 @@ std::optional<SuspectRefusal> suspectRefusal(const RefusedPass& now, const std::
         if (p.attempt < now.attempt) earlier.push_back(&p);
     std::ranges::sort(earlier, std::ranges::greater{}, &RefusedPass::attempt);
     for (const Refusal& r : now.refusals) {
-        SuspectRefusal suspect{r, {now.attempt}, std::ranges::find(now.disputed, r.rule) != now.disputed.end()};
+        if (std::ranges::find(now.disputed, r.rule) == now.disputed.end()) continue;
+        SuspectRefusal suspect{r, {now.attempt}};
         const RefusedPass* next = &now;
         for (const RefusedPass* p : earlier) {
             if (p->filesId == next->filesId) break;   // the same work sent again: that repeat is the worker's
-            const bool same = std::ranges::any_of(p->refusals, [&](const Refusal& q) {
-                return q.rule == r.rule && q.path == r.path && (suspect.disputed || q.match == r.match);
-            });
+            const bool same = std::ranges::any_of(p->refusals, [&](const Refusal& q) { return q.rule == r.rule && q.path == r.path && q.match == r.match; });
             if (!same) break;
             suspect.attempts.push_back(p->attempt);
             next = p;
