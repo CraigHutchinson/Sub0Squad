@@ -666,6 +666,12 @@ void checkSupplied()
                          "  const page = await openPage();\n  assert.equal(src, \"app-page.js\");\n  console.log(`page.lost ${page.errors.length}`);\n});\n")
               .empty());
     refused(app, "tests/page.test.mjs", "import { openPage } from './helpers/browser.mjs';\nconst page = await openPage();\nlog(`at ${page.flyAway()}`);\n", "flyAway");
+    // Where code is is read from the syntax tree: a quote inside a regular expression starts no string (calc-haiku-4's test-app-page, passes 1, 3, 5, 6).
+    CHECK(unsuppliedUses(app, "tests/page.test.mjs",
+                         "import { openPage } from './helpers/browser.mjs';\nconst url = text.match(/http:\\/\\/[^\\s'\"]+\\s/);\ntest('x', async () => {\n"
+                         "  const page = await openPage();\n  assert.deepEqual(scripts, [{ src: 'src/app-page.js', type: 'module' }]);\n  assert.equal(page.errors.length, 0);\n});\n")
+              .empty());
+    refused(app, "tests/page.test.mjs", "import { openPage } from './helpers/browser.mjs';\nconst re = /['\"]/;\nconst page = await openPage();\npage.flyAway();\n", "flyAway");
     // What the supplied files do provide, and what is not theirs (the project's own modules, node's), is no business of the rule.
     CHECK(unsuppliedUses(app, "tests/page.test.mjs",
                          "import { startServer } from '../serve.mjs';\nimport { openPage as open } from './helpers/browser.mjs';\nimport { thing } from '../src/thing.js';\n"
