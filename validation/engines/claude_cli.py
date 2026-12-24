@@ -12,6 +12,7 @@ cached at all. What a call wrote to and read from the cache is in its usage, so 
 """
 import json
 import os
+import re
 import subprocess
 import tempfile
 import time
@@ -20,6 +21,7 @@ from pathlib import Path
 import prices
 
 EFFORTS = ("low", "medium", "high", "xhigh", "max")
+IDENTITY = re.compile(r"^CLAUDE\w*(EMAIL|_UUID|SESSION_ID)")
 # The command line's own outcome words (`subtype`) and what the squad makes of them.
 FAILURES = (("max_budget", "quota_exhausted"), ("rate_limit", "rate_limited"), ("429", "rate_limited"), ("overloaded", "rate_limited"),
             ("credit", "quota_exhausted"), ("usage limit", "quota_exhausted"), ("quota", "quota_exhausted"), ("billing", "quota_exhausted"),
@@ -71,7 +73,8 @@ def call(cli, model, system, prompt, *, effort=None, max_output=None, budget_usd
         empty.mkdir()
         system_file = Path(work, "system.txt")
         system_file.write_text(system or "Follow the instructions in the message.", encoding="utf-8")
-        env = dict(os.environ)
+        # Who the caller is, and which session it is in, are no part of the call: a squad run started from a Claude session would pass them on.
+        env = {name: value for name, value in os.environ.items() if not IDENTITY.search(name)}
         if max_output:
             env["CLAUDE_CODE_MAX_OUTPUT_TOKENS"] = str(int(max_output))   # the reply's limit, thinking included
         try:

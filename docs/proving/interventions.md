@@ -3,7 +3,7 @@
 **Rule:** every manual fix is a missing self-mending rule—unfinished until it has (a) a regression fixture, (b) a detector, and (c) a mending action.
 Classes: **H** harness · **P** plan/architect · **M** model weakness · **C** contract/test · **I** infra/host · **O** operation.
 
-**Next new row number: `201`.**
+**Next new row number: `203`.**
 Resolved historical rows (1–106, pre-consolidation) are preserved verbatim in [../archive.md](../archive.md) (commit `9902b38`). Only **built self-mending tables** and **open / unverified rows** stay here.
 
 ## Built Self-Mending Data
@@ -136,6 +136,8 @@ Resolved historical rows (1–106, pre-consolidation) are preserved verbatim in 
 | 198 | H | Every validator publication of the report and the sources was refused as not a JSON object, silently (calc-19). | The item is an object naming a stored body; a refusal is printed. | calc-20. |
 | 199 | H | A retry prompt carried the current file and an identical draft of it (calc-19). | A draft already shown is not sent again. | calc-20. |
 | 200 | H | The status said nothing was sent anywhere after a hosted run, and printed 0.0 for unmeasured work ratio and speed (calc-19). | It says what left the machine, and "not measured". | calc-20. |
+| 201 | H | An accepted test called `add('input-a')`, making an element with no id: no program could pass it, the developer failed six times and the tester revised it thrice without seeing why (calc-20). | The brief states `add`'s shape; the fake refuses a non-tag and says what to write; the gate fails the test's author for it. | `test_dom_stub`, `test_judge`; calc-21. |
+| 202 | H | A Claude call inherited the caller's session variables, the owner's e-mail among them. | Identity and session variables are not passed on. | Stand-in capture. |
 
 ## Unbuilt Self-Mending Infrastructure
 

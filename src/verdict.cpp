@@ -492,6 +492,12 @@ void judgeRun(Verdict& v, const GateObservation& seen, const JudgeRules& rules)
 
     // Row 9: the tests this node wrote, each against its own intent. A node with no test of its own is judged below as a code node (every test must pass).
     if (seen.role == Role::tests || !seen.ownTests.empty()) {
+        // A test that calls a helper wrongly fails against stubs as expected, and then against every program (calc-20): it is the test's fault now.
+        if (const std::string said = failuresText(run); said.contains("FAKE-DOM MISUSE:")) {
+            std::vector<Diagnostic> misuse(1);
+            misuse[0].message = "a test calls a test helper wrongly";
+            return refuse(v, FailureClass::formatError, std::move(misuse), "a test calls a test helper wrongly", said, "call the helper as its message says.");
+        }
         std::size_t judged = 0;
         std::vector<Diagnostic> found = intentMismatches(seen, judged, static_cast<std::size_t>(required), v.unproven);
         if (!found.empty()) return refuseIntent(v, std::move(found), judged);

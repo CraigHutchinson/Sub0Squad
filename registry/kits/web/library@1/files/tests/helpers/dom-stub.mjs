@@ -98,10 +98,17 @@ function matches(element, selector) {
   });
 }
 
+const TAGS = new Set(('a abbr article aside audio b body br button canvas caption code dd details dialog div dl dt em fieldset figcaption figure footer ' +
+  'form h1 h2 h3 h4 h5 h6 header hr i iframe img input kbd label legend li main mark menu meter nav ol optgroup option output p path pre progress ' +
+  'section select slot small span strong sub summary sup svg table tbody td template textarea tfoot th thead time tr u ul video').split(' '));
+
 export function createDom() {
   const root = new Element('html');
   const body = root.appendChild(new Element('body'));
   const add = (tag, props = {}, parent = body) => {
+    // `add('input-a')` would make an <input-a> element with no id: a test so written fails against every correct program.
+    if (!TAGS.has(String(tag).toLowerCase()))
+      throw new Error(`FAKE-DOM MISUSE: add(tag, props) takes a tag first, and '${tag}' is not one. For an element with that id: add('div', { id: '${tag}' }).`);
     const element = new Element(tag, props.id || '');
     const { dataset, ...rest } = props;
     Object.assign(element, rest);
