@@ -379,6 +379,16 @@ int main()
         CHECK(unpassablePageTest(plan, "tests/keys.test.mjs", "const h = readFileSync('index.html');\nglobalThis.document = root;").value_or(Refusal{}).line == 2);
         CHECK(!unpassablePageTest(plan, "tests/keys.test.mjs", "const h = readFileSync('index.html'); if (globalThis.document === undefined) {}"));
         CHECK(!unpassablePageTest(plan, "tests/keys.test.mjs", "globalThis.document = createDom().document;"));
+        // What the test does is read from its code: a dom-stub test that reads a JSON file and names the page only in a comment tests no copy of it.
+        const std::string stub = "import { createDom } from './helpers/dom-stub.mjs';\n// mirrors the ids of index.html\n"
+                                 "const ids = JSON.parse(readFileSync(new URL('./ids.json', import.meta.url), 'utf8'));\nglobalThis.document = createDom(ids).document;\n";
+        CHECK(!unpassablePageTest(plan, "tests/keys.test.mjs", stub));
+        CHECK(!unpassablePageTest(plan, "tests/keys.test.mjs", "// const h = readFileSync('index.html');\nglobalThis.document = root;\n"));
+        const auto copy = unpassablePageTest(plan, "tests/keys.test.mjs", "const h = readFileSync(new URL('../index.html', import.meta.url));\n\nglobal.document = parse(h);\n");
+        CHECK(copy && copy->rule == "page-copy" && copy->line == 3 && copy->match == "global.document");
+        plan.items[2].deps = {"dev-keys"};
+        CHECK(!unpassablePageTest(plan, "tests/keys.test.mjs", "// never: await openPage();\npage = await openPage({ html });\n"));   // a call in a comment is none
+        CHECK(unpassablePageTest(plan, "tests/keys.test.mjs", "const s = 'openPage()';\npage = await openPage( );\n").value_or(Refusal{}).line == 2);
     }
     { // Tests are written after the plan: the parser's imported the tokenizer, which its item did not wait for, so every pass ran against the stub.
         Plan plan;

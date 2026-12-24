@@ -1,4 +1,5 @@
 #include "sub0squad/plan_checks.hpp"
+#include "code_names.hpp"
 #include "sub0squad/stubs.hpp"
 #include "sub0squad/node.hpp"
 
@@ -98,21 +99,34 @@ std::vector<std::string> waitForNamedModules(Plan& plan)
 
 std::optional<Refusal> unpassablePageTest(const Plan& plan, const std::string& testFile, std::string_view source)
 {
-    static const std::regex opensThePage{R"(\bopenPage\s*\(\s*\))"};
-    static const std::regex installsDocument{R"(\b(?:globalThis|global)\.document\s*=[^=])"};
-    static const std::regex readsMarkup{R"(\breadFile(?:Sync)?\b)"};
-    std::match_results<std::string_view::const_iterator> found;
-    if (std::regex_search(source.begin(), source.end(), found, installsDocument) && std::regex_search(source.begin(), source.end(), readsMarkup) && source.contains(".html"))
-        return refusalAt("page-copy", testFile, source, static_cast<std::size_t>(found.position(0)), found.str(0),
+    // What the test does is read from its syntax tree (code_names.hpp): a call, an assignment or a file name in a comment is not the test's.
+    CodeNames code{testFile, source};
+    const auto calls = [&](const std::string& name) {
+        std::vector<std::pair<std::size_t, std::string_view>> out;   // where it is called, and the text between its parentheses
+        for (const CodeNames::Site& s : code.of(name))
+            if (!s.import)
+                if (const auto args = code.argumentsAfter(s.at + name.size())) out.emplace_back(s.at, *args);
+        return out;
+    };
+    const auto installs = std::ranges::find_if(code.of("document"), [&](const CodeNames::Site& s) {
+        return (s.qualifier == "globalThis" || s.qualifier == "global") && code.binds("document", s);
+    });
+    const auto readsPage = [&](const std::string& name) {
+        return std::ranges::any_of(calls(name), [](const auto& call) { return call.second.contains(".html"); });
+    };
+    if (installs != code.of("document").end() && (readsPage("readFile") || readsPage("readFileSync")))
+        return refusalAt("page-copy", testFile, source, installs->at - installs->qualifier.size() - 1, installs->qualifier + ".document",
                          testFile + " reads the page's HTML and installs a document of its own as the global one: that tests a copy of the page, which fails a "
                                     "correct page wherever the copy differs. Test the page in the real browser (openPage()); keep hand-built documents for a "
                                     "module that needs no page.");
-    if (!std::regex_search(source.begin(), source.end(), found, opensThePage)) return std::nullopt;
+    const auto opens = calls("openPage");
+    const auto bare = std::ranges::find_if(opens, [](const auto& call) { return call.second.find_first_not_of(" \t\r\n") == std::string_view::npos; });
+    if (bare == opens.end()) return std::nullopt;
     for (const auto& dev : plan.items) {
         if (!writesCode(workOf(dev)) || std::ranges::find(dev.gate.tests, testFile) == dev.gate.tests.end()) continue;
         for (const auto& page : plan.items) {
             if (page.id == dev.id || !std::ranges::any_of(page.files, [](const std::string& f) { return f.ends_with(".html"); }) || !plan.dependencyClosure(page.id).contains(dev.id)) continue;
-            return refusalAt("page-later", testFile, source, static_cast<std::size_t>(found.position(0)), found.str(0),
+            return refusalAt("page-later", testFile, source, bare->first, "openPage()",
                              testFile + " opens the project's page (openPage()), which '" + page.id + "' writes only after '" + dev.id + "' is done: nothing '" +
                                  dev.id + "' writes can make it pass. Import the module into a page of the test's own (openPage({ html })) or test it with "
                                  "./helpers/dom-stub.mjs.");

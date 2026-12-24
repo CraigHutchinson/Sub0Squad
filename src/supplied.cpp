@@ -1,5 +1,6 @@
 #include "sub0squad/supplied.hpp"
 
+#include "code_names.hpp"
 #include "sub0canvas/names.hpp"
 #include "sub0squad/division.hpp"
 #include "text_util.hpp"
@@ -14,97 +15,6 @@
 namespace sub0squad {
 
 namespace {
-
-/// Where a script or a Python file writes a name as code, read from its syntax tree (`sub0canvas::usesOf`, `declarationsOf`): a name in a comment, a
-/// string, a regular expression or a path is not written there, and nothing has to guess where those start (calc-haiku-4: a quote inside the regular
-/// expression `/http:\/\/[^\s'"]+\s/` was taken for a string's start, and `'src/app-page.js'` after it was read as `page.js`).
-class CodeNames
-{
-public:
-    /// One place the name is written.
-    struct Site
-    {
-        std::size_t at = 0;       ///< its byte offset in the text
-        bool qualified = false;   ///< written after something (`x.name`, `(await import(...)).name`): a member, not the name itself
-        bool import = false;      ///< in an import
-        std::string within;       ///< the declaration that holds it (a function, a `test('...')` callback), "" at the top of the file
-    };
-
-    CodeNames(std::string_view path, std::string_view text) : path_{path}, text_{text}, decls_{sub0canvas::declarationsOf(path, text)}
-    {
-        starts_.push_back(text.starts_with("\xef\xbb\xbf") ? 3 : 0);   // the tree is read without a byte-order mark
-        for (std::size_t at = 0; at < text.size(); ++at)
-            if (text[at] == '\n') starts_.push_back(at + 1);
-    }
-
-    /// Every place `name` is written as code, in file order: its uses, and the names of the declarations it is.
-    [[nodiscard]] const std::vector<Site>& of(const std::string& name)
-    {
-        if (const auto it = sites_.find(name); it != sites_.end()) return it->second;
-        std::vector<Site> out;
-        const auto put = [&](int line, std::size_t column, bool qualified, bool import, std::string within) {
-            if (line < 1 || static_cast<std::size_t>(line) > starts_.size()) return;
-            const std::size_t at = starts_[static_cast<std::size_t>(line - 1)] + column;
-            if (text_.compare(at, name.size(), name) != 0 || std::ranges::any_of(out, [&](const Site& s) { return s.at == at; })) return;
-            out.push_back({at, qualified, import, std::move(within)});
-        };
-        for (const sub0canvas::NameUse& use : sub0canvas::usesOf(path_, text_, name).sites)
-            put(use.line, static_cast<std::size_t>(std::max(use.column - 1, 0)), !use.qualifier.empty(), use.kind == sub0canvas::NameUse::Kind::import, use.within);
-        // A declaration's own name is not a use of it, so it is found on its line: the first place the line writes it as a word.
-        for (const sub0canvas::Declaration& d : decls_) {
-            if (d.name != name || d.nameLine < 1 || static_cast<std::size_t>(d.nameLine) > starts_.size()) continue;
-            const std::size_t from = starts_[static_cast<std::size_t>(d.nameLine - 1)];
-            const std::string_view line = text_.substr(from, text_.find('\n', from) - from);
-            for (std::size_t at = line.find(name); at != std::string_view::npos; at = line.find(name, at + 1))
-                if ((at == 0 || !word(line[at - 1])) && (at + name.size() >= line.size() || !word(line[at + name.size()]))) {
-                    put(d.nameLine, at, false, false, d.qualifiedName.ends_with("." + name) ? d.qualifiedName.substr(0, d.qualifiedName.size() - name.size() - 1) : std::string{});
-                    break;
-                }
-        }
-        std::ranges::sort(out, {}, &Site::at);
-        return sites_.emplace(name, std::move(out)).first->second;
-    }
-
-    /// Whether the site of `name` at `at` gives it a value (`name = ...`, `const name = ...`, `let name;`): where a binding starts.
-    [[nodiscard]] bool binds(const std::string& name, const Site& site) const
-    {
-        const std::size_t next = text_.find_first_not_of(" \t\r\n", site.at + name.size());
-        if (next != std::string_view::npos && text_[next] == '=' && (next + 1 >= text_.size() || (text_[next + 1] != '=' && text_[next + 1] != '>'))) return true;
-        const std::size_t before = text_.find_last_not_of(" \t\r\n", site.at == 0 ? 0 : site.at - 1);
-        if (site.at == 0 || before == std::string_view::npos) return false;
-        for (const std::string_view keyword : {"const", "let", "var"})
-            if (before + 1 >= keyword.size() && text_.substr(before + 1 - keyword.size(), keyword.size()) == keyword &&
-                (before + 1 == keyword.size() || !word(text_[before - keyword.size()])))
-                return true;
-        return false;
-    }
-
-    /// Whether `name` is written as code at `at`.
-    [[nodiscard]] bool writes(const std::string& name, std::size_t at) { return std::ranges::any_of(of(name), [&](const Site& s) { return s.at == at; }); }
-
-    /// The member read on what ends at `end` (`.name` or `?.name`, spaces allowed), and where that name starts; "" when none is.
-    [[nodiscard]] std::pair<std::string, std::size_t> memberAfter(std::size_t end) const
-    {
-        std::size_t at = text_.find_first_not_of(" \t\r\n", end);
-        if (at == std::string_view::npos) return {};
-        if (text_.compare(at, 2, "?.") == 0) ++at;
-        if (text_[at] != '.' || text_.compare(at, 3, "...") == 0) return {};
-        at = text_.find_first_not_of(" \t\r\n", at + 1);
-        std::size_t stop = at;
-        while (stop < text_.size() && word(text_[stop])) ++stop;
-        if (at == std::string_view::npos || stop == at || std::isdigit(static_cast<unsigned char>(text_[at]))) return {};
-        return {std::string{text_.substr(at, stop - at)}, at};
-    }
-
-private:
-    [[nodiscard]] static bool word(char c) { return c == '_' || c == '$' || std::isalnum(static_cast<unsigned char>(c)) || static_cast<unsigned char>(c) >= 0x80; }
-
-    std::string path_;
-    std::string_view text_;
-    std::vector<sub0canvas::Declaration> decls_;
-    std::vector<std::size_t> starts_;   // where each line starts
-    std::map<std::string, std::vector<Site>> sites_;
-};
 
 enum class Lang { script, python, native, other };
 
@@ -585,7 +495,7 @@ std::vector<Refusal> unsuppliedUses(const KitManifest& kit, const std::string& p
             if (const SuppliedFile* f = resolve((*it)[1]); f && code.writes((*it)[2], at(*it, 2))) check(at(*it, 2), *f, (*it)[2], {});
         for (const auto& [ns, f] : namespaces)
             for (const CodeNames::Site& s : code.of(ns))
-                if (const auto [member, at] = code.memberAfter(s.at + ns.size()); !s.qualified && !s.import && !member.empty()) check(at, *f, member, {});
+                if (const auto [member, at] = code.memberAfter(s.at + ns.size()); s.qualifier.empty() && !s.import && !member.empty()) check(at, *f, member, {});
     } else {
         // `from helpers.cli import run` in tests/x_test.py reads tests/helpers/cli.py.
         static const std::regex from{R"(^[ \t]*from\s+([\w.]+)\s+import\s+([^\n#]+))", std::regex::ECMAScript | std::regex::multiline}, entry{R"(([A-Za-z_]\w*)(?:\s+as\s+([A-Za-z_]\w*))?)"};
@@ -628,7 +538,7 @@ std::vector<Refusal> unsuppliedUses(const KitManifest& kit, const std::string& p
         struct Binding { std::size_t at; const std::string* within; const Bound* bound; };
         std::vector<Binding> bindings;
         for (const CodeNames::Site& s : sites) {
-            if (s.qualified || s.import) continue;
+            if (!s.qualifier.empty() || s.import) continue;
             const auto supplied = given.find(s.at);
             if (supplied != given.end() || code.binds(holder, s)) bindings.push_back({s.at, &s.within, supplied == given.end() ? nullptr : supplied->second});
         }
@@ -636,7 +546,7 @@ std::vector<Refusal> unsuppliedUses(const KitManifest& kit, const std::string& p
         for (const Binding& b : bindings)
             if (b.bound != only) only = nullptr;
         for (const CodeNames::Site& s : sites) {
-            if (s.qualified || s.import || std::ranges::any_of(bindings, [&](const Binding& b) { return b.at == s.at; })) continue;
+            if (!s.qualifier.empty() || s.import || std::ranges::any_of(bindings, [&](const Binding& b) { return b.at == s.at; })) continue;
             const auto [member, at] = code.memberAfter(s.at + holder.size());
             if (member.empty()) continue;
             const Binding* last = nullptr;
