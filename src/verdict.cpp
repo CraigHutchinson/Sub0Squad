@@ -708,7 +708,11 @@ Verdict judgeObserved(const GateObservation& seen, const JudgeRules& rules)
                 return v;
             }
     for (const auto& d : seen.precheck)
-        if (failureCategory(d.cls) == FailureCategory::harness) { refuseInfra(v, d); return v; }
+        if (failureCategory(d.cls) == FailureCategory::harness) {
+            refuseInfra(v, d);
+            v.voids = seen.voids;
+            return v;
+        }
     if (seen.run)
         for (const auto& t : seen.run->tests)
             if (t.infra) {
@@ -780,6 +784,11 @@ std::string toJson(const Verdict& verdict)
         for (const auto& t : verdict.unproven) w.str(t);
         w.endArray();
     }
+    if (!verdict.voids.empty()) {
+        w.key("voids").beginArray();
+        for (const int attempt : verdict.voids) w.num(static_cast<std::int64_t>(attempt));
+        w.endArray();
+    }
     w.kv("forWorker", verdict.forWorker).endObject();
     return w.take();
 }
@@ -802,6 +811,7 @@ std::expected<Verdict, std::string> verdictFromJson(std::string_view text)
                 else if (key == "findings") { for (auto entry : f.value().get_array()) v.findings.push_back(json::readDiagnostic(entry.get_object())); }
                 else if (key == "passing") { for (auto entry : f.value().get_array()) v.passing.push_back(json::toString(entry.value())); }
                 else if (key == "unproven") { for (auto entry : f.value().get_array()) v.unproven.push_back(json::toString(entry.value())); }
+                else if (key == "voids") { for (auto entry : f.value().get_array()) v.voids.push_back(static_cast<int>(entry.value().get_int64())); }
                 else if (key == "statements") {
                     for (auto entry : f.value().get_array()) {
                         StatementEvidence e;

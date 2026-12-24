@@ -15,7 +15,7 @@ constexpr std::string_view kFilesDir = "files/";
 constexpr std::string_view kStubsDir = "stubs/";
 
 /// What a wrong field throws; caught in parseFixture.
-struct Refusal
+struct FixtureRefusal
 {
     std::string why;
 };
@@ -26,12 +26,12 @@ struct Refusal
     std::set<std::string> seen;
     for (auto f : obj) {
         const std::string key{json::keyOf(f)};
-        if (!seen.insert(key).second) throw Refusal{std::format("a defect gives '{}' twice", key)};
+        if (!seen.insert(key).second) throw FixtureRefusal{std::format("a defect gives '{}' twice", key)};
         std::string* into = key == "item" ? &bug.item : key == "file" ? &bug.file : key == "from" ? &bug.from : key == "to" ? &bug.to : nullptr;
-        if (into == nullptr) throw Refusal{std::format("a defect has the unknown field '{}'", key)};
+        if (into == nullptr) throw FixtureRefusal{std::format("a defect has the unknown field '{}'", key)};
         *into = json::toString(f.value());
     }
-    if (bug.item.empty() || bug.file.empty() || bug.from.empty()) throw Refusal{"a defect needs item, file and from"};
+    if (bug.item.empty() || bug.file.empty() || bug.from.empty()) throw FixtureRefusal{"a defect needs item, file and from"};
     return bug;
 }
 
@@ -41,15 +41,15 @@ struct Refusal
     std::set<std::string> seen;
     for (auto f : obj) {
         const std::string key{json::keyOf(f)};
-        if (!seen.insert(key).second) throw Refusal{std::format("an acceptance run gives '{}' twice", key)};
+        if (!seen.insert(key).second) throw FixtureRefusal{std::format("an acceptance run gives '{}' twice", key)};
         simdjson::ondemand::value v = f.value();
         if (key == "args")
             for (auto a : v.get_array()) run.args.push_back(json::toString(a.value()));
         else if (key == "contains") run.contains = json::toString(v);
         else if (key == "capture") run.capture = v.get_bool();
-        else throw Refusal{std::format("an acceptance run has the unknown field '{}'", key)};
+        else throw FixtureRefusal{std::format("an acceptance run has the unknown field '{}'", key)};
     }
-    if (run.args.empty() || (run.contains.empty() && !run.capture)) throw Refusal{"an acceptance run needs args, and contains or capture"};
+    if (run.args.empty() || (run.contains.empty() && !run.capture)) throw FixtureRefusal{"an acceptance run needs args, and contains or capture"};
     return run;
 }
 
@@ -96,7 +96,7 @@ std::expected<KitFixture, std::string> parseFixture(std::string_view name, const
             std::set<std::string> seen;
             for (auto f : obj) {
                 const std::string key{json::keyOf(f)};
-                if (!seen.insert(key).second) throw Refusal{std::format("'{}' is given twice", key)};
+                if (!seen.insert(key).second) throw FixtureRefusal{std::format("'{}' is given twice", key)};
                 simdjson::ondemand::value v = f.value();
                 if (key == "schema") schema = json::toString(v);
                 else if (key == "kit") kit = json::toString(v);
@@ -105,12 +105,12 @@ std::expected<KitFixture, std::string> parseFixture(std::string_view name, const
                     for (auto entry : v.get_array()) fixture.bugs.push_back(parseBug(entry.get_object()));
                 else if (key == "acceptance")
                     for (auto entry : v.get_array()) fixture.acceptance.push_back(parseRun(entry.get_object()));
-                else throw Refusal{std::format("unknown field '{}'", key)};
+                else throw FixtureRefusal{std::format("unknown field '{}'", key)};
             }
         });
     } catch (const simdjson::simdjson_error& e) {
         return refuse(std::format("fixture.json: {}", e.what()));
-    } catch (const Refusal& refused) {
+    } catch (const FixtureRefusal& refused) {
         return refuse("fixture.json: " + refused.why);
     }
     if (schema != "fixture-1") return refuse(std::format("unsupported schema '{}' (fixture-1 is the only one)", schema));

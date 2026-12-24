@@ -259,7 +259,13 @@ void conclude(const GateRequest& req, const Loaded* l, const GateObservation& se
     if (ran) w.kv("tests", std::max(v.tests, broke ? 1 : 0)).kv("failed", std::max(v.failed, broke ? 1 : 0));
     w.key("verdict").beginObject().kv("outcome", v.outcome == Outcome::pass ? "pass" : v.outcome == Outcome::fail ? "fail" : "infra");
     if (v.outcome != Outcome::pass) w.kv("class", toString(v.cls));
-    w.kv("tests", v.tests).kv("failed", v.failed).endObject().endObject();
+    w.kv("tests", v.tests).kv("failed", v.failed);
+    if (!v.voids.empty()) {
+        w.key("voids").beginArray();
+        for (const int attempt : v.voids) w.num(static_cast<std::int64_t>(attempt));
+        w.endArray();
+    }
+    w.endObject().endObject();
     writeFile(req.runDir / "result.json", w.take() + "\n");
 }
 
@@ -394,7 +400,7 @@ void gate(const GateRequest& req, GateOutcome& out, std::unique_ptr<Loaded>& l, 
     std::string key;
     const fs::path attemptDir = attemptDirOf(req.workflowDir, req.itemId, req.attempt);
     std::error_code ec;
-    for (const char* stale : {"mend.json", "verdict.json", "observation.json", "failures.txt"}) fs::remove(attemptDir / stale, ec);
+    for (const char* stale : {"mend.json", "verdict.json", "observation.json", "failures.txt", "refusals.json"}) fs::remove(attemptDir / stale, ec);
 
     JudgeRules rules;
     const auto done = [&] {
@@ -469,20 +475,51 @@ void gate(const GateRequest& req, GateOutcome& out, std::unique_ptr<Loaded>& l, 
         seen.precheck = std::move(missing);
         return done();
     }
-    for (const auto& file : seen.ownTests) {
-        const std::string source = slurp(mine / file);
-        if (const std::string why = unpassablePageTest(l->plan, file, source); !why.empty()) {
-            seen.precheck = {finding(FailureClass::intentMismatch, why)};
-            return done();
+    // The static rules (refusal.hpp) refuse a test that can pass against no program when it is written, not after a developer has tried: one that opens a
+    // page written later or tests a copy of the page (rows 187 and the hosted keyboard run), one that relies on what a supplied file lacks (calc-haiku-1:
+    // `serve.serveStatic`; the supplied files are read only). Each refusal names its rule and line, and is kept so a repeat can be seen: the same refusal of
+    // changed work, or a refusal by a rule the worker disputed, is the rule's fault, not the worker's (calc-haiku-4: nine identical refusals, row 213).
+    if (!seen.ownTests.empty()) {
+        RefusedPass refused;
+        refused.attempt = req.attempt;
+        std::string files;
+        for (const auto& file : seen.ownTests) {
+            const std::string source = slurp(mine / file);
+            files += file + '\0' + source + '\0';
+            if (auto page = unpassablePageTest(l->plan, file, source)) refused.refusals.push_back(std::move(*page));
+            for (auto& r : unsuppliedUses(l->kit, file, source)) refused.refusals.push_back(std::move(r));
         }
-        // A test that relies on something a supplied file does not provide can pass against no program (calc-haiku-1: `serve.serveStatic`): the
-        // supplied files are read only, so it is refused when it is written, not after a developer has tried.
-        if (const auto unsupplied = unsuppliedUses(l->kit, file, source); !unsupplied.empty()) {
+        refused.filesId = sub0canvas::contentId(files);
+        const std::string concerns = slurp(attemptDir / "concerns.md");
+        for (const Refusal& r : refused.refusals)
+            if (std::ranges::find(refused.disputed, r.rule) == refused.disputed.end() && disputes(concerns, r.rule)) refused.disputed.push_back(r.rule);
+        writeFile(attemptDir / "refusals.json", toJson(refused));
+        if (!refused.refusals.empty()) {
+            std::vector<RefusedPass> before;
+            for (int k = 1; k < req.attempt; ++k)
+                if (auto pass = refusedPassFromJson(slurp(attemptDirOf(req.workflowDir, req.itemId, k) / "refusals.json"))) before.push_back(std::move(*pass));
+            if (const auto suspect = suspectRefusal(refused, before)) {
+                std::string attempts;
+                for (const int a : suspect->attempts) attempts += (attempts.empty() ? "" : ", ") + std::to_string(a);
+                seen.voids.assign(suspect->attempts.begin(), suspect->attempts.end() - 1);
+                seen.precheck = {finding(FailureClass::harnessDefect,
+                                         std::format("rule {} refused attempts {} for the same thing{}, although the work changed: the rule is suspect, not the "
+                                                     "worker, and those attempts are charged to no one. Check the rule against this file; if it misread it, "
+                                                     "fix the rule and run the gate again.\n{}",
+                                                     suspect->refusal.rule, attempts, suspect->disputed ? " (the worker disputed the rule)" : "", describe(suspect->refusal)),
+                                         suspect->refusal.path)};
+                seen.precheck.front().line = suspect->refusal.line;
+                return done();
+            }
             std::string why;
-            for (const auto& line : unsupplied) why += (why.empty() ? "" : "\n") + line;
-            seen.precheck = {finding(FailureClass::intentMismatch,
-                                     why + "\nThe supplied files are read only and nothing any item writes can add to them: use what they provide. If the item's "
-                                           "acceptance asks for something they lack, raise a CONCERN that says so.")};
+            for (const Refusal& r : refused.refusals) why += (why.empty() ? "" : "\n") + describe(r);
+            if (std::ranges::any_of(refused.refusals, [](const Refusal& r) { return r.rule == "supplied-uses"; }))
+                why += "\nThe supplied files are read only and nothing any item writes can add to them: use what they provide. If the item's acceptance asks for "
+                       "something they lack, raise a CONCERN that says so.";
+            why += "\nIf a rule has misread your file, raise a CONCERN of kind wrong that names the rule (for example `rule " + refused.refusals.front().rule +
+                   "`): a rule that refuses changed work again is then put right by the harness, not charged to you.";
+            seen.precheck = {finding(FailureClass::intentMismatch, why, refused.refusals.front().path)};
+            seen.precheck.front().line = refused.refusals.front().line;
             return done();
         }
     }

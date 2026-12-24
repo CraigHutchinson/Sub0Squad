@@ -9,8 +9,10 @@
 #include "sub0squad/kit.hpp"
 #include "sub0squad/canvas.hpp"
 #include "sub0squad/plan.hpp"
+#include "sub0squad/refusal.hpp"
 
 #include <cstddef>
+#include <optional>
 #include <set>
 #include <string>
 #include <vector>
@@ -35,8 +37,9 @@ inline constexpr int kMinWorkedExamples = 3;
 [[nodiscard]] std::vector<std::string> testImportWaits(const Plan& plan, const std::string& id, const std::vector<std::string>& testSources);
 
 /// Why a tester's file can never pass: it opens the project's page (`openPage()`, no page of its own) to grade an item, and the page is written only after that
-/// item is done. "" when it can. Seen on a hosted run: a keyboard module's tests drove the placeholder page until its passes were spent.
-[[nodiscard]] std::string unpassablePageTest(const Plan& plan, const std::string& testFile, std::string_view source);
+/// item is done (rule `page-later`), or it reads the page's HTML into a document of its own (rule `page-copy`, row 187). nullopt when it can. Seen on a hosted
+/// run: a keyboard module's tests drove the placeholder page until its passes were spent.
+[[nodiscard]] std::optional<Refusal> unpassablePageTest(const Plan& plan, const std::string& testFile, std::string_view source);
 
 /// Problems with `plan`, empty when it passes. Pure: no files, no engine. `kit` as for mendPlan.
 [[nodiscard]] std::vector<std::string> checkPlan(const Plan& plan, const KitManifest* kit = nullptr);

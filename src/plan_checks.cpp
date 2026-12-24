@@ -96,24 +96,29 @@ std::vector<std::string> waitForNamedModules(Plan& plan)
     return added;
 }
 
-std::string unpassablePageTest(const Plan& plan, const std::string& testFile, std::string_view source)
+std::optional<Refusal> unpassablePageTest(const Plan& plan, const std::string& testFile, std::string_view source)
 {
     static const std::regex opensThePage{R"(\bopenPage\s*\(\s*\))"};
     static const std::regex installsDocument{R"(\b(?:globalThis|global)\.document\s*=[^=])"};
     static const std::regex readsMarkup{R"(\breadFile(?:Sync)?\b)"};
-    if (std::regex_search(source.begin(), source.end(), installsDocument) && std::regex_search(source.begin(), source.end(), readsMarkup) && source.contains(".html"))
-        return testFile + " reads the page's HTML and installs a document of its own as the global one: that tests a copy of the page, which fails a correct "
-                          "page wherever the copy differs. Test the page in the real browser (openPage()); keep hand-built documents for a module that needs no page.";
-    if (!std::regex_search(source.begin(), source.end(), opensThePage)) return {};
+    std::match_results<std::string_view::const_iterator> found;
+    if (std::regex_search(source.begin(), source.end(), found, installsDocument) && std::regex_search(source.begin(), source.end(), readsMarkup) && source.contains(".html"))
+        return refusalAt("page-copy", testFile, source, static_cast<std::size_t>(found.position(0)), found.str(0),
+                         testFile + " reads the page's HTML and installs a document of its own as the global one: that tests a copy of the page, which fails a "
+                                    "correct page wherever the copy differs. Test the page in the real browser (openPage()); keep hand-built documents for a "
+                                    "module that needs no page.");
+    if (!std::regex_search(source.begin(), source.end(), found, opensThePage)) return std::nullopt;
     for (const auto& dev : plan.items) {
         if (!writesCode(workOf(dev)) || std::ranges::find(dev.gate.tests, testFile) == dev.gate.tests.end()) continue;
         for (const auto& page : plan.items) {
             if (page.id == dev.id || !std::ranges::any_of(page.files, [](const std::string& f) { return f.ends_with(".html"); }) || !plan.dependencyClosure(page.id).contains(dev.id)) continue;
-            return testFile + " opens the project's page (openPage()), which '" + page.id + "' writes only after '" + dev.id + "' is done: nothing '" + dev.id +
-                   "' writes can make it pass. Import the module into a page of the test's own (openPage({ html })) or test it with ./helpers/dom-stub.mjs.";
+            return refusalAt("page-later", testFile, source, static_cast<std::size_t>(found.position(0)), found.str(0),
+                             testFile + " opens the project's page (openPage()), which '" + page.id + "' writes only after '" + dev.id + "' is done: nothing '" +
+                                 dev.id + "' writes can make it pass. Import the module into a page of the test's own (openPage({ html })) or test it with "
+                                 "./helpers/dom-stub.mjs.");
         }
     }
-    return {};
+    return std::nullopt;
 }
 
 std::vector<std::string> testImportWaits(const Plan& plan, const std::string& id, const std::vector<std::string>& testSources)

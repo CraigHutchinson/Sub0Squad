@@ -111,13 +111,18 @@ NodeView viewOf(const WorkItem& it, const Mine& mine, const WorkflowRecord& wf)
     for (const auto& d : wf.decisions) {
         if (d.item == it.id && d.action == "askParent" && d.why == "failed" && it.rev > d.rev) oldContract = std::max(oldContract, d.attempt);
     }
+    // Attempts a gate found the harness answers for: a rule that refused the same thing in changed work (refusal.hpp) voids the attempts it refused.
+    std::set<int> harnessVoided;
+    for (const JobRecord* j : mine.of(it.id))
+        if (j->spec.role == "gate" && j->state == JobState::failed)
+            if (const auto said = verdictOf(*j)) harnessVoided.insert(said->voids.begin(), said->voids.end());
     for (const JobRecord* j : mine.of(it.id)) {
         if (!terminalJob(j)) v.active = true;
         const std::string& role = j->spec.role;
         if (role == "agent" || role == "decompose" || role == "rearchitect" || role == "answer") {
             v.attempts.push_back(j);
             v.maxAttempt = std::max<int>(v.maxAttempt, static_cast<int>(j->spec.attempt));
-            if (voidsTaskAttempt(*j)) ++v.voidedAttempts;
+            if (voidsTaskAttempt(*j) || (role == "agent" && harnessVoided.contains(static_cast<int>(j->spec.attempt)))) ++v.voidedAttempts;
             else if (static_cast<int>(j->spec.attempt) > oldContract) {
                 taskPasses.insert(static_cast<int>(j->spec.attempt));
                 if (role == "agent") {
@@ -326,6 +331,7 @@ std::optional<GateSaid> verdictOf(const JobRecord& job)
                         const std::string_view k = json::keyOf(h);
                         if (k == "outcome") said.outcome = json::toString(h.value());
                         else if (k == "class") said.cls = parseFailureClass(json::toString(h.value()));
+                        else if (k == "voids") for (auto a : h.value().get_array()) said.voids.push_back(static_cast<int>(a.value().get_int64()));
                     }
                     out = said;
                 }
@@ -823,10 +829,15 @@ bool retryLostGate(const WorkflowRecord& wf, const WorkflowSettings& st, const N
 {
     const auto lost = std::count_if(v.gates.begin(), v.gates.end(), [&](const JobRecord* g) { return g->spec.attempt == n && gateLost(*g); });
     const auto said = verdictOf(gate);
+    // A suspect refusal (refusal.hpp) is the same on every run of the same rule: the owner is asked at once, and shown it.
+    const bool suspect = said && !said->voids.empty();
     const std::string fault = !said ? std::string{toString(FailureClass::gateLost)} + ": the gate left no verdict (it was killed, or could not start)"
+                            : suspect ? sub0platform::readFileText(WorkflowLayout{std::filesystem::path{wf.spec.sandboxDir}}.passDir(v.item->id, n) / "gate.txt")
                                     : std::string{said->cls ? toString(*said->cls) : "harness_defect"} + ": see the gate.txt of the attempt";
-    return retryLost(wf, v.item->id, n, lost, "The gate of '" + v.item->id + "' cannot run",
-                     "Attempt " + std::to_string(n) + " could not be judged twice, and it is not the worker's fault (" + fault + "). Repair the cause, then answer retry; no attempt is spent.",
+    return retryLost(wf, v.item->id, n, suspect ? lost + 1 : lost, "The gate of '" + v.item->id + "' cannot run",
+                     suspect ? "A rule of the gate refused the same thing in changed work, so the rule is suspect and the worker is not charged:\n" + fault +
+                                   "Repair the rule, then answer retry: the gate judges attempt " + std::to_string(n) + " again."
+                             : "Attempt " + std::to_string(n) + " could not be judged twice, and it is not the worker's fault (" + fault + "). Repair the cause, then answer retry; no attempt is spent.",
                      [&] { return start(gateJob(wf, st, *v.item, n, tier, rules.wall.gate)); }, out);
 }
 }  // namespace

@@ -551,13 +551,18 @@ the embedded bytes equal to the files on disk (as `test_process` does for proces
 5. **Probe:** `runner.probe(kit)`; any finding → verdict `infra` / `toolMissing`; stop.
 6. **Reuse (F2):** key = hash of (kit `contentHash`, `JudgeRules::id()`, the workspace tree's content ids, test list, runner id). If
    `nodes/<id>/observations/<key>.json` exists, read it and skip 7 and 8.
-7. **Precheck:** `runner.precheck` over the attempt's files (partial for a fork still writing sections).
+7. **Static rules** (a test the node wrote; `refusal.hpp`): `unpassablePageTest` (`page-later`, `page-copy`) and `unsuppliedUses`
+   (`supplied-uses`) give refusals that name the rule, file, line and excerpt, kept as `pass-N/refusals.json` (`refusals-1`, with the
+   rules the pass's `concerns.md` disputes). Any refusal is `intentMismatch`, unless the same rule refused the same thing in the pass
+   before, in different files, or refuses again a file whose worker disputed it: then the rule is suspect, the verdict is `infra` /
+   `harnessDefect` with `voids` (the earlier attempts it refused, charged to no one), and the owner is asked at once.
+   **Precheck:** `runner.precheck` over the attempt's files (partial for a fork still writing sections).
 8. **Run:** `runner.run`; write `pass-N/observation.json` (the `GateObservation` minus judgement) and the reuse copy.
 9. **Judge:** `judge(observation, kit.judge)`; write `pass-N/verdict.json`, `pass-N/gate.txt` (= `forWorker`), and, for a failing
    developer, `failures.txt` (every finding). Mends: for a `compileError` first finding of a developer item, the existing mends table
    is matched against it (`mends.hpp` unchanged; the C++-only "requires" checks read `contract.hpp` as today).
 10. **Publish** (when `publish`): on pass, `accepted/` and `accepted.json` as today (revision and provenance unchanged) plus the kit id
-    and hash; always, `result.json` in the job's run directory: `{"verdict": {"outcome", "class", "tests", "failed"}, "mend": ...}`.
+    and hash; always, `result.json` in the job's run directory: `{"verdict": {"outcome", "class", "tests", "failed", "voids"}, "mend": ...}`.
 11. **Clean:** remove `ws/.s0q/` (always, also on exceptions, by a scope guard); kill nothing (runTree already did).
 
 The job exits 0 on pass, 1 otherwise. **The workflow reads `class` from the job's result, never an exit code**: `workflow.cpp` lines

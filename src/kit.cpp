@@ -49,7 +49,7 @@ void writeStrings(json::Writer& w, std::string_view key, const std::vector<std::
 }
 
 /// What a field of the wrong kind or an unknown field throws; caught in parseKit.
-struct Refusal
+struct ManifestRefusal
 {
     std::string why;
 };
@@ -84,14 +84,14 @@ struct Refusal
         json::withObject(rolesJson, [&](simdjson::ondemand::object& obj) {
             bool seen = false;
             for (auto f : obj) {
-                if (json::keyOf(f) != "stub" || seen) throw Refusal{"only one field, \"stub\", may be given"};
+                if (json::keyOf(f) != "stub" || seen) throw ManifestRefusal{"only one field, \"stub\", may be given"};
                 seen = true;
                 for (auto entry : f.value().get_array()) stubs.push_back(json::toString(entry));
             }
         });
     } catch (const simdjson::simdjson_error& e) {
         return e.what();
-    } catch (const Refusal& refused) {
+    } catch (const ManifestRefusal& refused) {
         return refused.why;
     }
     for (const std::string& path : stubs) {
@@ -274,18 +274,18 @@ std::expected<KitManifest, std::string> parseKit(std::string_view manifestJson, 
                 constexpr std::string_view kRef = "@file:";
                 if (!text.starts_with(kRef)) return text;
                 const auto side = texts.find(text.substr(kRef.size()));
-                if (side == texts.end()) throw Refusal{std::format("'{}' names a file the kit directory does not have", text)};
+                if (side == texts.end()) throw ManifestRefusal{std::format("'{}' names a file the kit directory does not have", text)};
                 return side->second;
             };
             const auto count = [](simdjson::ondemand::value v, int max) {
                 const std::int64_t n = v.get_int64();
-                if (n < 0 || n > max) throw Refusal{std::format("{} is outside 0..{}", n, max)};
+                if (n < 0 || n > max) throw ManifestRefusal{std::format("{} is outside 0..{}", n, max)};
                 return static_cast<int>(n);
             };
             for (auto f : obj) {
                 const std::string key{json::keyOf(f)};
                 where = std::format("the field '{}'", key);
-                if (!seen.insert(key).second) throw Refusal{"given twice"};
+                if (!seen.insert(key).second) throw ManifestRefusal{"given twice"};
                 simdjson::ondemand::value v = f.value();
                 if (key == "schema") schema = json::toString(v);
                 else if (key == "id") id = json::toString(v);
@@ -323,10 +323,10 @@ std::expected<KitManifest, std::string> parseKit(std::string_view manifestJson, 
                     for (auto jf : v.get_object()) {
                         const std::string jk{json::keyOf(jf)};
                         where = std::format("the field 'judge.{}'", jk);
-                        if (!judged.insert(jk).second) throw Refusal{"given twice"};
+                        if (!judged.insert(jk).second) throw ManifestRefusal{"given twice"};
                         simdjson::ondemand::value jv = jf.value();
                         constexpr int kMaxTests = 1'000'000;
-                        if (jk == "testerRule") throw Refusal{"testerRule is retired: write \"testRule\": \"intent\" (the test-intent rule is the only rule)"};
+                        if (jk == "testerRule") throw ManifestRefusal{"testerRule is retired: write \"testRule\": \"intent\" (the test-intent rule is the only rule)"};
                         else if (jk == "testRule") kit.judge.testRule = json::toString(jv);
                         else if (jk == "defaultMinTests") kit.judge.defaultMinTests = count(jv, kMaxTests);
                         else if (jk == "nearPassMinTests") kit.judge.nearPassMinTests = count(jv, kMaxTests);
@@ -334,14 +334,14 @@ std::expected<KitManifest, std::string> parseKit(std::string_view manifestJson, 
                         else if (jk == "sameFailuresMinTests") kit.judge.sameFailuresMinTests = count(jv, kMaxTests);
                         else if (jk == "sameFailuresMaxFailPercent") kit.judge.sameFailuresMaxFailPercent = count(jv, 100);
                         else if (jk == "countSubtests") kit.judge.countSubtests = jv.get_bool();
-                        else throw Refusal{"unknown"};
+                        else throw ManifestRefusal{"unknown"};
                     }
-                } else throw Refusal{"unknown"};
+                } else throw ManifestRefusal{"unknown"};
             }
         });
     } catch (const simdjson::simdjson_error& e) {
         return std::unexpected(std::format("kit.json is not valid JSON of the expected shape (at {}): {}", where, e.what()));
-    } catch (const Refusal& refused) {
+    } catch (const ManifestRefusal& refused) {
         return std::unexpected(std::format("kit.json, {}: {}", where, refused.why));
     }
     if (schema != "kit-1") return std::unexpected(std::format("unsupported kit schema '{}' (kit-1 is the only one)", schema));

@@ -633,11 +633,11 @@ void checkSupplied()
     // The gate's rule: a test that relies on something a supplied file does not provide (calc-haiku-1: `serve.serveStatic`; calc-20's kind: a page member).
     const auto refused = [&](const KitManifest& kit, const std::string& path, const std::string& source, std::string_view says) {
         const auto found = unsuppliedUses(kit, path, source);
-        if (found.size() != 1 || !found[0].contains(says)) {
+        if (found.size() != 1 || !found[0].message.contains(says)) {
             std::fprintf(stderr, "%s: expected one refusal saying '%s', got %zu\n", path.c_str(), std::string{says}.c_str(), found.size());
-            for (const auto& f : found) std::fprintf(stderr, "  %s\n", f.c_str());
+            for (const auto& f : found) std::fprintf(stderr, "  %s\n", f.message.c_str());
         }
-        CHECK(found.size() == 1 && found[0].contains(says));
+        CHECK(found.size() == 1 && found[0].message.contains(says) && found[0].rule == "supplied-uses");
     };
     refused(app, "tests/page.test.mjs", "before(async () => { const serve = await import('../serve.mjs'); if (typeof serve.serveStatic !== 'function') throw 0; });",
             "`serveStatic` of serve.mjs, which provides only: startServer");
@@ -650,6 +650,16 @@ void checkSupplied()
     refused(app, "tests/logic.test.mjs", "import { createDom } from './helpers/dom-stub.mjs';\ntest('x', () => {\n  const { add, frames } = createDom();\n});\n", "`frames`");
     refused(app, "tests/a.test.mjs", "import guard from './helpers/net-guard.mjs';\n", "has none");
     refused(builtinKit("py/app@1"), "tests/app_test.py", "from helpers.cli import run, runner\n", "`runner` of tests/helpers/cli.py");
+    {   // A refusal carries its evidence: the line, what was read there, and the rule a worker can name to dispute it.
+        const auto found = unsuppliedUses(app, "tests/page.test.mjs", "import { openPage } from './helpers/browser.mjs';\nconst page = await openPage();\n\n  await page.fillForm('#a');\n");
+        CHECK(found.size() == 1);
+        if (found.size() == 1) {
+            CHECK_EQ(found[0].line, 4);
+            CHECK_EQ(found[0].match, std::string{"page.fillForm"});
+            CHECK_EQ(found[0].excerpt, std::string{"await page.fillForm('#a');"});
+            CHECK(describe(found[0]).contains("line 4: await page.fillForm('#a');") && describe(found[0]).contains("(rule supplied-uses)"));
+        }
+    }
     // A name in a comment, a title or a path is not a read (calc-haiku-4: `app-page.js` taken for `page.js`); code in a template's hole still is.
     CHECK(unsuppliedUses(app, "tests/page.test.mjs",
                          "import { openPage } from './helpers/browser.mjs';\n// does not depend on app-page.js\n/* page.gone */\ntest('src/app-page.js loads', async () => {\n"
@@ -704,8 +714,9 @@ void checkCorpus()
                 if (!fs::exists(path) || !file.ends_with(kit->testSuffix)) continue;
                 ++files;
                 const std::string source = sub0platform::readFileText(path);
-                std::vector<std::string> why = unsuppliedUses(*kit, file, source);
-                if (const std::string page = unpassablePageTest(*plan, file, source); !page.empty()) why.push_back(page);
+                std::vector<std::string> why;
+                for (const Refusal& r : unsuppliedUses(*kit, file, source)) why.push_back(describe(r));
+                if (const auto page = unpassablePageTest(*plan, file, source)) why.push_back(describe(*page));
                 refusal(name + "/" + file, why);
             }
     }

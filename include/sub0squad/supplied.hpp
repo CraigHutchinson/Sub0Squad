@@ -14,6 +14,7 @@
 ///   - anything else: what it is for only.
 
 #include "sub0squad/kit.hpp"
+#include "sub0squad/refusal.hpp"
 
 #include <cstddef>
 #include <map>
@@ -63,9 +64,10 @@ inline constexpr std::size_t kSuppliedRoom = 6000;
 [[nodiscard]] std::string suppliedView(const KitManifest& kit, SuppliedDetail detail, std::size_t room = 0);
 
 /// The uses of supplied files in `source` (a test or a module at `path`) that the files do not provide: a name imported (statically or dynamically) that the
-/// file does not export, or a member read on the result of a supplied function that its returned object does not have. One line each, saying what is
-/// provided instead. Empty when every use is provided, and for a language whose uses are not read (only scripts and Python are).
-[[nodiscard]] std::vector<std::string> unsuppliedUses(const KitManifest& kit, const std::string& path, std::string_view source);
+/// file does not export, or a member read on the result of a supplied function that its returned object does not have. One refusal each (rule
+/// `supplied-uses`, refusal.hpp), whose message says what is provided instead. Empty when every use is provided, and for a language whose uses are not read
+/// (only scripts and Python are).
+[[nodiscard]] std::vector<Refusal> unsuppliedUses(const KitManifest& kit, const std::string& path, std::string_view source);
 
 /// The prefix a supplied helper puts on the error it throws when a test calls it in a way no program can satisfy (`add('input-a')`): the test's own fault,
 /// judged against its author although, against stubs, a failure was what was expected.

@@ -99,7 +99,8 @@ struct Disputed { int at = 0; bool restored = false; };
 struct GateTests { bool ran = false; std::int64_t failed = 0; };
 [[nodiscard]] std::optional<GateTests> gateTestsIn(const std::string& exitJson);
 /// What a kit-core gate judged.
-struct GateSaid { std::string outcome; std::optional<FailureClass> cls; };
+/// What a gate's job said: its outcome, its class, and the earlier attempts the harness answers for (a suspect refusal, refusal.hpp).
+struct GateSaid { std::string outcome; std::optional<FailureClass> cls; std::vector<int> voids; };
 [[nodiscard]] std::optional<GateSaid> verdictOf(const JobRecord& job);
 [[nodiscard]] std::optional<std::int64_t> exitCodeOf(const JobRecord& job);
 [[nodiscard]] bool gateEnded(const JobRecord& gate, FailureClass cls);

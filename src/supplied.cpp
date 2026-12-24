@@ -425,9 +425,9 @@ std::string suppliedView(const KitManifest& kit, SuppliedDetail detail, std::siz
     return view;
 }
 
-std::vector<std::string> unsuppliedUses(const KitManifest& kit, const std::string& path, std::string_view source)
+std::vector<Refusal> unsuppliedUses(const KitManifest& kit, const std::string& path, std::string_view source)
 {
-    std::vector<std::string> out;
+    std::vector<Refusal> out;
     const Lang lang = langOf(path);
     if (lang != Lang::script && lang != Lang::python) return out;
     const std::string text{source};
@@ -446,15 +446,17 @@ std::vector<std::string> unsuppliedUses(const KitManifest& kit, const std::strin
         return it == in.end() ? nullptr : &*it;
     };
     std::set<std::string> said;
-    const auto refuse = [&](const std::string& line) { if (said.insert(line).second) out.push_back(line); };
+    const auto refuse = [&](std::size_t at, const std::string& match, const std::string& line) {
+        if (said.insert(line).second) out.push_back(refusalAt("supplied-uses", path, source, at, match, line));
+    };
     const std::filesystem::path dir = std::filesystem::path{path}.parent_path();
     // Each local name bound to a supplied file's export: (local, file, export).
     struct Bound { std::string local; const SuppliedFile* file; const SuppliedMember* member; };
     std::vector<Bound> bound;
     std::vector<std::pair<std::string, const SuppliedFile*>> namespaces;   // `import * as ns`, `const ns = await import(...)`
-    const auto check = [&](const SuppliedFile& f, const std::string& name, const std::string& local) {
+    const auto check = [&](std::size_t at, const SuppliedFile& f, const std::string& name, const std::string& local) {
         if (const SuppliedMember* m = find(f.members, name)) bound.push_back({local, &f, m});
-        else refuse(std::format("{} uses `{}` of {}, which provides only: {}", path, name, f.path, provided(f)));
+        else refuse(at, name, std::format("{} uses `{}` of {}, which provides only: {}", path, name, f.path, provided(f)));
     };
     if (lang == Lang::script) {
         const auto resolve = [&](const std::string& spec) -> const SuppliedFile* {
@@ -469,25 +471,25 @@ std::vector<std::string> unsuppliedUses(const KitManifest& kit, const std::strin
             dynamicNamed{R"(\b(?:const|let|var)\s*\{([^}]*)\}\s*=\s*await\s+import\s*\(\s*['"]([^'"]+)['"]\s*\))"},
             dynamicRead{R"(\(\s*await\s+import\s*\(\s*['"]([^'"]+)['"]\s*\)\s*\)\s*\.\s*([A-Za-z_$][\w$]*))"},
             entry{R"(([A-Za-z_$][\w$]*)(?:\s*(?:as|:)\s*([A-Za-z_$][\w$]*))?)"};
-        const auto names = [&](const std::string& list, const SuppliedFile& f) {
-            for (std::sregex_iterator e{list.begin(), list.end(), entry}, end; e != end; ++e) check(f, (*e)[1], (*e)[2].matched ? (*e)[2].str() : (*e)[1].str());
+        const auto names = [&](std::size_t at, const std::string& list, const SuppliedFile& f) {
+            for (std::sregex_iterator e{list.begin(), list.end(), entry}, end; e != end; ++e) check(at, f, (*e)[1], (*e)[2].matched ? (*e)[2].str() : (*e)[1].str());
         };
         for (std::sregex_iterator it{text.begin(), text.end(), named}, end; it != end; ++it)
-            if (const SuppliedFile* f = resolve((*it)[2])) names((*it)[1], *f);
+            if (const SuppliedFile* f = resolve((*it)[2])) names(static_cast<std::size_t>(it->position(0)), (*it)[1], *f);
         for (std::sregex_iterator it{text.begin(), text.end(), dynamicNamed}, end; it != end; ++it)
-            if (const SuppliedFile* f = resolve((*it)[2])) names((*it)[1], *f);
+            if (const SuppliedFile* f = resolve((*it)[2])) names(static_cast<std::size_t>(it->position(0)), (*it)[1], *f);
         for (std::sregex_iterator it{text.begin(), text.end(), byDefault}, end; it != end; ++it)
             if (const SuppliedFile* f = resolve((*it)[2]); f && !find(f->members, "default"))
-                refuse(std::format("{} imports a default from {}, which has none: it provides {}", path, f->path, provided(*f)));
+                refuse(static_cast<std::size_t>(it->position(0)), (*it)[1], std::format("{} imports a default from {}, which has none: it provides {}", path, f->path, provided(*f)));
         for (const auto* pattern : {&star, &dynamicNs})
             for (std::sregex_iterator it{text.begin(), text.end(), *pattern}, end; it != end; ++it)
                 if (const SuppliedFile* f = resolve((*it)[2])) namespaces.emplace_back((*it)[1], f);
         for (std::sregex_iterator it{text.begin(), text.end(), dynamicRead}, end; it != end; ++it)
-            if (const SuppliedFile* f = resolve((*it)[1])) check(*f, (*it)[2], {});
+            if (const SuppliedFile* f = resolve((*it)[1])) check(static_cast<std::size_t>(it->position(2)), *f, (*it)[2], {});
         const std::string code = codeOnly(text);
         for (const auto& [ns, f] : namespaces) {
             const std::regex read{"(?:^|[^\\w$./'\"])" + ns + "\\s*\\.\\s*([A-Za-z_$][\\w$]*)"};   // not `../serve.mjs` in a path
-            for (std::sregex_iterator it{code.begin(), code.end(), read}, end; it != end; ++it) check(*f, (*it)[1], {});
+            for (std::sregex_iterator it{code.begin(), code.end(), read}, end; it != end; ++it) check(static_cast<std::size_t>(it->position(1)), *f, (*it)[1], {});
         }
     } else {
         // `from helpers.cli import run` in tests/x_test.py reads tests/helpers/cli.py.
@@ -499,7 +501,8 @@ std::vector<std::string> unsuppliedUses(const KitManifest& kit, const std::strin
             if (!f) continue;
             std::string list = (*it)[2];
             std::erase_if(list, [](char c) { return c == '(' || c == ')'; });
-            for (std::sregex_iterator e{list.begin(), list.end(), entry}, end; e != end; ++e) check(*f, (*e)[1], (*e)[2].matched ? (*e)[2].str() : (*e)[1].str());
+            for (std::sregex_iterator e{list.begin(), list.end(), entry}, end; e != end; ++e)
+                check(static_cast<std::size_t>(it->position(0)), *f, (*e)[1], (*e)[2].matched ? (*e)[2].str() : (*e)[1].str());
         }
     }
     // What is read on the result of a supplied function: `const page = await openPage()`, `page = await openPage()`, `const { add } = createDom()`.
@@ -515,7 +518,7 @@ std::vector<std::string> unsuppliedUses(const KitManifest& kit, const std::strin
             const std::string list = (*it)[1];
             for (std::sregex_iterator e{list.begin(), list.end(), entry}, end2; e != end2; ++e)
                 if (!find(b.member->returns, (*e)[1].str()))
-                    refuse(std::format("{} takes `{}` from the result of {}() ({}), which has only: {}", path, (*e)[1].str(), b.member->name, b.file->path,
+                    refuse(static_cast<std::size_t>(it->position(0)), (*e)[1].str(), std::format("{} takes `{}` from the result of {}() ({}), which has only: {}", path, (*e)[1].str(), b.member->name, b.file->path,
                                        provided(SuppliedFile{{}, {}, false, b.member->returns})));
         }
         for (const std::string& holder : holders) {
@@ -523,7 +526,7 @@ std::vector<std::string> unsuppliedUses(const KitManifest& kit, const std::strin
             const std::regex read{"(?:^|[^\\w$./'\"])" + holder + "\\s*\\.\\s*([A-Za-z_$][\\w$]*)"};
             for (std::sregex_iterator it{code.begin(), code.end(), read}, end; it != end; ++it)
                 if (!find(b.member->returns, (*it)[1].str()))
-                    refuse(std::format("{} reads `{}.{}`, but what {}() ({}) returns has only: {}", path, holder, (*it)[1].str(), b.member->name, b.file->path,
+                    refuse(static_cast<std::size_t>(it->position(1)), holder + "." + (*it)[1].str(), std::format("{} reads `{}.{}`, but what {}() ({}) returns has only: {}", path, holder, (*it)[1].str(), b.member->name, b.file->path,
                                        provided(SuppliedFile{{}, {}, false, b.member->returns})));
         }
     }

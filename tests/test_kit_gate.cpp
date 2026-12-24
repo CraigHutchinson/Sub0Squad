@@ -685,6 +685,96 @@ void unsuppliedGate(const fs::path& base)
     CHECK(has(refused.verdict.forWorker, "`run_app` of tests/helpers/cli.py, which provides only: package, run"));
     CHECK(has(refused.verdict.forWorker, "raise a CONCERN"));
     if (!has(refused.verdict.forWorker, "run_app")) std::fprintf(stderr, "%s\n", refused.verdict.forWorker.c_str());
+    // The refusal names its line and rule, and is kept for the next attempt to compare with.
+    CHECK(has(refused.verdict.forWorker, "line 3: from helpers.cli import run, run_app") && has(refused.verdict.forWorker, "(rule supplied-uses)"));
+    CHECK(has(refused.verdict.forWorker, "CONCERN of kind wrong that names the rule"));
+    CHECK(refusedPassFromJson(text(dir / "nodes/spec/pass-1/refusals.json")).has_value());
+
+    // The worker sends the same file again: its own repeat, charged to it as before.
+    put(dir / "nodes/spec/pass-2/out/tests/app_test.py", test);
+    const GateOutcome resent = runGate(GateRequest{.workflowDir = dir, .itemId = "spec", .attempt = 2, .publish = true});
+    CHECK(resent.verdict.cls == FailureClass::intentMismatch && resent.verdict.voids.empty());
+    // Changed work refused for the same thing (calc-haiku-4: `page.js`, nine times): the rule is on trial. A harness defect, the earlier refused attempts
+    // voided, and the rule, file, line and excerpt said.
+    put(dir / "nodes/spec/pass-3/out/tests/app_test.py", test + "\n    def test_doubles_zero(self):\n        self.assertEqual(run_app('0'), ('0\\n', 0))\n");
+    const GateOutcome suspect = runGate(GateRequest{.workflowDir = dir, .itemId = "spec", .attempt = 3, .publish = true});
+    CHECK(suspect.verdict.outcome == Outcome::infra && suspect.verdict.cls == FailureClass::harnessDefect);
+    CHECK(suspect.verdict.voids == std::vector<int>{2});   // attempt 2 resent attempt 1's file: the run of changed work starts there
+    CHECK(has(suspect.verdict.forWorker, "rule supplied-uses refused attempts 2, 3") && has(suspect.verdict.forWorker, "line 3: from helpers.cli import run, run_app"));
+    CHECK(has(text(suspect.verdictFile), "\"voids\":[2]"));
+    if (!has(suspect.verdict.forWorker, "refused attempts")) std::fprintf(stderr, "%s\n", suspect.verdict.forWorker.c_str());
+    // A worker that disputes the rule by name: the next refusal by that rule of the file is suspect whatever it read.
+    put(dir / "nodes/spec/pass-4/out/tests/app_test.py", "import unittest\n\nfrom helpers.cli import run, runner\n");
+    put(dir / "nodes/spec/pass-4/concerns.md", "## CONCERN: wrong  (spec, turn 1)\n\nWhere: the gate's rule supplied-uses.\nWhy: it misreads my import.\n");
+    const GateOutcome disputed = runGate(GateRequest{.workflowDir = dir, .itemId = "spec", .attempt = 4, .publish = true});
+    CHECK(disputed.verdict.cls == FailureClass::harnessDefect && has(disputed.verdict.forWorker, "the worker disputed the rule"));
+}
+
+/// The record a suspect refusal is found in (refusal.hpp), on calc-haiku-4's test-app-page as the supplied-file rule refused it before row 213: `page.js` in
+/// passes 1, 3, 5, 6, 8 and 9 of a test that changed every time (passes 2, 4 and 7 were the planner's answers and a new card: no gate ran).
+void suspectRefusals()
+{
+    const auto pass = [](int attempt, std::string files, std::vector<std::string> matches, std::vector<std::string> disputed = {}) {
+        RefusedPass p;
+        p.attempt = attempt;
+        p.filesId = std::move(files);
+        for (auto& m : matches) p.refusals.push_back({"supplied-uses", "tests/app-page.test.mjs", 111, std::move(m), "// does not depend on app-page.js", "reads"});
+        p.disputed = std::move(disputed);
+        return p;
+    };
+    const std::vector<RefusedPass> before{pass(1, "33a6", {"page.js"})};
+    const auto third = suspectRefusal(pass(3, "4ede", {"page.async", "page.js"}), before);
+    CHECK(third && third->refusal.match == "page.js" && third->attempts == (std::vector<int>{1, 3}) && !third->disputed);   // paused at pass 3, not 9
+    CHECK(!suspectRefusal(pass(3, "33a6", {"page.js"}), before));          // the same file sent again: the worker's repeat
+    CHECK(!suspectRefusal(pass(3, "4ede", {"page.async"}), before));       // a different reading is a different refusal
+    const auto fromTwo = suspectRefusal(pass(3, "4ede", {"page.js"}), {pass(1, "33a6", {}), pass(2, "aaaa", {"page.js"})});
+    CHECK(fromTwo && fromTwo->attempts == (std::vector<int>{2, 3}));
+    CHECK(!suspectRefusal(pass(3, "4ede", {"page.js"}), {pass(1, "33a6", {"page.js"}), pass(2, "aaaa", {})}));   // a pass it accepted ends the run
+    const auto disputed = suspectRefusal(pass(3, "4ede", {"page.async"}, {"supplied-uses"}), before);
+    CHECK(disputed && disputed->disputed && disputed->attempts == (std::vector<int>{1, 3}));
+    // The record survives the file it is kept in, and refuses a field nobody reads.
+    const RefusedPass kept = pass(5, "4a81", {"page.js"}, {"supplied-uses"});
+    const auto back = refusedPassFromJson(toJson(kept));
+    CHECK(back && back->attempt == 5 && back->filesId == "4a81" && back->refusals == kept.refusals && back->disputed == kept.disputed);
+    CHECK(!refusedPassFromJson(R"({"schema":"refusals-1","attempt":1,"filesId":"x","refusals":[],"disputed":[],"extra":1})"));
+    // Only a concern that says the rule is wrong, and names it as a word, disputes it.
+    CHECK(disputes("## CONCERN: wrong  (t, turn 1)\n\nThe rule `supplied-uses` misreads a comment.\n", "supplied-uses"));
+    CHECK(!disputes("## CONCERN: underspecified  (t, turn 1)\n\nrule supplied-uses\n", "supplied-uses"));
+    CHECK(!disputes("## CONCERN: wrong  (t, turn 1)\n\nrule supplied-uses-x\n", "supplied-uses"));
+}
+
+/// The engine on a suspect refusal: it asks the owner at once (the rule says the same on every run), quotes the refusal, and charges no one for the attempts
+/// it refused.
+void suspectEngine(const fs::path& base)
+{
+    const fs::path sandbox = base / "suspect-engine";
+    Sim s;
+    s.rawGates = true;
+    WorkflowSpec spec;
+    spec.task = "t";
+    spec.sandboxDir = sandbox.string();
+    s.feed("workflowSubmitted", wfbody::submitted("w-000001", spec));
+    s.feed("workflowPlanned", wfbody::planned("w-000001", onePlan()));
+    const auto only = [&](const std::vector<std::string>& started) {
+        CHECK_EQ(started.size(), std::size_t{1});
+        return started.empty() ? std::string{} : started.front();
+    };
+    s.finishJob(only(s.run(s.step())), JobState::succeeded);
+    s.finishJob(only(s.run(s.step())), JobState::failed, R"({"code":1,"result":{"testsRan":false,"verdict":{"outcome":"fail","class":"intent_mismatch","tests":0,"failed":0}}})");
+    const std::string second = only(s.run(s.step()));
+    CHECK(s.job(second) && s.job(second)->spec.role == "agent" && s.job(second)->spec.attempt == 2u);
+    s.finishJob(second, JobState::succeeded);
+    const std::string gate = only(s.run(s.step()));
+    put(sandbox / "nodes/a/pass-2/gate.txt", "GATE NOT RUN: rule supplied-uses refused attempts 1, 2 for the same thing\n  line 3: x\n");
+    s.finishJob(gate, JobState::failed, R"({"code":1,"result":{"testsRan":false,"verdict":{"outcome":"infra","class":"harness_defect","tests":0,"failed":0,"voids":[1]}}})");
+    CHECK(s.run(s.step()).empty());   // no second gate run: asked at once
+    std::vector<RequestRecord> asked;
+    for (const auto& r : s.wfs.find("w-000001")->requests)
+        if (r.kind == "blocker" && r.from == "harness") asked.push_back(r);
+    CHECK(asked.size() == 1 && asked[0].blocking && has(asked[0].detail, "the rule is suspect") && has(asked[0].detail, "refused attempts 1, 2"));
+    CHECK(s.wfs.find("w-000001")->decisions.size() == 1);   // attempt 1's retry; nothing decided on attempt 2
+    const auto items = itemStatuses(*s.wfs.find("w-000001"), s.jobs);
+    CHECK(items.size() == 1 && items[0].taskAttempts == 1 && items[0].voidedAttempts == 2);   // attempt 1 voided (and attempt 2's gate); attempt 2 waits to be judged again
 }
 
 /// A node that writes tests and code (plan-4) under the test-intent rule: its own tests run against a baseline first, in the same job; a pass is refused for a test that
@@ -786,6 +876,8 @@ int main(int argc, char** argv)
     fixtureSuites(base);
     intentGate(base, fs::absolute(argv[1]));
     unsuppliedGate(base);
+    suspectRefusals();
+    suspectEngine(base);
     flexibleDivisionGate(base);
     removeTree(base);
     return finish();
