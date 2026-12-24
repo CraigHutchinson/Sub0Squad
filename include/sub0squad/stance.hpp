@@ -58,6 +58,10 @@ struct Concern
 /// Appends `concerns` to `concerns.md` in `attemptDir` (who raised them and on which turn). Returns false when the file cannot be written.
 bool recordConcerns(const std::filesystem::path& attemptDir, std::string_view who, int turn, const std::vector<Concern>& concerns);
 
+/// The concerns recorded in `concernsMd` (recordConcerns's text) that name any of `names` (a file, by its path or its own name, or an item id), each whole
+/// with its heading, in the order raised; a concern raised again in the same words is given once. Empty when none does.
+[[nodiscard]] std::string concernsNaming(std::string_view concernsMd, const std::vector<std::string>& names);
+
 /// Concerns as a job's result: `{"concerns":[{"kind":..,"text":..}]}`, the first four, each text clipped, so it fits an exit record.
 [[nodiscard]] std::string concernsResult(const std::vector<Concern>& concerns);
 

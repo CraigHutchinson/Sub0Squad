@@ -99,6 +99,20 @@ int main()
         CHECK(ack.find("for the owner") == std::string::npos);
         CHECK(concernSyntax("baseline").find("for the owner") == std::string::npos);
     }
+    {   // The concerns about one item's tests, for its author when the tests are disputed (calc-haiku-1): those that name a file or the item, each once.
+        const auto dir = makeTempDir("stance-naming");
+        CHECK(recordConcerns(dir, "dev-page", 1, {{"wrong", "tests/app-page.test.mjs needs serveStatic, which serve.mjs does not export."}}));
+        CHECK(recordConcerns(dir, "dev-page", 2, {{"missing", "The contract does not say what an empty display shows."}}));
+        CHECK(recordConcerns(dir, "dev-page", 3, {{"wrong", "tests/app-page.test.mjs needs serveStatic, which serve.mjs does not export."}}));
+        std::ifstream in(dir / "concerns.md");
+        std::stringstream ss;
+        ss << in.rdbuf();
+        const std::string about = concernsNaming(ss.str(), {"test-page", "tests/app-page.test.mjs"});
+        CHECK(about.contains("## CONCERN: wrong  (dev-page, turn 1)") && about.contains("serveStatic") && !about.contains("empty display"));
+        CHECK(!about.contains("turn 3"));                                                       // the same words, raised again
+        CHECK_EQ(concernsNaming(ss.str(), {"app-page.test.mjs"}), about);                        // by the file's own name as well
+        CHECK(concernsNaming(ss.str(), {"test-other", "tests/other.test.mjs"}).empty());
+    }
     {   // Recorded with the attempt: who raised it, on which turn, its kind and text; appended, never overwritten.
         const auto dir = makeTempDir("stance");
         CHECK(recordConcerns(dir, "dev-engine", 0, {{"wrong", "first"}}));

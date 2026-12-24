@@ -9,6 +9,7 @@
 #include <cctype>
 #include <cstdlib>
 #include <format>
+#include <set>
 #include <fstream>
 
 namespace sub0squad {
@@ -89,6 +90,34 @@ bool recordConcerns(const std::filesystem::path& attemptDir, std::string_view wh
     std::string text;
     for (const auto& c : concerns) text += std::format("## CONCERN: {}  ({}, turn {})\n\n{}\n\n", c.kind.empty() ? "(no kind)" : c.kind, who, turn, c.text);
     return sub0platform::appendToFile(attemptDir / "concerns.md", text).has_value();
+}
+
+std::string concernsNaming(std::string_view concernsMd, const std::vector<std::string>& names)
+{
+    std::vector<std::string_view> blocks;
+    for (std::size_t at = concernsMd.find("## CONCERN: "); at != std::string_view::npos;) {
+        const std::size_t next = concernsMd.find("\n## CONCERN: ", at);
+        blocks.push_back(concernsMd.substr(at, next == std::string_view::npos ? std::string_view::npos : next + 1 - at));
+        at = next == std::string_view::npos ? next : next + 1;
+    }
+    const auto mentions = [&](std::string_view block) {
+        const std::size_t body = block.find('\n');
+        const std::string_view text = body == std::string_view::npos ? std::string_view{} : block.substr(body);
+        return std::ranges::any_of(names, [&](const std::string& name) {
+            if (name.empty()) return false;
+            const std::string own = name.substr(name.rfind('/') + 1);
+            return text.contains(name) || text.contains(own);
+        });
+    };
+    std::string out;
+    std::set<std::string_view> said;
+    for (const std::string_view block : blocks) {
+        const std::size_t body = block.find('\n');
+        if (!mentions(block) || !said.insert(body == std::string_view::npos ? block : block.substr(body)).second) continue;   // the same words, raised again
+        out += block;
+        if (!out.ends_with('\n')) out += '\n';
+    }
+    return out;
 }
 
 std::string concernsResult(const std::vector<Concern>& concerns)

@@ -18,6 +18,7 @@
 #include "sub0squad/run_store.hpp"
 #include "sub0squad/node.hpp"
 #include "sub0squad/review.hpp"
+#include "sub0squad/stance.hpp"
 #include "sub0squad/workflow_jobs.hpp"
 #include "sub0platform/file.hpp"
 
@@ -213,12 +214,27 @@ void Daemon::Impl::executeWorkflowAction(const std::string& wfId, const Workflow
             for (int n = static_cast<int>(a.attempt); n >= 1 && cause.empty(); --n)
                 cause = sub0platform::readFileText(WorkflowLayout{sandbox}.passDir(a.fromItem, n) / "repair-guidance.txt");
             const std::string diag = cause.empty() ? std::string{} : "A reviewer of the failing item concluded this (check it, it may be wrong):\n" + cause + "\n";
+            // What the developer said about these tests while it tried (calc-haiku-1: "the test needs serveStatic, which serve.mjs does not export"): a sound
+            // objection reaches the tests' author, not only the record of an attempt.
+            std::vector<std::string> named{a.item};
+            {
+                std::ifstream planIn(sandbox / "plan.json");
+                std::stringstream planText;
+                planText << planIn.rdbuf();
+                if (const auto plan = Plan::fromJson(planText.str()))
+                    if (const WorkItem* tester = plan->find(a.item)) named.insert(named.end(), tester->files.begin(), tester->files.end());
+            }
+            std::string objected;
+            for (int n = 1; n <= static_cast<int>(a.attempt); ++n)
+                objected += sub0platform::readFileText(WorkflowLayout{sandbox}.passDir(a.fromItem, n) / "concerns.md");
+            objected = concernsNaming(objected, named);
+            const std::string said = objected.empty() ? std::string{} : "The developer of '" + a.fromItem + "' said this about your tests (check it, it may be wrong):\n" + objected;
             const std::string leftover = quoted.find("run on its own this test PASSES") == std::string::npos ? std::string{}
                 : "A test marked as passing on its own depends on what an earlier test left behind: unless the contract requires that to be cleared, have the test "
                   "set up everything it reads (every field it uses, or a fresh page).\n";
             (void)sub0platform::writeFile(disputePath,
                                       "Item '" + a.fromItem + "' is graded by your tests and failed them even after several attempts. Some of your tests may contradict the contract. Failures reported:\n" +
-                                          quoted + hints + leftover + diag + "Check each failing test against the contract and fix the tests that are wrong; keep the ones that are right.\n");
+                                          quoted + hints + leftover + diag + said + "Check each failing test against the contract and fix the tests that are wrong; keep the ones that are right.\n");
             break;
         }
         case WorkflowAction::Kind::raiseRequest: raiseRequest(wfId, a.request); break;
