@@ -7,6 +7,7 @@
 #include "sub0squad/kit.hpp"
 #include "sub0squad/kit_gate.hpp"
 #include "sub0squad/plan.hpp"
+#include "sub0squad/plan_checks.hpp"
 #include "sub0squad/kit_snapshot.hpp"
 #include "sub0squad/supplied.hpp"
 #include "sub0squad/triage.hpp"
@@ -15,6 +16,7 @@
 #include <array>
 #include <cctype>
 #include <set>
+#include <sstream>
 
 using namespace sub0squad;
 namespace fs = std::filesystem;
@@ -663,10 +665,63 @@ void checkSupplied()
     CHECK(unsuppliedUses(builtinKit("cpp/app@1"), "tests/a.test.cpp", "#include \"helpers/check.hpp\"\nTEST(x) { CHECK_FOO(1); }\n").empty());   // the compiler says
 }
 
+/// Every refusing rule accepts the work recorded runs accepted (docs/sessions/harness-resilience-2026-12-24.md, step 1): `tests/data/corpus/<run>/` holds a
+/// run's plan and each file the run accepted (scripts/corpus.py). A rule that refuses any of it is wrong before it costs a paid run, as the supplied-file
+/// rule was (calc-haiku-4, row 213). What a run accepted in error is listed in `refused.tsv` with its row, and must stay refused. A new refusing rule of
+/// the gate or the plan checks is added here when it lands.
+void checkCorpus()
+{
+    const fs::path corpus = fs::path{SUB0SQUAD_SOURCE_DIR} / "tests/data/corpus";
+    std::set<std::string> expected, seen;   // "<run>/<file>" (a plan: "<run>/plan.json") a rule must refuse, and those one did
+    {
+        std::istringstream lines{sub0platform::readFileText(corpus / "refused.tsv")};
+        for (std::string line; std::getline(lines, line);)
+            if (!line.empty() && !line.starts_with('#')) expected.insert(line.substr(0, line.find('\t')));
+    }
+    const auto refusal = [&](const std::string& at, const std::vector<std::string>& why) {
+        if (why.empty()) return;
+        seen.insert(at);
+        if (expected.contains(at)) return;
+        std::fprintf(stderr, "corpus: a rule refuses accepted work %s:\n", at.c_str());
+        for (const auto& w : why) std::fprintf(stderr, "  %s\n", w.c_str());
+        CHECK(false);
+    };
+    int runs = 0, files = 0;
+    for (const auto& run : fs::directory_iterator{corpus}) {
+        if (!run.is_directory()) continue;
+        ++runs;
+        const std::string name = run.path().filename().string();
+        const auto plan = Plan::fromJson(sub0platform::readFileText(run.path() / "plan.json"));
+        CHECK(plan.has_value());
+        if (!plan) { std::fprintf(stderr, "corpus %s: %s\n", name.c_str(), plan.error().c_str()); continue; }
+        const KitManifest* kit = builtinKits().find(plan->kit);
+        CHECK(kit != nullptr);
+        if (!kit) continue;
+        refusal(name + "/plan.json", checkPlan(*plan, kit));
+        for (const auto& item : plan->items)
+            for (const auto& file : item.files) {
+                const fs::path path = run.path() / file;
+                if (!fs::exists(path) || !file.ends_with(kit->testSuffix)) continue;
+                ++files;
+                const std::string source = sub0platform::readFileText(path);
+                std::vector<std::string> why = unsuppliedUses(*kit, file, source);
+                if (const std::string page = unpassablePageTest(*plan, file, source); !page.empty()) why.push_back(page);
+                refusal(name + "/" + file, why);
+            }
+    }
+    CHECK(runs >= 7 && files >= 20);
+    for (const auto& at : expected)
+        if (!seen.contains(at)) {
+            std::fprintf(stderr, "corpus: %s is listed as refused (refused.tsv) and no rule refuses it\n", at.c_str());
+            CHECK(false);
+        }
+}
+
 int main()
 {
     registerBuiltinRunners();
     checkSupplied();
+    checkCorpus();
     checkRetiredPathGone();
     checkKitTexts();
     checkEmbedded();

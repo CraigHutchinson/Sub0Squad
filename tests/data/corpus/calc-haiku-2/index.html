@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Calculator</title>
+<style>
+  body {
+    font-family: system-ui, sans-serif;
+    margin: 2rem auto;
+    max-width: 24rem;
+    padding: 0 1rem;
+    line-height: 1.4;
+  }
+  h1 {
+    font-size: 1.4rem;
+    margin: 0 0 1rem;
+  }
+  .field {
+    display: flex;
+    flex-direction: column;
+    margin-bottom: 0.75rem;
+  }
+  .field label {
+    margin-bottom: 0.25rem;
+  }
+  .field input {
+    font: inherit;
+    padding: 0.4rem 0.5rem;
+    border: 1px solid #888;
+    border-radius: 4px;
+  }
+  .operations {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin: 1rem 0;
+  }
+  .operations button {
+    font: inherit;
+    padding: 0.4rem 0.8rem;
+    border: 1px solid #555;
+    border-radius: 4px;
+    background: #f4f4f4;
+    cursor: pointer;
+  }
+  .operations button:hover {
+    background: #e6e6e6;
+  }
+  #result {
+    min-height: 1.5em;
+    font-size: 1.1rem;
+  }
+  #result.error {
+    color: #b00020;
+  }
+</style>
+</head>
+<body>
+<h1>Calculator</h1>
+<main>
+  <div class="field">
+    <label for="first-operand">First number</label>
+    <input id="first-operand" type="text" inputmode="decimal" value="">
+  </div>
+  <div class="field">
+    <label for="second-operand">Second number</label>
+    <input id="second-operand" type="text" inputmode="decimal" value="">
+  </div>
+  <div class="operations">
+    <button id="op-plus" type="button">plus</button>
+    <button id="op-minus" type="button">minus</button>
+    <button id="op-times" type="button">times</button>
+    <button id="op-divide" type="button">divide</button>
+  </div>
+  <div id="result" role="status" aria-live="polite"></div>
+</main>
+<script type="module" src="src/app-page.js"></script>
+</body>
+</html>

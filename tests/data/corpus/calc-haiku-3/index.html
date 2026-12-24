@@ -1,0 +1,58 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Calculator</title>
+<style>
+  body {
+    font-family: system-ui, sans-serif;
+    margin: 2rem;
+  }
+
+  label {
+    display: block;
+    margin-top: 0.75rem;
+  }
+
+  input {
+    font-size: 1rem;
+    padding: 0.35rem 0.5rem;
+    width: 12rem;
+    margin-top: 0.25rem;
+  }
+
+  button {
+    font-size: 1rem;
+    padding: 0.4rem 0.9rem;
+    margin: 1rem 0.5rem 0 0;
+    cursor: pointer;
+  }
+
+  #result {
+    font-size: 1.25rem;
+    margin-top: 1.25rem;
+    min-height: 1.5rem;
+  }
+</style>
+</head>
+<body>
+<main>
+  <label for="a">First number</label>
+  <input id="a" type="number" value="">
+
+  <label for="b">Second number</label>
+  <input id="b" type="number" value="">
+
+  <div>
+    <button id="op-add" type="button">plus</button>
+    <button id="op-sub" type="button">minus</button>
+    <button id="op-mul" type="button">times</button>
+    <button id="op-div" type="button">divide</button>
+  </div>
+
+  <p id="result" aria-live="polite"></p>
+</main>
+<script type="module" src="./main.js"></script>
+</body>
+</html>
+

@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Calculator</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main>
+    <label for="operand-a">First number</label>
+    <input id="operand-a" type="number">
+    <label for="operand-b">Second number</label>
+    <input id="operand-b" type="number">
+    <button id="btn-plus">+</button>
+    <button id="btn-minus">−</button>
+    <button id="btn-times">×</button>
+    <button id="btn-divide">÷</button>
+    <div id="result" aria-live="polite"></div>
+  </main>
+  <script type="module">
+    import { calculate } from './src/app-arithmetic.js';
+
+    const inputA = document.getElementById('operand-a');
+    const inputB = document.getElementById('operand-b');
+    const resultDiv = document.getElementById('result');
+
+    function handleOperation(op) {
+      const rawA = inputA.value;
+      const rawB = inputB.value;
+
+      if (rawA === '' || rawB === '') {
+        resultDiv.textContent = 'invalid input';
+        return;
+      }
+
+      const a = Number(rawA);
+      const b = Number(rawB);
+      const outcome = calculate(a, b, op);
+
+      if ('error' in outcome) {
+        resultDiv.textContent = outcome.error;
+      } else {
+        resultDiv.textContent = String(outcome.result);
+      }
+    }
+
+    document.getElementById('btn-plus').addEventListener('click', () => handleOperation('plus'));
+    document.getElementById('btn-minus').addEventListener('click', () => handleOperation('minus'));
+    document.getElementById('btn-times').addEventListener('click', () => handleOperation('times'));
+    document.getElementById('btn-divide').addEventListener('click', () => handleOperation('divide'));
+  </script>
+</body>
+</html>

@@ -1,0 +1,2 @@
+# Work a recorded run accepted in error, which a rule rightly refuses: <run>/<file>, a tab, the interventions row that says why.
+calc-haiku-1/tests/app-page.test.mjs	204: it uses `serveStatic`, which serve.mjs does not provide

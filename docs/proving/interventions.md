@@ -3,7 +3,7 @@
 **Rule:** every manual fix is a missing self-mending rule—unfinished until it has (a) a regression fixture, (b) a detector, and (c) a mending action.
 Classes: **H** harness · **P** plan/architect · **M** model weakness · **C** contract/test · **I** infra/host · **O** operation.
 
-**Next new row number: `215`.**
+**Next new row number: `216`.**
 Resolved historical rows (1–106, pre-consolidation) are preserved verbatim in [../archive.md](../archive.md) (commit `9902b38`). Only **built self-mending tables** and **open / unverified rows** stay here.
 
 ## Built Self-Mending Data
@@ -150,6 +150,7 @@ Resolved historical rows (1–106, pre-consolidation) are preserved verbatim in 
 | 212 | H | Claude's cache wrote about twice what it read on worker calls: the kit's brief (about 6.1k of the 7.9k characters the prompts share) came after each item's card, so the prefix two workers shared was about 2.2k characters, under the bridge's 4,096 a prefix needs to be moved into the cached system prompt (calc-haiku-3). | A hosted worker's prompt is the kit's brief, then its stance, then its card: the shared prefix (with the adapter's request) is about 7k characters, which every provider's prefix cache keeps. | `test_cli_backend`. |
 | 213 | H | The new supplied-file check read `app-page.js`, in a comment and a title, as `page.js`, and refused a correct test nine times (calc-haiku-4). | Member reads are taken from code only: comments and string contents are blanked first. | `test_kit`. |
 | 214 | H | The web brief's "the one-file page cannot load paths" was read as an order to paste the modules into `index.html`; the plan said so, the gate then found them unused, and no page could pass (calc-haiku-5, eleven attempts). | The brief says the page loads modules and the harness builds the one-file copy; the finding says what to do. | `test_kit`; calc-haiku-6. |
+| 215 | H | A refusing rule went live without being run over work already known to be good: the supplied-file rule (row 204) refused calc-haiku-4's correct test nine times (row 213), and nothing ran it over earlier accepted tests first. | `tests/data/corpus/` holds the plan and every accepted file of the recorded runs (`scripts/corpus.py`), plus calc-haiku-4's refused test; the gate's static refusals and the plan checks must accept all of it but what `refused.tsv` lists with its row. | `test_kit` (`checkCorpus`; it fails with row 213's fix taken out). |
 
 ## Unbuilt Self-Mending Infrastructure
 
