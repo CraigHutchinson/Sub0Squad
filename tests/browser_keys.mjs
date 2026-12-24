@@ -19,6 +19,8 @@ if (findChrome()) {
   await page.click('#b');
   await page.fill('#a', '-7.5');
   assert.equal(await page.eval(() => document.querySelector('#a').value), '-7.5');
+  // a selector that matches nothing is said in words, with what the page has
+  await assert.rejects(page.fill('#nope', '1'), /nothing matches #nope; the page has input#a/);
   await page.fill('#a', '');
   assert.equal(await page.eval(() => document.querySelector('#a').value), '');
   await page.close();

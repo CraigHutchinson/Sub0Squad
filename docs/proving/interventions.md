@@ -3,7 +3,7 @@
 **Rule:** every manual fix is a missing self-mending rule—unfinished until it has (a) a regression fixture, (b) a detector, and (c) a mending action.
 Classes: **H** harness · **P** plan/architect · **M** model weakness · **C** contract/test · **I** infra/host · **O** operation.
 
-**Next new row number: `192`.**
+**Next new row number: `193`.**
 Resolved historical rows (1–106, pre-consolidation) are preserved verbatim in [../archive.md](../archive.md) (commit `9902b38`). Only **built self-mending tables** and **open / unverified rows** stay here.
 
 ## Built Self-Mending Data
@@ -127,6 +127,7 @@ Resolved historical rows (1–106, pre-consolidation) are preserved verbatim in 
 | 190 | H | A daemon asked to stop just after a job was submitted never ended and ignored SIGTERM: the job's launch had not reached the loop, so the Completion sat in the post queue while `~Impl` joined its runner. | Teardown drops what is queued (which releases the pipeline) and drops later posts at once. | `test_e2e` (a delayed launch, then `stop`). |
 | 190 | H | The review request listed the kit's `index.html` as a file no card writes while the harness gave it to the entry card: the review ruled it out of that card, no card could obey, and planning failed twice (calc-14, $0.17). | A kit file that a card writes is not listed as supplied. | `test_planner`; calc-15. |
 | 191 | H | The design made theme, validation, result and interaction modules twice, under the root and again under the page: two owners each, never agreed in 6 review rounds. | A child named as a module elsewhere in the design is refused with the reply shown. | `test_planner`; calc-15. |
+| 192 | H | A page test selected its fields by position, which matched nothing, and `page.fill` said only that null has no focus. Both attempts to fix the test imported the runner's `net-guard.mjs`, which no brief described and the plan had named: two interface mismatches, the faulty test was restored and the developer failed against it. | `page.fill` says what did not match and what there is; the brief says the guard is never imported; a page contract names ids and tests never select by position. | calc-16. |
 
 ## Unbuilt Self-Mending Infrastructure
 

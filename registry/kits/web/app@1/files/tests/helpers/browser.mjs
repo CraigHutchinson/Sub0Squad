@@ -339,7 +339,13 @@ export async function openPage({ root = process.cwd(), path = '/', html, url, wi
   page.type = async (text) => { for (const c of text) await page.press(c === '\n' ? 'Enter' : c); };
   // Put `text` in one field, whatever holds the focus now: focus it, select what is there, and type over it.
   page.fill = async (selector, text) => {
-    await page.eval((s) => { const el = document.querySelector(s); el.focus(); el.select?.(); }, selector);
+    const missed = await page.eval((s) => {
+      const el = document.querySelector(s);
+      if (el) { el.focus(); el.select?.(); return null; }
+      return [...document.querySelectorAll('input, textarea, select')].map((e) => e.tagName.toLowerCase() + (e.id ? '#' + e.id : '')).join(', ') || 'no field';
+    }, selector);
+    // Said in words: a selector that matches nothing is most often the test's, and the reader has to see which fields there are.
+    if (missed !== null) throw new Error(`page.fill: nothing matches ${selector}; the page has ${missed}`);
     if (text === '') await page.press('Delete'); else await page.type(text);
   };
 
