@@ -3,7 +3,7 @@
 **Rule:** every manual fix is a missing self-mending rule—unfinished until it has (a) a regression fixture, (b) a detector, and (c) a mending action.
 Classes: **H** harness · **P** plan/architect · **M** model weakness · **C** contract/test · **I** infra/host · **O** operation.
 
-**Next new row number: `248`.**
+**Next new row number: `249`.**
 Resolved historical rows (1–106, pre-consolidation) are preserved verbatim in [../archive.md](../archive.md) (commit `9902b38`). Only **built self-mending tables** and **open / unverified rows** stay here.
 
 ## Built Self-Mending Data
@@ -183,6 +183,7 @@ Resolved historical rows (1–106, pre-consolidation) are preserved verbatim in 
 | 245 | H | At ambitious scope the vision added sound and vibration on errors and "opens from disk" to a two-box calculator (calc-haiku-full-1): "rich and memorable" asked for effect, not relevance. | The ambitious scope asks for additions a person using this kind of product would value for what they use it for, not effects for their own sake, and none that changes how the kit builds or delivers. | prompt census; the next full-lever run. |
 | 246 | H | 48 reports came out in 25 groups, one stub fault split per file four ways ("src/app-arith.js", "src/app-arith.js stub", "FILE: src/app-arith.js", ...). | A subject that names exactly one file or item groups by that name, worked out again on reading, so stores written before group the same way. | `test_harness_diagnostics`. |
 | 247 | H | `harness-diagnostics.md` showed a module card's "no item owns main.js" as open, though the plan polish then gave the page module main.js and styles.css (calc-haiku-9): a report is what its call saw, and nothing said when. | Each report is shown with the call that gave it, and the file says a later step may have answered it. | `test_harness_diagnostics`. |
+| 248 | H | The visual review was sent `drive.png` and the first three `drive-*.png` of fifteen, by a fixed cap, and said PASS; the reviewer itself said the divide-by-zero shot was not attached (calc-haiku-9): a check that judged less than it claims. | Every journey's shot is attached (`collectDriveImages`, now public). | `test_reviewer`. |
 
 ## Unbuilt Self-Mending Infrastructure
 

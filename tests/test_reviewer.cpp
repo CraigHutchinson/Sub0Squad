@@ -97,6 +97,15 @@ int main()
         CHECK_EQ(sub0squad::testFileReading(run, "tests/b.test.mjs"), std::string("tests/b.test.mjs: 1 of 1 fail"));
         CHECK_EQ(sub0squad::testFileReading(run, "tests/c.test.mjs"), std::string("tests/c.test.mjs: did not load"));
         CHECK_EQ(sub0squad::testFileReading(run, "tests/d.test.mjs"), std::string("tests/d.test.mjs: no test ran"));
+        {   // every drive shot goes to the visual review, drive.png first (calc-haiku-9: four of fifteen were attached, the review said PASS)
+            const fs::path shots = makeTempDir("drive-shots");
+            const std::string png = std::string("\x89PNG\r\n\x1a\n", 8) + "x";
+            for (const std::string name : {"drive.png", "drive-a.png", "drive-b.png", "drive-c.png", "drive-d.png", "drive-e.png", "notes.png"})
+                std::ofstream(shots / name, std::ios::binary) << png;
+            const auto imgs = sub0squad::collectDriveImages(shots);
+            CHECK(imgs.size() == 6 && imgs.front().first == "drive.png" && imgs.back().first == "drive-e.png");
+            removeTree(shots);
+        }
         // the brief's obligations with the leaves that own them; one nobody owns is said (calc-haiku-8: R1 "HTML, CSS and plain JavaScript")
         sub0squad::DesignModule page, calc;
         page.id = "app.page";

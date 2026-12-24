@@ -161,26 +161,6 @@ void forProductFiles(const fs::path& project, Fn&& fn)
     return defects;
 }
 
-[[nodiscard]] std::vector<std::pair<std::string, std::string>> collectDriveImages(const fs::path& project)
-{
-    std::vector<std::pair<std::string, std::string>> out;
-    std::error_code ec;
-    const auto addPng = [&](const fs::path& p) {
-        if (!fs::is_regular_file(p, ec)) return;
-        const std::string uri = encodeImageDataUri(p);
-        if (!uri.empty()) out.emplace_back(p.filename().string(), uri);
-    };
-    addPng(project / "drive.png");
-    std::vector<fs::path> extras;
-    for (fs::directory_iterator it(project, ec), end; !ec && it != end; it.increment(ec)) {
-        const std::string fn = it->path().filename().string();
-        if (fn.starts_with("drive-") && fn.ends_with(".png")) extras.push_back(it->path());
-    }
-    std::ranges::sort(extras);
-    for (std::size_t i = 0; i < extras.size() && out.size() < 4; ++i) addPng(extras[i]);
-    return out;
-}
-
 struct VisualReviewOutcome
 {
     bool ran = false;
@@ -272,6 +252,26 @@ std::string obligationTable(const std::vector<Obligation>& obligations, const st
         out += std::format("| {} | {} | {} |\n", o.id, o.text, owners.empty() ? "no module" : owners);
     }
     return out + "\n";
+}
+
+std::vector<std::pair<std::string, std::string>> collectDriveImages(const fs::path& project)
+{
+    std::vector<std::pair<std::string, std::string>> out;
+    std::error_code ec;
+    const auto addPng = [&](const fs::path& p) {
+        if (!fs::is_regular_file(p, ec)) return;
+        const std::string uri = encodeImageDataUri(p);
+        if (!uri.empty()) out.emplace_back(p.filename().string(), uri);
+    };
+    addPng(project / "drive.png");
+    std::vector<fs::path> extras;
+    for (fs::directory_iterator it(project, ec), end; !ec && it != end; it.increment(ec)) {
+        const std::string fn = it->path().filename().string();
+        if (fn.starts_with("drive-") && fn.ends_with(".png")) extras.push_back(it->path());
+    }
+    std::ranges::sort(extras);
+    for (const fs::path& p : extras) addPng(p);   // every journey's shot: a review shown four of fifteen said PASS for what it never saw (calc-haiku-9)
+    return out;
 }
 
 std::string testFileReading(const RunReport& run, const std::string& file)

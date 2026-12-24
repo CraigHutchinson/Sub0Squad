@@ -32,6 +32,9 @@ struct RepairEdits
 /// One row for each obligation of the design brief (`obligationsOf`) with the leaves whose `Covers` name it, or "no module": the report shows what nothing owns.
 [[nodiscard]] std::string obligationTable(const std::vector<Obligation>& obligations, const std::vector<DesignModule>& leaves);
 
+/// The drive's screenshots in `project` for the visual review, as (file name, data URI): `drive.png` first, then every `drive-*.png` by name, all of them.
+[[nodiscard]] std::vector<std::pair<std::string, std::string>> collectDriveImages(const std::filesystem::path& project);
+
 /// What a run did with the test file `file`, in a few words: how many of its tests passed or failed, that it did not load, or that it did not run.
 [[nodiscard]] std::string testFileReading(const RunReport& run, const std::string& file);
 
