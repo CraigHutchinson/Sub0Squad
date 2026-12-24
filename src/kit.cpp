@@ -4,6 +4,7 @@
 #include "sub0canvas/content_id.hpp"
 #include "sub0platform/file.hpp"
 #include "sub0squad/registry_files.hpp"
+#include "sub0squad/supplied.hpp"
 
 #include <algorithm>
 #include <charconv>
@@ -252,6 +253,7 @@ std::string describeKit(const KitManifest& kit)
     std::string s = std::format("- \"{}\" (test files end in \"{}\"; runs in: {}): {}\n", kit.id.str(), kit.testSuffix, joined(kit.targets, ", "),
                                 kit.ownScaffoldBrief.empty() ? kit.brief : kit.ownScaffoldBrief);
     if (!kit.cannot.empty()) s += "  It cannot: " + joined(kit.cannot, "; ") + ".\n";
+    if (const std::string supplied = suppliedView(kit, SuppliedDetail::index); !supplied.empty()) s += "  " + supplied + "\n";
     if (!kit.children.empty()) s += "  A project of it may also contain: " + joined(kit.children, ", ") + ".\n";
     if (!kit.planBrief.empty()) s += "  Its plan must supply: " + kit.planBrief + "\n";
     return s;

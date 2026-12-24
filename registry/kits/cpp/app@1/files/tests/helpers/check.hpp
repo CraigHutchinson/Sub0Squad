@@ -7,7 +7,7 @@
 #include <string>
 #include <vector>
 
-namespace check {
+namespace check::detail {   // what the macros below use; a test calls the macros
 
 struct Case { std::string name; std::function<void()> fn; };
 inline std::vector<Case>& registry() { static std::vector<Case> r; return r; }
@@ -17,10 +17,10 @@ struct Failure { std::string message, expected, actual, file; int line; };
 
 template <class T> std::string show(const T& v) { std::ostringstream o; o << v; return o.str(); }
 
-}  // namespace check
+}  // namespace check::detail
 
-#define TEST(name) static void name(); static check::Registrar registrar_##name(#name, name); static void name()
-#define CHECK(cond) do { if (!(cond)) throw check::Failure{"CHECK failed: " #cond, "", "", __FILE__, __LINE__}; } while (0)
-#define CHECK_EQ(a, b) do { const auto va_ = (a); const auto vb_ = (b); if (!(va_ == vb_)) throw check::Failure{"CHECK_EQ failed: " #a " is " + check::show(va_) + " but " #b " is " + check::show(vb_), "", "", __FILE__, __LINE__}; } while (0)
-#define CHECK_NEAR(a, b, tol) do { const double va_ = (a); const double vb_ = (b); if (!(std::fabs(va_ - vb_) <= (tol))) throw check::Failure{"CHECK_NEAR failed: " #a " is " + check::show(va_) + " but " #b " is " + check::show(vb_), "", "", __FILE__, __LINE__}; } while (0)
-#define CHECK_THROWS(expr) do { bool threw_ = false; try { (void)(expr); } catch (const std::exception&) { threw_ = true; } if (!threw_) throw check::Failure{"CHECK_THROWS failed: " #expr " did not throw", "", "", __FILE__, __LINE__}; } while (0)
+#define TEST(name) static void name(); static check::detail::Registrar registrar_##name(#name, name); static void name()
+#define CHECK(cond) do { if (!(cond)) throw check::detail::Failure{"CHECK failed: " #cond, "", "", __FILE__, __LINE__}; } while (0)
+#define CHECK_EQ(a, b) do { const auto va_ = (a); const auto vb_ = (b); if (!(va_ == vb_)) throw check::detail::Failure{"CHECK_EQ failed: " #a " is " + check::detail::show(va_) + " but " #b " is " + check::detail::show(vb_), "", "", __FILE__, __LINE__}; } while (0)
+#define CHECK_NEAR(a, b, tol) do { const double va_ = (a); const double vb_ = (b); if (!(std::fabs(va_ - vb_) <= (tol))) throw check::detail::Failure{"CHECK_NEAR failed: " #a " is " + check::detail::show(va_) + " but " #b " is " + check::detail::show(vb_), "", "", __FILE__, __LINE__}; } while (0)
+#define CHECK_THROWS(expr) do { bool threw_ = false; try { (void)(expr); } catch (const std::exception&) { threw_ = true; } if (!threw_) throw check::detail::Failure{"CHECK_THROWS failed: " #expr " did not throw", "", "", __FILE__, __LINE__}; } while (0)

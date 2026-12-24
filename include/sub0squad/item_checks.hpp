@@ -5,6 +5,7 @@
 
 #include "sub0squad/contract.hpp"
 #include "sub0squad/kit.hpp"
+#include "sub0squad/kit_gate.hpp"
 #include "sub0squad/kit_snapshot.hpp"
 #include "sub0squad/plan.hpp"
 
@@ -34,8 +35,8 @@ public:
     [[nodiscard]] std::string precheck(int attempt, const std::filesystem::path& files, bool partial) const;
     /// The files the item's workspace starts with, before any accepted output.
     [[nodiscard]] std::map<std::string, std::string> startingFiles() const;
-    /// The platform's part of the fixed system block.
-    [[nodiscard]] std::string brief() const;
+    /// The platform's part of the fixed system block (workerBrief).
+    [[nodiscard]] std::string brief(SuppliedSeen seen = SuppliedSeen::told) const;
     /// Bytes of scaffold and stubs supplied without any agent.
     [[nodiscard]] std::size_t scaffoldBytes() const;
     /// The functions the stub of `path` defines: what the delivered file must define (contract.hpp).

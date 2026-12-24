@@ -1,0 +1,45 @@
+Browser 3D JavaScript (ES modules) with **vendored offline ThreeJS r170** and `GLTFLoader` already in the workspace (zero internet, zero build step):
+- Import ThreeJS in every 3D module via `import * as THREE from '/vendor/three.module.min.js'` (never `window.THREE` or `globalThis.THREE`, which are undefined in ES modules); import `GLTFLoader` via `/vendor/GLTFLoader.js` when loading `.glb` assets from `/assets/`.
+- The supplied files (below, with what each provides) are in the workspace: do not recreate them. Test in real headless Chrome with WebGL2 through `tests/helpers/browser.mjs`: `import { openPage } from './helpers/browser.mjs'`; `openPage()` loads `index.html`, `openPage({ html })` custom HTML (it may `import` from `/src/<module>.js` or `/vendor/three.module.min.js`). Every page method is async (`page.eval`, not Playwright's evaluate). Close every page (`after(() => page.close())` or `finally`).
+  - Pure logic, physics and scoring that need no WebGL context may use the fast fake DOM, `tests/helpers/dom-stub.mjs`: `const { document, add, window, frame } = createDom()`; `add` takes a tag, then `{ id }`. `getElementById` is null unless `add` made it.
+  - Stub-test rule: tests of new behaviour must fail against stubs by assertion (not by crash/timeout); a test that rightly passes on a stub needs `// intent: guard: <reason>` on the line above it.
+
+3D Rendering & UX Invariants:
+- Use `THREE.WebGLRenderer` with antialiasing, pixel ratio capped at 2, viewport sizing, and `PCFSoftShadowMap` shadows. On `resize` set `camera.aspect` and give the renderer the window size with `false` as the third argument of `setSize`: a size read back from the canvas never grows again.
+- Build rich 3D scenes with `THREE.Group` hierarchies, `MeshStandardMaterial`, directional sunlight (casting shadows) + `HemisphereLight`, a sky/environment backdrop (`scene.background`), and `side: THREE.DoubleSide` on thin planes so no faces vanish from backface culling.
+- Hide any full-screen menu/splash overlay (`display: none`) after Start/Play so `document.elementFromPoint(cx, cy)` reaches `<canvas>`.
+- Wire every authored module into the live application from `index.html` (no dead/orphaned modules), never swallow renderer/scene/UI initialization errors in silent empty `catch` blocks, and drive real visual/DOM updates in `requestAnimationFrame`.
+- Support desktop + touch controls where appropriate, and keep pure logic modules decoupled from DOM/WebGL for fast Node unit tests.
+Supplied files (in every workspace, read only: what they provide is all there is, and nothing any item writes can add to it):
+- package.json
+- serve.mjs: The project's static server, for the integrator's check and for a person (`node serve.mjs 8080`). Tests do not use it: tests/helpers/browser.mjs serves the workspace itself.
+  startServer(port = 0, root = path.dirname(fileURLToPath(import.meta.url)))
+- tests/helpers/browser.mjs: A real browser for tests: the installed Chrome, headless, driven over its DevTools protocol. No dependencies and no downloads. The page is served from this workspace on 127.0.0.1; nothing else is reachable unless SUB0SQUAD_WEB_NETWORK=1.
+  findChrome()
+  openPage({ root = process.cwd(), path = '/', html, url, width = 1280, height = 800 } = {}): Opens a page. `path` is a file of the workspace; or give `html` (it may import '/src/x.js'); or a whole `url`.
+    returns errors, logs, dialogs, origin, send(method, params = {}, sessionId = session), on(method, fn), dialogAnswer, eval(code, ...args), waitFor(code, { timeout: asked, args = [] } = {}), goto(to), setContent(content), reload(), box(selector), move(at), click(at, { button = 'left', count = 1 } = {}), drag(from, to, { steps = 8 } = {}), tap(at), touchDrag(from, to, { steps = 8, holdMs = 300 } = {}), wheel(at, deltaY, deltaX = 0), keyDown(key), keyUp(key), press(chord), hold(key, ms), type(text), fill(selector, text), screenshot(file), pixels(selector), colours(selector), motion(selector, ms = 400), isBlank(selector), moves(selector, ms), fps(ms = 500), audible(ms = 1000), evaluate, waitForFunction, close()
+      send: Any DevTools protocol method, so nothing the browser can do is out of reach.
+      eval: Runs a function (or an expression) inside the page and returns its value; promises are awaited.
+      box: Where an element is on screen, after real layout; null when it is missing or takes no space. Supports CSS selectors and `text=<label>`.
+      move: Real pointer input at an element's centre (or {x,y}): whatever is on top receives it.
+      press: Presses and releases one key or chord: 'a', 'Enter', 'ArrowUp', ' ', 'Control+s'.
+      fill: Put `text` in one field, whatever holds the focus now: focus it, select what is there, and type over it.
+      pixels: What is really on screen (CSS, 2D, WebGL, WebGPU alike): { width, height, data } in RGBA, of one element or the whole view.
+      colours: How many different colours are shown, coarsely: 1 means a blank rectangle.
+      motion: The share (0 to 1) of pixels that change over `ms`: above 0 means it moves.
+      isBlank: Plain answers for an element (usually a canvas): is it all one colour, and does it change over time.
+      fps: Frames a second the page really achieves.
+      audible: Whether a signal reaches the speakers within `ms`.
+- tests/helpers/dom-stub.mjs: A small fake DOM for tests (no browser, no jsdom). It does NOT read index.html: a test adds every element the code looks for with add(), and getElementById is null for any other. Nothing is laid out or rendered. A canvas records what is drawn on it, and animation frames run only when a test calls frame().
+  createDom()
+    returns document {activeElement, createElement, getElementById, querySelector, querySelectorAll, addEventListener, removeEventListener, dispatch}, add(tag, props = {}, parent = body), window, frame(ms = 16)
+      frame: Runs the frames queued so far, once; returns how many ran.
+- tests/helpers/measure.mjs: Measurements of a running Three.js page: what moves, how fast and how far it turns, what input does to it, what is actually drawn, and what passes through what. The page is observed through Three's own `__THREE_DEVTOOLS__` announcements, so the product needs no hooks. Positions are world units, angles radians, times milliseconds, shares 0..1. The analyses are pure functions of the sampled frames.
+  exports: openMeasured(), record(), visibility(), coverage(), geometry(), kinematics(), controlled(), settleTime(), penetrations(), judge(), expect(), inspect() -> {schema, measured, findings}
+- tests/helpers/net-guard.mjs: Keeps test code from reaching another machine by accident. Loaded before the tests with `node --import`. It refuses every host but 127.0.0.1, ::1 and localhost with "S0Q-NET: <host> is outside this machine". A guard against accidents, not a sandbox: code that sets out to get round it can.
+  It exports nothing: nothing imports it.
+- vendor/GLTFLoader.js
+  GLTFLoader
+    returns new GLTFLoader( manager ), load( url, onLoad, onProgress, onError ), setDRACOLoader( dracoLoader ), setKTX2Loader( ktx2Loader ), setMeshoptDecoder( meshoptDecoder ), register( callback ), unregister( callback ), parse( data, path, onLoad, onError ), parseAsync( data, path )
+- vendor/three.module.min.js: @license Copyright 2010-2024 Three.js Authors SPDX-License-Identifier: MIT
+  It offers 415 names (folded: open the file to read them).

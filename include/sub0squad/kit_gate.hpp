@@ -109,9 +109,17 @@ void writeReport(const Plan& plan, const KitManifest& kit, const Delivery& deliv
 /// plan's scaffold and its given tests.
 [[nodiscard]] std::map<std::string, std::string> startingFiles(const KitManifest& kit, const Plan& plan);
 
+/// How a worker sees the kit's supplied files (supplied.hpp).
+enum class SuppliedSeen
+{
+    told,    ///< only through its brief: the brief carries what they provide, read from their code (a plain or hosted worker, a fork)
+    inView,  ///< in its own view of the project, folded and openable (a canvas worker): the brief does not repeat them
+};
+
 /// What a worker is told the workspace of `plan` holds: the kit's brief (its `ownScaffoldBrief` instead when the plan brings a scaffold and the kit has
-/// one), followed by the default fixture's brief exactly when startingFiles lays that fixture's stubs, so the files named are the files there.
-[[nodiscard]] std::string workerBrief(const KitManifest& kit, const Plan& plan);
+/// one), followed by the default fixture's brief exactly when startingFiles lays that fixture's stubs, so the files named are the files there; then,
+/// unless the worker sees them itself, what the supplied files provide.
+[[nodiscard]] std::string workerBrief(const KitManifest& kit, const Plan& plan, SuppliedSeen seen = SuppliedSeen::told);
 
 /// startingFiles, then the accepted outputs of the dependency closure of `itemId`, written into `ws`.
 [[nodiscard]] std::expected<void, std::string> buildWorkspace(const KitManifest& kit, const Plan& plan, const std::string& itemId,

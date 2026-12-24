@@ -10,6 +10,8 @@ namespace app {
 
 struct Result { std::string output; int code; };  // stdout and stderr together; the exit code (0 = success)
 
+namespace detail {   // what run uses; a test calls run
+
 #if defined(_WIN32)
 inline Result runLine(const std::string& line)
 {
@@ -52,15 +54,17 @@ inline std::string quoted(const std::string& arg)
 }
 #endif
 
-inline Result run(const std::string& args) { return !args.empty() && args[0] == '-' ? runLine(args) : runLine(quoted(args)); }
-inline Result run() { return runLine(""); }   // the program with no arguments (a test of its usage message is natural; the first full runs wrote app::run() and could not compile)
+}  // namespace detail
+
+inline Result run(const std::string& args) { return !args.empty() && args[0] == '-' ? detail::runLine(args) : detail::runLine(detail::quoted(args)); }
+inline Result run() { return detail::runLine(""); }   // the program with no arguments (a test of its usage message is natural; the first full runs wrote app::run() and could not compile)
 
 template <class... More>
 Result run(const std::string& first, const std::string& second, const More&... more)
 {
-    std::string line = quoted(first) + " " + quoted(second);
-    ((line += " " + quoted(std::string(more))), ...);
-    return runLine(line);
+    std::string line = detail::quoted(first) + " " + detail::quoted(second);
+    ((line += " " + detail::quoted(std::string(more))), ...);
+    return detail::runLine(line);
 }
 
 }  // namespace app

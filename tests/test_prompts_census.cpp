@@ -7,6 +7,7 @@
 #include "sub0squad/briefing.hpp"
 #include "sub0squad/fork.hpp"
 #include "sub0squad/kit.hpp"
+#include "sub0squad/kit_gate.hpp"
 #include "sub0squad/node.hpp"
 #include "sub0squad/overseer.hpp"
 #include "sub0squad/plan.hpp"
@@ -213,6 +214,7 @@ int main()
         census("kit.describe", id, describeKit(kit));
         census("kit.detail", id, kitDetail(kit));
         census("kit.detail-json", id, kitDetail(kit, true));
+        census("kit.worker-brief", id, workerBrief(kit, Plan{}));   // the brief every worker of the kit reads, with its supplied files' view
     }
     census("kit.index", "all", kitIndex(every));
     census("kit.index-json", "all", kitIndex(every, true));

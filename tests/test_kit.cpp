@@ -8,6 +8,7 @@
 #include "sub0squad/kit_gate.hpp"
 #include "sub0squad/plan.hpp"
 #include "sub0squad/kit_snapshot.hpp"
+#include "sub0squad/supplied.hpp"
 #include "sub0squad/triage.hpp"
 
 #include <algorithm>
@@ -518,7 +519,8 @@ void checkKitTexts()
         if (total > 1500) std::fprintf(stderr, "kit %s: its texts are %zu tokens together, over 1500\n", kit.id.str().c_str(), total);
         CHECK(total <= 1500);
     }
-    CHECK(kitsSeen >= 5 && pathsSeen > 20 && callsSeen > 30);   // the scans found what they look for
+    if (callsSeen <= 10) std::fprintf(stderr, "the scans found %zu calls\n", callsSeen);
+    CHECK(kitsSeen >= 5 && pathsSeen > 20 && callsSeen > 10);   // the scans found what they look for
 
     std::size_t briefs = 0;
     for (const KitFixture& fixture : builtinFixtures()) {
@@ -545,7 +547,7 @@ void checkKitTexts()
         bare.kit = own.kit = kit->id.str();
         own.scaffold.push_back({"src/x.cpp", "int x;\n"});
         CHECK(workerBrief(*kit, bare).contains(fixture.brief) && workerBrief(*kit, bare).starts_with(kit->brief));
-        CHECK(workerBrief(*kit, own) == (kit->ownScaffoldBrief.empty() ? kit->brief : kit->ownScaffoldBrief));
+        CHECK(workerBrief(*kit, own).starts_with(kit->ownScaffoldBrief.empty() ? kit->brief : kit->ownScaffoldBrief) && !workerBrief(*kit, own).contains(fixture.brief));
     }
     CHECK(briefs >= 2);   // the C++ and Python calculators
 
@@ -562,9 +564,102 @@ void checkKitTexts()
            std::vector<std::string>{"createDom", "page.flyAway"}));
 }
 
+/// What a kit's supplied files provide, read from their code (supplied.hpp): the view each role is shown and the rule that refuses a test relying on more.
+void checkSupplied()
+{
+    const KitManifest& app = builtinKit("web/app@1");
+    const auto& files = suppliedFiles(app);
+    const auto file = [&](std::string_view path) {
+        const auto it = std::ranges::find(files, path, &SuppliedFile::path);
+        return it == files.end() ? nullptr : &*it;
+    };
+    const auto member = [](const std::vector<SuppliedMember>& in, std::string_view name) {
+        const auto it = std::ranges::find(in, name, &SuppliedMember::name);
+        return it == in.end() ? nullptr : &*it;
+    };
+    const SuppliedFile* browser = file("tests/helpers/browser.mjs");
+    const SuppliedFile* dom = file("tests/helpers/dom-stub.mjs");
+    const SuppliedFile* guard = file("tests/helpers/net-guard.mjs");
+    const SuppliedFile* serve = file("serve.mjs");
+    CHECK(browser && dom && guard && serve && file("index.html") == nullptr);   // the stub page is the plan's to replace, not supplied tooling
+    if (!browser || !dom || !guard || !serve) return;
+    const SuppliedMember* openPage = member(browser->members, "openPage");
+    CHECK(openPage && openPage->signature.contains("html") && !openPage->summary.empty());
+    // The page object a test drives: its literal fields, the members assigned to it and their aliases, not what a function inside it returns.
+    if (openPage) {
+        for (const char* name : {"errors", "eval", "evaluate", "waitFor", "click", "fill", "press", "pixels", "isBlank", "close"})
+            CHECK(member(openPage->returns, name) != nullptr);
+        CHECK(member(openPage->returns, "data") == nullptr);
+        CHECK(member(openPage->returns, "fill") && member(openPage->returns, "fill")->signature == "(selector, text)");
+    }
+    const SuppliedMember* createDom = member(dom->members, "createDom");
+    CHECK(createDom && createDom->returns.size() == 4);   // document, add, and what createWindow gives: window, frame
+    if (createDom) {
+        CHECK(member(createDom->returns, "add") && member(createDom->returns, "add")->signature.starts_with("(tag, props"));
+        CHECK(member(createDom->returns, "frame") && member(createDom->returns, "document") && member(createDom->returns, "document")->returns.size() > 4);
+    }
+    CHECK(guard->script && guard->members.empty() && guard->purpose.contains("--import"));
+    CHECK(serve->members.size() == 1 && serve->members[0].name == "startServer");
+
+    // Every helper a kit authors says what it is for in its opening comment; a vendored library is read as it ships.
+    for (const KitManifest& kit : builtinKits().all())
+        for (const SuppliedFile& f : suppliedFiles(kit)) {
+            const bool code = f.path.ends_with(".mjs") || f.path.ends_with(".js") || f.path.ends_with(".py") || f.path.ends_with(".hpp") || f.path.ends_with(".cpp");
+            if (!code || f.path.starts_with("vendor/") || !f.purpose.empty()) continue;
+            std::fprintf(stderr, "kit %s: %s does not open with a comment that says what it is for\n", kit.id.str().c_str(), f.path.c_str());
+            CHECK(false);
+        }
+    // C++ helpers offer what a test calls (the macros, app::run), not what the macros use.
+    const auto& cpp = suppliedFiles(builtinKit("cpp/app@1"));
+    const auto check = std::ranges::find(cpp, std::string_view{"tests/helpers/check.hpp"}, &SuppliedFile::path);
+    CHECK(check != cpp.end() && member(check->members, "CHECK_EQ") && !std::ranges::any_of(check->members, [](const auto& m) { return m.name.contains("detail"); }));
+
+    // The views: a worker's fits its room (a large vendored library is folded to a count); a planner's names what exists and nothing else.
+    for (const KitManifest& kit : builtinKits().all()) {
+        const std::string worker = suppliedView(kit, SuppliedDetail::signatures, kSuppliedRoom);
+        CHECK(worker.size() <= kSuppliedRoom);
+        CHECK(workerBrief(kit, Plan{}).contains(worker));
+        CHECK(worker.empty() || !workerBrief(kit, Plan{}, SuppliedSeen::inView).contains(worker));   // a canvas worker's view shows the files themselves
+    }
+    const std::string worker = suppliedView(app, SuppliedDetail::signatures, kSuppliedRoom);
+    CHECK(worker.contains("add(tag, props = {}, parent = body)") && worker.contains("fill(selector, text)") && worker.contains("It exports nothing"));
+    CHECK(suppliedView(builtinKit("web/3d@1"), SuppliedDetail::signatures, kSuppliedRoom).contains("folded: open the file"));
+    const std::string index = suppliedView(builtinKit("web/3d@1"), SuppliedDetail::index);
+    CHECK(index.contains("serve.mjs (startServer)") && index.contains("net-guard.mjs (nothing to import)") && index.contains("a library of") && !index.contains("ACESFilmicToneMapping"));
+    CHECK(describeKit(app).contains("openPage") && !describeKit(app).contains("serveStatic"));
+
+    // The gate's rule: a test that relies on something a supplied file does not provide (calc-haiku-1: `serve.serveStatic`; calc-20's kind: a page member).
+    const auto refused = [&](const KitManifest& kit, const std::string& path, const std::string& source, std::string_view says) {
+        const auto found = unsuppliedUses(kit, path, source);
+        if (found.size() != 1 || !found[0].contains(says)) {
+            std::fprintf(stderr, "%s: expected one refusal saying '%s', got %zu\n", path.c_str(), std::string{says}.c_str(), found.size());
+            for (const auto& f : found) std::fprintf(stderr, "  %s\n", f.c_str());
+        }
+        CHECK(found.size() == 1 && found[0].contains(says));
+    };
+    refused(app, "tests/page.test.mjs", "before(async () => { const serve = await import('../serve.mjs'); if (typeof serve.serveStatic !== 'function') throw 0; });",
+            "`serveStatic` of serve.mjs, which provides only: startServer");
+    refused(app, "tests/page.test.mjs", "import { serveStatic } from '../serve.mjs';\n", "serveStatic");
+    refused(app, "tests/page.test.mjs", "const s = (await import('../serve.mjs')).serveStatic;\n", "serveStatic");
+    refused(app, "tests/page.test.mjs", "import { openPage } from './helpers/browser.mjs';\nlet page;\nbefore(async () => { page = await openPage(); });\n"
+                                        "test('x', async () => { await page.fill('#a', '1'); await page.fillForm('#a'); assert.deepEqual(page.errors, []); });\n",
+            "`page.fillForm`");
+    refused(app, "tests/logic.test.mjs", "import { createDom } from './helpers/dom-stub.mjs';\nconst { document, add, body } = createDom();\n", "`body`");
+    refused(app, "tests/a.test.mjs", "import guard from './helpers/net-guard.mjs';\n", "has none");
+    refused(builtinKit("py/app@1"), "tests/app_test.py", "from helpers.cli import run, runner\n", "`runner` of tests/helpers/cli.py");
+    // What the supplied files do provide, and what is not theirs (the project's own modules, node's), is no business of the rule.
+    CHECK(unsuppliedUses(app, "tests/page.test.mjs",
+                         "import { startServer } from '../serve.mjs';\nimport { openPage as open } from './helpers/browser.mjs';\nimport { thing } from '../src/thing.js';\n"
+                         "import assert from 'node:assert/strict';\nconst page = await open({ html: '<p>' });\nawait page.click('#a'); page.errors.length; await page.close();\n"
+                         "const { document, add, frame } = (await import('./helpers/dom-stub.mjs')).createDom();\n").empty());
+    CHECK(unsuppliedUses(builtinKit("py/app@1"), "tests/app_test.py", "import unittest\nfrom helpers.cli import run\nfrom calc.core import evaluate\n").empty());
+    CHECK(unsuppliedUses(builtinKit("cpp/app@1"), "tests/a.test.cpp", "#include \"helpers/check.hpp\"\nTEST(x) { CHECK_FOO(1); }\n").empty());   // the compiler says
+}
+
 int main()
 {
     registerBuiltinRunners();
+    checkSupplied();
     checkRetiredPathGone();
     checkKitTexts();
     checkEmbedded();

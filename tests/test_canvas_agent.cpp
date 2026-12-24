@@ -342,6 +342,9 @@ int main()
             CHECK(rq[3].last().find("this read cost a turn") != std::string::npos);
             CHECK_EQ(rq[0].messages[0].second, rq[3].messages[0].second);        // the system message never changes between turns
             CHECK(rq[3].messages[0].second.find("=== READ: <path>") != std::string::npos);
+            // The supplied files are in the project view, folded and openable, so the brief does not list them a second time.
+            CHECK(rq[0].messages[0].second.find("Supplied files (") == std::string::npos);
+            CHECK(rq[0].all().find("tests/helpers/cli.py") != std::string::npos);
         }
         CHECK(slurp(attemptDir(d, 2) / "agent.json").find("\"reads\":3,\"redundantReads\":2") != std::string::npos);
     }

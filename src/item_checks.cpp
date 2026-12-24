@@ -46,9 +46,9 @@ std::map<std::string, std::string> ItemChecks::startingFiles() const
     return kit_ ? sub0squad::startingFiles(*kit_, plan_) : std::map<std::string, std::string>{};
 }
 
-std::string ItemChecks::brief() const
+std::string ItemChecks::brief(SuppliedSeen seen) const
 {
-    return kit_ ? workerBrief(*kit_, plan_) : std::string{};
+    return kit_ ? workerBrief(*kit_, plan_, seen) : std::string{};
 }
 
 std::size_t ItemChecks::scaffoldBytes() const { return kit_ ? bytesOf(sub0squad::startingFiles(*kit_, Plan{})) : 0; }

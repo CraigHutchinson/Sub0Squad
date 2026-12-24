@@ -1,4 +1,4 @@
-// A real browser for tests: the installed Chrome, headless, driven over its DevTools protocol. Provided by the harness; agents do not write it.
+// A real browser for tests: the installed Chrome, headless, driven over its DevTools protocol.
 // No dependencies and no downloads. The page is served from this workspace on 127.0.0.1; nothing else is reachable unless SUB0SQUAD_WEB_NETWORK=1.
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:http';
@@ -330,7 +330,7 @@ export async function openPage({ root = process.cwd(), path = '/', html, url, wi
   };
   page.keyDown = (key) => keyEvent('keyDown', key, MODIFIERS[key] ?? 0);
   page.keyUp = (key) => keyEvent('keyUp', key, 0);
-  /** 'a', 'Enter', 'ArrowUp', ' ', 'Control+s'. */
+  /** Presses and releases one key or chord: 'a', 'Enter', 'ArrowUp', ' ', 'Control+s'. */
   page.press = async (chord) => {
     const parts = chord.length > 1 ? chord.split('+') : [chord];
     const key = parts.pop();

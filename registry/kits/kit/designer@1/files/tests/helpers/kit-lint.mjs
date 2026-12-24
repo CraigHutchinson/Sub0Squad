@@ -1,4 +1,4 @@
-// The kit rules, checked in Node on a candidate kit directory. Provided by the harness; agents do not write it.
+// The kit rules, checked in Node on a candidate kit directory.
 // lintKit(dir) returns a list of problems, empty when the candidate passes. It reads files only: it never runs the tool a kit is for.
 import { readFileSync, readdirSync, existsSync, statSync } from 'node:fs';
 import { join, basename, dirname } from 'node:path';

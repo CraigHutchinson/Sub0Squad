@@ -2,18 +2,14 @@
   Tasks: command-line program, native application
   Themes: c++, cmake
 - "cpp/app@1" (test files end in ".test.cpp"; runs in: native): C++20, standard library only, built with CMake and Ninja under -Wall -Wextra -Werror (a warning is a failure). The library is every src/*.cpp except src/main.cpp; the command-line app is src/main.cpp (built only when it exists); every tests/NAME.test.cpp is its own test executable.
-Already in the workspace (do not recreate): CMakeLists.txt and tests/helpers/. tests/helpers/check.hpp gives TEST(name){...}, CHECK(cond), CHECK_EQ(a, b), CHECK_NEAR(a, b, tol) and CHECK_THROWS(expr), and tests/helpers/main.cpp is its runner. A failure shows each side's own text and value, so write the value under test first and the constant you expect second. A test file includes the project's own header and "helpers/check.hpp" and defines only TEST cases (no main).
-To test the command-line app a test file includes "helpers/app.hpp" and calls app::run, which runs the built app and returns .output (stdout and stderr together) and .code (the exit code):
-- app::run("sample label") gives the program ONE argument, the whole string;
-- app::run("--name \"sample label\"") reads a string that starts with - as a command line of options;
-- app::run("ARG1", "ARG2") gives one argument per string;
-- app::run() gives no arguments.
+Already in the workspace (do not recreate; listed below with what each provides): CMakeLists.txt and tests/helpers/. A test file includes the project's own header and "helpers/check.hpp" and defines only TEST cases (no main). A failure shows each side's own text and value, so write the value under test first and the constant you expect second. To test the command-line app a test file includes "helpers/app.hpp" and calls app::run, which runs the built app: one string is ONE argument, a string that starts with - is a command line of options, and several strings are one argument each.
 The plan's scaffold supplies the project's own headers and a stub of every source file a developer writes (src/main.cpp too when there is an app). A tester's tests of new behaviour fail against those stubs, by a failed check rather than a crash, a hang or a build error; a test that rightly passes there has the comment `// intent: guard: <reason>` on the line above it. A developer's file must pass every test.
   It cannot: use third-party libraries; reach the internet.
+  Supplied (read only; nothing can be added to them): tests/helpers/app.hpp (app::Result, app::run); tests/helpers/check.hpp (TEST, CHECK, CHECK_EQ, CHECK_NEAR, CHECK_THROWS).
   Its plan must supply: The interface comes first. For a native (C++) project the PLAN carries the project's own interface as scaffold FILE blocks: a header that declares what the developers implement, and a STUB for every source file a developer writes (every declared function defined, returning a neutral value such as 0, an empty string or NaN, and never throwing, so the tester's tests fail against it instead of crashing). The stubs must compile with -Wall -Wextra -Werror (a parameter a stub does not use needs a cast to void). The harness supplies the build file and the test helpers (CMakeLists.txt, tests/helpers/); do not write those.
   Needs: cmake, ninja, cxx
 runner: ctest
-content: b110b8090750923bf0384c38b3c0a25d416b57a6
+content: f897228a136c9f8556936577a0271f9404593404
 files:
   instrument CMakeLists.txt
   instrument tests/helpers/app.hpp

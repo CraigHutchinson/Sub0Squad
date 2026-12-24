@@ -1,4 +1,4 @@
-// A small fake DOM for tests (no browser, no jsdom). Provided by the harness; agents do not write it.
+// A small fake DOM for tests (no browser, no jsdom).
 // It does NOT read index.html: a test adds every element the code looks for with add(), and getElementById is null for any other.
 // Nothing is laid out or rendered. A canvas records what is drawn on it, and animation frames run only when a test calls frame().
 class Element {

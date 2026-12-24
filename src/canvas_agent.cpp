@@ -225,7 +225,8 @@ int runCanvasAttempt(const AttemptContext& a)
     const std::set<std::string> allowed(a.item->files.begin(), a.item->files.end());
     const ItemChecks checks{a.dir, *a.plan, a.itemId};
     pinAccepted(*a.plan, *a.item, a.attempt, a.dir);   // what the acceptance lands against, and what a `since` brief is measured from
-    std::string system = canvasSystemBlock(workOf(*a.item), checks.brief(), a.stance);
+    // The project view below shows the supplied files themselves, folded, and a READ opens any of them: the brief does not list them again.
+    std::string system = canvasSystemBlock(workOf(*a.item), checks.brief(SuppliedSeen::inView), a.stance);
     const char* const rangeMode = std::getenv("SUB0SQUAD_EDIT_ADDRESS");
     const bool visibleRanges = rangeMode != nullptr && std::string_view{rangeMode} == "visible-range";
     if (visibleRanges) useVisibleRangePrompt(system);

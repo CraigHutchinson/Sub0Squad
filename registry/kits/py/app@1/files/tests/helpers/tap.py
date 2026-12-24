@@ -1,4 +1,4 @@
-# Runs one unittest file and prints a TAP report (the same shape the other harnesses print). `--timeout SECONDS` before the file limits each test.
+# The runner: it runs one unittest file and prints a TAP report (the same shape the other harnesses print); a test does not import it. `--timeout SECONDS` before the file limits each test.
 import importlib.util
 import os
 import signal

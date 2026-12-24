@@ -1,3 +1,4 @@
+// The runner of every test executable: it runs each TEST case once and prints a TAP report; it exits non-zero when a case fails.
 #include "helpers/check.hpp"
 
 #include <cstdio>
@@ -16,13 +17,13 @@ int main()
 {
     int pass = 0, fail = 0, n = 0;
     std::printf("TAP version 13\n");
-    for (const auto& c : check::registry()) {
+    for (const auto& c : check::detail::registry()) {
         ++n;
         try {
             c.fn();
             ++pass;
             std::printf("ok %d - %s\n", n, c.name.c_str());
-        } catch (const check::Failure& f) {
+        } catch (const check::detail::Failure& f) {
             ++fail;
             std::printf("not ok %d - %s\n  ---\n  error: %s\n  location: '%s:%d'\n  ...\n", n, c.name.c_str(), one(f.message).c_str(), f.file.c_str(), f.line);
         } catch (const std::exception& e) {

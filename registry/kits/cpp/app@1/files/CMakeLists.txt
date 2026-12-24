@@ -1,3 +1,4 @@
+# The build of every project of this kind: the library, the program and one test executable per tests/<name>.test.cpp (below).
 cmake_minimum_required(VERSION 3.20)
 project(project LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 20)

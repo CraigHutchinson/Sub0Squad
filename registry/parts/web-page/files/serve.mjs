@@ -1,3 +1,5 @@
+// The project's static server, for the integrator's check and for a person (`node serve.mjs 8080`). Tests do not use it: tests/helpers/browser.mjs serves
+// the workspace itself.
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';

@@ -1,4 +1,4 @@
-// Keeps test code from reaching another machine by accident. Provided by the harness; agents do not write it.
+// Keeps test code from reaching another machine by accident.
 // Loaded before the tests with `node --import`. It refuses every host but 127.0.0.1, ::1 and localhost with "S0Q-NET: <host> is outside this machine".
 // A guard against accidents, not a sandbox: code that sets out to get round it can.
 import net from 'node:net';

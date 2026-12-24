@@ -1,0 +1,54 @@
+Write src/asset.mesh.json as mesh-recipe-1 JSON: schema, materials [{name,colour:[r,g,b],metallic}], blocks [{name,low:[x,y,z],high:[x,y,z],material,inset, optional angleDegrees}], revision {block,above,offset:[dx,dy,dz]}, optional capsules [{name,center:[x,y,z],radius,height,material}]. Recipe geometry uses Blender metre-scale Z-up (GLB [x,y,z] = Blender [x,z,-y]); the given test uses metre-scale Y-up. A box uses inset=0 and no angle. Capsule height includes both hemispheres and must be at least twice its radius. Omit the given mappedMaterial from materials: the kit defines it itself. Reference its name on the appropriate geometry. Define the other contract materials. The revision moves vertices strictly above its Blender Z threshold; to move only a box's top face, set above halfway between the block's low Z and high Z, never equal to high Z. Part names must match any given parts contract. A scoped grip author writes src/grip.texture.json in grip-texture-1 form when requested.
+Supplied files (in every workspace, read only: what they provide is all there is, and nothing any item writes can add to it):
+- tests/helpers/mesh/author.py: Run through Blender's embedded Python, once for authoring and once for revision.
+  material(name, colour, metallic=0.0)
+  printed_panel(recipe, name)
+  block(name, low, high, mat, root, inset=0, angle_degrees=0)
+  capsule(name, center, radius, height, mat, root): Create a closed Z-up capsule with a cylindrical middle and hemispherical ends.
+  read_recipe(path)
+  author(fixture, recipe)
+  retained_contract(fixture)
+  save_and_export(output, label)
+  main()
+- tests/helpers/mesh/consumer.py: Independent consumer of the fixture's static GLB profile. Does not import bpy.
+  Refusal: A failed interchange check with a stable report code.
+  require(condition, code, detail)
+  close(actual, expected)
+  digest(data)
+  decode_glb(data)
+  encode_glb(doc, binary): Repack JSON-only fault mutations with the unchanged exported BIN chunk.
+  transform(node)
+  place(points, matrix)
+  bounds(points)
+  Surface
+  Triangle
+  Prop
+  bytes_view(doc, binary, index)
+  accessor(doc, binary, index, shape, components)
+  root_index(doc)
+  surfaces(doc, binary, fixture)
+  check_parts(parts, fixture, revision): Check an optional owner-supplied part contract against decoded GLB geometry.
+  load_prop(data, fixture, revision)
+  placement_matrix(placement)
+  proxy_triangles(extents)
+  review_camera(proxy, matrix)
+  unit(vector)
+  render(triangles, matrix, mode, target, camera, label)
+  Slot
+    returns replace(self, prop)
+  fault_checks(data, fixture, output)
+  prove(output, fixture)
+  main()
+- tests/helpers/mesh/preview.html
+- tests/helpers/mesh/run.py: Build, revise and independently verify the local Blender mesh fixture.
+  HERE(__file__)
+  run_stage(command, log, timeout)
+  BrowserProof
+    returns handle_starttag(self, tag, attrs)
+  chrome_dom(chrome, output, html): Read the completed DOM with an isolated, offline headless Chrome profile.
+  capture_in_chrome(chrome, output, glb, pose="static", attachment_script=""): Return the real browser measurements and PNG for a supplied GLB.
+  preview_in_chrome(chrome, output, report)
+  grip_fixture(contract, output): Resolve a delegated paint recipe from the accepted workspace dependency.
+  main()
+- tests/helpers/mesh/skin.js: The proving profile evaluates joint transforms and linear blend skinning at clip endpoints. It uses the exact GLB buffers consumed by the WebGL2 preview.
+  It exports nothing: nothing imports it.

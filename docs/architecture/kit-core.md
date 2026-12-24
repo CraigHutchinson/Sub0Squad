@@ -389,6 +389,23 @@ is refused. Once read a kit is its files: the names are not kept, so the content
 self-contained directory, and a user's kit may name a built-in part. `test_kit` refuses two identical files under `registry/kits` or
 `registry/parts`: a helper is written once.
 
+**What the supplied files provide is read from their code** (`supplied.hpp`, L2), never written in a brief. For every instrument file
+`suppliedFiles` gives its purpose (its opening comment: every helper a kit authors has one, `test_kit` checks) and its members: a
+script's exports (a function's signature, its doc line, and the members of the object it returns, so a test sees that `openPage()` gives
+`fill(selector, text)` and no `fillForm`), a Python file's public names, a header's declarations and function-like macros outside any
+`detail` namespace (the C++ helpers keep their machinery in `check::detail` and `app::detail`). Three views of it:
+
+- a worker's brief (`workerBrief`) ends with the signatures view, fitted to `kSuppliedRoom` by folding the largest file first (to its
+  names, then to a count: `vendor/three.module.min.js` is "415 names, open the file"). A canvas worker is not told it
+  (`SuppliedSeen::inView`): its project view already shows the supplied files folded, and a READ opens any of them;
+- the planner's description of each kit (`describeKit`) ends with one line naming each file and what it exports, so a plan's acceptance
+  names only what exists (calc-haiku-1's plan required a `serveStatic` that `serve.mjs` never had);
+- `unsuppliedUses(kit, path, source)` lists what a test uses of a supplied file that the file does not provide: a named, default,
+  namespace or dynamic import, and a member read of what one of its functions returned. The gate refuses such a test when it is written
+  (section 7).
+
+The briefs say how to use the helpers (which to choose, what to close, what to wait for) and no longer list their methods.
+
 Long text fields (`brief`, `facts`, `ownScaffoldBrief`) may be given as `"@file:brief.md"`, read from the kit directory (`readKitDir` hands those files to `parseKit`; `writeKitDir` writes the canonical `toJson`, texts inline); this keeps the
 manifest small and the prose editable. The same layout serves the user's kits directory (`<state>/kits/`) and the snapshot
 (`<workflow>/kits/`). A kit directory is refused for: a link or other non-file, a file over 1 MiB, a directory other than `files/`,

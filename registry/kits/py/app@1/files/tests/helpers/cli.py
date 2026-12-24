@@ -1,3 +1,4 @@
+"""Runs the project's program for a test: `from helpers.cli import run`."""
 import subprocess
 import sys
 from pathlib import Path
@@ -12,6 +13,6 @@ def package():
 
 
 def run(*args, stdin=None):
-    """Run the app (python -m PACKAGE ARGS) from the project root; returns (stdout and stderr together, exit code)."""
+    """Run the app (python -m PACKAGE, one argument per string) from the project root; returns (stdout and stderr together, exit code)."""
     p = subprocess.run([sys.executable, "-B", "-m", package(), *args], input=stdin, capture_output=True, text=True, timeout=30)
     return p.stdout + p.stderr, p.returncode

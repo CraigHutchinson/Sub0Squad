@@ -1,5 +1,6 @@
 #include "sub0squad/run_record.hpp"
 #include "sub0squad/kit_gate.hpp"
+#include "sub0squad/supplied.hpp"
 #include "sub0squad/enhance.hpp"
 #include "sub0squad/stubs.hpp"
 #include "sub0squad/run_store.hpp"
@@ -725,12 +726,15 @@ std::map<std::string, std::string> startingFiles(const KitManifest& kit, const P
     return files;
 }
 
-std::string workerBrief(const KitManifest& kit, const Plan& plan)
+std::string workerBrief(const KitManifest& kit, const Plan& plan, SuppliedSeen seen)
 {
-    if (!plan.scaffold.empty() || !plan.base.empty()) return kit.ownScaffoldBrief.empty() ? kit.brief : kit.ownScaffoldBrief;
+    // What the supplied files provide, read from them: no brief lists a helper's methods, so none can name one the helper does not have.
+    const std::string supplied = seen == SuppliedSeen::told ? suppliedView(kit, SuppliedDetail::signatures, kSuppliedRoom) : std::string{};
+    const auto withSupplied = [&](const std::string& brief) { return supplied.empty() ? brief : brief + (brief.ends_with('\n') ? "" : "\n") + supplied; };
+    if (!plan.scaffold.empty() || !plan.base.empty()) return withSupplied(kit.ownScaffoldBrief.empty() ? kit.brief : kit.ownScaffoldBrief);
     for (const KitFixture& fixture : builtinFixtures())
-        if (fixture.isDefault && fixture.kit == kit.id && !fixture.brief.empty()) return kit.brief + "\n" + fixture.brief;
-    return kit.brief;
+        if (fixture.isDefault && fixture.kit == kit.id && !fixture.brief.empty()) return withSupplied(kit.brief + "\n" + fixture.brief);
+    return withSupplied(kit.brief);
 }
 
 std::expected<void, std::string> buildWorkspace(const KitManifest& kit, const Plan& plan, const std::string& itemId, const std::filesystem::path& workflowDir,
