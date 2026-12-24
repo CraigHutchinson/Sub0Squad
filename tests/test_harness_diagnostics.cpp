@@ -110,6 +110,15 @@ int main()
         CHECK(bare.size() == 2 && bare[0].role == "system" && bare[0].content == paragraph);
         setDiagnostics(false);
     }
+    {   // reports worded apart about one fault meet by the files and items they name (calc-haiku-6: 24 of 28 reports on a few faults, in 28 groups)
+        std::vector<HarnessReportGroup> groups(3);
+        groups[0] = {"model", "contradictory", "`Source file: src/app-page.js` (task header)", 2, {"planner"}, {"dev-app-page writes index.html."}};
+        groups[1] = {"model", "contradictory", "All Modules entry for app.page", 1, {"planner"}, {"it gives 'src/app-page.js', but the page has no script."}};
+        groups[2] = {"model", "missing", "tests/helpers/browser.mjs", 1, {"reviewer"}, {"not shown"}};
+        const std::string md = harnessDiagnosticsMarkdown(groups);
+        CHECK(has(md, "- `src/app-page.js`: 3; 1, 2\n"));
+        CHECK(!has(md, "- `dev-app-page`") && !has(md, "- `tests/helpers/browser.mjs`"));   // named by one group only
+    }
     {   // the call seam: off, the request is the caller's and nothing is recorded; on, the reply comes back without its reports, which are recorded and grouped
         const fs::path d = makeTempDir("diag-calls");
         const std::string reply = block("missing: Supplied/page.js - no openPage\n") + "{\"ok\":true}";

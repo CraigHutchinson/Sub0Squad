@@ -9,9 +9,12 @@
 #include <cctype>
 #include <cstdlib>
 #include <format>
+#include <functional>
 #include <map>
 #include <print>
+#include <set>
 #include <tuple>
+#include <utility>
 
 namespace sub0squad {
 
@@ -36,6 +39,30 @@ constexpr std::string_view kCategories[] = {"missing", "contradictory", "refused
         if (const auto p = rest.find(dash); p != std::string_view::npos && p < at) { at = p; width = dash.size(); }
     if (at == std::string_view::npos) return {{}, trimmed(rest)};
     return {trimmed(rest.substr(0, at)), trimmed(rest.substr(at + width))};
+}
+
+/// The files and items a report names (`src/app-page.js`, `index.html`, `dev-app-page`): what the harness itself has names for, so reports worded apart meet.
+[[nodiscard]] std::set<std::string> namedThings(std::string_view text)
+{
+    std::set<std::string> out;
+    const auto take = [&](std::string word) {
+        while (!word.empty() && (word.back() == '.' || word.back() == '-' || word.back() == '/')) word.pop_back();
+        while (!word.empty() && (word.front() == '.' || word.front() == '-' || word.front() == '/')) word.erase(0, 1);
+        const auto slash = word.find('/');
+        const bool path = slash != std::string::npos && slash > 0 && std::ranges::any_of(word, [](unsigned char c) { return std::isalpha(c); });
+        const auto dot = word.rfind('.');
+        static const std::set<std::string_view> kinds{"js", "mjs", "html", "css", "json", "md", "py", "cpp", "hpp", "h", "txt"};
+        const bool file = dot != std::string::npos && dot > 0 && kinds.contains(std::string_view{word}.substr(dot + 1));
+        const bool item = (word.starts_with("dev-") || word.starts_with("test-")) && word.size() > 5;
+        if (path || file || item) out.insert(word);
+    };
+    std::string word;
+    for (const char c : text) {
+        if (std::isalnum(static_cast<unsigned char>(c)) || c == '_' || c == '.' || c == '/' || c == '*' || c == '-') { word += c; continue; }
+        take(std::exchange(word, {}));
+    }
+    take(word);
+    return out;
 }
 
 }  // namespace
@@ -207,6 +234,29 @@ std::string harnessDiagnosticsMarkdown(const std::vector<HarnessReportGroup>& gr
                      "`--harness-diagnostics`), read from the run store's `harness` layer. It is data for whoever builds the harness: no model reads it, and nothing "
                      "in it changed a verdict, a revision or a count.\n\n" +
                      std::format("{} report(s) from calls, in {} group(s), the most reported first.\n", reports, groups.size());
+    // The groups are by the words a call chose; the files and items they name are the harness's own, so several groups about one fault meet here.
+    struct Named { std::string name; int reports = 0; std::vector<int> groups; };
+    std::vector<Named> named;
+    for (std::size_t i = 0; i < groups.size(); ++i) {
+        std::string all = groups[i].subject;
+        for (const std::string& text : groups[i].texts) all += "\n" + text;
+        for (const std::string& name : namedThings(all)) {
+            auto at = std::ranges::find(named, name, &Named::name);
+            if (at == named.end()) at = named.insert(named.end(), Named{name, 0, {}});
+            at->reports += groups[i].calls;
+            at->groups.push_back(static_cast<int>(i) + 1);
+        }
+    }
+    std::erase_if(named, [](const Named& x) { return x.groups.size() < 2; });
+    std::ranges::stable_sort(named, std::greater{}, &Named::reports);
+    if (!named.empty()) {
+        md += "\nNamed in more than one group (report count; group numbers):\n\n";
+        for (const Named& x : named) {
+            std::string at;
+            for (const int g : x.groups) at += (at.empty() ? "" : ", ") + std::to_string(g);
+            md += std::format("- `{}`: {}; {}\n", x.name, x.reports, at);
+        }
+    }
     int n = 0;
     for (const auto& g : groups) {
         std::string roles;
