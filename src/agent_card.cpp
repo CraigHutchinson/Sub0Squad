@@ -41,49 +41,6 @@ double deliverableTokens(const EngineProfile& engine, const fs::path& out, doubl
     return std::min(tokensOut, static_cast<double>(countTokens(engine, text, estimated)));
 }
 
-// An earlier draft as the worker sees it: every line numbered (so an edit can name lines), whole when it fits, else FOLDED: signatures and structure visible,
-// long function bodies collapsed to one line that names the folded range, the regions around the lines the gate named left open (src/outline.cpp). The worker
-// asks for folded lines with a READ request. Never cut off in the middle of code: a worker cannot edit what it cannot see.
-std::string draftView(const std::string& path, const std::string& text, const std::string& gate, std::size_t budget, FoldEchoes* echoes)
-{
-    std::vector<int> focus;
-    static const std::regex ref(R"([\w./+-]+\.[a-z]+:(\d+))");
-    for (std::sregex_iterator it(gate.begin(), gate.end(), ref), end; it != end; ++it) focus.push_back(std::atoi((*it)[1].str().c_str()));
-    // A failing test names no line, only itself (`FAIL 13 - trailing_operator_throws`): its definition in this file is a focus too, so a tester sees the
-    // tests it must correct (tier 0 write-tests).
-    static const std::regex failing(R"(FAIL \d+ - (\w+))");
-    for (std::sregex_iterator it(gate.begin(), gate.end(), failing), end; it != end; ++it) {
-        const std::string name = (*it)[1].str();
-        for (const std::string& def : {"TEST(" + name + ")", "def " + name + "("}) {
-            const auto at = text.find(def);
-            // The line after the definition's own: inside its body, not also "just past the end" of the test before it.
-            if (at != std::string::npos) { focus.push_back(2 + static_cast<int>(std::count(text.begin(), text.begin() + static_cast<std::ptrdiff_t>(at), '\n'))); break; }
-        }
-    }
-    // Whole when it fits; else every body folded, the functions holding a focus line open (the nearest to the failure first) while the budget allows.
-    FoldSpec spec{FoldLevel::full, {}};
-    FoldView view = foldText(path, text, spec);
-    if (foldViewCost(view) > budget) {
-        spec.level = FoldLevel::declarations;
-        spec.autoExpandBodyLines = 2;   // a body of one or two lines is cheaper shown than folded
-        view = foldText(path, text, spec);
-        for (const int line : focus) {
-            FoldSpec wider = spec;
-            const int lines[] = {line};
-            for (auto& request : openAtLines(path, text, lines)) wider.requests.push_back(std::move(request));
-            FoldView shown = foldText(path, text, wider);
-            if (foldViewCost(shown) > budget) continue;
-            spec = std::move(wider);
-            view = std::move(shown);
-        }
-        view.rows.push_back({FoldRowKind::request,
-                             "(folded regions hide their lines: ask for them with  === READ: <path> LINES a-b ===  or  === READ: <path> SYMBOL name ===  )"});
-    }
-    if (echoes) collectFoldEchoes(view, *echoes);
-    return renderFoldView(view);
-}
-
-
 const std::string& fileSyntax()
 {
     static const std::string text = renderPrompt("worker/file-syntax");
@@ -156,7 +113,7 @@ std::string buildCard(const fs::path& dir, const Plan& plan, const WorkItem& ite
         testCount += std::count(allNames.begin(), allNames.end(), '\n');
         const std::string names = treatment == "index" ? allNames : std::string{};
         if (!names.empty()) card << "\nThe provided tests in " << inc << " are named as follows (the file itself is not shown; implement the contract so tests with these names pass):\n" << names;
-        else card << "\nProvided file " << inc << ":\n=== FILE: " << inc << " ===\n" << (content.size() <= includeRoom ? content : draftView(inc, content, "", includeRoom)) << "\n=== END FILE ===\n";
+        else card << "\nProvided file " << inc << ":\n=== FILE: " << inc << " ===\n" << (content.size() <= includeRoom ? content : fileView(inc, content, "", includeRoom)) << "\n=== END FILE ===\n";
     }
     if (!item->card.notes.empty()) { card << "\nNotes:\n"; for (const auto& x : item->card.notes) card << "- " << x << "\n"; }
     if (const std::string said = slurp(WorkflowLayout{dir}.nodeDir(itemId) / "owner-requirements.txt"); !said.empty())

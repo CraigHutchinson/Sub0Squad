@@ -809,7 +809,7 @@ int main()
             tests += "}\n";
         }
         const std::string gate = "GATE FAIL: 1 of 20 tests failed\nFAIL 13 - t13: CHECK_EQ failed: f(13) is 1 but 0 is 0\n";
-        const std::string view = agent::draftView("tests/more.test.cpp", tests, gate, 2500);
+        const std::string view = agent::fileView("tests/more.test.cpp", tests, gate, 2500);
         CHECK(view.find("lines folded") != std::string::npos && view.find("CHECK_EQ(f(13), 0);") != std::string::npos && view.find("CHECK_EQ(f(12), 0);") == std::string::npos);
     }
     {   // The issues layer (Sub0Canvas docs/LAYERED_DOCUMENT.md): a failing commit's verdict is shown as a numbered summary, each issue with the function it is likely

@@ -36,8 +36,6 @@ bool writeFile(const std::filesystem::path& p, const std::string& text);
 
 /// The system block: work-neutral text first (shared by the server's prompt cache), the stance and the work kind last (`stance`: baseline | specialist | closed).
 [[nodiscard]] std::string systemBlock(Work work, const std::string& brief, const std::string& stance = "baseline");
-/// An earlier draft as the worker sees it: numbered, whole when it fits `budget`, else folded with the regions the gate named left open.
-[[nodiscard]] std::string draftView(const std::string& path, const std::string& text, const std::string& gate, std::size_t budget, sub0canvas::FoldEchoes* echoes = nullptr);
 /// Names of the tests a test file defines, one `- name` line each.
 [[nodiscard]] std::string testNames(const std::string& source);
 
