@@ -69,7 +69,7 @@ void checkEmbedded()
     // What is compiled in is what is on disk, byte for byte, and nothing more or less.
     const fs::path registry = fs::path{SUB0SQUAD_SOURCE_DIR} / "registry";
     std::map<std::string, std::string> disk;
-    for (const char* root : {"kits", "fixtures", "prompts"})
+    for (const char* root : {"kits", "parts", "fixtures", "prompts"})
         for (const auto& e : fs::recursive_directory_iterator(registry / root))
             if (e.is_regular_file()) disk[e.path().lexically_relative(registry).generic_string()] = sub0platform::readFileText(e.path());
     for (const auto& e : fs::directory_iterator(registry / "processes"))
@@ -239,6 +239,40 @@ void checkKitDirs()
     }
     CHECK(readKitDir(mine).has_value());
     refusedWith(readKitDir(dir / "absent"), "absent");
+
+    // A kit may name shared parts: their files are laid at their paths beside its own, a role may name one, and the kit is its files thereafter.
+    CHECK(kitParts().contains("dom-stub") && kitParts().contains("net-guard"));
+    put(mine / "kit.json", minimal(R"J(,"parts":["dom-stub","net-guard"])J", "web/mine@2"));
+    put(mine / "roles.json", R"J({"stub":["page.html"]})J");
+    if (const auto parted = readKitDir(mine); parted) {
+        const KitFile* stub = parted->file("tests/helpers/dom-stub.mjs");
+        CHECK(stub && stub->content == kitParts().at("dom-stub").front().content && stub->role == KitFile::Role::instrument);
+        CHECK(parted->file("tests/helpers/net-guard.mjs") != nullptr && parted->file("lib/helper.mjs") != nullptr);
+        CHECK(!toJson(*parted).contains("parts"));   // written out, the directory holds the files themselves
+        const fs::path out = dir / "parted";
+        CHECK(writeKitDir(*parted, out).has_value());
+        const auto back = readKitDir(out);
+        CHECK(back && back->contentHash == parted->contentHash && fs::exists(out / "files" / "tests" / "helpers" / "dom-stub.mjs"));
+    } else {
+        std::fprintf(stderr, "%s\n", parted.error().c_str());
+        CHECK(false);
+    }
+    put(mine / "kit.json", minimal(R"J(,"parts":["no-such-part"])J", "web/mine@2"));
+    refusedWith(readKitDir(mine), "not a kit part");
+    put(mine / "kit.json", minimal(R"J(,"parts":["dom-stub"])J", "web/mine@2"));
+    put(mine / "files" / "tests" / "helpers" / "dom-stub.mjs", "export {}\n");
+    refusedWith(readKitDir(mine), "already has");
+    fs::remove_all(mine / "files" / "tests");
+    put(mine / "kit.json", minimal({}, "web/mine@2"));
+    // A file two kits ship is kept once, as a part: no two files under registry/kits or registry/parts have the same bytes.
+    std::map<std::string_view, std::string_view> seenBytes;
+    for (const EmbeddedFile& f : embeddedRegistryFiles()) {
+        if (!(f.path.starts_with("kits/") || f.path.starts_with("parts/")) || !f.path.contains("/files/")) continue;
+        const auto [at, fresh] = seenBytes.emplace(f.content, f.path);
+        if (!fresh) std::fprintf(stderr, "%s is a copy of %s: make it a part (registry/parts)\n", std::string{f.path}.c_str(), std::string{at->second}.c_str());
+        CHECK(fresh);
+    }
+    CHECK(builtinKit("web/3d@1").file("tests/helpers/browser.mjs") != nullptr && builtinKit("kit/designer@1").file("tests/helpers/net-guard.mjs") != nullptr);
 
     // One bad kit fails the load: a wrong id for its directory, or a built-in's name.
     put(user / "web" / "other@1" / "kit.json", minimal({}, "web/mine@2"));

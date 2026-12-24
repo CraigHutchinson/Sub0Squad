@@ -3,6 +3,7 @@
   "id": "web/app@1",
   "description": "A browser application: plain ES modules, no build step, tested with node --test in a real headless Chrome.",
   "runner": "node-test",
+  "parts": ["web-page", "browser", "dom-stub", "net-guard"],
   "targets": ["browser"],
   "children": ["web/library"],
   "needs": ["node", "chrome"],

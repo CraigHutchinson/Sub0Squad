@@ -3,6 +3,7 @@
   "id": "kit/designer@1",
   "description": "A candidate kit for a new tool or deliverable kind: manifest, briefs, scaffold and golden and mutant fixtures, checked in Node against the kit rules. It designs a kit and never runs the tool the kit is for.",
   "runner": "node-test",
+  "parts": ["net-guard"],
   "targets": ["node"],
   "children": [],
   "needs": ["node"],

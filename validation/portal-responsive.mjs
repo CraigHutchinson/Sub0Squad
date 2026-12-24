@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
-import { openPage } from '../registry/kits/web/3d@1/files/tests/helpers/browser.mjs';
+import { openPage } from '../registry/parts/browser/files/tests/helpers/browser.mjs';
 
 const url = new URL(process.argv[2] || 'http://127.0.0.1:8784/');
 const screenshots = process.argv[3];

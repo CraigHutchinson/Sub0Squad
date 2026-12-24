@@ -7,6 +7,8 @@
 ///   `kit.json`      the manifest; `brief`, `facts`, `ownScaffoldBrief` and `planBrief` may be `"@file:<name>"`, a file beside it
 ///   `files/<path>`  every KitFile, at its workspace path
 ///   `roles.json`    `{"stub": ["<path>", ...]}`; absent: every file is an instrument
+/// A manifest may name `"parts": ["<name>", ...]`: files several kits share, kept once under `registry/parts/<name>/files/<path>` and laid at the same paths
+/// as the kit's own. Once read, a kit is its files: the names are not kept, so the hash, a snapshot and `writeKitDir` see one self-contained directory.
 
 #include <array>
 #include <compare>
@@ -128,6 +130,9 @@ struct KitManifest
 /// unresolved "@file:", duplicate file paths, and absolute or `..` paths.
 [[nodiscard]] std::expected<KitManifest, std::string> parseKit(std::string_view manifestJson, std::vector<KitFile> files,
                                                               const std::map<std::string, std::string>& texts = {});
+
+/// The built-in kit parts (`registry/parts/<name>/files/<path>`), by name: files more than one kit ships, kept once.
+[[nodiscard]] const std::map<std::string, std::vector<KitFile>>& kitParts();
 
 /// Read a kit directory (the layout above). Refuses what parseKit refuses, and: a symbolic link or other non-file, a file over 1 MiB, a directory
 /// other than `files/`, a `roles.json` with another field or naming a file the kit does not have.

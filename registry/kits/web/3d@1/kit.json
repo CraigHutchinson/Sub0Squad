@@ -3,6 +3,7 @@
   "id": "web/3d@1",
   "description": "An interactive 3D browser application with vendored offline ThreeJS (r170) and GLTFLoader, tested with node --test in a real headless Chrome.",
   "runner": "node-test",
+  "parts": ["web-page", "browser", "dom-stub", "net-guard"],
   "targets": ["browser", "3d"],
   "children": ["web/library", "3d/mesh"],
   "needs": ["node", "chrome"],

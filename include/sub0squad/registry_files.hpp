@@ -1,6 +1,6 @@
 #pragma once
 /// @file registry_files.hpp
-/// The data under `registry/kits`, `registry/fixtures` and the process-2 files `registry/processes/*@2.json`, embedded in the binary at build time
+/// The data under `registry/kits`, `registry/parts`, `registry/fixtures` and the process-2 files `registry/processes/*@2.json`, embedded in the binary at build time
 /// (cmake/EmbedTree.cmake), and the one way it is cut into directories. Kits (kit.hpp), fixtures (fixtures.hpp) and the built-in processes
 /// (loop_process.hpp) are read from here; nothing reads the source tree at run time.
 

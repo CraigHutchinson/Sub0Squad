@@ -380,7 +380,14 @@ holds in step): `kit-gate --workflow-dir D --item I --attempt N [--no-publish 1]
 registry/kits/<family>/<kind>@<n>/kit.json        the manifest
 registry/kits/<family>/<kind>@<n>/files/<path>     every KitFile, at its workspace path
 registry/kits/<family>/<kind>@<n>/roles.json       {"stub": ["index.html", ...]}  (absent: every file is an instrument)
+registry/parts/<name>/files/<path>                 a part: files several kits ship, kept once
 ```
+
+A manifest may name `"parts": ["web-page", "browser", "dom-stub", "net-guard"]`: each part's files are laid at their paths beside the
+kit's own, and `roles.json` may name them. A kit that names an unknown part, or a part that gives a path the kit (or another part) gives,
+is refused. Once read a kit is its files: the names are not kept, so the content hash, a workflow's snapshot and `writeKitDir` see one
+self-contained directory, and a user's kit may name a built-in part. `test_kit` refuses two identical files under `registry/kits` or
+`registry/parts`: a helper is written once.
 
 Long text fields (`brief`, `facts`, `ownScaffoldBrief`) may be given as `"@file:brief.md"`, read from the kit directory (`readKitDir` hands those files to `parseKit`; `writeKitDir` writes the canonical `toJson`, texts inline); this keeps the
 manifest small and the prose editable. The same layout serves the user's kits directory (`<state>/kits/`) and the snapshot
@@ -413,9 +420,9 @@ a `roles.json` with another field or naming an absent file. A directory's id mus
 }
 ```
 
-Files: `package.json`, `serve.mjs`, `tests/helpers/dom-stub.mjs`, `tests/helpers/browser.mjs`, `tests/helpers/net-guard.mjs` (new,
-section 9), `index.html` (role `stub`). Their text is today's `kPackage`, `kServe`, `kDomStub`, `kWebBrowserHelper`, `kStubIndex`
-byte for byte (step 2), then changed only as sections 9 and 10 say. `brief.md` and `facts.md` are today's `webHarnessBrief()` and
+Files, all from parts: `web-page` (`package.json`, `serve.mjs`, `index.html`, role `stub`), `browser` (`tests/helpers/browser.mjs`),
+`dom-stub` (`tests/helpers/dom-stub.mjs`) and `net-guard` (`tests/helpers/net-guard.mjs`, section 9); `web/3d@1` adds its own
+`tests/helpers/measure.mjs` and `vendor/`, `web/library@1` its own `package.json`. `brief.md` and `facts.md` are today's `webHarnessBrief()` and
 `webHarnessFacts()` with "Project type `web-static`" renamed and the gate rules generated from `judge` (section 7.2), not written twice.
 
 ### 4.3 `cpp/app@1`

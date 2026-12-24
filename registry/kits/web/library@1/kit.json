@@ -3,6 +3,7 @@
   "id": "web/library@1",
   "description": "A library of plain ES modules for a browser or Node, no build step and no page, tested with node --test in Node.",
   "runner": "node-test",
+  "parts": ["dom-stub", "net-guard"],
   "targets": ["node", "browser"],
   "children": [],
   "needs": ["node"],

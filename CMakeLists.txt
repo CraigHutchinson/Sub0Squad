@@ -107,16 +107,17 @@ add_custom_command(OUTPUT ${SUB0SQUAD_PORTAL_WEB}
   VERBATIM)
 target_sources(sub0squad_presentation PRIVATE ${SUB0SQUAD_PORTAL_WEB})
 
-# The kits, fixtures and process-2 files (registry/kits, registry/fixtures, registry/processes/*@2.json) compiled in as bytes: one binary, no files to install (include/sub0squad/registry_files.hpp).
+# The kits, their shared parts, fixtures and process-2 files (registry/kits, registry/parts, registry/fixtures, registry/processes/*@2.json) compiled in as bytes: one binary, no files to install (include/sub0squad/registry_files.hpp).
 # The list of files is an input of its own, so adding or removing one regenerates the source. NOT by CONFIGURE_DEPENDS: that makes every `ninja -n`
 # stop at "Re-running CMake", which blinds the build_current test. Each directory is a configure input instead: its time changes when a file is added or
 # removed in it, and only then is CMake run again.
 file(GLOB_RECURSE SUB0SQUAD_REGISTRY_ENTRIES LIST_DIRECTORIES true
-  "${CMAKE_CURRENT_SOURCE_DIR}/registry/kits/*" "${CMAKE_CURRENT_SOURCE_DIR}/registry/fixtures/*" "${CMAKE_CURRENT_SOURCE_DIR}/registry/prompts/*")
+  "${CMAKE_CURRENT_SOURCE_DIR}/registry/kits/*" "${CMAKE_CURRENT_SOURCE_DIR}/registry/parts/*" "${CMAKE_CURRENT_SOURCE_DIR}/registry/fixtures/*"
+  "${CMAKE_CURRENT_SOURCE_DIR}/registry/prompts/*")
 # Only the process-2 files: the process-1 files beside them are checked against the code that builds them and leave with it (loop-core.md step 9).
 file(GLOB SUB0SQUAD_PROCESS_FILES "${CMAKE_CURRENT_SOURCE_DIR}/registry/processes/*@2.json")
 set(SUB0SQUAD_REGISTRY_FILES ${SUB0SQUAD_PROCESS_FILES} "${CMAKE_CURRENT_SOURCE_DIR}/registry/mends.json" "${CMAKE_CURRENT_SOURCE_DIR}/registry/diagnostics.json")
-set(SUB0SQUAD_REGISTRY_DIRS "${CMAKE_CURRENT_SOURCE_DIR}/registry/kits" "${CMAKE_CURRENT_SOURCE_DIR}/registry/fixtures" "${CMAKE_CURRENT_SOURCE_DIR}/registry/processes" "${CMAKE_CURRENT_SOURCE_DIR}/registry/prompts")
+set(SUB0SQUAD_REGISTRY_DIRS "${CMAKE_CURRENT_SOURCE_DIR}/registry/kits" "${CMAKE_CURRENT_SOURCE_DIR}/registry/parts" "${CMAKE_CURRENT_SOURCE_DIR}/registry/fixtures" "${CMAKE_CURRENT_SOURCE_DIR}/registry/processes" "${CMAKE_CURRENT_SOURCE_DIR}/registry/prompts")
 foreach(entry ${SUB0SQUAD_REGISTRY_ENTRIES})
   if(IS_DIRECTORY "${entry}")
     list(APPEND SUB0SQUAD_REGISTRY_DIRS "${entry}")

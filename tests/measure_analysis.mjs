@@ -1,6 +1,15 @@
 // The measurement kit's analyses on synthetic samples: what moves, what input controls, what passes through what, and the findings drawn.
 import assert from 'node:assert/strict';
-import { kinematics, controlled, settleTime, penetrations, judge, expect } from '../registry/kits/web/3d@1/files/tests/helpers/measure.mjs';
+import { copyFileSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+// The helper sits beside the browser helper in a workspace; in the source tree the browser helper is a shared part, so the two are laid out as a kit lays them.
+const laid = mkdtempSync(join(tmpdir(), 's0q-measure-'));
+copyFileSync(new URL('../registry/kits/web/3d@1/files/tests/helpers/measure.mjs', import.meta.url), join(laid, 'measure.mjs'));
+copyFileSync(new URL('../registry/parts/browser/files/tests/helpers/browser.mjs', import.meta.url), join(laid, 'browser.mjs'));
+const { kinematics, controlled, settleTime, penetrations, judge, expect } = await import(new URL('file://' + join(laid, 'measure.mjs')).href);
+rmSync(laid, { recursive: true, force: true });
 
 const frame = (t, objects) => ({ t, objects: Object.fromEntries(Object.entries(objects).map(([id, [x, roll]]) => [id, { p: [x, 0, 0], r: [0, 0, roll] }])) });
 const idle = [frame(0, { ship: [0, 0], wall: [6, 0], ground: [0, 0] }), frame(500, { ship: [0, 0], wall: [6, 0], ground: [1, 0] }), frame(1000, { ship: [0, 0], wall: [6, 0], ground: [2, 0] })];

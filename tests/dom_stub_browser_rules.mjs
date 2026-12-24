@@ -1,5 +1,5 @@
 // The kits' fake DOM must not accept a write a browser refuses: code written to satisfy the fake then fails in the browser (intervention 150).
-import { createDom } from '../registry/kits/web/app@1/files/tests/helpers/dom-stub.mjs';
+import { createDom } from '../registry/parts/dom-stub/files/tests/helpers/dom-stub.mjs';
 import assert from 'node:assert/strict';
 const { document } = createDom();
 const b = document.createElement('button');

@@ -101,7 +101,24 @@ struct Refusal
     return {};
 }
 
-/// The kit a directory's files make, read from disk or embedded.
+/// The parts a manifest names (`"parts": [...]`); empty when it names none. A field of another shape is left to parseKit to refuse.
+[[nodiscard]] std::vector<std::string> partsNamed(std::string_view manifestJson)
+{
+    std::vector<std::string> parts;
+    try {
+        json::withObject(manifestJson, [&](simdjson::ondemand::object& obj) {
+            for (auto f : obj)
+                if (json::keyOf(f) == "parts")
+                    for (auto entry : f.value().get_array()) parts.push_back(json::toString(entry));
+        });
+    } catch (const simdjson::simdjson_error&) {
+        parts.clear();
+    }
+    return parts;
+}
+
+/// The kit a directory's files make, read from disk or embedded: its own files, then the files of every part it names (refused when a part is unknown or
+/// gives a path the kit or another part gives too), then the roles.
 [[nodiscard]] std::expected<KitManifest, std::string> kitFromTree(const FileTree& tree)
 {
     std::vector<KitFile> files;
@@ -116,6 +133,15 @@ struct Refusal
         else texts.emplace(path, content);
     }
     if (manifest == nullptr) return std::unexpected(std::string{"there is no kit.json"});
+    for (const std::string& name : partsNamed(*manifest)) {
+        const auto part = kitParts().find(name);
+        if (part == kitParts().end()) return std::unexpected(std::format("'{}' is not a kit part (registry/parts)", name));
+        for (const KitFile& f : part->second) {
+            if (std::ranges::find(files, f.path, &KitFile::path) != files.end())
+                return std::unexpected(std::format("part '{}' gives '{}', which the kit already has", name, f.path));
+            files.push_back(f);
+        }
+    }
     if (roles != nullptr)
         if (const std::string why = applyRoles(*roles, files); !why.empty()) return std::unexpected(std::format("roles.json: {}", why));
     return parseKit(*manifest, std::move(files), texts);
@@ -286,6 +312,10 @@ std::expected<KitManifest, std::string> parseKit(std::string_view manifestJson, 
                 else if (key == "themes") strings(v, kit.themes);
                 else if (key == "authorDiscipline") kit.authorDiscipline = json::toString(v);
                 else if (key == "discoveryBrief") kit.discoveryBrief = longText(v);
+                else if (key == "parts") {   // laid into `files` by the directory reader (kitFromTree): the files, not the names, are the kit
+                    std::vector<std::string> ignored;
+                    strings(v, ignored);
+                }
                 else if (key == "judge") {
                     std::set<std::string> judged;
                     for (auto jf : v.get_object()) {
@@ -644,6 +674,22 @@ const KitCatalogue& builtinKits()
         return std::move(*loaded);
     }();
     return catalogue;
+}
+
+const std::map<std::string, std::vector<KitFile>>& kitParts()
+{
+    static const std::map<std::string, std::vector<KitFile>> parts = [] {
+        std::map<std::string, std::vector<KitFile>> all;
+        for (const auto& [name, tree] : embeddedDirs("parts", 1)) {
+            auto& files = all[name];
+            for (const auto& [path, content] : tree) {
+                if (!path.starts_with(kFilesDir)) throw std::runtime_error(std::format("kit part {}: '{}' is outside files/", name, path));
+                files.push_back({path.substr(kFilesDir.size()), content});
+            }
+        }
+        return all;
+    }();
+    return parts;
 }
 
 const KitManifest& builtinKit(std::string_view id)

@@ -1,4 +1,4 @@
-# Turn a tree of data files (registry/kits, registry/fixtures, registry/processes/*@2.json) into one C++ source that defines embeddedRegistryFiles()
+# Turn a tree of data files (registry/kits, registry/parts, registry/fixtures, registry/processes/*@2.json) into one C++ source that defines embeddedRegistryFiles()
 # (include/sub0squad/registry_files.hpp), so the data is edited as files and still ships inside the one binary. Run as:
 #   cmake -DOUT=<file.cpp> -DROOT=<registry dir> -DLIST=<file holding the ;-list of files> -P EmbedTree.cmake
 # Unlike EmbedText.cmake the bytes are written as arrays, not string literals: there is no delimiter to collide with, no compiler limit on the length

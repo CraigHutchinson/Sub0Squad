@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { mkdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { openPage } from '../registry/kits/web/3d@1/files/tests/helpers/browser.mjs';
+import { openPage } from '../registry/parts/browser/files/tests/helpers/browser.mjs';
 import { createPortal, createSampler } from '../web/remote-portal/server.mjs';
 import { fixtureProvider, listen } from './remote-portal-fixture.mjs';
 
