@@ -797,8 +797,10 @@ bool sameTopic(const std::set<std::string>& a, const std::set<std::string>& b)
     return shared >= 2 && shared * 2 >= std::min(a.size(), b.size()) && shared * 3 >= std::max(a.size(), b.size());
 }
 
-std::vector<std::string> mendScaffoldImports(Plan& plan)
+std::vector<std::string> mendScaffoldImports(Plan& plan, Canvas* transactions)
 {
+    Canvas local;
+    Canvas& canvas = transactions ? *transactions : local;
     const auto owner = [&](const std::string& path) -> const WorkItem* {
         for (const auto& item : plan.items)
             if (writesCode(workOf(item)) && std::ranges::find(item.files, path) != item.files.end()) return &item;
@@ -824,7 +826,11 @@ std::vector<std::string> mendScaffoldImports(Plan& plan)
             const auto stub = std::ranges::find(plan.scaffold, *path, &PlanFile::path);
             if (stub == plan.scaffold.end()) continue;
             std::vector<std::string> added;
-            stub->content += promisedStubs(*kit, *path, stub->content, contract, line.names, added);
+            const std::string stubs = promisedStubs(*kit, *path, stub->content, contract, line.names, added);
+            if (stubs.empty()) continue;
+            if (!canvas.has(*path)) canvas.addFile(*path, stub->content);
+            if (!appendStubs(canvas, *path, stubs)) continue;
+            stub->content = canvas.text(*path);
             for (const auto& name : added) made.push_back("the stub " + *path + " exports '" + name + "', which its contract states");
         }
     }

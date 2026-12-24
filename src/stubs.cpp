@@ -73,4 +73,11 @@ std::string promisedStubs(const KitManifest& kit, std::string_view path, std::st
     return out;
 }
 
+bool appendStubs(Canvas& canvas, const std::string& path, const std::string& text)
+{
+    const std::string& now = canvas.text(path);
+    const int lines = static_cast<int>(std::count(now.begin(), now.end(), '\n')) + (now.empty() || now.ends_with('\n') ? 0 : 1);
+    return canvas.apply({path, canvas.revision(path), "harness", {{CanvasOp::Kind::insertAfter, lines, 0, {}, text}}}).ok;
+}
+
 }  // namespace sub0squad

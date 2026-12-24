@@ -1,6 +1,7 @@
 // The planner's per-module path (`--per-module`): one pair of cards for each leaf of a settled design, authored side by side, then assembled into the plan and
 // held to the same checks as any other (planner_review.cpp reviews it).
 #include "planner_impl.hpp"
+#include "sub0squad/run_record.hpp"
 
 #include "agent_impl.hpp"
 #include "file_util.hpp"
@@ -370,7 +371,9 @@ int planPerModule(PlanningRun& run)
         showTestersTheSource(p);
         for (const auto& m : mendPlan(p, rootKit(p))) mendsMade.push_back({totalCalls, m});
         for (const auto& m : waitForCalledModules(p)) mendsMade.push_back({totalCalls, m});
-        for (const auto& m : mendScaffoldImports(p)) mendsMade.push_back({totalCalls, m});
+        Canvas mended;
+        for (const auto& m : mendScaffoldImports(p, &mended)) mendsMade.push_back({totalCalls, m});
+        if (!mended.paths().empty()) AttemptLog(dir, "mend-plan", 0).record(mended);
         return p;
     };
 

@@ -90,8 +90,12 @@ int main()
         plan.items = {a, b};
         plan.kit = "web/app@1";
         plan.scaffold = {{"src/a.js", "import { fire, other } from './b.js';\n"}, {"src/b.js", "export const LIMIT = 0;\n"}};
-        const auto made = mendScaffoldImports(plan);
+        Canvas mended;
+        const auto made = mendScaffoldImports(plan, &mended);
         CHECK_EQ(made.size(), std::size_t{2});
+        // the mend is a transaction by the harness, kept in the canvas's log
+        CHECK(mended.log().size() == 1 && mended.log().front().by == "harness" && mended.text("src/b.js") == plan.scaffold[1].content);
+        CHECK(mended.textAt("src/b.js", 1) == "export const LIMIT = 0;\n");
         CHECK_EQ(plan.items[0].deps, (std::vector<std::string>{"dev-b"}));
         CHECK(plan.scaffold[1].content.find("export function fire()") != std::string::npos && plan.scaffold[1].content.find("other") == std::string::npos);
         CHECK(mendScaffoldImports(plan).empty());

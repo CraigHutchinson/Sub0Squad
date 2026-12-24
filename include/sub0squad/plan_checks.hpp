@@ -7,6 +7,7 @@
 
 #include "sub0squad/design.hpp"
 #include "sub0squad/kit.hpp"
+#include "sub0squad/canvas.hpp"
 #include "sub0squad/plan.hpp"
 
 #include <cstddef>
@@ -110,7 +111,8 @@ struct PlanReply
 
 /// Faults of a scaffold that have only one right answer, put right without asking a model: a code item that imports a file another code item writes waits
 /// for it (where that makes no cycle), and a name its owner's contract states but its stub does not export is added to the stub. Describes each mend.
-[[nodiscard]] std::vector<std::string> mendScaffoldImports(Plan& plan);
+/// The stubs are added as transactions on `transactions` when it is given, so a caller can log them.
+[[nodiscard]] std::vector<std::string> mendScaffoldImports(Plan& plan, Canvas* transactions = nullptr);
 
 /// Test-first: a tester item is built before the code it grades. A finding that asks `test-x` to wait for `dev-x` can only make a cycle, so it is no finding.
 [[nodiscard]] bool asksTesterToAwaitItsCode(const PlanFinding& finding);

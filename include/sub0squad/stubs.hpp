@@ -4,6 +4,7 @@
 /// loads and fails instead of not loading (docs/sessions/canvas-view-adoption.md step 8). How an import is written and what a stub looks like are the kit's
 /// data; what a file declares is the canvas's name query. One rule for every language.
 
+#include "sub0squad/canvas.hpp"
 #include "sub0squad/kit.hpp"
 
 #include <string>
@@ -26,5 +27,9 @@ struct ImportLine
 /// `stubFunction`. Returns the text to append and lists the names in `added`.
 [[nodiscard]] std::string promisedStubs(const KitManifest& kit, std::string_view path, std::string_view source, std::string_view contract,
                                         const std::vector<std::string>& names, std::vector<std::string>& added);
+
+/// The harness's addition of `text` after the last line of `path` on `canvas`, as a transaction by `harness` (so the mend is in the log, not a rewrite of the
+/// file). False when the canvas refused it.
+[[nodiscard]] bool appendStubs(Canvas& canvas, const std::string& path, const std::string& text);
 
 }  // namespace sub0squad

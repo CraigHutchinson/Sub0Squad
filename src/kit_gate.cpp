@@ -314,16 +314,20 @@ void sweep(const fs::path& itemDir)
 
 /// A test-first run on a module that already exists: the names its tests import that the contract promises and the module does not have yet are stubbed,
 /// as a new module's scaffold stubs them, so the tests run and fail instead of the file failing to load. A name the contract never states is left missing.
-void stubPromisedNames(const KitManifest& kit, const Plan& plan, const WorkItem& item, const fs::path& ws, const std::vector<std::string>& tests)
+void stubPromisedNames(const KitManifest& kit, const Plan& plan, const WorkItem& item, const fs::path& ws, const std::vector<std::string>& tests,
+                       const fs::path& workflowDir, int attempt)
 {
+    Canvas canvas;   // the gate workspace's files the harness mends, each change a transaction
     for (const auto& t : tests)
         for (const ImportLine& line : importsOf(kit, t, slurp(ws / t))) {
             const auto path = std::ranges::find_if(line.paths, [&](const std::string& p) { return std::ranges::find(plan.base, p, &PlanFile::path) != plan.base.end(); });
             if (path == line.paths.end()) continue;
-            const std::string source = slurp(ws / *path);
+            if (!canvas.has(*path)) canvas.addFile(*path, slurp(ws / *path));
             std::vector<std::string> added;
-            if (const std::string stubs = promisedStubs(kit, *path, source, item.card.contract, line.names, added); !stubs.empty()) (void)writeFile(ws / *path, source + "\n" + stubs);
+            if (const std::string stubs = promisedStubs(kit, *path, canvas.text(*path), item.card.contract, line.names, added); !stubs.empty() && appendStubs(canvas, *path, "\n" + stubs))
+                (void)writeFile(ws / *path, canvas.text(*path));
         }
+    if (!canvas.log().empty()) AttemptLog(workflowDir, "mend-" + item.id, attempt).record(canvas);
 }
 
 /// `deliverables.json` (`deliverables-1`).
@@ -457,7 +461,7 @@ void gate(const GateRequest& req, GateOutcome& out, std::unique_ptr<Loaded>& l, 
                 return done();
             }
         }
-    if (seen.role == Role::tests) stubPromisedNames(l->kit, l->plan, item, ws.root, seen.ownTests);
+    if (seen.role == Role::tests) stubPromisedNames(l->kit, l->plan, item, ws.root, seen.ownTests, req.workflowDir, req.attempt);
     const ScratchDir scratch{ws};
 
     if (std::vector<Diagnostic> missing = l->runner->probe(l->kit); !missing.empty()) {
