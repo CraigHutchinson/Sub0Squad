@@ -206,3 +206,82 @@ evidenced coverage links); items 3 and 5 in phase 3; item 8 when the ledger exis
 3. Only fixed, accepted or verified items may block.
 4. Kit facts are fixed for a run; contesting them across runs goes through kit change proposals and `kit/designer@1`.
 5. Met and standing are kept apart; met is derived per run and never stored on the item.
+
+## 11. Phase 0 result: the census (2026-12-24)
+
+`validation/requirements_census.py` (stdlib, `selftest` registered as `test_requirements_census`) reads a run's request (the journal's
+`workflowSubmitted`), the kit its brief names and its `design-brief.md`, and nothing else. No harness change, no model, no build. Run over all
+32 recorded calculator runs under `out/proving/e2e/` (one request, kit `web/app@1` throughout):
+`requirements_census.py out/proving/e2e/calc-* --lines`. Its docstring defines every class. In short: an obligation is `request` when it
+shares a run of 3 or more words with the request and at least 60 % of its content words are request words, `mixed` when it shares a run but
+under 60 %, `paraphrase` when it shares no run but passes 60 %, `unanchored` otherwise. Binding lines (Errata, Decisions, Design Polish) are
+checked, on their prescribing part, against the kit's fixed fields (module format, runner, dependencies, server) and the request (its quoted
+literal, and an amendment that swaps one word of a request run).
+
+| Runs | Scope | Obligations | request / para / mixed / unanchored | `(proposed)` | Unmarked unanchored (mechanical) | Binding lines (distinct) | Against fixed: mechanical hits (distinct) |
+|---|---|---|---|---|---|---|---|
+| calc-1, 2 (qwen) | unrecorded | 36 | 3 / 1 / 7 / 25 | 0 | 25 | 142 (103) | 8 (4) |
+| calc-3 to 18 (qwen) | relevant | 571 | 14 / 1 / 72 / 484 | 0 | 484 | 384 (383) | 5 (5) |
+| calc-19 to 21 (qwen) | asked | 21 | 11 / 3 / 7 / 0 | 0 | 0 | 1 | 0 |
+| calc-haiku-1 to 10 | asked | 89 | 38 / 7 / 16 / 28 | 3 | 25 | 14 | 2 (2) |
+| calc-haiku-full-1 | ambitious | 19 | 3 / 1 / 2 / 13 | 10 | 3 | 3 | 2 (2) |
+
+**Request-quoted lines: 0 in every run.** No framer has been asked to quote, so the `quoted` class is empty; the other origin classes measure
+what the quote rule would have to sort. The unmarked-unanchored count moves by at most 2 per run between the 50 % and 70 % thresholds (the
+`g@.5/.6/.7` column), so the totals do not rest on the threshold.
+
+**What needed judgement, and the judged figures.**
+
+- *Unanchored is not the same as invented.* At `asked` scope about half the mechanical count are decompositions of a request clause in
+  other words ("pressing minus shows the first input minus the second", "node tests covering all four operations"). Read line by line, the
+  unmarked inferences in the eleven Haiku runs are 14, not 28: haiku-1 R11, haiku-2 R8, haiku-4 R9, haiku-5 R9, haiku-6 R7 (half),
+  haiku-7 R9, haiku-8 R6, R7 and R8, haiku-9 R8, and full-1 R6, R9 and half of R7, which is what section 8 expected for full-1. haiku-8 R8
+  and haiku-9 R8 admit the addition in prose ("added beyond the request", "not an extra feature"); no reader of the marker sees that.
+  At `relevant` scope the mechanical count is close to the judged one: in calc-1, 19 of the 21 unanchored lines are inventions
+  (neumorphic buttons, themes, keyboard shortcuts, a seeded property test).
+- *Binding lines against fixed items.* Of the mechanical hits, 16 raw (11 distinct) lines were confirmed by reading, in 6 of the 32 runs:
+  calc-1 (four Design Polish lines prescribing a CommonJS dual export and `require()` tests, against plain ES modules), calc-5 (two polish
+  lines adding a `package.json` so `node test.js` runs, against the `node --test` runner), calc-9 (one polish line binding the drifted
+  "Cannot divide by zero"), calc-11 (a polish line composing "Cannot divide 7 by zero"), haiku-5 (two errata amending R2 to text
+  inputs) and full-1 (classic scripts; R2 amended to text inputs). One hit was false (calc-9, a polish line that mentions CommonJS while
+  recommending `.mjs`).
+- *"Number inputs" against `type="text"`* is reported apart, because whether a decimal-keyboard text field meets "number inputs" is a
+  reading, not a fact. A review line binds text inputs over the request's words in **6 runs** (calc-2, calc-11, calc-18, haiku-5,
+  haiku-10, full-1), each with the same sound engineering reason (a number field reports `''` for both empty and malformed input). The
+  mechanical swap test catches 2 of them; in the other 4 the framer had already paraphrased "number inputs" ("number input fields",
+  "`<input type=\"number\">` fields"), so there was no request run left to swap.
+- *The framer's own lines against fixed items*, mechanical and exact: 21 lines in 14 runs, all qwen. 16 are the request's literal
+  re-cased or reworded ("Cannot divide by zero", "cannot divide 15 by 0"), in 12 runs; the reviewers of calc-14 and
+  calc-15 flagged it themselves. Whether case matters is a judgement; that the string is not the one quoted is not. The rest prescribe
+  `node test.js` or a CommonJS guard. Haiku framers kept the literal verbatim in every run.
+- *Serving claims*: 11 obligation lines in 11 runs assert that the page opens from disk or needs no server. The request says neither.
+  Six runs then spent review rounds contesting the claim against module loading (calc-4, 8, 12, 14, haiku-4, haiku-8), and full-1's R9
+  became the classic-scripts decision.
+
+**Verdict: the census does not find little.** Mechanically, unmarked unanchored lines are in 29 of 32 runs (all but calc-19 to 21), 1 to
+42 per run; read line by line, unmarked inferences remain in 27 (haiku-3 and haiku-10 drop out: their unanchored lines decompose the
+request, and haiku-10 marked its three additions). Binding text against a fixed item is rarer (6 runs confirmed, 6 more on the input-type reading) but recurs in the same
+three shapes, and the framer's own lines carry most of the conflicts before any review sees them. Phase 1 is justified as planned.
+
+**What phase 1 needs built**, in order: (1) the framer's quote, and `obligationsOf` returning origin and standing; (2) rule 1 in plan
+review, decide and the gate's citations; (3) Errata and Decisions as `review` items, the append blocks and K10's map deleted; (4) the kit
+choice's source; (5) these census figures in `run_kpis.py`, by importing this script, so every run is measured the same way. Replay:
+full-1's planner fixture, and the six input-type runs.
+
+**What the data changes in the design.**
+
+1. *A quote proves anchoring, not faithfulness.* "Two text inputs [from: \"two number inputs\"]" passes a substring test. The test
+   becomes two: the quote occurs in the request, and every content word of the quote occurs in the line. That is still mechanical, and it
+   would have kept all six input-type amendments from inheriting `request` standing.
+2. *Request literals are checked verbatim.* A quoted string in the request (here 'cannot divide by zero') is a fixed item of its own; any
+   item or binding line that quotes a string within one word of it, and not it exactly, is a conflict found mechanically (rule 3's
+   structured case). 12 runs would have caught it at framing.
+3. *A decomposition must be able to quote its source.* "Pressing minus shows ... minus ..." elaborates "buttons for plus, minus, times
+   and divide". If it can only be `design`, its check cannot block, and the calculator's behaviour checks would all be advisory. So a line
+   may quote the clause it decomposes; change 1 then requires only that the quote's words it keeps are not swapped. The phase 1 replay
+   measures how many decompositions keep `request` standing this way.
+4. *An owner answer about a request reading should carry.* The same contest ("does 'number inputs' mean `type=\"number\"`?") arose in six
+   runs of one request. Under rule 2 it reaches the owner each time. An owner answer becomes an `owner` item keyed by the request's hash and
+   the span, carried as fixed to the next run of the same request: a narrow, early slice of phase 4, worth taking with phase 1.
+5. *The `(proposed)` marker is not evidence.* It appears in 2 of 32 runs (the latest two); the 484 additions at `relevant` scope carry no
+   mark. Defaulting an unquoted line to proposed, as the design does, is confirmed; nothing should read the marker as standing.
