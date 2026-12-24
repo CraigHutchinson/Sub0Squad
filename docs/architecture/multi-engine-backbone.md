@@ -195,7 +195,10 @@ A ladder is plain data (stored in `WorkflowSpec` and journaled so every run is r
 
 - **`roles`:** a worker role (`author`, `author.DISCIPLINE`, `test-author`) climbs its own rungs, else the `default` ones. A role that completes chat
   (`designer`, `planner`, `validator`, `architect`, `arbitrator`, `reviewer`) climbs its own, else the `planner`'s, else the `default` ones, and never takes a
-  command-line worker from them. A route (`--engine-for ROLE=NAME`) names its role's engine whatever the ladder says.
+  command-line worker from them. A worker reaches a hosted model only through a command-line adapter (its calls are reserved one by one
+  against the owner's approval), so it never takes a hosted completion URL. A role's own rungs that name an engine it cannot run are refused at submit; the
+  `default` rungs serve both kinds of role, each taking the first candidate it can run. A route (`--engine-for ROLE=NAME`) names its role's engine whatever
+  the ladder says.
 - **`candidates`:** engine names, tried in order: the first that is healthy (`EngineHealthStore`) and permitted under the owner's consent serves; a provider
   fault hops to the next on the same attempt (a hop spends no task attempt).
 - **`maxTaskAttempts`:** the task attempts an item spends on the rung before its next attempt climbs to the next rung; the last rung takes the rest. Each

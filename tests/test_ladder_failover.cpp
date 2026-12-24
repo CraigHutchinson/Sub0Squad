@@ -86,7 +86,7 @@ int main()
             "engines": [
                 "eng-a=http://127.0.0.1:8092/v1,model=m1",
                 "eng-b=http://127.0.0.1:8093/v1,model=m2",
-                "eng-cloud=http://127.0.0.1:8094/v1,model=m3,offmachine=1"
+                "eng-cloud=/opt/cloud-adapter,kind=cli-adapter,model=m3,offmachine=1"
             ],
             "ladder": {
                 "schema": "ladder-1",
@@ -160,6 +160,23 @@ int main()
         })";
         const auto bad = WorkflowSpec::fromJson(badCandidate);
         CHECK(!bad.has_value());
+
+        // A role's own rungs name only engines it can run: a worker reaches a hosted model through an adapter, a role that completes chat through a URL.
+        const std::string mixed = R"("engines":["cli=/opt/adapter,kind=cli-adapter,model=q","hosted=http://127.0.0.1:8193/v1,model=claude-haiku-5-5","local=http://127.0.0.1:8092/v1,model=m"])";
+        for (const char* role : {"author", "test-author", "author.modelling"}) {
+            const auto refused = WorkflowSpec::fromJson(R"({"task":"custom","agent":"llm",)" + mixed + R"(,"ladder":{"schema":"ladder-1","roles":{")" + role + R"(":[{"level":0,"candidates":["local","hosted"]}]}}})");
+            CHECK(!refused.has_value() && refused.error().contains("cannot run") && refused.error().contains("adapter"));
+        }
+        const auto chatOnCli = WorkflowSpec::fromJson(R"({"task":"custom","agent":"llm",)" + mixed + R"(,"ladder":{"schema":"ladder-1","roles":{"architect":[{"level":0,"candidates":["cli"]}]}}})");
+        CHECK(!chatOnCli.has_value() && chatOnCli.error().contains("completion engine"));
+        // The default rungs serve both: each role takes the first candidate it can run.
+        const auto shared = WorkflowSpec::fromJson(R"({"task":"custom","agent":"llm","dataClass":"public",)" + mixed + R"(,"ladder":{"schema":"ladder-1","roles":{"default":[{"level":0,"candidates":["hosted","cli"]}]}}})");
+        CHECK(shared.has_value());
+        if (shared) {
+            const OffMachineAuthorization approved{OffMachinePolicy::ownerApprovedRun, {"hosted"}, {"public"}, 5, "w-000001"};
+            CHECK(shared->resolveEngine("author", nullptr, approved)->name == "cli");
+            CHECK(shared->resolveEngine("planner", nullptr, approved)->name == "hosted");
+        }
 
         // The persona words are retired as ladder roles and route keys: the error names the key that replaces each.
         const auto retiredLadder = WorkflowSpec::fromJson(R"({"task":"custom","agent":"llm","engines":["eng-a=http://127.0.0.1:8092/v1,model=m1"],

@@ -21,6 +21,15 @@
 
 namespace sub0squad {
 
+namespace {
+/// Whether a role can run on `engine` (with its rung's off-machine setting): a role that completes chat needs a completion engine, and a worker reaches a
+/// hosted model only through a command-line adapter, whose calls are reserved one by one against the owner's approval (`agentJob`).
+bool runsRole(const EngineProfile& engine, bool chat)
+{
+    return chat ? !engine.isCli() : engine.isCli() || !engine.leavesMachine();
+}
+}  // namespace
+
 const char* toString(WorkflowState s)
 {
     switch (s) { case WorkflowState::running: return "running"; case WorkflowState::awaitingPlan: return "awaiting-plan"; case WorkflowState::paused: return "paused"; case WorkflowState::succeeded: return "succeeded"; case WorkflowState::failed: return "failed"; case WorkflowState::cancelled: return "cancelled"; }
@@ -168,6 +177,16 @@ std::expected<WorkflowSpec, std::string> WorkflowSpec::fromJson(std::string_view
             for (const auto& rung : rungs) {
                 for (const auto& cand : rung.candidates) {
                     if (!names.count(cand)) return std::unexpected("ladder candidate '" + cand + "' names an unknown engine");
+                    // A role's own rungs name only engines it can run (the default ones serve both kinds of role, each taking what it can).
+                    if (role == "default") continue;
+                    for (const auto& raw : s.engines)
+                        if (auto p = EngineProfile::parse(raw); p && p->name == cand) {
+                            if (rung.requiresOffMachine) p->offMachine = true;
+                            if (!runsRole(*p, completesChat(role)))
+                                return std::unexpected("ladder role " + role + " names '" + cand + "', which it cannot run: " +
+                                                       (p->isCli() ? "a role that completes chat needs a completion engine (NAME=URL)"
+                                                                   : "a worker reaches a hosted model through a command-line adapter (kind=cli-adapter), not a completion URL"));
+                        }
                 }
             }
         }
@@ -261,7 +280,7 @@ std::optional<EngineProfile> WorkflowSpec::resolveEngine(std::string_view role, 
                 if (at == byName.end()) return true;
                 auto effective = at->second;
                 if (rung.requiresOffMachine) effective.offMachine = true;
-                return (chat && effective.isCli()) || (eligible && !eligible(effective));
+                return !runsRole(effective, chat) || (eligible && !eligible(effective));
             });
             const auto picked = h.selectCandidate(filtered, auth, engineOffMachine, dataClass, reservedCalls, nowSec);
             if (!picked) continue;
