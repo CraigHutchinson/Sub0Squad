@@ -62,6 +62,12 @@ void checkFileConcurrency()
             CHECK(result.complete && !result.timedOut);
             CHECK_EQ(result.leafCount(), 2);
             CHECK_EQ(result.leafFailed(), 0);
+            // a passing test is in its file, though node's TAP names a file only for a failure (calc-haiku-9: every module test read "no test ran")
+            std::vector<std::string> files;
+            for (const TestResult* t : result.leaves()) files.push_back(t->file);
+            std::ranges::sort(files);
+            CHECK((files == std::vector<std::string>{"tests/one.test.mjs", "tests/two.test.mjs"}));
+            CHECK(!fs::exists(ws.root / ".s0q"));
         }
     }
     {   // Browser tests importing browser.mjs stay serial (--test-concurrency=1).

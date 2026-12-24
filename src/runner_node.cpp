@@ -767,11 +767,25 @@ register('data:text/javascript,' + encodeURIComponent(loader), import.meta.url);
             }
             argv.push_back("--test-name-pattern=" + pattern + "$");
         }
+        // A second reporter writes the file of each test point, in the TAP's order: node's TAP names a file only for a test that failed (calc-haiku-9).
+        const fs::path reporter = req.ws.scratchDir() / "test-files.mjs", pointFiles = req.ws.scratchDir() / "test-files.txt";
+        const bool filesReported = sub0platform::writeFile(reporter, R"JS(export default async function* (source) {
+    for await (const e of source) if (e.type === 'test:pass' || e.type === 'test:fail') yield String(e.data.file ?? '').replace(/\n/g, ' ') + '\n';
+}
+)JS").has_value();
+        if (filesReported) argv.insert(argv.end(), {"--test-reporter-destination=stdout", "--test-reporter=" + fileUrl(reporter), "--test-reporter-destination=" + pointFiles.string()});
         argv.insert(argv.end(), req.tests.begin(), req.tests.end());
         Program p;
         p.name = "tests";
         if (req.tests.size() == 1) p.file = req.tests.front();
+        std::error_code ec;
+        fs::remove(pointFiles, ec);
         p.proc = runTree(argv, req.ws.root, within(req, req.perStep), env);
+        if (filesReported) {
+            std::istringstream lines(sub0platform::readFileText(pointFiles));
+            for (std::string line; std::getline(lines, line);) p.pointFiles.push_back(line);
+            fs::remove(pointFiles, ec);
+        }
         return p;
     }
 
@@ -803,7 +817,7 @@ register('data:text/javascript,' + encodeURIComponent(loader), import.meta.url);
             if (auto missing = installGuard(req, env)) return stop("tests", missing->message);
         d.programs.push_back(testRun(req, env));
         const ProcResult& t = d.programs.back().proc;
-        const RunReport report = parseTap(t.output, fs::absolute(req.ws.root).generic_string());
+        const RunReport report = parseTap(t.output, fs::absolute(req.ws.root).generic_string(), d.programs.back().pointFiles);
         d.passed = passedInSummary(t.output);
         if (t.exitCode != 0 || report.leafFailed() != 0 || !report.complete || report.leafCount() + d.passed == 0)
             return stop("tests", "the whole suite does not pass");

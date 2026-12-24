@@ -121,6 +121,9 @@ struct Program
     std::string file;                       ///< the one test file it ran, when it ran one
     ProcResult proc;
     std::optional<Diagnostic> noReport;     ///< what to say when it gave no complete report and time had not run out
+    /// The file of each test point of its TAP, in order, when the runner could learn them: node's TAP gives a location only for a test that failed, so a
+    /// file whose tests all passed read as one where no test ran (calc-haiku-9). Given to parseTap.
+    std::vector<std::string> pointFiles{};
 };
 
 /// What a build and test run did.

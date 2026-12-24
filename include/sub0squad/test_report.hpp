@@ -7,6 +7,7 @@
 #include <chrono>
 #include <expected>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -63,8 +64,9 @@ struct RunReport
 /// Parse TAP 13/14 as written by `node --test --test-reporter=tap`, the C++ kit's `tests/helpers/main.cpp` and the Python kit's
 /// `tests/helpers/tap.py`: nesting by indentation, YAML diagnostic blocks. A test file that fails while loading becomes a `loadErrors`
 /// entry, not a test. Locations are made relative to `root` (the workspace the run used); without it, to the last `tests/` or `src/`.
-/// The caller sets `timedOut`, `rawId` and `took`.
-[[nodiscard]] RunReport parseTap(std::string_view output, std::string_view root = {});
+/// The caller sets `timedOut`, `rawId` and `took`. `pointFiles`, when given, is the file of each test point in order (`Program::pointFiles`): a test
+/// with no location of its own is in that file.
+[[nodiscard]] RunReport parseTap(std::string_view output, std::string_view root = {}, std::span<const std::string> pointFiles = {});
 
 [[nodiscard]] std::string toJson(const RunReport& report);
 [[nodiscard]] std::expected<RunReport, std::string> runReportFromJson(std::string_view text);

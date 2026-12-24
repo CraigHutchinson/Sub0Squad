@@ -81,15 +81,12 @@ int main()
         CHECK(table.contains("| o3 | c restarts | not exercised |") && table.contains("| o4 | d saves | not exercised |"));
         CHECK(sub0squad::observableTable({}, "check x: PASS").empty());
         // an observable no journey reaches is shown with what its module's own tests did (calc-haiku-8: o1 to o7 read "not exercised" beside passing node tests)
-        sub0squad::RunReport run;
-        for (const auto& [file, outcome] : {std::pair{"tests/a.test.mjs", sub0squad::TestOutcome::passed}, std::pair{"tests/a.test.mjs", sub0squad::TestOutcome::passed},
-                                            std::pair{"tests/b.test.mjs", sub0squad::TestOutcome::failed}}) {
-            sub0squad::TestResult t;
-            t.name = "t";
-            t.file = file;
-            t.outcome = outcome;
-            run.tests.push_back(t);
-        }
+        // read from TAP as node writes it, where a test that passed has no location: the file of each point comes from the runner (Program::pointFiles)
+        const std::string tap = "TAP version 13\nok 1 - a1\n  ---\n  duration_ms: 1\n  type: 'test'\n  ...\nok 2 - a2\n  ---\n  duration_ms: 1\n  type: 'test'\n  ...\n"
+                                "not ok 3 - b1\n  ---\n  duration_ms: 1\n  type: 'test'\n  location: '/ws/tests/b.test.mjs:3:1'\n  error: 'no'\n  ...\n1..3\n# tests 3\n";
+        const std::vector<std::string> points{"/ws/tests/a.test.mjs", "/ws/tests/a.test.mjs", "/ws/tests/b.test.mjs"};
+        CHECK_EQ(sub0squad::testFileReading(sub0squad::parseTap(tap, "/ws"), "tests/a.test.mjs"), std::string("tests/a.test.mjs: no test ran"));   // without them
+        sub0squad::RunReport run = sub0squad::parseTap(tap, "/ws", points);
         sub0squad::Diagnostic unloaded;
         unloaded.file = "tests/c.test.mjs";
         run.loadErrors.push_back(unloaded);

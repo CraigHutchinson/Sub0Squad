@@ -332,8 +332,9 @@ std::vector<const TestResult*> RunReport::leaves() const
     return out;
 }
 
-RunReport parseTap(std::string_view output, std::string_view root)
+RunReport parseTap(std::string_view output, std::string_view root, std::span<const std::string> pointFiles)
 {
+    std::size_t points = 0;   // test points read, load failures among them: the index into pointFiles
     RunReport report;
     const std::vector<std::string_view> lines = splitLines(output);
     struct Open { std::size_t index, indent; };
@@ -352,6 +353,8 @@ RunReport parseTap(std::string_view output, std::string_view root)
         if (indent == 0 && text.starts_with("#")) { comments.push_back(text.substr(1)); continue; }
         const auto point = pointOf(text);
         if (!point) continue;
+        const std::string_view pointFile = points < pointFiles.size() ? std::string_view{pointFiles[points]} : std::string_view{};
+        ++points;
         if (const auto it = std::find(running.rbegin(), running.rend(), point->name); it != running.rend()) running.erase(std::next(it).base());
         Yaml yaml;
         if (at + 1 < lines.size() && trimmed(lines[at + 1]) == "---" && indentOf(lines[at + 1]) > indent) {
@@ -391,7 +394,8 @@ RunReport parseTap(std::string_view output, std::string_view root)
             const Place p = placeOf(location, root);
             test.file = p.file;
             test.line = p.line;
-        }
+        } else if (!pointFile.empty())
+            test.file = relativePath(pointFile, root);
         test.took = std::chrono::milliseconds{std::llround(std::strtod(value("duration_ms").c_str(), nullptr))};
         test.infra = test.message.starts_with(kInfra);
 

@@ -139,7 +139,7 @@ RunReport reportOf(const Execution& done, const fs::path& root)
     }
     bool rawFromFailure = false;
     for (const Program& p : done.programs) {
-        RunReport one = parseTap(p.proc.output, base);
+        RunReport one = parseTap(p.proc.output, base, p.pointFiles);
         const bool ranOut = p.proc.timedOut;
         if (!ranOut && !one.infra && one.loadErrors.empty()) {
             if (!one.complete) {   // a crash, or a file that failed before any test ran

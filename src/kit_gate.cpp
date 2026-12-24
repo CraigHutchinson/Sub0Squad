@@ -928,7 +928,7 @@ int runIntegrate(const std::filesystem::path& workflowDir, std::chrono::millisec
         if (done.failed == "build") return fail("the merged project does not build:\n" + done.buildLog);
         std::string why = done.failed + ": " + (done.problems.empty() ? std::string{"the delivery checks did not finish"} : done.problems.front().message);
         if (const Program* program = done.program(done.failed)) {
-            const RunReport report = parseTap(program->proc.output, fs::absolute(project).generic_string());
+            const RunReport report = parseTap(program->proc.output, fs::absolute(project).generic_string(), program->pointFiles);
             if (report.leafFailed() > 0) {
                 why += std::format("\n{} of {} tests failed", report.leafFailed(), report.leafCount());
                 for (const auto* t : report.leaves())
