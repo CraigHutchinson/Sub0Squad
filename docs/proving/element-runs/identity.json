@@ -1,20 +1,20 @@
 {
   "kits": {
     "3d/mesh@1": "64039c12bd044b63fff302520728869d1070ed92",
-    "cpp/app@1": "b110b8090750923bf0384c38b3c0a25d416b57a6",
-    "kit/designer@1": "8f006a1f44bae46cb9fea42b75bddfb97e8b66a8",
-    "py/app@1": "72fd38c5c83d68690db5e25fe5cee771edd137d1",
-    "web/3d@1": "b6fd24cdffe521e49a07101669169f70e12bb6b8",
-    "web/app@1": "946b93c5145d85efa392f8d9a89030b3e0bdff60",
-    "web/library@1": "5a04fe27783f53081cd2069a941cdd28ca2ce86d"
+    "cpp/app@1": "91eb6d136db554920e2cd8fc2ec61dbb52e26227",
+    "kit/designer@1": "e0bad5352d8d19b03746922563192ddf1e2a65e7",
+    "py/app@1": "93f8878813ea3b615d625787a0c1724490baf0c4",
+    "web/3d@1": "285a8b6a1d1b237b69faf439bfe80bb705675338",
+    "web/app@1": "d742c65788208f0f8ea8fa06ddb215a46ef6c5a8",
+    "web/library@1": "3ffbb0041efb1d429f459abc3c02198aa953f47d"
   },
-  "kits_hash": "c8c0057eb0a619f74704b6f49121facf923956992e66739046fa31f5a326742a",
-  "pinned_at": "05d06a06a4ed73aaec9057087a291c63223edecb",
+  "kits_hash": "4c3c70cb2cad5e9d00bffdd017016ebe4f96d1eed9dbb1b3ce27a44a73483d96",
+  "pinned_at": "6d1068bfc7645689e39f9d7ecf0da38b62742bcb",
   "process_hashes": {
     "iterative": "d8d5d637b44f9b359d8c18d25dc779fb1955a0735c3f20e2a0a9c9f8efeba8fa",
     "planned": "efe6034111aa40e2c0680b2572f8cc6f94d02e367e6afd402cf93aca752a8f6b",
     "standard": "88777038ffafc95340b7e6e7c5d23b7cf486a1d59915347b8b6091040f61fef2"
   },
-  "prompt_census_sha256": "3e6fccda28b683810ee4fc05cc2dc3f22d4604619ff58e8b7ef38725dbec4b73",
+  "prompt_census_sha256": "82ad607e0e49ce77a1dc6d6126a18a3886162fba15667e226c56f1dc83a38d37",
   "schema": "element-identity-1"
 }
