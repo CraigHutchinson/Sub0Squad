@@ -1178,7 +1178,10 @@ int runLlmValidator(const std::vector<std::string>& args)
             if (testsClean && curDriveDefects.empty() && curVis.passed) {
                 fixed = true;
                 unresolvedCount = 0;   // full suite + scriptable drive + visual review are 100% green
-                reportMd << "- Repaired on attempt " << attempt << " (" << fullRep.leafCount() << " total tests passing, 0 failed, drive + visual review PASS).\n\n";
+                // both runs of this attempt: the module tests kept and the validation checks (calc-haiku-9 counted only the checks as "total")
+                const int moduleTests = l2l3List.empty() ? 0 : l1Rep.leafCount();
+                reportMd << "- Repaired on attempt " << attempt << " (" << moduleTests << " module tests re-run and " << fullRep.leafCount()
+                         << " validation tests passing, 0 failed, drive + visual review PASS).\n\n";
                 if (runStore) {
                     (void)runStore->setState(issueKey, sub0canvas::ItemState::verified, "validator",
                                              std::format("resolved on attempt {} ({} tests passing, visual PASS)", attempt, fullRep.leafCount()));

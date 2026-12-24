@@ -3,7 +3,7 @@
 **Rule:** every manual fix is a missing self-mending rule—unfinished until it has (a) a regression fixture, (b) a detector, and (c) a mending action.
 Classes: **H** harness · **P** plan/architect · **M** model weakness · **C** contract/test · **I** infra/host · **O** operation.
 
-**Next new row number: `250`.**
+**Next new row number: `251`.**
 Resolved historical rows (1–106, pre-consolidation) are preserved verbatim in [../archive.md](../archive.md) (commit `9902b38`). Only **built self-mending tables** and **open / unverified rows** stay here.
 
 ## Built Self-Mending Data
@@ -185,6 +185,7 @@ Resolved historical rows (1–106, pre-consolidation) are preserved verbatim in 
 | 247 | H | `harness-diagnostics.md` showed a module card's "no item owns main.js" as open, though the plan polish then gave the page module main.js and styles.css (calc-haiku-9): a report is what its call saw, and nothing said when. | Each report is shown with the call that gave it, and the file says a later step may have answered it. | `test_harness_diagnostics`. |
 | 248 | H | The visual review was sent `drive.png` and the first three `drive-*.png` of fifteen, by a fixed cap, and said PASS; the reviewer itself said the divide-by-zero shot was not attached (calc-haiku-9): a check that judged less than it claims. | Every journey's shot is attached (`collectDriveImages`, now public). | `test_reviewer`. |
 | 249 | H | Every observable's "by its module's tests" read "no test ran" while 74 tests passed (calc-haiku-9): node's TAP gives a location only for a failed test, so a passing test had no file; the test of the column built its results by hand with files filled in. | The node runner adds a second reporter that writes each test point's file in the TAP's order (`Program::pointFiles`), and `parseTap` takes it for a test with no location: every reader of a test's file (the module-test column, the gate's own-tests count, the baseline match) gets it. The test reads TAP as node writes it. | `test_runner_node` (real node, two files), `test_reviewer`. |
+| 250 | H | A repair line said "13 total tests passing" counting only the validation checks (calc-haiku-9). | The line names both runs: the module tests re-run and the validation tests. | read in the next run's report. |
 
 ## Unbuilt Self-Mending Infrastructure
 

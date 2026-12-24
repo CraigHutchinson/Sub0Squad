@@ -1,6 +1,6 @@
 # Run faults as classes: collation, sweep and fixes (2026-12-24)
 
-Status: done for this pass (2026-12-24). Branches `fix/run-classes`, then `fix/run-classes-2` for calc-haiku-8 (section 6). It follows the [resilience study](harness-resilience-2026-12-24.md) and the
+Status: done for this pass (2026-12-24). Branches `fix/run-classes`, then `fix/run-classes-2` for calc-haiku-8 (section 6) and `fix/run-classes-3` for calc-haiku-full-1 (section 7). It follows the [resilience study](harness-resilience-2026-12-24.md) and the
 [canvas file-path audit](canvas-file-path-audit-2026-12-24.md), and covers the faults that the real runs `calc-14` to `calc-21` and `calc-haiku-1` to
 `calc-haiku-7` showed (under `out/proving/e2e/`), the [interventions](../proving/interventions.md) rows 175 to 231 and the harness-diagnostics reports
 of `calc-haiku-6` (28) and `calc-haiku-7` (7). Each fault had been patched where it appeared. This pass asks what class each belongs to, sweeps the
@@ -187,3 +187,50 @@ be the test's own `checkCount` at acceptance against its count when credited.
 
 **K6, continued.** `suppliedView` is the one owner; the two roles it had not reached now read it. A data file that cannot carry an opening comment
 (`package.json`) is shown whole when small, so the view answers what a reader asks of it.
+
+## 7. calc-haiku-full-1: the full levers (branch `fix/run-classes-3`)
+
+`--process full-polish --scope ambitious`, diagnostics on, build e6de2939: "planner failed twice", no items. Checked in `sandbox/` and the planner
+job's 68 calls; one read-only sweep of retry loops and of binding judge output.
+
+**Chain.** The vision and the framer added "opens directly from disk with no server" as obligation R9, unmarked. The design polish, which was not shown
+the kit, answered it with classic scripts. The first plan review then found the ES-module cards and the classic-script page inconsistent and demanded
+"classic scripts, no export"; the plan decision made it binding in the brief. The card parse check requires a stub to export what the tests import, so
+every revision was refused twice for that reason, every round, for six modules; the review never saw a changed plan and held it.
+
+**K10. A judge's rule against the harness's fixed facts.** The kit brief states the module format and delivery; four judges that bind others were not
+shown it. Fix: shown to the design polish, plan review, decision and polish, each told it is fixed; the web kit says its one-file copy opens from disk,
+so "opens from disk" needs no other format; the framer marks unrequested requirements `(proposed)`. Backstop, not by matching words: a finding whose
+revision the harness refused twice for one reason, where the cards stood before, is overruled. **Case against:** a finding that is right and badly met
+by its author is overruled too; it is recorded in `plan-review.json` with the refusal, and the gates still judge the work. **Swept, not fixed:**
+brief errata and binding decisions are appended to the brief unchecked; the architect's arbitrate, revise and answer modes and the node reviewer are not
+shown the kit brief.
+
+**K11. A refusal repeated.** One owner, `ModelCalls::refused`, counted across rounds and returned. **Swept, not fixed:** the section workers of the fork
+executor and `llm_agent` detect identical replies but write refusals directly and do not stop on a repeat; the validator's repair has no refusal count.
+
+**Scope.** History, keys, storage and recall are relevant to a calculator; sound and vibration are not. The ambitious prompt now asks for relevance.
+
+**Diagnostics.** The per-file split of one fault is merged by name; reports about one fault under different names (a heading, a rule) still need the
+cross-group index.
+
+## 8. calc-haiku-9: a clean run, reviewed (same branch)
+
+`--scope asked`, build fe31d2b4: passes the clean-run bar. The independent review and the 12 diagnostics reports, classed:
+
+**K12. A check that judged less than it claims** (as K-classes before). The visual review was given four of fifteen shots by a fixed cap; now all.
+The module-test column read "no test ran" beside 74 passing tests: node's TAP names a file only for a failure. One owner fixes every reader: the node
+runner's second reporter gives each test point's file and `parseTap` uses it. **Swept:** `testFileReading` was the only reader that grouped by file;
+`verdict.cpp`'s own-tests count (`owns`) counted every passing test of any file as the node's own, and its baseline match fell back to names alone: both
+now get the file. **Tests that do not use the real writer:** the column's test built results by hand; it now reads TAP as node writes it.
+`test_judge`'s `suiteOf` writes a location for passing tests, which the runner now supplies by another route, so its assumption holds; left.
+
+**Diagnostics reports.** 1 (brief names `arith.js`, the harness `src/app-arith.js`; the card followed the harness), 3, 5, 6 (the page module's
+files at card time lacked `main.js` and `styles.css`, which the brief named; the polish added them later, so the report read as open: each report now
+names its call) and 2 (a check says "the built page" where the harness builds the one-file copy) are the brief naming files and steps the harness owns.
+**Not fixed, recorded:** deriving a module's files from the brief's file list before cards are written would remove 3, 5 and 6 at the source.
+4 and 7 (cards said tests use `startServer` from `serve.mjs`; the supplied note says tests do not) were caught by the reviewer and the tester;
+the card author is told what the kit supplies since `fix/run-classes-2`. 8 (a review cut off at 2500 tokens) stands; 9 (the same review refusal
+twice) now stops at the second (K11); 10 (a shot not attached) is K12.
+
+**Minor.** A repair line counted only the validation checks as "total tests"; it names both runs.
