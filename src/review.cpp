@@ -511,7 +511,7 @@ Floor floorOf(const FloorInput& in)
         if (in.review->independence == "fresh-context") f.marks.emplace_back("fresh-context");
         if (in.review->scripted) f.marks.emplace_back("scripted");
     } else if (in.trivial && in.acceptance.reviewer == "not-author") f.marks.emplace_back("mechanical");
-    else if (in.acceptance.reviewer == "not-author") f.deficiencies.emplace_back("unreviewed");
+    else if (in.acceptance.reviewer == "not-author" || in.reviewFailed) f.deficiencies.emplace_back("unreviewed");
 
     // points 5 and 6
     if (in.openBlocking) f.holds = true;

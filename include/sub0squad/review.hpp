@@ -216,7 +216,8 @@ struct FloorInput
     std::vector<std::string> harnessArtefacts;  ///< ids of harness artefacts (the verdicts of `kit-gate`, `regate`, `kit-integrate` jobs)
     bool gatePassed = false;                    ///< the gate's verdict passed (it applied the test-intent rule: floor point 3)
     bool trivial = false;                       ///< `critique.trivialWhen` held: reviewed mechanically
-    std::string authorActor;                    ///< `author:qwen3-6`
+    bool reviewFailed = false;                  ///< a review was asked for and its job failed twice: nothing judged the pass (`unreviewed`, whatever `acceptance.reviewer`)
+    std::string authorActor;                   ///< `author:qwen3-6`
     std::optional<Review> review;               ///< the last review of the pass, if one ran
     bool openBlocking = false, openNonBlocking = false;
     bool branch = false, integrationPassed = false, childrenAccepted = false;

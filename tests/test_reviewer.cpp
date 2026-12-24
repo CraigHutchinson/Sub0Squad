@@ -63,6 +63,17 @@ int main()
     CHECK_EQ(sub0squad::visualFindingSeverity("VISUAL_FINDING | Major | a.png | blocking overlay text"), std::string("major"));
     CHECK_EQ(sub0squad::visualFindingSeverity("VISUAL_FINDING | <blocking> | a.png | x"), std::string("blocking"));
     CHECK_EQ(sub0squad::visualFindingSeverity("VISUAL_FINDING major"), std::string(""));
+    {   // a visual review that judged nothing is not a pass, and its verdict is its first word (it was any "fail" in the line)
+        using sub0squad::readVisualReview;
+        CHECK(!readVisualReview("", "stop").judged && !readVisualReview("", "stop").notRun.empty());
+        CHECK(!readVisualReview("The screenshots look fine.", "stop").judged);
+        CHECK(!readVisualReview("VISUAL_VERDICT: pass\n", "length").judged);
+        const auto pass = readVisualReview("**VISUAL_VERDICT: pass** (nothing would fail)\n", "stop");
+        CHECK(pass.judged && pass.passed);
+        const auto fail = readVisualReview("VISUAL_VERDICT: FAIL\nVISUAL_FINDING | major | a.png | the result line overflows\n", "stop");
+        CHECK(fail.judged && !fail.passed && fail.severityScore == 1 && fail.findings.contains("overflows"));
+        CHECK(!readVisualReview("VISUAL_VERDICT: maybe\n", "stop").judged);
+    }
     {   // one row per observable, from what the drive ran: a journey that did not run proves nothing
         const std::string table = sub0squad::observableTable({"a shows", "b moves", "c restarts", "d saves"},
                                                              "drive: errors: 0\ncheck x [o1,o2]: PASS\ncheck y [o2]: FAIL (no)\ncheck z [o3]: not driven\n");

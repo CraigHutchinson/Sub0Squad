@@ -33,6 +33,10 @@ with open(os.environ['STAND_IN_CALLS'], 'a') as calls: calls.write('x')
 usage = {'input_tokens': 1000, 'cache_creation_input_tokens': 2000, 'cache_read_input_tokens': 3000, 'output_tokens': 400}
 if 'BUDGET' in prompt:
     print(json.dumps({'is_error': True, 'subtype': 'error_max_budget_usd', 'usage': usage})); sys.exit(1)
+if 'OVER' in prompt:
+    print(json.dumps({'is_error': True, 'subtype': 'success', 'usage': usage,
+                      'result': "API Error: Claude's response exceeded the 2500 output token maximum. To configure this behavior, set the CLAUDE_CODE_MAX_OUTPUT_TOKENS environment variable."}))
+    sys.exit(1)
 if 'LIMIT' in prompt:
     print('Claude AI usage limit reached'); sys.exit(1)
 stop = 'refusal' if 'REFUSE' in prompt else 'max_tokens' if 'LONG' in prompt else 'end_turn'
@@ -79,6 +83,8 @@ class CallTest(Fixture):
     def test_cut_offs_refusals_and_failures_are_named(self):
         self.assertEqual(claude_cli.call(self.cli, "claude-haiku-5-5", "", "LONG")["finish"], "length")
         self.assertEqual(claude_cli.call(self.cli, "claude-haiku-5-5", "", "REFUSE")["finish"], "content_filter")
+        over = claude_cli.call(self.cli, "claude-haiku-5-5", "", "OVER")   # the command line's error for a reply past its limit is a cut-off, and is charged
+        self.assertEqual((over["finish"], over["text"], over["usage"]["output"]), ("length", "", 400))
         for prompt, kind in (("BUDGET", "quota_exhausted"), ("LIMIT", "quota_exhausted")):
             with self.assertRaises(claude_cli.ClaudeError) as caught:
                 claude_cli.call(self.cli, "claude-haiku-5-5", "", prompt)

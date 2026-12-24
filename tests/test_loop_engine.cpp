@@ -213,6 +213,28 @@ int main()
         CHECK(accept && accept->decisionJson.find("accepted-with-deficiencies") != std::string::npos);
         CHECK(accept && accept->decisionJson.find("unreviewed") != std::string::npos);
     }
+    {   // a review job that failed judged nothing: it is asked once more, then the node is accepted unreviewed and says so, even where the process
+        // does not require a reviewer (calc-haiku-7: three cut-off replies, exit 2, accepted as if reviewed)
+        SCENARIO("loop-review-failed");
+        LoopProcess p = process;
+        p.acceptance.reviewer = "none";
+        p.acceptance.statements = "off";
+        Sandbox sb;
+        Sim s = startLoop(sb, p, planOf());
+        auto acts = authorAndGate(s, "a", 1);
+        CHECK(acts.size() == 1 && acts[0].kind == WorkflowAction::Kind::startJob && acts[0].job.role == "review");
+        auto ids = s.run(acts);
+        if (!ids.empty()) s.finishJob(ids[0], JobState::failed);
+        acts = s.step();
+        CHECK(!hasDecision(acts, "accept"));
+        CHECK(acts.size() == 1 && acts[0].kind == WorkflowAction::Kind::startJob && acts[0].job.role == "review");
+        ids = s.run(acts);
+        if (!ids.empty()) s.finishJob(ids[0], JobState::failed);
+        acts = s.step();
+        const WorkflowAction* accept = decisionOf(acts, "accept");
+        CHECK(accept && accept->decisionJson.find("unreviewed") != std::string::npos);
+        CHECK(accept && accept->decisionJson.find("accepted-with-deficiencies") != std::string::npos);
+    }
     {
         SCENARIO("loop-fresh-context-reviewer");
         Sandbox sb;

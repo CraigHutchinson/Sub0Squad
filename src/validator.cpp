@@ -482,6 +482,38 @@ std::string visualFindingSeverity(const std::string& line)
     return field == "blocking" || field == "major" || field == "minor" ? field : std::string{};
 }
 
+VisualReading readVisualReview(const std::string& content, const std::string& finishReason)
+{
+    VisualReading out;
+    if (finishReason == "length") { out.notRun = "the review was cut off at its limit"; return out; }
+    bool verdictFail = false, hasMajorOrBlocking = false;
+    std::ostringstream fOut;
+    std::istringstream in(content);
+    for (std::string line; std::getline(in, line);) {
+        const auto b = line.find_first_not_of(" \t`*-");
+        if (b == std::string::npos) continue;
+        line.erase(0, b);
+        if (line.starts_with("VISUAL_VERDICT:")) {
+            std::string word;
+            std::istringstream(line.substr(15)) >> word;
+            for (auto& c : word) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+            word.erase(std::remove_if(word.begin(), word.end(), [](unsigned char c) { return !std::isalpha(c); }), word.end());
+            if (word == "fail") { verdictFail = true; out.judged = true; }
+            else if (word == "pass") out.judged = true;
+        } else if (line.starts_with("VISUAL_FINDING")) {
+            fOut << "- " << line << "\n";
+            const std::string severity = visualFindingSeverity(line);
+            if (severity == "blocking") { hasMajorOrBlocking = true; out.severityScore += 3; }
+            else if (severity == "major") { hasMajorOrBlocking = true; out.severityScore += 1; }
+        }
+    }
+    if (!out.judged) { out.notRun = "the review gave no VISUAL_VERDICT line"; return out; }
+    out.findings = fOut.str();
+    out.passed = !(verdictFail || hasMajorOrBlocking);
+    if (!out.passed && out.severityScore == 0) out.severityScore = 1;
+    return out;
+}
+
 int runLlmValidator(const std::vector<std::string>& args)
 {
     std::setvbuf(stdout, nullptr, _IOLBF, 0);
@@ -645,28 +677,17 @@ int runLlmValidator(const std::vector<std::string>& args)
             out.notRun = reply.error();
             return out;
         }
-        out.ran = true;
         out.raw = reply->content;
-        bool verdictFail = false;
-        bool hasMajorOrBlocking = false;
-        std::ostringstream fOut;
-        std::istringstream in(reply->content);
-        for (std::string line; std::getline(in, line);) {
-            const auto b = line.find_first_not_of(" \t`*-");
-            if (b == std::string::npos) continue;
-            line.erase(0, b);
-            if (line.starts_with("VISUAL_VERDICT:")) {
-                if (line.find("fail") != std::string::npos) verdictFail = true;
-            } else if (line.starts_with("VISUAL_FINDING")) {
-                fOut << "- " << line << "\n";
-                const std::string severity = visualFindingSeverity(line);
-                if (severity == "blocking") { hasMajorOrBlocking = true; out.severityScore += 3; }
-                else if (severity == "major") { hasMajorOrBlocking = true; out.severityScore += 1; }
-            }
+        const VisualReading read = readVisualReview(reply->content, reply->finishReason);
+        if (!read.judged) {   // a reply that judged nothing is not a pass: the report says nobody looked (calc-haiku-7's class: a failed check read as clean)
+            std::println(stderr, "llm-validate: visual review ({}) judged nothing: {}", tag, read.notRun);
+            out.notRun = read.notRun;
+            return out;
         }
-        out.findings = fOut.str();
-        out.passed = !(verdictFail || hasMajorOrBlocking);
-        if (!out.passed && out.severityScore == 0) out.severityScore = 1;
+        out.ran = true;
+        out.passed = read.passed;
+        out.severityScore = read.severityScore;
+        out.findings = read.findings;
         if (runStore && !out.passed) {
             const std::string vik = "issues/visual-" + tag;
             sub0canvas::ItemInput iss;

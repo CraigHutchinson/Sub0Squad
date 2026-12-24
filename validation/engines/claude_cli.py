@@ -27,6 +27,8 @@ SIGN_IN = ("CLAUDE_CONFIG_DIR", "CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CODE_USE_BEDR
 FAILURES = (("max_budget", "quota_exhausted"), ("rate_limit", "rate_limited"), ("429", "rate_limited"), ("overloaded", "rate_limited"),
             ("credit", "quota_exhausted"), ("usage limit", "quota_exhausted"), ("quota", "quota_exhausted"), ("billing", "quota_exhausted"),
             ("401", "auth_required"), ("auth", "auth_required"), ("login", "auth_required"), ("api key", "auth_required"))
+# What the command line says, as an error, of a reply that ran past CLAUDE_CODE_MAX_OUTPUT_TOKENS ("Claude's response exceeded the 2500 output token maximum").
+CUT_OFF = "output token maximum"
 
 
 class ClaudeError(RuntimeError):
@@ -112,10 +114,16 @@ def call(cli, model, system, prompt, *, images=(), effort=None, max_output=None,
         detail = f"claude exited {done.returncode}: {(done.stderr or done.stdout).strip()[:500]}"
         raise ClaudeError(kind_of(detail), detail) from None
     usage = usage_of(reply)
+    listed = prices.cost(model, usage)
+    if reply.get("is_error") and CUT_OFF in str(reply.get("result") or ""):
+        # The command line reports a reply that ran past its limit as an error with no text: it is a cut-off, not an engine that is down, and the
+        # caller is told so (`length`), as for any other reply that reached its limit (calc-haiku-7: three of these became 502 engine_unavailable).
+        return {"text": "", "stop": "max_tokens", "finish": "length", "usage": usage, "costUsd": reply.get("total_cost_usd") or 0.0,
+                "listUsd": listed, "seconds": round(time.monotonic() - began, 2), "turns": reply.get("num_turns"), "denied": 0,
+                "models": sorted(reply.get("modelUsage") or {})}
     if reply.get("is_error") or not isinstance(reply.get("result"), str):
         detail = f"claude reported an error: {str(reply.get('subtype') or '')} {str(reply.get('result') or '')[:400]}".strip()
         raise ClaudeError(kind_of(detail), detail, usage)
-    listed = prices.cost(model, usage)
     return {"text": reply["result"], "stop": reply.get("stop_reason"), "finish": finish_of(reply.get("stop_reason")), "usage": usage,
             "costUsd": reply.get("total_cost_usd") or 0.0, "listUsd": listed, "seconds": round(time.monotonic() - began, 2),
             "turns": reply.get("num_turns"), "denied": len(reply.get("permission_denials") or []), "models": sorted(reply.get("modelUsage") or {})}

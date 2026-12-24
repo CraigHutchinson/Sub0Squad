@@ -819,6 +819,7 @@ std::string critiqueAndDecide(const PassCtx& c, const LoopNode& node)
     Review review, secondReview;
     review.node = id; review.pass = pass; review.independence = "mechanical"; review.contractRev = item.rev;
     bool haveSecond = false;
+    bool reviewFailed = false;
     int summaryNow = 0;
     if (independence != "mechanical") {
         const auto build = [&](bool second) { return reviewJob(wf, c.st, item, pass, independence, engineOf(authorActor), process.critique, c.rules.wall, second ? 2 : 1); };
@@ -842,6 +843,14 @@ std::string critiqueAndDecide(const PassCtx& c, const LoopNode& node)
                     const auto begin = [&] { return start(build(second)); };
                     if (!retryLost(wf, id, pass, lostCount(c.mine, "review", id, pass), "The review of '" + id + "' cannot run", "The review of pass " + std::to_string(pass) + " was lost twice. Repair the cause, then answer retry; nothing is spent.", begin, c.out)) return id;
                     return {};
+                }
+                // A review that failed (an engine error, a reply cut off at its limit, no verdict) judged nothing: it is asked once more, then the
+                // node goes on unreviewed and says so (`reviewFailed`): it is never taken for an accept (calc-haiku-7).
+                if (job->state == JobState::failed) {
+                    const auto failed = std::ranges::count_if(c.mine.of(id), [&](const JobRecord* j) {
+                        return j->spec.role == "review" && j->spec.attempt == pass && j->state == JobState::failed && (std::ranges::find(j->spec.argv, "--panel") != j->spec.argv.end()) == second; });
+                    if (failed < 2) { c.out.push_back(start(build(second))); return {}; }
+                    if (!second) reviewFailed = true;
                 }
             }
             if (reviewJobRecord && reviewJobRecord->state == JobState::succeeded) {
@@ -939,6 +948,7 @@ std::string critiqueAndDecide(const PassCtx& c, const LoopNode& node)
     in.statements = statementIds(item);
     in.gatePassed = true;
     in.trivial = trivial;
+    in.reviewFailed = reviewFailed;
     in.authorActor = authorActor;
     in.review = review;
     if (const auto verdict = in.statements.empty() ? std::expected<Verdict, std::string>{std::unexpected(std::string{})} : verdictFromJson(readText(passDir(wf, id, pass) / "verdict.json"))) {   // only a node with statements has evidence to read

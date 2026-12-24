@@ -73,6 +73,18 @@ struct RankedSource
 /// Only the field counts, so a description that says "major" does not raise a minor finding.
 [[nodiscard]] std::string visualFindingSeverity(const std::string& line);
 
+/// What a visual review's reply judged. `notRun` is set, and nothing passes, when the reply judged nothing: it has no `VISUAL_VERDICT:` line, or it was cut
+/// off at its limit (`finishReason` `length`). The verdict is its first word (`pass` or `fail`), so "pass (nothing would fail)" passes.
+struct VisualReading
+{
+    bool judged = false;
+    bool passed = false;
+    int severityScore = 0;   ///< blocking = 3, major = 1; at least 1 for a failed verdict
+    std::string findings;    ///< the `VISUAL_FINDING` lines, as a list
+    std::string notRun;      ///< why the reply judged nothing
+};
+[[nodiscard]] VisualReading readVisualReview(const std::string& content, const std::string& finishReason);
+
 /// `llm-validate --workflow-dir DIR --engine PROFILE --request TEXT [--validation-rounds N] [--repair-attempts N] [--max-tokens N] [--timeout SEC] [--drive-strict 0|1]`
 /// Exit 0 when all L1 + L2 + L3 tests and final delivery pass; 1 when unresolved integration/system defects remain; 2 on engine failure; 64 on usage error.
 [[nodiscard]] int runLlmValidator(const std::vector<std::string>& args);
