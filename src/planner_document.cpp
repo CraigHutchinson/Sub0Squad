@@ -278,8 +278,9 @@ int planAsDocument(PlanningRun& run)
                     bareForReview.scaffold.clear();
                     bareForReview.base.clear();
                     const std::string revUser = planReviewRequest({.request = request, .plan = *plan, .designDoc = designDocText, .designBrief = designBriefText,
-                                                                    .candidate = bareForReview, .scaffoldList = scaffoldList, .briefLast = false, .priorOpen = nullptr}) +
-                                                "\nAudit this plan before workers start.";
+                                                                    .candidate = bareForReview, .scaffoldList = scaffoldList, .briefLast = false, .priorOpen = nullptr},
+                                                                  reviewEngine, renderPrompt("reviewer/plan-review-system"), dir, planReviewsDone + 1,
+                                                                  "\nAudit this plan before workers start.");
                     const std::vector<ChatMessage> revMsgs{{"system", renderPrompt("reviewer/plan-review-system")}, {"user", revUser}};
                     bool judged = false;
                     for (int tries = 0; tries < 2 && !judged; ++tries) {

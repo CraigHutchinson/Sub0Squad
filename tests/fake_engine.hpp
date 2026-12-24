@@ -83,6 +83,7 @@ public:
         port_ = listener_.port();
         acceptor_ = std::thread([this] { acceptLoop(); });
     }
+    std::atomic<int> tokenizes{0};   ///< > 0: `/tokenize` is offered, at that many characters a token
     Engine(const Engine&) = delete;
     Engine& operator=(const Engine&) = delete;
     ~Engine()
@@ -152,6 +153,13 @@ private:
         }
         if (line.find("/models") != std::string::npos) {   // what `doctor` asks to see that a server answers
             const std::string body = "{\"data\":[{\"id\":\"m\"}]}";
+            sendAll(fd, "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: " + std::to_string(body.size()) + "\r\nConnection: close\r\n\r\n" + body);
+            return;
+        }
+        if (line.find("/tokenize") != std::string::npos && tokenizes > 0) {   // one token for every `tokenizes` characters of the request's body
+            std::string body = "{\"tokens\":[0";
+            for (std::size_t i = 1; i < (req.size() - headEnd - 4) / static_cast<std::size_t>(tokenizes); ++i) body += ",0";
+            body += "]}";
             sendAll(fd, "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: " + std::to_string(body.size()) + "\r\nConnection: close\r\n\r\n" + body);
             return;
         }

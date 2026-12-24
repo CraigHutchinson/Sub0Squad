@@ -15,6 +15,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <format>
 #include <regex>
 #include <sstream>
 
@@ -155,14 +156,21 @@ std::vector<ViewMark> findingMarks(const Review& review, const std::map<std::str
 std::size_t TokenScale::tokens(std::string_view text) const { return static_cast<std::size_t>(std::ceil(static_cast<double>(text.size()) / charsPerToken)); }
 std::size_t TokenScale::chars(std::size_t count) const { return static_cast<std::size_t>(static_cast<double>(count) * charsPerToken); }
 
-TokenScale tokenScale(const EngineProfile& engine, const std::string& sample)
+TokenScale tokenScale(const EngineProfile& engine, const std::string& sample, const fs::path& keptIn)
 {
     if (engine.charsPerToken > 0) return {engine.charsPerToken, false};
+    std::string name = engine.name + "--" + engine.model;
+    std::ranges::replace_if(name, [](unsigned char c) { return !std::isalnum(c) && c != '.' && c != '_' && c != '-'; }, '_');
+    const fs::path kept = keptIn.empty() ? fs::path{} : keptIn / "engine-cpt" / name;
+    if (!kept.empty())
+        if (const double measured = std::atof(slurp(kept).c_str()); measured > 0) return {measured, false};
     if (engine.isCli() || sample.size() < 200) return {};   // too little to measure a ratio from
     bool estimated = false;
     const long counted = countTokens(engine, sample, estimated);
     if (estimated || counted <= 0) return {};
-    return {std::clamp(static_cast<double>(sample.size()) / static_cast<double>(counted), 1.0, 8.0), false};
+    const double ratio = std::clamp(static_cast<double>(sample.size()) / static_cast<double>(counted), 1.0, 8.0);
+    if (!kept.empty()) (void)writeFile(kept, std::format("{}\n", ratio));
+    return {ratio, false};
 }
 
 RenderedView renderView(const ViewInput& input, const ViewOpen& open, const ViewBand& band)

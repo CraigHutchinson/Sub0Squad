@@ -2,6 +2,7 @@
 // a small project whole and folds a large one from the focus outwards, reads remembered across a role's passes, one answer to every READ, and sections that
 // give way in order and say what they were whole.
 #include "check.hpp"
+#include "fake_engine.hpp"
 #include "sub0squad/composer.hpp"
 #include "sub0squad/referee.hpp"
 #include "sub0squad/review.hpp"
@@ -9,6 +10,7 @@
 #include "sub0platform/file.hpp"
 #include "../src/view.hpp"
 #include "../src/agent_impl.hpp"
+#include "../src/planner_impl.hpp"
 
 #include <filesystem>
 
@@ -151,6 +153,45 @@ int main()
         if (const auto at = agent::projectFiles({}, plan, dir, "dev-a", "reviewer"); at.contains("@findings/dev-a.md"))
             CHECK(at.at("@findings/dev-a.md").text.find("not shown: a review judges the work afresh") != std::string::npos);
         fs::remove_all(dir);
+    }
+    {   // A measured ratio is kept in the workflow's record of the engine's profile: later jobs read it instead of measuring again.
+        const fs::path dir = fs::temp_directory_path() / "s0q-view-cpt";
+        fs::remove_all(dir);
+        fake::Engine engine(std::vector<fake::Reply>{});
+        engine.tokenizes = 5;
+        const auto profile = EngineProfile::parse(engine.profile());
+        CHECK(profile.has_value());
+        if (profile) {
+            const auto first = agent::tokenScale(*profile, std::string(4000, 'a'), dir);
+            CHECK(!first.estimated && first.charsPerToken > 4.0 && first.charsPerToken < 6.0);
+            engine.tokenizes = 0;   // nothing to measure with now
+            const auto later = agent::tokenScale(*profile, std::string(4000, 'a'), dir);
+            CHECK(!later.estimated && later.charsPerToken == first.charsPerToken);
+        }
+        fs::remove_all(dir);
+    }
+    {   // The plan review is composed: whole while it fits, else the existing source gives way to one view of the project, the changed module and its siblings.
+        Plan plan;
+        plan.kit = "py/app@1";
+        plan.base = {{"big.py", function("grow", 300) + function("keep", 300)}, {"sibling.py", function("lend", 300)}};
+        plan.items.emplace_back();
+        plan.items.back().id = "dev-big";
+        plan.items.back().files = {"big.py"};
+        Plan cardsOnly = plan;
+        cardsOnly.base.clear();
+        const std::string none;
+        const planning::ReviewRequest ask{.request = "grow it", .plan = plan, .designDoc = none, .designBrief = none, .candidate = cardsOnly, .scaffoldList = none};
+        const auto sent = [&](std::size_t budget) {
+            const auto composed = compose(planning::planReviewSections(ask, scale), budget, [&](std::string_view t) { return scale.tokens(t); });
+            std::string out;
+            for (const auto& text : composed.texts) out += text;
+            return out;
+        };
+        const std::string whole = sent(1000000), folded = sent(4000);
+        CHECK(whole.find(planning::changedSources(plan)) != std::string::npos);   // as it was sent before there was anything to fit
+        CHECK(folded.size() < whole.size() / 3);
+        CHECK(folded.find("their siblings, folded") != std::string::npos && folded.find("sibling.py") != std::string::npos);
+        CHECK(folded.find("def grow(x):") != std::string::npos && folded.find("step 299 of grow") == std::string::npos);
     }
     return finish();
 }

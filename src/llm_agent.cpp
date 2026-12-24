@@ -377,7 +377,7 @@ int runLlmAgent(const std::vector<std::string>& args)
         if (turn == turnLimit) break;
         // The files as they now stand, numbered so the fix can name lines, as the one view shows them (view.hpp). The composer gives them the room the window
         // has after what is already in the conversation and the reply, then the gate's text gives way, never part of a line.
-        if (!scale) scale = tokenScale(*engine, convo[0].content + convo[1].content);
+        if (!scale) scale = tokenScale(*engine, convo[0].content + convo[1].content, dir);
         const auto count = [&](std::string_view text) { return scale->tokens(text); };
         const auto draftsAt = [&](std::size_t room) {
             ViewInput input;

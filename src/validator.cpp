@@ -444,7 +444,7 @@ int runLlmValidator(const std::vector<std::string>& args)
         if (!scale) {
             std::string sample;
             for (const auto& [path, body] : sources) if (sample.size() < 20000) sample += body;
-            scale = agent::tokenScale(*engine, sample);
+            scale = agent::tokenScale(*engine, sample, dir);
         }
         return *scale;
     };

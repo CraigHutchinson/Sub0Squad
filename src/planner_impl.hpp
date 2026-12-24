@@ -4,6 +4,8 @@
 /// planner_document.cpp) and the plan review (planner_review.cpp).
 
 #include "model_calls.hpp"
+#include "view.hpp"
+#include "sub0squad/composer.hpp"
 #include "sub0squad/design.hpp"
 #include "sub0squad/edits.hpp"
 #include "sub0squad/engine.hpp"
@@ -152,7 +154,12 @@ struct ReviewRequest
     bool briefLast = false;
     const std::vector<PlanFinding>* priorOpen = nullptr;
 };
-[[nodiscard]] std::string planReviewRequest(const ReviewRequest& ask);
+/// The request as the composer's sections (composer.hpp): every part whole, except the existing source, which gives way to one view of the existing project
+/// (the modules the plan changes opened as far as the room goes, their siblings folded to what they declare) when the whole does not fit the reader.
+[[nodiscard]] std::vector<Section> planReviewSections(const ReviewRequest& ask, const agent::TokenScale& scale);
+/// The review turn's user message fitted to `engine`'s window beside `system`, recorded in `<dir>/planner/compose.ndjson` as turn `round`. `closing` ends it.
+[[nodiscard]] std::string planReviewRequest(const ReviewRequest& ask, const EngineProfile& engine, const std::string& system, const fs::path& dir, int round,
+                                            const std::string& closing = {});
 
 // Shared reading of replies and plans (planner.cpp).
 [[nodiscard]] std::string layoutJson(const std::string& text);

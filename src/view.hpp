@@ -39,7 +39,8 @@ inline constexpr ViewPolicy kViewPolicies[] = {
 };
 
 /// Characters per token of the engine that reads the view, measured with its own tokeniser on a sample of what it reads; the engine profile's `cpt=` when it
-/// states one. `estimated`: the engine could not count, and the ratio is the fallback.
+/// states one. A ratio measured once is written to the workflow's record of the engine's profile (`<keptIn>/engine-cpt/<engine>--<model>`) and read from
+/// there by every later job. `estimated`: the engine could not count, and the ratio is the fallback.
 struct TokenScale
 {
     double charsPerToken = kCharsPerToken;
@@ -47,7 +48,7 @@ struct TokenScale
     [[nodiscard]] std::size_t tokens(std::string_view text) const;
     [[nodiscard]] std::size_t chars(std::size_t tokens) const;
 };
-[[nodiscard]] TokenScale tokenScale(const EngineProfile& engine, const std::string& sample);
+[[nodiscard]] TokenScale tokenScale(const EngineProfile& engine, const std::string& sample, const std::filesystem::path& keptIn = {});
 
 /// What a view is made of. `own` are the files the reader works on, in order; `nearest` the files nearest them (what it is built on), most relevant first.
 struct ViewInput

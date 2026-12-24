@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <filesystem>
+#include <fstream>
 #include <map>
 #include <set>
 #include <sstream>
@@ -18,23 +19,56 @@ namespace sub0squad::planning {
 namespace fs = std::filesystem;
 using files::writeFile;
 
-std::string planReviewRequest(const ReviewRequest& ask)
+std::vector<Section> planReviewSections(const ReviewRequest& ask, const agent::TokenScale& scale)
 {
-    std::string out = "# Request\n" + ask.request + "\n";
-    out += existingSection(ask.plan);
     const std::string design = ask.designDoc.empty() ? std::string{} : "\n# Module Design (design.md)\n" + ask.designDoc + "\n";
     const std::string brief = ask.designBrief.empty() ? std::string{} : "\n# Design Brief\n" + ask.designBrief + "\n";
-    out += ask.briefLast ? design + brief : brief + design;   // each path's order as its prompts were measured
-    out += "\n# Candidate Plan (plan-4)\n" + layoutJson(ask.candidate.toJson()) + "\n";   // whole every round: a trace follows calls across cards
-    if (!ask.scaffoldList.empty()) out += "\n# Scaffold Files\n" + ask.scaffoldList;
-    out += changedSources(ask.plan);
+    std::string prior;
     if (ask.priorOpen && !ask.priorOpen->empty()) {
-        out += "\n# Prior Open Findings\n";
+        prior += "\n# Prior Open Findings\n";
         for (std::size_t i = 0; i < ask.priorOpen->size(); ++i) {
             const PlanFinding& f = (*ask.priorOpen)[i];
-            out += "- F" + std::to_string(i + 1) + " [" + f.severity + "|" + f.category + "] " + f.item + ": " + f.text + "\n";
+            prior += "- F" + std::to_string(i + 1) + " [" + f.severity + "|" + f.category + "] " + f.item + ": " + f.text + "\n";
         }
     }
+    const Plan& plan = ask.plan;
+    const auto view = [&plan, scale](std::size_t room) {
+        agent::ViewInput input;
+        for (const PlanFile& file : plan.base) {
+            const bool changed = std::ranges::any_of(plan.items, [&](const WorkItem& it) { return std::ranges::find(it.files, file.path) != it.files.end(); });
+            (changed ? input.attempt : input.project)[file.path] = file.content;
+            if (changed) input.own.push_back(file.path);
+        }
+        const agent::RenderedView shown = agent::renderView(input, {}, {0, room, scale});
+        std::string out = "\n# Changed modules and their siblings, folded\n";
+        for (const auto& [path, rows] : shown.own) out += "=== " + path + " (current, folded) ===\n" + rows + "=== END ===\n";
+        return out + shown.context;
+    };
+    return {
+        {"request", "# Request\n" + ask.request + "\n", 9},
+        {"existing", existingSection(plan), 9},
+        {"design", ask.briefLast ? design + brief : brief + design, 9},   // each path's order as its prompts were measured
+        {"plan", "\n# Candidate Plan (plan-4)\n" + layoutJson(ask.candidate.toJson()) + "\n", 9},   // whole every round: a trace follows calls across cards
+        {"scaffold", ask.scaffoldList.empty() ? std::string{} : "\n# Scaffold Files\n" + ask.scaffoldList, 9},
+        {"sources", changedSources(plan), 1, 0, view},
+        {"prior", prior, 9},
+    };
+}
+
+std::string planReviewRequest(const ReviewRequest& ask, const EngineProfile& engine, const std::string& system, const fs::path& dir, int round, const std::string& closing)
+{
+    const std::string sources = changedSources(ask.plan);
+    const agent::TokenScale scale = agent::tokenScale(engine, sources, dir);
+    std::vector<Section> sections = planReviewSections(ask, scale);
+    sections.push_back({"closing", closing, 9});
+    const std::size_t turn = turnBudget(engine.contextTokens, engine.contextTokens / 4), fixed = scale.tokens(system);
+    const std::size_t budget = turn > fixed ? turn - fixed : 0;
+    const Composed composed = compose(std::move(sections), budget, [&](std::string_view t) { return scale.tokens(t); });
+    std::error_code ec;
+    fs::create_directories(dir / "planner", ec);
+    std::ofstream(dir / "planner" / "compose.ndjson", std::ios::app | std::ios::binary) << composeLine(round, composed.record, "", budget, composed.over) << '\n';
+    std::string out;
+    for (const std::string& text : composed.texts) out += text;
     return out;
 }
 
@@ -91,14 +125,15 @@ bool reviewModulePlan(PlanningRun& run, ModuleSet& modules, PlanPublisher& publi
     std::set<std::string> openIssueKeys;
     bool unresolvedBlocking = false;
     // What a reviewer reads about a plan: the cards alone, the scaffold's paths, and what was open before.
-    const auto reviewOf = [&](const Plan& plan, const std::vector<PlanFinding>* priorOpen) {
+    const auto reviewOf = [&](const Plan& plan, const std::vector<PlanFinding>* priorOpen, int round) {
         Plan bare = plan;
         std::string scList;
         for (const auto& f : bare.scaffold) scList += "- " + f.path + "\n";
         bare.scaffold.clear();
         bare.base.clear();
         return planReviewRequest({.request = request, .plan = plan, .designDoc = designDocText, .designBrief = designBriefText,
-                                  .candidate = bare, .scaffoldList = scList, .briefLast = true, .priorOpen = priorOpen});
+                                  .candidate = bare, .scaffoldList = scList, .briefLast = true, .priorOpen = priorOpen},
+                                 reviewEngineBase, renderPrompt("reviewer/plan-review-system"), dir, round);
     };
     if (planReviewEnabled) {
         EngineProfile reviewEngine = reviewEngineBase;
@@ -114,7 +149,7 @@ bool reviewModulePlan(PlanningRun& run, ModuleSet& modules, PlanPublisher& publi
         std::vector<PlanFinding> priorOpen;
         reviewEngine.thinking = true;   // a trace needs to reason before it judges
         for (int r = 1; r <= maxPlanReviews; ++r) {
-            const std::string revUser = reviewOf(finalPlan, &priorOpen);
+            const std::string revUser = reviewOf(finalPlan, &priorOpen, r);
             const std::vector<ChatMessage> revMsgs{{"system", renderPrompt("reviewer/plan-review-system")}, {"user", revUser}};
             const ReplyBudget rb = replyBudget(reviewEngine, revMsgs, reviewCap(maxTokensArg));
             ++totalCalls;
@@ -354,7 +389,7 @@ bool reviewModulePlan(PlanningRun& run, ModuleSet& modules, PlanPublisher& publi
             // Polish rewrites accepted cards, so what it wrote is reviewed too: a plan it made worse is put back.
             if (polishedCards) {
                 const int round = static_cast<int>(planReviewRounds.size()) + 1;
-                const std::vector<ChatMessage> msgs{{"system", renderPrompt("reviewer/plan-review-system")}, {"user", reviewOf(finalPlan, nullptr)}};
+                const std::vector<ChatMessage> msgs{{"system", renderPrompt("reviewer/plan-review-system")}, {"user", reviewOf(finalPlan, nullptr, round)}};
                 const ReplyBudget b = replyBudget(reviewEngine, msgs, reviewCap(maxTokensArg));
                 ++totalCalls;
                 const auto reply = model.ask(reviewEngine, msgs, {"call/plan-reviewer/polished", "plan-reviewer after polish", "plan-reviewer", "", "reviewer", round, totalCalls},
