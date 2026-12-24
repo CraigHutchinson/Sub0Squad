@@ -7,4 +7,16 @@ assert.equal(document.activeElement, document.body);
 b.focus();
 assert.equal(document.activeElement, b);
 assert.throws(() => { document.activeElement = null; }, TypeError);
-console.log('the fake DOM refuses what a browser refuses');
+// and what a browser does, it does: code right in a browser failed against a fake that had no removeAttribute
+const box = document.createElement('div'), one = document.createElement('input'), two = document.createElement('span');
+box.appendChild(one);
+one.setAttribute('aria-describedby', 'e');
+assert.equal(one.hasAttribute('aria-describedby'), true);
+one.removeAttribute('aria-describedby');
+assert.equal(one.getAttribute('aria-describedby'), null);
+assert.equal(one.toggleAttribute('required'), true);
+one.after(two);
+assert.deepEqual([box.firstChild, box.lastChild, one.nextElementSibling, two.parentElement], [one, two, two, box]);
+box.replaceChildren(two);
+assert.equal(box.firstChild, two);
+console.log('the fake DOM refuses what a browser refuses, and does what it does');

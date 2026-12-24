@@ -437,6 +437,13 @@ void everyRow()
         CHECK(plain.forWorker.contains("(and 2 more failing)") && !plain.forWorker.contains("FAIL 7 - "));
         CHECK_EQ(plain.findings.size(), 8u);   // the file holds every one
         CHECK(plain.findings[0].file == "tests/a.test.mjs" && plain.findings[0].line == 1 && plain.findings[0].expected == "2");
+        {   // a method missing on a value of the test's own is a failing test; on something the tests import, a gap
+            auto seen = seenAs(Role::code, report(20, 1, "TypeError: input.removeAttribute is not a function"));
+            seen.importedNames = {"tests/a.test.mjs imports { wallpaper, showResult } from ../src/a.js"};
+            CHECK(judged(seen).cls != FailureClass::interfaceGap);
+            seen.run = report(20, 1, "TypeError: wallpaper.setPreset is not a function");
+            CHECK(judged(seen).cls == FailureClass::interfaceGap);
+        }
         const Verdict gap = judged(seenAs(Role::code, report(20, 1, "TypeError: wallpaper.setPreset is not a function")));
         EXPECT_CLASS(gap, interfaceGap);   // as before the kits: a missing name goes up a scope even in a near pass
     }

@@ -15,7 +15,7 @@ namespace {
 using Value = simdjson::ondemand::value;
 using JsonType = simdjson::ondemand::json_type;
 
-constexpr std::size_t kMaxFindings = 20, kMaxStatements = 64, kMaxText = 1000, kMaxList = 20;
+constexpr std::size_t kMaxFindings = 20, kMaxStatements = 64, kMaxText = 1000, kMaxList = 20, kMaxCardText = 65536;
 
 /// A record that breaks the format: the message says where and what.
 struct BadRecord : std::runtime_error { using std::runtime_error::runtime_error; };
@@ -309,7 +309,9 @@ std::map<std::string, FieldChange> readChanges(Value v, const std::string& where
         FieldChange c;
         if (kind == "list") { c.list = true; c.values = texts(cv, ca); }
         else if (kind == "number") c.values.push_back(std::to_string(whole(cv, ca, 0, 1000)));
-        else c.values.push_back(text(cv, ca));
+        // A card's own words are as long as the work needs (a planned contract is often past 1,000 bytes, and a revision held to that could never
+        // be accepted: calc-17). The reply's token limit bounds them.
+        else c.values.push_back(text(cv, ca, kMaxCardText));
         changes[std::string{path}] = std::move(c);
     });
     return changes;

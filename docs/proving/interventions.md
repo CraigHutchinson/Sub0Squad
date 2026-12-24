@@ -3,7 +3,7 @@
 **Rule:** every manual fix is a missing self-mending rule—unfinished until it has (a) a regression fixture, (b) a detector, and (c) a mending action.
 Classes: **H** harness · **P** plan/architect · **M** model weakness · **C** contract/test · **I** infra/host · **O** operation.
 
-**Next new row number: `194`.**
+**Next new row number: `197`.**
 Resolved historical rows (1–106, pre-consolidation) are preserved verbatim in [../archive.md](../archive.md) (commit `9902b38`). Only **built self-mending tables** and **open / unverified rows** stay here.
 
 ## Built Self-Mending Data
@@ -129,6 +129,9 @@ Resolved historical rows (1–106, pre-consolidation) are preserved verbatim in 
 | 191 | H | The design made theme, validation, result and interaction modules twice, under the root and again under the page: two owners each, never agreed in 6 review rounds. | A child named as a module elsewhere in the design is refused with the reply shown. | `test_planner`; calc-15. |
 | 192 | H | A page test selected its fields by position, which matched nothing, and `page.fill` said only that null has no focus. Both attempts to fix the test imported the runner's `net-guard.mjs`, which no brief described and the plan had named: two interface mismatches, the faulty test was restored and the developer failed against it. | `page.fill` says what did not match and what there is; the brief says the guard is never imported; a page contract names ids and tests never select by position. | calc-16. |
 | 193 | H | A test set a phone viewport and cleared it; the next click was aimed before a frame was drawn and missed. The page passed its gate on a loaded machine and failed integration, every time, on a quiet one (calc-16, all four items accepted). | The browser helper reads a target's position only after two frames. | calc-17. |
+| 194 | H | The fake DOM had no `removeAttribute`: a developer's correct module failed its tests six times (calc-17, nine of twelve items accepted). | The fake has the ordinary element methods, and its test holds it to them. | `test_dom_stub`; calc-18. |
+| 195 | H | The send-back revision of a contract was refused three times for being over 1,000 bytes, which the planned contract already was (calc-17). | A revised card's text has no such cap. | calc-18. |
+| 196 | H | `input.removeAttribute is not a function` was judged a missing export, so the developer was asked for names it already provided and the card was rewritten (calc-17). | A missing function is a gap only when it names something the tests import. | `test_judge`; calc-18. |
 
 ## Unbuilt Self-Mending Infrastructure
 

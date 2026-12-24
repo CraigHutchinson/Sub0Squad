@@ -22,6 +22,17 @@ class Element {
   remove() { if (this.parentNode) this.parentNode.children = this.parentNode.children.filter((c) => c !== this); this.parentNode = null; }
   setAttribute(name, value) { this.attributes[name] = String(value); if (name === 'id') this.id = String(value); if (name === 'class') this.className = String(value); if (name.startsWith('data-')) this.dataset[camel(name.slice(5))] = String(value); }
   getAttribute(name) { if (name === 'id') return this.id || null; if (name === 'class') return this.className || null; return this.attributes[name] ?? null; }
+  removeAttribute(name) { delete this.attributes[name]; if (name === 'id') this.id = ''; if (name === 'class') this.className = ''; if (name.startsWith('data-')) delete this.dataset[camel(name.slice(5))]; }
+  hasAttribute(name) { return this.getAttribute(name) !== null; }
+  toggleAttribute(name, on = !this.hasAttribute(name)) { if (on) this.setAttribute(name, ''); else this.removeAttribute(name); return on; }
+  insertBefore(child, before) { if (!before) return this.appendChild(child); child.remove(); child.parentNode = this; this.children.splice(this.children.indexOf(before), 0, child); return child; }
+  replaceChildren(...children) { for (const c of [...this.children]) c.remove(); this.append(...children); }
+  get parentElement() { return this.parentNode; }
+  get firstChild() { return this.children[0] ?? null; }
+  get lastChild() { return this.children[this.children.length - 1] ?? null; }
+  get nextElementSibling() { const all = this.parentNode?.children ?? []; return all[all.indexOf(this) + 1] ?? null; }
+  after(...nodes) { const next = this.nextElementSibling; for (const n of nodes) this.parentNode?.insertBefore(n, next); }
+  before(...nodes) { for (const n of nodes) this.parentNode?.insertBefore(n, this); }
   addEventListener(type, fn) { (this.listeners[type] ||= []).push(fn); }
   removeEventListener(type, fn) { this.listeners[type] = (this.listeners[type] || []).filter((f) => f !== fn); }
   dispatch(type, extra = {}) {

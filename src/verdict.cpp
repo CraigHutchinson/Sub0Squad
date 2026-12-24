@@ -122,15 +122,43 @@ constexpr std::size_t kShownFindings = 12, kShownFailures = 6, kShownBytes = 130
 
 /// Whether the FIRST error says that a module does not provide what another needs. Only the first counts: after a syntax error a compiler
 /// reports undeclared names that are its own confusion, not a gap between modules.
-[[nodiscard]] bool namesMissingSymbol(const std::string& text)
+/// Whether a `... is not a function` line is about something the tests import: `input.removeAttribute` on a value of the test's own is a plain failing
+/// test, not a module that lacks an export (calc-17: the developer was told to add names it already had). With no imports on record, it may be either.
+[[nodiscard]] bool aboutAnImport(const std::string& line, const std::vector<std::string>& imported)
+{
+    if (imported.empty()) return true;
+    const auto at = line.find(" is not a function");
+    const auto from = line.find_last_of(" :(", at == 0 ? 0 : at - 1);
+    const std::string subject = line.substr(from == std::string::npos ? 0 : from + 1, at - (from == std::string::npos ? 0 : from + 1));
+    for (std::size_t start = 0; start < subject.size();) {
+        const auto dot = std::min(subject.find('.', start), subject.size());
+        const std::string name = subject.substr(start, dot - start);
+        start = dot + 1;
+        for (std::string one : imported) {
+            const auto open = one.find("imports"), close = one.find(" from ");
+            if (open == std::string::npos) continue;
+            one = one.substr(open + 7, close == std::string::npos ? std::string::npos : close - open - 7);
+            std::ranges::transform(one, one.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+            std::istringstream words(one);
+            for (std::string word; words >> word;) {
+                std::erase_if(word, [](char c) { return c == '{' || c == '}' || c == ','; });
+                if (word == name) return true;
+            }
+        }
+    }
+    return false;
+}
+
+[[nodiscard]] bool namesMissingSymbol(const std::string& text, const std::vector<std::string>& imported = {})
 {
     std::istringstream in(text);
     for (std::string line; std::getline(in, line);) {
         std::ranges::transform(line, line.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
         if (!line.contains("error") && !line.contains("undefined reference")) continue;
         for (const std::string_view sign : {"does not provide an export named", "cannot import name", "undefined reference to", "is not a member of", "no member named",
-                                            "was not declared in this scope", "has no attribute", "is not a function", "is not exported", "no module named"})
+                                            "was not declared in this scope", "has no attribute", "is not exported", "no module named"})
             if (line.contains(sign)) return true;
+        if (line.contains("is not a function")) return aboutAnImport(line, imported);
         return false;
     }
     return false;
@@ -457,7 +485,7 @@ void judgeRun(Verdict& v, const GateObservation& seen, const JudgeRules& rules)
         std::vector<Diagnostic> found(1);
         found[0].message = headline;
         if (!run.tests.empty()) { found[0].test = run.tests.front().name; found[0].file = run.tests.front().file; found[0].line = run.tests.front().line; }
-        if (namesMissingSymbol(failures)) return refuseGap(v, seen, std::move(found), std::format("{}\n{}", headline, body));
+        if (namesMissingSymbol(failures, seen.importedNames)) return refuseGap(v, seen, std::move(found), std::format("{}\n{}", headline, body));
         return refuse(v, seen.role == Role::tests ? FailureClass::formatError : FailureClass::testFailure, std::move(found), headline, body,
                       std::format("write {} separate tests, one `test()` call (or test function) for each behaviour.", required));
     }
@@ -474,7 +502,7 @@ void judgeRun(Verdict& v, const GateObservation& seen, const JudgeRules& rules)
     const std::string headline = std::format("{} of {} tests failed", failed, total);
     const std::string body = failuresText(run);
     v.findings.clear();   // the failures are the first cause
-    if (namesMissingSymbol(std::format("{}\n{}", headline, body))) return refuseGap(v, seen, std::move(failures), std::format("{}\n{}", headline, body));
+    if (namesMissingSymbol(std::format("{}\n{}", headline, body), seen.importedNames)) return refuseGap(v, seen, std::move(failures), std::format("{}\n{}", headline, body));
 
     const bool nearPass = rules.nearPass(total, failed);
     if (seen.previous) {
