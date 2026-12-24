@@ -23,6 +23,8 @@
 #include "sub0squad/prompts.hpp"
 #include "json_util.hpp"
 #include "sub0squad/canvas.hpp"
+#include "sub0canvas/claims.hpp"
+#include "sub0canvas/virtual_blocks.hpp"
 #include "sub0squad/contract.hpp"
 #include "text_util.hpp"
 #include "sub0squad/doc_layers.hpp"
@@ -788,18 +790,40 @@ ForkResult runCanvasFork(const ForkOptions& o)
         const auto nowEpochSec = []() -> sub0canvas::Instant {
             return std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();
         };
+        // The section's block is a volatile region over its function (FOLDING.md 4.6), bound by its write claim: the library refuses any line outside it.
+        std::string block = s.symbol;
+        std::ranges::replace_if(block, [](unsigned char c) { return !std::isalnum(c) && c != '.' && c != '_' && c != '-'; }, '_');
         sub0canvas::ClaimRequest claimReq;
         claimReq.kind = sub0canvas::TargetKind::region;
-        claimReq.target = s.file + "#" + s.symbol;
+        claimReq.target = s.file + "#" + block;
         claimReq.path = s.file;
         claimReq.mode = "write";
         claimReq.ttl = 300;
+        const auto putBlock = [&] {   // where the function stands now; `mu` held
+            const std::string& text = canvas.text(s.file);
+            const auto outline = symbolOutline(s.file, text);
+            const auto found = sub0canvas::symbolTargets(outline, s.file, s.symbol);
+            if (found.size() != 1) return;
+            const OutlineNode& node = *found.front().node;
+            (void)sub0canvas::putRegion(secStore->store(), s.file, text, block, node.nameLine, node.bodyTo > 0 ? node.bodyTo : node.last);
+        };
         std::string claimId;
-        if (secStore) {
-            if (auto taken = sub0canvas::takeClaim(secStore->store(), claimPolicy, secStore->writer(), claimReq, nowEpochSec())) {
-                claimId = taken->id;
-            }
+        {
+            std::lock_guard<std::mutex> l(mu);
+            putBlock();
+            if (auto bound = sub0canvas::bindClaimRegions(canvas, claimReq, nullptr, &secStore->store())) claimReq = *bound;
         }
+        const auto holdBlock = [&] {   // a claim lasts 300 s and a model call may last longer: held again before every write
+            if (!claimId.empty() && sub0canvas::renewClaim(secStore->store(), secStore->writer(), claimId, 300, nowEpochSec(), claimPolicy)) return;
+            if (auto taken = sub0canvas::takeClaim(secStore->store(), claimPolicy, secStore->writer(), claimReq, nowEpochSec())) claimId = taken->id;
+        };
+        // A write of `tx` to the canvas, only inside the section's block; `mu` held.
+        const auto writeBlock = [&](const Transaction& tx) {
+            putBlock();
+            holdBlock();
+            return sub0canvas::applyWithinClaims(canvas, tx, secStore->store(), secStore->writer(), nowEpochSec());
+        };
+        holdBlock();
         struct ClaimReleaseGuard
         {
             RunStoreWriter* writer = nullptr;
@@ -862,16 +886,20 @@ ForkResult runCanvasFork(const ForkOptions& o)
                 for (const auto& t : cr.transactions) for (const auto& op : t.ops) {
                     if (!refusal.empty()) break;
                     ++ops;
-                    if (t.path != s.file || op.kind != CanvasOp::Kind::replaceSymbol || leafName(op.symbol) != leafName(s.symbol)) {
+                    // Whose lines an edit changes is the library's to say: tried on the canvas inside the section's block, and undone.
+                    bool mine = op.kind == CanvasOp::Kind::replaceSymbol && canvas.has(t.path);
+                    if (mine) {
+                        CanvasOp asked = op;
+                        if (leafName(op.symbol) == leafName(s.symbol)) asked.symbol = s.symbol;   // a dropped `Class::` is mended below, not refused
+                        std::lock_guard<std::mutex> l(mu);
+                        const sub0canvas::CanvasTrial trial(canvas);
+                        const TxResult tried = writeBlock({t.path, canvas.revision(t.path), s.name, {asked}});
+                        mine = tried.ok;
+                        if (!mine) recordVerdictInStore(secStore.get(), storeDir, o.itemId, s.name, o.attempt, s.calls - 1, "outside the section's claim: " + tried.error);
+                    }
+                    if (!mine) {
                         std::string holder;
                         for (const auto& other : res.sections) if (other.file == t.path && op.kind == CanvasOp::Kind::replaceSymbol && leafName(other.symbol) == leafName(op.symbol)) holder = other.name;
-                        if (holder.empty() && secStore && op.kind == CanvasOp::Kind::replaceSymbol) {
-                            if (const auto held = sub0canvas::holderOf(secStore->store(), claimPolicy, sub0canvas::TargetKind::region,
-                                                                       t.path + "#" + op.symbol, "write", nowEpochSec());
-                                held && held->holder != secStore->writer()) {
-                                holder = held->holder.writer;
-                            }
-                        }
                         refusal = "you own only `" + s.symbol + "` in " + s.file + (holder.empty() ? std::string{": that edit is outside it"} : ": `" + leafName(op.symbol) + "` is held by the worker writing " + holder) + ". Reply with your own function only";
                     } else written = op.text;
                 }
@@ -880,18 +908,11 @@ ForkResult runCanvasFork(const ForkOptions& o)
             std::string shownBack;
             // The check of one candidate text for the section; commits it when it passes. Returns true when committed. Called with `mu` held.
             const std::function<bool(const std::string&, const std::string&)> tryCommit = [&](const std::string& function, const std::string& how) -> bool {
-                if (secStore && !claimId.empty()) {
-                    if (const auto chk = sub0canvas::checkClaim(secStore->store(), claimPolicy, secStore->writer(), claimReq, nowEpochSec()); !chk) {
-                        refusal = chk.error().message;
-                        ++res.conflicts;
-                        return false;
-                    }
-                }
                 Transaction tx{s.file, base, s.name, {{CanvasOp::Kind::replaceSymbol, 0, 0, s.symbol, function}}};
                 if (base > canvas.revision(s.file)) tx.baseRevision = canvas.revision(s.file);
                 const std::string before = canvas.text(s.file);
                 sub0canvas::CanvasTrial trial(canvas);   // undone unless kept
-                const TxResult applied = canvas.apply(tx);
+                const TxResult applied = writeBlock(tx);
                 if (!applied.ok) { refusal = applied.error; if (applied.error.find("were changed by") != std::string::npos) ++res.conflicts; return false; }
                 {
                     // A commit is refused only for errors INSIDE the section's own function. An error elsewhere in the file is somebody else's (it can

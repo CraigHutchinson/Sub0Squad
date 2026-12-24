@@ -130,6 +130,12 @@ int main()
         }
         CHECK(sawHolder);
         CHECK(sawSyntax);
+        // The bound is the library's: the section's function is a volatile region its write claim binds, and applyWithinClaims refuses the stray edit.
+        std::string logged;
+        for (const auto& e : fs::directory_iterator(d / "store" / "segments"))
+            if (e.path().filename().string().find("-sec-term") != std::string::npos) logged += slurp(e.path());
+        CHECK(logged.find("region.put@1") != std::string::npos && logged.find("claim.take@1") != std::string::npos);
+        CHECK(logged.find("outside the section's claim: ") != std::string::npos && logged.find("are not in a region") != std::string::npos);
     }
     {   // Integration: a function that parses but is wrong fails the merged file's tests; the sections go back, each in a small session that shows the
         // current revision with its own function open, and the corrected function makes the whole pass.
