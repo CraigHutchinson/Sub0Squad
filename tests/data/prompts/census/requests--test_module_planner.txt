@@ -131,12 +131,11 @@ Kit: web/app@1
 Test id: test-app-alpha
 Dev id: dev-app-alpha
 Test file: tests/app-alpha.test.mjs
-Source file: src/app-alpha.js
+Source file: index.html, which you stub; a script of its own, only if it needs one, is src/app-alpha.js
 Test deps: (none)
 Dev deps: test-app-alpha
 Kit brief: A stub, as a scaffold FILE block, for every .js or .mjs file a developer item writes (exporting every name the tests import, with bodies that do nothing and never throw). One developer item writes index.html, with its tester item (the tests open it in the browser), and depends on the items whose modules it loads; an item that imports another item's file depends on that item. When the request asks for a single file, that one item writes all of index.html with its CSS and script embedded, and it loads no module. A page's contract names the id of every element a test touches, and tests select by id or aria-label, never by position.
 
-Entry: include index.html in files and stub it. If everything this module does lives in the page, index.html is its only file: write no script nothing imports.
 
 === MESSAGE user ===
 # Request
@@ -155,12 +154,11 @@ Kit: web/app@1
 Test id: test-app-alpha
 Dev id: dev-app-alpha
 Test file: tests/app-alpha.test.mjs
-Source file: src/app-alpha.js
+Source file: index.html, which you stub; a script of its own, only if it needs one, is src/app-alpha.js
 Test deps: dev-app-beta
 Dev deps: test-app-alpha, dev-app-beta
 Kit brief: A stub, as a scaffold FILE block, for every .js or .mjs file a developer item writes (exporting every name the tests import, with bodies that do nothing and never throw). One developer item writes index.html, with its tester item (the tests open it in the browser), and depends on the items whose modules it loads; an item that imports another item's file depends on that item. When the request asks for a single file, that one item writes all of index.html with its CSS and script embedded, and it loads no module. A page's contract names the id of every element a test touches, and tests select by id or aria-label, never by position.
 
-Entry: include index.html in files and stub it. If everything this module does lives in the page, index.html is its only file: write no script nothing imports.
 
 # Your Previous Cards
 Amend these; keep what no finding touches.
@@ -394,12 +392,11 @@ Kit: web/app@1
 Test id: test-app-beta
 Dev id: dev-app-beta
 Test file: tests/app-beta.test.mjs
-Source file: src/app-beta.js
+Source file: index.html, which you stub; a script of its own, only if it needs one, is src/app-beta.js
 Test deps: dev-app-alpha
 Dev deps: test-app-beta, dev-app-alpha
 Kit brief: A stub, as a scaffold FILE block, for every .js or .mjs file a developer item writes (exporting every name the tests import, with bodies that do nothing and never throw). One developer item writes index.html, with its tester item (the tests open it in the browser), and depends on the items whose modules it loads; an item that imports another item's file depends on that item. When the request asks for a single file, that one item writes all of index.html with its CSS and script embedded, and it loads no module. A page's contract names the id of every element a test touches, and tests select by id or aria-label, never by position.
 
-Entry: include index.html in files and stub it. If everything this module does lives in the page, index.html is its only file: write no script nothing imports.
 
 === MESSAGE user ===
 # Request
@@ -418,12 +415,11 @@ Kit: web/app@1
 Test id: test-app-beta
 Dev id: dev-app-beta
 Test file: tests/app-beta.test.mjs
-Source file: src/app-beta.js
+Source file: index.html, which you stub; a script of its own, only if it needs one, is src/app-beta.js
 Test deps: dev-app-alpha
 Dev deps: test-app-beta, dev-app-alpha
 Kit brief: A stub, as a scaffold FILE block, for every .js or .mjs file a developer item writes (exporting every name the tests import, with bodies that do nothing and never throw). One developer item writes index.html, with its tester item (the tests open it in the browser), and depends on the items whose modules it loads; an item that imports another item's file depends on that item. When the request asks for a single file, that one item writes all of index.html with its CSS and script embedded, and it loads no module. A page's contract names the id of every element a test touches, and tests select by id or aria-label, never by position.
 
-Entry: include index.html in files and stub it. If everything this module does lives in the page, index.html is its only file: write no script nothing imports.
 
 === MESSAGE user ===
 # Request
@@ -443,12 +439,11 @@ Kit: web/app@1
 Test id: test-app-beta
 Dev id: dev-app-beta
 Test file: tests/app-beta.test.mjs
-Source file: src/app-beta.js
+Source file: index.html, which you stub; a script of its own, only if it needs one, is src/app-beta.js
 Test deps: dev-app-alpha, dev-app-gamma
 Dev deps: test-app-beta, dev-app-alpha, dev-app-gamma
 Kit brief: A stub, as a scaffold FILE block, for every .js or .mjs file a developer item writes (exporting every name the tests import, with bodies that do nothing and never throw). One developer item writes index.html, with its tester item (the tests open it in the browser), and depends on the items whose modules it loads; an item that imports another item's file depends on that item. When the request asks for a single file, that one item writes all of index.html with its CSS and script embedded, and it loads no module. A page's contract names the id of every element a test touches, and tests select by id or aria-label, never by position.
 
-Entry: include index.html in files and stub it. If everything this module does lives in the page, index.html is its only file: write no script nothing imports.
 
 # Contracts you must agree with
 ## dev-app-alpha
@@ -506,7 +501,76 @@ a counter
 
 # All Modules
 - app.alpha (`dev-app-alpha`, file: `src/app-alpha.js`): alpha(n)
-- app.ui (`dev-app-ui`, file: `src/app-ui.js`)
+- app.page (`dev-app-page`, file: `index.html`): index.html with #a and #result
+- app.beta (`dev-app-beta`, file: `src/app-beta.js`): beta(n)
+
+# Target Module: app.alpha
+Provides: alpha(n)
+Check: x
+
+Kit: web/app@1
+Test id: test-app-alpha
+Dev id: dev-app-alpha
+Test file: tests/app-alpha.test.mjs
+Source file: src/app-alpha.js
+Test deps: (none)
+Dev deps: test-app-alpha
+Kit brief: A stub, as a scaffold FILE block, for every .js or .mjs file a developer item writes (exporting every name the tests import, with bodies that do nothing and never throw). One developer item writes index.html, with its tester item (the tests open it in the browser), and depends on the items whose modules it loads; an item that imports another item's file depends on that item. When the request asks for a single file, that one item writes all of index.html with its CSS and script embedded, and it loads no module. A page's contract names the id of every element a test touches, and tests select by id or aria-label, never by position.
+
+
+=== MESSAGE user ===
+# Request
+a counter
+
+# All Modules
+- app.alpha (`dev-app-alpha`, file: `src/app-alpha.js`): alpha(n)
+- app.page (`dev-app-page`, file: `index.html`): index.html with #a and #result
+- app.beta (`dev-app-beta`, file: `src/app-beta.js`): beta(n)
+
+# Target Module: app.beta
+Provides: beta(n)
+Check: x
+
+Kit: web/app@1
+Test id: test-app-beta
+Dev id: dev-app-beta
+Test file: tests/app-beta.test.mjs
+Source file: src/app-beta.js
+Test deps: dev-app-alpha
+Dev deps: test-app-beta, dev-app-alpha
+Kit brief: A stub, as a scaffold FILE block, for every .js or .mjs file a developer item writes (exporting every name the tests import, with bodies that do nothing and never throw). One developer item writes index.html, with its tester item (the tests open it in the browser), and depends on the items whose modules it loads; an item that imports another item's file depends on that item. When the request asks for a single file, that one item writes all of index.html with its CSS and script embedded, and it loads no module. A page's contract names the id of every element a test touches, and tests select by id or aria-label, never by position.
+
+
+=== MESSAGE user ===
+# Request
+a counter
+
+# All Modules
+- app.alpha (`dev-app-alpha`, file: `src/app-alpha.js`): alpha(n)
+- app.page (`dev-app-page`, file: `index.html`): index.html with #a and #result
+- app.beta (`dev-app-beta`, file: `src/app-beta.js`): beta(n)
+
+# Target Module: app.page
+Provides: index.html with #a and #result
+Check: x
+
+Kit: web/app@1
+Test id: test-app-page
+Dev id: dev-app-page
+Test file: tests/app-page.test.mjs
+Source file: index.html, which you stub; a script of its own, only if it needs one, is src/app-page.js
+Test deps: dev-app-alpha, dev-app-beta
+Dev deps: test-app-page, dev-app-alpha, dev-app-beta
+Kit brief: A stub, as a scaffold FILE block, for every .js or .mjs file a developer item writes (exporting every name the tests import, with bodies that do nothing and never throw). One developer item writes index.html, with its tester item (the tests open it in the browser), and depends on the items whose modules it loads; an item that imports another item's file depends on that item. When the request asks for a single file, that one item writes all of index.html with its CSS and script embedded, and it loads no module. A page's contract names the id of every element a test touches, and tests select by id or aria-label, never by position.
+
+
+=== MESSAGE user ===
+# Request
+a counter
+
+# All Modules
+- app.alpha (`dev-app-alpha`, file: `src/app-alpha.js`): alpha(n)
+- app.ui (`dev-app-ui`, file: `index.html`)
 
 # Target Module: app.alpha
 Provides: alpha(n)
@@ -545,7 +609,7 @@ a counter
 
 # All Modules
 - app.alpha (`dev-app-alpha`, file: `src/app-alpha.js`): alpha(n)
-- app.ui (`dev-app-ui`, file: `src/app-ui.js`)
+- app.ui (`dev-app-ui`, file: `index.html`)
 
 # Target Module: app.ui
 No module owned this, so this one is added: unowned: add card `dev-app-ui` as the single owner of `index.html`
@@ -554,12 +618,11 @@ Kit: web/app@1
 Test id: test-app-ui
 Dev id: dev-app-ui
 Test file: tests/app-ui.test.mjs
-Source file: src/app-ui.js
+Source file: index.html, which you stub; a script of its own, only if it needs one, is src/app-ui.js
 Test deps: dev-app-alpha
 Dev deps: test-app-ui, dev-app-alpha
 Kit brief: A stub, as a scaffold FILE block, for every .js or .mjs file a developer item writes (exporting every name the tests import, with bodies that do nothing and never throw). One developer item writes index.html, with its tester item (the tests open it in the browser), and depends on the items whose modules it loads; an item that imports another item's file depends on that item. When the request asks for a single file, that one item writes all of index.html with its CSS and script embedded, and it loads no module. A page's contract names the id of every element a test touches, and tests select by id or aria-label, never by position.
 
-Entry: include index.html in files and stub it. If everything this module does lives in the page, index.html is its only file: write no script nothing imports.
 
 # Your Previous Cards
 Amend these; keep what no finding touches.
@@ -658,12 +721,11 @@ Kit: web/app@1
 Test id: test-app-beta
 Dev id: dev-app-beta
 Test file: tests/app-beta.test.mjs
-Source file: src/app-beta.js
+Source file: index.html, which you stub; a script of its own, only if it needs one, is src/app-beta.js
 Test deps: dev-app-alpha
 Dev deps: test-app-beta, dev-app-alpha
 Kit brief: A stub, as a scaffold FILE block, for every .js or .mjs file a developer item writes (exporting every name the tests import, with bodies that do nothing and never throw). One developer item writes index.html, with its tester item (the tests open it in the browser), and depends on the items whose modules it loads; an item that imports another item's file depends on that item. When the request asks for a single file, that one item writes all of index.html with its CSS and script embedded, and it loads no module. A page's contract names the id of every element a test touches, and tests select by id or aria-label, never by position.
 
-Entry: include index.html in files and stub it. If everything this module does lives in the page, index.html is its only file: write no script nothing imports.
 
 === MESSAGE user ===
 # Request
@@ -742,12 +804,11 @@ Kit: web/app@1
 Test id: test-app-beta
 Dev id: dev-app-beta
 Test file: tests/app-beta.test.mjs
-Source file: src/app-beta.js
+Source file: index.html, which you stub; a script of its own, only if it needs one, is src/app-beta.js
 Test deps: dev-app-alpha
 Dev deps: test-app-beta, dev-app-alpha
 Kit brief: A stub, as a scaffold FILE block, for every .js or .mjs file a developer item writes (exporting every name the tests import, with bodies that do nothing and never throw). One developer item writes index.html, with its tester item (the tests open it in the browser), and depends on the items whose modules it loads; an item that imports another item's file depends on that item. When the request asks for a single file, that one item writes all of index.html with its CSS and script embedded, and it loads no module. A page's contract names the id of every element a test touches, and tests select by id or aria-label, never by position.
 
-Entry: include index.html in files and stub it. If everything this module does lives in the page, index.html is its only file: write no script nothing imports.
 
 # Contracts you must agree with
 ## dev-app-alpha
@@ -916,12 +977,11 @@ Kit: web/app@1
 Test id: test-app-beta
 Dev id: dev-app-beta
 Test file: tests/app-beta.test.mjs
-Source file: src/app-beta.js
+Source file: index.html, which you stub; a script of its own, only if it needs one, is src/app-beta.js
 Test deps: dev-app-alpha, dev-app-gamma
 Dev deps: test-app-beta, dev-app-alpha, dev-app-gamma
 Kit brief: A stub, as a scaffold FILE block, for every .js or .mjs file a developer item writes (exporting every name the tests import, with bodies that do nothing and never throw). One developer item writes index.html, with its tester item (the tests open it in the browser), and depends on the items whose modules it loads; an item that imports another item's file depends on that item. When the request asks for a single file, that one item writes all of index.html with its CSS and script embedded, and it loads no module. A page's contract names the id of every element a test touches, and tests select by id or aria-label, never by position.
 
-Entry: include index.html in files and stub it. If everything this module does lives in the page, index.html is its only file: write no script nothing imports.
 
 # Contracts you must agree with
 ## dev-app-alpha
@@ -969,12 +1029,11 @@ Kit: web/app@1
 Test id: test-app-beta
 Dev id: dev-app-beta
 Test file: tests/app-beta.test.mjs
-Source file: src/app-beta.js
+Source file: index.html, which you stub; a script of its own, only if it needs one, is src/app-beta.js
 Test deps: dev-app-alpha, dev-app-gamma
 Dev deps: test-app-beta, dev-app-alpha, dev-app-gamma
 Kit brief: A stub, as a scaffold FILE block, for every .js or .mjs file a developer item writes (exporting every name the tests import, with bodies that do nothing and never throw). One developer item writes index.html, with its tester item (the tests open it in the browser), and depends on the items whose modules it loads; an item that imports another item's file depends on that item. When the request asks for a single file, that one item writes all of index.html with its CSS and script embedded, and it loads no module. A page's contract names the id of every element a test touches, and tests select by id or aria-label, never by position.
 
-Entry: include index.html in files and stub it. If everything this module does lives in the page, index.html is its only file: write no script nothing imports.
 
 # Contracts you must agree with
 ## dev-app-alpha
@@ -1198,12 +1257,11 @@ Kit: web/app@1
 Test id: test-app-beta
 Dev id: dev-app-beta
 Test file: tests/app-beta.test.mjs
-Source file: src/app-beta.js
+Source file: index.html, which you stub; a script of its own, only if it needs one, is src/app-beta.js
 Test deps: dev-app-alpha, dev-app-gamma
 Dev deps: test-app-beta, dev-app-alpha, dev-app-gamma
 Kit brief: A stub, as a scaffold FILE block, for every .js or .mjs file a developer item writes (exporting every name the tests import, with bodies that do nothing and never throw). One developer item writes index.html, with its tester item (the tests open it in the browser), and depends on the items whose modules it loads; an item that imports another item's file depends on that item. When the request asks for a single file, that one item writes all of index.html with its CSS and script embedded, and it loads no module. A page's contract names the id of every element a test touches, and tests select by id or aria-label, never by position.
 
-Entry: include index.html in files and stub it. If everything this module does lives in the page, index.html is its only file: write no script nothing imports.
 
 # Contracts you must agree with
 ## dev-app-alpha
@@ -1254,12 +1312,11 @@ Kit: web/app@1
 Test id: test-app-beta
 Dev id: dev-app-beta
 Test file: tests/app-beta.test.mjs
-Source file: src/app-beta.js
+Source file: index.html, which you stub; a script of its own, only if it needs one, is src/app-beta.js
 Test deps: dev-app-alpha, dev-app-gamma
 Dev deps: test-app-beta, dev-app-alpha, dev-app-gamma
 Kit brief: A stub, as a scaffold FILE block, for every .js or .mjs file a developer item writes (exporting every name the tests import, with bodies that do nothing and never throw). One developer item writes index.html, with its tester item (the tests open it in the browser), and depends on the items whose modules it loads; an item that imports another item's file depends on that item. When the request asks for a single file, that one item writes all of index.html with its CSS and script embedded, and it loads no module. A page's contract names the id of every element a test touches, and tests select by id or aria-label, never by position.
 
-Entry: include index.html in files and stub it. If everything this module does lives in the page, index.html is its only file: write no script nothing imports.
 
 # Contracts you must agree with
 ## dev-app-alpha

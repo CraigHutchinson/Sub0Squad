@@ -43,16 +43,20 @@ std::set<std::size_t> needed(const std::vector<DesignModule>& leaves, std::size_
     return out;
 }
 
-/// The module that assembles the program: of those nothing needs, the one that needs the most; the last written among equals.
-std::size_t entryModule(const std::vector<DesignModule>& leaves)
+/// The module that assembles the program, of those nothing needs: the one the design gives the page (`pages`: its Provides names index.html), when one alone
+/// is; else the one that needs the most, the last written among equals. Whoever it is writes index.html, so the design's owner of the page is never given a second.
+std::size_t entryModule(const std::vector<DesignModule>& leaves, bool pages)
 {
     std::set<std::size_t> used;
     for (std::size_t i = 0; i < leaves.size(); ++i) used.merge(needed(leaves, i));
+    std::vector<std::size_t> page;
     std::size_t entry = leaves.size() - 1, most = 0;
-    for (std::size_t i = 0; i < leaves.size(); ++i)
-        if (!used.contains(i))
-            if (const std::size_t wires = needed(leaves, i).size(); wires >= most) { entry = i; most = wires; }
-    return entry;
+    for (std::size_t i = 0; i < leaves.size(); ++i) {
+        if (used.contains(i)) continue;
+        if (pages && leaves[i].provides.contains("index.html")) page.push_back(i);
+        if (const std::size_t wires = needed(leaves, i).size(); wires >= most) { entry = i; most = wires; }
+    }
+    return page.size() == 1 ? page.front() : entry;
 }
 
 /// Whether a review's finding says the new item `dev` is to own the page. Naming the page is not enough: "add a module for the sums, which index.html
@@ -114,17 +118,25 @@ int planPerModule(PlanningRun& run)
         if (const auto at = path.find("{module}"); at != std::string::npos) path.replace(at, 8, slug);
         return path;
     };
-    std::string moduleIndex;
-    for (const auto& m : design->leaves) {
-        const std::string slug = slugOf(m.id);
-        moduleIndex += "- " + m.id + " (`dev-" + slug + "`, file: `" + canonicalSrc(slug) + "`)";
-        if (!m.provides.empty()) moduleIndex += ": " + m.provides;
-        moduleIndex += "\n";
-    }
     const std::string modSysPrompt = renderPrompt("planner/module-card-system", {{"cardBudget", std::to_string(Plan::kCardBudgetTokens)}});
     struct ModuleCards { WorkItem testItem, devItem; std::vector<PlanFile> stubs; };
     std::vector<ModuleCards> authored(design->leaves.size());
-    std::size_t entryLeaf = entryModule(design->leaves);   // from the design; only a design with no module that wires anything can lose it to an added one
+    std::size_t entryLeaf = entryModule(design->leaves, isWebApp);   // from the design; only a design with no module that wires anything can lose it to an added one
+    /// The file each module is known by, stated once for every prompt: an owner of the page that the design gives no function is known by index.html alone.
+    const auto fileOf = [&](std::size_t idx) {
+        const DesignModule& m = design->leaves[idx];
+        return isWebApp && idx == entryLeaf && !declaresFunctions(m.provides) ? std::string{"index.html"} : canonicalSrc(slugOf(m.id));
+    };
+    const auto moduleIndex = [&] {
+        std::string index;
+        for (std::size_t i = 0; i < design->leaves.size(); ++i) {
+            const DesignModule& m = design->leaves[i];
+            index += "- " + m.id + " (`dev-" + slugOf(m.id) + "`, file: `" + fileOf(i) + "`)";
+            if (!m.provides.empty()) index += ": " + m.provides;
+            index += "\n";
+        }
+        return index;
+    };
     std::mutex sharedMu;
     int totalCalls = 0;
 
@@ -166,7 +178,7 @@ int planPerModule(PlanningRun& run)
         for (std::size_t i = 0; i < testDeps.size(); ++i) testDepsStr += (i ? ", " : "") + testDeps[i];
         std::string mUser = "# Request\n" + request + "\n";
         if (!designBriefText.empty()) mUser += "\n# Design Brief\n" + designBriefText + "\n";
-        mUser += "\n# All Modules\n" + moduleIndex;
+        mUser += "\n# All Modules\n" + moduleIndex();
         mUser += "\n# Target Module: " + m.id + "\n";
         if (const std::string existing = baseSource(dir, canonicalSrc(slugOf(m.id))); !existing.empty())
             mUser += "\n" + renderPrompt("planner/existing-module", {{"path", canonicalSrc(slugOf(m.id))}, {"source", existing}, {"signatures", signatureList(existing)}}) + "\n";
@@ -174,9 +186,9 @@ int planPerModule(PlanningRun& run)
         if (!m.provides.empty()) mUser += "Provides: " + m.provides + "\n";
         for (const auto& o : m.observable) mUser += "Observable: " + o + "\n";
         if (!m.check.empty()) mUser += "Check: " + m.check + "\n";
-        mUser += "\nKit: " + kitId + "\nTest id: " + testId + "\nDev id: " + devId + "\nTest file: " + testFile + "\nSource file: " + srcFile + "\nTest deps: " + (testDepsStr.empty() ? "(none)" : testDepsStr) + "\nDev deps: " + depsStr + "\n";
+        mUser += "\nKit: " + kitId + "\nTest id: " + testId + "\nDev id: " + devId + "\nTest file: " + testFile + "\nSource file: " +
+                 (isEntry ? "index.html, which you stub; a script of its own, only if it needs one, is " + srcFile : srcFile) + "\nTest deps: " + (testDepsStr.empty() ? "(none)" : testDepsStr) + "\nDev deps: " + depsStr + "\n";
         if (kitPtr && !kitPtr->planBrief.empty()) mUser += "Kit brief: " + kitPtr->planBrief + "\n";
-        if (isEntry) mUser += "Entry: include index.html in files and stub it. If everything this module does lives in the page, index.html is its only file: write no script nothing imports.\n";
         if (!reviewNotes.empty()) {   // a revision amends its own earlier cards; authored afresh it repeats what the design says and drops the finding
             std::string previous, findings;
             {
@@ -425,13 +437,12 @@ int planPerModule(PlanningRun& run)
                       .slugOf = slugOf,
                       .canonicalSrc = canonicalSrc,
                       .addModule =
-                          [&](const std::string& id, const std::string& path, const std::string& why) {
+                          [&](const std::string& id, const std::string& /*path: the canonical one, which the index states*/, const std::string& why) {
                               DesignModule owner;
                               owner.id = id;
                               owner.prose = why;
                               design->leaves.push_back(std::move(owner));
                               authored.resize(design->leaves.size());
-                              moduleIndex += "- " + id + " (`dev-" + slugOf(id) + "`, file: `" + path + "`)\n";
                               // A design whose entry calls nothing gave the page to a leaf (a module of pure functions, say). A review that asks for a new owner of
                               // index.html can only be met by moving the page: else the leaf keeps it, the finding stays and the plan is held.
                               if (!isWebApp || !claimsThePage(why, "dev-" + slugOf(id)) || !needed(design->leaves, entryLeaf).empty() || !baseSource(dir, "index.html").empty())

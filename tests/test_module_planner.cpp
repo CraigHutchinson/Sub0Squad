@@ -194,6 +194,34 @@ int main()
         CHECK(!declaresFunctions("lays out the page and its styles") && declaresFunctions("exports start(canvas)"));
         removeTree(d);
     }
+    {   // the design gives the page to a module that wires nothing: it is the entry, the only writer of index.html, and waits for the modules it loads; the
+        // module that wires the others is not given the page as well (calc-haiku-6: both edited index.html and the plan was refused twice)
+        const fs::path d = makeTempDir("module-cards-page-owner");
+        const std::string page =
+            "{\"items\":[{\"id\":\"test-app-page\",\"title\":\"t\",\"goal\":\"g\",\"files\":[\"tests/app-page.test.mjs\"],\"deps\":[],\"complexity\":1,\"card\":{\"context\":\"c\","
+            "\"contract\":\"index.html has #a and #result\",\"acceptance\":[\"the page shows #a\"],\"examples\":[\"#a is empty\",\"#result is blank\",\"one script\"]},"
+            "\"gate\":{\"tests\":[\"tests/app-page.test.mjs\"]}},{\"id\":\"dev-app-page\",\"title\":\"t\",\"goal\":\"g\",\"files\":[\"index.html\",\"css/style.css\"],"
+            "\"deps\":[\"test-app-page\",\"dev-app-alpha\",\"dev-app-beta\"],\"complexity\":1,\"card\":{\"context\":\"c\",\"contract\":\"index.html has #a and #result and loads "
+            "src/app-beta.js\",\"acceptance\":[\"the page shows #a\"],\"examples\":[\"#a is empty\",\"#result is blank\",\"one script\"]},\"gate\":{\"tests\":[\"tests/app-page.test.mjs\"]}}]}\n"
+            "=== FILE: index.html ===\n<!doctype html><meta charset=\"utf-8\"><link rel=\"stylesheet\" href=\"css/style.css\"><body><input id=\"a\"><p id=\"result\"></p>"
+            "<script type=\"module\" src=\"src/app-beta.js\"></script></body>\n=== END FILE ===\n=== FILE: css/style.css ===\np { margin: 0; }\n=== END FILE ===\n";
+        std::string asked;
+        fake::Engine engine([&](const fake::Request& r, int) {
+            if (about(r, "app.alpha")) return fake::Reply{alpha};
+            if (about(r, "app.page")) { asked = r.all(); return fake::Reply{page}; }
+            return fake::Reply{beta};
+        });
+        auto a = args(d, engine);
+        put(d / "design.md", "## app\nA counter page.\nSplit: divide\n\n## app.alpha\nProvides: alpha(n)\nCheck: x\nSplit: write\n\n## app.page\nProvides: index.html with #a and #result\n"
+                             "Check: x\nSplit: write\n\n## app.beta\nProvides: beta(n)\nNeeds: app.alpha\nCheck: x\nSplit: write\n");
+        CHECK_EQ(runLlmPlanner(a), 0);
+        const auto plan = Plan::fromJson(slurp(d / "plan.json"));
+        CHECK(plan && plan->find("dev-app-page") && std::ranges::count(plan->find("dev-app-page")->files, "index.html") == 1);
+        CHECK(plan && plan->find("dev-app-beta") && plan->find("dev-app-beta")->files == std::vector<std::string>{"src/app-beta.js"});
+        CHECK((plan && plan->find("dev-app-page") && plan->find("dev-app-page")->deps == std::vector<std::string>{"test-app-page", "dev-app-alpha", "dev-app-beta"}));
+        CHECK(asked.contains("app.page (`dev-app-page`, file: `index.html`)") && !asked.contains("Source file: src/app-page.js\n"));   // one file stated, the one it writes
+        removeTree(d);
+    }
     {   // every prompt of the path, for the census (cmake/CheckCensus.cmake): an existing product, a brief, refused and hollow cards, revisions from review
         // findings, a recurring disagreement settled once, the existing file nobody edits, unmet calls, and a polish round
         const fs::path d = makeTempDir("module-cards-census");

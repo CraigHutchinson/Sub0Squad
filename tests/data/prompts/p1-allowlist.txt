@@ -185,7 +185,7 @@ planner_document|the plan is refused: 'given' is for the owner's
 planner_document|the plan is valid but too serial: its expected s
 planner_document|the reply holds no JSON object: reply with ONE p
 planner_document|the reply was cut off at the token limit: reply 
-planner_modules|Entry: include index.html in files and stub it. 
+planner_modules|index.html, which you stub; a script of its own,
 planner_modules|llm-planner: per-module '{}': the dependency on 
 planner_modules|llm-planner: per-module '{}': acceptance taken f
 planner_modules|llm-planner: per-module plan held with unresolve
