@@ -1038,7 +1038,7 @@ DIVIDING RULES
 - Tests are never a module: every module you write is tested by its own card.
 - A page's markup and styling are never modules of their own: they belong to the module that owns the page, and are judged by what a person sees.
 - A module that already exists and must change, to call new work or to support it, is written as a section with its own existing id (and its `Needs:`). New work that no changed module calls never runs.
-- A module is a unit of WORK and of testing, not a file. How the result is delivered (one script, one page) is done by assembling the modules at the end, and is never a reason not to divide.
+- A module is a unit of WORK and of testing, not a file: the harness names its source and test files from its id (the page is `index.html`), so name none. How the result is delivered (one script, one page) is done by assembling the modules at the end, and is never a reason not to divide.
 - A module that holds more than one responsibility a person could test on its own MUST say divide, however small you estimate it: a driving game is a world, a vehicle, a camera, rendering, input, a head-up display and one entry that owns the loop, each its own module.
 - Keep the root application orchestrator / entry loop cohesive (1–2 modules wired directly to real sibling APIs); do NOT fragment orchestration into many tiny pass-through micro-modules (`initializer`, `updater`, `wiring`, `reset`, `eventbus`) whose unit tests only exercise mocked contexts.
 - In `Provides:`, be explicit about parameter object shapes (flat vs nested properties, array `[x,y,z]` vs `{x,y,z}`) so callers and implementations never drift across module boundaries.

@@ -3,7 +3,7 @@
 **Rule:** every manual fix is a missing self-mending rule—unfinished until it has (a) a regression fixture, (b) a detector, and (c) a mending action.
 Classes: **H** harness · **P** plan/architect · **M** model weakness · **C** contract/test · **I** infra/host · **O** operation.
 
-**Next new row number: `230`.**
+**Next new row number: `231`.**
 Resolved historical rows (1–106, pre-consolidation) are preserved verbatim in [../archive.md](../archive.md) (commit `9902b38`). Only **built self-mending tables** and **open / unverified rows** stay here.
 
 ## Built Self-Mending Data
@@ -165,6 +165,7 @@ Resolved historical rows (1–106, pre-consolidation) are preserved verbatim in 
 | 227 | H | The arbitrator's question of intent, offering `uphold`, was taken for a rule on trial: it could not be answered in words, and the only button said the opposite of "decide differently"; a trial also counted as leave to re-run a lost job. | Only a blocker judges a rule; a lost job counts only its own requests. | `test_project`. |
 | 228 | H | A harness report with no END line swallowed the whole JSON or VERDICT reply after it, and the role was refused for saying nothing. | An open harness report takes only the lines written as one. | `test_harness_diagnostics`. |
 | 229 | H | The per-module planner gave the page to the module that needs the most (`app.wiring`) while the design gave index.html to another (`app.page`, whose Provides named it): both items wrote index.html and planning failed twice on "editable sets must be disjoint" (calc-haiku-6). The page's author was told `Source file: src/app-page.js` for a page with no script, and `Dev deps: test-app-page` while the kit brief said the page depends on what it loads; it added those deps, the harness left them out as "not in the design", and the plan check sent "add it to deps" to all three authors, two of whom owned neither item. 13 of the run's 28 harness reports were about this. | The entry is the module the design gives the page: of the modules nothing needs, the one whose Provides names index.html, when one alone does (else the one that needs the most, as before). The page's one stated file is index.html, a script of its own optional; the separate `Entry:` sentence is gone. | `test_module_planner` (`module-cards-page-owner`), prompt census. |
+| 230 | H | The designers named module files of their own (`js/app.js`, `js/calculator.js`, `test/calculator.test.js` in the brief's File layout and in the modules' design lines) while the harness names them from module ids (`src/app-wiring.js`, `tests/app-calculator.test.mjs`): two statements of one fact, which every card author had to reconcile, one wrote `js/app.js` and the review needed an errata (calc-haiku-6, 12 of 28 harness reports). | The framer and the divider are told the harness names each module's source and test files from its id and the page is `index.html`, so they name none. | prompt census (`designer.system`, `designer.frame-system`, `test_planner`). |
 
 ## Unbuilt Self-Mending Infrastructure
 
