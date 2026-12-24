@@ -25,6 +25,10 @@ STAND_IN = """import json, os, sys
 args = sys.argv[1:]
 system = open(args[args.index('--system-prompt-file') + 1], encoding='utf-8').read()
 prompt = sys.stdin.buffer.read().decode('utf-8')
+streamed, images = '--input-format' in args, []
+if streamed:
+    blocks = json.loads(prompt)['message']['content']
+    prompt, images = blocks[0]['text'], [b['source'] for b in blocks[1:]]
 with open(os.environ['STAND_IN_CALLS'], 'a') as calls: calls.write('x')
 usage = {'input_tokens': 1000, 'cache_creation_input_tokens': 2000, 'cache_read_input_tokens': 3000, 'output_tokens': 400}
 if 'BUDGET' in prompt:
@@ -32,8 +36,9 @@ if 'BUDGET' in prompt:
 if 'LIMIT' in prompt:
     print('Claude AI usage limit reached'); sys.exit(1)
 stop = 'refusal' if 'REFUSE' in prompt else 'max_tokens' if 'LONG' in prompt else 'end_turn'
-print(json.dumps({'is_error': False, 'stop_reason': stop, 'total_cost_usd': 0.0001, 'num_turns': 1, 'modelUsage': {'claude-haiku-5-5': {}},
-                  'result': json.dumps({'args': args, 'system': system, 'prompt': prompt, 'files': os.listdir('.'),
+if streamed: print(json.dumps({'type': 'system'}))
+print(json.dumps({'type': 'result', 'is_error': False, 'stop_reason': stop, 'total_cost_usd': 0.0001, 'num_turns': 1, 'modelUsage': {'claude-haiku-5-5': {}},
+                  'result': json.dumps({'args': args, 'images': images, 'system': system, 'prompt': prompt, 'files': os.listdir('.'),
                                         'maxOutput': os.environ.get('CLAUDE_CODE_MAX_OUTPUT_TOKENS')}),
                   'usage': usage}))
 """
@@ -164,6 +169,16 @@ class BridgeTest(Served):
         self.assertEqual(given["args"][given["args"].index("--model") + 1], "claude-sonnet-5-6")
         self.assertEqual(self.refusal({"model": "claude-unknown-9", "messages": [{"role": "user", "content": "x"}]}), 400)
         self.assertEqual(self.refusal({"model": "qwen4-35b-a3b", "messages": [{"role": "user", "content": "x"}]}), 400)   # not answered by --model instead
+        self.assertEqual(self.made(), 1)
+
+    def test_a_picture_reaches_the_model_and_what_cannot_be_passed_on_is_refused(self):
+        picture = {"type": "image_url", "image_url": {"url": "data:image/png;base64,iVBORw0KGgo="}}
+        reply = json.loads(self.post({"messages": [{"role": "user", "content": [{"type": "text", "text": "look"}, picture]}]}))
+        given = json.loads(reply["choices"][0]["message"]["content"])
+        self.assertEqual(given["images"], [{"type": "base64", "media_type": "image/png", "data": "iVBORw0KGgo="}])
+        self.assertIn("look\n[image 1, attached after this message]", given["prompt"])
+        remote = {"type": "image_url", "image_url": {"url": "https://example.test/a.png"}}
+        self.assertEqual(self.refusal({"messages": [{"role": "user", "content": [remote]}]}), 400)
         self.assertEqual(self.made(), 1)
 
     def test_the_effort_the_squad_sends_in_its_template_settings_is_used(self):

@@ -28,6 +28,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import shutil
 import sys
 import threading
@@ -48,14 +49,24 @@ MARK = "\n\n[The message to you starts here and goes on after this system prompt
 STATUS = {"quota_exhausted": 402, "rate_limited": 429, "auth_required": 401, "engine_timeout": 504}
 
 
-def text_of(content):
-    """A message's text: a plain string, or the text parts of a list (an image cannot go through the command line, and is said to be left out)."""
+DATA_URI = re.compile(r"^data:(image/(?:png|jpeg|gif|webp));base64,([A-Za-z0-9+/=]+)$")
+
+
+def text_of(content, images):
+    """A message's text: a plain string, or the text parts of a list. Its pictures (data URIs) are added to `images`; anything that cannot be passed on
+    is refused, never dropped: a reviewer sent no screenshot reports the product unverified, and the run fails on it (calc-haiku-2)."""
     if isinstance(content, str):
         return content
     parts = content if isinstance(content, list) else []
     texts = [str(part.get("text", "")) for part in parts if isinstance(part, dict) and part.get("type") == "text"]
-    if any(isinstance(part, dict) and part.get("type") != "text" for part in parts):
-        texts.append("[an image was attached here; this engine cannot pass images on]")
+    for part in parts:
+        if not isinstance(part, dict) or part.get("type") == "text":
+            continue
+        found = DATA_URI.match(str((part.get("image_url") or {}).get("url", ""))) if part.get("type") == "image_url" else None
+        if not found:
+            raise ValueError("a message part that is neither text nor an image in a data URI")
+        images.append(found.groups())
+        texts.append(f"[image {len(images)}, attached after this message]")
     return "\n".join(texts)
 
 
@@ -111,13 +122,14 @@ class Bridge:
 
     def complete(self, request):
         """(one reply from claude_cli.call, the effort it ran at). Raises claude_cli.ClaudeError; the caller has reserved the call and charges it."""
-        messages = [{"role": str(m["role"]), "content": text_of(m.get("content"))} for m in request["messages"]]
+        images = []
+        messages = [{"role": str(m["role"]), "content": text_of(m.get("content"), images)} for m in request["messages"]]
         effort = request.get("reasoning_effort") or (request.get("chat_template_kwargs") or {}).get("reasoning_effort")   # the squad sends it in the latter
         effort = effort if effort in claude_cli.EFFORTS else self.args.effort
         limit = request.get("max_tokens")
         system, prompt = self.prefixes.split(*render(messages))
         model = self.model_of(request)
-        result = claude_cli.call(self.args.cli, model, system, prompt, effort=effort,
+        result = claude_cli.call(self.args.cli, model, system, prompt, images=images, effort=effort,
                                  max_output=limit if isinstance(limit, int) and limit > 0 else None,
                                  budget_usd=self.meter.remaining_usd(), timeout=self.args.timeout)
         return dict(result, model=model, systemChars=len(system), messageChars=len(prompt)), effort
@@ -194,6 +206,8 @@ def handler_for(bridge):
                 request = json.loads(self.rfile.read(length))
                 if not isinstance(request.get("messages"), list) or not request["messages"] or not all("role" in m for m in request["messages"]):
                     raise ValueError("no messages")
+                for message in request["messages"]:
+                    text_of(message.get("content"), [])
                 if claude_cli.prices.price_of(bridge.model_of(request)) is None:
                     raise ValueError("no price for " + bridge.model_of(request) + " (prices.json), so no spend cap could hold")
             except (ValueError, KeyError, TypeError, AttributeError) as error:

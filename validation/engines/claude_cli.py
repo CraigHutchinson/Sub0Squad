@@ -42,10 +42,12 @@ def kind_of(text):
     return next((kind for word, kind in FAILURES if word in lower), "engine_unavailable")
 
 
-def command(cli, model, effort, system_file, budget_usd=None):
+def command(cli, model, effort, system_file, budget_usd=None, images=False):
     """The argument vector of one call. `budget_usd` is the command line's own stop for this call (its `--max-budget-usd`)."""
     argv = [*cli, "-p", "--model", model, "--tools", "", "--strict-mcp-config", "--setting-sources", "", "--disable-slash-commands",
-            "--no-session-persistence", "--system-prompt-file", str(system_file), "--output-format", "json"]
+            "--no-session-persistence", "--system-prompt-file", str(system_file)]
+    # A picture can only be given as a content block of a streamed message; the reply is then the stream's `result` line.
+    argv += ["--input-format", "stream-json", "--output-format", "stream-json", "--verbose"] if images else ["--output-format", "json"]
     if effort:
         argv += ["--effort", effort]
     if budget_usd is not None:
@@ -65,7 +67,25 @@ def finish_of(stop_reason):
     return {"max_tokens": "length", "refusal": "content_filter"}.get(stop_reason or "", "stop")
 
 
-def call(cli, model, system, prompt, *, effort=None, max_output=None, budget_usd=None, timeout=300):
+def streamed(prompt, images):
+    """The one user message of a call with pictures: the text, then each (media type, base64) image."""
+    blocks = [{"type": "text", "text": prompt}]
+    blocks += [{"type": "image", "source": {"type": "base64", "media_type": media, "data": data}} for media, data in images]
+    return json.dumps({"type": "user", "message": {"role": "user", "content": blocks}}) + "\n"
+
+
+def result_of(output, images):
+    """The command line's result object: the whole output, or the stream's `result` line."""
+    if not images:
+        return json.loads(output)
+    for line in reversed(output.splitlines()):
+        entry = json.loads(line) if line.startswith("{") else {}
+        if entry.get("type") == "result":
+            return entry
+    raise ValueError("the stream has no result")
+
+
+def call(cli, model, system, prompt, *, images=(), effort=None, max_output=None, budget_usd=None, timeout=300):
     """One reply: a dict of `text`, `finish`, `stop` (Claude's stop reason), `usage` (prices.PARTS), `costUsd` (the command line's own figure),
     `listUsd` (prices.json's), `seconds`, `turns` and `denied`. Raises ClaudeError."""
     began = time.monotonic()
@@ -79,14 +99,15 @@ def call(cli, model, system, prompt, *, effort=None, max_output=None, budget_usd
         if max_output:
             env["CLAUDE_CODE_MAX_OUTPUT_TOKENS"] = str(int(max_output))   # the reply's limit, thinking included
         try:
-            done = subprocess.run(command(cli, model, effort, system_file, budget_usd), input=prompt, capture_output=True, text=True,
+            done = subprocess.run(command(cli, model, effort, system_file, budget_usd, bool(images)),
+                                  input=streamed(prompt, images) if images else prompt, capture_output=True, text=True,
                                   encoding="utf-8", errors="replace", cwd=empty, env=env, timeout=timeout)
         except subprocess.TimeoutExpired:
             raise ClaudeError("engine_timeout", f"no reply within {timeout} s") from None
         except OSError as error:
             raise ClaudeError("engine_unavailable", str(error)) from None
     try:
-        reply = json.loads(done.stdout)
+        reply = result_of(done.stdout, images)
     except ValueError:
         detail = f"claude exited {done.returncode}: {(done.stderr or done.stdout).strip()[:500]}"
         raise ClaudeError(kind_of(detail), detail) from None
