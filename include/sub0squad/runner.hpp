@@ -212,6 +212,10 @@ void registerRunner(std::unique_ptr<IRunner> runner);
 void registerBuiltinRunners();
 
 [[nodiscard]] std::unique_ptr<IRunner> makeNodeRunner();      ///< runner_node.cpp
+
+/// The fields a journey's `expect` may hold in the Node drive, each with its shape (`list`, `boolean`, `number`): the one statement of what the drive reads.
+/// The drive refuses any other field or shape by name; validator/journey-steps.md names exactly these (test_runner_node holds the two together).
+[[nodiscard]] const std::vector<std::pair<std::string, std::string>>& journeyExpectFields();
 [[nodiscard]] std::unique_ptr<IRunner> makeCtestRunner();     ///< runner_ctest.cpp
 [[nodiscard]] std::unique_ptr<IRunner> makeUnittestRunner();  ///< runner_unittest.cpp
 [[nodiscard]] std::unique_ptr<IRunner> makeMeshRunner();      ///< runner_mesh.cpp

@@ -1,7 +1,9 @@
 // The `node-test` runner on tiny workspaces of web/app@1: a pass, a failure with its values, a file that does not load, a test that never ends (by its
 // own limit and by the run's), the network guard, the syntax check of scripts and pages, delivery, and the browser helper's one shared browser.
 #include "runner_workspace.hpp"
+#include "sub0squad/prompts.hpp"
 
+#include <algorithm>
 #include <format>
 #include <utility>
 
@@ -295,6 +297,36 @@ void checkDeliver()
         CHECK(journeys.driven.find("check shapeless: FAIL (check not understood") != std::string::npos);
         CHECK(journeys.driven.find("check ninth: PASS") != std::string::npos);   // every journey is driven: one kept past the eighth is not left on paper
         CHECK(journeys.driven.find("NOT RUN") == std::string::npos);
+        // The check file's shape is the drive's to state: a list given as one value is a list of one, any other field or shape fails its journey by
+        // name, a journey the drive cannot run fails alone, and a typed value the field did not take fails (calc-haiku-7: a bare object ended the
+        // whole drive; "abc" typed into a number box left it empty and the journey "proved" o6 without reaching the page).
+        ws.put("index.html", R"html(<!doctype html><title>x</title><input id="n" type="number"><input id="t"><p id="out">10</p>)html");
+        ws.put("project-checks.json", R"json({"journeys":[
+          {"id":"bare","steps":[],"expect":{"domTextContains":{"selector":"#out","text":"10"}}},
+          {"id":"unknown","steps":[],"expect":{"mustContain":["10"]}},
+          {"id":"wrongshape","steps":[],"expect":{"maxErrors":"0"}},
+          {"id":"untaken","steps":[{"action":"type","selector":"#n","text":"abc"}]},
+          {"id":"taken","steps":[{"action":"type","selector":"#t","text":"abc"}]},
+          {"id":"absent","steps":[{"action":"type","selector":"#gone","text":"1"}]},
+          {"id":"after","steps":[],"expect":{"mustShow":"#out"}}
+        ]})json");
+        const Delivery shaped = ws.runner->deliver(drive);
+        CHECK(shaped.driven.find("check bare: PASS") != std::string::npos);
+        CHECK(shaped.driven.find("check unknown: FAIL (check not understood: no expect field \"mustContain\"") != std::string::npos);
+        CHECK(shaped.driven.find("check wrongshape: FAIL (check not understood: maxErrors takes a number") != std::string::npos);
+        CHECK(shaped.driven.find("check untaken: FAIL (type: #n did not take \"abc\"") != std::string::npos);
+        CHECK(shaped.driven.find("check taken: PASS") != std::string::npos);
+        CHECK(shaped.driven.find("check absent: FAIL (type target missing: #gone") != std::string::npos);
+        CHECK(shaped.driven.find("check after: PASS") != std::string::npos);
+        ws.put("project-checks.json", "{\"journeys\": [");
+        CHECK(ws.runner->deliver(drive).driven.find("check project-checks: FAIL (project-checks.json is not JSON") != std::string::npos);
+        // ...and the prompt that asks for the file names exactly the fields the drive reads
+        const std::string steps = renderPrompt("validator/journey-steps");
+        const auto from = steps.find("`expect` fields");
+        const std::string fieldsLine = from == std::string::npos ? std::string{} : steps.substr(from, steps.find('\n', from) - from);
+        std::size_t named = 0;
+        for (const auto& [name, shape] : journeyExpectFields()) { CHECK(fieldsLine.contains("`" + name + "`")); ++named; }
+        CHECK(named == static_cast<std::size_t>(std::ranges::count(fieldsLine, '`')) / 2 - 2);   // the field names, beside `expect` and `{"selector","text"}`
 
     }
 

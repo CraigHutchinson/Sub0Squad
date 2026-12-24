@@ -356,10 +356,26 @@ const look = (i) => page.pixels('[data-sub0="' + i + '"]').then((p) => p.data, (
 const textBefore = await page.eval(() => (document.body?.innerText || '').trim());
 const checkPath = existsSync('project-checks.json') ? 'project-checks.json' : (existsSync('../project-checks.json') ? '../project-checks.json' : '');
 let projectChecks = null;
-if (checkPath) {
-  try { projectChecks = JSON.parse(readFileSync(checkPath, 'utf8')); } catch {}
-}
 const journeyLines = [];
+if (checkPath) {   // a check file the drive cannot read fails, named: it is never taken for a project with no checks
+  try { projectChecks = JSON.parse(readFileSync(checkPath, 'utf8')); } catch (e) { journeyLines.push('check project-checks: FAIL (project-checks.json is not JSON: ' + String(e.message || e).slice(0, 160) + ')'); }
+  if (projectChecks && !Array.isArray(projectChecks.journeys)) journeyLines.push('check project-checks: FAIL (project-checks.json has no "journeys" list)');
+}
+// What a journey's `expect` may hold, and the shape of each: filled in from journeyExpectFields() (runner.hpp), the one statement of them. A list given as one value is a list of one; any other field or shape fails its journey, named.
+const EXPECT = /*EXPECT*/{};
+const expectOf = (raw, fails) => {
+  const exp = {};
+  if (raw === undefined || raw === null) return exp;
+  if (typeof raw !== 'object' || Array.isArray(raw)) { fails.push('check not understood: expect is an object of fields, not ' + JSON.stringify(raw)); return exp; }
+  for (const [key, value] of Object.entries(raw)) {
+    const kind = EXPECT[key];
+    if (!kind) fails.push('check not understood: no expect field ' + JSON.stringify(key) + ' (the fields are ' + Object.keys(EXPECT).join(', ') + ')');
+    else if (kind === 'list') exp[key] = Array.isArray(value) ? value : [value];
+    else if (typeof value === kind) exp[key] = value;
+    else fails.push('check not understood: ' + key + ' takes a ' + kind + ', not ' + JSON.stringify(value));
+  }
+  return exp;
+};
 let buttonsClicked = 0;
 const toViewportPt = async (x, y) => {
   const vp = await page.eval(() => ({ w: window.innerWidth || 1280, h: window.innerHeight || 800 }));
@@ -380,6 +396,7 @@ if (projectChecks && Array.isArray(projectChecks.journeys) && projectChecks.jour
     }
     const errsBefore = page.errors.length;
     const fails = [];
+    try {   // a journey the drive cannot run fails alone, saying why: it never ends the drive and the journeys after it
     if ((j.steps || []).length > 25) fails.push('only the first 25 of ' + j.steps.length + ' steps were run');
     for (const step of (j.steps || []).slice(0, 25)) {
       const act = step.action || '';
@@ -441,10 +458,15 @@ if (projectChecks && Array.isArray(projectChecks.journeys) && projectChecks.jour
         await new Promise((r) => setTimeout(r, Math.min(2000, Number(step.ms) || 250)));
         await page.keyUp(step.key);
       } else if (act === 'type' && step.selector && step.text != null) {
-        await page.eval((sel, txt) => {
+        // A field that does not take the text (a number input given "abc" holds "") leaves the journey proving nothing it says it typed: it fails.
+        const held = await page.eval((sel, txt) => {
           const el = document.querySelector(sel);
-          if (el) { el.value = String(txt); el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); }
+          if (!el) return null;
+          el.value = String(txt); el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true }));
+          return String(el.value);
         }, step.selector, step.text);
+        if (held === null) fails.push('type target missing: ' + step.selector);
+        else if (held !== String(step.text)) fails.push('type: ' + step.selector + ' did not take ' + JSON.stringify(String(step.text)) + ' (it holds ' + JSON.stringify(held) + ')');
       } else if (act === 'eval' && step.js) {
         await page.eval((code) => { (new Function(code))(); }, step.js);
       } else if (act === 'screenshot' && step.name) {
@@ -455,7 +477,7 @@ if (projectChecks && Array.isArray(projectChecks.journeys) && projectChecks.jour
       }
     }
     await new Promise((r) => setTimeout(r, 250));
-    const exp = j.expect || {};
+    const exp = expectOf(j.expect, fails);
     const jCanvases = await inspectCanvases();
     for (const sel of (exp.mustHide || [])) {
       const vis = await page.eval((s) => {
@@ -510,6 +532,7 @@ if (projectChecks && Array.isArray(projectChecks.journeys) && projectChecks.jour
     if (typeof exp.maxErrors === 'number' && (page.errors.length - errsBefore) > exp.maxErrors) {
       fails.push('new runtime errors: ' + (page.errors.length - errsBefore));
     }
+    } catch (e) { fails.push('the drive could not run this journey: ' + String(e && e.message || e).slice(0, 200)); }
     await page.screenshot('drive-' + jid + '.png');
     journeyLines.push('check ' + jid + coversOf(j) + ': ' + (fails.length ? 'FAIL (' + fails.join('; ') + ')' : 'PASS'));
   }
@@ -793,7 +816,15 @@ register('data:text/javascript,' + encodeURIComponent(loader), import.meta.url);
         else if (oneFile.exitCode != 0) return stop("assemble", "the page cannot open from disk as one file: " + oneFile.output.substr(0, 500));
         if (req.drive) {
             // Opening the page is one check and each journey another, so the time grows with what the checks hold.
-            const ProcResult driven = script(req, scratch, d, "drive", kDrive, req.perCheck * 3 / 2 + req.perCheck * static_cast<long>(journeyCount(req.ws.root)), false);
+            static const std::string drive = [] {
+                std::string fields = "{";
+                for (const auto& [name, shape] : journeyExpectFields()) fields += (fields.size() > 1 ? ", " : "") + name + ": '" + shape + "'";
+                std::string src = kDrive;
+                const std::string mark = "/*EXPECT*/{}";
+                src.replace(src.find(mark), mark.size(), fields + "}");
+                return src;
+            }();
+            const ProcResult driven = script(req, scratch, d, "drive", drive.c_str(), req.perCheck * 3 / 2 + req.perCheck * static_cast<long>(journeyCount(req.ws.root)), false);
             d.driven = driven.exitCode == 0 ? driven.output : "drive: not checked: the check itself failed\n" + driven.output.substr(0, 500);
         }
         return true;
@@ -831,6 +862,14 @@ register('data:text/javascript,' + encodeURIComponent(loader), import.meta.url);
 };
 
 }  // namespace
+
+const std::vector<std::pair<std::string, std::string>>& journeyExpectFields()
+{
+    static const std::vector<std::pair<std::string, std::string>> fields = {
+        {"mustHide", "list"}, {"mustShow", "list"}, {"canvasUnobscured", "boolean"}, {"canvasMinUniqueColors", "number"},
+        {"canvasMustAnimate", "boolean"}, {"domTextContains", "list"}, {"maxErrors", "number"}};
+    return fields;
+}
 
 std::unique_ptr<IRunner> makeNodeRunner() { return std::make_unique<NodeRunner>(); }
 
