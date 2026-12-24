@@ -164,14 +164,14 @@ int main(int argc, char** argv)
         const auto planCut = Plan::fromJson(slurp(dCut / "plan.json"));
         CHECK(planCut.has_value() && planCut->items.size() == 2u);
     }
-    {   // GW5: a plan that keeps failing the checks (the fourth run's soft-check loop, with an invalid plan as the stand-in): today the planner repeats the same call until its turns run out, then
-        // gives up with no plan. A check the plan cannot meet is the harness's to relax (H, U2); until then the loop is as long as --max-turns.
+    {   // GW5: a plan that keeps failing the checks (the fourth run's soft-check loop, with an invalid plan as the stand-in): refused twice running for the
+        // same reasons, it is not asked a third time (ModelCalls::refused, calc-haiku-full-1), and the planner gives up with no plan.
         const fs::path dLoop = makeTempDir("ladder-l0-loop");
         adoptKits(dLoop);
         const std::string never = R"({"schema":"plan-4","task":"t","kit":"cpp/app@1","items":[]})";
         fake::Engine loop({{never}, {never}, {never}});
         CHECK(runLlmPlanner({"--workflow-dir", dLoop.string(), "--engine", loop.profile(), "--request", "write a hello world program in C++", "--max-turns", "3", "--timeout", "30"}) != 0);
-        CHECK_EQ(loop.requestCount(), static_cast<std::size_t>(3));
+        CHECK_EQ(loop.requestCount(), static_cast<std::size_t>(2));
         CHECK(!fs::exists(dLoop / "plan.json"));
     }
     {   // F5, an engine 502 (GW5): today the planner gives up at once (exit 2, one request, no plan); U2's I class (pause, then resume) changes it.

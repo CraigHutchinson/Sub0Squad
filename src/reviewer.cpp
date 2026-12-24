@@ -296,7 +296,10 @@ int runLlmReviewer(const std::vector<std::string>& args)
             return 0;
         }
         lastError = review.error();
-        calls.refused(call, "review-refused", lastError, reply->content);
+        if (calls.refused(call, "review-refused", lastError, reply->content) >= 2) {   // the same refusal twice running: asking again changes nothing
+            calls.verdict(call, "rejected again for the same reason: " + lastError + "\n(not asked again)");
+            break;
+        }
         calls.verdict(call, "rejected: " + lastError + (turn + 1 < kTurns ? "\n(sent back for a correction)" : "\n(no corrections left)"));
         std::println("turn {} rejected: {}", turn, lastError);
         convo.push_back({"assistant", reply->content});

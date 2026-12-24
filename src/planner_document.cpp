@@ -342,15 +342,20 @@ int planAsDocument(PlanningRun& run)
         if (!onlyReads && !asked.empty()) answerReads(doc);   // reads sent beside edits: answered from the document as it now is
         // The document is kept on disk, every turn: the planner can be resumed from it, and a reader sees what each repair changed.
         for (const auto& [path, text] : doc) writeFile(dir / "planner" / "doc" / ("turn-" + std::to_string(turn)) / path, text);
+        bool repeated = false;
         if (!problems.empty()) {
             std::string joined;
             for (const auto& p : problems) joined += (joined.empty() ? "" : "; ") + p;
-            model.refused(call, "plan-refused", joined, reply->content);
+            repeated = model.refused(call, "plan-refused", joined, reply->content) >= 2;
         }
         lastProblems = problems;
         kindByTurn.push_back(edited ? "edit" : json.empty() ? "unreadable" : "plan");
         problemsByTurn.push_back(problems);
         std::println(stderr, "llm-planner: turn {} refused: {} problem(s); first: {}", turn, problems.size(), problems.front().substr(0, 200));
+        if (repeated) {   // the same problems twice running: asking again changes nothing; the best plan so far stands, or none
+            std::println(stderr, "llm-planner: turn {} was refused for the same reasons as the last: not asked again", turn);
+            break;
+        }
     }
     if (!bestPlanJson.empty()) {   // valid plans exist but none reached the bar: the best one stands, and the record says the bar was not met
         if (!writeFile(dir / "plan.json", bestPlanJson)) return 1;

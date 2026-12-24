@@ -117,20 +117,28 @@ void ModelCalls::verdict(const ModelCall& call, const std::string& text)
 {
     const std::scoped_lock lock(mutex_);
     recordVerdictInStore(writer_.get(), storeDir_, call.part, call.section, call.attempt, call.turn, text);
+    if (text.starts_with("accepted")) lastRefusal_.erase(call.part + "\n" + call.section);
 }
 
-void ModelCalls::refused(const ModelCall& call, const std::string& kind, const std::string& reason, const std::string& reply)
+void ModelCalls::accepted(const ModelCall& call)
+{
+    const std::scoped_lock lock(mutex_);
+    lastRefusal_.erase(call.part + "\n" + call.section);
+}
+
+int ModelCalls::refused(const ModelCall& call, const std::string& kind, const std::string& reason, const std::string& reply)
 {
     const std::scoped_lock lock(mutex_);
     recordRefusalInStore(writer_.get(), storeDir_, document_, call.part, call.section, call.attempt, call.turn, kind, reason, reply);
-    if (!harnessDiagnosticsOn()) return;
     // The same reply refused for the same reason twice in a row: nothing the model was told let it change, so the refusal itself is worth a look.
-    std::string& last = lastRefusal_[call.part + "\n" + call.section];
+    auto& [last, times] = lastRefusal_[call.part + "\n" + call.section];
     const std::string now = kind + "\n" + reason;
-    if (last == now)
+    times = last == now ? times + 1 : 1;
+    last = now;
+    if (times > 1 && harnessDiagnosticsOn())
         (void)publishHarnessReports(*writer_, workflowDir_, {call.role, call.key, ""},
                                    {{"harness", "repeated-refusal", kind, "the same refusal again on the next reply: " + reason}});
-    last = now;
+    return times;
 }
 
 long ModelCalls::promptTokens() const

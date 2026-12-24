@@ -591,8 +591,11 @@ int runLlmArchitect(const std::vector<std::string>& args)
             }
         }
         if (turn > 0 && reply->content == convo[convo.size() - 2].content) { lastError = error + " (the correction changed nothing, so it was not asked again)"; calls.verdict(call, "rejected, and identical to the previous reply: " + error); break; }
-        calls.refused(call, "architect-refused", error, reply->content);
         lastError = error;
+        if (calls.refused(call, "architect-refused", error, reply->content) >= 2) {   // the same refusal twice running: asking again changes nothing
+            calls.verdict(call, "rejected again for the same reason: " + error + "\n(not asked again)");
+            break;
+        }
         calls.verdict(call, "rejected: " + error + (turn + 1 < kTurns ? "\n(sent back for a correction)" : "\n(no corrections left)"));
         std::println("turn {} rejected: {}", turn, error);
         convo.push_back({"assistant", reply->content});

@@ -317,7 +317,7 @@ int planPerModule(PlanningRun& run)
         if (reviewNotes.empty() && fs::exists(kept))
             if (auto cards = cardsFrom(slurp(kept), true)) { keep(std::move(*cards)); return true; }
         std::string err, prevErr, refused;
-        int sameErrCount = 0;
+        int sameErrCount = 0, timesRefused = 0;
         bool hollowAsked = false;
         for (int attempt = 1; attempt <= 6; ++attempt) {
             std::vector<ChatMessage> msgs{{"system", modSysPrompt}, {"user", mUser}};
@@ -335,16 +335,22 @@ int planPerModule(PlanningRun& run)
                 if (cards) {
                     if (reviewNotes.empty()) writeFile(kept, reply->content);
                     keep(std::move(*cards));
+                    model.accepted(call);
                     return true;
                 }
                 err = cards.error();
                 refused = reply->content;
                 hollowAsked = hollowAsked || err == renderPrompt("planner/hollow-acceptance");
-                model.refused(call, "card-refused", err, reply->content);
-            } else
-                err = reply.error();
+                // Counted across rounds: a revision refused as the last one was is asked once, not twice more (calc-haiku-full-1: every round re-asked six
+                // modules twice each for a stub the review had made impossible).
+                timesRefused = model.refused(call, "card-refused", err, reply->content);
+                const bool hollowOnce = err == renderPrompt("planner/hollow-acceptance") && timesRefused == 2;   // the hollow refusal is shown its examples once more
+                if (timesRefused >= 2 && !hollowOnce) break;
+                continue;
+            }
+            err = reply.error();
             if (err == prevErr) ++sameErrCount; else { prevErr = err; sameErrCount = 1; }
-            if (sameErrCount >= 2 && !(hollowAsked && sameErrCount == 2 && err == renderPrompt("planner/hollow-acceptance"))) break;
+            if (sameErrCount >= 2) break;
         }
         std::println(stderr, "llm-planner: per-module '{}' failed: {}", m.id, err);
         return false;

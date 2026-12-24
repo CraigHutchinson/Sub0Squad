@@ -42,11 +42,15 @@ public:
                                                              int timeoutSec, const DeltaSink& also = {}, const StreamGuard& guard = {});
     /// Whether this job repeats one that lost a call, and so is given that job's replies.
     [[nodiscard]] bool resuming() const { return !lost_.empty(); }
-    /// What the harness decided about a call.
+    /// What the harness decided about a call. A verdict that starts `accepted` ends the part and section's run of refusals (`refused`).
     void verdict(const ModelCall& call, const std::string& text);
-    /// A reply the harness would not take, kept with the reason. With harness diagnostics on (harness_diagnostics.hpp), the same refusal (kind and reason)
-    /// given again to the next reply of the same part and section is recorded as a harness signal.
-    void refused(const ModelCall& call, const std::string& kind, const std::string& reason, const std::string& reply);
+    /// A reply the harness would not take, kept with the reason. Returns how many replies in a row of this part and section have now had this same
+    /// refusal (kind and reason), across rounds, until one is accepted (`accepted`): the one count of "a refusal repeated" every role's retry reads, so
+    /// none spends on asking again what its author has twice answered the same way (calc-haiku-full-1: 16 repeats, and the rounds went on). With
+    /// harness diagnostics on (harness_diagnostics.hpp), a repeat is also recorded as a harness signal.
+    int refused(const ModelCall& call, const std::string& kind, const std::string& reason, const std::string& reply);
+    /// A reply of this part and section was taken: its run of refusals ends.
+    void accepted(const ModelCall& call);
 
     [[nodiscard]] RunStoreWriter* store() { return writer_.get(); }
     [[nodiscard]] const std::filesystem::path& storeDir() const { return storeDir_; }
@@ -65,7 +69,7 @@ private:
     mutable std::mutex mutex_;
     CallUsage usage_;
     std::filesystem::path workflowDir_;
-    std::map<std::string, std::string> lastRefusal_;   ///< part and section: the kind and reason of its last refusal (harness diagnostics only)
+    std::map<std::string, std::pair<std::string, int>> lastRefusal_;   ///< part and section: the kind and reason of its last refusal, and how many in a row
 };
 
 }  // namespace sub0squad::agent
