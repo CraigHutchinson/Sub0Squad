@@ -155,7 +155,7 @@ int main(int, char** argv)
         const Enhancement round = nextRound({}, found, 1, 1);
         CHECK(round.pending.contains("test-parse") && !round.pending.contains("dev-parse"));
         CHECK(withEnhancementSection("", round).contains("test-parse (value 2, raised on dev-parse)"));
-        CHECK_EQ(Enhancement::fromJson(round.toJson()).registered.front().from, std::string("dev-parse"));
+        { const Enhancement back = Enhancement::fromJson(round.toJson()); CHECK_EQ(back.registered.front().from, std::string("dev-parse")); }
         // a concern raised on an accepted node reaches the node whose file it names (and the report), raised twice or not; one naming none stays with its node
         const std::filesystem::path pass2 = dir / "nodes" / "dev-parse" / "pass-2";
         CHECK(recordConcerns(pass2, "dev-parse", 1, {{"missing", "the guard belongs in tests/parse.test.mjs, which I may not edit"}}));
