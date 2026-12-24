@@ -44,12 +44,12 @@ CPMAddPackage(NAME Sub0Platform
   SOURCE_SUBDIR cpp
   OPTIONS "SUB0PLATFORM_BUILD_TESTS OFF" "SUB0PLATFORM_INSTALL OFF")
 
-# simdjson 5.1.1 (Apache-2.0, released 2026-11-01): the one JSON library, as in Sub0Llm. Reads use the on-demand forward API;
+# simdjson 5.5.0 (Apache-2.0): the one JSON library, as in Sub0Llm. Reads use the on-demand forward API;
 # writes use simdjson::builder::string_builder (present since 5.x; Sub0Llm's notes still say "parse only", which is stale for 5.x).
 # Keep simdjson types out of public headers (docs/core/decisions.md).
 CPMAddPackage(NAME simdjson
   GIT_REPOSITORY https://github.com/simdjson/simdjson.git
-  GIT_TAG 40a686ab89dc5ee58ec10d0514dd5c99abbc472b
+  GIT_TAG a4d43ea3620344f64e058a896ed9c9237f57d924
   OPTIONS "SIMDJSON_DEVELOPER_MODE OFF")
 
 # Sub0Canvas: the canvas tooling (folded views, edits, the revisioned canvas, stable block ids and layers; Sub0Canvas docs/INTEGRATION.md), split out of this
