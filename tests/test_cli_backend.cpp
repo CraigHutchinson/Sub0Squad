@@ -3,6 +3,8 @@
 #include "sub0platform/proc.hpp"
 #include "sub0platform/process.hpp"
 #include "sub0squad/cli_backend.hpp"
+#include "sub0squad/kit.hpp"
+#include "sub0squad/kit_snapshot.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -483,6 +485,7 @@ int main(int argc, char** argv)
                       R"("items":[{"id":"core","title":"t","goal":"g","complexity":1,"card":{"context":"CONTEXT-ONCE","contract":"CONTRACT-ONCE","acceptance":["ACCEPT-ONCE"],)"
                       R"("notes":["NOTE-ONCE"],"include":["tests/a.test.mjs"]},"gate":{"tests":["tests/a.test.mjs"],"minTests":1},"files":["src/a.js"],"deps":[],"rev":1}]})").has_value());
             CHECK(sub0platform::writeFile(wfDir / "nodes" / "core" / "pass-4" / "gate.txt", "GATE FAIL: FAILURE-ONCE\n").has_value());
+            CHECK(snapshotKits(builtinKits(), wfDir).has_value());   // the kit's brief, which every worker of the kit is told
             const fs::path wrapper = wfDir / "once_adapter.py";
             CHECK(sub0platform::writeFile(wrapper, "import sys\nsys.path.insert(0, sys.argv.pop(1))\nimport squad_adapter as adapter\n"
                       "adapter.PROVIDERS['qwen'] = lambda model, prompt: ('=== FILE: src/a.js ===\\n//\\n=== END ===\\n', {})\n"
@@ -502,6 +505,9 @@ int main(int argc, char** argv)
                 if (n != 1) std::fprintf(stderr, "%s: %zu\n", said, n);
                 CHECK_EQ(n, std::size_t{1});
             }
+            // What every worker of the kit shares comes before what is this worker's own, so the provider's prompt cache keeps it (calc-haiku-3).
+            const std::size_t brief = prompt.find("The project type:"), stance = prompt.find("You are the"), card = prompt.find("CONTRACT-ONCE");
+            CHECK(brief != std::string::npos && stance != std::string::npos && card != std::string::npos && brief < stance && stance < card);
         }
 
         fs::remove_all(wfDir);

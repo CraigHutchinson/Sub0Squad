@@ -771,8 +771,12 @@ int runCliAgent(const std::vector<std::string>& args)
                 const ItemChecks checks{workflowDir, *plan, item};
                 long testCount = 0;
                 pinAccepted(*plan, *work, attempt, workflowDir);
-                // Who the worker is, that checking is part of the work and how to push back: the built-in agent's workers are told this too.
-                task.promptText = stanceText("baseline", workOf(*work), WorkerShape::files) + "\n\n" + task.promptText;
+                // What every worker of the kit is told comes first, then who this one is (that checking is part of the work and how to push back, as the
+                // built-in agent's workers are told), then its own card: the text the workers share is one prefix a provider's prompt cache keeps
+                // (calc-haiku-3: the kit's brief came after each card, so Claude's cache wrote about twice what it read).
+                const std::string brief = checks.brief();
+                task.promptText = (brief.empty() ? std::string{} : "The project type:\n" + brief + "\n\n") + stanceText("baseline", workOf(*work), WorkerShape::files) +
+                                  "\n\n" + task.promptText;
                 task.promptText += "\n\n" + agent::buildCard(workflowDir, *plan, *work, item, "baseline", testCount, hasViews ? kLargeProvided : std::string::npos, &provided);
                 for (const std::string& said : {agent::takeDispute(workflowDir, item, attempt), agent::reviewFindingsFor(workflowDir, item, attempt)})
                     if (!said.empty()) task.promptText += "\n" + said + "\n";
@@ -784,7 +788,6 @@ int runCliAgent(const std::vector<std::string>& args)
                 if (attempt > 1 && !attemptDir.empty())
                     if (const std::string why = sub0platform::readFileText(WorkflowLayout{fs::path{workflowDir}}.passDir(item, attempt - 1) / "gate.txt"); !why.empty() && !why.starts_with("GATE PASS"))   // redone for a review or an enhancement: nothing failed
                         task.promptText += "\nYour last attempt failed its check:\n" + fitText(why, 12000) + "\n";
-                if (const std::string brief = checks.brief(); !brief.empty()) task.promptText += "\n\nThe project type:\n" + brief;
                 if (!provided.empty()) {
                     task.promptText += "\n\nProvided files shown folded above are whole in your workspace: open what is hidden with the canvas server (canvas_zoom, canvas_grep):";
                     for (const auto& [path, text] : provided) task.promptText += " " + path;
