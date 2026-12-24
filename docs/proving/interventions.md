@@ -3,7 +3,7 @@
 **Rule:** every manual fix is a missing self-mending rule—unfinished until it has (a) a regression fixture, (b) a detector, and (c) a mending action.
 Classes: **H** harness · **P** plan/architect · **M** model weakness · **C** contract/test · **I** infra/host · **O** operation.
 
-**Next new row number: `207`.**
+**Next new row number: `208`.**
 Resolved historical rows (1–106, pre-consolidation) are preserved verbatim in [../archive.md](../archive.md) (commit `9902b38`). Only **built self-mending tables** and **open / unverified rows** stay here.
 
 ## Built Self-Mending Data
@@ -142,6 +142,7 @@ Resolved historical rows (1–106, pre-consolidation) are preserved verbatim in 
 | 204 | H | An accepted test imported `serveStatic` from `serve.mjs`, which exports only `startServer`: the planner's acceptance had asked for it (and for a `launchChrome` nothing provides), no brief said what `serve.mjs` exports, and the gate accepted the test (calc-haiku-1). | What each supplied file provides is read from its code and given to the planner (each kit's files and exports) and to every worker (signatures, folded to a room); the gate refuses, when the test is written, a test that uses what a supplied file lacks, and says to raise a CONCERN if the acceptance asks for it. | `test_kit` (the views, `unsuppliedUses`), `test_kit_gate` (`unsuppliedGate`). |
 | 205 | H | The same helper files were kept in up to four kits (13 copies), and a fix to one copy left the others behind. | Kit parts (`registry/parts`), laid by the kits that name them; `test_kit` refuses two identical embedded files. | `test_kit`. |
 | 206 | H | The Claude bridge dropped the screenshots of a visual review: the reviewer reported each as a major finding and validation failed a product that passes its usage test (calc-haiku-2). | Images go to the model as content blocks; what cannot be passed on is refused. | `test_claude_bridge`; one real call. |
+| 207 | H | Project checks written as `{selector, text}` failed with `DOM missing text: [object Object]`, and the validator spent repair attempts on a correct page (calc-haiku-3). | The shape is read; any other is named in the failure; the prompt states both. | `test_runner_node`. |
 
 ## Unbuilt Self-Mending Infrastructure
 

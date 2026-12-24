@@ -476,9 +476,16 @@ if (projectChecks && Array.isArray(projectChecks.journeys) && projectChecks.jour
         }
       }
     }
-    for (const needle of (exp.domTextContains || [])) {
-      const txt = await page.eval(() => (document.body?.innerText || ''));
-      if (!txt.includes(needle)) fails.push('DOM missing text: ' + needle);
+    // An entry is text the page shows, or {selector, text} for the text one element shows.
+    for (const entry of (exp.domTextContains || [])) {
+      const needle = typeof entry === 'string' ? entry : entry?.text;
+      const sel = typeof entry === 'string' ? null : entry?.selector;
+      if (typeof needle !== 'string' || (sel !== null && typeof sel !== 'string')) {
+        fails.push('check not understood: domTextContains takes strings or {selector, text}, not ' + JSON.stringify(entry));
+        continue;
+      }
+      const txt = await page.eval((s) => (s ? document.querySelector(s) : document.body)?.innerText ?? null, sel);
+      if (txt === null || !txt.includes(needle)) fails.push('DOM missing text: ' + needle + (sel ? ' in ' + sel : ''));
     }
     if (typeof exp.maxErrors === 'number' && (page.errors.length - errsBefore) > exp.maxErrors) {
       fails.push('new runtime errors: ' + (page.errors.length - errsBefore));

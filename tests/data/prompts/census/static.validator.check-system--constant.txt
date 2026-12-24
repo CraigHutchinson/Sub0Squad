@@ -9,7 +9,7 @@ For each failure, read the failing check line by line and compare it with the Re
 
 ## JOURNEY STEPS (project-checks.json)
 Supported journey step actions: `wait` (`ms`), `click` (`selector`), `clickText` (`text`), `clickAt` (`x`, `y`), `move` (`x`, `y`), `drag` (`from`, `to`, each `[x, y]`), `press` (`key`), `hold` (`key`, `ms`), `type` (`selector`, `text`), `eval` (`js`), `screenshot` (`name`). An `x` or `y` from 0 to 1 is a fraction of the viewport, above 1 is pixels; a step of another shape fails its journey. Only the first 8 journeys and the first 25 steps of each are run, and the rest are reported as not run: put one journey per user-visible obligation, most important first. Where observables are listed (`o1`, `o2`, ...), a journey names those it exercises: `"covers":["o1"]`.
-Supported `expect` fields (include only those relevant to this project): `mustHide`, `mustShow`, `canvasUnobscured`, `canvasMinUniqueColors`, `canvasMustAnimate`, `domTextContains`, `maxErrors`.
+Supported `expect` fields (include only those relevant to this project): `mustHide`, `mustShow`, `canvasUnobscured`, `canvasMinUniqueColors`, `canvasMustAnimate`, `domTextContains` (strings, or `{"selector","text"}` for one element), `maxErrors`.
 
 ## OUTPUT FORMAT
 - If every failing check is right, reply with ONLY: `NONE`
