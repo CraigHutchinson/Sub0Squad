@@ -203,3 +203,4 @@ planner_review|llm-planner: the review asks for a module no car
 planner|llm-planner: plan-review: a finding line could n
 planner|\nThe planning lead inspected these kits in the 
 architect|llm-architect: engine '{}' is a command-line wor
+designer| in the Needs line of the part that uses it, and

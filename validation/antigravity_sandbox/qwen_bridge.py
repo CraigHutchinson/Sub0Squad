@@ -119,22 +119,38 @@ def handler(meter, send, context):
                 return self.reply(402, {"error": "spend cap, call limit or bucket used up"})
             if admission == 429:
                 return self.reply(429, {"error": "all bridge slots busy"})
-            usage, began = None, time.monotonic()
+            usage, began, settled = None, time.monotonic(), False
+
+            def settle():
+                # The call is charged and its slot freed before the caller hears the end of it: a reply read first left the slot
+                # looking held and the charge not yet counted.
+                nonlocal settled
+                if settled:
+                    return
+                settled = True
+                meter.end(usage)
+                # A call that never returns is otherwise invisible: one line per request, no content.
+                print(f"call {time.monotonic() - began:.1f}s in={(usage or {}).get('prompt_tokens')} out={(usage or {}).get('completion_tokens')}", flush=True)
+
+            def finish(*answered):
+                settle()
+                self.reply(*answered)
+
             try:
                 try:
                     connection, response = send(json.dumps(body).encode())
                 except TimeoutError:
-                    return self.reply(504, {"error": "upstream_timeout"})
+                    return finish(504, {"error": "upstream_timeout"})
                 except OSError:
-                    return self.reply(503, {"error": "upstream_unavailable"})
+                    return finish(503, {"error": "upstream_unavailable"})
                 try:
                     if response.status != 200:
-                        return self.reply(response.status, {"error": cloud.error_code(response.read(4097))},
-                                          retry_after_seconds(response.getheader("Retry-After")))
+                        return finish(response.status, {"error": cloud.error_code(response.read(4097))},
+                                      retry_after_seconds(response.getheader("Retry-After")))
                     if not body.get("stream"):
                         answer = json.loads(response.read())
                         usage = answer.get("usage")
-                        return self.reply(200, answer)
+                        return finish(200, answer)
                     self.send_response(200)
                     self.send_header("Content-Type", "text/event-stream")
                     self.end_headers()
@@ -147,9 +163,7 @@ def handler(meter, send, context):
                 finally:
                     connection.close()
             finally:
-                meter.end(usage)
-                # A call that never returns is otherwise invisible: one line per request, no content.
-                print(f"call {time.monotonic() - began:.1f}s in={(usage or {}).get('prompt_tokens')} out={(usage or {}).get('completion_tokens')}", flush=True)
+                settle()   # a streamed reply ends when the connection closes, after this
     return Bridge
 
 
