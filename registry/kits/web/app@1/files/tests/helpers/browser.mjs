@@ -266,6 +266,9 @@ export async function openPage({ root = process.cwd(), path = '/', html, url, wi
   }, selector);
   const point = async (at) => {
     if (typeof at !== 'string') return at;
+    // A position is read only after the browser has drawn: just after a change of viewport or layout the old hit areas are still in force, and a click
+    // sent then lands elsewhere. A correct page failed that way whenever the machine was quick.
+    await page.eval(() => new Promise((drawn) => requestAnimationFrame(() => requestAnimationFrame(drawn))));
     await page.waitFor((s) => {
       let e = null;
       if (s.startsWith('text=')) {
