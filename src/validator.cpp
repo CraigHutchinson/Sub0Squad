@@ -27,6 +27,7 @@
 #include "view.hpp"
 
 #include <algorithm>
+#include <cctype>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -230,7 +231,7 @@ std::vector<RankedSource> rankSources(const std::map<std::string, std::string>& 
     return out;
 }
 
-std::string observableTable(const std::vector<std::string>& observables, const std::string& driven)
+std::string observableTable(const std::vector<std::string>& observables, const std::string& driven, const std::vector<std::string>& byTests)
 {
     if (observables.empty()) return {};
     std::vector<std::string_view> state(observables.size(), "not exercised");
@@ -249,9 +250,28 @@ std::string observableTable(const std::vector<std::string>& observables, const s
             else if (state[n - 1] != "failed") state[n - 1] = "proved";
         }
     }
-    std::string out = "## Observables\n\n| id | observable | by the drive |\n|---|---|---|\n";
-    for (std::size_t i = 0; i < observables.size(); ++i) out += std::format("| o{} | {} | {} |\n", i + 1, observables[i], state[i]);
+    const bool tests = std::ranges::any_of(byTests, [](const std::string& t) { return !t.empty(); });
+    std::string out = tests ? "## Observables\n\n| id | observable | by the drive | by its module's tests |\n|---|---|---|---|\n"
+                            : "## Observables\n\n| id | observable | by the drive |\n|---|---|---|\n";
+    for (std::size_t i = 0; i < observables.size(); ++i) {
+        out += std::format("| o{} | {} | {} |", i + 1, observables[i], state[i]);
+        if (tests) out += std::format(" {} |", i < byTests.size() && !byTests[i].empty() ? byTests[i] : "none");
+        out += "\n";
+    }
     return out + "\n";
+}
+
+std::string testFileReading(const RunReport& run, const std::string& file)
+{
+    if (std::ranges::any_of(run.loadErrors, [&](const Diagnostic& d) { return d.file == file; })) return file + ": did not load";
+    int passed = 0, failed = 0;
+    for (const TestResult* t : run.leaves()) {
+        if (t->file != file) continue;
+        if (t->outcome == TestOutcome::passed) ++passed;
+        else if (t->outcome == TestOutcome::failed) ++failed;
+    }
+    if (passed + failed == 0) return file + ": no test ran";
+    return failed == 0 ? std::format("{}: {} pass", file, passed) : std::format("{}: {} of {} fail", file, failed, passed + failed);
 }
 
 std::string productSources(const std::map<std::string, std::string>& sources, const std::string& hint, std::size_t room, double charsPerToken)
@@ -627,12 +647,20 @@ int runLlmValidator(const std::vector<std::string>& args)
     const std::string brief = files::slurp(dir / "design-brief.md");
     std::string driveText = files::slurp(dir / "drive.txt");
     std::vector<std::string> observables, numbered;   // the design's, in its order: what the report gives a row each
-    if (const auto design = projectDesign(files::slurp(dir / "design.md")))
-        for (const DesignModule& leaf : design->leaves)
-            for (const auto& one : leaf.observable) {
-                observables.push_back(leaf.id + ": " + one);
-                numbered.push_back("- o" + std::to_string(observables.size()) + " " + observables.back());
-            }
+    std::vector<std::string> observableTests;          // for each, the test file of its module's tester item ("" when it has none)
+    std::vector<DesignModule> leaves;
+    if (const auto design = projectDesign(files::slurp(dir / "design.md"))) leaves = design->leaves;
+    for (const DesignModule& leaf : leaves) {
+        std::string slug = leaf.id;
+        for (char& ch : slug) ch = ch == '.' ? '-' : static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+        const WorkItem* tester = plan->find("test-" + slug);
+        const std::string testFile = tester && !tester->gate.tests.empty() ? tester->gate.tests.front() : std::string{};
+        for (const auto& one : leaf.observable) {
+            observables.push_back(leaf.id + ": " + one);
+            observableTests.push_back(testFile);
+            numbered.push_back("- o" + std::to_string(observables.size()) + " " + observables.back());
+        }
+    }
 
     std::ostringstream reportMd;
     reportMd << "# Post-Build Integration & System Validation Report\n\n";
@@ -1192,7 +1220,15 @@ int runLlmValidator(const std::vector<std::string>& args)
         if (!finalVis.passed && driveStrict) ++unresolvedCount;
     }
 
-    reportMd << observableTable(observables, driveText);
+    {   // each observable's module tests, run once more on the product as delivered: a row says what they did, not what they were meant to do
+        std::vector<std::string> files;
+        for (const std::string& t : observableTests)
+            if (!t.empty() && fs::exists(project / t) && std::ranges::find(files, t) == files.end()) files.push_back(t);
+        const RunReport moduleRun = files.empty() ? RunReport{} : runSuite(files);
+        std::vector<std::string> byTests;
+        for (const std::string& t : observableTests) byTests.push_back(std::ranges::find(files, t) == files.end() ? std::string{} : testFileReading(moduleRun, t));
+        reportMd << observableTable(observables, driveText, byTests);
+    }
     // The store takes a JSON object: the text goes to the run's bodies and the item names it. A refusal is said, never dropped.
     const auto publish = [&](const char* layer, sub0canvas::ItemInput& in, std::string_view kind, std::string_view path, const std::string& text,
                              const std::string& view) {

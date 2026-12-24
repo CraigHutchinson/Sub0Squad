@@ -5,6 +5,8 @@
 /// authors targeted `tests/sys-*` suites, executes the full suite (L1 + L2 + L3), repairs real
 /// integration defects in `product/` while protecting L1 unit tests, and re-delivers `standalone.html`.
 
+#include "sub0squad/test_report.hpp"
+
 #include <filesystem>
 #include <map>
 #include <set>
@@ -21,9 +23,13 @@ struct RepairEdits
     bool hasEdits = false;   ///< the reply held an edit or file block at all (false: it was reads or prose)
 };
 
-/// One row for each observable of the design (`o1` is the first): proved (a journey that names it passed and none failed), failed, or not exercised. What
-/// a report claims is then what was run.
-[[nodiscard]] std::string observableTable(const std::vector<std::string>& observables, const std::string& driven);
+/// One row for each observable of the design (`o1` is the first): by the drive, proved (a journey that names it passed and none failed), failed, or not
+/// exercised; and, when `byTests` gives it (one entry per observable, "" for none), what its module's own tests did. What a report claims is then what was
+/// run: an observable of a module no journey reaches is not read as untested when its module's tests ran (calc-haiku-8: o1 to o7).
+[[nodiscard]] std::string observableTable(const std::vector<std::string>& observables, const std::string& driven, const std::vector<std::string>& byTests = {});
+
+/// What a run did with the test file `file`, in a few words: how many of its tests passed or failed, that it did not load, or that it did not run.
+[[nodiscard]] std::string testFileReading(const RunReport& run, const std::string& file);
 
 /// A product source, ranked for a prompt: what failures name first, then what imports or is imported by that, then where the program starts, then what most
 /// files import. `focused` marks those a view is made around: the ones the failures name and where the program starts.

@@ -80,6 +80,25 @@ int main()
         CHECK(table.contains("| o1 | a shows | proved |") && table.contains("| o2 | b moves | failed |"));
         CHECK(table.contains("| o3 | c restarts | not exercised |") && table.contains("| o4 | d saves | not exercised |"));
         CHECK(sub0squad::observableTable({}, "check x: PASS").empty());
+        // an observable no journey reaches is shown with what its module's own tests did (calc-haiku-8: o1 to o7 read "not exercised" beside passing node tests)
+        sub0squad::RunReport run;
+        for (const auto& [file, outcome] : {std::pair{"tests/a.test.mjs", sub0squad::TestOutcome::passed}, std::pair{"tests/a.test.mjs", sub0squad::TestOutcome::passed},
+                                            std::pair{"tests/b.test.mjs", sub0squad::TestOutcome::failed}}) {
+            sub0squad::TestResult t;
+            t.name = "t";
+            t.file = file;
+            t.outcome = outcome;
+            run.tests.push_back(t);
+        }
+        sub0squad::Diagnostic unloaded;
+        unloaded.file = "tests/c.test.mjs";
+        run.loadErrors.push_back(unloaded);
+        CHECK_EQ(sub0squad::testFileReading(run, "tests/a.test.mjs"), std::string("tests/a.test.mjs: 2 pass"));
+        CHECK_EQ(sub0squad::testFileReading(run, "tests/b.test.mjs"), std::string("tests/b.test.mjs: 1 of 1 fail"));
+        CHECK_EQ(sub0squad::testFileReading(run, "tests/c.test.mjs"), std::string("tests/c.test.mjs: did not load"));
+        CHECK_EQ(sub0squad::testFileReading(run, "tests/d.test.mjs"), std::string("tests/d.test.mjs: no test ran"));
+        const std::string both = sub0squad::observableTable({"a adds", "b shows"}, "check y [o2]: PASS\n", {"tests/a.test.mjs: 2 pass", ""});
+        CHECK(both.contains("| o1 | a adds | not exercised | tests/a.test.mjs: 2 pass |") && both.contains("| o2 | b shows | proved | none |"));
     }
     {   // sources are ranked by what failures name and by who imports whom, never by a past project's file names
         const std::map<std::string, std::string> sources{{"index.html", "<script type=\"module\" src=\"src/start.js\"></script>\n"},
