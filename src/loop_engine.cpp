@@ -16,6 +16,7 @@
 
 #include <algorithm>
 #include <fstream>
+#include <map>
 #include <set>
 #include <sstream>
 
@@ -482,10 +483,15 @@ bool trivialNode(const WorkflowRecord& wf, const LoopProcess& process, const Wor
     return predicate->eval(snap);
 }
 
-void writeFindings(json::Writer& w, const char* key, const std::vector<Finding>& list)
+/// `owners`: the item each finding (by fingerprint) is registered for when it is another's to act on (`findingOwner`), written as `for`.
+void writeFindings(json::Writer& w, const char* key, const std::vector<Finding>& list, const std::map<std::string, std::string>& owners = {})
 {
     w.key(key).beginArray();
-    for (const auto& f : list) w.beginObject().kv("id", f.id).kv("text", f.text).kv("value", f.value).kv("cost", std::string(1, f.cost)).kv("trace", f.trace).kv("fp", f.fingerprint).endObject();
+    for (const auto& f : list) {
+        w.beginObject().kv("id", f.id).kv("text", f.text).kv("value", f.value).kv("cost", std::string(1, f.cost)).kv("trace", f.trace).kv("fp", f.fingerprint);
+        if (const auto owner = owners.find(f.fingerprint); owner != owners.end()) w.kv("for", owner->second);
+        w.endObject();
+    }
     w.endArray();
 }
 
@@ -883,8 +889,14 @@ std::string critiqueAndDecide(const PassCtx& c, const LoopNode& node)
     std::vector<Finding> now, registered, declined, askParent;
     const int tokensLeft = leftPercent(env, spent, NodeFacts::tokens);
     bool extraTaken = false;
+    std::map<std::string, std::string> ownerOf;   // fingerprint to the item whose files a registered finding needs ("" none): this node cannot act on it
     for (const Finding& f : merged.findings) {
         if (stayDropped.contains(f.fingerprint)) continue;   // overturned by the arbitrator: said again, and still dropped
+        if (const auto owner = wf.plan ? findingOwner(*wf.plan, item, f) : std::nullopt) {
+            ownerOf.emplace(f.fingerprint, *owner);
+            registered.push_back(f);
+            continue;
+        }
         const Disposition d = guardDisposition(f, tokensLeft, extraTaken, false);
         if (d == Disposition::now) { now.push_back(f); extraTaken = extraTaken || f.trace == "extra"; }
         else if (d == Disposition::registered) registered.push_back(f);
@@ -1013,7 +1025,7 @@ std::string critiqueAndDecide(const PassCtx& c, const LoopNode& node)
     };
     const auto findingsOut = [&](json::Writer& w, const std::vector<Finding>& moved) {
         w.key("findings").beginObject().kv("now", static_cast<int>(now.size())).kv("duplicates", merged.duplicates);
-        writeFindings(w, "registered", registered);
+        writeFindings(w, "registered", registered, ownerOf);
         writeFindings(w, "moved", moved);
         w.key("declined").beginArray();
         for (const auto& f : declined) w.beginObject().kv("id", f.id).kv("reason", "declined by the reviewer").endObject();

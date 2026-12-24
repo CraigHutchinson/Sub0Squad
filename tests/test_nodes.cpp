@@ -577,6 +577,30 @@ static void guardAndScope()
     CHECK_EQ(std::string(toString(Disposition::askParent)), std::string("ask-parent"));
     CHECK_EQ(std::string(toString(Question::evidence)), std::string("evidence"));
 
+    {   // whose files a finding needs: a developer is never sent back for a test only its tester can write (calc-haiku-3), nor for another's file
+        Plan plan;
+        WorkItem tests, code;
+        tests.id = "test-parse"; tests.files = {"tests/parse.test.mjs"}; tests.gate.tests = {"tests/parse.test.mjs"};
+        code.id = "dev-parse"; code.files = {"src/parse.js"}; code.gate.tests = {"tests/parse.test.mjs"};
+        plan.items = {tests, code};
+        plan.scaffold = {{"src/types.js", "export {};\n"}};
+        Finding f = finding("f1", Question::evidence, "a2");
+        f.anchor = "src/parse.js:1";
+        CHECK(findingOwner(plan, code, f) == std::optional<std::string>{"test-parse"});   // asks for a test the developer may not write
+        CHECK(findingOwner(plan, tests, f) == std::optional<std::string>{"dev-parse"});   // anchored in the developer's file
+        f.anchor = "tests/parse.test.mjs:9";
+        CHECK(!findingOwner(plan, tests, f).has_value());                               // the tester writes it
+        f.anchor = "src/parse.js:1";
+        f.question = Question::wrong;
+        CHECK(!findingOwner(plan, code, f).has_value());                                // the developer's own code
+        f.anchor = "tests/parse.test.mjs:4";
+        CHECK(findingOwner(plan, code, f) == std::optional<std::string>{"test-parse"});   // another's file
+        f.anchor = "src/types.js:1";
+        CHECK(findingOwner(plan, code, f) == std::optional<std::string>{""});           // supplied: no node owns it
+        f.anchor = "parseNumber";
+        CHECK(!findingOwner(plan, code, f).has_value());                                // not a file of the plan
+    }
+
     // duplicates merge into the first, counted
     std::vector<Finding> flood;
     for (int i = 0; i < 20; ++i) {

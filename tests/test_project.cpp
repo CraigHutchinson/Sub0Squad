@@ -127,6 +127,36 @@ int main(int, char** argv)
         CHECK(nextRound(Enhancement::fromJson(slurp(dir / "enhancement.json")), found, 3, 1).pending.empty());
         std::filesystem::remove_all(dir);
     }
+    {   // a finding that needs another node's files is registered for that node, whatever its reviewer proposed, and never re-opens the node it was found on
+        using namespace sub0squad;
+        const std::filesystem::path dir = std::filesystem::temp_directory_path() / ("s0q-owner-" + std::to_string(sub0platform::currentProcess()));
+        std::filesystem::create_directories(dir / "nodes" / "dev-parse" / "pass-1");
+        std::filesystem::create_directories(dir / "nodes" / "test-parse");
+        Plan plan;
+        plan.task = "t";
+        plan.kit = "web/app@1";
+        WorkItem tests, code;
+        tests.id = "test-parse"; tests.title = "T"; tests.goal = "g"; tests.files = {"tests/parse.test.mjs"}; tests.gate.tests = {"tests/parse.test.mjs"};
+        code.id = "dev-parse"; code.title = "D"; code.goal = "g"; code.files = {"src/parse.js"}; code.deps = {"test-parse"}; code.gate.tests = {"tests/parse.test.mjs"};
+        plan.items = {tests, code};
+        Review review;
+        review.node = "dev-parse";
+        review.verdict = "revise";
+        Finding f;
+        f.id = "f1"; f.question = Question::evidence; f.trace = "a2"; f.text = "add a test that the module reads no page"; f.anchor = "src/parse.js:1"; f.value = 2;
+        f.fingerprint = fingerprintOf(f.text, f.anchor);
+        review.findings = {f};
+        { std::ofstream o(dir / "plan.json", std::ios::binary); o << plan.toJson(); }
+        { std::ofstream o(dir / "nodes" / "dev-parse" / "pass-1" / "review.json", std::ios::binary); o << toJson(review); }
+        for (const char* node : {"dev-parse", "test-parse"}) std::ofstream(dir / "nodes" / node / "accepted.json") << "{}";
+        const auto found = registeredFindings(dir);
+        CHECK(found.size() == 1 && found.front().node == "test-parse" && found.front().from == "dev-parse");
+        const Enhancement round = nextRound({}, found, 1, 1);
+        CHECK(round.pending.contains("test-parse") && !round.pending.contains("dev-parse"));
+        CHECK(withEnhancementSection("", round).contains("test-parse (value 2, raised on dev-parse)"));
+        CHECK_EQ(Enhancement::fromJson(round.toJson()).registered.front().from, std::string("dev-parse"));
+        std::filesystem::remove_all(dir);
+    }
     {   // after the build, a finding a reviewer registered re-opens its node once; integration runs again and the workflow succeeds
         Squad sq(exe, "projenhance");
         sub0squad::LoopProcess p = sub0squad::builtinProcess("standard");

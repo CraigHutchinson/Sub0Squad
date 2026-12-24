@@ -153,6 +153,20 @@ int main()
         const auto after = s.step();
         CHECK(after.size() == 1 && after[0].job.role == "integrator");
     }
+    {   // a finding that needs a file the node may not change never sends it back: it is registered for that file's owner (calc-haiku-3)
+        SCENARIO("loop-finding-for-another");
+        Sandbox sb;
+        Plan plan = planOf();
+        plan.scaffold.push_back({"src/shared.js", "export const k = 1;\n"});
+        Sim s = startLoop(sb, process, plan);
+        auto acts = authorAndGate(s, "a", 1);
+        Finding f = finding("f1", "export the rounding step from the shared module", 3);
+        f.anchor = "src/shared.js:1";
+        acts = reviewed(s, sb, acts, reviewOfPass("a", 1, "fresh-context", {f}));
+        const WorkflowAction* accept = decisionOf(acts, "accept");
+        CHECK(accept != nullptr && !hasDecision(acts, "revise"));
+        CHECK(accept && accept->decisionJson.contains("\"fp\":\"fp-f1\",\"for\":\"\""));
+    }
     {   // 12.5: a contract that changes after a dependant was accepted: the author reopens, the dependant is judged again (no pass spent), or reopens if that fails
         for (const bool regatePasses : {true, false}) {
             SCENARIO(regatePasses ? "loop-stale-regate-passes" : "loop-stale-regate-fails");

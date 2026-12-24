@@ -14,11 +14,13 @@
 
 namespace sub0squad {
 
-/// A finding a reviewer registered, with the node it was found on.
+/// A finding a reviewer registered, with the node that is to act on it: the node it was found on, or the owner of the files it needs (`findingOwner`), the
+/// node it was found on then in `from`. `node` is empty when no node owns those files: it is reported, and no round takes it.
 struct RegisteredFinding
 {
     std::string node, key, text, anchor;
     int value = 1;
+    std::string from{};
 };
 
 /// What `enhancement.json` holds: the rounds taken, every finding registered so far, the keys already taken up and the guidance still to apply.
@@ -36,7 +38,8 @@ struct Enhancement
     [[nodiscard]] static Enhancement fromJson(const std::string& text);
 };
 
-/// The findings reviewers registered on the accepted nodes under `<sandbox>/nodes`, each once, the most valuable first.
+/// The findings reviewers registered on the accepted nodes under `<sandbox>/nodes`, each once, the most valuable first; with the plan (`<sandbox>/plan.json`),
+/// also each finding another node's files are needed for, whatever its reviewer proposed, registered for that node.
 [[nodiscard]] std::vector<RegisteredFinding> registeredFindings(const std::filesystem::path& sandbox);
 
 /// The next round after `previous`: guidance per node for the findings not yet taken whose value is at least `minValue`; nothing once `rounds` have been

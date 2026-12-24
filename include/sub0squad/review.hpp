@@ -195,6 +195,12 @@ struct MergedFindings
 /// outside the node: that one is `now`. No idea is dropped: registered and declined findings are recorded in the decision.
 [[nodiscard]] Disposition guardDisposition(const Finding& finding, int tokensLeftPercent, bool extraTakenThisPass, bool changesOtherContract);
 
+/// Whose files a finding of `item`'s review needs changed when `item` may not change them: the id of the item that owns them, or "" when none does (the
+/// plan's scaffold or given files); nullopt when the change is `item`'s own to make. A finding anchored in another item's file, or in a supplied one, needs
+/// that file; one that asks for evidence (a test) of an item that writes no tests needs its gate's tests. Such a finding never revises `item`, which cannot
+/// act on it (calc-haiku-3: a developer was sent back twice for a test only its tester could write): it is registered for that owner.
+[[nodiscard]] std::optional<std::string> findingOwner(const Plan& plan, const WorkItem& item, const Finding& finding);
+
 /// The echo check of a scope (`critique.scope`): the problems of `scope` as the author's reading of `item`, one text each; empty when it holds. Every statement
 /// id of the item present and none twice or unknown, none empty, no exclusion that repeats a statement's words, and written against the revision in force.
 /// Each problem becomes a `gap` finding of the next critique.
