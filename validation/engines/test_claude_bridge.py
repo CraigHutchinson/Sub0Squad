@@ -158,6 +158,13 @@ class BridgeTest(Served):
         self.assertAlmostEqual(usage["cost_usd"], round(ONE_CALL, 6))
         self.assertEqual(reply["choices"][0]["finish_reason"], "stop")
 
+    def test_the_model_a_request_names_is_the_one_called_and_an_unpriced_one_is_refused(self):
+        reply = json.loads(self.post({"model": "claude-sonnet-5-6", "messages": [{"role": "user", "content": "x"}]}))
+        given = json.loads(reply["choices"][0]["message"]["content"])
+        self.assertEqual(given["args"][given["args"].index("--model") + 1], "claude-sonnet-5-6")
+        self.assertEqual(self.refusal({"model": "claude-unknown-9", "messages": [{"role": "user", "content": "x"}]}), 400)
+        self.assertEqual(self.made(), 1)
+
     def test_the_effort_the_squad_sends_in_its_template_settings_is_used(self):
         reply = json.loads(self.post({"messages": [{"role": "user", "content": "x"}], "chat_template_kwargs": {"enable_thinking": False, "reasoning_effort": "low"}}))
         given = json.loads(reply["choices"][0]["message"]["content"])

@@ -116,10 +116,16 @@ class Bridge:
         effort = effort if effort in claude_cli.EFFORTS else self.args.effort
         limit = request.get("max_tokens")
         system, prompt = self.prefixes.split(*render(messages))
-        result = claude_cli.call(self.args.cli, self.args.model, system, prompt, effort=effort,
+        model = self.model_of(request)
+        result = claude_cli.call(self.args.cli, model, system, prompt, effort=effort,
                                  max_output=limit if isinstance(limit, int) and limit > 0 else None,
                                  budget_usd=self.meter.remaining_usd(), timeout=self.args.timeout)
-        return dict(result, systemChars=len(system), messageChars=len(prompt)), effort
+        return dict(result, model=model, systemChars=len(system), messageChars=len(prompt)), effort
+
+    def model_of(self, request):
+        """The model this call runs: the one the engine profile names, so a ladder's rungs differ on one bridge; else `--model`. One cap covers them all."""
+        named = str(request.get("model") or "")
+        return named if named.startswith("claude") else self.args.model
 
     def note(self, record):
         """Counts, cost and timing only: the squad's own traces hold the texts."""
@@ -185,6 +191,8 @@ def handler_for(bridge):
                 request = json.loads(self.rfile.read(length))
                 if not isinstance(request.get("messages"), list) or not request["messages"] or not all("role" in m for m in request["messages"]):
                     raise ValueError("no messages")
+                if claude_cli.prices.price_of(bridge.model_of(request)) is None:
+                    raise ValueError("no price for " + bridge.model_of(request) + " (prices.json), so no spend cap could hold")
             except (ValueError, KeyError, TypeError, AttributeError) as error:
                 return self.send(400, {"error": f"bad request: {error}"})
             admission = bridge.meter.begin()
@@ -192,7 +200,7 @@ def handler_for(bridge):
                 return self.send(402, {"error": "quota_exhausted: the bridge's spend cap or call ceiling is used up (--adjust-budget or --reset-budget)"})
             if admission == 429:
                 return self.send(429, {"error": "all bridge slots busy"})
-            charge, record, failed = None, {"model": bridge.args.model}, None
+            charge, record, failed = None, {"model": bridge.model_of(request)}, None
             try:
                 result, effort = bridge.complete(request)
                 charge = claude_cli.charge_of(result)
@@ -200,7 +208,7 @@ def handler_for(bridge):
                               listUsd=result["listUsd"], seconds=result["seconds"], turns=result["turns"], denied=result["denied"],
                               systemChars=result["systemChars"], messageChars=result["messageChars"])
             except claude_cli.ClaudeError as error:
-                charge = claude_cli.charge_of({"usage": error.usage, "listUsd": claude_cli.prices.cost(bridge.args.model, error.usage)}) if error.usage else None
+                charge = claude_cli.charge_of({"usage": error.usage, "listUsd": claude_cli.prices.cost(bridge.model_of(request), error.usage)}) if error.usage else None
                 record.update(error=error.kind, detail=str(error)[:300])
                 failed = (STATUS.get(error.kind, 502), {"error": f"{error.kind}: {error}"})
             finally:

@@ -211,6 +211,21 @@ std::optional<EngineProfile> WorkflowSpec::engineFor(const std::string& role) co
     if (engines.empty()) return std::nullopt;
     std::string want;
     if (auto it = route.find(role); it != route.end()) want = it->second;
+    // The ladder chooses the planning roles too (they escalate to nothing: the first one that can complete a chat). An unrouted role takes its own rungs,
+    // else the planner's, else the default ones.
+    if (want.empty() && ladder && (role == "planner" || role == "architect" || role == "arbitrator")) {
+        for (const std::string_view key : {std::string_view{role}, std::string_view{"planner"}, std::string_view{"default"}}) {
+            const auto* rungs = ladder->rungsFor(key);
+            if (!rungs) continue;
+            for (const auto& rung : *rungs)
+                for (const auto& candidate : rung.candidates)
+                    for (const auto& e : engines)
+                        if (auto p = EngineProfile::parse(e); p && p->name == candidate && !p->isCli()) {
+                            if (rung.requiresOffMachine) p->offMachine = true;
+                            return std::optional<EngineProfile>{std::move(*p)};
+                        }
+        }
+    }
     // The architect, the arbitrator and the reviewer complete chat messages (`chatCompleteMessages`), which a command-line worker cannot do: left unrouted they take the
     // planner's completion engine (run 8: with hosted command-line workers every architect job failed on the worker's program path), else the first
     // completion engine. Only a spec with no completion engine at all reaches them with a command-line one, which `llm-architect` refuses by name.

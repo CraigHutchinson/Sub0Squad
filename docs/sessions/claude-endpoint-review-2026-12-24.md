@@ -87,6 +87,22 @@ and third calls read 3,795 of about 4,700 prompt tokens from cache, so decision 
 Claude agent" line, a block about the call's machine and the account's e-mail, and no option tried removes the last two lines with this sign-in; an API
 key (`--bare`, or the Messages API) is the likely way. Sonnet 5.6 answers on this version.
 
+## Choosing Claude from the ladder
+
+Name each model as an engine on the one bridge and put the names on rungs (`--ladder FILE`, `ladder-1`). Authors and the reviewer escalate up the
+rungs; the designer, planner, validator, architect and arbitrator take the first completion engine of their role's rungs, else the planner's, else the
+default's. `--engine-for` still wins. The bridge calls the model each engine names, under its one spend cap, and refuses a model `prices.json` cannot
+price. The engines (`haiku`, `sonnet` adapters for workers; `plan` for the other roles) and the ladder:
+
+```json
+{"schema": "ladder-1", "roles": {
+  "default": [{"level": 0, "name": "haiku", "requiresOffMachine": true, "candidates": ["haiku"], "maxTaskAttempts": 2},
+              {"level": 1, "name": "sonnet", "requiresOffMachine": true, "candidates": ["sonnet"], "maxTaskAttempts": 2}],
+  "planner": [{"level": 0, "name": "haiku", "requiresOffMachine": true, "candidates": ["plan"]}]}}
+```
+
+A local engine can take level 0 in the same way, with Claude only above it. Each hosted engine still needs its `--approve-engine` on the daemon.
+
 ## Cost estimates
 
 These use calc-8's recorded tokens (4.66 M in, 0.51 M out, over 166 jobs, all prompts under 100 K tokens) at the 2026-12-24 list prices in

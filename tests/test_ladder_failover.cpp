@@ -168,6 +168,18 @@ int main()
         CHECK(!retiredRoute.has_value() && retiredRoute.error().find("'tester' is retired") != std::string::npos && retiredRoute.error().find("'test-author'") != std::string::npos);
         const auto routed = WorkflowSpec::fromJson(R"({"task":"custom","agent":"llm","engines":["eng-a=http://127.0.0.1:8092/v1,model=m1","eng-b=http://127.0.0.1:8093/v1,model=m2"],"route":{"test-author":"eng-b"}})");
         CHECK(routed.has_value() && routed->engineFor("test-author") && routed->engineFor("test-author")->name == "eng-b" && routed->engineFor("author")->name == "eng-a");
+        // A ladder chooses the planning roles too: its own rungs, else the planner's, else the default ones; a route given by name still wins.
+        const std::string two = R"("engines":["local=http://127.0.0.1:8092/v1,model=m1","claude=http://127.0.0.1:8193/v1,model=claude-haiku-5-5,offmachine=1"])";
+        const auto laddered = WorkflowSpec::fromJson(R"({"task":"custom","agent":"llm",)" + two + R"(,"ladder":{"schema":"ladder-1","roles":{
+            "default":[{"level":0,"name":"local","candidates":["local"]}],"planner":[{"level":0,"name":"hosted","requiresOffMachine":true,"candidates":["claude"]}]}}})");
+        CHECK(laddered.has_value());
+        if (laddered) {
+            for (const char* role : {"planner", "architect", "arbitrator"}) CHECK(laddered->engineFor(role) && laddered->engineFor(role)->name == "claude" && laddered->engineFor(role)->leavesMachine());
+            auto named = *laddered;
+            named.route["planner"] = "local";
+            CHECK(named.engineFor("planner") && named.engineFor("planner")->name == "local");
+        }
+
         // Run 8: hosted command-line workers first, the planner's completion engine second. The architect and the arbitrator complete chat messages, so they take the
         // planner's engine unrouted and never the worker's program path; a route given by name still wins; with no completion engine at all they keep the first engine.
         const std::string hostedCli = R"("cli=/opt/adapter,kind=cli-adapter,model=q,offmachine=1")", planEngine = R"("plan=http://127.0.0.1:8095/v1,model=q,offmachine=1")";
