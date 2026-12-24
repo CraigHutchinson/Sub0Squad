@@ -7,6 +7,7 @@
     "qwen4-35b-a3b": {"source": "the model card", "input": 0.06, "cacheWrite": 0.06, "cacheRead": 0.003, "output": 0.36},
     "claude-haiku-5-5": {"source": "platform.claude.com/docs/en/models/haiku-5-5/overview", "input": 0.10, "cacheWrite": 0.125, "cacheRead": 0.01, "output": 0.50,
                          "over": {"promptTokens": 100000, "input": 0.50, "cacheWrite": 0.625, "cacheRead": 0.05, "output": 2.50}},
-    "claude-sonnet-5-6": {"source": "platform.claude.com/docs/en/models/sonnet-5-6/overview", "input": 2.00, "cacheWrite": 2.50, "cacheRead": 0.10, "output": 10.00}
+    "claude-sonnet-5-6": {"source": "platform.claude.com/docs/en/models/sonnet-5-6/overview", "input": 2.00, "cacheWrite": 2.50, "cacheRead": 0.10, "output": 10.00},
+    "claude-opus-5-6": {"source": "platform.claude.com/docs/en/models/opus-5-6/overview", "input": 4.00, "cacheWrite": 5.00, "cacheRead": 0.20, "output": 20.00}
   }
 }
