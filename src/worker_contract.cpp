@@ -101,6 +101,7 @@ std::string WorkerTask::toJson() const
         .kv("promptText", promptText)
         .kv("timeoutSec", timeoutSec);
     if (!model.empty()) w.kv("model", model);
+    if (offMachine) w.kvBool("offMachine", true);
     writeStrArray(w, "allowedWritePaths", allowedWritePaths);
     if (!readOnlyPaths.empty()) writeStrArray(w, "readOnlyPaths", readOnlyPaths);
     if (!env.empty()) {
@@ -127,6 +128,7 @@ std::expected<WorkerTask, std::string> WorkerTask::fromJson(std::string_view tex
                 else if (key == "promptText") out.promptText = json::toString(val);
                 else if (key == "model") out.model = json::toString(val);
                 else if (key == "timeoutSec") out.timeoutSec = static_cast<int>(val.get_int64());
+                else if (key == "offMachine") out.offMachine = val.get_bool();
                 else if (key == "allowedWritePaths") {
                     for (auto elem : val.get_array()) out.allowedWritePaths.push_back(json::toString(elem.value()));
                 } else if (key == "readOnlyPaths") {

@@ -74,6 +74,7 @@ struct WorkerTask
     std::vector<std::string> readOnlyPaths;
     int timeoutSec = 300;
     std::map<std::string, std::string> env;
+    bool offMachine = false;  ///< The owner approved this task's prompt leaving the machine: an adapter that sends to a hosted model refuses a task without it.
 
     /// Serializes this task as `agent-task-1` JSON.
     [[nodiscard]] std::string toJson() const;

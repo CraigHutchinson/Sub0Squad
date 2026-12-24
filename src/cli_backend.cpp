@@ -794,6 +794,7 @@ int runCliAgent(const std::vector<std::string>& args)
     task.allowedWritePaths = std::move(allowed);
     task.model = model;
     task.timeoutSec = timeoutSec;
+    task.offMachine = offMachine;
 
     // A Sub0Canvas MCP server the worker starts serves this attempt's directory and refuses every other (canvas-view-adoption.md step 9): it inherits these.
     sub0platform::setEnvironment("SUB0CANVAS_WORKSPACE", fs::absolute(workspace).string());

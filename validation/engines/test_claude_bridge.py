@@ -233,7 +233,7 @@ class AdapterTest(Served):
 
     def task(self, prompt):
         return dict(artifactsDir=str(self.attempt), workspaceDir=str(self.attempt / "out"), promptText=prompt, model="claude-haiku-5-5",
-                    allowedWritePaths=["a.txt"])
+                    allowedWritePaths=["a.txt"], offMachine=True)
 
     def test_a_claude_worker_goes_through_the_bridge_with_its_usage_and_the_need_tool_channel(self):
         outcome = self.adapter.run(self.task("write a.txt"))

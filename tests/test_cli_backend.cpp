@@ -39,6 +39,10 @@ int main(int argc, char** argv)
         task.allowedWritePaths = {"a.txt"};
         task.model = "fake-model";
         task.timeoutSec = 60;
+        // Unapproved to leave the machine, the adapter sends nothing.
+        const WorkerOutcome unapproved = backend.run(task);
+        CHECK(!unapproved.ok && unapproved.errorDetail.contains("not approved to leave"));
+        task.offMachine = true;
         const WorkerOutcome done = backend.run(task);
         CHECK(done.ok);
         CHECK_EQ(done.errorDetail, std::string{});
@@ -121,7 +125,11 @@ int main(int argc, char** argv)
         t.allowedWritePaths = {"src/a.cpp"};
         t.timeoutSec = 45;
         const auto tBack = WorkerTask::fromJson(t.toJson());
-        CHECK(tBack.has_value() && tBack->timeoutSec == 45 && tBack->model == "ok");
+        CHECK(tBack.has_value() && tBack->timeoutSec == 45 && tBack->model == "ok" && !tBack->offMachine && !t.toJson().contains("offMachine"));
+        // The owner's approval for the prompt to leave the machine reaches the adapter, which refuses a hosted call without it.
+        t.offMachine = true;
+        const auto hosted = WorkerTask::fromJson(t.toJson());
+        CHECK(hosted.has_value() && hosted->offMachine);
 
         WorkerOutcome unknownUsage;
         unknownUsage.ok = true;
@@ -482,7 +490,7 @@ int main(int argc, char** argv)
             sub0platform::ProcessSpec sp;
             sp.argv = {exe, "cli-agent", "--backend", "adapter", "--adapter-cmd", pythonExe.string(), "--adapter-cmd", wrapper.string(),
                        "--adapter-cmd", std::string{SUB0SQUAD_SOURCE_DIR} + "/validation/antigravity_sandbox", "--workflow-dir", wfDir.string(),
-                       "--item", "core", "--attempt", "5", "--model", "qwen-x", "--prompt", "Implement add()", "--allow-write", "src/a.js"};
+                       "--item", "core", "--attempt", "5", "--model", "qwen-x", "--off-machine", "--prompt", "Implement add()", "--allow-write", "src/a.js"};
             sp.stderrTo = sub0platform::Piped{};
             sp.newSession = true;
             const auto cap = sub0platform::runCaptured(sp, {.timeout = std::chrono::seconds{15}});

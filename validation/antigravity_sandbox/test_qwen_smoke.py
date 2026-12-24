@@ -297,7 +297,7 @@ class Smoke(unittest.TestCase):
         def ask(model, prompt):
             seen.append(prompt)
             return "=== FILE: src/a.mjs ===\n```js\nexport const a = 1;\n```\n=== END ===\n=== FILE: /etc/x ===\nno\n=== END ===\n", {}
-        out = adapter.run(dict(artifactsDir=str(attempt), workspaceDir=str(attempt/"out"), promptText="title", model="qwen4"), ask)
+        out = adapter.run(dict(artifactsDir=str(attempt), workspaceDir=str(attempt/"out"), promptText="title", model="qwen4", offMachine=True), ask)
         self.assertEqual(out["status"], "ok")
         self.assertEqual((attempt/"out/src/a.mjs").read_text(), "export const a = 1;\n")
         self.assertEqual(out["nativeArtifacts"], ["src/a.mjs"])
@@ -539,8 +539,13 @@ class Smoke(unittest.TestCase):
         import squad_adapter as adapter
         attempt = self.path.parent / "wf" / "nodes" / "author" / "pass-1"
         attempt.mkdir(parents=True)
-        task = dict(artifactsDir=str(attempt), workspaceDir=str(attempt / "out"),
+        task = dict(artifactsDir=str(attempt), workspaceDir=str(attempt / "out"), model="qwen4-35b-a3b", offMachine=True,
                     promptText="tests/file.test.mjs", allowedWritePaths=["tests/file.test.mjs"])
+        # Nothing is sent for a task the squad did not approve to leave the machine, or one whose engine names no model.
+        ask = Mock()
+        for unapproved in (dict(task, offMachine=False), dict(task, model="")):
+            self.assertEqual(adapter.run(unapproved, ask)["failureClass"], "protocol_error")
+        ask.assert_not_called()
         for status, code, expected in ((402, "spend cap", "quota_exhausted"),
                                        (403, "insufficient_quota", "quota_exhausted"),
                                        (429, "too_many_requests", "rate_limited"),

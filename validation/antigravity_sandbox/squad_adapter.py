@@ -461,8 +461,15 @@ def when_free(call):
 
 
 def run(task, ask=None):
-    model = task.get("model") or "qwen4-35b-a3b"
-    outcome = dict(schema="agent-outcome-1", status="failed", identity=dict(vendor=model.split("-")[0], model=model))
+    model = task.get("model") or ""
+    outcome = dict(schema="agent-outcome-1", status="failed", identity=dict(vendor=model.split("-")[0] or "hosted", model=model))
+    # Every model this adapter calls is hosted: it sends nothing the squad did not approve to leave the machine (the engine's `offmachine=1`, or a
+    # Claude model, under the owner's consent), and calls only the model the engine names.
+    if not model:
+        return dict(outcome, failureClass="protocol_error", errorDetail="the engine names no model (model=...)")
+    if not task.get("offMachine"):
+        return dict(outcome, failureClass="protocol_error",
+                    errorDetail="the task is not approved to leave this machine: give the engine offmachine=1 and the owner's consent")
     try:
         prompt, allowed, system = prompt_for(task)
         allowed = allowed or task.get("allowedWritePaths") or re.findall(r"^\S+\.\w+$", task["promptText"], re.M)
