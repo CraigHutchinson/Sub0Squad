@@ -1,4 +1,5 @@
 #include "job_args.hpp"
+#include "sub0squad/supplied.hpp"
 #include "sub0squad/validator.hpp"
 
 #include "sub0squad/canvas.hpp"
@@ -553,6 +554,9 @@ int runLlmValidator(const std::vector<std::string>& args)
         return 1;
     }
     const KitManifest kit = builtinKit(plan->kit);
+    // What the supplied files provide, read from their code: every turn that writes, judges or repairs a test that calls them is shown it, as a worker is
+    // (calc-haiku-7: the test audit guessed how to read DOM text and whether page.type replaces a value).
+    const std::string supplied = suppliedView(kit, SuppliedDetail::signatures, kSuppliedRoom);
     const IRunner* runner = findRunner(kit.runner);
     if (!runner) {
         std::println(stderr, "llm-validate: no runner registered for '{}'", kit.runner);
@@ -704,6 +708,7 @@ int runLlmValidator(const std::vector<std::string>& args)
         std::ostringstream u;
         u << "# Request\n" << request << "\n\n";
         if (!brief.empty()) u << "# Design Brief (what the product must do)\n" << fitText(brief, documentRoom) << "\n\n";
+        if (!supplied.empty()) u << supplied << "\n";
         u << "# Validation Checks\n";
         for (const auto& t : listTests(project, kit.testSuffix))
             if (!l1Tests.contains(t)) u << "=== FILE: " << t << " ===\n" << files::slurp(project / t) << "\n=== END FILE ===\n\n";
@@ -765,7 +770,7 @@ int runLlmValidator(const std::vector<std::string>& args)
                 if (netTry > 0) std::this_thread::sleep_for(seconds{3 * netTry});
                 const auto sourcesAt = [&](std::size_t room) { return "# Assembled Product Sources\n" + productSources(sources, driveText, room, measured.charsPerToken); };
                 const auto documentAt = [&](const std::string& whole) { return [&whole, &measured](std::size_t room) { return fitText(whole, measured.chars(room)) + "\n\n"; }; };
-                const std::string head = "# Request\n" + request + "\n\n# Kit\n" + kit.id.str() + " (testSuffix: " + kit.testSuffix + ")\n" + kit.brief + "\n\n";
+                const std::string head = "# Request\n" + request + "\n\n# Kit\n" + kit.id.str() + " (testSuffix: " + kit.testSuffix + ")\n" + kit.brief + "\n" + supplied + "\n";
                 const std::string visionText = vision.empty() ? std::string{} : "# Feature Vision\n" + vision, briefText = brief.empty() ? std::string{} : "# Design Brief\n" + brief;
                 std::string middle;
                 if (!numbered.empty()) {
@@ -962,6 +967,7 @@ int runLlmValidator(const std::vector<std::string>& args)
                                                       {"brief", briefText.empty() ? briefText : briefText + "\n\n", 8, 0, fitted(briefText)},
                                                       {"view", sourcesAt(sourceRoom * static_cast<std::size_t>(3 - netTry) / 3), 4, turnRoom / 16, sourcesAt},
                                                       {"tests", tests, 9, 0, {}},
+                                                      {"supplied", supplied.empty() ? supplied : supplied + "\n", 9, 0, {}},
                                                       {"checks", checks, 9, 0, {}},
                                                       {"drive", drive.empty() ? drive : drive + "\n\n", 3, 0, fitted(drive)},
                                                       {"failures", "# Failing Tests, Drive & Visual Findings\n" + lastSummary + "\n", 9, 0, {}},

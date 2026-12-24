@@ -1,4 +1,5 @@
 #include "job_args.hpp"
+#include "sub0squad/supplied.hpp"
 #include "sub0squad/design.hpp"
 #include "sub0squad/planner.hpp"
 
@@ -190,6 +191,9 @@ std::string existingSection(const Plan& plan)
             if (std::ranges::none_of(plan.items, [&](const WorkItem& item) { return std::ranges::find(item.files, f.path) != item.files.end(); }))
                 supplied += (supplied.empty() ? "" : ", ") + f.path;
         if (!supplied.empty()) out += "\n# Files already supplied (no card writes them)\n" + supplied + "\n";
+        // What they provide, read from their code: a reviewer asked to judge the calls a card makes on them sees them (calc-haiku-6: "I was not shown the
+        // helper or server contents").
+        if (const std::string view = suppliedView(*kit, SuppliedDetail::signatures, kSuppliedRoom); !view.empty()) out += view + (view.ends_with('\n') ? "" : "\n");
     }
     return out;
 }

@@ -5,6 +5,7 @@
 #include "job_args.hpp"
 #include "agent_impl.hpp"
 #include "model_calls.hpp"
+#include "sub0squad/supplied.hpp"
 #include "sub0squad/run_record.hpp"
 #include "sub0squad/prompts.hpp"
 #include "sub0squad/paths.hpp"
@@ -367,7 +368,7 @@ int runLlmArchitect(const std::vector<std::string>& args)
         }
         for (const auto& file : it.card.include)
             if (shown.insert(file).second) appendEvidence("Declared input " + file, workspaceFile(file));
-        appendEvidence("Pinned kit brief and instrument facts", kit->brief + "\n" + kit->facts);
+        appendEvidence("Pinned kit brief and instrument facts", kit->brief + "\n" + kit->facts + "\n" + suppliedView(*kit, SuppliedDetail::signatures, kSuppliedRoom));
     } else if (mode == "referee") {
         std::vector<std::string> testFiles;
         std::string testsFrom;

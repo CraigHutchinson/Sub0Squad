@@ -28,8 +28,8 @@ For each failure, read the failing check line by line and compare it with the Re
 3. Otherwise the check is right: leave it, even though it fails.
 
 ## JOURNEY STEPS (project-checks.json)
-Supported journey step actions: `wait` (`ms`), `click` (`selector`), `clickText` (`text`), `clickAt` (`x`, `y`), `move` (`x`, `y`), `drag` (`from`, `to`, each `[x, y]`), `press` (`key`), `hold` (`key`, `ms`), `type` (`selector`, `text`), `eval` (`js`), `screenshot` (`name`). An `x` or `y` from 0 to 1 is a fraction of the viewport, above 1 is pixels; a step of another shape fails its journey. Every journey is run, and the first 25 steps of each: put one journey per user-visible obligation. Where observables are listed (`o1`, `o2`, ...), a journey names those it exercises: `"covers":["o1"]`.
-Supported `expect` fields (include only those relevant to this project): `mustHide`, `mustShow`, `canvasUnobscured`, `canvasMinUniqueColors`, `canvasMustAnimate`, `domTextContains` (strings, or `{"selector","text"}` for one element), `maxErrors`.
+Supported journey step actions: `wait` (`ms`), `click` (`selector`), `clickText` (`text`), `clickAt` (`x`, `y`), `move` (`x`, `y`), `drag` (`from`, `to`, each `[x, y]`), `press` (`key`), `hold` (`key`, `ms`), `type` (`selector`, `text`), `eval` (`js`), `screenshot` (`name`). An `x` or `y` from 0 to 1 is a fraction of the viewport, above 1 is pixels; a step of another shape fails its journey, and so does a `type` whose field does not take the text (a number input given letters holds nothing). Every journey is run, and the first 25 steps of each: put one journey per user-visible obligation. Where observables are listed (`o1`, `o2`, ...), a journey names those it exercises: `"covers":["o1"]`.
+Supported `expect` fields (include only those relevant to this project): `mustHide`, `mustShow`, `canvasUnobscured`, `canvasMinUniqueColors`, `canvasMustAnimate`, `domTextContains` (strings, or `{"selector","text"}` for one element), `maxErrors`; any other field fails its journey.
 
 ## OUTPUT FORMAT
 - If every failing check is right, reply with ONLY: `NONE`
@@ -72,8 +72,8 @@ Audit the assembled `product/` sources, existing L1 test list, and any browser/r
 {"schema":"project-checks-1","visualRubric":["Verify primary visual scene and HUD are clearly rendered and unobstructed"],"journeys":[{"id":"start-live","steps":[{"action":"clickText","text":"Start"},{"action":"wait","ms":500},{"action":"hold","key":"ArrowRight","ms":300}],"expect":{"mustHide":["#mainMenu"],"mustShow":["canvas"],"canvasUnobscured":true,"canvasMinUniqueColors":6,"canvasMustAnimate":true,"maxErrors":0}}]}
 === END FILE ===
 
-Supported journey step actions: `wait` (`ms`), `click` (`selector`), `clickText` (`text`), `clickAt` (`x`, `y`), `move` (`x`, `y`), `drag` (`from`, `to`, each `[x, y]`), `press` (`key`), `hold` (`key`, `ms`), `type` (`selector`, `text`), `eval` (`js`), `screenshot` (`name`). An `x` or `y` from 0 to 1 is a fraction of the viewport, above 1 is pixels; a step of another shape fails its journey. Every journey is run, and the first 25 steps of each: put one journey per user-visible obligation. Where observables are listed (`o1`, `o2`, ...), a journey names those it exercises: `"covers":["o1"]`.
-Supported `expect` fields (include only those relevant to this project): `mustHide`, `mustShow`, `canvasUnobscured`, `canvasMinUniqueColors`, `canvasMustAnimate`, `domTextContains` (strings, or `{"selector","text"}` for one element), `maxErrors`.
+Supported journey step actions: `wait` (`ms`), `click` (`selector`), `clickText` (`text`), `clickAt` (`x`, `y`), `move` (`x`, `y`), `drag` (`from`, `to`, each `[x, y]`), `press` (`key`), `hold` (`key`, `ms`), `type` (`selector`, `text`), `eval` (`js`), `screenshot` (`name`). An `x` or `y` from 0 to 1 is a fraction of the viewport, above 1 is pixels; a step of another shape fails its journey, and so does a `type` whose field does not take the text (a number input given letters holds nothing). Every journey is run, and the first 25 steps of each: put one journey per user-visible obligation. Where observables are listed (`o1`, `o2`, ...), a journey names those it exercises: `"covers":["o1"]`.
+Supported `expect` fields (include only those relevant to this project): `mustHide`, `mustShow`, `canvasUnobscured`, `canvasMinUniqueColors`, `canvasMustAnimate`, `domTextContains` (strings, or `{"selector","text"}` for one element), `maxErrors`; any other field fails its journey.
 
   2. One or two new test file blocks using filenames starting with `tests/sys-` (e.g. `tests/sys-integration-r1.test.mjs` and/or `tests/sys-e2e-r1.test.mjs`, matching the kit's test suffix):
 
@@ -106,8 +106,8 @@ Large or untouched product files may be FOLDED to `... (N lines folded: a-b; nam
 To see what is folded, or any project file, reply with ONLY read requests, `=== READ: <path> SYMBOL name ===` or `=== READ: <path> LINES a-b ===` (all you need in one reply). A reply of reads costs no repair turn while it asks for something you have not been shown; then edit.
 
 ## JOURNEY STEPS (project-checks.json)
-Supported journey step actions: `wait` (`ms`), `click` (`selector`), `clickText` (`text`), `clickAt` (`x`, `y`), `move` (`x`, `y`), `drag` (`from`, `to`, each `[x, y]`), `press` (`key`), `hold` (`key`, `ms`), `type` (`selector`, `text`), `eval` (`js`), `screenshot` (`name`). An `x` or `y` from 0 to 1 is a fraction of the viewport, above 1 is pixels; a step of another shape fails its journey. Every journey is run, and the first 25 steps of each: put one journey per user-visible obligation. Where observables are listed (`o1`, `o2`, ...), a journey names those it exercises: `"covers":["o1"]`.
-Supported `expect` fields (include only those relevant to this project): `mustHide`, `mustShow`, `canvasUnobscured`, `canvasMinUniqueColors`, `canvasMustAnimate`, `domTextContains` (strings, or `{"selector","text"}` for one element), `maxErrors`.
+Supported journey step actions: `wait` (`ms`), `click` (`selector`), `clickText` (`text`), `clickAt` (`x`, `y`), `move` (`x`, `y`), `drag` (`from`, `to`, each `[x, y]`), `press` (`key`), `hold` (`key`, `ms`), `type` (`selector`, `text`), `eval` (`js`), `screenshot` (`name`). An `x` or `y` from 0 to 1 is a fraction of the viewport, above 1 is pixels; a step of another shape fails its journey, and so does a `type` whose field does not take the text (a number input given letters holds nothing). Every journey is run, and the first 25 steps of each: put one journey per user-visible obligation. Where observables are listed (`o1`, `o2`, ...), a journey names those it exercises: `"covers":["o1"]`.
+Supported `expect` fields (include only those relevant to this project): `mustHide`, `mustShow`, `canvasUnobscured`, `canvasMinUniqueColors`, `canvasMustAnimate`, `domTextContains` (strings, or `{"selector","text"}` for one element), `maxErrors`; any other field fails its journey.
 
 ## OUTPUT FORMAT
 Reply with **ONLY** edit/file blocks (no prose outside the blocks, no markdown fences).
@@ -316,6 +316,15 @@ Write a calculator
 # Kit
 py/app@1 (testSuffix: _test.py)
 Python 3, standard library only. Each tests/NAME_test.py runs on its own and defines unittest.TestCase classes (no unittest.main()). Already in the workspace (do not recreate; each listed with what it provides): tests/helpers/tap.py (the runner) and tests/helpers/cli.py: `from helpers.cli import run` runs the project's package, the one that has a __main__.py. The plan's scaffold supplies that package and a stub of every module a developer writes. A tester's tests of new behaviour fail against the stubs; a test that rightly passes there has the comment `# intent: guard: <reason>` on the line above it.
+Supplied files (in every workspace, read only: what they provide is all there is, and nothing any item writes can add to it):
+- tests/helpers/cli.py: Runs the project's program for a test: `from helpers.cli import run`.
+  package(): The project's program: the package of the project root that has a __main__.py.
+  run(*args, stdin=None): Run the app (python -m PACKAGE, one argument per string) from the project root; returns (stdout and stderr together, exit code).
+- tests/helpers/tap.py: The runner: it runs one unittest file and prints a TAP report (the same shape the other harnesses print); a test does not import it. `--timeout SECONDS` before the file limits each test.
+  TestTimeout
+  TapResult
+    returns startTest(self, test), stopTest(self, test), addSuccess(self, test), addFailure(self, test, err), addError(self, test, err)
+  main(path, timeout=0)
 
 # Existing Test Files
 - tests/eval_test.py
@@ -745,6 +754,16 @@ class EvalTests(unittest.TestCase):
 
 === END FILE ===
 
+Supplied files (in every workspace, read only: what they provide is all there is, and nothing any item writes can add to it):
+- tests/helpers/cli.py: Runs the project's program for a test: `from helpers.cli import run`.
+  package(): The project's program: the package of the project root that has a __main__.py.
+  run(*args, stdin=None): Run the app (python -m PACKAGE, one argument per string) from the project root; returns (stdout and stderr together, exit code).
+- tests/helpers/tap.py: The runner: it runs one unittest file and prints a TAP report (the same shape the other harnesses print); a test does not import it. `--timeout SECONDS` before the file limits each test.
+  TestTimeout
+  TapResult
+    returns startTest(self, test), stopTest(self, test), addSuccess(self, test), addFailure(self, test, err), addError(self, test, err)
+  main(path, timeout=0)
+
 # Failing Tests, Drive & Visual Findings
 1 of 16 tests failed
 - FAIL: EvalTests.test_modulo (tests/eval_test.py:8)
@@ -1006,6 +1025,16 @@ class EvalTests(unittest.TestCase):
 
 === END FILE ===
 
+Supplied files (in every workspace, read only: what they provide is all there is, and nothing any item writes can add to it):
+- tests/helpers/cli.py: Runs the project's program for a test: `from helpers.cli import run`.
+  package(): The project's program: the package of the project root that has a __main__.py.
+  run(*args, stdin=None): Run the app (python -m PACKAGE, one argument per string) from the project root; returns (stdout and stderr together, exit code).
+- tests/helpers/tap.py: The runner: it runs one unittest file and prints a TAP report (the same shape the other harnesses print); a test does not import it. `--timeout SECONDS` before the file limits each test.
+  TestTimeout
+  TapResult
+    returns startTest(self, test), stopTest(self, test), addSuccess(self, test), addFailure(self, test, err), addError(self, test, err)
+  main(path, timeout=0)
+
 # Failing Tests, Drive & Visual Findings
 1 of 16 tests failed
 - FAIL: EvalTests.test_modulo (tests/eval_test.py:8)
@@ -1027,6 +1056,16 @@ Your requested source lines are shown above under 'Zoomed-In Source Lines'. Now 
 === MESSAGE user ===
 # Request
 Write a calculator
+
+Supplied files (in every workspace, read only: what they provide is all there is, and nothing any item writes can add to it):
+- tests/helpers/cli.py: Runs the project's program for a test: `from helpers.cli import run`.
+  package(): The project's program: the package of the project root that has a __main__.py.
+  run(*args, stdin=None): Run the app (python -m PACKAGE, one argument per string) from the project root; returns (stdout and stderr together, exit code).
+- tests/helpers/tap.py: The runner: it runs one unittest file and prints a TAP report (the same shape the other harnesses print); a test does not import it. `--timeout SECONDS` before the file limits each test.
+  TestTimeout
+  TapResult
+    returns startTest(self, test), stopTest(self, test), addSuccess(self, test), addFailure(self, test, err), addError(self, test, err)
+  main(path, timeout=0)
 
 # Validation Checks
 # Failures
@@ -1601,6 +1640,16 @@ Python 3, standard library only. Each tests/NAME_test.py runs on its own and def
 - A worker replies with whole files as `=== FILE: path === ... === END FILE ===`; anything outside the item's allowed files is rejected.
 - Cheapest checks first: the allowlist, then byte-compiling each written file (file, line, message), then the tests.
 - The integrator runs every test in Python's development mode with warnings as errors; a plan without a scaffold of its own also has to pass the acceptance runs of the kit's default fixture, and the captured screen is stored as capture.txt.
+
+Supplied files (in every workspace, read only: what they provide is all there is, and nothing any item writes can add to it):
+- tests/helpers/cli.py: Runs the project's program for a test: `from helpers.cli import run`.
+  package(): The project's program: the package of the project root that has a __main__.py.
+  run(*args, stdin=None): Run the app (python -m PACKAGE, one argument per string) from the project root; returns (stdout and stderr together, exit code).
+- tests/helpers/tap.py: The runner: it runs one unittest file and prints a TAP report (the same shape the other harnesses print); a test does not import it. `--timeout SECONDS` before the file limits each test.
+  TestTimeout
+  TapResult
+    returns startTest(self, test), stopTest(self, test), addSuccess(self, test), addFailure(self, test, err), addError(self, test, err)
+  main(path, timeout=0)
 
 === MESSAGE user ===
 Question: ceiling

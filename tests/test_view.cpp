@@ -200,6 +200,12 @@ int main()
         CHECK(folded.size() < whole.size() / 3);
         CHECK(folded.find("their siblings, folded") != std::string::npos && folded.find("sibling.py") != std::string::npos);
         CHECK(folded.find("def grow(x):") != std::string::npos && folded.find("step 299 of grow") == std::string::npos);
+        // The review judges calls the cards make on the supplied files: it is shown what they provide, read from their code, never their names alone
+        // (calc-haiku-6: "I was not shown the helper or server contents").
+        Plan web;
+        web.kit = "web/app@1";
+        const std::string existing = planning::existingSection(web);
+        CHECK(existing.contains("Files already supplied") && existing.contains("openPage(") && existing.contains("startServer("));
     }
     return finish();
 }
