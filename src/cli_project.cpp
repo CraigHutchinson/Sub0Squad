@@ -27,6 +27,7 @@
 #include "sub0squad/workflow.hpp"
 #include "sub0squad/workflow_status.hpp"
 #include <chrono>
+#include <format>
 #include <cstdio>
 #include <map>
 #include <optional>
@@ -102,6 +103,7 @@ void printWorkflows(const std::string& text, bool detail)
                     std::map<std::string, int> itemCounts;
                     std::string lastProblem;
                     int stubBuilt = 0, mockBuilt = 0, acceptedWithRecord = 0, uncheckedAccepted = 0; std::int64_t concernTotal = 0;
+                    std::string diagnosticsLine;   // the developer option's count (harness_diagnostics.hpp), when the run has it on
                     for (auto wf : wv.get_object()) {
                         const std::string_view k = wf.unescaped_key();
                         auto v = wf.value();
@@ -113,6 +115,27 @@ void printWorkflows(const std::string& text, bool detail)
                         else if (k == "jobs") jobs = v.get_int64();
                         else if (k == "jobsActive") active = v.get_int64();
                         else if (k == "reasons") { for (auto r : v.get_array()) reasons.push_back(json::toString(r.value())); }
+                        else if (k == "harnessDiagnostics") {
+                            std::int64_t reports = 0, groups = 0;
+                            std::string file, recurring;
+                            for (auto g : v.get_object()) {
+                                const std::string_view gk = g.unescaped_key();
+                                if (gk == "reports") reports = g.value().get_int64();
+                                else if (gk == "groups") groups = g.value().get_int64();
+                                else if (gk == "file") file = json::toString(g.value());
+                                else if (gk == "recurring")
+                                    for (auto r : g.value().get_array()) {
+                                        std::string category, subject; std::int64_t calls = 0;
+                                        for (auto rf : r.get_object()) {
+                                            const std::string_view rk = rf.unescaped_key();
+                                            if (rk == "category") category = json::toString(rf.value()); else if (rk == "subject") subject = json::toString(rf.value());
+                                            else if (rk == "calls") calls = rf.value().get_int64();
+                                        }
+                                        recurring += std::format("\n    {}: {} ({} calls)", category, subject, calls);
+                                    }
+                            }
+                            diagnosticsLine = std::format("  harness diagnostics: {} report(s) in {} group(s){}{}", reports, groups, reports ? ", in " + file : std::string{}, recurring);
+                        }
                         else if (k == "items") {
                             for (auto iv : v.get_array()) {
                                 std::string iid, title, status, tier, builtBy, whyKind, whyRole, why, forkLine; std::int64_t attempts = 0, whyAttempt = 0;
@@ -235,13 +258,14 @@ void printWorkflows(const std::string& text, bool detail)
                     }
                     std::println("{}  {}  {}{}{}\n  sandbox {}   jobs {} ({} active)", id, task, state, note.empty() ? "" : "  - ", note, sandbox, static_cast<long long>(jobs), static_cast<long long>(active));
                     for (const auto& r : reasons) std::println("  plan: {}", r);
+                    if (!diagnosticsLine.empty()) std::println("{}", diagnosticsLine);
                     if (!detail) {
                         std::string counts;
                         for (const auto& [st, n] : itemCounts) counts += (counts.empty() ? "" : ", ") + std::to_string(n) + " " + st;
                         std::println("  items: {}   tokens {:.0f}   (--detail for the items, decisions and ledger)", counts.empty() ? "none yet" : counts, totalTok);
                         if (stubBuilt) std::println("  [NOT model-built: frontier stub] on {} item(s)", stubBuilt);
                         if (uncheckedAccepted) std::println("  {} of {} accepted item(s) had no test run behind their acceptance", uncheckedAccepted, acceptedWithRecord);
-                        if (concernTotal) std::println("  workers raised {} concern(s) in the latest attempts; nothing answers a concern yet (GW25)", static_cast<long long>(concernTotal));
+                        if (concernTotal) std::println("  workers raised {} concern(s) in the latest attempts (each pass's concerns.md)", static_cast<long long>(concernTotal));
                         if (mockBuilt) std::println("  [mock agent] on {} item(s)", mockBuilt);
                         if (nodesStale || nodesDeficient || nodesHeld)   // the loop core: a node that is not simply accepted or on its way is worth a line (the list is --detail's)
                             std::println("  nodes: {} ({} stale, {} with deficiencies, {} held)", nodeCount, nodesStale, nodesDeficient, nodesHeld);
@@ -358,6 +382,7 @@ int parseWorkflowFlags(int argc, char** argv, int from, WorkflowSpec& spec)
         }
         else if (a == "--treatment") spec.treatment = val();
         else if (a == "--stance") spec.stance = val();
+        else if (a == "--harness-diagnostics") spec.harnessDiagnostics = true;
         else if (a == "--executor") spec.executor = val();
         else if (a == "--scope") spec.scope = val();
         else if (a == "--loop-script") {
@@ -763,6 +788,14 @@ int bundleProject(const RuntimePaths& paths, int argc, char** argv)
                     if (!it->item.detail.empty()) out << " — " << it->item.detail;
                     out << "\n";
                 }
+                out << "\n";
+            }
+            sub0canvas::Query hq;   // the developer option's reports about the harness itself (harness_diagnostics.hpp), with a run that had it on
+            hq.layers.insert("harness");
+            const auto harnessItems = loaded->store.items(hq);
+            if (!harnessItems.empty()) {
+                out << "## Canvas `harness` Layer (" << harnessItems.size() << " report(s); grouped in `harness-diagnostics.md`)\n\n";
+                for (const auto* it : harnessItems) out << "- `" << it->item.key << "` (" << it->source << "): " << it->item.title << " — " << it->item.detail << "\n";
                 out << "\n";
             }
         }

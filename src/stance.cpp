@@ -40,7 +40,9 @@ std::string stanceText(std::string_view stance, Work work, WorkerShape shape)
     return renderPrompt(std::string{specialist ? "stance/specialist-" : "stance/plain-"} + (section ? "section" : "piece"), values);
 }
 
-std::vector<Concern> takeConcerns(std::string& reply)
+std::vector<Concern> takeConcerns(std::string& reply) { return takeConcernsOf(reply, {}); }
+
+std::vector<Concern> takeConcernsOf(std::string& reply, std::string_view onlyKind)
 {
     static constexpr std::string_view head = "=== CONCERN:", tail = "=== END CONCERN ===";
     // A FILE payload can contain complete concern examples. Stop before the first file header,
@@ -71,6 +73,11 @@ std::vector<Concern> takeConcerns(std::string& reply)
             if (l.substr(0, tail.size()) == tail) { bodyTo = line; next = e < reply.size() ? e + 1 : e; break; }
             if (l.substr(0, 4) == "=== ") { bodyTo = line; next = line; break; }
             line = e + 1;
+        }
+        if (!onlyKind.empty() && kind != onlyKind) {   // a block of another kind stays in the reply as it was written, for the reader of that kind
+            kept += reply.substr(at, next - at);
+            pos = next;
+            continue;
         }
         std::string text = reply.substr(bodyFrom, bodyTo - bodyFrom);
         text.erase(0, text.find_first_not_of(" \t\r\n"));

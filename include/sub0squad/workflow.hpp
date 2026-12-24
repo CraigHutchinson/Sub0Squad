@@ -66,6 +66,9 @@ struct WorkflowSpec
     Envelope rootBudget;                          ///< `do --budget-tokens N --budget-cost C --budget-wall S` (0 = the process's own)
     std::string stopAfter;                        ///< `--stop-after <stage|node>`: pause cleanly once this stage is done or this node is accepted
     std::string startFrom;                        ///< `--start-from <stage>`: skip earlier stages (reusing existing sandbox artefacts) and start at this stage
+    /// `--harness-diagnostics`, a developer option (harness_diagnostics.hpp): every model call of the run is also asked to report faults in the harness
+    /// itself. Off by default; kept here so a resumed or retried run keeps it, and handed to every job of the run as SUB0SQUAD_HARNESS_DIAGNOSTICS=1.
+    bool harnessDiagnostics = false;
 
     [[nodiscard]] std::string processName() const { return process.name; }
     [[nodiscard]] int processVersion() const { return process.version; }

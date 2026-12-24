@@ -8,6 +8,7 @@
 #include "sub0squad/attempt_failure.hpp"
 #include "sub0squad/call_usage.hpp"
 #include "sub0squad/event_channel.hpp"
+#include "sub0squad/harness_diagnostics.hpp"
 #include "sub0squad/item_checks.hpp"
 #include "sub0squad/plan.hpp"
 #include "sub0squad/run_store.hpp"
@@ -356,7 +357,7 @@ WorkerOutcome parseClaudeStreamJson(std::string_view ndjson, std::string_view mo
     out.usage.wallMs = wallMs;
 
     bool sawError = false;
-    std::string errorMessage;
+    std::string errorMessage, finalText;
 
     std::size_t pos = 0;
     while (pos < ndjson.size()) {
@@ -411,6 +412,7 @@ WorkerOutcome parseClaudeStreamJson(std::string_view ndjson, std::string_view mo
                     }
                 }
 
+                if (type == "result") finalText = resultText;
                 if (isError || type == "error" || subtype.find("error") != std::string::npos) {
                     sawError = true;
                     if (!lineErr.empty()) errorMessage = lineErr;
@@ -431,6 +433,9 @@ WorkerOutcome parseClaudeStreamJson(std::string_view ndjson, std::string_view mo
     }
 
     out.ok = true;
+    // The developer option (harness_diagnostics.hpp): the worker's harness reports are in its last message. Other concerns are not read from it here.
+    if (harnessDiagnosticsOn())
+        for (Concern& c : takeConcernsOf(finalText, kHarnessConcernKind)) out.concerns.push_back(std::move(c));
     return out;
 }
 
@@ -794,6 +799,7 @@ int runCliAgent(const std::vector<std::string>& args)
                     task.promptText += "\n";
                 }
             }
+    if (harnessDiagnosticsOn()) task.promptText += "\n\n" + harnessDiagnosticsPrompt();   // the developer option: at the end, so the shared prefix is the same
     task.allowedWritePaths = std::move(allowed);
     task.model = model;
     task.timeoutSec = timeoutSec;
@@ -808,12 +814,16 @@ int runCliAgent(const std::vector<std::string>& args)
         const fs::path at = fs::path{workspace} / path;
         if (std::error_code ec; !fs::exists(at, ec) && sub0platform::writeFile(at, text)) laid.push_back(at);
     }
-    const WorkerOutcome outcome = backend->run(task);
+    WorkerOutcome outcome = backend->run(task);
     for (const fs::path& at : laid) {
         std::error_code ec;
         fs::remove(at, ec);
         for (fs::path up = at.parent_path(); up != fs::path{workspace} && fs::is_empty(up, ec); up = up.parent_path()) fs::remove(up, ec);
     }
+    // Harness reports are the developer option's data, never a concern the workflow routes (harness_diagnostics.hpp).
+    if (harnessDiagnosticsOn())
+        if (const std::vector<HarnessReport> reports = takeHarnessConcerns(outcome.concerns); !reports.empty() && !workflowDir.empty())
+            (void)publishHarnessReports(fs::path{workflowDir}, "cli-" + item + "-a" + std::to_string(attempt), {"agent", item, engineName}, reports);
     if (!attemptDir.empty() && !outcome.concerns.empty()) {
         (void)recordConcerns(attemptDir, item, 1, outcome.concerns);
         publishConcerns(outcome.concerns);

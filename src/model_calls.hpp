@@ -9,6 +9,7 @@
 
 #include <expected>
 #include <filesystem>
+#include <map>
 #include <memory>
 #include <mutex>
 #include <set>
@@ -34,7 +35,8 @@ public:
     /// `workflowDir` holds the run's `store/`; `writerName` names this job's segment in it.
     ModelCalls(const std::filesystem::path& workflowDir, const std::string& writerName);
 
-    /// One completion. After a job of the same writer lost a call to the engine, a request identical to one already answered gets that answer without a call.
+    /// One completion. With harness diagnostics on (harness_diagnostics.hpp), the call is asked for harness reports, which are taken out of the reply
+    /// before it is returned and recorded with the run, as is a reply cut off at its limit. After a job of the same writer lost a call to the engine, a request identical to one already answered gets that answer without a call.
     /// `also` sees the stream beside the live feed; `guard` may cancel it.
     [[nodiscard]] std::expected<ChatResult, std::string> ask(const EngineProfile& engine, const std::vector<ChatMessage>& messages, const ModelCall& call, int maxTokens,
                                                              int timeoutSec, const DeltaSink& also = {}, const StreamGuard& guard = {});
@@ -42,7 +44,8 @@ public:
     [[nodiscard]] bool resuming() const { return !lost_.empty(); }
     /// What the harness decided about a call.
     void verdict(const ModelCall& call, const std::string& text);
-    /// A reply the harness would not take, kept with the reason.
+    /// A reply the harness would not take, kept with the reason. With harness diagnostics on (harness_diagnostics.hpp), the same refusal (kind and reason)
+    /// given again to the next reply of the same part and section is recorded as a harness signal.
     void refused(const ModelCall& call, const std::string& kind, const std::string& reason, const std::string& reply);
 
     [[nodiscard]] RunStoreWriter* store() { return writer_.get(); }
@@ -61,6 +64,8 @@ private:
     std::set<std::filesystem::path> lost_;      ///< the markers of the calls it lost
     mutable std::mutex mutex_;
     CallUsage usage_;
+    std::filesystem::path workflowDir_;
+    std::map<std::string, std::string> lastRefusal_;   ///< part and section: the kind and reason of its last refusal (harness diagnostics only)
 };
 
 }  // namespace sub0squad::agent

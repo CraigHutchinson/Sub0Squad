@@ -3,6 +3,7 @@
 
 #include "json_util.hpp"
 #include "sub0squad/attempt_failure.hpp"
+#include "sub0squad/harness_diagnostics.hpp"
 #include "sub0squad/loop_engine.hpp"
 #include "sub0squad/node.hpp"
 #include "sub0squad/referee.hpp"
@@ -178,6 +179,7 @@ void writeSettings(json::Writer& w, const WorkflowSpec& spec)
         if (!levers.empty()) row(step.name, levers);
     }
     row("review of passing work", spec.process.critique.reviewer);
+    if (spec.harnessDiagnostics) row("harness diagnostics", "on");
     row("passes (leaf, branch, root)", std::to_string(spec.process.budget.leafPasses) + ", " + std::to_string(spec.process.budget.branchPasses) + ", " + std::to_string(spec.process.budget.rootPasses));
     // Which engines each role runs on: a route names one; a ladder's rungs are climbed in order (a role with none of its own takes the planner's, if it
     // completes chat, else the default ones).
@@ -234,6 +236,17 @@ std::string workflowStatusJson(const RuntimePaths& paths, const WorkflowStore& w
         for (const auto& e : wf.spec.engines) w.str(e);
         w.endArray();
         writeSettings(w, wf.spec);
+        if (wf.spec.harnessDiagnostics) {   // the developer option (harness_diagnostics.hpp): how much was reported, and what more than one call reported
+            const std::filesystem::path sandbox{wf.spec.sandboxDir};
+            const auto groups = harnessReportGroups(sandbox);
+            std::int64_t reports = 0;
+            for (const auto& g : groups) reports += g.calls;
+            w.key("harnessDiagnostics").beginObject().kv("reports", reports).kv("groups", static_cast<std::int64_t>(groups.size()))
+                .kv("file", (sandbox / "harness-diagnostics.md").string()).key("recurring").beginArray();
+            for (const auto& g : groups)
+                if (g.calls > 1) w.beginObject().kv("category", g.category).kv("subject", g.subject).kv("calls", g.calls).kv("source", g.source).endObject();
+            w.endArray().endObject();
+        }
         if (engineHealth) writeEngineHealth(w, wf.spec, *engineHealth, now);
         w.key("requests").beginArray();
         for (const auto& r : wf.requests) {

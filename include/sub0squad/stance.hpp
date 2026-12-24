@@ -55,6 +55,10 @@ struct Concern
 /// starts with `=== `, or at the end of the reply. The rest of the reply is left as it was, minus the blocks.
 [[nodiscard]] std::vector<Concern> takeConcerns(std::string& reply);
 
+/// As `takeConcerns`, but only the blocks of kind `onlyKind` (lower case) are taken; a block of any other kind is left in `reply` byte for byte, for whoever
+/// reads that kind. An empty `onlyKind` takes every block. The developer option of harness_diagnostics.hpp takes its `harness` blocks this way, at the call.
+[[nodiscard]] std::vector<Concern> takeConcernsOf(std::string& reply, std::string_view onlyKind);
+
 /// Appends `concerns` to `concerns.md` in `attemptDir` (who raised them and on which turn). Returns false when the file cannot be written.
 bool recordConcerns(const std::filesystem::path& attemptDir, std::string_view who, int turn, const std::vector<Concern>& concerns);
 

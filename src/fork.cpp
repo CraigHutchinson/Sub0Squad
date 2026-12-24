@@ -18,6 +18,7 @@
 #include "sub0squad/paths.hpp"
 #include "sub0squad/fork.hpp"
 #include "sub0squad/gate_records.hpp"
+#include "sub0squad/harness_diagnostics.hpp"
 
 #include "agent_impl.hpp"
 #include "sub0squad/prompts.hpp"
@@ -467,9 +468,25 @@ ForkResult runCanvasFork(const ForkOptions& o)
     // Every engine call of the attempt, whichever section makes it, leaves one record in calls.ndjson (backbone review D3). Sections run at once, so the number is atomic.
     const ChatFn rawChat = o.chat ? o.chat : ChatFn{[](const EngineProfile& e, const std::vector<ChatMessage>& m, int maxTokens, int timeoutSec, const StreamGuard& guard) { return chatCompleteMessages(e, m, maxTokens, timeoutSec, {}, guard); }};
     const auto callNumber = std::make_shared<std::atomic<int>>(0);
-    const ChatFn chat = [rawChat, callNumber, attemptDir](const EngineProfile& e, const std::vector<ChatMessage>& m, int maxTokens, int timeoutSec, const StreamGuard& guard) {
-        auto reply = rawChat(e, m, maxTokens, timeoutSec, guard);
+    // With harness diagnostics on (harness_diagnostics.hpp) every section's call is asked for harness reports, taken out of the reply before a section reads it.
+    const bool diagnostics = harnessDiagnosticsOn();
+    struct Reports { std::mutex mutex; std::unique_ptr<RunStoreWriter> writer; };   // one writer for the job's sections, which call at once
+    const auto reportsTo = std::make_shared<Reports>();
+    const ChatFn chat = [rawChat, callNumber, attemptDir, diagnostics, reportsTo, dir = o.dir, writer = "fork-" + o.itemId + "-a" + std::to_string(o.attempt)](
+                            const EngineProfile& e, const std::vector<ChatMessage>& m, int maxTokens, int timeoutSec, const StreamGuard& guard) {
+        auto reply = rawChat(e, diagnostics ? withHarnessDiagnostics(m) : m, maxTokens, timeoutSec, guard);
         if (reply) recordCall(attemptDir, ++*callNumber, e.name, *reply);
+        if (reply && diagnostics) {
+            std::vector<HarnessReport> reports = takeHarnessReports(reply->content);
+            if (reply->finishReason == "length")
+                reports.push_back({"harness", "cut-off", "section", std::format("the reply reached its limit of {} tokens and was cut off ({})", maxTokens, e.label)});
+            if (!reports.empty()) {
+                const std::scoped_lock lock(reportsTo->mutex);
+                if (!reportsTo->writer)
+                    reportsTo->writer = std::make_unique<RunStoreWriter>(RunStoreWriter::segmentPath(dir / "store", writer), dir.filename().string(), writer);
+                (void)publishHarnessReports(*reportsTo->writer, dir, {"section", e.label, e.name}, reports);
+            }
+        }
         return reply;
     };
     // Several requests run at once, so none is pinned to the job's one lease slot: pinned, they queue behind each other (docs/proving/interventions.md row 47).

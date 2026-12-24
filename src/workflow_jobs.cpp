@@ -10,6 +10,7 @@
 
 #include "sub0squad/attempt_failure.hpp"
 #include "sub0squad/fixtures.hpp"
+#include "sub0squad/harness_diagnostics.hpp"
 #include "sub0squad/kit_snapshot.hpp"
 #include "sub0squad/review.hpp"
 
@@ -88,6 +89,7 @@ JobSpec baseJob(const WorkflowRecord& wf, const WorkflowSettings& st, const std:
     s.wallSeconds = wall;
     s.graceSeconds = 2;
     s.argv = {st.exe};
+    if (wf.spec.harnessDiagnostics) s.env[kHarnessDiagnosticsVariable] = "1";   // every job of the run asks its model calls for harness reports
     return s;
 }
 

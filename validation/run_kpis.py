@@ -13,6 +13,9 @@ Per run and per engine (with the model each engine named):
            and hours per accepted item, gate faults on lines the author was never shown (validation/context_report.py).
   harness  how often each workflow decision was taken (the harness's rules firing), the concerns workers raised by kind (`need-tool`: a tool or
            a piece of information the harness did not give, which a more capable model may ask for), and review findings registered and declined.
+           With the developer option `--harness-diagnostics`: what the models reported about the harness itself and what it noticed about its own
+           calls (the run store's `harness` layer, the one record of them), grouped by category and the thing named, the most reported first. Given several runs, the groups
+           reported in more than one run are listed last, so a fault that recurs stands out.
 
 Reads files only. Standard library only."""
 import collections
@@ -129,11 +132,60 @@ def harness(run):
     return {"decisions": dict(decisions.most_common()), "concerns": dict(concerns.most_common()), "reviewFindings": dict(findings)}
 
 
+def harness_layer(run):
+    """The run store's `harness` layer: the last `item.put` of each item (its key), payload and all."""
+    items = {}
+    for path in [run / "sandbox/store/orchestration.ndjson", *sorted(run.glob("sandbox/store/segments/*.ndjson"))]:
+        if not path.is_file():
+            continue
+        for line in path.read_text(errors="replace").splitlines():
+            if '"harness"' not in line:
+                continue
+            try:
+                event = json.loads(line)
+            except ValueError:
+                continue   # a torn last line
+            payload = event.get("payload") if isinstance(event, dict) else None
+            if str(event.get("kind", "")).startswith("item.put") and isinstance(payload, dict) and payload.get("layer") == "harness":
+                items[event.get("subject")] = payload
+    return list(items.values())
+
+
+def diagnostics(run):
+    """The harness layer grouped (harness_diagnostics.cpp): source, category, the group key its writer published, the calls and roles, the most reported first."""
+    groups, order = {}, 0
+    for payload in harness_layer(run):
+        data = payload.get("data") if isinstance(payload.get("data"), dict) else {}
+        key = (data.get("source") or "model", payload.get("kind") or "other", data.get("group") or "")
+        if key not in groups:
+            groups[key] = {"source": key[0], "category": key[1], "subject": data.get("subject") or "", "key": key[2], "calls": set(), "roles": set(), "order": order}
+            order += 1
+        groups[key]["calls"].add((payload.get("source"), data.get("call")))
+        if data.get("role"):
+            groups[key]["roles"].add(data["role"])
+    out = [dict(g, calls=len(g["calls"]), roles=sorted(g["roles"])) for g in groups.values()]
+    out.sort(key=lambda g: (-g["calls"], g["order"]))
+    for g in out:
+        del g["order"]
+    return out
+
+
+def recurring(results):
+    """The diagnostic groups reported in more than one of `results`: the runs and calls of each, the most runs first."""
+    seen = {}
+    for result in results:
+        for g in result["harness"]["diagnostics"]:
+            row = seen.setdefault((g["source"], g["category"], g["key"]), {"category": g["category"], "subject": g["subject"], "runs": [], "calls": 0})
+            row["runs"].append(result["run"])
+            row["calls"] += g["calls"]
+    return sorted((row for row in seen.values() if len(row["runs"]) > 1), key=lambda row: (-len(row["runs"]), -row["calls"]))
+
+
 def report(run):
     models = models_of(run)
     engines = spend(ledger(run), models)
     total = engines.pop("all", dict.fromkeys(USAGE, 0.0) | {"usd": 0.0, "hours": 0.0, "jobs": 0})
-    return {"run": run.name, "engines": engines, "total": total, "outcome": outcome(run, total["usd"], total["hours"]), "harness": harness(run)}
+    return {"run": run.name, "engines": engines, "total": total, "outcome": outcome(run, total["usd"], total["hours"]), "harness": harness(run) | {"diagnostics": diagnostics(run)}}
 
 
 def render(result):
@@ -152,6 +204,18 @@ def render(result):
     lines.append("  decisions " + ", ".join(f"{k} {v}" for k, v in h["decisions"].items()))
     lines.append("  concerns " + (", ".join(f"{k} {v}" for k, v in h["concerns"].items()) or "none"))
     lines.append("  review findings " + ", ".join(f"{k} {v}" for k, v in h["reviewFindings"].items()))
+    if h["diagnostics"]:
+        lines.append(f"  harness diagnostics {sum(g['calls'] for g in h['diagnostics'])} report(s) in {len(h['diagnostics'])} group(s)")
+        for g in h["diagnostics"]:
+            mark = " (noticed by the harness)" if g["source"] == "harness" else ""
+            lines.append(f"    {g['category']}: {g['subject'] or '(nothing named)'}  {g['calls']} call(s) {', '.join(g['roles'])}{mark}")
+    return "\n".join(lines)
+
+
+def render_recurring(rows):
+    lines = ["harness diagnostics reported in more than one run"]
+    for row in rows:
+        lines.append(f"  {row['category']}: {row['subject'] or '(nothing named)'}  {len(row['runs'])} runs ({', '.join(row['runs'])}), {row['calls']} call(s)")
     return "\n".join(lines)
 
 
@@ -188,6 +252,29 @@ def selftest():
         h = result["harness"]
         assert h["decisions"] == {"retry": 1, "accept": 1} and h["concerns"]["need-tool"] == 1 and h["reviewFindings"] == {"registered": 2, "declined": 1}, h
         assert "need-tool 1" in render(result) and "at list price" in render(result)
+        assert result["harness"]["diagnostics"] == [], result["harness"]
+        # The developer option's layer: one fault worded twice by two calls is one group; an item put again is one item; a torn line is skipped.
+        def diag(at, writer, call, category, subject, text, group, role="planner", source="model"):
+            (at / "sandbox/store/segments").mkdir(parents=True, exist_ok=True)
+            data = dict(schema="harness-report-1", source=source, category=category, subject=subject, group=group, role=role, call=call, engine="e")
+            event = {"kind": "item.put@1", "writer": {"namespace": "squad", "writer": writer}, "subject": f"harness/{writer}/{call}/{text}",
+                     "payload": {"layer": "harness", "source": writer, "kind": category, "title": f"{category}: {subject}", "detail": text, "data": data}}
+            with (at / f"sandbox/store/segments/{writer}.ndjson").open("a") as f:
+                f.write(json.dumps(event) + "\n")
+        diag(run, "planner", "c1", "missing", "Supplied/page.js", "no openPage", "supplied/page.js")
+        diag(run, "planner", "c1", "missing", "Supplied/page.js", "no openPage", "supplied/page.js")
+        diag(run, "reviewer-a1", "c2", "missing", "`supplied/page.js`", "openPage is not exported", "supplied/page.js", role="reviewer")
+        diag(run, "reviewer-a1", "c3", "cut-off", "reviewer", "cut off", "reviewer", role="reviewer", source="harness")
+        (run / "sandbox/store/segments/torn.ndjson").write_text('{"kind":"item.put@1","payload":{"layer":"harness","ki')
+        groups = report(run)["harness"]["diagnostics"]
+        assert [(g["category"], g["calls"], g["roles"]) for g in groups] == [("missing", 2, ["planner", "reviewer"]), ("cut-off", 1, ["reviewer"])], groups
+        assert "missing: Supplied/page.js  2 call(s) planner, reviewer" in render(report(run)) and "(noticed by the harness)" in render(report(run))
+        other = pathlib.Path(tmp) / "calc-y"
+        diag(other, "validator", "c9", "missing", "supplied/page.js.", "again", "supplied/page.js", role="validator")
+        diag(other, "validator", "c9", "wasted", "kit index", "read twice", "kit index", role="validator")
+        rows = recurring([report(run), report(other)])
+        assert [(r["category"], r["runs"], r["calls"]) for r in rows] == [("missing", ["calc-x", "calc-y"], 3)], rows
+        assert "2 runs (calc-x, calc-y), 3 call(s)" in render_recurring(rows)
     # What the real writer wrote (tests/data/golden-run, from the README's mock run): every node, its acceptance and its ledger records are read.
     golden = HERE.parent / "tests/data/golden-run"
     nodes = [p for p in (golden / "sandbox/nodes").iterdir() if p.is_dir()]
@@ -207,7 +294,10 @@ def main(argv):
         print(__doc__, file=sys.stderr)
         return 2
     results = [report(run) for run in runs]
-    print(json.dumps(results, indent=1) if "--json" in argv else "\n\n".join(map(render, results)))
+    text = "\n\n".join(map(render, results))
+    if rows := recurring(results):
+        text += "\n\n" + render_recurring(rows)
+    print(json.dumps(results, indent=1) if "--json" in argv else text)
     return 0
 
 

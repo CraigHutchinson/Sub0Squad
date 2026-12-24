@@ -96,6 +96,7 @@ std::string WorkflowSpec::toJson() const
     if (rootBudget != Envelope{}) w.key("rootBudget").beginObject().kv("tokens", static_cast<std::int64_t>(rootBudget.tokens)).kv("costUnits", rootBudget.costUnits).kv("wallSeconds", static_cast<std::int64_t>(rootBudget.wallSeconds)).endObject();
     if (!stopAfter.empty()) w.kv("stopAfter", stopAfter);
     if (!startFrom.empty()) w.kv("startFrom", startFrom);
+    if (harnessDiagnostics) w.kvBool("harnessDiagnostics", true);   // written only when set: a run without it reads exactly as before
     if (!kits.empty()) {
         w.key("kits").beginArray();
         for (const auto& [id, hash] : kits) w.beginObject().kv("id", id).kv("contentHash", hash).endObject();
@@ -122,6 +123,7 @@ std::expected<WorkflowSpec, std::string> WorkflowSpec::fromJson(std::string_view
                 else if (k == "agent") s.agent = json::toString(v);
                 else if (k == "treatment") s.treatment = json::toString(v);
                 else if (k == "stance") s.stance = json::toString(v);
+                else if (k == "harnessDiagnostics") s.harnessDiagnostics = v.get_bool();
                 else if (k == "executor") s.executor = json::toString(v);
                 else if (k == "process") {
                     std::string_view r = v.raw_json();

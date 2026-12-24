@@ -2,6 +2,7 @@
 
 #include "agent_impl.hpp"
 #include "sub0squad/event_channel.hpp"
+#include "sub0squad/harness_diagnostics.hpp"
 #include "sub0squad/sandbox.hpp"
 #include "sub0platform/file.hpp"
 
@@ -31,7 +32,8 @@ std::string requestKey(const EngineProfile& engine, const std::vector<ChatMessag
 
 ModelCalls::ModelCalls(const std::filesystem::path& workflowDir, const std::string& writerName)
     : storeDir_(workflowDir / "store"), document_(workflowDir.filename().string()),
-      writer_(std::make_unique<RunStoreWriter>(RunStoreWriter::segmentPath(storeDir_, writerName), document_, writerName)), replies_(workflowDir / "replies" / writerName)
+      writer_(std::make_unique<RunStoreWriter>(RunStoreWriter::segmentPath(storeDir_, writerName), document_, writerName)), replies_(workflowDir / "replies" / writerName),
+      workflowDir_(workflowDir)
 {
     std::error_code ec;
     std::set<std::filesystem::path> replies;
@@ -46,7 +48,12 @@ std::expected<ChatResult, std::string> ModelCalls::ask(const EngineProfile& engi
                                                        int timeoutSec, const DeltaSink& also, const StreamGuard& guard)
 {
     const bool paid = engine.leavesMachine();
-    const std::string key = requestKey(engine, messages, maxTokens);
+    // The developer option: the call is asked for harness reports (harness_diagnostics.hpp). Off, `sent` is the caller's messages, untouched.
+    const bool diagnostics = harnessDiagnosticsOn();
+    std::vector<ChatMessage> asked;
+    if (diagnostics) asked = withHarnessDiagnostics(messages);
+    const std::vector<ChatMessage>& sent = diagnostics ? asked : messages;
+    const std::string key = requestKey(engine, sent, maxTokens);
     const std::filesystem::path kept = replies_ / key, lost = replies_ / (kLost + key);
     std::unique_ptr<LiveFeedWriter> feed;
     {
@@ -59,6 +66,7 @@ std::expected<ChatResult, std::string> ModelCalls::ask(const EngineProfile& engi
                 ChatResult before;
                 before.finishReason = text.substr(0, at);
                 before.content = at == std::string::npos ? std::string{} : text.substr(at + 1);
+                if (diagnostics) (void)takeHarnessReports(before.content);   // recorded by the job that was answered; the caller never sees them
                 ++usage_.replayed;
                 usage_.report();
                 return before;
@@ -68,7 +76,7 @@ std::expected<ChatResult, std::string> ModelCalls::ask(const EngineProfile& engi
         }
         feed = std::make_unique<LiveFeedWriter>(storeDir_, call.key, call.title, "control/" + call.key, maxTokens);
     }
-    auto reply = chatCompleteMessages(engine, messages, maxTokens, timeoutSec, combineDeltaSinks(also, feed->deltaSink()), guard);
+    auto reply = chatCompleteMessages(engine, sent, maxTokens, timeoutSec, combineDeltaSinks(also, feed->deltaSink()), guard);
 
     const std::scoped_lock lock(mutex_);
     feed->finish(document_, "control", call.key, reply ? reply->promptTokens + reply->completionTokens : 0);
@@ -84,11 +92,19 @@ std::expected<ChatResult, std::string> ModelCalls::ask(const EngineProfile& engi
         return reply;
     }
     recordTurnInStore(writer_.get(), storeDir_,
-                      {document_, call.part, call.section, "", call.role, call.attempt, call.turn, engine, engine.seed, formatMessagesForStore(messages), *reply,
+                      {document_, call.part, call.section, "", call.role, call.attempt, call.turn, engine, engine.seed, formatMessagesForStore(sent), *reply,
                        reply->finishReason, ""});
     if (paid) {
         std::filesystem::remove(lost, ec);   // asked again and answered: nothing was lost, and a job that fails later for its content asks afresh
         (void)sub0platform::writeFile(kept, reply->finishReason + "\n" + reply->content);
+    }
+    if (diagnostics) {
+        // The transcript above keeps the reply as the model wrote it; the caller is given it without the reports, which no reader parses or acts on.
+        std::vector<HarnessReport> reports = takeHarnessReports(reply->content);
+        if (reply->finishReason == "length")
+            reports.push_back({"harness", "cut-off", call.role,
+                               std::format("the reply reached its limit of {} tokens and was cut off ({})", maxTokens, call.title)});
+        (void)publishHarnessReports(*writer_, workflowDir_, {call.role, call.key, engine.name}, reports);
     }
     usage_.add(static_cast<double>(reply->promptTokens), static_cast<double>(reply->completionTokens), static_cast<double>(reply->cachedTokens),
                static_cast<double>(reply->cacheWriteTokens), reply->costUsd, reply->finishReason);
@@ -107,6 +123,14 @@ void ModelCalls::refused(const ModelCall& call, const std::string& kind, const s
 {
     const std::scoped_lock lock(mutex_);
     recordRefusalInStore(writer_.get(), storeDir_, document_, call.part, call.section, call.attempt, call.turn, kind, reason, reply);
+    if (!harnessDiagnosticsOn()) return;
+    // The same reply refused for the same reason twice in a row: nothing the model was told let it change, so the refusal itself is worth a look.
+    std::string& last = lastRefusal_[call.part + "\n" + call.section];
+    const std::string now = kind + "\n" + reason;
+    if (last == now)
+        (void)publishHarnessReports(*writer_, workflowDir_, {call.role, call.key, ""},
+                                   {{"harness", "repeated-refusal", kind, "the same refusal again on the next reply: " + reason}});
+    last = now;
 }
 
 long ModelCalls::promptTokens() const
