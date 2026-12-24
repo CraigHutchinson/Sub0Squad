@@ -11,6 +11,7 @@
 #include "sub0squad/plan_lint.hpp"
 #include "sub0squad/plan_scaffold.hpp"
 #include "sub0squad/prompts.hpp"
+#include "sub0squad/supplied.hpp"
 #include "sub0squad/triage.hpp"
 
 #include <regex>
@@ -190,6 +191,9 @@ int planPerModule(PlanningRun& run)
         mUser += "\nKit: " + kitId + "\nTest id: " + testId + "\nDev id: " + devId + "\nTest file: " + testFile + "\nSource file: " +
                  (isEntry ? "index.html, which you stub; a script of its own, only if it needs one, is " + srcFile : srcFile) + "\nTest deps: " + (testDepsStr.empty() ? "(none)" : testDepsStr) + "\nDev deps: " + depsStr + "\n";
         if (kitPtr && !kitPtr->planBrief.empty()) mUser += "Kit brief: " + kitPtr->planBrief + "\n";
+        // What the kit already supplies, from the files themselves: an author not told writes a card for a helper that is there (calc-haiku-8).
+        if (kitPtr)
+            if (const std::string supplied = suppliedView(*kitPtr, SuppliedDetail::index); !supplied.empty()) mUser += supplied + "\n";
         if (!reviewNotes.empty()) {   // a revision amends its own earlier cards; authored afresh it repeats what the design says and drops the finding
             std::string previous, findings;
             {

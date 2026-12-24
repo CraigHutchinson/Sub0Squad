@@ -96,6 +96,7 @@ Reply with **ONLY** these two sections in order, with no markdown fences and no 
 - The ids, files and `deps` given below are the harness's, from the design: where another text (the Kit brief, the Design Brief) says otherwise, they hold. Each item's `deps` are exactly the `Dev deps` and `Test deps` lists; any other dependency is left out. `test-<slug>` tests against those real accepted upstream modules rather than an invented stand-in.
 - You own the agreement between your cards and the rest of the program. Every value your module reads is defined by a named owner (give the constant, field or call that supplies it); state names and other literals are spelt exactly as their owner and the existing source spell them; every quantity states its unit; a value that changes over time or with level states its start and end values. A change to an existing module keeps every call its current source makes unless the request removes it.
 - In `card.acceptance`, list concrete observable checks (not only "tests pass") and always reference the exact test filename from `gate.tests`.
+- Each obligation under `# Obligations it meets` is this module's to meet: the developer card's `card.contract` states how, and one `card.acceptance` line checks it in the files or on the page.
 - Keep scaffold stubs **thin and non-functional** (exported declarations only, no logic): each stub exports every name the tests import and gives no real value and no working logic (each function returns the language's empty value for its declared type, a factory the declared shape whose members have empty bodies; constants are never the final values), so tests of new behaviour fail on the stub; it never throws. Whenever a revision adds or renames an exported symbol in `card.contract`, you MUST also add/rename that exact `export` in the stub FILE block.
 - Keep contracts consistent with the shared conventions in the Design Brief and the `Provides` signatures of sibling modules.
 - For a module whose result a user sees or hears, require **per-node observable verification** in `card.acceptance`, with the Kit's own instruments (see the Kit brief): the output is really produced, visible or audible, and changes when it should.
@@ -136,6 +137,7 @@ Test deps: (none)
 Dev deps: test-app-alpha
 Kit brief: A stub, as a scaffold FILE block, for every .js or .mjs file a developer item writes (exporting every name the tests import, with bodies that do nothing and never throw). One developer item writes index.html, with its tester item (the tests open it in the browser), and depends on the items whose modules it loads; an item that imports another item's file depends on that item. The page loads the modules; the harness builds the one-file copy. A page's contract names the id of every element a test touches, and tests select by id or aria-label, never by position.
 
+Supplied (read only; nothing can be added to them): serve.mjs (startServer); tests/helpers/browser.mjs (findChrome, openPage); tests/helpers/dom-stub.mjs (createDom); tests/helpers/net-guard.mjs (nothing to import).
 
 === MESSAGE user ===
 # Request
@@ -159,6 +161,7 @@ Test deps: dev-app-beta
 Dev deps: test-app-alpha, dev-app-beta
 Kit brief: A stub, as a scaffold FILE block, for every .js or .mjs file a developer item writes (exporting every name the tests import, with bodies that do nothing and never throw). One developer item writes index.html, with its tester item (the tests open it in the browser), and depends on the items whose modules it loads; an item that imports another item's file depends on that item. The page loads the modules; the harness builds the one-file copy. A page's contract names the id of every element a test touches, and tests select by id or aria-label, never by position.
 
+Supplied (read only; nothing can be added to them): serve.mjs (startServer); tests/helpers/browser.mjs (findChrome, openPage); tests/helpers/dom-stub.mjs (createDom); tests/helpers/net-guard.mjs (nothing to import).
 
 # Your Previous Cards
 Amend these; keep what no finding touches.
@@ -195,6 +198,7 @@ Test deps: (none)
 Dev deps: test-app-beta
 Kit brief: A stub, as a scaffold FILE block, for every .js or .mjs file a developer item writes (exporting every name the tests import, with bodies that do nothing and never throw). One developer item writes index.html, with its tester item (the tests open it in the browser), and depends on the items whose modules it loads; an item that imports another item's file depends on that item. The page loads the modules; the harness builds the one-file copy. A page's contract names the id of every element a test touches, and tests select by id or aria-label, never by position.
 
+Supplied (read only; nothing can be added to them): serve.mjs (startServer); tests/helpers/browser.mjs (findChrome, openPage); tests/helpers/dom-stub.mjs (createDom); tests/helpers/net-guard.mjs (nothing to import).
 
 # Your Previous Cards
 Amend these; keep what no finding touches.
@@ -226,6 +230,7 @@ Test deps: (none)
 Dev deps: test-app-alpha
 Kit brief: A stub, as a scaffold FILE block, for every .js or .mjs file a developer item writes (exporting every name the tests import, with bodies that do nothing and never throw). One developer item writes index.html, with its tester item (the tests open it in the browser), and depends on the items whose modules it loads; an item that imports another item's file depends on that item. The page loads the modules; the harness builds the one-file copy. A page's contract names the id of every element a test touches, and tests select by id or aria-label, never by position.
 
+Supplied (read only; nothing can be added to them): serve.mjs (startServer); tests/helpers/browser.mjs (findChrome, openPage); tests/helpers/dom-stub.mjs (createDom); tests/helpers/net-guard.mjs (nothing to import).
 
 === MESSAGE user ===
 # Request
@@ -249,6 +254,7 @@ Test deps: (none)
 Dev deps: test-app-alpha
 Kit brief: A stub, as a scaffold FILE block, for every .js or .mjs file a developer item writes (exporting every name the tests import, with bodies that do nothing and never throw). One developer item writes index.html, with its tester item (the tests open it in the browser), and depends on the items whose modules it loads; an item that imports another item's file depends on that item. The page loads the modules; the harness builds the one-file copy. A page's contract names the id of every element a test touches, and tests select by id or aria-label, never by position.
 
+Supplied (read only; nothing can be added to them): serve.mjs (startServer); tests/helpers/browser.mjs (findChrome, openPage); tests/helpers/dom-stub.mjs (createDom); tests/helpers/net-guard.mjs (nothing to import).
 
 === MESSAGE user ===
 # Request
@@ -272,6 +278,7 @@ Test deps: (none)
 Dev deps: test-app-alpha
 Kit brief: A stub, as a scaffold FILE block, for every .js or .mjs file a developer item writes (exporting every name the tests import, with bodies that do nothing and never throw). One developer item writes index.html, with its tester item (the tests open it in the browser), and depends on the items whose modules it loads; an item that imports another item's file depends on that item. The page loads the modules; the harness builds the one-file copy. A page's contract names the id of every element a test touches, and tests select by id or aria-label, never by position.
 
+Supplied (read only; nothing can be added to them): serve.mjs (startServer); tests/helpers/browser.mjs (findChrome, openPage); tests/helpers/dom-stub.mjs (createDom); tests/helpers/net-guard.mjs (nothing to import).
 
 # Contracts you must agree with
 ## dev-app-beta
@@ -314,6 +321,7 @@ Test deps: (none)
 Dev deps: test-app-alpha
 Kit brief: A stub, as a scaffold FILE block, for every .js or .mjs file a developer item writes (exporting every name the tests import, with bodies that do nothing and never throw). One developer item writes index.html, with its tester item (the tests open it in the browser), and depends on the items whose modules it loads; an item that imports another item's file depends on that item. The page loads the modules; the harness builds the one-file copy. A page's contract names the id of every element a test touches, and tests select by id or aria-label, never by position.
 
+Supplied (read only; nothing can be added to them): serve.mjs (startServer); tests/helpers/browser.mjs (findChrome, openPage); tests/helpers/dom-stub.mjs (createDom); tests/helpers/net-guard.mjs (nothing to import).
 
 # Contracts you must agree with
 ## dev-app-beta
@@ -356,6 +364,7 @@ Test deps: (none)
 Dev deps: test-app-alpha
 Kit brief: A stub, as a scaffold FILE block, for every .js or .mjs file a developer item writes (exporting every name the tests import, with bodies that do nothing and never throw). One developer item writes index.html, with its tester item (the tests open it in the browser), and depends on the items whose modules it loads; an item that imports another item's file depends on that item. The page loads the modules; the harness builds the one-file copy. A page's contract names the id of every element a test touches, and tests select by id or aria-label, never by position.
 
+Supplied (read only; nothing can be added to them): serve.mjs (startServer); tests/helpers/browser.mjs (findChrome, openPage); tests/helpers/dom-stub.mjs (createDom); tests/helpers/net-guard.mjs (nothing to import).
 
 # Contracts you must agree with
 ## dev-app-beta
@@ -397,6 +406,7 @@ Test deps: dev-app-alpha
 Dev deps: test-app-beta, dev-app-alpha
 Kit brief: A stub, as a scaffold FILE block, for every .js or .mjs file a developer item writes (exporting every name the tests import, with bodies that do nothing and never throw). One developer item writes index.html, with its tester item (the tests open it in the browser), and depends on the items whose modules it loads; an item that imports another item's file depends on that item. The page loads the modules; the harness builds the one-file copy. A page's contract names the id of every element a test touches, and tests select by id or aria-label, never by position.
 
+Supplied (read only; nothing can be added to them): serve.mjs (startServer); tests/helpers/browser.mjs (findChrome, openPage); tests/helpers/dom-stub.mjs (createDom); tests/helpers/net-guard.mjs (nothing to import).
 
 === MESSAGE user ===
 # Request
@@ -420,6 +430,7 @@ Test deps: dev-app-alpha
 Dev deps: test-app-beta, dev-app-alpha
 Kit brief: A stub, as a scaffold FILE block, for every .js or .mjs file a developer item writes (exporting every name the tests import, with bodies that do nothing and never throw). One developer item writes index.html, with its tester item (the tests open it in the browser), and depends on the items whose modules it loads; an item that imports another item's file depends on that item. The page loads the modules; the harness builds the one-file copy. A page's contract names the id of every element a test touches, and tests select by id or aria-label, never by position.
 
+Supplied (read only; nothing can be added to them): serve.mjs (startServer); tests/helpers/browser.mjs (findChrome, openPage); tests/helpers/dom-stub.mjs (createDom); tests/helpers/net-guard.mjs (nothing to import).
 
 === MESSAGE user ===
 # Request
@@ -444,6 +455,7 @@ Test deps: dev-app-alpha, dev-app-gamma
 Dev deps: test-app-beta, dev-app-alpha, dev-app-gamma
 Kit brief: A stub, as a scaffold FILE block, for every .js or .mjs file a developer item writes (exporting every name the tests import, with bodies that do nothing and never throw). One developer item writes index.html, with its tester item (the tests open it in the browser), and depends on the items whose modules it loads; an item that imports another item's file depends on that item. The page loads the modules; the harness builds the one-file copy. A page's contract names the id of every element a test touches, and tests select by id or aria-label, never by position.
 
+Supplied (read only; nothing can be added to them): serve.mjs (startServer); tests/helpers/browser.mjs (findChrome, openPage); tests/helpers/dom-stub.mjs (createDom); tests/helpers/net-guard.mjs (nothing to import).
 
 # Contracts you must agree with
 ## dev-app-alpha
@@ -485,6 +497,7 @@ Test deps: (none)
 Dev deps: test-app-gamma
 Kit brief: A stub, as a scaffold FILE block, for every .js or .mjs file a developer item writes (exporting every name the tests import, with bodies that do nothing and never throw). One developer item writes index.html, with its tester item (the tests open it in the browser), and depends on the items whose modules it loads; an item that imports another item's file depends on that item. The page loads the modules; the harness builds the one-file copy. A page's contract names the id of every element a test touches, and tests select by id or aria-label, never by position.
 
+Supplied (read only; nothing can be added to them): serve.mjs (startServer); tests/helpers/browser.mjs (findChrome, openPage); tests/helpers/dom-stub.mjs (createDom); tests/helpers/net-guard.mjs (nothing to import).
 
 # Your Previous Cards
 Amend these; keep what no finding touches.
@@ -493,75 +506,6 @@ Amend these; keep what no finding touches.
 # Plan Review Findings
 Each must be met in the new cards. A finding outranks the module's `Provides:` line and the Design Brief where they differ: when it asks for a member, parameter or behaviour they do not list, add it to `card.contract`, the examples and the stub.
 - [coverage] unowned: nothing shows the total; a `dev-app-gamma` card is needed
-
-
-=== MESSAGE user ===
-# Request
-a counter
-
-# All Modules
-- app.alpha (`dev-app-alpha`, file: `src/app-alpha.js`): alpha(n)
-- app.page (`dev-app-page`, file: `index.html`): index.html with #a and #result
-- app.beta (`dev-app-beta`, file: `src/app-beta.js`): beta(n)
-
-# Target Module: app.alpha
-Provides: alpha(n)
-Check: x
-
-Kit: web/app@1
-Test id: test-app-alpha
-Dev id: dev-app-alpha
-Test file: tests/app-alpha.test.mjs
-Source file: src/app-alpha.js
-Test deps: (none)
-Dev deps: test-app-alpha
-Kit brief: A stub, as a scaffold FILE block, for every .js or .mjs file a developer item writes (exporting every name the tests import, with bodies that do nothing and never throw). One developer item writes index.html, with its tester item (the tests open it in the browser), and depends on the items whose modules it loads; an item that imports another item's file depends on that item. The page loads the modules; the harness builds the one-file copy. A page's contract names the id of every element a test touches, and tests select by id or aria-label, never by position.
-
-
-=== MESSAGE user ===
-# Request
-a counter
-
-# All Modules
-- app.alpha (`dev-app-alpha`, file: `src/app-alpha.js`): alpha(n)
-- app.page (`dev-app-page`, file: `index.html`): index.html with #a and #result
-- app.beta (`dev-app-beta`, file: `src/app-beta.js`): beta(n)
-
-# Target Module: app.beta
-Provides: beta(n)
-Check: x
-
-Kit: web/app@1
-Test id: test-app-beta
-Dev id: dev-app-beta
-Test file: tests/app-beta.test.mjs
-Source file: src/app-beta.js
-Test deps: dev-app-alpha
-Dev deps: test-app-beta, dev-app-alpha
-Kit brief: A stub, as a scaffold FILE block, for every .js or .mjs file a developer item writes (exporting every name the tests import, with bodies that do nothing and never throw). One developer item writes index.html, with its tester item (the tests open it in the browser), and depends on the items whose modules it loads; an item that imports another item's file depends on that item. The page loads the modules; the harness builds the one-file copy. A page's contract names the id of every element a test touches, and tests select by id or aria-label, never by position.
-
-
-=== MESSAGE user ===
-# Request
-a counter
-
-# All Modules
-- app.alpha (`dev-app-alpha`, file: `src/app-alpha.js`): alpha(n)
-- app.page (`dev-app-page`, file: `index.html`): index.html with #a and #result
-- app.beta (`dev-app-beta`, file: `src/app-beta.js`): beta(n)
-
-# Target Module: app.page
-Provides: index.html with #a and #result
-Check: x
-
-Kit: web/app@1
-Test id: test-app-page
-Dev id: dev-app-page
-Test file: tests/app-page.test.mjs
-Source file: index.html, which you stub; a script of its own, only if it needs one, is src/app-page.js
-Test deps: dev-app-alpha, dev-app-beta
-Dev deps: test-app-page, dev-app-alpha, dev-app-beta
-Kit brief: A stub, as a scaffold FILE block, for every .js or .mjs file a developer item writes (exporting every name the tests import, with bodies that do nothing and never throw). One developer item writes index.html, with its tester item (the tests open it in the browser), and depends on the items whose modules it loads; an item that imports another item's file depends on that item. The page loads the modules; the harness builds the one-file copy. A page's contract names the id of every element a test touches, and tests select by id or aria-label, never by position.
 
 
 === MESSAGE user ===
@@ -586,6 +530,7 @@ Test deps: (none)
 Dev deps: test-app-alpha
 Kit brief: A stub, as a scaffold FILE block, for every .js or .mjs file a developer item writes (exporting every name the tests import, with bodies that do nothing and never throw). One developer item writes index.html, with its tester item (the tests open it in the browser), and depends on the items whose modules it loads; an item that imports another item's file depends on that item. The page loads the modules; the harness builds the one-file copy. A page's contract names the id of every element a test touches, and tests select by id or aria-label, never by position.
 
+Supplied (read only; nothing can be added to them): serve.mjs (startServer); tests/helpers/browser.mjs (findChrome, openPage); tests/helpers/dom-stub.mjs (createDom); tests/helpers/net-guard.mjs (nothing to import).
 
 # Your Previous Cards
 Amend these; keep what no finding touches.
@@ -623,6 +568,7 @@ Test deps: dev-app-alpha
 Dev deps: test-app-ui, dev-app-alpha
 Kit brief: A stub, as a scaffold FILE block, for every .js or .mjs file a developer item writes (exporting every name the tests import, with bodies that do nothing and never throw). One developer item writes index.html, with its tester item (the tests open it in the browser), and depends on the items whose modules it loads; an item that imports another item's file depends on that item. The page loads the modules; the harness builds the one-file copy. A page's contract names the id of every element a test touches, and tests select by id or aria-label, never by position.
 
+Supplied (read only; nothing can be added to them): serve.mjs (startServer); tests/helpers/browser.mjs (findChrome, openPage); tests/helpers/dom-stub.mjs (createDom); tests/helpers/net-guard.mjs (nothing to import).
 
 # Your Previous Cards
 Amend these; keep what no finding touches.
@@ -632,6 +578,105 @@ Amend these; keep what no finding touches.
 Each must be met in the new cards. A finding outranks the module's `Provides:` line and the Design Brief where they differ: when it asks for a member, parameter or behaviour they do not list, add it to `card.contract`, the examples and the stub.
 - [coverage] unowned: add card `dev-app-ui` as the single owner of `index.html`
 
+
+=== MESSAGE user ===
+# Request
+a counter
+
+# Design Brief
+Kit: web/app@1
+
+## Obligations
+- R2: beta doubles
+- R1: the page is styled with CSS
+
+
+# All Modules
+- app.alpha (`dev-app-alpha`, file: `src/app-alpha.js`): alpha(n)
+- app.page (`dev-app-page`, file: `index.html`): index.html with #a and #result
+- app.beta (`dev-app-beta`, file: `src/app-beta.js`): beta(n)
+
+# Target Module: app.alpha
+Provides: alpha(n)
+Check: x
+
+Kit: web/app@1
+Test id: test-app-alpha
+Dev id: dev-app-alpha
+Test file: tests/app-alpha.test.mjs
+Source file: src/app-alpha.js
+Test deps: (none)
+Dev deps: test-app-alpha
+Kit brief: A stub, as a scaffold FILE block, for every .js or .mjs file a developer item writes (exporting every name the tests import, with bodies that do nothing and never throw). One developer item writes index.html, with its tester item (the tests open it in the browser), and depends on the items whose modules it loads; an item that imports another item's file depends on that item. The page loads the modules; the harness builds the one-file copy. A page's contract names the id of every element a test touches, and tests select by id or aria-label, never by position.
+
+Supplied (read only; nothing can be added to them): serve.mjs (startServer); tests/helpers/browser.mjs (findChrome, openPage); tests/helpers/dom-stub.mjs (createDom); tests/helpers/net-guard.mjs (nothing to import).
+
+=== MESSAGE user ===
+# Request
+a counter
+
+# Design Brief
+Kit: web/app@1
+
+## Obligations
+- R2: beta doubles
+- R1: the page is styled with CSS
+
+
+# All Modules
+- app.alpha (`dev-app-alpha`, file: `src/app-alpha.js`): alpha(n)
+- app.page (`dev-app-page`, file: `index.html`): index.html with #a and #result
+- app.beta (`dev-app-beta`, file: `src/app-beta.js`): beta(n)
+
+# Target Module: app.beta
+Provides: beta(n)
+Check: x
+
+Kit: web/app@1
+Test id: test-app-beta
+Dev id: dev-app-beta
+Test file: tests/app-beta.test.mjs
+Source file: src/app-beta.js
+Test deps: dev-app-alpha
+Dev deps: test-app-beta, dev-app-alpha
+Kit brief: A stub, as a scaffold FILE block, for every .js or .mjs file a developer item writes (exporting every name the tests import, with bodies that do nothing and never throw). One developer item writes index.html, with its tester item (the tests open it in the browser), and depends on the items whose modules it loads; an item that imports another item's file depends on that item. The page loads the modules; the harness builds the one-file copy. A page's contract names the id of every element a test touches, and tests select by id or aria-label, never by position.
+
+Supplied (read only; nothing can be added to them): serve.mjs (startServer); tests/helpers/browser.mjs (findChrome, openPage); tests/helpers/dom-stub.mjs (createDom); tests/helpers/net-guard.mjs (nothing to import).
+
+=== MESSAGE user ===
+# Request
+a counter
+
+# Design Brief
+Kit: web/app@1
+
+## Obligations
+- R2: beta doubles
+- R1: the page is styled with CSS
+
+
+# All Modules
+- app.alpha (`dev-app-alpha`, file: `src/app-alpha.js`): alpha(n)
+- app.page (`dev-app-page`, file: `index.html`): index.html with #a and #result
+- app.beta (`dev-app-beta`, file: `src/app-beta.js`): beta(n)
+
+# Target Module: app.page
+Provides: index.html with #a and #result
+Check: x
+
+# Obligations it meets
+- R1: the page is styled with CSS
+
+Kit: web/app@1
+Test id: test-app-page
+Dev id: dev-app-page
+Test file: tests/app-page.test.mjs
+Source file: index.html, which you stub; a script of its own, only if it needs one, is src/app-page.js
+Test deps: dev-app-alpha, dev-app-beta
+Dev deps: test-app-page, dev-app-alpha, dev-app-beta
+Kit brief: A stub, as a scaffold FILE block, for every .js or .mjs file a developer item writes (exporting every name the tests import, with bodies that do nothing and never throw). One developer item writes index.html, with its tester item (the tests open it in the browser), and depends on the items whose modules it loads; an item that imports another item's file depends on that item. The page loads the modules; the harness builds the one-file copy. A page's contract names the id of every element a test touches, and tests select by id or aria-label, never by position.
+
+Supplied (read only; nothing can be added to them): serve.mjs (startServer); tests/helpers/browser.mjs (findChrome, openPage); tests/helpers/dom-stub.mjs (createDom); tests/helpers/net-guard.mjs (nothing to import).
 
 === MESSAGE user ===
 # Request
@@ -668,6 +713,7 @@ Test deps: (none)
 Dev deps: test-app-alpha
 Kit brief: A stub, as a scaffold FILE block, for every .js or .mjs file a developer item writes (exporting every name the tests import, with bodies that do nothing and never throw). One developer item writes index.html, with its tester item (the tests open it in the browser), and depends on the items whose modules it loads; an item that imports another item's file depends on that item. The page loads the modules; the harness builds the one-file copy. A page's contract names the id of every element a test touches, and tests select by id or aria-label, never by position.
 
+Supplied (read only; nothing can be added to them): serve.mjs (startServer); tests/helpers/browser.mjs (findChrome, openPage); tests/helpers/dom-stub.mjs (createDom); tests/helpers/net-guard.mjs (nothing to import).
 
 === MESSAGE user ===
 # Request
@@ -697,6 +743,7 @@ Test deps: (none)
 Dev deps: test-app-alpha
 Kit brief: A stub, as a scaffold FILE block, for every .js or .mjs file a developer item writes (exporting every name the tests import, with bodies that do nothing and never throw). One developer item writes index.html, with its tester item (the tests open it in the browser), and depends on the items whose modules it loads; an item that imports another item's file depends on that item. The page loads the modules; the harness builds the one-file copy. A page's contract names the id of every element a test touches, and tests select by id or aria-label, never by position.
 
+Supplied (read only; nothing can be added to them): serve.mjs (startServer); tests/helpers/browser.mjs (findChrome, openPage); tests/helpers/dom-stub.mjs (createDom); tests/helpers/net-guard.mjs (nothing to import).
 
 === MESSAGE user ===
 # Request
@@ -726,6 +773,7 @@ Test deps: dev-app-alpha
 Dev deps: test-app-beta, dev-app-alpha
 Kit brief: A stub, as a scaffold FILE block, for every .js or .mjs file a developer item writes (exporting every name the tests import, with bodies that do nothing and never throw). One developer item writes index.html, with its tester item (the tests open it in the browser), and depends on the items whose modules it loads; an item that imports another item's file depends on that item. The page loads the modules; the harness builds the one-file copy. A page's contract names the id of every element a test touches, and tests select by id or aria-label, never by position.
 
+Supplied (read only; nothing can be added to them): serve.mjs (startServer); tests/helpers/browser.mjs (findChrome, openPage); tests/helpers/dom-stub.mjs (createDom); tests/helpers/net-guard.mjs (nothing to import).
 
 === MESSAGE user ===
 # Request
@@ -758,6 +806,7 @@ Test deps: (none)
 Dev deps: test-app-alpha
 Kit brief: A stub, as a scaffold FILE block, for every .js or .mjs file a developer item writes (exporting every name the tests import, with bodies that do nothing and never throw). One developer item writes index.html, with its tester item (the tests open it in the browser), and depends on the items whose modules it loads; an item that imports another item's file depends on that item. The page loads the modules; the harness builds the one-file copy. A page's contract names the id of every element a test touches, and tests select by id or aria-label, never by position.
 
+Supplied (read only; nothing can be added to them): serve.mjs (startServer); tests/helpers/browser.mjs (findChrome, openPage); tests/helpers/dom-stub.mjs (createDom); tests/helpers/net-guard.mjs (nothing to import).
 
 # Contracts you must agree with
 ## dev-app-beta
@@ -809,6 +858,7 @@ Test deps: dev-app-alpha
 Dev deps: test-app-beta, dev-app-alpha
 Kit brief: A stub, as a scaffold FILE block, for every .js or .mjs file a developer item writes (exporting every name the tests import, with bodies that do nothing and never throw). One developer item writes index.html, with its tester item (the tests open it in the browser), and depends on the items whose modules it loads; an item that imports another item's file depends on that item. The page loads the modules; the harness builds the one-file copy. A page's contract names the id of every element a test touches, and tests select by id or aria-label, never by position.
 
+Supplied (read only; nothing can be added to them): serve.mjs (startServer); tests/helpers/browser.mjs (findChrome, openPage); tests/helpers/dom-stub.mjs (createDom); tests/helpers/net-guard.mjs (nothing to import).
 
 # Contracts you must agree with
 ## dev-app-alpha
@@ -869,6 +919,7 @@ Test deps: (none)
 Dev deps: test-app-alpha
 Kit brief: A stub, as a scaffold FILE block, for every .js or .mjs file a developer item writes (exporting every name the tests import, with bodies that do nothing and never throw). One developer item writes index.html, with its tester item (the tests open it in the browser), and depends on the items whose modules it loads; an item that imports another item's file depends on that item. The page loads the modules; the harness builds the one-file copy. A page's contract names the id of every element a test touches, and tests select by id or aria-label, never by position.
 
+Supplied (read only; nothing can be added to them): serve.mjs (startServer); tests/helpers/browser.mjs (findChrome, openPage); tests/helpers/dom-stub.mjs (createDom); tests/helpers/net-guard.mjs (nothing to import).
 
 # Contracts you must agree with
 ## dev-app-beta
@@ -930,6 +981,7 @@ Test deps: (none)
 Dev deps: test-app-alpha
 Kit brief: A stub, as a scaffold FILE block, for every .js or .mjs file a developer item writes (exporting every name the tests import, with bodies that do nothing and never throw). One developer item writes index.html, with its tester item (the tests open it in the browser), and depends on the items whose modules it loads; an item that imports another item's file depends on that item. The page loads the modules; the harness builds the one-file copy. A page's contract names the id of every element a test touches, and tests select by id or aria-label, never by position.
 
+Supplied (read only; nothing can be added to them): serve.mjs (startServer); tests/helpers/browser.mjs (findChrome, openPage); tests/helpers/dom-stub.mjs (createDom); tests/helpers/net-guard.mjs (nothing to import).
 
 # Contracts you must agree with
 ## dev-app-beta
@@ -982,6 +1034,7 @@ Test deps: dev-app-alpha, dev-app-gamma
 Dev deps: test-app-beta, dev-app-alpha, dev-app-gamma
 Kit brief: A stub, as a scaffold FILE block, for every .js or .mjs file a developer item writes (exporting every name the tests import, with bodies that do nothing and never throw). One developer item writes index.html, with its tester item (the tests open it in the browser), and depends on the items whose modules it loads; an item that imports another item's file depends on that item. The page loads the modules; the harness builds the one-file copy. A page's contract names the id of every element a test touches, and tests select by id or aria-label, never by position.
 
+Supplied (read only; nothing can be added to them): serve.mjs (startServer); tests/helpers/browser.mjs (findChrome, openPage); tests/helpers/dom-stub.mjs (createDom); tests/helpers/net-guard.mjs (nothing to import).
 
 # Contracts you must agree with
 ## dev-app-alpha
@@ -1034,6 +1087,7 @@ Test deps: dev-app-alpha, dev-app-gamma
 Dev deps: test-app-beta, dev-app-alpha, dev-app-gamma
 Kit brief: A stub, as a scaffold FILE block, for every .js or .mjs file a developer item writes (exporting every name the tests import, with bodies that do nothing and never throw). One developer item writes index.html, with its tester item (the tests open it in the browser), and depends on the items whose modules it loads; an item that imports another item's file depends on that item. The page loads the modules; the harness builds the one-file copy. A page's contract names the id of every element a test touches, and tests select by id or aria-label, never by position.
 
+Supplied (read only; nothing can be added to them): serve.mjs (startServer); tests/helpers/browser.mjs (findChrome, openPage); tests/helpers/dom-stub.mjs (createDom); tests/helpers/net-guard.mjs (nothing to import).
 
 # Contracts you must agree with
 ## dev-app-alpha
@@ -1092,6 +1146,7 @@ Test deps: (none)
 Dev deps: test-app-gamma
 Kit brief: A stub, as a scaffold FILE block, for every .js or .mjs file a developer item writes (exporting every name the tests import, with bodies that do nothing and never throw). One developer item writes index.html, with its tester item (the tests open it in the browser), and depends on the items whose modules it loads; an item that imports another item's file depends on that item. The page loads the modules; the harness builds the one-file copy. A page's contract names the id of every element a test touches, and tests select by id or aria-label, never by position.
 
+Supplied (read only; nothing can be added to them): serve.mjs (startServer); tests/helpers/browser.mjs (findChrome, openPage); tests/helpers/dom-stub.mjs (createDom); tests/helpers/net-guard.mjs (nothing to import).
 
 # Your Previous Cards
 Amend these; keep what no finding touches.
@@ -1145,6 +1200,7 @@ Test deps: (none)
 Dev deps: test-app-alpha
 Kit brief: A stub, as a scaffold FILE block, for every .js or .mjs file a developer item writes (exporting every name the tests import, with bodies that do nothing and never throw). One developer item writes index.html, with its tester item (the tests open it in the browser), and depends on the items whose modules it loads; an item that imports another item's file depends on that item. The page loads the modules; the harness builds the one-file copy. A page's contract names the id of every element a test touches, and tests select by id or aria-label, never by position.
 
+Supplied (read only; nothing can be added to them): serve.mjs (startServer); tests/helpers/browser.mjs (findChrome, openPage); tests/helpers/dom-stub.mjs (createDom); tests/helpers/net-guard.mjs (nothing to import).
 
 # Contracts you must agree with
 ## dev-app-beta
@@ -1207,6 +1263,7 @@ Test deps: (none)
 Dev deps: test-app-alpha
 Kit brief: A stub, as a scaffold FILE block, for every .js or .mjs file a developer item writes (exporting every name the tests import, with bodies that do nothing and never throw). One developer item writes index.html, with its tester item (the tests open it in the browser), and depends on the items whose modules it loads; an item that imports another item's file depends on that item. The page loads the modules; the harness builds the one-file copy. A page's contract names the id of every element a test touches, and tests select by id or aria-label, never by position.
 
+Supplied (read only; nothing can be added to them): serve.mjs (startServer); tests/helpers/browser.mjs (findChrome, openPage); tests/helpers/dom-stub.mjs (createDom); tests/helpers/net-guard.mjs (nothing to import).
 
 # Contracts you must agree with
 ## dev-app-beta
@@ -1262,6 +1319,7 @@ Test deps: dev-app-alpha, dev-app-gamma
 Dev deps: test-app-beta, dev-app-alpha, dev-app-gamma
 Kit brief: A stub, as a scaffold FILE block, for every .js or .mjs file a developer item writes (exporting every name the tests import, with bodies that do nothing and never throw). One developer item writes index.html, with its tester item (the tests open it in the browser), and depends on the items whose modules it loads; an item that imports another item's file depends on that item. The page loads the modules; the harness builds the one-file copy. A page's contract names the id of every element a test touches, and tests select by id or aria-label, never by position.
 
+Supplied (read only; nothing can be added to them): serve.mjs (startServer); tests/helpers/browser.mjs (findChrome, openPage); tests/helpers/dom-stub.mjs (createDom); tests/helpers/net-guard.mjs (nothing to import).
 
 # Contracts you must agree with
 ## dev-app-alpha
@@ -1317,6 +1375,7 @@ Test deps: dev-app-alpha, dev-app-gamma
 Dev deps: test-app-beta, dev-app-alpha, dev-app-gamma
 Kit brief: A stub, as a scaffold FILE block, for every .js or .mjs file a developer item writes (exporting every name the tests import, with bodies that do nothing and never throw). One developer item writes index.html, with its tester item (the tests open it in the browser), and depends on the items whose modules it loads; an item that imports another item's file depends on that item. The page loads the modules; the harness builds the one-file copy. A page's contract names the id of every element a test touches, and tests select by id or aria-label, never by position.
 
+Supplied (read only; nothing can be added to them): serve.mjs (startServer); tests/helpers/browser.mjs (findChrome, openPage); tests/helpers/dom-stub.mjs (createDom); tests/helpers/net-guard.mjs (nothing to import).
 
 # Contracts you must agree with
 ## dev-app-alpha
@@ -1377,6 +1436,7 @@ Test deps: (none)
 Dev deps: test-app-gamma
 Kit brief: A stub, as a scaffold FILE block, for every .js or .mjs file a developer item writes (exporting every name the tests import, with bodies that do nothing and never throw). One developer item writes index.html, with its tester item (the tests open it in the browser), and depends on the items whose modules it loads; an item that imports another item's file depends on that item. The page loads the modules; the harness builds the one-file copy. A page's contract names the id of every element a test touches, and tests select by id or aria-label, never by position.
 
+Supplied (read only; nothing can be added to them): serve.mjs (startServer); tests/helpers/browser.mjs (findChrome, openPage); tests/helpers/dom-stub.mjs (createDom); tests/helpers/net-guard.mjs (nothing to import).
 
 # Contracts you must agree with
 ## dev-app-beta
@@ -1408,7 +1468,7 @@ a counter
 # Files already supplied (no card writes them)
 package.json, serve.mjs, tests/helpers/browser.mjs, tests/helpers/dom-stub.mjs, tests/helpers/net-guard.mjs
 Supplied files (in every workspace, read only: what they provide is all there is, and nothing any item writes can add to it):
-- package.json
+- package.json: it holds { "name": "web-project", "private": true, "type": "module", "scripts": { "test": "node --test tests/", "start": "node serve.mjs 8080" } }
 - serve.mjs: The project's static server, for the integrator's check and for a person (`node serve.mjs 8080`). Tests do not use it: tests/helpers/browser.mjs serves the workspace itself.
   startServer(port = 0, root = path.dirname(fileURLToPath(import.meta.url)))
 - tests/helpers/browser.mjs: A real browser for tests: the installed Chrome, headless, driven over its DevTools protocol. No dependencies and no downloads. The page is served from this workspace on 127.0.0.1; nothing else is reachable unless SUB0SQUAD_WEB_NETWORK=1.
@@ -1682,7 +1742,7 @@ a counter
 # Files already supplied (no card writes them)
 package.json, serve.mjs, tests/helpers/browser.mjs, tests/helpers/dom-stub.mjs, tests/helpers/net-guard.mjs
 Supplied files (in every workspace, read only: what they provide is all there is, and nothing any item writes can add to it):
-- package.json
+- package.json: it holds { "name": "web-project", "private": true, "type": "module", "scripts": { "test": "node --test tests/", "start": "node serve.mjs 8080" } }
 - serve.mjs: The project's static server, for the integrator's check and for a person (`node serve.mjs 8080`). Tests do not use it: tests/helpers/browser.mjs serves the workspace itself.
   startServer(port = 0, root = path.dirname(fileURLToPath(import.meta.url)))
 - tests/helpers/browser.mjs: A real browser for tests: the installed Chrome, headless, driven over its DevTools protocol. No dependencies and no downloads. The page is served from this workspace on 127.0.0.1; nothing else is reachable unless SUB0SQUAD_WEB_NETWORK=1.
@@ -1726,7 +1786,7 @@ a counter
 # Files already supplied (no card writes them)
 package.json, serve.mjs, tests/helpers/browser.mjs, tests/helpers/dom-stub.mjs, tests/helpers/net-guard.mjs
 Supplied files (in every workspace, read only: what they provide is all there is, and nothing any item writes can add to it):
-- package.json
+- package.json: it holds { "name": "web-project", "private": true, "type": "module", "scripts": { "test": "node --test tests/", "start": "node serve.mjs 8080" } }
 - serve.mjs: The project's static server, for the integrator's check and for a person (`node serve.mjs 8080`). Tests do not use it: tests/helpers/browser.mjs serves the workspace itself.
   startServer(port = 0, root = path.dirname(fileURLToPath(import.meta.url)))
 - tests/helpers/browser.mjs: A real browser for tests: the installed Chrome, headless, driven over its DevTools protocol. No dependencies and no downloads. The page is served from this workspace on 127.0.0.1; nothing else is reachable unless SUB0SQUAD_WEB_NETWORK=1.
@@ -1958,7 +2018,7 @@ a counter
 # Files already supplied (no card writes them)
 package.json, serve.mjs, tests/helpers/browser.mjs, tests/helpers/dom-stub.mjs, tests/helpers/net-guard.mjs
 Supplied files (in every workspace, read only: what they provide is all there is, and nothing any item writes can add to it):
-- package.json
+- package.json: it holds { "name": "web-project", "private": true, "type": "module", "scripts": { "test": "node --test tests/", "start": "node serve.mjs 8080" } }
 - serve.mjs: The project's static server, for the integrator's check and for a person (`node serve.mjs 8080`). Tests do not use it: tests/helpers/browser.mjs serves the workspace itself.
   startServer(port = 0, root = path.dirname(fileURLToPath(import.meta.url)))
 - tests/helpers/browser.mjs: A real browser for tests: the installed Chrome, headless, driven over its DevTools protocol. No dependencies and no downloads. The page is served from this workspace on 127.0.0.1; nothing else is reachable unless SUB0SQUAD_WEB_NETWORK=1.
@@ -2272,7 +2332,7 @@ a counter
 # Files already supplied (no card writes them)
 package.json, serve.mjs, tests/helpers/browser.mjs, tests/helpers/dom-stub.mjs, tests/helpers/net-guard.mjs
 Supplied files (in every workspace, read only: what they provide is all there is, and nothing any item writes can add to it):
-- package.json
+- package.json: it holds { "name": "web-project", "private": true, "type": "module", "scripts": { "test": "node --test tests/", "start": "node serve.mjs 8080" } }
 - serve.mjs: The project's static server, for the integrator's check and for a person (`node serve.mjs 8080`). Tests do not use it: tests/helpers/browser.mjs serves the workspace itself.
   startServer(port = 0, root = path.dirname(fileURLToPath(import.meta.url)))
 - tests/helpers/browser.mjs: A real browser for tests: the installed Chrome, headless, driven over its DevTools protocol. No dependencies and no downloads. The page is served from this workspace on 127.0.0.1; nothing else is reachable unless SUB0SQUAD_WEB_NETWORK=1.
@@ -2587,7 +2647,7 @@ a counter
 # Files already supplied (no card writes them)
 package.json, serve.mjs, tests/helpers/browser.mjs, tests/helpers/dom-stub.mjs, tests/helpers/net-guard.mjs
 Supplied files (in every workspace, read only: what they provide is all there is, and nothing any item writes can add to it):
-- package.json
+- package.json: it holds { "name": "web-project", "private": true, "type": "module", "scripts": { "test": "node --test tests/", "start": "node serve.mjs 8080" } }
 - serve.mjs: The project's static server, for the integrator's check and for a person (`node serve.mjs 8080`). Tests do not use it: tests/helpers/browser.mjs serves the workspace itself.
   startServer(port = 0, root = path.dirname(fileURLToPath(import.meta.url)))
 - tests/helpers/browser.mjs: A real browser for tests: the installed Chrome, headless, driven over its DevTools protocol. No dependencies and no downloads. The page is served from this workspace on 127.0.0.1; nothing else is reachable unless SUB0SQUAD_WEB_NETWORK=1.
@@ -2900,7 +2960,7 @@ a counter
 # Files already supplied (no card writes them)
 package.json, serve.mjs, tests/helpers/browser.mjs, tests/helpers/dom-stub.mjs, tests/helpers/net-guard.mjs
 Supplied files (in every workspace, read only: what they provide is all there is, and nothing any item writes can add to it):
-- package.json
+- package.json: it holds { "name": "web-project", "private": true, "type": "module", "scripts": { "test": "node --test tests/", "start": "node serve.mjs 8080" } }
 - serve.mjs: The project's static server, for the integrator's check and for a person (`node serve.mjs 8080`). Tests do not use it: tests/helpers/browser.mjs serves the workspace itself.
   startServer(port = 0, root = path.dirname(fileURLToPath(import.meta.url)))
 - tests/helpers/browser.mjs: A real browser for tests: the installed Chrome, headless, driven over its DevTools protocol. No dependencies and no downloads. The page is served from this workspace on 127.0.0.1; nothing else is reachable unless SUB0SQUAD_WEB_NETWORK=1.
@@ -3212,7 +3272,7 @@ a counter
 # Files already supplied (no card writes them)
 package.json, serve.mjs, tests/helpers/browser.mjs, tests/helpers/dom-stub.mjs, tests/helpers/net-guard.mjs
 Supplied files (in every workspace, read only: what they provide is all there is, and nothing any item writes can add to it):
-- package.json
+- package.json: it holds { "name": "web-project", "private": true, "type": "module", "scripts": { "test": "node --test tests/", "start": "node serve.mjs 8080" } }
 - serve.mjs: The project's static server, for the integrator's check and for a person (`node serve.mjs 8080`). Tests do not use it: tests/helpers/browser.mjs serves the workspace itself.
   startServer(port = 0, root = path.dirname(fileURLToPath(import.meta.url)))
 - tests/helpers/browser.mjs: A real browser for tests: the installed Chrome, headless, driven over its DevTools protocol. No dependencies and no downloads. The page is served from this workspace on 127.0.0.1; nothing else is reachable unless SUB0SQUAD_WEB_NETWORK=1.
@@ -3399,7 +3459,7 @@ a counter
 # Files already supplied (no card writes them)
 package.json, serve.mjs, tests/helpers/browser.mjs, tests/helpers/dom-stub.mjs, tests/helpers/net-guard.mjs
 Supplied files (in every workspace, read only: what they provide is all there is, and nothing any item writes can add to it):
-- package.json
+- package.json: it holds { "name": "web-project", "private": true, "type": "module", "scripts": { "test": "node --test tests/", "start": "node serve.mjs 8080" } }
 - serve.mjs: The project's static server, for the integrator's check and for a person (`node serve.mjs 8080`). Tests do not use it: tests/helpers/browser.mjs serves the workspace itself.
   startServer(port = 0, root = path.dirname(fileURLToPath(import.meta.url)))
 - tests/helpers/browser.mjs: A real browser for tests: the installed Chrome, headless, driven over its DevTools protocol. No dependencies and no downloads. The page is served from this workspace on 127.0.0.1; nothing else is reachable unless SUB0SQUAD_WEB_NETWORK=1.
@@ -3586,7 +3646,7 @@ a counter
 # Files already supplied (no card writes them)
 package.json, serve.mjs, tests/helpers/browser.mjs, tests/helpers/dom-stub.mjs, tests/helpers/net-guard.mjs
 Supplied files (in every workspace, read only: what they provide is all there is, and nothing any item writes can add to it):
-- package.json
+- package.json: it holds { "name": "web-project", "private": true, "type": "module", "scripts": { "test": "node --test tests/", "start": "node serve.mjs 8080" } }
 - serve.mjs: The project's static server, for the integrator's check and for a person (`node serve.mjs 8080`). Tests do not use it: tests/helpers/browser.mjs serves the workspace itself.
   startServer(port = 0, root = path.dirname(fileURLToPath(import.meta.url)))
 - tests/helpers/browser.mjs: A real browser for tests: the installed Chrome, headless, driven over its DevTools protocol. No dependencies and no downloads. The page is served from this workspace on 127.0.0.1; nothing else is reachable unless SUB0SQUAD_WEB_NETWORK=1.
@@ -3793,7 +3853,7 @@ a counter
 # Files already supplied (no card writes them)
 package.json, serve.mjs, tests/helpers/browser.mjs, tests/helpers/dom-stub.mjs, tests/helpers/net-guard.mjs
 Supplied files (in every workspace, read only: what they provide is all there is, and nothing any item writes can add to it):
-- package.json
+- package.json: it holds { "name": "web-project", "private": true, "type": "module", "scripts": { "test": "node --test tests/", "start": "node serve.mjs 8080" } }
 - serve.mjs: The project's static server, for the integrator's check and for a person (`node serve.mjs 8080`). Tests do not use it: tests/helpers/browser.mjs serves the workspace itself.
   startServer(port = 0, root = path.dirname(fileURLToPath(import.meta.url)))
 - tests/helpers/browser.mjs: A real browser for tests: the installed Chrome, headless, driven over its DevTools protocol. No dependencies and no downloads. The page is served from this workspace on 127.0.0.1; nothing else is reachable unless SUB0SQUAD_WEB_NETWORK=1.
@@ -4000,7 +4060,7 @@ a counter
 # Files already supplied (no card writes them)
 package.json, serve.mjs, tests/helpers/browser.mjs, tests/helpers/dom-stub.mjs, tests/helpers/net-guard.mjs
 Supplied files (in every workspace, read only: what they provide is all there is, and nothing any item writes can add to it):
-- package.json
+- package.json: it holds { "name": "web-project", "private": true, "type": "module", "scripts": { "test": "node --test tests/", "start": "node serve.mjs 8080" } }
 - serve.mjs: The project's static server, for the integrator's check and for a person (`node serve.mjs 8080`). Tests do not use it: tests/helpers/browser.mjs serves the workspace itself.
   startServer(port = 0, root = path.dirname(fileURLToPath(import.meta.url)))
 - tests/helpers/browser.mjs: A real browser for tests: the installed Chrome, headless, driven over its DevTools protocol. No dependencies and no downloads. The page is served from this workspace on 127.0.0.1; nothing else is reachable unless SUB0SQUAD_WEB_NETWORK=1.
@@ -4132,7 +4192,7 @@ a counter
 # Files already supplied (no card writes them)
 package.json, serve.mjs, tests/helpers/browser.mjs, tests/helpers/dom-stub.mjs, tests/helpers/net-guard.mjs
 Supplied files (in every workspace, read only: what they provide is all there is, and nothing any item writes can add to it):
-- package.json
+- package.json: it holds { "name": "web-project", "private": true, "type": "module", "scripts": { "test": "node --test tests/", "start": "node serve.mjs 8080" } }
 - serve.mjs: The project's static server, for the integrator's check and for a person (`node serve.mjs 8080`). Tests do not use it: tests/helpers/browser.mjs serves the workspace itself.
   startServer(port = 0, root = path.dirname(fileURLToPath(import.meta.url)))
 - tests/helpers/browser.mjs: A real browser for tests: the installed Chrome, headless, driven over its DevTools protocol. No dependencies and no downloads. The page is served from this workspace on 127.0.0.1; nothing else is reachable unless SUB0SQUAD_WEB_NETWORK=1.
@@ -4343,7 +4403,7 @@ a counter
 # Files already supplied (no card writes them)
 package.json, serve.mjs, tests/helpers/browser.mjs, tests/helpers/dom-stub.mjs, tests/helpers/net-guard.mjs
 Supplied files (in every workspace, read only: what they provide is all there is, and nothing any item writes can add to it):
-- package.json
+- package.json: it holds { "name": "web-project", "private": true, "type": "module", "scripts": { "test": "node --test tests/", "start": "node serve.mjs 8080" } }
 - serve.mjs: The project's static server, for the integrator's check and for a person (`node serve.mjs 8080`). Tests do not use it: tests/helpers/browser.mjs serves the workspace itself.
   startServer(port = 0, root = path.dirname(fileURLToPath(import.meta.url)))
 - tests/helpers/browser.mjs: A real browser for tests: the installed Chrome, headless, driven over its DevTools protocol. No dependencies and no downloads. The page is served from this workspace on 127.0.0.1; nothing else is reachable unless SUB0SQUAD_WEB_NETWORK=1.
@@ -4557,7 +4617,7 @@ a counter
 # Files already supplied (no card writes them)
 package.json, serve.mjs, tests/helpers/browser.mjs, tests/helpers/dom-stub.mjs, tests/helpers/net-guard.mjs
 Supplied files (in every workspace, read only: what they provide is all there is, and nothing any item writes can add to it):
-- package.json
+- package.json: it holds { "name": "web-project", "private": true, "type": "module", "scripts": { "test": "node --test tests/", "start": "node serve.mjs 8080" } }
 - serve.mjs: The project's static server, for the integrator's check and for a person (`node serve.mjs 8080`). Tests do not use it: tests/helpers/browser.mjs serves the workspace itself.
   startServer(port = 0, root = path.dirname(fileURLToPath(import.meta.url)))
 - tests/helpers/browser.mjs: A real browser for tests: the installed Chrome, headless, driven over its DevTools protocol. No dependencies and no downloads. The page is served from this workspace on 127.0.0.1; nothing else is reachable unless SUB0SQUAD_WEB_NETWORK=1.
@@ -4771,7 +4831,7 @@ a counter
 # Files already supplied (no card writes them)
 package.json, serve.mjs, tests/helpers/browser.mjs, tests/helpers/dom-stub.mjs, tests/helpers/net-guard.mjs
 Supplied files (in every workspace, read only: what they provide is all there is, and nothing any item writes can add to it):
-- package.json
+- package.json: it holds { "name": "web-project", "private": true, "type": "module", "scripts": { "test": "node --test tests/", "start": "node serve.mjs 8080" } }
 - serve.mjs: The project's static server, for the integrator's check and for a person (`node serve.mjs 8080`). Tests do not use it: tests/helpers/browser.mjs serves the workspace itself.
   startServer(port = 0, root = path.dirname(fileURLToPath(import.meta.url)))
 - tests/helpers/browser.mjs: A real browser for tests: the installed Chrome, headless, driven over its DevTools protocol. No dependencies and no downloads. The page is served from this workspace on 127.0.0.1; nothing else is reachable unless SUB0SQUAD_WEB_NETWORK=1.
@@ -5056,7 +5116,7 @@ a counter
 # Files already supplied (no card writes them)
 package.json, serve.mjs, tests/helpers/browser.mjs, tests/helpers/dom-stub.mjs, tests/helpers/net-guard.mjs
 Supplied files (in every workspace, read only: what they provide is all there is, and nothing any item writes can add to it):
-- package.json
+- package.json: it holds { "name": "web-project", "private": true, "type": "module", "scripts": { "test": "node --test tests/", "start": "node serve.mjs 8080" } }
 - serve.mjs: The project's static server, for the integrator's check and for a person (`node serve.mjs 8080`). Tests do not use it: tests/helpers/browser.mjs serves the workspace itself.
   startServer(port = 0, root = path.dirname(fileURLToPath(import.meta.url)))
 - tests/helpers/browser.mjs: A real browser for tests: the installed Chrome, headless, driven over its DevTools protocol. No dependencies and no downloads. The page is served from this workspace on 127.0.0.1; nothing else is reachable unless SUB0SQUAD_WEB_NETWORK=1.
@@ -5267,7 +5327,7 @@ a counter
 # Files already supplied (no card writes them)
 package.json, serve.mjs, tests/helpers/browser.mjs, tests/helpers/dom-stub.mjs, tests/helpers/net-guard.mjs
 Supplied files (in every workspace, read only: what they provide is all there is, and nothing any item writes can add to it):
-- package.json
+- package.json: it holds { "name": "web-project", "private": true, "type": "module", "scripts": { "test": "node --test tests/", "start": "node serve.mjs 8080" } }
 - serve.mjs: The project's static server, for the integrator's check and for a person (`node serve.mjs 8080`). Tests do not use it: tests/helpers/browser.mjs serves the workspace itself.
   startServer(port = 0, root = path.dirname(fileURLToPath(import.meta.url)))
 - tests/helpers/browser.mjs: A real browser for tests: the installed Chrome, headless, driven over its DevTools protocol. No dependencies and no downloads. The page is served from this workspace on 127.0.0.1; nothing else is reachable unless SUB0SQUAD_WEB_NETWORK=1.
@@ -5484,7 +5544,7 @@ a counter
 # Files already supplied (no card writes them)
 package.json, serve.mjs, tests/helpers/browser.mjs, tests/helpers/dom-stub.mjs, tests/helpers/net-guard.mjs
 Supplied files (in every workspace, read only: what they provide is all there is, and nothing any item writes can add to it):
-- package.json
+- package.json: it holds { "name": "web-project", "private": true, "type": "module", "scripts": { "test": "node --test tests/", "start": "node serve.mjs 8080" } }
 - serve.mjs: The project's static server, for the integrator's check and for a person (`node serve.mjs 8080`). Tests do not use it: tests/helpers/browser.mjs serves the workspace itself.
   startServer(port = 0, root = path.dirname(fileURLToPath(import.meta.url)))
 - tests/helpers/browser.mjs: A real browser for tests: the installed Chrome, headless, driven over its DevTools protocol. No dependencies and no downloads. The page is served from this workspace on 127.0.0.1; nothing else is reachable unless SUB0SQUAD_WEB_NETWORK=1.

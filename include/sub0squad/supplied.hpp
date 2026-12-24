@@ -11,7 +11,7 @@
 ///     that object's members; for an exported class, its public methods;
 ///   - Python: module-level functions and classes, and their methods, whose names do not start with `_`;
 ///   - C and C++: every declaration outside a `detail` namespace, and every function-like macro;
-///   - anything else: what it is for only.
+///   - anything else: what it is for only; a data file of at most `kSuppliedWholeAt` characters with no opening comment is shown whole.
 
 #include "sub0squad/kit.hpp"
 #include "sub0squad/refusal.hpp"
@@ -58,6 +58,9 @@ enum class SuppliedDetail
 /// The room a worker's view of the supplied files is fitted to: about the kit brief's own budget (test_kit), so a kit with a large vendored library
 /// costs a worker no more than one with a few helpers.
 inline constexpr std::size_t kSuppliedRoom = 6000;
+
+/// The largest data file (a file that is no script, Python or C++) shown whole when it has no opening comment: a manifest, not a data set.
+inline constexpr std::size_t kSuppliedWholeAt = 400;
 
 /// The supplied files as a reader is shown them, under `room` characters (0: no limit). What does not fit is folded, never cut: the largest file's members
 /// are reduced to their names, then to a count that says how to open the file, until the view fits.

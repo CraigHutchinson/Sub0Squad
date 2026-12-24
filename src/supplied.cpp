@@ -315,6 +315,13 @@ struct ScriptRead
     if (lang == Lang::script) out.members = scriptMembers(f.path, f.content);
     else if (lang == Lang::python) out.members = pythonMembers(f.path, f.content);
     else if (lang == Lang::native) out.members = nativeMembers(f.path, f.content);
+    // A small data file that cannot say what it is for (package.json takes no comment) is shown as it is: its fields are what a reader needs
+    // (calc-haiku-8: a reviewer asked whether `"type": "module"` was set).
+    else if (out.purpose.empty() && f.content.size() <= kSuppliedWholeAt) {
+        for (const auto& line : text::linesOf(f.content))
+            if (const std::string l = text::trimmed(line); !l.empty()) out.purpose += (out.purpose.empty() ? "" : " ") + l;
+        if (!out.purpose.empty()) out.purpose = "it holds " + out.purpose;
+    }
     return out;
 }
 

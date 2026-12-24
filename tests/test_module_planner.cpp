@@ -220,6 +220,7 @@ int main()
         CHECK(plan && plan->find("dev-app-beta") && plan->find("dev-app-beta")->files == std::vector<std::string>{"src/app-beta.js"});
         CHECK((plan && plan->find("dev-app-page") && plan->find("dev-app-page")->deps == std::vector<std::string>{"test-app-page", "dev-app-alpha", "dev-app-beta"}));
         CHECK(asked.contains("app.page (`dev-app-page`, file: `index.html`)") && !asked.contains("Source file: src/app-page.js\n"));   // one file stated, the one it writes
+        CHECK(asked.contains("tests/helpers/browser.mjs (") && asked.contains("openPage"));   // told what is supplied, read from the files (calc-haiku-8)
         removeTree(d);
     }
     {   // every prompt of the path, for the census (cmake/CheckCensus.cmake): an existing product, a brief, refused and hollow cards, revisions from review

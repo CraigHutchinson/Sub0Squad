@@ -633,6 +633,8 @@ void checkSupplied()
     const std::string index = suppliedView(builtinKit("web/3d@1"), SuppliedDetail::index);
     CHECK(index.contains("serve.mjs (startServer)") && index.contains("net-guard.mjs (nothing to import)") && index.contains("a library of") && !index.contains("ACESFilmicToneMapping"));
     CHECK(describeKit(app).contains("openPage") && !describeKit(app).contains("serveStatic"));
+    // A small data file is shown as it is: package.json cannot say what it is for, and its "type" is what a reviewer asks (calc-haiku-8).
+    CHECK(worker.contains("- package.json: it holds {") && worker.contains("\"type\": \"module\""));
 
     // The gate's rule: a test that relies on something a supplied file does not provide (calc-haiku-1: `serve.serveStatic`; calc-20's kind: a page member).
     const auto refused = [&](const KitManifest& kit, const std::string& path, const std::string& source, std::string_view says) {
