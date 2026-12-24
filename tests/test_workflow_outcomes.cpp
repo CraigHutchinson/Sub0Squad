@@ -322,51 +322,40 @@ int main()
         CHECK(firstCause(WorkflowRecord{}).empty());
         CHECK(wf.note.find("integration cannot return to planning") == std::string::npos);  // only an integrator's failure says it
     }
-    {   // GW8: a ledger row remembers that its engine sent prompts off the machine, and the engine's totals say so
-        const std::filesystem::path file = std::filesystem::temp_directory_path() / "sub0squad-ledger-offmachine.ndjson";
-        std::filesystem::remove(file);
+    {   // GW8: a ledger row remembers that its engine sent prompts off the machine, and the engine's totals say so. The ledger's one record is the
+        // workflow store's `bench` layer (`readStoreLedger`); there is no ledger file to append to or read.
+        const std::filesystem::path wfStore = std::filesystem::temp_directory_path() / "sub0squad-store-ledger-test";
+        std::filesystem::remove_all(wfStore);
         LedgerRecord near_, far_;
         near_.workflow = far_.workflow = "w-000001"; near_.role = far_.role = "agent"; near_.engine = "local"; far_.engine = "hosted"; far_.offMachine = true; far_.voided = true; far_.tokensIn = 20;
-        CHECK(appendLedger(file, near_) && appendLedger(file, far_));
-        const LedgerSummary sum = summarise(readLedger(file), "w-000001");
-        CHECK(sum.byEngine.count("local") && !sum.byEngine.at("local").offMachine);
-        CHECK(sum.byEngine.count("hosted") && sum.byEngine.at("hosted").offMachine);
-        CHECK_EQ(sum.byEngine.at("hosted").attempts, 0);
-        CHECK_EQ(sum.byEngine.at("hosted").voidedAttempts, 1);
-        CHECK_EQ(sum.byEngine.at("hosted").tokensIn, 20.0);
-        std::filesystem::remove(file);
-
         // What a priced engine's calls used survives the ledger, and its totals take every role's jobs (a reviewer's calls cost as a worker's do).
         LedgerRecord review;
         review.workflow = "w-000001"; review.role = "review"; review.engine = "hosted"; review.tokensIn = 900; review.tokensCached = 600; review.tokensCacheWrite = 200;
         review.costUsd = 0.25; review.calls = 3; review.cutOff = 1; review.refused = 1; review.replayed = 2;
-        CHECK(appendLedger(file, far_) && appendLedger(file, review));
-        const auto back = readLedger(file);
-        CHECK(back.size() == 2 && back[1].tokensCacheWrite == 200 && back[1].costUsd == 0.25 && back[1].replayed == 2 && back[1].refused == 1);
-        const EngineTotals priced = summarise(back, "w-000001").byEngine.at("hosted");
+        {
+            RunStoreWriter w(RunStoreWriter::segmentPath(wfStore, "ledger"), "w-000001", "daemon-ledger");
+            int n = 0;
+            for (const LedgerRecord* r : {&near_, &far_, &review}) {
+                sub0canvas::ItemInput in;
+                const std::string job = "j-" + std::to_string(++n);
+                in.item = {"bench", 0, "ledger", job, "succeeded", {}, "ledger/" + job + "/r1"};
+                in.data = toJson(*r);
+                CHECK(w.putItem("bench", "daemon-ledger", in).has_value());
+            }
+        }
+        const auto back = readStoreLedger(wfStore);
+        CHECK(back.size() == 3 && back[2].tokensCacheWrite == 200 && back[2].costUsd == 0.25 && back[2].replayed == 2 && back[2].refused == 1);
+        const LedgerSummary sum = summarise(back, "w-000001");
+        CHECK(sum.byEngine.count("local") && !sum.byEngine.at("local").offMachine);
+        CHECK(sum.byEngine.count("hosted") && sum.byEngine.at("hosted").offMachine);
+        CHECK_EQ(sum.byEngine.at("hosted").attempts, 0);
+        CHECK_EQ(sum.byEngine.at("hosted").voidedAttempts, 1);
+        const EngineTotals& priced = sum.byEngine.at("hosted");
         CHECK_EQ(priced.tokensCached, 600.0);
         CHECK_EQ(priced.costUsd, 0.25);
         CHECK_EQ(priced.calls, 3.0);
         CHECK_EQ(priced.cutOff, 1.0);
         CHECK_EQ(priced.tokensIn, 20.0);   // worker tokens only, as before
-        std::filesystem::remove(file);
-
-        // Unified store bench ledger round-trip (`readStoreLedger`).
-        const std::filesystem::path wfStore = std::filesystem::temp_directory_path() / "sub0squad-store-ledger-test";
-        std::filesystem::remove_all(wfStore);
-        {
-            RunStoreWriter w(RunStoreWriter::segmentPath(wfStore, "ledger"), "w-000001", "daemon-ledger");
-            sub0canvas::ItemInput in1, in2;
-            in1.item = {"bench", 0, "ledger", "j-1", "succeeded", {}, "ledger/j-1/r1"};
-            in1.data = toJson(near_);
-            in2.item = {"bench", 0, "ledger", "j-2", "succeeded", {}, "ledger/j-2/r1"};
-            in2.data = toJson(far_);
-            CHECK(w.putItem("bench", "daemon-ledger", in1).has_value() && w.putItem("bench", "daemon-ledger", in2).has_value());
-        }
-        const LedgerSummary storeSum = summarise(readStoreLedger(wfStore), "w-000001");
-        CHECK(storeSum.byEngine.count("local") && !storeSum.byEngine.at("local").offMachine);
-        CHECK(storeSum.byEngine.count("hosted") && storeSum.byEngine.at("hosted").offMachine);
-        CHECK_EQ(storeSum.byEngine.at("hosted").voidedAttempts, 1);
         std::filesystem::remove_all(wfStore);
     }
     {   // GW26 item 6: when the integrator is what failed, the note says integration cannot go back to planning in this process

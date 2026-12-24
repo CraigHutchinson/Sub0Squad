@@ -57,7 +57,7 @@ std::string workflowStatusAnyway(const RuntimePaths& paths, const std::string& i
     JobStore jobs;
     WorkflowStore wfs;
     for (const auto& rec : replay->records) { jobs.apply(rec); wfs.apply(rec); }
-    return workflowStatusJson(paths, wfs, jobs, id, "journal");
+    return workflowStatusJson(wfs, jobs, id, "journal");
 }
 
 /// The warnings standing in the daemon's last footprint sample (processes, threads, memory); nothing when there are none or no sample was taken.

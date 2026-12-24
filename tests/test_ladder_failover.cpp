@@ -326,10 +326,9 @@ int main()
             };
             // The owner sees what each role climbs: the run's settings name every rung, its engines, whether it leaves the machine and its attempts.
             {
-                const fs::path home = makeTempDir("ladder-settings");
                 WorkflowStore wfs;
                 wfs.apply(JournalRecord{1, 1.0, "workflowSubmitted", wfbody::submitted(wf.id, wf.spec)});
-                const std::string status = workflowStatusJson(RuntimePaths{home, home}, wfs, JobStore{}, wf.id, "test");
+                const std::string status = workflowStatusJson(wfs, JobStore{}, wf.id, "test");
                 CHECK(status.contains(R"({"name":"engines of author","value":"L0 local: local, draw ×2 → L1 hosted: hcli ×1 → L2 last: draw"})"));
             }
             CHECK_EQ(ladderRung(wf, "author", item.id, 1), std::size_t{0});

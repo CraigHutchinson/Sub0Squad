@@ -85,11 +85,9 @@ bool hasEntries(const std::filesystem::path& dir)
 
 std::string RuntimePaths::checkFormat() const
 {
-    namespace fs = std::filesystem;
-    std::error_code ec;
     const std::string marker = readTrimmed(formatFile());
     if (marker == kLayoutFormat) return {};
-    if (marker.empty() && !fs::exists(ledgerFile(), ec) && !hasEntries(journalDir()) && !hasEntries(jobsDir()) && !hasEntries(workflowsDir())) return {};   // fresh
+    if (marker.empty() && !hasEntries(journalDir()) && !hasEntries(jobsDir()) && !hasEntries(workflowsDir())) return {};   // fresh
     return "the state directory " + stateDir.string() + " was written " + (marker.empty() ? std::string{"before"} : "by another layout than") + " " + std::string{kLayoutFormat} +
            " (this build writes nodes/<id>/pass-N/ and product/, not items/<id>/attempt-N/ and project/): move it aside or remove it, or point SUB0SQUAD_HOME at a new directory; old state is not converted";
 }

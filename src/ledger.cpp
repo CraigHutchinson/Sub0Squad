@@ -31,16 +31,9 @@ std::string toJson(const LedgerRecord& r)
     return w.take();
 }
 
-bool appendLedger(const std::filesystem::path& file, const LedgerRecord& r)
-{
-    std::string line = toJson(r);
-    line.push_back('\n');
-    return sub0platform::appendToFile(file, line).has_value();
-}
-
 namespace {
 
-std::optional<LedgerRecord> parseLedgerJson(std::string_view line, bool requireLedgerSchema)
+std::optional<LedgerRecord> parseLedgerJson(std::string_view line)
 {
     if (line.empty()) return std::nullopt;
     LedgerRecord r;
@@ -86,7 +79,7 @@ std::optional<LedgerRecord> parseLedgerJson(std::string_view line, bool requireL
     } catch (const simdjson::simdjson_error&) {
         return std::nullopt;
     }
-    if (requireLedgerSchema && schema != "ledger-1") return std::nullopt;
+    if (schema != "ledger-1") return std::nullopt;
     return r;
 }
 
@@ -104,20 +97,7 @@ std::vector<LedgerRecord> readStoreLedger(const std::filesystem::path& storeDir)
     q.layers.insert("bench");
     for (const auto* item : loaded.store.items(q)) {
         if (item->item.kind != "ledger" && !item->item.key.starts_with("ledger/")) continue;
-        if (auto r = parseLedgerJson(item->data, true)) out.push_back(std::move(*r));
-    }
-    return out;
-}
-
-std::vector<LedgerRecord> readLedger(const std::filesystem::path& file)
-{
-    std::error_code ec;
-    if (std::filesystem::is_directory(file, ec)) return readStoreLedger(file);
-    std::vector<LedgerRecord> out;
-    std::ifstream in(file);
-    std::string line;
-    while (std::getline(in, line)) {
-        if (auto r = parseLedgerJson(line, false)) out.push_back(std::move(*r));  // a torn last line is ignored
+        if (auto r = parseLedgerJson(item->data)) out.push_back(std::move(*r));
     }
     return out;
 }

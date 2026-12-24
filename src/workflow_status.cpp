@@ -199,7 +199,7 @@ void writeSettings(json::Writer& w, const WorkflowSpec& spec)
     w.endArray();
 }
 
-std::string workflowStatusJson(const RuntimePaths& paths, const WorkflowStore& workflows, const JobStore& jobs,
+std::string workflowStatusJson(const WorkflowStore& workflows, const JobStore& jobs,
                                const std::string& onlyId, const char* source, const EngineHealthStore* engineHealth,
                                const OffMachineAuthorization* authorization,
                                const std::map<std::string, OffMachineAuthorization>* mockScopes,
@@ -208,18 +208,10 @@ std::string workflowStatusJson(const RuntimePaths& paths, const WorkflowStore& w
     using namespace std::chrono;
     const double now = duration<double>(system_clock::now().time_since_epoch()).count();
     std::vector<LedgerRecord> diskLedger;
-    std::set<std::string> seenLedger;
     if (!cachedLedger) {
-        for (const auto& wf : workflows.workflows()) {
+        for (const auto& wf : workflows.workflows()) {   // each workflow's store holds its ledger (`bench` items); there is no ledger file
             if (!onlyId.empty() && wf.id != onlyId) continue;
-            for (auto& r : readStoreLedger(std::filesystem::path{wf.spec.sandboxDir} / "store")) {
-                seenLedger.insert(r.workflow + "#" + r.job + "#" + std::to_string(r.run));
-                diskLedger.push_back(std::move(r));
-            }
-        }
-        for (auto& r : readLedger(paths.ledgerFile())) {
-            const std::string k = r.workflow + "#" + r.job + "#" + std::to_string(r.run);
-            if (seenLedger.insert(k).second) diskLedger.push_back(std::move(r));
+            for (auto& r : readStoreLedger(std::filesystem::path{wf.spec.sandboxDir} / "store")) diskLedger.push_back(std::move(r));
         }
     }
     const auto& ledger = cachedLedger ? *cachedLedger : diskLedger;

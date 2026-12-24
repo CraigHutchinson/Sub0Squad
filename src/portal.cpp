@@ -111,6 +111,12 @@ bool isValidArtifactFilename(std::string_view name)
     return true;
 }
 
+/// The run's records the artefacts route serves from the workflow directory, where their one writer puts them; every other name is a file of the product.
+bool isWorkflowArtifact(std::string_view filename)
+{
+    return filename == "drive.txt" || filename == "validation-report.md" || filename == "project-checks.json";
+}
+
 const char* artifactContentType(std::string_view filename)
 {
     const auto dot = filename.rfind('.');
@@ -452,12 +458,9 @@ int servePortal(int port, const std::function<std::string()>& state, const std::
                         std::error_code ec;
                         bool found = false;
                         if (!wfDir.empty()) {
-                            const WorkflowLayout layout{wfDir};
-                            if (insideSandbox(layout.productDir(), filename, full) && fs::is_regular_file(full, ec)) {
-                                found = true;
-                            } else if (insideSandbox(wfDir, filename, full) && fs::is_regular_file(full, ec)) {
-                                found = true;
-                            }
+                            // One place per artefact: the run's records from the workflow directory, everything else from the product.
+                            const fs::path root = isWorkflowArtifact(filename) ? wfDir : WorkflowLayout{wfDir}.productDir();
+                            found = insideSandbox(root, filename, full) && fs::is_regular_file(full, ec);
                         }
                         if (!found) {
                             respond(c, 404, "text/plain", "not found\n");

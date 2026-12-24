@@ -724,7 +724,8 @@ int main(int argc, char** argv)
         put(layout.passDir("engine", 2) / "gaps.json", R"({"setAside":[{"file":"tests/engine.test.mjs","name":"exact frame timing"}]})");
         put(sb / "drive.txt", "PASS 3/3 journeys\n");
         put(sb / "validation-report.md", "# Validation Report\nAll visual checks passed.\n");
-        put(layout.productDir() / "project-checks.json", R"({"checks":[{"id":"boot","pass":true}]})");
+        put(sb / "project-checks.json", R"({"checks":[{"id":"boot","pass":true}]})");
+        put(layout.productDir() / "project-checks.json", R"({"checks":[{"id":"stale-working-copy","pass":false}]})");   // the runner's copy: never the record
         put(layout.productDir() / "drive.png", "\x89PNG\r\n\x1a\n");
         put(layout.productDir() / "drive-gameplay.png", "\x89PNG\r\n\x1a\n");
         put(layout.productDir() / "standalone.html", "<!doctype html><html><body>playable</body></html>\n");
@@ -771,7 +772,13 @@ int main(int argc, char** argv)
               contains(arts, "PASS 3/3 journeys") && contains(arts, "All visual checks passed.") &&
               contains(arts, "\"projectChecks\":{\"checks\":[{\"id\":\"boot\",\"pass\":true}]}") &&
               contains(arts, "\"screenshots\":[\"drive.png\",\"drive-gameplay.png\"]") &&
-              contains(arts, "\"hasStandalone\":true"));
+              contains(arts, "\"hasStandalone\":true") && !contains(arts, "stale-working-copy"));
+        {   // a drive report exists only where its writer puts it, the workflow directory: a file of that name in the product is not read in its place
+            fs::remove(sb / "drive.txt");
+            put(layout.productDir() / "drive.txt", "PRODUCT COPY\n");
+            const std::string noDrive = handlePortalRpc(R"({"schema":"canvas-event-provider-1","op":"squad.artifacts","id":"ar3","workflow":"w-000001"})", stateJson, live);
+            CHECK(contains(noDrive, "\"ok\":true") && !contains(noDrive, "PRODUCT COPY"));
+        }
 
         CHECK(contains(handlePortalRpc(
             R"({"schema":"canvas-event-provider-1","op":"squad.artifacts","id":"ar2"})",
@@ -889,7 +896,8 @@ int main(int argc, char** argv)
                 put(artWf / "drive.txt", "DRIVE OK\n");
                 put(artWf / "validation-report.md", "# Report\n");
                 put(artLayout.productDir() / "drive.png", "\x89PNG\r\n\x1a\n");
-                put(artLayout.productDir() / "project-checks.json", "{\"ok\":true}");
+                put(artWf / "project-checks.json", "{\"ok\":true}");
+                put(artLayout.productDir() / "project-checks.json", "{\"stale\":true}");   // the runner's working copy is not served for the record
                 put(artLayout.productDir() / "standalone.html", "<!doctype html><html><body>hi</body></html>");
                 put(home / "state" / "workflows" / "secret.txt", "nope");
 

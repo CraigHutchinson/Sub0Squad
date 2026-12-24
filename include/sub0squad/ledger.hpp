@@ -41,10 +41,7 @@ struct LedgerRecord
 [[nodiscard]] double notionalCost(const std::string& tier, double tokensIn, double tokensOut);
 
 [[nodiscard]] std::string toJson(const LedgerRecord& r);
-/// Append one line (O_APPEND, one write). Returns false on failure.
-[[nodiscard]] bool appendLedger(const std::filesystem::path& file, const LedgerRecord& r);
-[[nodiscard]] std::vector<LedgerRecord> readLedger(const std::filesystem::path& file);
-/// Reads `ledger-1` records stored as `bench` items inside `<workflowDir>/store/`.
+/// Reads `ledger-1` records stored as `bench` items inside `<workflowDir>/store/`: the ledger's one record (there is no ledger file).
 [[nodiscard]] std::vector<LedgerRecord> readStoreLedger(const std::filesystem::path& storeDir);
 
 struct TierTotals { int attempts = 0, voidedAttempts = 0; double tokensIn = 0, tokensOut = 0, costUnits = 0, durationSec = 0; };

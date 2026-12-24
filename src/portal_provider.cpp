@@ -1436,14 +1436,11 @@ std::string artifactsReply(const RpcRequest& req, const std::vector<WorkflowSour
     const WorkflowLayout layout{it->sandbox};
     const fs::path prodDir = layout.productDir();
 
-    std::string driveText = readSandboxFile(it->sandbox, "drive.txt");
-    if (driveText.empty()) driveText = readSandboxFile(prodDir, "drive.txt");
-    driveText = excerptUtf8(driveText, 16384);
-
+    // The run's records are the workflow directory's (`isWorkflowArtifact`); the product holds only what was built, and its copy of the checks is the
+    // runner's working copy, never read here.
+    const std::string driveText = excerptUtf8(readSandboxFile(it->sandbox, "drive.txt"), 16384);
     const std::string validationReport = excerptUtf8(readSandboxFile(it->sandbox, "validation-report.md"), 8192);
-
-    std::string projectChecks = readSandboxFile(prodDir, "project-checks.json");
-    if (projectChecks.empty()) projectChecks = readSandboxFile(it->sandbox, "project-checks.json");
+    const std::string projectChecks = readSandboxFile(it->sandbox, "project-checks.json");
 
     std::vector<std::string> screenshots;
     std::error_code ec;

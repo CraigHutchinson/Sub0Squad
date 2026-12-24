@@ -66,7 +66,7 @@ Outside the tree, by design: **session** (a working sitting of the owner or an a
 
 | Thing | Proposed level | Recommended | Why (evidence) |
 |---|---|---|---|
-| Ledger | workflow | **installation store**, workflow projection | One `<state>/ledger.ndjson` (`RuntimePaths::ledgerFile`); records carry `workflow, item, attempt, run`. Budgets read a projection (`WorkflowSettings::ledger`, loop-core 5.9). Saying "the workflow has a ledger" invites a per-workflow file, which would lose cross-workflow totals (installation spend, engine use). |
+| Ledger | workflow | **workflow store** (`bench` layer), summed across workflows | `bench` items (`ledger-1`) in each workflow's run store (`readStoreLedger`; there is no ledger file); records carry `workflow, item, attempt, run`. Budgets read a projection (`WorkflowSettings::ledger`, loop-core 5.9). Cross-workflow totals (installation spend, engine use) are the sum over the workflows' stores (`project status`). |
 | Journal | absent | **installation store** | `<state>/journal/`; every workflow and job record is in it; state is derived from it. It is the durability boundary and must be named. |
 | Engine health | absent | **installation** | Already placed there by the [legacy audit](legacy-audit.md) (P8): cooldowns are shared by every workflow. |
 | Inbox and requests | absent | **request**: workflow record scoped to a node; **inbox**: installation view | Requests are journaled per workflow with a node scope; the inbox groups them across workflows for the owner. |
@@ -258,7 +258,7 @@ proper names, marked). **Disagreement** counts are code / tests / docs / registr
 | Contract | one node's revisable part of the plan: goal, card, gate, constraints, budget, `rev` | node | **contract** | (none) | **`card.contract` is a field named contract inside the contract** (19 code sites). Rename it `card.interface` in the next plan format. |
 | Card | the model-facing part of a contract (`context`, `contract`, `acceptance`, `include`, `notes`, `examples`) | node | **card** | (none) | consistent. |
 | Brief | model-facing standing text from a kit (`brief`, `planBrief`, `discoveryBrief`); also the clarify output `brief-1` and a session brief in docs | kit; workflow | **brief** (kit); **settled request** for `brief-1` (provisional) | brief for `brief-1` | `brief` 128/51/50/20; `brief.present` predicate. Owner's call whether `brief-1` is renamed. |
-| Ledger | the installation's record of spend per job run | installation | **ledger** | (none) | The proposal put it at workflow: section 2.2. |
+| Ledger | the record of spend per job run, `bench` items of each workflow's run store | workflow | **ledger** | (none) | consistent (the installation's totals are their sum). |
 | Journal | the installation's durable event log, the state's source | installation | **journal** | (none) | consistent. |
 | Ladder, rung | engine ladder (`ladder-1`): per role, ordered rungs of engines | installation, per workflow spec | **ladder**, **rung** | ladder for moves; rung for proving levels | `ladder` 123/129/104/3, `rung(s)` 135/81/53/2: three ladders (engines, moves, proving L0 to L5 and T0 to T5). Proving: **proving level** L0 to L5 (provisional). |
 | Slot | an engine server's parallel decoding slot | installation (engine) | **slot** | slot for a hole in a skeleton | `slot(s)` 228/86/81/16; [slot-model.md](../sessions/slot-model.md) means a typed hole: call it **hole** (it says "holes in a skeleton" itself). |
