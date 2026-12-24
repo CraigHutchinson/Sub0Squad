@@ -1,6 +1,11 @@
 # Harness resilience: designing out the recurring fault classes (2026-12-24)
 
-Status: design study, open (2026-12-24). Nothing was built, run or called. It reads the whole
+Status: design study, open (2026-12-24). Phase 0 (steps 1 to 3 of section 5) is built: the corpus (`tests/data/corpus/`, row 215), refusals
+with evidence that put a repeating rule on trial (`refusal.hpp`, row 216) and the golden run (`tests/data/golden-run/`, row 217). One
+correction from building step 1: `calc-haiku-3`'s accepted page test does not trip the row 204 guard (it never binds what `openPage()`
+returns), so the corpus also holds the correct test the guard refused in `calc-haiku-4` (`test-app-page/pass-9`, `refused.tsv` lists what
+must stay refused). Step 2 was built in the gate and `retryLostGate`, not as a `moves.cpp` row: the gate sees every pass's refusals, the loop
+only the last. When the study was written nothing was built, run or called. It reads the whole
 [interventions catalogue](../proving/interventions.md) (rows 107 to 213 and the open rows), the session reviews under
 [`docs/sessions/`](README.md) and [`docs/proving/`](../proving/), and the recorded runs under `out/proving/e2e/` (`calc-1` to `calc-21`,
 `calc-haiku-1` to `calc-haiku-4`, read only, with `validation/run_kpis.py`). It builds on the [rule audit](harness-rule-audit-2026-12-23.md)
