@@ -305,6 +305,36 @@ body.squad-portal .centre { min-height: 0; }
     container.replaceChildren(...lines.map((line) => el(doc, 'div', { class: 'squad-progress-line', text: line })));
   }
 
+  /**
+   * One inbox request: what it asks and its detail, the answer box, and a button per option it offers (`choices` from `state runs`). An option that
+   * carries a resolution sends it, with the typed text or else the option as the answer; one that is an answer in words ("decline", "platform=python") is
+   * put into the box, to be sent with Answer. A request that judges a rule (`needsResolution`) has no Answer, which would send no resolution and be refused,
+   * and shows its detail open: the owner judges from it.
+   */
+  function requestControl(doc, workflow, request, answer, act) {
+    const send = (resolution, fallback) => {
+      const said = answer.value.trim() || fallback;
+      if (said) act('inbox.answer', { workflow, rid: request.id, answer: said, ...(resolution ? { resolution } : {}) });
+    };
+    const choices = (Array.isArray(request.choices) ? request.choices : []).map((c) => el(doc, 'button', {
+      type: 'button', class: 'squad-request-choice', text: String(c.option ?? ''), 'data-resolution': String(c.resolution ?? ''),
+      on: { click: () => {
+        if (c.resolution) send(String(c.resolution), String(c.option ?? ''));
+        else answer.value = answer.value.trim() ? answer.value.trim() + ', ' + c.option : String(c.option ?? '');
+      } },
+    }));
+    const parts = [el(doc, 'span', { text: (request.kind ? request.kind + ': ' : '') + (request.title || request.id) + ' ' })];
+    if (request.detail) {
+      parts.push(el(doc, 'details', { class: 'squad-request-detail', ...(request.needsResolution ? { open: '' } : {}) }, [
+        el(doc, 'summary', { text: 'Detail' }),
+        el(doc, 'pre', { style: 'white-space: pre-wrap', text: String(request.detail) }),
+      ]));
+    }
+    parts.push(answer, ...choices);
+    if (!request.needsResolution) parts.push(el(doc, 'button', { type: 'button', text: 'Answer', on: { click: () => send('', '') } }));
+    return el(doc, 'div', { class: 'squad-request' }, parts);
+  }
+
   /** The controls dock: start form, routing status and controls for active runs, refreshed from `status` in-place. */
   function mountControls(doc, source, perform, confirm, readStatus, onMutated) {
     const panel = el(doc, 'details', { id: 'squad-controls', class: 'squad-controls' });
@@ -434,11 +464,7 @@ body.squad-portal .centre { min-height: 0; }
               answer = el(doc, 'input', { type: 'text', 'aria-label': 'Answer to ' + request.id, maxlength: '4000' });
               entry.requestInputs.set(request.id, answer);
             }
-            reqNodes.push(el(doc, 'div', { class: 'squad-request' }, [
-              el(doc, 'span', { text: (request.kind ? request.kind + ': ' : '') + (request.title || request.id) + ' ' }),
-              answer,
-              el(doc, 'button', { type: 'button', text: 'Answer', on: { click: () => { if (answer.value.trim()) act('inbox.answer', { workflow: run.id, rid: request.id, answer: answer.value.trim() }); } } }),
-            ]));
+            reqNodes.push(requestControl(doc, run.id, request, answer, act));
           }
           entry.requestsBox.replaceChildren(...reqNodes);
         }

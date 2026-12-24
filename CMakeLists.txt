@@ -377,6 +377,9 @@ add_test(NAME test_dom_stub COMMAND ${SUB0SQUAD_NODE} ${CMAKE_SOURCE_DIR}/tests/
 set_tests_properties(test_dom_stub PROPERTIES TIMEOUT 30)
 add_test(NAME test_browser_keys COMMAND ${SUB0SQUAD_NODE} ${CMAKE_SOURCE_DIR}/tests/browser_keys.mjs)
 set_tests_properties(test_browser_keys PROPERTIES TIMEOUT 120)
+# The portal's inbox in real Chrome: a request's detail and its options as buttons that send their resolution (web/squad-boot.js).
+add_test(NAME test_portal_inbox_browser COMMAND ${SUB0SQUAD_NODE} ${CMAKE_SOURCE_DIR}/tests/portal_inbox_browser.mjs ${CMAKE_SOURCE_DIR})
+set_tests_properties(test_portal_inbox_browser PROPERTIES TIMEOUT 120)
 add_test(NAME test_measure COMMAND ${SUB0SQUAD_NODE} ${CMAKE_SOURCE_DIR}/tests/measure_analysis.mjs)
 set_tests_properties(test_measure PROPERTIES TIMEOUT 30)
 if(Python3_Interpreter_FOUND)

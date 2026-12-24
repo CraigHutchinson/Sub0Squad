@@ -243,6 +243,9 @@ std::string workflowStatusJson(const RuntimePaths& paths, const WorkflowStore& w
             for (const auto& x : r.scope) w.str(x);
             w.endArray().key("options").beginArray();
             for (const auto& x : r.options) w.str(x);
+            // What choosing each option sends (`resolutionOf`), so that a page offers them as buttons without knowing the words; and whether one must be chosen.
+            w.endArray().kvBool("needsResolution", needsResolution(r)).key("choices").beginArray();
+            for (const auto& x : r.options) w.beginObject().kv("option", x).kv("resolution", resolutionOf(x)).endObject();
             w.endArray().endObject();
         }
         w.endArray();

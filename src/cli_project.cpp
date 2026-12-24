@@ -464,8 +464,8 @@ int cmdRequest(const RuntimePaths& paths, int argc, char** argv)
                         for (auto wf : w.get_object()) {
                             if (json::keyOf(wf) != "requests") continue;
                             for (auto r : wf.value().get_array()) {
-                                std::string id, kind, from, title, status, answer;
-                                bool blocking = false;
+                                std::string id, kind, from, title, status, answer, detail, choices;
+                                bool blocking = false, needs = false;
                                 for (auto rf : r.get_object()) {
                                     const auto k = json::keyOf(rf);
                                     if (k == "id") id = json::toString(rf.value());
@@ -475,8 +475,28 @@ int cmdRequest(const RuntimePaths& paths, int argc, char** argv)
                                     else if (k == "status") status = json::toString(rf.value());
                                     else if (k == "answer") answer = json::toString(rf.value());
                                     else if (k == "blocking") blocking = rf.value().get_bool();
+                                    else if (k == "detail") detail = json::toString(rf.value());
+                                    else if (k == "needsResolution") needs = rf.value().get_bool();
+                                    else if (k == "choices")
+                                        for (auto c : rf.value().get_array()) {
+                                            std::string option, to;
+                                            for (auto cf : c.get_object()) {
+                                                const auto ck = json::keyOf(cf);   // an on-demand key is read once
+                                                if (ck == "option") option = json::toString(cf.value());
+                                                else if (ck == "resolution") to = json::toString(cf.value());
+                                            }
+                                            choices += std::format("{}{}{}", choices.empty() ? "" : " | ", option, to.empty() ? "" : " (--resolution " + to + ")");
+                                        }
                                 }
                                 std::println("{:<5} {:<8} {:<13} {:<8}{}  {}{}", id, status, kind, from, blocking ? " (blocking)" : "", title, answer.empty() ? "" : ("  => " + answer));
+                                // An open request is answered from here: what it says and what it offers, and whether the answer must choose.
+                                if (status != "open") continue;
+                                for (std::size_t at = 0; !detail.empty() && at != std::string::npos;) {
+                                    const std::size_t end = detail.find('\n', at);
+                                    std::println("      {}", detail.substr(at, end == std::string::npos ? end : end - at));
+                                    at = end == std::string::npos ? end : end + 1;
+                                }
+                                if (!choices.empty()) std::println("      choices{}: {}", needs ? " (choose one)" : "", choices);
                             }
                         }
                     }

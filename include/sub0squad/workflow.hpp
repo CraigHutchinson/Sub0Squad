@@ -130,6 +130,14 @@ struct RequestRecord
     double raisedAt = 0, answeredAt = 0;
 };
 
+/// The resolution an offered option carries when the owner chooses it, read from its first word: `retry` ("retry", "retry with my guidance"), `uphold`,
+/// `stop` ("stop the workflow"); "" for an option that is an answer in words ("decline", "platform=python"), which the answer's text says.
+[[nodiscard]] std::string resolutionOf(std::string_view option);
+
+/// Whether an answer to `r` must name its resolution: a request that offers `uphold` asks the owner to judge a rule (workflow_jobs.cpp), and only `retry`
+/// voids the attempts the rule refused. An answer in words alone says neither, so it is refused rather than read as one or the other.
+[[nodiscard]] bool needsResolution(const RequestRecord& r);
+
 struct WorkflowRecord
 {
     std::string id;

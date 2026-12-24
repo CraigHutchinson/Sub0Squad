@@ -575,6 +575,13 @@ int main(int argc, char** argv)
             const std::string ptoken = jsonField(rpc(R"({"schema":"canvas-event-provider-1","op":"prepare","id":"p5","command":"inbox.answer","requestId":"n5","request":{"workflow":"w-000001","rid":"r-1","answer":"base 10"}})"), "confirmation");
             CHECK(contains(rpc(R"({"schema":"canvas-event-provider-1","op":"run","id":"r5","requestId":"n5","confirmation":")" + ptoken + R"("})"), "\"ok\":true") &&
                   done.size() == 2 && done[1] == R"(requestAnswer|w-000001|{"rid":"r-1","answer":"base 10","resolution":"","by":"user"})");
+            {   // An option chosen on the page sends its resolution, and the reader confirms what it decides, not only the words.
+                const std::string prepared = rpc(R"({"schema":"canvas-event-provider-1","op":"prepare","id":"p20","command":"inbox.answer","requestId":"n20","request":{"workflow":"w-000001","rid":"r-2","answer":"uphold","resolution":"uphold"}})");
+                CHECK(contains(prepared, R"("answer":"uphold","resolution":"uphold")"));
+                CHECK(contains(rpc(R"({"schema":"canvas-event-provider-1","op":"run","id":"r20","requestId":"n20","confirmation":")" + jsonField(prepared, "confirmation") + R"("})"), "\"ok\":true") &&
+                      done.size() == 3 && done[2] == R"(requestAnswer|w-000001|{"rid":"r-2","answer":"uphold","resolution":"uphold","by":"user"})");
+                if (done.size() == 3) done.pop_back();
+            }
             const std::string stoken = jsonField(rpc(R"({"schema":"canvas-event-provider-1","op":"prepare","id":"p6","command":"run.start","requestId":"n6","request":{"text":"build a calculator"}})"), "confirmation");
             CHECK(contains(rpc(R"({"schema":"canvas-event-provider-1","op":"run","id":"r6","requestId":"n6","confirmation":")" + stoken + R"("})"), "\"ok\":true") &&
                   done.size() == 3 && done[2] == R"(start||{"text":"build a calculator","agent":"mock"})");

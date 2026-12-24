@@ -676,6 +676,18 @@ int main(int, char** argv)
         const Result done = sq.cli({"request", "list", "w-000001"});
         CHECK(done.out.find("answered") != std::string::npos && done.out.find("=> metric and imperial") != std::string::npos);
         CHECK(sq.cli({"request", "answer", "w-000001", "r-1", "--answer", "again"}).exitCode != 0);                // already answered
+        // A request that judges a rule (it offers uphold, as a rule on trial does) is answered only with a resolution: an answer in words alone once read
+        // as "the rule was wrong" and voided charged attempts. The refusal names the choices; `request list` shows them with the detail.
+        CHECK(sq.cli({"request", "raise", "w-000001", "--kind", "blocker", "--title", "Rule x is disputed", "--detail", "line 3: x\nrule x", "--blocking",
+                      "--option", "retry", "--option", "uphold", "--option", "stop the workflow"}).exitCode == 0);
+        const Result listed = sq.cli({"request", "list", "w-000001"});
+        CHECK(listed.out.find("      line 3: x\n      rule x\n") != std::string::npos);
+        CHECK(listed.out.find("choices (choose one): retry (--resolution retry) | uphold (--resolution uphold) | stop the workflow (--resolution stop)") != std::string::npos);
+        const Result words = sq.cli({"request", "answer", "w-000001", "r-2", "--answer", "uphold: the rule is right"}, true);
+        CHECK(words.exitCode != 0 && words.out.find("uphold (uphold)") != std::string::npos && words.out.find("stop (stop the workflow)") != std::string::npos);
+        CHECK(sq.cli({"request", "answer", "w-000001", "r-2", "--answer", "x", "--resolution", "maybe"}).exitCode != 0);   // unknown refused
+        CHECK(sq.cli({"request", "answer", "w-000001", "r-2", "--answer", "the rule is right", "--resolution", "uphold"}).exitCode == 0);
+        CHECK(sq.cli({"request", "list", "w-000001"}).out.find("=> the rule is right") != std::string::npos);
     }
     return finish();
 }

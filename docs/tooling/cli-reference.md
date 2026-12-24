@@ -37,7 +37,7 @@ Use `--ladder FILE` with a `ladder-1` JSON file whose candidates name the suppli
 - `project watch ID` `[--since CURSOR] [--timeout 0] [--grace 300] [--json]` — returns on next milestone (`0`), terminal (`1`), daemon offline ≥ grace (`3`), or timeout (`124`), always printing `cursor`.
 - `project cancel ID` (JSON) · `project answers [--forget]`.
 - A planner declares what its harness cannot deliver (`limitations` in `plan.json`) and raises one `requirement` request; a blocking one holds every item until `request answer … --resolution retry|stop`.
-- `request list [WF]` (offline-capable) · `request raise WF [--kind question] [--from user] [--title T] [--detail D] [--blocking] [--option O]... [--scope a,b]` (JSON) · `request answer WF RID --answer TEXT [--resolution retry|uphold|stop]` (JSON; `uphold` only where the request offers it: a gate rule on trial is right).
+- `request list [WF]` (offline-capable; an open request also shows its detail and its choices, each with the `--resolution` it sends) · `request raise WF [--kind question] [--from user] [--title T] [--detail D] [--blocking] [--option O]... [--scope a,b]` (JSON) · `request answer WF RID --answer TEXT [--resolution retry|uphold|stop]` (JSON; `uphold` only where the request offers it: a gate rule on trial is right. Such a request judges a rule, so its answer must give `--resolution`: an answer in words alone is refused, naming the choices).
 - `process list` · `process show NAME` (JSON) · `process tools` · `process check FILE` · `process mends [--json | --check FILE]` · `process add NAME [--from standard] [--without STEP]... [--set PATH=VALUE]... [--describe TEXT] | [--file FILE]`.
 
 ## Kit Discovery

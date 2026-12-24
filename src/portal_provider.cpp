@@ -1018,7 +1018,10 @@ std::string prepareReply(const RpcRequest& req, const PortalAct* act, std::strin
         if (req.command != "engine.disarm") show.kv("engine", fields->engine);
         if (req.command == "engine.arm") show.kv("data class", "synthetic").kv("maximum calls", fields->maxCalls);
     } else if (req.command == "run.cancel") show.kv("run", fields->workflow);
-    else show.kv("run", fields->workflow).kv("request", fields->rid).kv("answer", fields->answer);
+    else {
+        show.kv("run", fields->workflow).kv("request", fields->rid).kv("answer", fields->answer);
+        if (!fields->resolution.empty()) show.kv("resolution", fields->resolution);   // what the answer decides is confirmed with it (an uphold charges attempts)
+    }
     show.endObject();
     const std::string title = mock ? std::string{mock->label} + "?" : req.command == "run.start" ? (fields->agent == "llm" ? "Start a run on the local model?" : "Start a run?")
                         : req.command == "run.cancel" ? "Cancel this run?" : "Send this answer?";

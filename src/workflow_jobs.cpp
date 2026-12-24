@@ -114,8 +114,20 @@ std::vector<const RequestRecord*> trialsOf(const WorkflowRecord& wf, const std::
     return asked;
 }
 
-/// Whether the owner found the rule of a trial wrong: any answer but `uphold` or `stop` (`retry`, or none given, as everywhere a blocker is answered).
-bool foundWrong(const RequestRecord& r) { return r.status == "answered" && r.resolution != "uphold" && r.resolution != "stop"; }
+/// Whether the owner found `rule` wrong when it refused pass `n` of `node`, so that the attempts it refused are charged to no one: the latest answered trial
+/// at that pass says `retry`, and the rule was never upheld for the node. An uphold is final (`ruleOnTrial` asks no more) and says every attempt stays
+/// charged, the ones an earlier `retry` voided included: the rule that refused them is the rule the owner has since found right. An answer that names no
+/// resolution is no judgement either way (the daemon refuses one, `needsResolution`).
+bool foundWrong(const WorkflowRecord& wf, const std::string& node, const std::string& rule, int n)
+{
+    const RequestRecord* last = nullptr;
+    for (const RequestRecord* r : trialsOf(wf, node, rule, 0)) {
+        if (r->status != "answered") continue;
+        if (r->resolution == "uphold") return false;
+        if (r->attempt == n) last = r;
+    }
+    return last && last->resolution == "retry";
+}
 }  // namespace
 
 NodeView viewOf(const WorkItem& it, const Mine& mine, const WorkflowRecord& wf)
@@ -133,7 +145,7 @@ NodeView viewOf(const WorkItem& it, const Mine& mine, const WorkflowRecord& wf)
     std::set<int> harnessVoided;
     for (const JobRecord* j : mine.of(it.id))
         if (j->spec.role == "gate" && j->state == JobState::failed)
-            if (const auto said = verdictOf(*j); said && said->onTrial && std::ranges::any_of(trialsOf(wf, it.id, said->onTrial->rule, static_cast<int>(j->spec.attempt)), [](const RequestRecord* r) { return foundWrong(*r); }))
+            if (const auto said = verdictOf(*j); said && said->onTrial && foundWrong(wf, it.id, said->onTrial->rule, static_cast<int>(j->spec.attempt)))
                 harnessVoided.insert(said->onTrial->attempts.begin(), said->onTrial->attempts.end());
     for (const JobRecord* j : mine.of(it.id)) {
         if (!terminalJob(j)) v.active = true;

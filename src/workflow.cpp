@@ -30,6 +30,17 @@ bool runsRole(const EngineProfile& engine, bool chat)
 }
 }  // namespace
 
+std::string resolutionOf(std::string_view option)
+{
+    const std::string_view first = option.substr(0, option.find(' '));
+    return first == "retry" || first == "uphold" || first == "stop" ? std::string{first} : std::string{};
+}
+
+bool needsResolution(const RequestRecord& r)
+{
+    return std::ranges::any_of(r.options, [](const std::string& o) { return resolutionOf(o) == "uphold"; });
+}
+
 const char* toString(WorkflowState s)
 {
     switch (s) { case WorkflowState::running: return "running"; case WorkflowState::awaitingPlan: return "awaiting-plan"; case WorkflowState::paused: return "paused"; case WorkflowState::succeeded: return "succeeded"; case WorkflowState::failed: return "failed"; case WorkflowState::cancelled: return "cancelled"; }

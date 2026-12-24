@@ -103,7 +103,14 @@ std::string Daemon::Impl::answerRequest(const std::string& wfId, const std::stri
     if (req->status != "open") return "request " + rid + " is already answered";
     if (answer.size() > 4000) return "answer is too long";
     if (resolution != "" && resolution != "retry" && resolution != "stop" && resolution != "uphold") return "resolution must be retry, uphold or stop";
-    if (resolution == "uphold" && std::ranges::find(req->options, "uphold") == req->options.end()) return "request " + rid + " offers no uphold: answer retry or stop";
+    if (resolution == "uphold" && !needsResolution(*req)) return "request " + rid + " offers no uphold: answer retry or stop";
+    // Judging a rule voids charged attempts only on `retry`; an answer that names no resolution would be read as some judgement the owner did not make.
+    if (resolution.empty() && needsResolution(*req)) {
+        std::string choices;
+        for (const auto& o : req->options)
+            if (const std::string to = resolutionOf(o); !to.empty()) choices += (choices.empty() ? "" : ", ") + to + " (" + o + ")";
+        return "request " + rid + " asks you to judge, so the answer must say which: give a resolution, one of " + choices;
+    }
     if (req->from == "planner" && req->kind == "clarification" && resolution != "stop") {   // the planning questions: the answer must be one the brief can be made from
         std::ifstream in(std::filesystem::path{wf->spec.sandboxDir} / "questions.json");
         std::stringstream ss;
