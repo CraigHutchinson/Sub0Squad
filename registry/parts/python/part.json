@@ -7,7 +7,7 @@
   "sourceGlob": "**/*.py",
   "importPattern": "from\\s+([\\w.]+)\\s+import\\s+\\(?([\\w, \\t]+)",
   "moduleFiles": ["{module}.py", "{module}/__init__.py"],
-  "stubFunction": "def {name}(*args, **kwargs):\n    raise NotImplementedError\n",
+  "stubFunction": "def {name}(*args, **kwargs):\n    return None\n",
   "needs": ["python3"],
   "cannot": ["reach the internet"]
 }

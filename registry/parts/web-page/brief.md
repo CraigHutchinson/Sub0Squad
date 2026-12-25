@@ -1,1 +1,1 @@
-index.html loads modules (`<script type="module">`, static `import` from './NAME.js'); never paste their code into it: the harness builds the one-file copy, which opens from disk with no server, so a page that must open from disk still loads modules.
+index.html, at the root, loads modules by their path from there (`<script type="module" src="./src/NAME.js">`), and a module in src/ imports another from './NAME.js'; never paste their code into it: the harness builds the one-file copy, which opens from disk with no server, so a page that must open from disk still loads modules.

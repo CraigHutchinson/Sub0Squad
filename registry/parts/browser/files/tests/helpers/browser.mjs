@@ -9,7 +9,7 @@ import { extname, join, resolve, sep } from 'node:path';
 
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml',
   '.png': 'image/png', '.jpg': 'image/jpeg', '.wav': 'audio/wav', '.mp3': 'audio/mpeg', '.wasm': 'application/wasm' };
-const KEYS = { Enter: 13, Escape: 27, Backspace: 8, Tab: 9, Delete: 46, ArrowLeft: 37, ArrowUp: 38, ArrowRight: 39, ArrowDown: 40, Home: 36, End: 35,
+const KEYS = { Enter: 13, Escape: 27, Backspace: 8, Tab: 9, Delete: 46, ArrowLeft: 37, ArrowUp: 38, ArrowRight: 39, ArrowDown: 40, Home: 36, End: 35, Insert: 45,
   PageUp: 33, PageDown: 34, Shift: 16, Control: 17, Alt: 18, Meta: 91, ' ': 32 };
 const MODIFIERS = { Alt: 1, Control: 2, Meta: 4, Shift: 8 };
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -160,7 +160,7 @@ async function sharedBrowser(found, width, height) {
   return shared.ready;
 }
 
-/** Opens a page. `path` is a file of the workspace; or give `html` (it may import '/src/x.js'); or a whole `url`. */
+/** Opens a page. `path` is a file of the workspace ('index.html'); or give `html`, a page of your own at the root (it may import '/src/x.js'); or a whole `url`. */
 export async function openPage({ root = process.cwd(), path = '/', html, url, width = 1280, height = 800 } = {}) {
   const found = findChrome();
   if (!found) throw infra('no Chrome or Chromium found (SUB0SQUAD_CHROME names one)');
@@ -183,8 +183,9 @@ export async function openPage({ root = process.cwd(), path = '/', html, url, wi
     throw infra('Chrome did not open a page: ' + e.message);
   }
   browser.pages.set(session, listeners);
-  /** Any DevTools protocol method, so nothing the browser can do is out of reach. */
+  /** Any DevTools protocol method, so nothing the browser can do is out of reach: page.send('Network.enable'). */
   const send = (method, params = {}, sessionId = session) => browser.send(method, params, sessionId);
+  /** Calls fn(params) for each DevTools protocol event of that name, its parameters as the protocol gives them: page.on('Network.requestWillBeSent', (e) => e.request.url). Page errors and console text are already in `errors` and `logs`. */
   const on = (method, fn) => listeners.set(method, [...(listeners.get(method) ?? []), fn]);
 
   const errors = [], logs = [], dialogs = [];
@@ -214,14 +215,16 @@ export async function openPage({ root = process.cwd(), path = '/', html, url, wi
   await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
   await send('Page.addScriptToEvaluateOnNewDocument', { source: TAP_AUDIO });
 
-  /** Runs a function (or an expression) inside the page and returns its value; promises are awaited. */
+  /** Runs a function (or an expression) inside the page and returns its value; promises are awaited. Arguments and the value travel as JSON: return text or numbers, not elements. */
   page.eval = async (code, ...args) => {
     const expression = typeof code === 'function' ? `(${code})(...${JSON.stringify(args)})` : code;
     const r = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true, userGesture: true });
     if (r.exceptionDetails) throw new Error('in the page: ' + (r.exceptionDetails.exception?.description ?? r.exceptionDetails.text));
     return r.result.value;
   };
+  /** Waits until a function (or an expression) run inside the page gives a true value, and returns it: page.waitFor((id) => document.getElementById(id).textContent !== '', { args: ['a'], timeout: 5000 }). */
   page.waitFor = async (code, { timeout: asked, args = [] } = {}) => {
+    if (typeof code !== 'function' && typeof code !== 'string') throw new Error(`page.waitFor takes a condition (a function or an expression), not ${JSON.stringify(code)}: wait for a fact, never for a time`);
     const timeout = waitLimit(asked);
     for (const until = Date.now() + timeout; ; await wait(25)) {
       const value = await page.eval(code, ...args).catch((e) => (Date.now() < until ? false : Promise.reject(e)));
@@ -233,15 +236,23 @@ export async function openPage({ root = process.cwd(), path = '/', html, url, wi
     const fired = new Promise((done) => loads.push(done));
     const r = await go();
     if (r?.errorText) throw new Error('could not open the page: ' + r.errorText);
+    if (r?.frameId && !r.loaderId) return;   // only the fragment changed: the same document stays, and no load follows
     let late;
     await Promise.race([fired, new Promise((r) => { late = setTimeout(r, 5000); })]);
     clearTimeout(late);
   };
-  page.goto = (to) => loaded(() => send('Page.navigate', { url: to.startsWith('/') ? origin + to : to }));
+  /** Goes where a link to `to` on the page would: '/other.html', 'other.html', '?x=1', '#a=1' or a whole URL. As in any browser, a change of the '#...' alone keeps the page as it is and fires hashchange: call reload() after it to start the page anew with it. */
+  page.goto = async (to) => {
+    const { currentIndex, entries } = await send('Page.getNavigationHistory');
+    const here = entries[currentIndex]?.url ?? '';
+    const base = /^https?:/.test(here) ? here : origin + '/';
+    if (!URL.canParse(to, base)) throw new Error(`page.goto: ${JSON.stringify(to)} is no address; give a path ('/index.html'), a fragment ('#a=1') or a whole URL`);
+    return loaded(() => send('Page.navigate', { url: new URL(to, base).href }));
+  };
   page.setContent = (content) => { pages.set('/__page.html', content); return page.goto('/__page.html'); };
   page.reload = () => loaded(() => send('Page.reload', { ignoreCache: true }));
 
-  /** Where an element is on screen, after real layout; null when it is missing or takes no space. Supports CSS selectors and `text=<label>`. */
+  /** Where an element is on screen, after real layout; { x, y, width, height }, or null when it is missing or takes no space. Supports CSS selectors and `text=<label>`. */
   page.box = (selector) => page.eval((s) => {
     let e = null;
     if (s.startsWith('text=')) {
@@ -288,12 +299,14 @@ export async function openPage({ root = process.cwd(), path = '/', html, url, wi
       }
       const r = e?.getBoundingClientRect();
       return !!r && r.width > 0 && r.height > 0;
-    }, { args: [at] });
+    }, { args: [at] }).catch((e) => {   // the selector, not this helper's own code, is what the reader can act on
+      throw /^not true within/.test(e.message) ? new Error(`nothing visible matches ${at}` + (e.message.match(/\npage errors: .*/s)?.[0] ?? '')) : e;
+    });
     const b = await page.box(at);
     return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
   };
   const mouse = (type, p, button = 'none', clickCount = 0) => {
-    if (!p || !Number.isFinite(p.x) || !Number.isFinite(p.y)) throw new Error('mouse ' + type + ': invalid coordinates ' + JSON.stringify(p));
+    if (!p || !Number.isFinite(p.x) || !Number.isFinite(p.y)) throw new Error(`mouse ${type}: ${JSON.stringify(p)} is no place: give a selector or { x, y }`);
     return send('Input.dispatchMouseEvent', { type, x: p.x, y: p.y, button, buttons: button === 'left' ? 1 : button === 'right' ? 2 : 0, clickCount });
   };
   /** Real pointer input at an element's centre (or {x,y}): whatever is on top receives it. */
@@ -321,20 +334,32 @@ export async function openPage({ root = process.cwd(), path = '/', html, url, wi
     await touch('touchEnd');
   };
   page.wheel = async (at, deltaY, deltaX = 0) => { const p = await point(at); await send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: p.x, y: p.y, deltaX, deltaY }); };
+  // What a key is often called, and what it is. A name that is no key is refused: sent as it is, the browser would ignore it and the test would blame the page.
+  const ALIASES = { Ctrl: 'Control', Cmd: 'Meta', Command: 'Meta', Option: 'Alt', Esc: 'Escape', Space: ' ', Up: 'ArrowUp', Down: 'ArrowDown', Left: 'ArrowLeft', Right: 'ArrowRight', Del: 'Delete' };
+  const keyNamed = (name) => {
+    const key = ALIASES[name] ?? name;
+    if ([...key].length !== 1 && !(key in KEYS) && !/^F([1-9]|1[0-2])$/.test(key))
+      throw new Error(`'${name}' is no key this helper knows: one character, F1 to F12, or ${Object.keys(KEYS).map((k) => (k === ' ' ? 'Space' : k)).join(', ')}`);
+    return key;
+  };
   const keyEvent = (type, key, modifiers) => {
     const code = key === ' ' ? 'Space' : /^[a-z]$/i.test(key) ? 'Key' + key.toUpperCase() : /^\d$/.test(key) ? 'Digit' + key : key;
     // Only letters and digits have a virtual key code equal to their character code: '.' is Delete's and '-' is Insert's, so punctuation sends its text alone.
-    const vk = KEYS[key] ?? (/^[a-z0-9]$/i.test(key) ? key.toUpperCase().charCodeAt(0) : 0);
+    const vk = KEYS[key] ?? (/^F\d+$/.test(key) ? 111 + Number(key.slice(1)) : /^[a-z0-9]$/i.test(key) ? key.toUpperCase().charCodeAt(0) : 0);
     const text = type === 'keyDown' && !(modifiers & 6) ? (key === 'Enter' ? '\r' : key.length === 1 ? key : undefined) : undefined;
     return send('Input.dispatchKeyEvent', { type, key, code, modifiers, windowsVirtualKeyCode: vk, text });
   };
-  page.keyDown = (key) => keyEvent('keyDown', key, MODIFIERS[key] ?? 0);
-  page.keyUp = (key) => keyEvent('keyUp', key, 0);
+  page.keyDown = async (key) => keyEvent('keyDown', keyNamed(key), MODIFIERS[keyNamed(key)] ?? 0);
+  page.keyUp = async (key) => keyEvent('keyUp', keyNamed(key), 0);
   /** Presses and releases one key or chord: 'a', 'Enter', 'ArrowUp', ' ', 'Control+s'. */
   page.press = async (chord) => {
     const parts = chord.length > 1 ? chord.split('+') : [chord];
-    const key = parts.pop();
-    const modifiers = parts.reduce((m, p) => m | (MODIFIERS[p] ?? 0), 0);
+    const key = keyNamed(parts.pop());
+    const modifiers = parts.reduce((m, p) => {
+      const held = MODIFIERS[keyNamed(p)];
+      if (!held) throw new Error(`page.press: '${p}' is not held with another key; the ones that are: ${Object.keys(MODIFIERS).join(', ')}`);
+      return m | held;
+    }, 0);
     await keyEvent('keyDown', key, modifiers);
     await keyEvent('keyUp', key, modifiers);
   };

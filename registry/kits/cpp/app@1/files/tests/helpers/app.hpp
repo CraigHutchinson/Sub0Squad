@@ -1,6 +1,6 @@
 #pragma once
 // Runs the project's program and returns what it printed. ONE string is ONE argument, as given (app::run("sample label") gives the program the single argument
-// `2 + 2`), except that a string starting with '-' is a command line of options written as in a shell: app::run("--degrees \"sin(90)\"");
+// `sample label`), except that a string starting with '-' is a command line of options written as in a shell: app::run("--degrees \"sin(90)\"");
 // or SEVERAL strings, one per argument, passed exactly as given: app::run("--name", "sample label"). No string: the program with no arguments. The program's path is supplied by the build; do not use APP_PATH yourself.
 #include <cstdio>
 #include <string>

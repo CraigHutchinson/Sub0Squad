@@ -110,7 +110,7 @@ int main()
         plan.scaffold = {{"calc/app.py", "from calc.engine import evaluate, parse, tidy\n"}, {"calc/engine.py", "def parse(text):\n    return text\nfrom calc.words import tidy\n"}};
         const auto made = mendScaffoldImports(plan);
         CHECK_EQ(made.size(), std::size_t{2});
-        CHECK(plan.scaffold[1].content.ends_with("from calc.words import tidy\ndef evaluate(*args, **kwargs):\n    raise NotImplementedError\n"));
+        CHECK(plan.scaffold[1].content.ends_with("from calc.words import tidy\ndef evaluate(*args, **kwargs):\n    return None\n"));
     }
     {   // an import of a file the project type ships is not a missing scaffold file
         Plan plan;

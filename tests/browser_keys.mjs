@@ -18,6 +18,31 @@ if (findChrome()) {
   await assert.rejects(page.fill('#nope', '1'), /nothing matches #nope; the page has input#a/);
   await page.fill('#a', '');
   assert.equal(await page.eval(() => document.querySelector('#a').value), '');
+  // goto takes what a link takes; a change of the fragment alone keeps the page, as a browser does (calc-haiku-full-4: a bare '#...' failed twelve attempts)
+  await page.setContent('<title>one</title><p id="p">x</p>');
+  await page.eval(() => { window.kept = true; });
+  await page.goto('#op=modulo');
+  assert.deepEqual(await page.eval(() => [location.hash, window.kept]), ['#op=modulo', true]);
+  await page.reload();
+  assert.deepEqual(await page.eval(() => [location.hash, window.kept ?? null]), ['#op=modulo', null]);
+  await page.goto('__page.html?x=1');
+  assert.equal(await page.eval(() => location.pathname + location.search), '/__page.html?x=1');
+  await page.goto(page.origin + '/__page.html#a=1');
+  assert.equal(await page.eval(() => location.hash), '#a=1');
+  await assert.rejects(page.goto('http://'), /page\.goto: "http:\/\/" is no address; give a path/);
+  // each refusal says what is taken, in the test's own terms
+  await assert.rejects(page.waitFor(500), /takes a condition .* not 500/);
+  await assert.rejects(page.click('#nope'), /^Error: nothing visible matches #nope/);
+  await assert.rejects(page.click(100, 50), /100 is no place: give a selector or \{ x, y \}/);
+  await assert.rejects(page.press('Entr'), /'Entr' is no key this helper knows: .*Enter/);
+  await assert.rejects(page.press('a+b'), /'a' is not held with another key; .*Control/);
+  // the names a key is often called by reach the page as the key
+  await page.eval(() => { window.keys = []; addEventListener('keydown', (e) => window.keys.push([e.key, e.ctrlKey, e.keyCode])); });
+  for (const chord of ['Esc', 'Ctrl+k', 'Space', 'F5', '+']) await page.press(chord);
+  assert.deepEqual(await page.eval(() => window.keys), [['Escape', false, 27], ['k', true, 75], [' ', false, 32], ['F5', false, 116], ['+', false, 0]]);
   await page.close();
+  const named = await openPage({ path: 'package.json', root: new URL('../registry/parts/web-page/files', import.meta.url).pathname });
+  assert.equal(await named.eval(() => JSON.parse(document.body.innerText).type), 'module');
+  await named.close();
 }
 process.exit(0);

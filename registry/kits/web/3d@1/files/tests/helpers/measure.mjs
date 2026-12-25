@@ -59,7 +59,7 @@ export async function openMeasured(options = {}) {
   return page;
 }
 
-/** The frames drawn while `during()` runs (or for `ms`), and what each object is. */
+/** `{ frames, info }`: the frames drawn while `during()` runs (or for `during` ms), which kinematics and its like take, and what each object is, by id. */
 export async function record(page, during) {
   await page.eval(() => { window.__measure.frames = []; });
   if (typeof during === 'number') await new Promise((r) => setTimeout(r, during));
