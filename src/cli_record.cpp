@@ -7,13 +7,13 @@
 #include "sub0squad/run_artefacts.hpp"
 #include "sub0squad/plan.hpp"
 #include "sub0squad/record_check.hpp"
+#include "sub0squad/run_folder.hpp"
 #include "sub0squad/run_record.hpp"
 #include "sub0squad/run_store.hpp"
 
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
-#include <expected>
 #include <filesystem>
 #include <fstream>
 #include <optional>
@@ -27,15 +27,6 @@ namespace sub0squad::cli {
 namespace fs = std::filesystem;
 
 namespace {
-
-/// The directory of the workflow `target` names: an id of this installation, or a workflow's directory (a recorded run).
-std::expected<fs::path, std::string> workflowDirOf(const RuntimePaths& paths, const std::string& target)
-{
-    std::error_code ec;
-    if (const fs::path dir = paths.workflowsDir() / target; !target.empty() && fs::is_directory(dir, ec)) return fs::weakly_canonical(dir, ec);
-    if (fs::is_directory(target, ec)) return fs::weakly_canonical(target, ec);
-    return std::unexpected("workflow '" + target + "' not found");
-}
 
 /// The node an item of the store is about, as its data names it (`item`, or `node`); "" when it names none.
 std::string itemNodeOf(const sub0canvas::StoredItem& stored)
@@ -67,7 +58,7 @@ int cmdBundle(const RuntimePaths& paths, int argc, char** argv)
     }
     if (target.empty()) { std::println(stderr, "usage: sub0squad project bundle WF [--scope plan|node:ID|product|all] [--out FILE]"); return 2; }
 
-    const auto found = workflowDirOf(paths, target);
+    const auto found = runFolder(paths, target);
     if (!found) { std::println(stderr, "project bundle: {}", found.error()); return 2; }
     const fs::path& wfDir = *found;
     std::error_code ec;
@@ -267,7 +258,7 @@ int cmdItems(const RuntimePaths& paths, int argc, char** argv)
         else { std::println(stderr, "project items: unknown option '{}'", a); return 2; }
     }
     if (target.empty()) { std::println(stderr, "usage: sub0squad project items WF [--layer L]... [--kind K]... [--node ID] [--state S]... [--find TEXT] [--private] [--texts] [--json]"); return 2; }
-    const auto dir = workflowDirOf(paths, target);
+    const auto dir = runFolder(paths, target);
     if (!dir) { std::println(stderr, "project items: {}", dir.error()); return 2; }
     const LoadedRunStore loaded = loadRunStore(*dir / "store");
     sub0canvas::Query every = q;
@@ -311,7 +302,7 @@ int cmdShow(const RuntimePaths& paths, int argc, char** argv)
         else { std::println(stderr, "project show: unknown option '{}'", a); return 2; }
     }
     if (key.empty()) { std::println(stderr, "usage: sub0squad project show WF KEY [--json]"); return 2; }
-    const auto dir = workflowDirOf(paths, target);
+    const auto dir = runFolder(paths, target);
     if (!dir) { std::println(stderr, "project show: {}", dir.error()); return 2; }
     const LoadedRunStore loaded = loadRunStore(*dir / "store");
     const auto* it = loaded.store.item(key);
@@ -349,7 +340,7 @@ int cmdAccepted(const RuntimePaths& paths, int argc, char** argv)
         else { std::println(stderr, "project accepted: unknown option '{}'", a); return 2; }
     }
     if (target.empty()) { std::println(stderr, "usage: sub0squad project accepted WF [NODE] [--json]"); return 2; }
-    const auto dir = workflowDirOf(paths, target);
+    const auto dir = runFolder(paths, target);
     if (!dir) { std::println(stderr, "project accepted: {}", dir.error()); return 2; }
     std::error_code ec;
     std::vector<std::string> nodes;
@@ -383,7 +374,7 @@ int cmdCheckRecord(const RuntimePaths& paths, int argc, char** argv)
         else { std::println(stderr, "project check-record: unknown option '{}'", a); return 2; }
     }
     if (target.empty()) { std::println(stderr, "usage: sub0squad project check-record WF [--report] [--json]"); return 2; }
-    const auto dir = workflowDirOf(paths, target);
+    const auto dir = runFolder(paths, target);
     if (!dir) { std::println(stderr, "project check-record: {}", dir.error()); return 2; }
     const auto faults = checkRecord(*dir);
     if (jsonOut) {

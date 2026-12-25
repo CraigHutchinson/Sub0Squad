@@ -51,7 +51,10 @@ struct Concern
 /// The kinds a concern may name, in the order the prompt lists them.
 [[nodiscard]] const std::vector<std::string>& concernKinds();
 
-/// Takes every `=== CONCERN: kind ===` block out of `reply` and returns them in order. A block ends at `=== END CONCERN ===`, at the next line that
+/// Whether an entry was filled in to say there is nothing to say: empty, or the whole text a word for none ("None.", "n/a", "no concerns at this time").
+[[nodiscard]] bool saysNothing(std::string_view text);
+
+/// Takes every `=== CONCERN: kind ===` block out of `reply` and returns them in order, without those that say nothing. A block ends at `=== END CONCERN ===`, at the next line that
 /// starts with `=== `, or at the end of the reply. The rest of the reply is left as it was, minus the blocks.
 [[nodiscard]] std::vector<Concern> takeConcerns(std::string& reply);
 

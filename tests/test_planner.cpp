@@ -978,6 +978,18 @@ Split: write
         CHECK(blocks.size() == 2 && rest.find("=== FILE") == std::string::npos && rest.find("\"schema\"") != std::string::npos);
         CHECK(slurp(d / "planner.json").find("slot fill") != std::string::npos);   // the plan-lint scalars are kept with the record
     }
+    {   // A reply continued over turns begins the cut file again: the later whole block stands, the files before it are kept, and no header is read as text.
+        std::string rest;
+        std::vector<std::string> cut;
+        const std::string first = "=== FILE: a.h ===\nint a();\n=== END FILE ===\n", half = "=== FILE: b.h ===\nint b();\nint", whole = "=== FILE: b.h ===\nint b();\nint c();\n=== END FILE ===\n";
+        const auto again = extractFileBlocks(first + half + "\n" + whole, rest, &cut);
+        CHECK(again.size() == 2 && again[0].content == "int a();\n" && again[1].path == "b.h" && again[1].content == "int b();\nint c();\n");
+        CHECK(cut.empty() && rest.find("===") == std::string::npos);
+        // Part of a file never replaces the whole one; a file that was never ended is named, wherever it stands.
+        const auto kept = extractFileBlocks(whole + "=== FILE: d.h ===\nint d\n" + first + half, rest, &cut);
+        CHECK(kept.size() == 3 && kept[0].content == "int b();\nint c();\n" && kept[1].content == "int d\n" && kept[2].content == "int a();\n");
+        CHECK(cut == std::vector<std::string>{"d.h"});
+    }
     {   // A long refused reply is not put back into the conversation (no stand-in the model could copy: it did, in the first real probe): the request is
         // asked again with the reasons, in a conversation of a system and a user message only.
         const fs::path d = makeTempDir("planner-long");

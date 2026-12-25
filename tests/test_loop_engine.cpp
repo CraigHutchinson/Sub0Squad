@@ -341,8 +341,23 @@ int main()
         CHECK(revise && revise->decisionJson.find("\"take\":[\"f1\"]") != std::string::npos);
         CHECK(std::ranges::any_of(acts, [](const WorkflowAction& a) { return a.kind == WorkflowAction::Kind::raiseRequest && a.request.from == "arbitrator" && !a.request.blocking; }));
         CHECK(std::ranges::any_of(acts, [](const WorkflowAction& a) { return a.kind == WorkflowAction::Kind::startJob && a.job.role == "agent" && a.job.attempt == 2; }));
-        s.run(acts);
+        acts = authorAndGate(s, "a", 2, s.run(acts));
         CHECK(std::ranges::count_if(s.jobs.jobs(), [](const JobRecord& j) { return j.spec.role == "arbitrate"; }) == 1);
+        // The node is accepted by the decision that stands: the owner's question is no deficiency of it, stays in the inbox, and is named when the run ends.
+        const Review clean = reviewOfPass("a", 2, "other-engine", {});
+        sb.write("a", 2, "review.json", toJson(clean));
+        sb.write("a", 2, "review-2.json", toJson(clean));
+        for (const auto& id : s.run(acts)) s.finishJob(id, JobState::succeeded, reviewResult(clean));
+        acts = s.step();
+        const WorkflowAction* accept = decisionOf(acts, "accept");
+        CHECK(accept && !accept->decisionJson.contains("open-requests"));
+        for (int guard = 0; guard < 10 && s.wfs.find("w-000001")->state == WorkflowState::running; ++guard) {
+            for (const auto& id : s.run(acts)) s.finishJob(id, JobState::succeeded);
+            acts = s.step();
+        }
+        const WorkflowRecord& ended = *s.wfs.find("w-000001");
+        CHECK(ended.state == WorkflowState::succeeded && ended.note.contains("from 'arbitrator'"));
+        CHECK(ended.requests.size() == 1 && ended.requests[0].status == "open");
     }
     for (const bool revised : {true, false}) {   // 12.4: the author's scope leaves a question open: the parent is asked, revises the contract (next pass works to it) or declines
         SCENARIO(revised ? "loop-contract-request-revised" : "loop-contract-request-declined");

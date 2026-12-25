@@ -507,6 +507,7 @@ const char* kindName(WorkflowAction::Kind k)
         case WorkflowAction::Kind::sendDown: return "sendDown";
         case WorkflowAction::Kind::raiseRequest: return "raiseRequest";
         case WorkflowAction::Kind::answerRequest: return "answerRequest";
+        case WorkflowAction::Kind::settleRequest: return "settleRequest";
         case WorkflowAction::Kind::setStrategy: return "setStrategy";
         case WorkflowAction::Kind::settleBrief: return "settleBrief";
         case WorkflowAction::Kind::reviseContract: return "reviseContract";
@@ -523,7 +524,8 @@ std::string WorkflowAction::toJson() const
     switch (kind) {
         case Kind::startJob: w.kvRaw("job", job.toJson()); break;
         case Kind::loadPlan: break;
-        case Kind::answerRequest: w.kv("rid", request.id).kv("answer", request.answer); break;
+        case Kind::answerRequest:
+        case Kind::settleRequest: w.kv("rid", request.id).kv("answer", request.answer); break;
         case Kind::recordDecision:
             w.kv("item", item).kv("attempt", attempt).kv("action", decisionAction).kv("tier", decisionTier);
             if (!decisionJson.empty()) w.kvRaw("decision", decisionJson);

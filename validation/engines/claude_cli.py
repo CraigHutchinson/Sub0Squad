@@ -11,6 +11,7 @@ goes in the system prompt, which is sent first, so a later call with the same sy
 a twentieth on Sonnet 5.6) instead of paying for it again. A system prompt under the model's minimum (512 tokens on Haiku 5.5 and Sonnet 5.6) is not
 cached at all. What a call wrote to and read from the cache is in its usage, so a run shows whether the layout works.
 """
+import functools
 import json
 import os
 import re
@@ -84,12 +85,42 @@ def streamed(prompt, images):
     return json.dumps({"type": "user", "message": {"role": "user", "content": blocks}}) + "\n"
 
 
+HEADER = re.compile(r"^=== (?:FILE|EDIT): \S.* ===[ \t]*$", re.M)
+BLOCK_END = re.compile(r"^=== END\b", re.M)
+
+
+def first_line(body):
+    """The first line of a block's body that is not a code fence."""
+    return next((line.strip() for line in body.splitlines() if line.strip() and not line.startswith("```")), "")
+
+
+def resumed(partial, turn):
+    """`partial` with the next turn of the same reply. Told to resume, a model goes on with the text, or begins the cut file again, or the next one: a block
+    begun again replaces its cut one, the whole blocks before it stand, and a header always begins a line, so no reader takes it for a file's text."""
+    header = HEADER.search(turn)
+    if not partial or not header or BLOCK_END.search(turn, 0, header.start()):
+        return partial + turn
+    before = turn[:header.start()].strip()
+    opened = next(reversed(list(HEADER.finditer(partial))), None)
+    if opened and BLOCK_END.search(partial, opened.end()):
+        opened = None
+    if opened and opened[0].strip() == header[0].strip():
+        was, now = first_line(partial[opened.end():]), first_line(turn[header.end():])
+        if before or not was or now.startswith(was):
+            return partial[:opened.start()] + turn[header.start():]
+        return partial + turn[header.end():].removeprefix("\n")   # the header said once more, then the text goes on
+    whole, line = partial[:partial.rfind("\n") + 1], partial[partial.rfind("\n") + 1:]
+    if line and not before and header[0].startswith(line):
+        return whole + turn[header.start():]   # cut inside the header itself
+    return partial + ("\n" if line and not before else "") + turn
+
+
 def reply_of(output):
     """(the command line's `result` object, the model's whole text). A reply that runs past CLAUDE_CODE_MAX_OUTPUT_TOKENS is continued by the command line
     itself, up to three more turns ("Output token limit hit. Resume directly"), and `result` holds the LAST turn only: the reply is the text of every
-    turn, joined where the model was told to pick up (calc-haiku-full-3: a design division lost its first half twice, was refused for the modules it no
+    turn, joined by `resumed` where the model was told to pick up (calc-haiku-full-3: a design division lost its first half twice, was refused for the modules it no
     longer held, and the run failed). The command line's own messages carry the model `<synthetic>` and are no part of it."""
-    result, texts = None, []
+    result, turns = None, []
     for line in output.splitlines():
         entry = json.loads(line) if line.startswith("{") else {}
         if entry.get("type") == "result":
@@ -97,10 +128,10 @@ def reply_of(output):
         elif entry.get("type") == "assistant":
             message = entry.get("message") or {}
             if message.get("model") != "<synthetic>":
-                texts += [str(block.get("text") or "") for block in message.get("content") or [] if block.get("type") == "text"]
+                turns += [str(block.get("text") or "") for block in message.get("content") or [] if block.get("type") == "text"]
     if result is None:
         raise ValueError("the stream has no result")
-    return result, "".join(texts)
+    return result, functools.reduce(resumed, turns, "")
 
 
 def call(cli, model, system, prompt, *, images=(), effort=None, max_output=None, budget_usd=None, timeout=300):

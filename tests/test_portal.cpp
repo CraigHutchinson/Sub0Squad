@@ -14,6 +14,8 @@
 #include "sub0canvas/claims.hpp"
 #include "sub0squad/client.hpp"
 #include "sub0squad/daemon.hpp"
+#include "sub0squad/journal.hpp"
+#include "sub0squad/workflow.hpp"
 #include "sub0squad/runner.hpp"
 #include <print>
 #include "sub0squad/orchestration_layer.hpp"
@@ -832,6 +834,16 @@ int main(int argc, char** argv)
         const fs::path home = makeTempDir("s0q-portal-http");
         const fs::path portFile = home / "portal.port";
         sub0platform::setEnvironment("SUB0SQUAD_HOME", home.string());
+        const fs::path artWf = home / "elsewhere" / "run";   // where `--sandbox` put it: the home's journal says so
+        {
+            WorkflowSpec art;
+            art.task = "artefacts";
+            art.sandboxDir = artWf.string();
+            const RuntimePaths paths{home / "state", home / "run"};
+            CHECK_EQ(paths.ensureDirectories(), std::string{});
+            auto journal = Journal::open(paths.journalDir());
+            CHECK(journal && journal->append("workflowSubmitted", wfbody::submitted("w-art1", art)));
+        }
 
         sub0platform::ProcessSpec spec{
             .argv = {argv[1], "portal", "--port", "0", "--port-file", portFile.string()},
@@ -897,7 +909,6 @@ int main(int argc, char** argv)
                 CHECK(contains(sitePortRpc, "404 Not Found"));
 
                 // Safe read-only GET /artifacts/<workflowId>/<filename> route.
-                const fs::path artWf = home / "state" / "workflows" / "w-art1";
                 const WorkflowLayout artLayout{artWf};
                 put(artWf / "drive.txt", "DRIVE OK\n");
                 put(artWf / "validation-report.md", "# Report\n");
@@ -905,7 +916,8 @@ int main(int argc, char** argv)
                 put(artWf / "project-checks.json", "{\"ok\":true}");
                 put(artLayout.productDir() / "project-checks.json", "{\"stale\":true}");   // the runner's working copy is not served for the record
                 put(artLayout.productDir() / "standalone.html", "<!doctype html><html><body>hi</body></html>");
-                put(home / "state" / "workflows" / "secret.txt", "nope");
+                put(home / "elsewhere" / "secret.txt", "nope");
+                put(home / "state" / "workflows" / "w-stray" / "drive.txt", "not a run of this home's journal");
 
                 const std::string artPng = httpExchange(p, "GET /artifacts/w-art1/drive.png HTTP/1.1\r\nHost: " + host + "\r\nConnection: close\r\n\r\n");
                 CHECK(contains(artPng, "200 OK") && contains(artPng, "Content-Type: image/png"));
@@ -923,6 +935,8 @@ int main(int argc, char** argv)
                 CHECK(contains(artBadExt, "400 Bad Request"));
                 const std::string artMissing = httpExchange(p, "GET /artifacts/w-art1/nope.png HTTP/1.1\r\nHost: " + host + "\r\nConnection: close\r\n\r\n");
                 CHECK(contains(artMissing, "404 Not Found"));
+                const std::string artStray = httpExchange(p, "GET /artifacts/w-stray/drive.txt HTTP/1.1\r\nHost: " + host + "\r\nConnection: close\r\n\r\n");
+                CHECK(contains(artStray, "404 Not Found"));
             }
         }
         removeTree(home);

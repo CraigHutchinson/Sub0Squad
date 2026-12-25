@@ -544,6 +544,20 @@ class Smoke(unittest.TestCase):
             self.assertEqual((root / "tests" / "a.test.mjs").read_text(), "import x from './x.js';\n")
             self.assertTrue((root / "notes.md").read_text().startswith("```js"))
 
+    def test_a_file_begun_again_replaces_its_earlier_block_and_an_edit_follows_what_was_written(self):
+        import squad_adapter as adapter
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            whole = "=== FILE: a.js ===\nlet a = 1;\nlet b = 2;\n=== END FILE ===\n"
+            other = "=== FILE: b.js ===\nlet c = 3;\n=== END FILE ===\n"
+            half = "=== FILE: a.js ===\nlet a = 1;\nlet\n"
+            for reply in (other + half + whole, whole + other + half):   # cut and begun again; a later part never replaces the whole
+                self.assertEqual(sorted(adapter.write_files(reply, ["a.js", "b.js"], root)), ["a.js", "b.js"])
+                self.assertEqual((root / "a.js").read_text(), "let a = 1;\nlet b = 2;\n")
+            edit = "=== EDIT: a.js ===\n<<<<<<< SEARCH\nlet b = 2;\n=======\nlet b = 5;\n>>>>>>> REPLACE\n=== END EDIT ===\n"
+            self.assertEqual(adapter.write_files(whole + edit, ["a.js"], root, {"a.js": "an older draft"}), ["a.js"])
+            self.assertEqual((root / "a.js").read_text(), "let a = 1;\nlet b = 5;\n")
+
     def test_adapter_rejects_whitespace_only_file(self):
         import squad_adapter as adapter
         root = self.path.parent / "out"
@@ -556,6 +570,10 @@ class Smoke(unittest.TestCase):
         reply = ("=== CONCERN: wrong ===\ntests/example.test.mjs needs a browser API.\n=== END CONCERN ===\n"
                  "=== FILE: src/main.mjs ===\n=== CONCERN: missing ===\nexample text\n=== END CONCERN ===\n=== END ===\n")
         self.assertEqual(adapter.reported_concerns(reply), [dict(kind="wrong", text="tests/example.test.mjs needs a browser API.")])
+        for nothing in ("None.", "- none", "N/A", "No concerns at this time.", ""):
+            self.assertEqual(adapter.reported_concerns(f"=== CONCERN: missing ===\n{nothing}\n=== END CONCERN ===\n"), [], nothing)
+        for something in ("None of the tests cover zero.", "No unit is given for the width."):
+            self.assertEqual(len(adapter.reported_concerns(f"=== CONCERN: missing ===\n{something}\n=== END CONCERN ===\n")), 1, something)
 
     def test_adapter_mends_complete_fence_without_reply_footer(self):
         import squad_adapter as adapter

@@ -294,6 +294,15 @@ int main(int, char** argv)
         CHECK(waitWorkflow(sq, wf, "failed", 120000));
         CHECK_EQ(slurp(box / "product" / "calc.txt"), std::string{"passed"});
         CHECK_EQ(slurp(box / "unvalidated-product" / "calc.txt"), std::string{"improved"});
+        // A run in a directory of its own is found by its id, as `status` finds it; an id no run has says where it looked.
+        for (const std::string command : {"items", "bundle", "accepted", "check-record"}) {
+            const Result byId = sq.cli({"project", command, wf}, true), byPath = sq.cli({"project", command, box.string()}, true);
+            CHECK(byId.out.find("not found") == std::string::npos && !byId.out.empty());
+            CHECK_EQ(byId.exitCode, byPath.exitCode);
+            CHECK_EQ(byId.out, byPath.out);
+            const Result unknown = sq.cli({"project", command, "w-000099"}, true);
+            CHECK(unknown.exitCode != 0 && unknown.out.find("'w-000099' not found") != std::string::npos && unknown.out.find((sq.home() / "state" / "journal").string()) != std::string::npos);
+        }
     }
 
     { // What the daemon cannot write, it says: a run is never started, or a plan taken, without the file it reads.

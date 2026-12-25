@@ -237,6 +237,8 @@ int main()
             CHECK_EQ(count(s, "reviseTests"), 1);
             CHECK_EQ(count(s, "disputed"), 1);
             CHECK_EQ(count(s, "retry"), 0);   // the first failure went to the tests, not to a retry
+            const auto& raised = s.wfs.find("w-000001")->requests;   // and the concern is closed as soon as the tests are written again and pass
+            CHECK(raised.size() == 1 && raised[0].status == "answered" && raised[0].answeredBy == "harness" && raised[0].answer.contains("written again"));
         }
         {   // A tester re-opened by a dispute has the attempts of a new brief: one that fails its gate is repaired, not given up for the disputed tests
             // (calc-haiku-full-4: its one pass fixed what was disputed and was refused for something else; the old tests came back, twice).
@@ -540,6 +542,8 @@ int main()
                 const auto* wf = s.wfs.find("w-000001");
                 CHECK(wf->state == WorkflowState::succeeded);
                 CHECK(wf->note.find("unanswered") != std::string::npos && wf->note.find("r-1") != std::string::npos);
+                CHECK(wf->requests.size() == 1 && wf->requests[0].answeredBy == "harness" && wf->requests[0].answer.contains("without an answer"));   // settled by the acceptance
+                CHECK(answersGivenTo(*wf, wf->requests[0].from).empty());                     // which is no answer of the planner's
             }
             {   // Bounded: after two requests from one part, the next goes to the ladder.
                 SCENARIO("two-way-bounded");

@@ -10,6 +10,7 @@
 #include <cctype>
 #include <cstdlib>
 #include <format>
+#include <regex>
 #include <set>
 #include <fstream>
 #include <print>
@@ -53,6 +54,19 @@ namespace {
 }
 }  // namespace
 
+bool saysNothing(std::string_view text)
+{
+    static const std::regex nothing{R"((none|nothing|nil|null|n/?a|no( (concern|question|request|assumption|exclusion|issue|objection)s?)?))"
+                                    R"(( (at (this|the) (time|moment|stage)|so far|to (report|raise|add|declare)|needed|identified|required|found|raised))?)",
+                                    std::regex::icase | std::regex::optimize};
+    const auto wordy = [](unsigned char c) { return std::isalnum(c) != 0 || c >= 0x80; };
+    const auto from = std::ranges::find_if(text, wordy);
+    if (from == text.end()) return true;
+    const auto to = std::find_if(text.rbegin(), text.rend(), wordy).base();
+    if (to - from > 80) return false;
+    return std::regex_match(from, to, nothing);
+}
+
 std::vector<Concern> takeConcerns(std::string& reply) { return takeConcernsOf(reply, {}); }
 
 std::vector<Concern> takeConcernsOf(std::string& reply, std::string_view onlyKind)
@@ -65,6 +79,7 @@ std::vector<Concern> takeConcernsOf(std::string& reply, std::string_view onlyKin
            fileAt != 0 && reply[fileAt - 1] != '\n') ++fileAt;
     std::vector<Concern> found;
     std::string kept;
+    bool taken = false;
     std::size_t pos = 0;
     while (pos < reply.size()) {
         std::size_t at = reply.find(head, pos);
@@ -101,10 +116,12 @@ std::vector<Concern> takeConcernsOf(std::string& reply, std::string_view onlyKin
         std::string text = reply.substr(bodyFrom, bodyTo - bodyFrom);
         text.erase(0, text.find_first_not_of(" \t\r\n"));
         text.erase(text.find_last_not_of(" \t\r\n") + 1);
-        if (!kind.empty() || !text.empty()) found.push_back({kind, text});
+        taken = true;
+        // The form filled in to say there is nothing to say is no concern; a sentence written where the kind goes is one, without a text of its own.
+        if (!saysNothing(text) || (kind.contains(' ') && !saysNothing(kind))) found.push_back({kind, text});
         pos = next;
     }
-    if (!found.empty()) reply = kept;
+    if (taken) reply = kept;
     return found;
 }
 

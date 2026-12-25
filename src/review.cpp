@@ -1,5 +1,6 @@
 #include "sub0squad/review.hpp"
 
+#include "sub0squad/stance.hpp"
 #include "json_util.hpp"
 
 #include <algorithm>
@@ -714,7 +715,7 @@ std::optional<Scope> takeScope(std::string& reply, const WorkItem& item)
         if (colon == std::string::npos) continue;
         std::string key = lower(l.substr(0, colon)), value = l.substr(colon + 1);
         value.erase(0, value.find_first_not_of(" \t"));
-        if (value.empty()) continue;
+        if (saysNothing(value)) continue;   // "ask: none" asks nothing
         if (value.size() > kMaxText) value.resize(kMaxText);
         if (statementId(key, 'a')) { if (seen.insert(key).second) scope.statements.emplace_back(key, value); }
         else if (key == "assume" && scope.assumptions.size() < kMaxList) scope.assumptions.push_back(value);

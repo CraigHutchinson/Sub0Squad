@@ -16,6 +16,7 @@
 #include "sub0squad/qa.hpp"
 #include "sub0squad/recall.hpp"
 #include "sub0squad/replay.hpp"
+#include "sub0squad/run_folder.hpp"
 #include "sub0squad/stance.hpp"
 #include "sub0squad/job_store.hpp"
 #include "sub0squad/journal.hpp"
@@ -208,13 +209,14 @@ int cmdReplay(const RuntimePaths& paths, int argc, char** argv)
                 if (json::keyOf(f) != "workflows") continue;
                 for (auto w : f.value().get_array()) for (auto wf : w.get_object()) {
                     const auto k = json::keyOf(wf);
-                    if (k == "sandbox") ro.sandbox = json::toString(wf.value());
-                    else if (k == "engines") { for (auto e : wf.value().get_array()) if (firstEngine.empty()) firstEngine = json::toString(e.value()); }
+                    if (k == "engines") { for (auto e : wf.value().get_array()) if (firstEngine.empty()) firstEngine = json::toString(e.value()); }
                 }
             }
         });
     } catch (const simdjson::simdjson_error&) {}
-    if (ro.sandbox.empty()) { std::println(stderr, "no such workflow: {}", argv[2]); return 2; }
+    const auto folder = runFolder(paths, argv[2]);
+    if (!folder) { std::println(stderr, "replay: {}", folder.error()); return 2; }
+    ro.sandbox = folder->string();
     if (const std::string refused = WorkflowLayout{ro.sandbox}.checkFormat(); !refused.empty()) { std::println(stderr, "replay: {}", refused); return 1; }
     if (ro.engineProfile.empty()) ro.engineProfile = firstEngine;
     {
@@ -231,12 +233,9 @@ int cmdQa(const RuntimePaths& paths, int argc, char** argv)
     std::filesystem::path root = argv[2];
     std::error_code qec;
     if (!std::filesystem::is_directory(root, qec)) {
-        bool offline = false;
-        const std::string text = workflowStatusAnyway(paths, argv[2], offline);
-        std::string sandbox;
-        try { json::withObject(text, [&](simdjson::ondemand::object& obj) { for (auto f : obj) { if (json::keyOf(f) != "workflows") continue; for (auto w : f.value().get_array()) for (auto wf : w.get_object()) if (json::keyOf(wf) == "sandbox") sandbox = json::toString(wf.value()); } }); } catch (const simdjson::simdjson_error&) {}
-        if (sandbox.empty()) { std::println(stderr, "no such directory or workflow: {}", argv[2]); return 2; }
-        root = qaCollect(sandbox, std::filesystem::path(sandbox) / "qa-tree");
+        const auto sandbox = runFolder(paths, argv[2]);
+        if (!sandbox) { std::println(stderr, "qa: {}", sandbox.error()); return 2; }
+        root = qaCollect(*sandbox, *sandbox / "qa-tree");
     }
     const auto findings = qaScan(root);
     std::fputs(qaText(findings).c_str(), stdout);
@@ -255,20 +254,10 @@ int cmdRecall(const RuntimePaths& paths, int argc, char** argv)
         else if (a == "--limit" && i + 1 < argc) limit = std::atoi(argv[++i]);
         else query += (query.empty() ? "" : " ") + a;
     }
-    bool offline = false;
-    const std::string text = workflowStatusAnyway(paths, argv[2], offline);
-    std::string sandbox;
-    try {
-        json::withObject(text, [&](simdjson::ondemand::object& obj) {
-            for (auto f : obj) {
-                if (json::keyOf(f) != "workflows") continue;
-                for (auto w : f.value().get_array()) for (auto wf : w.get_object()) if (json::keyOf(wf) == "sandbox") sandbox = json::toString(wf.value());
-            }
-        });
-    } catch (const simdjson::simdjson_error&) {}
-    if (sandbox.empty()) { std::println(stderr, "no such workflow: {}", argv[2]); return 1; }
-    if (const std::string refused = WorkflowLayout{sandbox}.checkFormat(); !refused.empty()) { std::println(stderr, "recall: {}", refused); return 1; }
-    const auto hits = recallSearch(sandbox, query, limit, item);
+    const auto sandbox = runFolder(paths, argv[2]);
+    if (!sandbox) { std::println(stderr, "recall: {}", sandbox.error()); return 1; }
+    if (const std::string refused = WorkflowLayout{*sandbox}.checkFormat(); !refused.empty()) { std::println(stderr, "recall: {}", refused); return 1; }
+    const auto hits = recallSearch(*sandbox, query, limit, item);
     for (const auto& h : hits) std::println("{:<12} {}:{}  {}", h.kind, h.path, h.line, h.text);
     if (hits.empty()) std::println("nothing matched");
     return 0;

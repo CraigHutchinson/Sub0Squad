@@ -265,7 +265,7 @@ void sandboxRows(json::Writer& writer, json::Writer& snapshots, const fs::path& 
                 if (!workflows["workflows"].get(entries)) for (auto entry : entries)
                     if (text(entry, "state") == "running" && count(entry, "jobsActive") > 0) {
                         channel = campaign + "--" + id;
-                        snapshots.key(channel).beginObject().kvRaw("state", status).kv("home", (trial / "home").generic_string()).endObject();
+                        snapshots.key(channel).beginObject().kvRaw("state", status).endObject();
                         break;
                     }
             }
@@ -321,7 +321,7 @@ std::string workOverview(const fs::path& registry, std::string localState,
         if (!validId(id) || !validId(project) || !home || !knownSources.insert(id).second) continue;
         const auto data = readHome(*home);
         if (!data.empty()) {
-            snapshots.key(id).beginObject().kvRaw("state", data).kv("home", home->generic_string()).endObject();
+            snapshots.key(id).beginObject().kvRaw("state", data).endObject();
             const bool forced = !readBounded(*home / "forced.txt", 8192).empty();
             workflowRows(overview, data, project, id, rows, forced ? "forced" : "");
         } else if (rows < maxRows) {
@@ -364,14 +364,7 @@ std::string selectWorkSource(const std::string& state, const std::string& source
     if (parse.parse(state).get(doc)) return {};
     const auto registered = doc["workSources"][source];
     if (registered["state"].get(entry)) return {};
-    std::string_view home;
-    if (registered["home"].get(home)) return {};
-    auto selected = simdjson::to_string(entry);
-    if (selected.empty() || selected.back() != '}') return {};
-    selected.pop_back();
-    json::Writer tail;
-    tail.beginObject().kv("workHome", home).endObject();
-    return selected + ',' + tail.take().substr(1);
+    return simdjson::to_string(entry);
 }
 
 std::string readWorkReport(const fs::path& registry, const std::string& id)

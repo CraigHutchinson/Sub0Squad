@@ -73,6 +73,16 @@ int main()
         CHECK(c.size() == 2 && c[1].kind == "better-idea" && c[1].text == "use a table");
         CHECK_EQ(reply, std::string{"=== EDIT: a.py LINES 2 ===\ny = 2\n=== END EDIT ===\n"});
     }
+    {   // The form filled in to say there is nothing to say: out of the reply, and no concern. A concern that begins with the same word is one.
+        for (const std::string nothing : {"none", "None.", "- N/A", "No concerns at this time.", "**None**", "", "nothing to report"}) {
+            std::string reply = "=== CONCERN: missing ===\n" + nothing + "\n=== END CONCERN ===\n=== FILE: a.py ===\nx = 1\n=== END FILE ===\n";
+            CHECK(saysNothing(nothing) && takeConcerns(reply).empty());
+            CHECK_EQ(reply, std::string{"=== FILE: a.py ===\nx = 1\n=== END FILE ===\n"});
+        }
+        for (const std::string something : {"None of the tests cover zero.", "No unit is given for the width.", "7", "nothing checks the width"}) CHECK(!saysNothing(something));
+        std::string sentence = "=== CONCERN: the tests need a browser ===\n=== END CONCERN ===\n";
+        CHECK_EQ(takeConcerns(sentence).size(), static_cast<std::size_t>(1));
+    }
     {   // Not at the start of a line (inside a file's text, a string, a comment): not a concern, and the reply is untouched.
         std::string reply = "=== FILE: a.py ===\ns = \"=== CONCERN: wrong ===\"\n=== END FILE ===\n";
         const std::string before = reply;

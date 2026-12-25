@@ -212,7 +212,7 @@ std::string answersGivenTo(const WorkflowRecord& wf, const std::string& item)
 {
     std::string out;
     for (const auto& r : wf.requests)
-        if (r.from == item && r.status == "answered" && !r.answer.empty()) out += "- " + r.answer + "\n";
+        if (r.from == item && r.status == "answered" && r.answeredBy != "harness" && !r.answer.empty()) out += "- " + r.answer + "\n";
     return out;
 }
 
@@ -1224,7 +1224,7 @@ void advanceLeaf(const NodeCtx& nc, const NodeView& v, std::vector<WorkflowActio
                 out.push_back(start(agentJob(wf, st, *v.item, n + 1, "local", rules.author, rules.wall)));
                 return;
             }
-            failed = true;   // no answer: the ladder goes on as if nothing was asked, and the request stays open
+            failed = true;   // no answer: the ladder goes on as if nothing was asked; the request stays open until the node is accepted without one
         } else if (role == "rearchitect" && !disputed) {
             if (latest->state == JobState::succeeded && !d) {
                 reviseCard(wf, *v.item, n, out);   // the rewritten card is a contract revision, before the next attempt reads it

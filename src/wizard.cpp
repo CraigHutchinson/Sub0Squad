@@ -5,6 +5,7 @@
 #include "sub0squad/clarify.hpp"
 #include "sub0squad/engine.hpp"
 #include "sub0squad/paths.hpp"
+#include "sub0squad/run_folder.hpp"
 #include "sub0platform/file.hpp"
 #include "sub0platform/proc.hpp"
 #include "sub0platform/process.hpp"
@@ -232,7 +233,9 @@ int runWizard(const std::vector<std::string>& args, const std::string& exe, cons
     std::string wf;
     if (const auto at = d.out.find("workflow w-"); at != std::string::npos) wf = d.out.substr(at + 9, d.out.find('\n', at) - at - 9);
     if (d.code != 0 || wf.empty()) { w.set("project", "fix", "`do` failed"); w.show("The project was not started:"); return 1; }
-    const fs::path sandbox = paths.workflowsDir() / wf;
+    const auto folder = runFolder(paths, wf);
+    if (!folder) { w.set("project", "fix", folder.error()); w.show("The project cannot be followed:"); return 1; }
+    const fs::path& sandbox = *folder;
     // The planning question of that process, shown and answered here (the same request `request list` and the portal's inbox show).
     bool settled = false;
     for (int i = 0; i < 200 && !settled; ++i) {

@@ -121,7 +121,8 @@ void fetchModel(Live& L, const std::string& base);
 void discover(Live& L, const std::string& text);
 [[nodiscard]] std::string liveJson(Live& L, std::size_t n);
 
-// ---- portal_files.cpp: a workflow's files, read only; a path is served only when it resolves inside the sandbox or a job's run directory ----
+// ---- portal_files.cpp: a workflow's files, read only; a path is served only when it resolves inside the sandbox ----
+/// Where the portal's state, read from its home's journal, says workflow `wf` was run (`--sandbox` may put it anywhere); "" when that home has no such run.
 [[nodiscard]] std::string sandboxOf(const std::string& state, const std::string& wf);
 [[nodiscard]] std::string urlDecode(const std::string& s);
 [[nodiscard]] std::string queryParam(const std::string& target, const std::string& name);
@@ -130,8 +131,6 @@ void discover(Live& L, const std::string& text);
 [[nodiscard]] std::string engineProbeStatus(bool answered, int httpStatus);
 [[nodiscard]] bool insideSandbox(const fs::path& root, const std::string& rel, fs::path& out);
 [[nodiscard]] const char* mimeOf(const std::string& path);
-[[nodiscard]] bool jobFilePath(const fs::path& sandbox, const std::string& rel, fs::path& out);
-[[nodiscard]] std::string filesJson(const fs::path& root);
 
 // ---- portal.cpp: bind-host classification and same-origin request guard ----
 /// True when `host` names a loopback address (`127.0.0.1`, `localhost`, `::1`, `[::1]`).

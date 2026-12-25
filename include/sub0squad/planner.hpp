@@ -44,9 +44,10 @@ namespace sub0squad {
 [[nodiscard]] std::string prosePlannerPrompt(int slots = 0, const KitCatalogue& kits = builtinKits(),
                                               std::string_view discoveryRequest = {});
 
-/// The `=== FILE: path === ... === END FILE ===` blocks of a reply (the plan's scaffold, as plain text); `rest` is the reply without them. A last block with no end
-/// marker is returned as far as it goes, and `cut` (when asked for) says so.
-[[nodiscard]] std::vector<PlanFile> extractFileBlocks(const std::string& reply, std::string& rest, bool* cut = nullptr);
+/// The `=== FILE: path === ... === END FILE ===` blocks of a reply (the plan's scaffold, as plain text); `rest` is the reply without them. Each file once:
+/// a later whole block replaces an earlier one (a reply continued over turns begins the cut block again). A block with no end marker runs to the next header
+/// or the end of the reply and is returned as far as it goes; `cut` (when asked for) names those files.
+[[nodiscard]] std::vector<PlanFile> extractFileBlocks(const std::string& reply, std::string& rest, std::vector<std::string>* cut = nullptr);
 
 /// The JSON object in a model's reply (fences and chatter around it dropped); "" when there is none.
 [[nodiscard]] std::string extractJsonObject(const std::string& reply);

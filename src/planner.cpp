@@ -200,12 +200,12 @@ std::set<std::size_t> leavesNamed(const std::string& text, const std::vector<std
 
 using namespace planning;
 
-std::vector<PlanFile> extractFileBlocks(const std::string& reply, std::string& rest, bool* cut)
+std::vector<PlanFile> extractFileBlocks(const std::string& reply, std::string& rest, std::vector<std::string>* cut)
 {
     // `=== FILE: path ===` ... `=== END FILE ===`: source code written as plain text, not as an escaped JSON string (a small model corrupts the escaping).
     std::vector<PlanFile> files;
+    std::set<std::string> partial;   // the files whose block has no end
     rest.clear();
-    if (cut) *cut = false;
     std::size_t at = 0;
     const auto header = [&](std::size_t from) {   // at line start, or immediately after a closing JSON brace (`]}=== FILE: ... ===`)
         auto found = reply.find("=== FILE: ", from);
@@ -221,11 +221,24 @@ std::vector<PlanFile> extractFileBlocks(const std::string& reply, std::string& r
         const auto bodyStart = nameEnd == std::string::npos || nameEnd > lineEnd ? std::string::npos : lineEnd;
         if (bodyStart == std::string::npos) { rest += reply.substr(open); break; }
         const auto close = reply.find("=== END FILE ===", bodyStart);
-        const std::string body = reply.substr(bodyStart + 1, (close == std::string::npos ? reply.size() : close) - bodyStart - 1);
-        files.push_back({reply.substr(open + 10, nameEnd - open - 10), body});
-        if (close == std::string::npos) { if (cut) *cut = true; break; }
-        at = close + 16;
+        // A header inside a body that has not ended: the reply was cut off there and continued with a block of its own.
+        std::size_t restart = reply.find("\n=== FILE: ", bodyStart);
+        while (restart != std::string::npos && !std::string_view{reply}.substr(restart + 1, reply.find('\n', restart + 1) - restart - 1).contains(" ===")) restart = reply.find("\n=== FILE: ", restart + 1);
+        const bool ended = close != std::string::npos && close < restart;
+        const std::size_t bodyEnd = ended ? close : restart == std::string::npos ? reply.size() : restart + 1;
+        PlanFile file{reply.substr(open + 10, nameEnd - open - 10), reply.substr(bodyStart + 1, bodyEnd - bodyStart - 1)};
+        const auto earlier = std::ranges::find(files, file.path, &PlanFile::path);
+        if (earlier == files.end()) {
+            if (!ended) partial.insert(file.path);
+            files.push_back(std::move(file));
+        } else if (ended || partial.contains(file.path)) {   // a whole file is never replaced by part of one
+            if (ended) partial.erase(file.path);
+            *earlier = std::move(file);
+        }
+        at = ended ? close + 16 : bodyEnd;
+        if (at >= reply.size()) break;
     }
+    if (cut) cut->assign(partial.begin(), partial.end());
     return files;
 }
 

@@ -103,6 +103,21 @@ class CallTest(Fixture):
         whole = claude_cli.call(self.cli, "claude-haiku-5-5", "", "TURNS")   # its `result` is the last turn's text alone
         self.assertEqual((whole["finish"], whole["text"]), ("stop", "## one\nfirst half, second half"))
 
+    def test_a_file_block_begun_again_replaces_the_cut_one(self):
+        done = "=== FILE: a.js ===\nlet a;\n=== END FILE ===\n"
+        cut, whole = "=== FILE: b.js ===\nlet b;\nlet", "=== FILE: b.js ===\nlet b;\nlet c;\n=== END FILE ===\n"
+        for partial, turn, reply in (
+                (done + cut, " c;\n=== END FILE ===\n", done + whole),                                  # it goes on
+                (done + cut, whole, done + whole),                                                       # it begins the file again
+                (done + cut, "Continuing:\n" + whole, done + whole),
+                (done + cut, "=== FILE: b.js ===\n c;\n=== END FILE ===\n", done + whole),              # only the header is said again
+                (done + "=== FILE: b.j", whole, done + whole),                                           # cut inside the header
+                (cut, done, cut + "\n" + done),                                                          # another file: its header begins a line
+                (done.strip(), whole, done + whole),
+                (cut, " c;\n=== END FILE ===\n" + done, whole + done),
+                ("first half, ", "second half", "first half, second half")):
+            self.assertEqual(claude_cli.resumed(partial, turn), reply)
+
     def test_prices_follow_the_table_and_haikus_long_prompt_tier(self):
         self.assertAlmostEqual(prices.cost("claude-sonnet-5-6", {"input": 1e6, "cacheRead": 1e6, "output": 1e6}), 12.10)
         self.assertAlmostEqual(prices.cost("claude-haiku-5-5", {"input": 100001, "output": 1000}), (100001 * 0.5 + 1000 * 2.5) / 1e6)

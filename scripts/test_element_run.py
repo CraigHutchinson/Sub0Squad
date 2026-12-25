@@ -13,6 +13,7 @@ import tempfile
 import threading
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import element_run as er  # noqa: E402
@@ -191,6 +192,12 @@ class Against(unittest.TestCase):
         self.assertEqual(status["state"], "succeeded", reason)
         self.assertEqual(status["jobs"], 1, reason)          # the planner alone
         self.assertTrue((er.workflow_dir(squad.home) / "plan.json").is_file())
+
+    def test_a_run_that_ends_with_an_error_leaves_no_daemon(self):
+        with mock.patch.object(er, "watch", side_effect=KeyboardInterrupt), self.assertRaises(KeyboardInterrupt):
+            self.go("E1", "--dry-run")
+        home = next(self.out.glob("*-E1-*")) / "home"
+        self.assertNotEqual(er.Squad(EXE, home).run("ping", timeout=60).returncode, 0)
 
     def go(self, element, *extra):
         return run(element, "--exe", EXE, "--out", self.out, "--results", self.csv, "--poll", "0.3", *extra)

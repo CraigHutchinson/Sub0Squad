@@ -45,13 +45,16 @@ HUNK = re.compile(r"^<<<<<<< SEARCH\n(.*?)\n=======\n(.*?)\n>>>>>>> REPLACE$", r
 FENCE = re.compile(r"\A```[\w.+-]*\n(.*?)^```\s*\Z", re.S | re.M)
 OPEN_FENCE = re.compile(r"\A```[\w.+-]*\n")
 CONCERN = re.compile(r"^=== CONCERN: ([a-z-]+) ===\n(.*?)^=== END CONCERN ===\s*", re.M | re.S)
+# A block filled in to say there is nothing to say (saysNothing in src/stance.cpp).
+NOTHING = re.compile(r"\W*(?:(?:none|nothing|nil|null|n/?a|no(?: (?:concern|question|request|assumption|exclusion|issue|objection)s?)?)"
+                     r"(?: (?:at (?:this|the) (?:time|moment|stage)|so far|to (?:report|raise|add|declare)|needed|identified|required|found|raised))?)?\W*", re.I)
 
 
 def reported_concerns(reply):
     """Read complete concern blocks before any file or edit, never inside source text."""
     first_file = FILE.search(reply)
     prefix = reply[:first_file.start()] if first_file else reply
-    return [dict(kind=match[1], text=match[2].strip()) for match in CONCERN.finditer(prefix) if match[2].strip()]
+    return [dict(kind=match[1], text=match[2].strip()) for match in CONCERN.finditer(prefix) if not NOTHING.fullmatch(match[2])]
 
 
 def read(path, limit=LIMIT):
@@ -365,14 +368,15 @@ def ask_claude(model, prompt, system=SYSTEM):
 
 def write_files(reply, allowed, root, base_contents=None, complete=False):
     """Write the reply's allowed files under ``root`` (supporting === FILE === and === EDIT === blocks). Returns the names written.
-    ``complete`` says the model stopped by itself, so a last block without its END line is a whole one."""
-    written = []
+    ``complete`` says the model stopped by itself, so a last block without its END line is a whole one. A reply continued over turns may
+    begin a cut file again: a later whole block replaces the earlier, and an edit applies to what this reply wrote before it."""
+    written = {}
     base_contents = base_contents or {}
     reply = reply.replace("\r\n", "\n")
     headers = list(FILE.finditer(reply))
     for index, header in enumerate(headers):
         kind, name = header[1], header[2]
-        if name not in allowed or name in written:
+        if name not in allowed:
             continue
         end = headers[index + 1].start() if index + 1 < len(headers) else len(reply)
         block = reply[header.end():end]
@@ -389,7 +393,7 @@ def write_files(reply, allowed, root, base_contents=None, complete=False):
             continue
         path = root / name
         if kind == "EDIT":
-            base = base_contents.get(name)
+            base = written.get(name, base_contents.get(name))
             if base is None and path.is_file():
                 base = path.read_text(errors="replace").replace("\r\n", "\n")
             if base is None:
@@ -410,8 +414,8 @@ def write_files(reply, allowed, root, base_contents=None, complete=False):
             content = patched
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(content)
-        written.append(name)
-    return written
+        written[name] = content
+    return list(written)
 
 
 PROVIDERS = {"qwen": ask_qwen, "claude": ask_claude}  # model name prefix to its one-request call; add a vendor here

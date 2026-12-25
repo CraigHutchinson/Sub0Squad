@@ -447,16 +447,7 @@ int servePortal(int port, const std::function<std::string()>& state, const std::
                     } else {
                         std::string cached;
                         { std::lock_guard lock(live.m); cached = live.stateJson; }
-                        fs::path wfDir;
-                        const std::string root = sandboxOf(cached, wf);
-                        if (!root.empty()) {
-                            wfDir = fs::path{root};
-                        } else {
-                            fs::path candidate;
-                            if (insideSandbox(RuntimePaths::fromEnvironment().workflowsDir(), wf, candidate)) {
-                                wfDir = std::move(candidate);
-                            }
-                        }
+                        const fs::path wfDir{sandboxOf(cached, wf)};
                         fs::path full;
                         std::error_code ec;
                         std::string body;

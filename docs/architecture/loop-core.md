@@ -390,7 +390,7 @@ reviews `accept` with no findings, arbitrations `fail`, authors as `--inject` sa
 | 2 harness evidence | the evidence named is a `kit-gate` (or `regate`, root `kit-integrate`) job's verdict | `unverified:aN` |
 | 3 test intent | the gate's verdict passed (it applies the rule) | (the gate fails instead) |
 | 4 reviewer | `acceptance.reviewer` is `none`; or a review by a reviewer whose actor is not the author's; or the node is trivial (mark `mechanical`) | `unreviewed` (marks: `fresh-context`, `scripted`) |
-| 5 requests | no open blocking request in scope | holds the node; an open non-blocking one adds `open-requests` |
+| 5 requests | no open blocking request in scope | holds the node; an open non-blocking one adds `open-requests`, unless it is a worker's own (closed by the harness once its node is accepted, or once the tests it is about were written again and pass) or the arbitrator's question to the owner (its decision stands; the question stays in the inbox and the run's note names it) |
 | 6 children | a branch's last integration round passed after every child was accepted | holds the node |
 
 Plus `budget-spent` (accepted at the budget's end with `now` findings open), `contract-request-declined:<rid>` and `restored` (an earlier

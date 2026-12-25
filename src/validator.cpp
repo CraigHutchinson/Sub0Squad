@@ -921,10 +921,10 @@ static int llmValidator(const std::vector<std::string>& args)
 
             convergedAudit = (round > 1 && auditReply->content.find("CONVERGED") == 0);
             std::string rest;
-            bool cut = false;
+            std::vector<std::string> cut;
             auto blocks = convergedAudit ? std::vector<PlanFile>{} : extractFileBlocks(auditReply->content, rest, &cut);
-            if (cut && !blocks.empty()) blocks.pop_back();   // a reply cut off inside its last file: half a test is not written
-            std::erase_if(blocks, [](const PlanFile& b) { return !safeRelPath(b.path); });
+            // A block the reply never ended is half a test, which is not written.
+            std::erase_if(blocks, [&](const PlanFile& b) { return !safeRelPath(b.path) || std::ranges::contains(cut, b.path); });
             for (const auto& b : blocks) {
                 if (l1Tests.contains(b.path)) continue;   // never overwrite L1 unit tests
                 if (b.path == "project-checks.json") {

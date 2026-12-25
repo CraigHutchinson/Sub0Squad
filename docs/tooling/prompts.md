@@ -34,7 +34,7 @@ Parsed under **all** stances (`takeConcerns`, `recordConcerns`):
 ```
 
 - Kinds: `wrong`, `contradictory`, `underspecified`, `missing`, `too-big`, `better-idea`.
-- Logged to `concerns.md`, `agent.json`, `agent.concerns`, and `fork.json`. The first concern-only reply in an attempt is free.
+- Logged to `concerns.md`, `agent.json`, `agent.concerns`, and `fork.json`. The first concern-only reply in an attempt is free. A block that says only "none" (`saysNothing`) is no concern.
 - **Built route (off by default, `leaf.allow.requests`):** a failed tester's concern triggers a planner `answer` job (`INCLUDE` / `DECLINE`) whose answer is injected into the tester's next attempt. A failed developer's concern naming a test file routes to test revision (GW25/GW29, partial).
 
 ## Rules for Changing Prompts

@@ -16,6 +16,7 @@
 #include "sub0squad/workflow_jobs.hpp"
 
 #include <algorithm>
+#include <format>
 #include <fstream>
 #include <map>
 #include <set>
@@ -610,6 +611,16 @@ Ask askParentFlow(const PassCtx& c, const WorkItem& item, int pass, const std::s
     return Ask::waiting;
 }
 
+/// A worker's own question or concern, raised by a failed pass of a plan item; a contract request is the loop's, and its parent answers it.
+bool ofWorker(const WorkflowRecord& wf, const RequestRecord& r)
+{
+    return !r.blocking && (r.kind == "question" || r.kind == "proposal") && !r.title.starts_with("contract request") && wf.plan && wf.plan->find(r.from);
+}
+
+/// Whether open request `r` is something the node in its scope is accepted without. A worker's own is settled by that acceptance (settleRequests), and the
+/// arbitrator's question to the owner comes with a decision that stands: it waits in the inbox and is named when the run ends.
+bool leavesGap(const WorkflowRecord& wf, const RequestRecord& r) { return !ofWorker(wf, r) && !(r.kind == "question" && r.from == "arbitrator"); }
+
 /// A leaf whose ladder is spent asks its parent once to revise the contract (`decide.sendBack`). A revision first reopens the tests written from the old
 /// contract, then starts a fresh pass; a refusal ends the node as the ladder would have (the owner is asked when the run has one).
 void sendBack(const PassCtx& c, const NodeView& v)
@@ -965,7 +976,7 @@ std::string critiqueAndDecide(const PassCtx& c, const LoopNode& node)
         if (j->spec.attempt == pass && (j->spec.role == "gate" || j->spec.role == "regate")) in.harnessArtefacts.push_back(j->id);
     for (const auto& r : wf.requests) {
         const bool inScope = r.scope.empty() || std::ranges::find(r.scope, id) != r.scope.end();
-        if (r.status == "open" && inScope && !r.blocking) in.openNonBlocking = true;
+        if (r.status == "open" && inScope && !r.blocking && leavesGap(wf, r)) in.openNonBlocking = true;
     }
     in.nowOpen = static_cast<int>(now.size());
     Floor floor = floorOf(in);
@@ -1177,6 +1188,47 @@ WorkflowAction handUp(const WorkflowRecord& wf, const Mine& mine, const Workflow
     return record(node, pass, "handUp", "local", w.take());
 }
 
+/// Closes the workers' own requests that the work has settled, each with the reason in words: one whose node a later pass had accepted, and a concern about
+/// tests that were written again since and pass. The concern stays on the node's record and in the report; a question nobody answered is still named when the run ends.
+void settleRequests(const PassCtx& c, const std::vector<LoopNode>& nodes)
+{
+    const auto nodeOf = [&](const std::string& id) { return std::ranges::find_if(nodes, [&](const LoopNode& n) { return n.view.item->id == id; }); };
+    const auto passOf = [](const LoopNode& n) {   // the pass the node was accepted at (0: not accepted, or at work again)
+        int pass = 0;
+        if (n.view.accepted && !n.view.active) for (const JobRecord* g : n.view.gates) if (g->state == JobState::succeeded) pass = std::max(pass, static_cast<int>(g->spec.attempt));
+        return pass;
+    };
+    const auto authorOf = [](const LoopNode& n, int pass) -> const JobRecord* {
+        const auto at = std::ranges::find_if(n.view.attempts, [&](const JobRecord* j) { return j->spec.role == "agent" && j->spec.attempt == pass; });
+        return at == n.view.attempts.end() ? nullptr : *at;
+    };
+    for (const RequestRecord& r : c.wf.requests) {
+        if (r.status != "open" || !ofWorker(c.wf, r)) continue;
+        const auto from = nodeOf(r.from);
+        if (from == nodes.end()) continue;
+        std::string why;
+        if (const int pass = passOf(*from); pass > r.attempt) {
+            why = std::format("'{}' was accepted at pass {}{}", r.from, pass, r.kind == "question" ? " without an answer from the planner" : "; the concern stays on its record");
+        } else if (const JobRecord* raised = r.kind == "proposal" ? authorOf(*from, r.attempt) : nullptr) {
+            bool disputes = false, revised = true;
+            for (const std::string& id : r.scope) {
+                const auto tests = nodeOf(id);
+                if (tests == nodes.end() || workOf(*tests->view.item) != Work::tests || !concernDisputesTests(raised->exitJson, tests->view.item->files)) continue;
+                const JobRecord* rewritten = authorOf(*tests, passOf(*tests));
+                disputes = true;
+                revised = revised && rewritten && rewritten->submittedSeq > raised->submittedSeq;
+            }
+            if (disputes && revised) why = "the tests it is about were written again since, and pass";
+        }
+        if (why.empty()) continue;
+        WorkflowAction settled;
+        settled.kind = WorkflowAction::Kind::settleRequest;
+        settled.request.id = r.id;
+        settled.request.answer = "Settled by the harness: " + why + ".";
+        c.out.push_back(std::move(settled));
+    }
+}
+
 /// The delegate block: every node of the plan, in plan order (a division puts a node's parts right after it, so this is the tree depth first), each under its work: a
 /// coordinator ascends, anything else is a leaf. Returns true when `advanceLoop` must return what is in `out` now.
 bool delegate(const PassCtx& c, const std::vector<LoopNode>& nodes, bool anyActive)
@@ -1187,6 +1239,7 @@ bool delegate(const PassCtx& c, const std::vector<LoopNode>& nodes, bool anyActi
     for (const LoopNode& n : nodes) views.push_back(n.view);
     const NodeCtx nc{wf, c.st, c.rules, views};
     if (advanceLimitations(nc, anyActive, c.out)) return true;
+    settleRequests(c, nodes);
     const bool asks = asksCritique(c.process);
     std::string failedNode;
     const auto isAccepted = [&](const std::string& id) { for (const auto& v : views) if (v.item->id == id) return v.accepted; return false; };
@@ -1314,7 +1367,7 @@ static std::vector<WorkflowAction> advancePass(const WorkflowRecord& wf, const J
         std::string note = successNote(process, asks), unanswered;
         if (asks) note += deficiencyNote(wf);
         for (const auto& r : wf.requests)
-            if (r.kind == "question" && r.status == "open") unanswered += (unanswered.empty() ? "" : ", ") + r.id + " from '" + r.from + "'";
+            if (r.kind == "question" && (r.status == "open" || r.answeredBy == "harness")) unanswered += (unanswered.empty() ? "" : ", ") + r.id + " from '" + r.from + "'";
         if (!unanswered.empty()) note += "; NOT a clean pass, unanswered requests: " + unanswered;   // what was asked and never answered is never lost
         out.push_back(finish(WorkflowState::succeeded, note));
     }

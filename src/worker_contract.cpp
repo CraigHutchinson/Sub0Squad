@@ -264,7 +264,7 @@ std::expected<WorkerOutcome, std::string> WorkerOutcome::fromJson(std::string_vi
                             if (name == "kind") concern.kind = json::toString(field.value());
                             else if (name == "text") concern.text = json::toString(field.value());
                         }
-                        if (!concern.kind.empty() && !concern.text.empty()) out.concerns.push_back(std::move(concern));
+                        if (!concern.kind.empty() && !saysNothing(concern.text)) out.concerns.push_back(std::move(concern));
                     }
                 }
             }

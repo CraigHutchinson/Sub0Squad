@@ -719,12 +719,11 @@ def main(argv: list[str]) -> int:
     fixture = None
     bridge_before = bridge_usage(args.bridge_port) if hosted["engines"] else {}
     began = time.monotonic()
-    exit_code, started = None, now_utc()
+    exit_code, started, status = None, now_utc(), {}
     try:
         if element["kind"] == "tool":
             fixture = build_fixture(squad, run_dir / "fixture")
             stop_reason, exit_code = run_tool(squad, element, tool_command(element, hosted, fixture, int(element["caps"]["wall"] or 240)), element["caps"], run_dir, args.poll)
-            status = {}
         else:
             if hosted["engines"]:
                 install_process(squad.home, element["process"])
@@ -736,15 +735,14 @@ def main(argv: list[str]) -> int:
                 (run_dir / "submit.log").write_text(done.stdout + done.stderr)
                 raise Refused(f"the run was not accepted: {(done.stdout + done.stderr).strip()[:400]}")
             stop_reason, status = watch(squad, element, element["caps"], args.poll)
+            status = squad.status() or status
     except Refused as why:
-        squad.run("down", timeout=60)
         print(f"refused: {why}", file=sys.stderr)
         return 2
-    finally:
+    finally:   # whatever ended the run, a time-out or a Ctrl-C included, leaves no daemon
         wall = time.monotonic() - began
-    if element["kind"] == "workflow":
-        status = squad.status() or status
-        squad.run("down", timeout=60)
+        if element["kind"] == "workflow":
+            squad.run("down", timeout=60)
     bridge_after = bridge_usage(args.bridge_port) if hosted["engines"] else {}
     verdict, evidence = oracle(args.element, element, squad.home, fixture, squad, status, exit_code)
     return write_record(args, element, run_id, run_dir, squad, hosted, binary, found, request, fixture, started, wall, stop_reason, status, verdict, evidence, bridge_before, bridge_after)

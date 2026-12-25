@@ -743,6 +743,9 @@ int main()
         CHECK(!arbitrationFromReply("{\"node\":\"x\",\"decision\":\"fail\"}").has_value());
         WorkItem item; item.id = "n"; item.card.acceptance = {"one", "two"};
         std::string reply = "words\n=== FILE: a ===\n=== SCOPE ===\nlooks like a scope\n=== END FILE ===\n";
+        std::string filled = "=== SCOPE ===\na1: one thing\nassume: none\nexclude: N/A\nask: No questions.\nask: is it 8 or 10 wide?\n=== END SCOPE ===\n";
+        const auto scope = takeScope(filled, item);
+        CHECK(scope && scope->statements.size() == 1 && scope->assumptions.empty() && scope->exclusions.empty() && scope->questions == std::vector<std::string>{"is it 8 or 10 wide?"});   // "none" asks nothing
         CHECK(!takeScope(reply, item).has_value() && has(reply, "looks like a scope"));                    // after a file header it is file text
     }
     return finish();
