@@ -97,14 +97,15 @@ class Prefixes:
         self.known = {}   # digest of the system prompt: (the prefix moved last, the last message)
 
     def split(self, system, prompt):
-        """(system prompt, message) to send: `system` with the shared prefix after MARK, and the rest of `prompt`, never empty."""
+        """(system prompt, message) to send: `system` with the shared prefix after MARK, and the rest of `prompt`, never blank: the command line refuses
+        a message of white space only, and a request asked again word for word shares all of itself (calc-haiku-11: three calls lost)."""
         key = hashlib.sha256(system.encode("utf-8")).hexdigest()
         with self.lock:
             kept, last = self.known.get(key, ("", ""))
-            if kept and prompt.startswith(kept) and len(prompt) > len(kept):
+            if kept and prompt.startswith(kept) and prompt[len(kept):].strip():
                 chosen = kept
             else:
-                common = os.path.commonprefix([last, prompt[:-1]])
+                common = os.path.commonprefix([last, prompt.rstrip()[:-1]])
                 chosen = common[:common.rfind("\n") + 1]
                 chosen = chosen if len(chosen) >= SPLIT_MIN else ""
             self.known[key] = (chosen or kept, prompt)

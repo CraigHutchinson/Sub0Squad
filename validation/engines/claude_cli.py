@@ -56,8 +56,8 @@ def command(cli, model, effort, system_file, budget_usd=None, images=False):
     """The argument vector of one call. `budget_usd` is the command line's own stop for this call (its `--max-budget-usd`)."""
     argv = [*cli, "-p", "--model", model, "--tools", "", "--strict-mcp-config", "--setting-sources", "", "--disable-slash-commands",
             "--no-session-persistence", "--system-prompt-file", str(system_file)]
-    # A picture can only be given as a content block of a streamed message; the reply is then the stream's `result` line.
-    argv += ["--input-format", "stream-json", "--output-format", "stream-json", "--verbose"] if images else ["--output-format", "json"]
+    # The stream, because the `result` alone is only the last turn of a reply (reply_of); a picture can only be given as a block of a streamed message.
+    argv += ["--output-format", "stream-json", "--verbose"] + (["--input-format", "stream-json"] if images else [])
     if effort:
         argv += ["--effort", effort]
     if budget_usd is not None:
@@ -84,15 +84,23 @@ def streamed(prompt, images):
     return json.dumps({"type": "user", "message": {"role": "user", "content": blocks}}) + "\n"
 
 
-def result_of(output, images):
-    """The command line's result object: the whole output, or the stream's `result` line."""
-    if not images:
-        return json.loads(output)
-    for line in reversed(output.splitlines()):
+def reply_of(output):
+    """(the command line's `result` object, the model's whole text). A reply that runs past CLAUDE_CODE_MAX_OUTPUT_TOKENS is continued by the command line
+    itself, up to three more turns ("Output token limit hit. Resume directly"), and `result` holds the LAST turn only: the reply is the text of every
+    turn, joined where the model was told to pick up (calc-haiku-full-3: a design division lost its first half twice, was refused for the modules it no
+    longer held, and the run failed). The command line's own messages carry the model `<synthetic>` and are no part of it."""
+    result, texts = None, []
+    for line in output.splitlines():
         entry = json.loads(line) if line.startswith("{") else {}
         if entry.get("type") == "result":
-            return entry
-    raise ValueError("the stream has no result")
+            result = entry
+        elif entry.get("type") == "assistant":
+            message = entry.get("message") or {}
+            if message.get("model") != "<synthetic>":
+                texts += [str(block.get("text") or "") for block in message.get("content") or [] if block.get("type") == "text"]
+    if result is None:
+        raise ValueError("the stream has no result")
+    return result, "".join(texts)
 
 
 def call(cli, model, system, prompt, *, images=(), effort=None, max_output=None, budget_usd=None, timeout=300):
@@ -117,22 +125,23 @@ def call(cli, model, system, prompt, *, images=(), effort=None, max_output=None,
         except OSError as error:
             raise ClaudeError("engine_unavailable", str(error)) from None
     try:
-        reply = result_of(done.stdout, images)
+        reply, text = reply_of(done.stdout)
     except ValueError:
         detail = f"claude exited {done.returncode}: {(done.stderr or done.stdout).strip()[:500]}"
         raise ClaudeError(kind_of(detail), detail) from None
     usage = usage_of(reply)
     listed = prices.cost(model, usage)
     if reply.get("is_error") and CUT_OFF in str(reply.get("result") or ""):
-        # The command line reports a reply that ran past its limit as an error with no text: it is a cut-off, not an engine that is down, and the
-        # caller is told so (`length`), as for any other reply that reached its limit (calc-haiku-7: three of these became 502 engine_unavailable).
-        return {"text": "", "stop": "max_tokens", "finish": "length", "usage": usage, "costUsd": reply.get("total_cost_usd") or 0.0,
+        # The command line reports a reply still unfinished after its continuations as an error: it is a cut-off, not an engine that is down, and the
+        # caller is told so (`length`) and given what was written, as for any other reply that reached its limit (calc-haiku-7: three of these became
+        # 502 engine_unavailable).
+        return {"text": text, "stop": "max_tokens", "finish": "length", "usage": usage, "costUsd": reply.get("total_cost_usd") or 0.0,
                 "listUsd": listed, "seconds": round(time.monotonic() - began, 2), "turns": reply.get("num_turns"), "denied": 0,
                 "models": sorted(reply.get("modelUsage") or {})}
     if reply.get("is_error") or not isinstance(reply.get("result"), str):
         detail = f"claude reported an error: {str(reply.get('subtype') or '')} {str(reply.get('result') or '')[:400]}".strip()
         raise ClaudeError(kind_of(detail), detail, usage)
-    return {"text": reply["result"], "stop": reply.get("stop_reason"), "finish": finish_of(reply.get("stop_reason")), "usage": usage,
+    return {"text": text or reply["result"], "stop": reply.get("stop_reason"), "finish": finish_of(reply.get("stop_reason")), "usage": usage,
             "costUsd": reply.get("total_cost_usd") or 0.0, "listUsd": listed, "seconds": round(time.monotonic() - began, 2),
             "turns": reply.get("num_turns"), "denied": len(reply.get("permission_denials") or []), "models": sorted(reply.get("modelUsage") or {})}
 

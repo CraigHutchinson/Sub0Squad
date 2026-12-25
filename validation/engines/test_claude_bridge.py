@@ -31,19 +31,24 @@ if streamed:
     prompt, images = blocks[0]['text'], [b['source'] for b in blocks[1:]]
 with open(os.environ['STAND_IN_CALLS'], 'a') as calls: calls.write('x')
 usage = {'input_tokens': 1000, 'cache_creation_input_tokens': 2000, 'cache_read_input_tokens': 3000, 'output_tokens': 400}
+def said(text, model='claude-haiku-5-5'):
+    print(json.dumps({'type': 'assistant', 'message': {'model': model, 'content': [{'type': 'thinking', 'thinking': 'hm'}, {'type': 'text', 'text': text}]}}))
 if 'BUDGET' in prompt:
-    print(json.dumps({'is_error': True, 'subtype': 'error_max_budget_usd', 'usage': usage})); sys.exit(1)
+    print(json.dumps({'type': 'result', 'is_error': True, 'subtype': 'error_max_budget_usd', 'usage': usage})); sys.exit(1)
 if 'OVER' in prompt:
-    print(json.dumps({'is_error': True, 'subtype': 'success', 'usage': usage,
+    said('the first part, '); said('the second'); said('API Error', '<synthetic>')
+    print(json.dumps({'type': 'result', 'is_error': True, 'subtype': 'success', 'usage': usage,
                       'result': "API Error: Claude's response exceeded the 2500 output token maximum. To configure this behavior, set the CLAUDE_CODE_MAX_OUTPUT_TOKENS environment variable."}))
     sys.exit(1)
 if 'HOURS' in prompt or 'WEEKLY' in prompt:
     said = "You've hit your 5-hour limit \u00b7 resets 12:30am (Europe/London)" if 'HOURS' in prompt else "You've hit your weekly limit \u00b7 resets Mon 9am"
-    print(json.dumps({'is_error': True, 'subtype': 'success', 'result': said})); sys.exit(1)
+    print(json.dumps({'type': 'result', 'is_error': True, 'subtype': 'success', 'result': said})); sys.exit(1)
 if 'LIMIT' in prompt:
     print('Claude AI usage limit reached'); sys.exit(1)
 stop = 'refusal' if 'REFUSE' in prompt else 'max_tokens' if 'LONG' in prompt else 'end_turn'
-if streamed: print(json.dumps({'type': 'system'}))
+print(json.dumps({'type': 'system'}))
+if 'TURNS' in prompt:
+    said('## one\\nfirst half, '); print(json.dumps({'type': 'user', 'message': {'content': [{'type': 'text', 'text': 'Output token limit hit.'}]}})); said('second half')
 print(json.dumps({'type': 'result', 'is_error': False, 'stop_reason': stop, 'total_cost_usd': 0.0001, 'num_turns': 1, 'modelUsage': {'claude-haiku-5-5': {}},
                   'result': json.dumps({'args': args, 'images': images, 'system': system, 'prompt': prompt, 'files': os.listdir('.'),
                                         'maxOutput': os.environ.get('CLAUDE_CODE_MAX_OUTPUT_TOKENS')}),
@@ -87,12 +92,16 @@ class CallTest(Fixture):
         self.assertEqual(claude_cli.call(self.cli, "claude-haiku-5-5", "", "LONG")["finish"], "length")
         self.assertEqual(claude_cli.call(self.cli, "claude-haiku-5-5", "", "REFUSE")["finish"], "content_filter")
         over = claude_cli.call(self.cli, "claude-haiku-5-5", "", "OVER")   # the command line's error for a reply past its limit is a cut-off, and is charged
-        self.assertEqual((over["finish"], over["text"], over["usage"]["output"]), ("length", "", 400))
+        self.assertEqual((over["finish"], over["text"], over["usage"]["output"]), ("length", "the first part, the second", 400))
         for prompt, kind in (("BUDGET", "quota_exhausted"), ("LIMIT", "quota_exhausted"), ("HOURS", "quota_exhausted"), ("WEEKLY", "quota_exhausted")):
             with self.assertRaises(claude_cli.ClaudeError) as caught:
                 claude_cli.call(self.cli, "claude-haiku-5-5", "", prompt)
             self.assertEqual(caught.exception.kind, kind)
             self.assertFalse(prompt == "LIMIT" and caught.exception.usage)
+
+    def test_a_reply_the_command_line_continued_is_all_its_turns(self):
+        whole = claude_cli.call(self.cli, "claude-haiku-5-5", "", "TURNS")   # its `result` is the last turn's text alone
+        self.assertEqual((whole["finish"], whole["text"]), ("stop", "## one\nfirst half, second half"))
 
     def test_prices_follow_the_table_and_haikus_long_prompt_tier(self):
         self.assertAlmostEqual(prices.cost("claude-sonnet-5-6", {"input": 1e6, "cacheRead": 1e6, "output": 1e6}), 12.10)
@@ -110,6 +119,14 @@ class PrefixTest(unittest.TestCase):
         self.assertEqual(prefixes.split("rules", shared + "more\nask three"), (system, "more\nask three"))   # the kept prefix, so the cache still hits
         self.assertEqual(prefixes.split("other rules", shared + "x"), ("other rules", shared + "x"))   # per system prompt
         self.assertEqual(prefixes.split("rules", shared)[1], "project line\n")   # a message is never moved whole
+
+    def test_a_message_asked_again_word_for_word_keeps_something_to_say(self):
+        for tail in ("last line\n\n", "last line\n \n", "last line"):
+            prefixes = claude_bridge.Prefixes()
+            for _ in range(3):
+                system, message = prefixes.split("rules", "project line\n" * 400 + tail)
+                self.assertTrue(message.strip(), repr(tail))
+            self.assertIn("project line", system)
 
     def test_a_short_or_unshared_prefix_stays_in_the_message(self):
         prefixes = claude_bridge.Prefixes()
