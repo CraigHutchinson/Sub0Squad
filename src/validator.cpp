@@ -768,7 +768,8 @@ static int llmValidator(const std::vector<std::string>& args)
             {"system", renderPrompt("validator/visual-review-system")},
             {"user", vu.str(), uris},
         };
-        const auto reply = model.ask(*engine, msgs, {"call/validator/visual/" + tag, "visual reviewer " + tag, "visual-reviewer", tag, "reviewer", 1, calls}, 2048, std::min(timeoutSec, 180));
+        const auto reply = model.ask(*engine, msgs, {"call/validator/visual/" + tag, "visual reviewer " + tag, "visual-reviewer", tag, "reviewer", 1, calls},
+                                     replyBudget(*engine, msgs, 0, 2048).tokens, std::min(timeoutSec, 180));
         if (!reply) {
             std::println(stderr, "llm-validate: visual review ({}) skipped: {}", tag, reply.error());
             out.notRun = reply.error();

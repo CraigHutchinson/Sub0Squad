@@ -238,7 +238,8 @@ static int llmDesigner(const std::vector<std::string>& args)
     const PromptValues scoped{{"scope", scope.wording}};
     const int ideationRounds = std::min(scope.ideationRounds, std::max(0, std::atoi(jobArg(args, "ideation-rounds", "0").c_str())));
     const int maxCalls = std::atoi(jobArg(args, "max-calls", "0").c_str());   // 0 = unlimited (no hardcoded scope cap)
-    const int maxTokens = std::atoi(jobArg(args, "max-tokens", "0").c_str()) > 0 ? std::atoi(jobArg(args, "max-tokens").c_str()) : 12000;
+    const int runCap = longReplyCap(std::atoi(jobArg(args, "max-tokens", "0").c_str()));
+    const auto replyLimit = [&](const std::vector<ChatMessage>& messages) { return replyBudget(*engine, messages, runCap, 12000).tokens; };
     const int timeoutSec = std::atoi(jobArg(args, "timeout", "3300").c_str());
     agent::ModelCalls model(dir, "designer");
     const fs::path& storeDir = model.storeDir();
@@ -255,6 +256,11 @@ static int llmDesigner(const std::vector<std::string>& args)
     if (ideationRounds > 0) {
         std::string accumulated;
         std::string lastIdeationKey;
+    // A document the later steps build on: one cut off at its limit is not taken for a shorter one.
+    const auto askWhole = [&](const std::vector<ChatMessage>& messages, const agent::ModelCall& call) {
+        const int limit = replyLimit(messages);
+        return wholeReply(model.ask(*engine, messages, call, limit, timeoutSec), limit);
+    };
         for (int round = 1; round <= ideationRounds; ++round) {
             events::progress(calls, calls + ideationRounds - round + 2,
                              round == 1 ? "ideating feature axes (round 1)" : std::format("expanding ideation gaps & depth (round {})", round));
@@ -262,8 +268,8 @@ static int llmDesigner(const std::vector<std::string>& args)
             std::string ask = "# Request\n" + request;
             if (round > 1) ask += "\n\n# Prior Brainstorm\n" + accumulated + "\n\n# Round " + std::to_string(round);
             const std::vector<ChatMessage> msgs{{"system", renderPrompt(round == 1 ? "designer/ideate-diverge-system" : "designer/ideate-deepen-system", scoped)}, {"user", ask}};
-            const auto reply = model.ask(*engine, msgs, {std::format("call/designer/ideate/r{}", round), std::format("designer ideate r{}", round), "designer",
-                                                         std::format("ideate-r{}", round), "designer", 1, calls}, maxTokens, timeoutSec);
+            const auto reply = askWhole(msgs, {std::format("call/designer/ideate/r{}", round), std::format("designer ideate r{}", round), "designer",
+                                                         std::format("ideate-r{}", round), "designer", 1, calls});
             if (!reply) { std::println(stderr, "llm-designer: ideate round {}: {}", round, reply.error()); return 2; }
             const std::string text = reply->content;
             if (round > 1 && text.find("CONVERGED") == 0) break;
@@ -288,7 +294,7 @@ static int llmDesigner(const std::vector<std::string>& args)
             const std::vector<ChatMessage> synthMsgs{
                 {"system", renderPrompt("designer/ideate-converge-system", scoped)},
                 {"user", "# Request\n" + request + "\n\n# Brainstorm\n" + accumulated}};
-            const auto reply = model.ask(*engine, synthMsgs, {"call/designer/ideate/converge", "designer vision", "designer", "vision", "designer", 1, calls}, maxTokens, timeoutSec);
+            const auto reply = askWhole(synthMsgs, {"call/designer/ideate/converge", "designer vision", "designer", "vision", "designer", 1, calls});
             if (!reply) { std::println(stderr, "llm-designer: vision: {}", reply.error()); return 2; }
             vision = reply->content;
             files::writeFile(dir / "design-vision.md", vision + "\n");
@@ -314,7 +320,7 @@ static int llmDesigner(const std::vector<std::string>& args)
             {"system", renderPrompt("designer/frame-system", scoped)},
             {"user", frameUser}
         };
-        const auto reply = model.ask(*engine, frameMsgs, {"call/designer/a1/t" + std::to_string(calls), "designer frame", "designer", "app", "designer", 1, calls}, maxTokens, timeoutSec);
+        const auto reply = askWhole(frameMsgs, {"call/designer/a1/t" + std::to_string(calls), "designer frame", "designer", "app", "designer", 1, calls});
         if (!reply) { std::println(stderr, "llm-designer: frame: {}", reply.error()); return 2; }
         brief = reply->content;
         files::writeFile(dir / "design-brief.md", brief + "\n");
@@ -360,7 +366,7 @@ static int llmDesigner(const std::vector<std::string>& args)
             ++calls;
             const std::vector<ChatMessage> msgs{{"system", renderPrompt("designer/system")}, {"user", user}};
             const agent::ModelCall call{"call/designer/a1/t" + std::to_string(calls), "designer " + parent.id, "designer", parent.id, "designer", 1, calls};
-            const auto reply = model.ask(*engine, msgs, call, maxTokens, timeoutSec);
+            const auto reply = model.ask(*engine, msgs, call, replyLimit(msgs), timeoutSec);
             if (!reply) { std::println(stderr, "llm-designer: {}: {}", parent.id, reply.error()); return 2; }
             files::writeFile(dir / "designer" / std::format("call-{}.md", calls), reply->content + "\n");
             children = childrenIn(reply->content, parent.id);
@@ -508,7 +514,7 @@ static int llmDesigner(const std::vector<std::string>& args)
             pUser += "\n# Module Design (design.md)\n" + design + "\n";
             const std::vector<ChatMessage> pMsgs{{"system", renderPrompt("designer/polish-system", scoped)}, {"user", pUser}};
             const auto pReply = model.ask(*engine, pMsgs, {std::format("call/designer/polish/r{}", pr), std::format("designer polish r{}", pr), "designer",
-                                                           std::format("polish-r{}", pr), "designer", 1, calls}, maxTokens, timeoutSec);
+                                                           std::format("polish-r{}", pr), "designer", 1, calls}, replyLimit(pMsgs), timeoutSec);
             if (!pReply || pReply->content.empty() || pReply->finishReason == "length") break;   // a cut revision would pass for a shorter brief
             const std::string trimmed = pReply->content;
             allReviews += (allReviews.empty() ? "" : "\n\n---\n\n") + trimmed + "\n";

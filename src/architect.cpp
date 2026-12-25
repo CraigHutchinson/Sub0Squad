@@ -444,13 +444,13 @@ static int llmArchitect(const std::vector<std::string>& args)
     agent::ModelCalls calls(dir, "architect-" + itemId + "-a" + std::to_string(attempt) + (mode == "repair-review" ? "-repair-review" : ""));
     std::vector<ChatMessage> convo = {{"system", system}, {"user", user}};
     constexpr int kTurns = 3;
-    const int replyTokens = mode == "repair-review" ? std::min(4500, std::max(512, std::min(ep.contextTokens, 65536) / 4)) : 4500;
+    const int answerTokens = mode == "repair-review" ? std::min(4500, std::max(512, std::min(ep.contextTokens, 65536) / 4)) : 4500;
     std::string lastError = "no reply";
     for (int turn = 0; turn < kTurns; ++turn) {
         events::progress(turn, kTurns + 1, turn == 0 ? "waiting for the engine" : "repairing");
         const agent::ModelCall call{"call/" + itemId + "/a" + std::to_string(attempt) + "/architect-" + mode + "/t" + std::to_string(turn), itemId + " " + mode + " t" + std::to_string(turn),
                                     itemId, "architect-" + mode, "architect", attempt, turn};
-        auto reply = calls.ask(ep, convo, call, replyTokens, timeoutSec);
+        auto reply = calls.ask(ep, convo, call, replyBudget(ep, convo, 0, answerTokens).tokens, timeoutSec);
         if (!reply) { std::println(stderr, "llm-architect: engine call failed: {}", reply.error()); return 2; }
         const std::string json = extractJson(reply->content);
         std::string error;

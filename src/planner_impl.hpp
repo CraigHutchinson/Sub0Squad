@@ -30,16 +30,6 @@ namespace sub0squad::planning {
 
 namespace fs = std::filesystem;
 
-/// What one planner call may write, and which limit decided it.
-struct ReplyBudget
-{
-    int tokens = 0, promptEstimate = 0, margin = 0;
-    const char* boundBy = "window";
-};
-[[nodiscard]] ReplyBudget replyBudget(const EngineProfile& engine, const std::vector<ChatMessage>& messages, int runCap);
-/// A review reasons before it answers, so its reply needs more room than a card's: the run's cap is for cards.
-[[nodiscard]] int reviewCap(int runCap);
-
 /// One round of the plan review, as `plan-review.json` records it.
 struct PlanReviewRound
 {

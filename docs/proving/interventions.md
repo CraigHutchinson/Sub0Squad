@@ -3,7 +3,7 @@
 **Rule:** every manual fix is a missing self-mending rule—unfinished until it has (a) a regression fixture, (b) a detector, and (c) a mending action.
 Classes: **H** harness · **P** plan/architect · **M** model weakness · **C** contract/test · **I** infra/host · **O** operation.
 
-**Next new row number: `259`.**
+**Next new row number: `262`.**
 Resolved historical rows (1–106, pre-consolidation) are preserved verbatim in [../archive.md](../archive.md) (commit `9902b38`). Only **built self-mending tables** and **open / unverified rows** stay here.
 
 ## Built Self-Mending Data
@@ -194,6 +194,9 @@ Resolved historical rows (1–106, pre-consolidation) are preserved verbatim in 
 | 256 | H | One rule, five wordings: six kit briefs each told workers the test-intent rule in their own words, and `web/3d`'s plan brief asked for stubs that export `undefined`, whose tests fail by a crash, which its own brief forbade (kit review, 2026-12-24; the K2 class, before Lylat Wars met it). | The judge states it once (`describeTestRule`), the kit's language supplying the comment marker and the failure; the six sentences and the contradiction are deleted. | `test_kit` (`checkTestRule`), `test_prompts_census`. |
 | 257 | H | A per-module card author was told the kit's own dependency rules beside the `deps` the harness had derived from the design: two statements of one fact, which the card prompt had to settle by saying which wins (row 230's class, K2). | `planItems` (which items, what they wait for) is apart from `planBrief` (what a plan supplies) and is told only to a planner that decides the items. | `test_kit`, `prompts_census_test_module_planner`. |
 | 258 | H | What the calculator runs taught `web/app` never reached `web/3d`, whose texts were an earlier copy: that the page loads its modules and the harness builds the one-file copy (row 214), that a test waits for a fact and asserts `page.errors` is empty, one `test()` per behaviour, a tolerance for fractions, how the integrator checks the page (kit review, 2026-12-24). | Parts give fields and paragraphs as well as files (`KitPart`), so the web kits read one text of each; a value given by two sources is refused. | `test_kit`, `test_prompts_census`. |
+| 259 | H | A reply past the bridge's limit is continued by the `claude` command line in further turns, and its `result` is the last turn alone: the bridge gave half a reply as all of it. Two designer jobs were refused for the modules in the lost half and the run failed (calc-haiku-full-3); 40 calls of ten other runs were continued the same way. | `reply_of` reads the stream and joins the text of every turn; a reply still cut off after them keeps what was written, with `length`. A request asked again word for word keeps something in its message (calc-haiku-11: three calls refused as white space). | `test_claude_bridge`; the real command line against a loopback stand-in. |
+| 260 | H | Sweep of 259: a completion that ended with no finish reason (a dropped stream, a 200 with no choices) was an ordinary answer, and a cut-off division, brief, vision or review was taken as whole. | The engine client refuses a reply without its finish reason and asks a hosted engine again; `wholeReply` makes a cut-off an error for the roles that need all of it, and the division is told it was cut. | `test_stream`, `test_planner`, `test_reviewer`. |
+| 261 | H | "cut-off: reviewer" twice in calc-haiku-11: 10,000 tokens each, all reasoning, against a limit of 2,500 set for the review's own length. | `replyBudget` is the one owner of a role's limit (window, engine, run); the reviewer's, visual reviewer's, architect's and designer's figures are its `least`. | `test_stream`, `test_reviewer`. |
 
 ## Unbuilt Self-Mending Infrastructure
 

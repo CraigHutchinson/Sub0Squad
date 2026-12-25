@@ -264,6 +264,29 @@ std::expected<ChatResult, std::string> chatComplete(const EngineProfile& e, cons
     return chatCompleteMessages(p, {{"system", system}, {"user", user}}, maxTokens, timeoutSec);
 }
 
+ReplyBudget replyBudget(const EngineProfile& engine, const std::vector<ChatMessage>& messages, int runCap, int least)
+{
+    constexpr int kLeastMargin = 256, kImageTokens = 1600;
+    std::size_t chars = 0, images = 0;
+    for (const auto& m : messages) { chars += m.content.size(); images += m.images.size(); }
+    ReplyBudget b;
+    b.promptEstimate = static_cast<int>(chars / 3 + images * kImageTokens);
+    b.margin = std::max(kLeastMargin, engine.contextTokens / 32);
+    b.tokens = engine.contextTokens - b.promptEstimate - b.margin;
+    if (b.tokens < least) { b.tokens = least; if (least > 256) b.boundBy = "least"; }
+    if (engine.replyTokens > 0 && engine.replyTokens < b.tokens) { b.tokens = engine.replyTokens; b.boundBy = "reply"; }
+    if (runCap > 0 && runCap < b.tokens) { b.tokens = runCap; b.boundBy = "run"; }
+    return b;
+}
+
+int longReplyCap(int runCap) { return runCap > 0 ? std::max(runCap, 48000) : 0; }
+
+std::expected<ChatResult, std::string> wholeReply(std::expected<ChatResult, std::string> reply, int limit)
+{
+    if (reply && reply->finishReason == "length") return std::unexpected(std::format("the reply was cut off at its limit of {} tokens", limit));
+    return reply;
+}
+
 std::optional<SlotCounts> engineSlots(const EngineProfile& e)
 {
     std::string base = e.endpoint;
@@ -291,9 +314,12 @@ namespace {
 struct RawCapture
 {
     int status = 0;
-    bool stream = false;
+    bool stream = false, brokeOff = false;
     std::string raw;
 };
+
+/// Every completion ends with its reason. One that does not was dropped on its way, and what arrived is no answer: taken for one, half a review passed.
+constexpr std::string_view kBrokeOff = "the engine's reply broke off: it ended with no finish reason";
 
 std::expected<ChatResult, std::string> wholeChat(const EngineProfile& e, const std::string& body, int timeoutSec, RawCapture& raw);
 
@@ -426,6 +452,7 @@ std::expected<ChatResult, std::string> streamChat(const EngineProfile& e, const 
         return std::unexpected("engine returned HTTP " + std::to_string(*status) + ": " + errorBody.substr(0, 300));
     }
     if (aborted) r.finishReason = "aborted";
+    else if (r.finishReason.empty()) { raw.brokeOff = true; return std::unexpected(std::string{kBrokeOff}); }
     if (r.promptMs == 0 && firstTokenMs >= 0) r.promptMs = firstTokenMs;   // the server's own timings win; else time to the first token stands in
     if (r.predictedMs == 0 && firstTokenMs >= 0) r.predictedMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - began).count() - firstTokenMs;
     return r;
@@ -559,7 +586,7 @@ std::expected<ChatResult, std::string> chatCompleteMessages(const EngineProfile&
         auto reply = sink || guard ? streamChat(e, body, timeoutSec, sink, guard, raw, wantRaw) : wholeChat(e, body, timeoutSec, raw);
         captureCall(e, body, asked, reply, raw, wantRaw);
         if (reply || reply.error().find("quota") != std::string::npos) return reply;
-        if (e.leavesMachine() && (raw.status == 500 || raw.status == 502 || raw.status == 503 || raw.status == 504) && faults < 2) {
+        if (e.leavesMachine() && (raw.brokeOff || raw.status == 500 || raw.status == 502 || raw.status == 503 || raw.status == 504) && faults < 2) {
             std::this_thread::sleep_for(std::chrono::seconds{5 << (2 * faults++)});   // 5 s, then 20 s
             continue;
         }
@@ -604,6 +631,7 @@ std::expected<ChatResult, std::string> wholeChat(const EngineProfile& e, const s
             }
         });
     } catch (const simdjson::simdjson_error& ex) { return std::unexpected(std::string{"unreadable engine reply: "} + ex.what()); }
+    if (r.finishReason.empty()) { raw.brokeOff = true; return std::unexpected(std::string{kBrokeOff}); }
     return r;
 }
 

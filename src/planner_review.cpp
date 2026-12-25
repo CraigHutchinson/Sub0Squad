@@ -155,7 +155,7 @@ bool reviewModulePlan(PlanningRun& run, ModuleSet& modules, PlanPublisher& publi
         for (int r = 1; r <= maxPlanReviews; ++r) {
             const std::string revUser = reviewOf(finalPlan, &priorOpen, r);
             const std::vector<ChatMessage> revMsgs{{"system", renderPrompt("reviewer/plan-review-system")}, {"user", revUser}};
-            const ReplyBudget rb = replyBudget(reviewEngine, revMsgs, reviewCap(maxTokensArg));
+            const ReplyBudget rb = replyBudget(reviewEngine, revMsgs, longReplyCap(maxTokensArg));
             ++totalCalls;
             const std::string cid = "call/plan-reviewer/r" + std::to_string(r);
             const auto revReply = model.ask(reviewEngine, revMsgs, {cid, "plan-reviewer r" + std::to_string(r), "plan-reviewer", "", "reviewer", r, totalCalls}, rb.tokens, timeoutSec);
@@ -279,7 +279,7 @@ bool reviewModulePlan(PlanningRun& run, ModuleSet& modules, PlanPublisher& publi
                     for (std::size_t k = due[i]->said.size() > 3 ? due[i]->said.size() - 3 : 0; k < due[i]->said.size(); ++k) ask += "- " + due[i]->said[k].item + ": " + due[i]->said[k].text + "\n";
                 }
                 const std::vector<ChatMessage> msgs{{"system", renderPrompt("reviewer/plan-decide-system")}, {"user", ask}};
-                const ReplyBudget db = replyBudget(reviewEngine, msgs, reviewCap(maxTokensArg));
+                const ReplyBudget db = replyBudget(reviewEngine, msgs, longReplyCap(maxTokensArg));
                 ++totalCalls;
                 const std::string did = "call/plan-decide/r" + std::to_string(r);
                 const auto decided = model.ask(reviewEngine, msgs, {did, "plan-decide r" + std::to_string(r), "plan-reviewer", "", "reviewer", r, totalCalls}, db.tokens, timeoutSec);
@@ -368,7 +368,7 @@ bool reviewModulePlan(PlanningRun& run, ModuleSet& modules, PlanPublisher& publi
                 if (!designBriefText.empty()) polUser += "\n# Design Brief\n" + designBriefText + "\n";
                 polUser += "\n# Accepted Plan (plan-4)\n" + layoutJson(bare.toJson()) + "\n";
                 const std::vector<ChatMessage> polMsgs{{"system", renderPrompt("reviewer/plan-polish-system", {{"scope", scope.wording}})}, {"user", polUser}};
-                const ReplyBudget pb = replyBudget(reviewEngine, polMsgs, reviewCap(maxTokensArg));
+                const ReplyBudget pb = replyBudget(reviewEngine, polMsgs, longReplyCap(maxTokensArg));
                 ++totalCalls;
                 const std::string cid = "call/plan-polish/r" + std::to_string(pr);
                 const auto polReply = model.ask(reviewEngine, polMsgs, {cid, "plan-polish r" + std::to_string(pr), "plan-reviewer", "", "reviewer", pr, totalCalls}, pb.tokens, timeoutSec);
@@ -402,7 +402,7 @@ bool reviewModulePlan(PlanningRun& run, ModuleSet& modules, PlanPublisher& publi
             if (polishedCards) {
                 const int round = static_cast<int>(planReviewRounds.size()) + 1;
                 const std::vector<ChatMessage> msgs{{"system", renderPrompt("reviewer/plan-review-system")}, {"user", reviewOf(finalPlan, nullptr, round)}};
-                const ReplyBudget b = replyBudget(reviewEngine, msgs, reviewCap(maxTokensArg));
+                const ReplyBudget b = replyBudget(reviewEngine, msgs, longReplyCap(maxTokensArg));
                 ++totalCalls;
                 const auto reply = model.ask(reviewEngine, msgs, {"call/plan-reviewer/polished", "plan-reviewer after polish", "plan-reviewer", "", "reviewer", round, totalCalls},
                                              b.tokens, timeoutSec);

@@ -96,6 +96,22 @@ using StreamGuard = std::function<bool(const std::string& contentSoFar)>;
 /// also streams, and is cancelled as soon as the guard says so.
 [[nodiscard]] std::expected<ChatResult, std::string> chatCompleteMessages(const EngineProfile& engine, const std::vector<ChatMessage>& messages, int maxTokens, int timeoutSec,
                                                                           const DeltaSink& sink = {}, const StreamGuard& guard = {});
+/// What one call may write, and which limit decided it.
+struct ReplyBudget
+{
+    int tokens = 0, promptEstimate = 0, margin = 0;
+    const char* boundBy = "window";   ///< "window", "reply" (the engine's own limit), "run" (the run's cap) or "least"
+};
+/// The one owner of a role's reply limit, derived from the engine and the run (docs/sessions/unified-workflow.md 7.1): the smallest of what the window has
+/// left after the prompt and a margin, the engine's own reply limit and the run's cap (`--max-tokens`; 0: none). A model that reasons before it answers spends
+/// the same limit on both, so a role's own guess of its answer's length is no limit (calc-haiku-11: reviews of four times 2500 tokens, all reasoning, cut
+/// off); it is `least`, what the role asks for when the window, as stated, seems to leave less. The prompt is not counted by the engine before the call, so
+/// it is estimated high (3 characters a token, 1600 tokens an image).
+[[nodiscard]] ReplyBudget replyBudget(const EngineProfile& engine, const std::vector<ChatMessage>& messages, int runCap, int least = 256);
+/// The run's cap is for cards: a review reasons before it answers and a design is many cards long, so theirs is higher.
+[[nodiscard]] int longReplyCap(int runCap);
+/// `reply` for a role that needs all of it: one cut off at its limit is an error that says so, never a shorter answer.
+[[nodiscard]] std::expected<ChatResult, std::string> wholeReply(std::expected<ChatResult, std::string> reply, int limit);
 /// Single system+user turn. A negative `temperature` means "use the profile's".
 [[nodiscard]] std::expected<ChatResult, std::string> chatComplete(const EngineProfile& engine, const std::string& system, const std::string& user,
                                                                   int maxTokens, double temperature, int timeoutSec);

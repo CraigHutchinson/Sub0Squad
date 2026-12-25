@@ -536,6 +536,16 @@ int main()
             CHECK(rq.size() == 2 && has(rq[1].last(), "needs a finding proposed now"));
             CHECK(!fs::exists(passDir(d, 1) / "review.json"));
         }
+        {   // what a review left out is named whole; its limit leaves room to reason; and one cut off is no review, however well it starts
+            fake::Engine none({{"VERDICT: accept\n"}, {good}});
+            CHECK_EQ(runLlmReviewer(mock(d, 1, {"--engine", none.profile(32768), "--timeout", "30"})), 0);
+            const auto rq = none.requests();
+            CHECK(rq.size() == 2 && has(rq[1].last(), "there is no STATEMENT line for a1, a2") && rq[0].maxTokens > 8000);
+            fs::remove(passDir(d, 1) / "review.json");
+            fake::Engine cut({{good, "length"}});
+            CHECK_EQ(runLlmReviewer(mock(d, 1, {"--engine", cut.profile(), "--timeout", "30"})), 2);
+            CHECK(!fs::exists(passDir(d, 1) / "review.json"));
+        }
         {   // a finding proposed now is work to do, whatever the verdict line says: taken as `revise` at once
             fs::remove(passDir(d, 1) / "review.json");
             fake::Engine engine({{"VERDICT: accept\nSTATEMENT | a1 | met |\nSTATEMENT | a2 | met |\nFINDING | gap | a1 | 3 | S | now | calc/engine.py:1 | modulo is missing\n"}});

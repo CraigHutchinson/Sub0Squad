@@ -206,15 +206,19 @@ std::expected<Review, std::string> readReply(const std::string& reply, const Pla
     if (now > 0) r.verdict = "revise";
     if (r.verdict == "revise" && now == 0) return std::unexpected("a revise verdict needs a finding proposed now");
     const auto ids = statementIds(item);
+    const auto unanswered = [&](const std::set<std::string>& given) {   // every one at once: a review has one correction
+        std::string out;
+        for (const auto& id : ids)
+            if (!given.contains(id)) out += (out.empty() ? "" : ", ") + id;
+        return out;
+    };
     std::set<std::string> answered;
     for (const auto& s : r.statements) answered.insert(s.id);
-    for (const auto& id : ids)
-        if (!answered.contains(id)) return std::unexpected("there is no STATEMENT line for " + id);
+    if (const std::string none = unanswered(answered); !none.empty()) return std::unexpected("there is no STATEMENT line for " + none);
     if (wantScope) {
         std::set<std::string> scoped;
         for (const auto& a : r.scope) scoped.insert(a.id);
-        for (const auto& id : ids)
-            if (!scoped.contains(id)) return std::unexpected("there is no SCOPE line for " + id);
+        if (const std::string none = unanswered(scoped); !none.empty()) return std::unexpected("there is no SCOPE line for " + none);
     }
     if (const std::string problem = reviewProblem(plan, item, r); !problem.empty()) return std::unexpected(problem);
     return r;
@@ -228,7 +232,8 @@ static int llmReviewer(const std::vector<std::string>& args)
     const fs::path dir = jobArg(args, "workflow-dir");
     const std::string itemId = jobArg(args, "item"), independence = jobArg(args, "independence", "other-engine"), scopeMode = jobArg(args, "scope", "off");
     const int attempt = std::atoi(jobArg(args, "attempt", "1").c_str()), panel = std::atoi(jobArg(args, "panel", "1").c_str());
-    const int timeoutSec = std::atoi(jobArg(args, "timeout", "1700").c_str()), maxTokens = std::atoi(jobArg(args, "max-tokens", "2500").c_str());
+    const int timeoutSec = std::atoi(jobArg(args, "timeout", "1700").c_str()), runCap = std::atoi(jobArg(args, "max-tokens", "0").c_str());
+    constexpr int kReviewAnswer = 2500;   // what a review itself takes; its reasoning has the rest of the window (replyBudget)
     if (dir.empty() || itemId.empty() || attempt < 1 || (panel != 1 && panel != 2) || (independence != "other-engine" && independence != "fresh-context") ||
         (scopeMode != "off" && scopeMode != "echo" && scopeMode != "reviewed")) {
         std::println(stderr, "llm-reviewer: --workflow-dir, --item, --attempt and --engine are required; --independence is other-engine or fresh-context, --panel 1 or 2, --scope off, echo or reviewed");
@@ -257,7 +262,8 @@ static int llmReviewer(const std::vector<std::string>& args)
         events::progress(turn, kTurns + 1, turn == 0 ? "waiting for the engine" : "repairing");
         const agent::ModelCall call{"call/" + itemId + "/a" + std::to_string(attempt) + "/" + part + "/t" + std::to_string(turn + readReplies), itemId + " review t" + std::to_string(turn),
                                     itemId, part, "reviewer", attempt, turn};
-        auto reply = calls.ask(ep, convo, call, maxTokens, timeoutSec);
+        const int limit = replyBudget(ep, convo, runCap, kReviewAnswer).tokens;
+        const auto reply = wholeReply(calls.ask(ep, convo, call, limit, timeoutSec), limit);   // half a review is none: the job is asked again, or the node is left unreviewed
         if (!reply) {
             std::println(stderr, "llm-reviewer: engine call failed: {}", reply.error());
             return 2;
@@ -267,7 +273,7 @@ static int llmReviewer(const std::vector<std::string>& args)
             std::string answer;
             bool fresh = false;
             for (const auto& read : reads) {
-                answer += agent::resolveRead(read, passFiles, project, agent::projectReadRoom(ep.contextTokens, maxTokens)).text;
+                answer += agent::resolveRead(read, passFiles, project, agent::projectReadRoom(ep.contextTokens, kReviewAnswer)).text;
                 fresh = asked.insert(read.path + " " + read.symbol + " " + std::to_string(read.from) + "-" + std::to_string(read.to)).second || fresh;
             }
             if (fresh && readReplies < kMaxReadReplies) {

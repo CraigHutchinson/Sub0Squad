@@ -129,6 +129,33 @@ int main()
         CHECK(r.has_value() && r->content == "Hello");
         CHECK_EQ(flaky.requestCount(), std::size_t{2});
     }
+    {   // A reply that ends with no finish reason was dropped on its way: an error, never a shorter answer; a hosted engine is asked again.
+        for (const bool streamed : {false, true}) {
+            const DeltaSink sink = streamed ? DeltaSink{[](std::string_view, std::string_view) {}} : DeltaSink{};
+            fake::Engine cut({{.content = "VERDICT: accept", .finish = ""}});
+            const auto r = chatCompleteMessages(*EngineProfile::parse(cut.profile()), {{"user", "hi"}}, 100, 30, sink);
+            CHECK(!r.has_value() && r.error().contains("broke off"));
+            CHECK_EQ(cut.requestCount(), std::size_t{1});
+        }
+        fake::Engine once({{.content = "Hel", .finish = ""}, {.content = "Hello"}});
+        const auto r = chatCompleteMessages(*EngineProfile::parse(once.profile() + ",offmachine=1"), {{"user", "hi"}}, 100, 30);
+        CHECK(r.has_value() && r->content == "Hello");
+    }
+    {   // One owner of a role's reply limit: the window's rest, bounded by the engine's and the run's limits; a role's own figure is a least, never a cap.
+        const std::vector<ChatMessage> asked{{"system", std::string(3000, 'r')}, {"user", "x", {"data:a", "data:b"}}};
+        const auto wide = EngineProfile::parse("e=http://127.0.0.1:1/v1,ctx=64000");
+        CHECK_EQ(replyBudget(*wide, asked, 0, 2500).tokens, 64000 - 1000 - 2 * 1600 - 2000);   // prompt, two images, margin
+        CHECK_EQ(replyBudget(*wide, asked, 9000, 2500).tokens, 9000);
+        CHECK_EQ(replyBudget(*EngineProfile::parse("e=http://127.0.0.1:1/v1,ctx=4096"), asked, 0, 2500).tokens, 2500);
+        CHECK_EQ(replyBudget(*EngineProfile::parse("e=http://127.0.0.1:1/v1,ctx=64000,reply=8000"), asked, 0, 2500).tokens, 8000);
+        CHECK(longReplyCap(0) == 0 && longReplyCap(16000) == 48000 && longReplyCap(64000) == 64000);
+        ChatResult said;
+        said.finishReason = "length";
+        const auto cut = wholeReply(said, 2500);
+        CHECK(!cut.has_value() && cut.error().contains("cut off at its limit of 2500 tokens"));
+        said.finishReason = "stop";
+        CHECK(wholeReply(said, 2500).has_value());
+    }
     {   // Capture: a job's every request leaves one record with the body as sent, its seed, its label and what came back, a failure included.
         const auto dir = std::filesystem::temp_directory_path() / ("s0q-capture-" + std::to_string(Clock::now().time_since_epoch().count()));
         std::filesystem::create_directories(dir);

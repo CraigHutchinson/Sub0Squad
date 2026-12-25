@@ -131,32 +131,12 @@ std::string layoutJson(const std::string& s)
     return out;
 }
 
-// What one planner call may write, derived from the engine and the run (docs/sessions/unified-workflow.md 7.1): the smallest of what the window has left after
-// the prompt and a margin, the engine's own reply limit and the run's --max-tokens. No constant of the harness limits how detailed a plan may be. The prompt is
-// not counted by the engine before the call, so it is estimated high (3 characters a token).
-ReplyBudget replyBudget(const EngineProfile& engine, const std::vector<ChatMessage>& messages, int runCap)
-{
-    constexpr int kLeastMargin = 256, kLeastReply = 256;   // under this a call is not worth making; the engine says what does not fit
-    std::size_t chars = 0;
-    for (const auto& m : messages) chars += m.content.size();
-    ReplyBudget b;
-    b.promptEstimate = static_cast<int>(chars / 3);
-    b.margin = std::max(kLeastMargin, engine.contextTokens / 32);
-    b.tokens = std::max(kLeastReply, engine.contextTokens - b.promptEstimate - b.margin);
-    if (engine.replyTokens > 0 && engine.replyTokens < b.tokens) { b.tokens = engine.replyTokens; b.boundBy = "reply"; }
-    if (runCap > 0 && runCap < b.tokens) { b.tokens = runCap; b.boundBy = "run"; }
-    return b;
-}
-
 std::string signatureList(std::string_view source)
 {
     std::string out;
     for (const auto& one : publicSignatures(source)) out += (out.empty() ? "`" : ", `") + one + "`";
     return out;
 }
-
-// A review reasons before it answers, so its reply needs more room than a card's: the run's cap is for cards.
-int reviewCap(int runCap) { return runCap > 0 ? std::max(runCap, 48000) : 0; }
 
 // The current source of each existing module the plan changes: a reviewer traces the calls and names it has now.
 std::string changedSources(const Plan& plan)
