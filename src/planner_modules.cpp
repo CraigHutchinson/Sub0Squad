@@ -142,6 +142,7 @@ int planPerModule(PlanningRun& run)
     std::mutex sharedMu;
     int totalCalls = 0;
 
+    std::string disputes;   // what the authors of the last revision say is wrong with the review (ModuleSet::disputes)
     std::map<std::size_t, std::string> refusedRevisions;   // a revision the harness refused twice for one reason, by module (ModuleSet::refusedRevisions)
     const auto authorOne = [&](std::size_t idx, const std::vector<std::string>& reviewNotes) -> bool {
         const DesignModule& m = design->leaves[idx];
@@ -335,6 +336,10 @@ int planPerModule(PlanningRun& run)
                 auto cards = cardsFrom(reply->content, hollowAsked);
                 if (cards) {
                     if (reviewNotes.empty()) writeFile(kept, reply->content);
+                    else if (const auto said = disputesIn(reply->content); !said.empty()) {
+                        const std::scoped_lock lk(sharedMu);
+                        for (const auto& one : said) disputes += "- " + devId + ": " + one + "\n";
+                    }
                     keep(std::move(*cards));
                     model.accepted(call);
                     return true;
@@ -362,7 +367,7 @@ int planPerModule(PlanningRun& run)
     };
 
     const auto runBatch = [&](const std::vector<std::pair<std::size_t, std::vector<std::string>>>& batch) -> bool {
-        { const std::scoped_lock lk(sharedMu); refusedRevisions.clear(); }
+        { const std::scoped_lock lk(sharedMu); refusedRevisions.clear(); disputes.clear(); }
         const std::size_t workers = std::max<std::size_t>(1, std::min<std::size_t>(static_cast<std::size_t>(std::max(1, slots)), batch.size()));
         std::atomic<std::size_t> next{0};
         std::atomic<bool> ok{true};
@@ -485,7 +490,8 @@ int planPerModule(PlanningRun& run)
                       .revise = runBatch,
                       .assemble = assemble,
                       .fixStaticScaffolds = fixStaticScaffolds,
-                      .refusedRevisions = [&] { const std::scoped_lock lk(sharedMu); return refusedRevisions; }};
+                      .refusedRevisions = [&] { const std::scoped_lock lk(sharedMu); return refusedRevisions; },
+                      .disputes = [&] { const std::scoped_lock lk(sharedMu); return disputes; }};
     const bool unresolvedBlocking = reviewModulePlan(run, modules, publisher, finalPlan);
     // Calls no dependency exports, and existing functions a contract no longer keeps, go back to the authors (docs/sessions/vertical-slices-roadmap.md).
     std::string prevFaults;

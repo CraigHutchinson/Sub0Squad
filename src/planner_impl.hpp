@@ -140,6 +140,8 @@ struct ModuleSet
     /// The modules whose revision `revise` could not make, with the harness's refusal: cards that were accepted before were refused twice running for
     /// one reason once the findings were added. Cleared by each `revise`.
     std::function<std::map<std::size_t, std::string>()> refusedRevisions = [] { return std::map<std::size_t, std::string>{}; };
+    /// What the authors of the last `revise` disputed (`disputesIn`), one line each, for the next review.
+    std::function<std::string()> disputes = [] { return std::string{}; };
 };
 
 /// The review and polish rounds over `plan`, which they revise. True when it is held: blocking findings stand.
@@ -156,6 +158,7 @@ struct ReviewRequest
     const std::string& scaffoldList;
     bool briefLast = false;
     const std::vector<PlanFinding>* priorOpen = nullptr;
+    std::string disputes{};          ///< ModuleSet::disputes
 };
 /// The request as the composer's sections (composer.hpp): every part whole, except the existing source, which gives way to one view of the existing project
 /// (the modules the plan changes opened as far as the room goes, their siblings folded to what they declare) when the whole does not fit the reader.

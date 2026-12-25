@@ -672,6 +672,25 @@ std::vector<std::string> checkWebScaffoldImports(const Plan& plan)
 
 std::string overruleKey(const PlanFinding& finding) { return finding.category + "|" + finding.item; }
 
+std::vector<std::string> disputesIn(std::string_view reply)
+{
+    const auto trim = [](std::string_view s) {
+        const auto from = s.find_first_not_of(" \t\r`*-");
+        return from == std::string_view::npos ? std::string{} : std::string{s.substr(from, s.find_last_not_of(" \t\r`*") - from + 1)};
+    };
+    std::vector<std::string> out;
+    std::istringstream in{std::string{reply}};
+    for (std::string line; std::getline(in, line);) {
+        const std::string text = trim(line);
+        if (!text.starts_with("DISPUTE")) continue;
+        const auto first = text.find('|'), second = first == std::string::npos ? first : text.find('|', first + 1);
+        if (second == std::string::npos) continue;   // no reason, no dispute
+        const std::string finding = trim(std::string_view{text}.substr(first + 1, second - first - 1)), why = trim(std::string_view{text}.substr(second + 1));
+        if (!finding.empty() && !why.empty()) out.push_back(finding + ": " + why);
+    }
+    return out;
+}
+
 std::size_t overrule(std::vector<PlanFinding>& findings, const std::map<std::string, std::string>& overruled)
 {
     std::size_t n = 0;

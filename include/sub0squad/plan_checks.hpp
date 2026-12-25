@@ -99,6 +99,9 @@ struct PlanFinding
 /// The key of a finding for that: its category and item.
 [[nodiscard]] std::string overruleKey(const PlanFinding& finding);
 
+/// The `DISPUTE | <finding> | <why>` lines of a module author's revision, each as "<finding>: <why>": what it says is wrong with the review, for the reviewer.
+[[nodiscard]] std::vector<std::string> disputesIn(std::string_view reply);
+
 /// Marks each finding of `findings` whose key is in `overruled` (key -> the refusal) as `overruled`, saying why in its text. Returns how many.
 std::size_t overrule(std::vector<PlanFinding>& findings, const std::map<std::string, std::string>& overruled);
 

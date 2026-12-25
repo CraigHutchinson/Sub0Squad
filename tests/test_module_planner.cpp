@@ -285,6 +285,23 @@ int main()
         const auto plan = Plan::fromJson(slurp(d / "plan.json"));
         CHECK(plan && plan->find("dev-app-beta"));
         removeTree(d);
+        // an author may dispute a finding instead: its cards stand, and the next review is shown the reason
+        const fs::path e = makeTempDir("module-cards-dispute");
+        int rounds = 0;
+        std::string second;
+        fake::Engine disputing([&](const fake::Request& r, int) {
+            if (about(r, "app.alpha")) return fake::Reply{alpha};
+            if (about(r, "app.beta")) return fake::Reply{r.all().contains("# Plan Review Findings") ? "DISPUTE | a classic script | the Kit brief fixes ES modules\n" + beta : beta};
+            if (++rounds == 1) return fake::Reply{"FINDING | interface | dev-app-beta | blocking | write src/app-beta.js as a classic script\nVERDICT: revise\n"};
+            second = r.all();
+            return fake::Reply{"VERDICT: accept\n"};
+        });
+        auto b = args(e, disputing);
+        b.push_back("--plan-review");
+        CHECK_EQ(runLlmPlanner(b), 0);
+        CHECK(second.contains("# Findings Their Authors Dispute\n- dev-app-beta: a classic script: the Kit brief fixes ES modules"));
+        removeTree(e);
+        CHECK(disputesIn("DISPUTE | no reason given\n{\"items\":[]}").empty());
         // the rule itself: overruled by key, once; a finding sent to a module whose revision was made is not
         std::map<std::string, std::string> overruled;
         const PlanFinding asked{"interface", "dev-a", "blocking", "no export"}, other{"interface", "dev-b", "blocking", "x"};

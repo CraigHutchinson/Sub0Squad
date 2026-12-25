@@ -19,7 +19,7 @@ PASS 4 - EXISTING CODE. For every existing module the plan changes: list the cal
 
 The Kit brief is the harness's: its module format, its files and how the page is loaded and delivered are fixed. A card that disagrees with it is the defect; a fix that asks against it is never a finding, and is overruled if made.
 
-If `# Prior Open Findings` is shown, check each against the revised plan and emit it again if it remains.
+If `# Prior Open Findings` is shown, check each against the revised plan and emit it again if it remains. Under `# Findings Their Authors Dispute` a card's author says why a finding is wrong: drop the finding if the reason holds, else emit it again answering the reason.
 
 ## OUTPUT FORMAT
 The four passes, then one line for each defect the passes showed, then the verdict as the last line:

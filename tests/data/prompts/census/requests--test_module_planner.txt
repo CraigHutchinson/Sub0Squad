@@ -63,7 +63,7 @@ PASS 4 - EXISTING CODE. For every existing module the plan changes: list the cal
 
 The Kit brief is the harness's: its module format, its files and how the page is loaded and delivered are fixed. A card that disagrees with it is the defect; a fix that asks against it is never a finding, and is overruled if made.
 
-If `# Prior Open Findings` is shown, check each against the revised plan and emit it again if it remains.
+If `# Prior Open Findings` is shown, check each against the revised plan and emit it again if it remains. Under `# Findings Their Authors Dispute` a card's author says why a finding is wrong: drop the finding if the reason holds, else emit it again answering the reason.
 
 ## OUTPUT FORMAT
 The four passes, then one line for each defect the passes showed, then the verdict as the last line:
@@ -183,7 +183,7 @@ acceptance: the value is observed
 
 
 # Plan Review Findings
-Each must be met in the new cards. A finding outranks the module's `Provides:` line and the Design Brief where they differ: when it asks for a member, parameter or behaviour they do not list, add it to `card.contract`, the examples and the stub.
+Each must be met in the new cards, or disputed: when a finding is wrong (it contradicts the request, the Kit brief or a contract above), keep what it is about as it is and write, before the JSON, one line `DISPUTE | <what the finding asks> | <why it is wrong>`. The reviewer then judges it again with your reason. A finding outranks the module's `Provides:` line and the Design Brief where they differ: when it asks for a member, parameter or behaviour they do not list, add it to `card.contract`, the examples and the stub.
 - [coverage] unowned: add card `dev-app-beta` for the sums, imported by the module that owns index.html
 
 
@@ -214,7 +214,7 @@ Amend these; keep what no finding touches.
 
 
 # Plan Review Findings
-Each must be met in the new cards. A finding outranks the module's `Provides:` line and the Design Brief where they differ: when it asks for a member, parameter or behaviour they do not list, add it to `card.contract`, the examples and the stub.
+Each must be met in the new cards, or disputed: when a finding is wrong (it contradicts the request, the Kit brief or a contract above), keep what it is about as it is and write, before the JSON, one line `DISPUTE | <what the finding asks> | <why it is wrong>`. The reviewer then judges it again with your reason. A finding outranks the module's `Provides:` line and the Design Brief where they differ: when it asks for a member, parameter or behaviour they do not list, add it to `card.contract`, the examples and the stub.
 - [coverage] unowned: add card `dev-app-beta` for the sums, imported by the module that owns index.html
 
 
@@ -304,7 +304,7 @@ acceptance: the value is observed
 
 
 # Plan Review Findings
-Each must be met in the new cards. A finding outranks the module's `Provides:` line and the Design Brief where they differ: when it asks for a member, parameter or behaviour they do not list, add it to `card.contract`, the examples and the stub.
+Each must be met in the new cards, or disputed: when a finding is wrong (it contradicts the request, the Kit brief or a contract above), keep what it is about as it is and write, before the JSON, one line `DISPUTE | <what the finding asks> | <why it is wrong>`. The reviewer then judges it again with your reason. A finding outranks the module's `Provides:` line and the Design Brief where they differ: when it asks for a member, parameter or behaviour they do not list, add it to `card.contract`, the examples and the stub.
 - [interface] the unit of value 0 is not stated
 
 
@@ -347,7 +347,7 @@ acceptance: the value is observed
 
 
 # Plan Review Findings
-Each must be met in the new cards. A finding outranks the module's `Provides:` line and the Design Brief where they differ: when it asks for a member, parameter or behaviour they do not list, add it to `card.contract`, the examples and the stub.
+Each must be met in the new cards, or disputed: when a finding is wrong (it contradicts the request, the Kit brief or a contract above), keep what it is about as it is and write, before the JSON, one line `DISPUTE | <what the finding asks> | <why it is wrong>`. The reviewer then judges it again with your reason. A finding outranks the module's `Provides:` line and the Design Brief where they differ: when it asks for a member, parameter or behaviour they do not list, add it to `card.contract`, the examples and the stub.
 - [polish:testability] name the result
 
 
@@ -390,7 +390,7 @@ acceptance: the value is observed
 
 
 # Plan Review Findings
-Each must be met in the new cards. A finding outranks the module's `Provides:` line and the Design Brief where they differ: when it asks for a member, parameter or behaviour they do not list, add it to `card.contract`, the examples and the stub.
+Each must be met in the new cards, or disputed: when a finding is wrong (it contradicts the request, the Kit brief or a contract above), keep what it is about as it is and write, before the JSON, one line `DISPUTE | <what the finding asks> | <why it is wrong>`. The reviewer then judges it again with your reason. A finding outranks the module's `Provides:` line and the Design Brief where they differ: when it asks for a member, parameter or behaviour they do not list, add it to `card.contract`, the examples and the stub.
 - [static-check] scaffold 'src/app-alpha.js' has an exported function with 4 statements: keep stub function bodies trivial (single neutral return) so intent:new tests fail against the stub
 
 
@@ -480,7 +480,50 @@ acceptance: the value is observed
 
 
 # Plan Review Findings
-Each must be met in the new cards. A finding outranks the module's `Provides:` line and the Design Brief where they differ: when it asks for a member, parameter or behaviour they do not list, add it to `card.contract`, the examples and the stub.
+Each must be met in the new cards, or disputed: when a finding is wrong (it contradicts the request, the Kit brief or a contract above), keep what it is about as it is and write, before the JSON, one line `DISPUTE | <what the finding asks> | <why it is wrong>`. The reviewer then judges it again with your reason. A finding outranks the module's `Provides:` line and the Design Brief where they differ: when it asks for a member, parameter or behaviour they do not list, add it to `card.contract`, the examples and the stub.
+- [interface] write src/app-beta.js as a classic script
+
+
+=== MESSAGE user ===
+# Request
+a counter
+
+# All Modules
+- app.alpha (`dev-app-alpha`, file: `src/app-alpha.js`): alpha(n)
+- app.beta (`dev-app-beta`, file: `index.html` and `src/app-beta.js`): beta(n)
+
+# Target Module: app.beta
+Provides: beta(n)
+Observable: beta doubles
+Check: it is exported
+
+Kit: web/app@1
+Test id: test-app-beta
+Dev id: dev-app-beta
+Test file: tests/app-beta.test.mjs
+Source file: index.html, which you stub; a script of its own, only if it needs one, is src/app-beta.js
+Test deps: dev-app-alpha
+Dev deps: test-app-beta, dev-app-alpha
+Kit brief: A stub, as a scaffold FILE block, for every .js or .mjs file a developer item writes (exporting every name the tests import, with bodies that do nothing and never throw). One developer item writes index.html, with its tester item (the tests open it in the browser), and depends on the items whose modules it loads; an item that imports another item's file depends on that item. The page loads the modules; the harness builds the one-file copy. A page's contract names the id of every element a test touches, and tests select by id or aria-label, never by position.
+
+Supplied (read only; nothing can be added to them): serve.mjs (startServer); tests/helpers/browser.mjs (findChrome, openPage); tests/helpers/dom-stub.mjs (createDom); tests/helpers/net-guard.mjs (nothing to import).
+
+# Contracts you must agree with
+## dev-app-alpha
+alpha(n) returns n + 1
+
+# Your Previous Cards
+Amend these; keep what no finding touches.
+## test-app-beta
+contract: beta(n) returns n * 2
+acceptance: the value is observed
+## dev-app-beta
+contract: beta(n) returns n * 2
+acceptance: the value is observed
+
+
+# Plan Review Findings
+Each must be met in the new cards, or disputed: when a finding is wrong (it contradicts the request, the Kit brief or a contract above), keep what it is about as it is and write, before the JSON, one line `DISPUTE | <what the finding asks> | <why it is wrong>`. The reviewer then judges it again with your reason. A finding outranks the module's `Provides:` line and the Design Brief where they differ: when it asks for a member, parameter or behaviour they do not list, add it to `card.contract`, the examples and the stub.
 - [interface] write src/app-beta.js as a classic script with no export
 
 
@@ -524,7 +567,7 @@ acceptance: the value is observed
 
 
 # Plan Review Findings
-Each must be met in the new cards. A finding outranks the module's `Provides:` line and the Design Brief where they differ: when it asks for a member, parameter or behaviour they do not list, add it to `card.contract`, the examples and the stub.
+Each must be met in the new cards, or disputed: when a finding is wrong (it contradicts the request, the Kit brief or a contract above), keep what it is about as it is and write, before the JSON, one line `DISPUTE | <what the finding asks> | <why it is wrong>`. The reviewer then judges it again with your reason. A finding outranks the module's `Provides:` line and the Design Brief where they differ: when it asks for a member, parameter or behaviour they do not list, add it to `card.contract`, the examples and the stub.
 - [coverage] unowned: nothing shows the total; a `dev-app-gamma` card is needed
 
 
@@ -556,7 +599,7 @@ Amend these; keep what no finding touches.
 
 
 # Plan Review Findings
-Each must be met in the new cards. A finding outranks the module's `Provides:` line and the Design Brief where they differ: when it asks for a member, parameter or behaviour they do not list, add it to `card.contract`, the examples and the stub.
+Each must be met in the new cards, or disputed: when a finding is wrong (it contradicts the request, the Kit brief or a contract above), keep what it is about as it is and write, before the JSON, one line `DISPUTE | <what the finding asks> | <why it is wrong>`. The reviewer then judges it again with your reason. A finding outranks the module's `Provides:` line and the Design Brief where they differ: when it asks for a member, parameter or behaviour they do not list, add it to `card.contract`, the examples and the stub.
 - [coverage] unowned: nothing shows the total; a `dev-app-gamma` card is needed
 
 
@@ -595,7 +638,7 @@ acceptance: the value is observed
 
 
 # Plan Review Findings
-Each must be met in the new cards. A finding outranks the module's `Provides:` line and the Design Brief where they differ: when it asks for a member, parameter or behaviour they do not list, add it to `card.contract`, the examples and the stub.
+Each must be met in the new cards, or disputed: when a finding is wrong (it contradicts the request, the Kit brief or a contract above), keep what it is about as it is and write, before the JSON, one line `DISPUTE | <what the finding asks> | <why it is wrong>`. The reviewer then judges it again with your reason. A finding outranks the module's `Provides:` line and the Design Brief where they differ: when it asks for a member, parameter or behaviour they do not list, add it to `card.contract`, the examples and the stub.
 - [unowned] index.html is now `dev-app-ui`'s file: this module no longer owns or writes the page
 - [coverage] unowned: add card `dev-app-ui` as the single owner of `index.html`
 
@@ -627,7 +670,7 @@ Amend these; keep what no finding touches.
 
 
 # Plan Review Findings
-Each must be met in the new cards. A finding outranks the module's `Provides:` line and the Design Brief where they differ: when it asks for a member, parameter or behaviour they do not list, add it to `card.contract`, the examples and the stub.
+Each must be met in the new cards, or disputed: when a finding is wrong (it contradicts the request, the Kit brief or a contract above), keep what it is about as it is and write, before the JSON, one line `DISPUTE | <what the finding asks> | <why it is wrong>`. The reviewer then judges it again with your reason. A finding outranks the module's `Provides:` line and the Design Brief where they differ: when it asks for a member, parameter or behaviour they do not list, add it to `card.contract`, the examples and the stub.
 - [coverage] unowned: add card `dev-app-ui` as the single owner of `index.html`
 
 
@@ -875,7 +918,7 @@ acceptance: the value is observed
 
 
 # Plan Review Findings
-Each must be met in the new cards. A finding outranks the module's `Provides:` line and the Design Brief where they differ: when it asks for a member, parameter or behaviour they do not list, add it to `card.contract`, the examples and the stub.
+Each must be met in the new cards, or disputed: when a finding is wrong (it contradicts the request, the Kit brief or a contract above), keep what it is about as it is and write, before the JSON, one line `DISPUTE | <what the finding asks> | <why it is wrong>`. The reviewer then judges it again with your reason. A finding outranks the module's `Provides:` line and the Design Brief where they differ: when it asks for a member, parameter or behaviour they do not list, add it to `card.contract`, the examples and the stub.
 - [brief-errata] negative numbers are numbers too
 
 
@@ -927,7 +970,7 @@ acceptance: the value is observed
 
 
 # Plan Review Findings
-Each must be met in the new cards. A finding outranks the module's `Provides:` line and the Design Brief where they differ: when it asks for a member, parameter or behaviour they do not list, add it to `card.contract`, the examples and the stub.
+Each must be met in the new cards, or disputed: when a finding is wrong (it contradicts the request, the Kit brief or a contract above), keep what it is about as it is and write, before the JSON, one line `DISPUTE | <what the finding asks> | <why it is wrong>`. The reviewer then judges it again with your reason. A finding outranks the module's `Provides:` line and the Design Brief where they differ: when it asks for a member, parameter or behaviour they do not list, add it to `card.contract`, the examples and the stub.
 - [domain] units
 - [brief-errata] negative numbers are numbers too
 
@@ -988,7 +1031,7 @@ acceptance: the value is observed
 
 
 # Plan Review Findings
-Each must be met in the new cards. A finding outranks the module's `Provides:` line and the Design Brief where they differ: when it asks for a member, parameter or behaviour they do not list, add it to `card.contract`, the examples and the stub.
+Each must be met in the new cards, or disputed: when a finding is wrong (it contradicts the request, the Kit brief or a contract above), keep what it is about as it is and write, before the JSON, one line `DISPUTE | <what the finding asks> | <why it is wrong>`. The reviewer then judges it again with your reason. A finding outranks the module's `Provides:` line and the Design Brief where they differ: when it asks for a member, parameter or behaviour they do not list, add it to `card.contract`, the examples and the stub.
 - [interface] `value` and `count` differ between `dev-app-alpha` and `dev-app-beta`
 - [coverage] the gamma module must change and no item edits src/app-gamma.js
 - [brief-errata] negative numbers are numbers too
@@ -1050,7 +1093,7 @@ acceptance: the value is observed
 
 
 # Plan Review Findings
-Each must be met in the new cards. A finding outranks the module's `Provides:` line and the Design Brief where they differ: when it asks for a member, parameter or behaviour they do not list, add it to `card.contract`, the examples and the stub.
+Each must be met in the new cards, or disputed: when a finding is wrong (it contradicts the request, the Kit brief or a contract above), keep what it is about as it is and write, before the JSON, one line `DISPUTE | <what the finding asks> | <why it is wrong>`. The reviewer then judges it again with your reason. A finding outranks the module's `Provides:` line and the Design Brief where they differ: when it asks for a member, parameter or behaviour they do not list, add it to `card.contract`, the examples and the stub.
 - [interface] `value` and `count` differ still
 
 
@@ -1103,7 +1146,7 @@ acceptance: the value is observed
 
 
 # Plan Review Findings
-Each must be met in the new cards. A finding outranks the module's `Provides:` line and the Design Brief where they differ: when it asks for a member, parameter or behaviour they do not list, add it to `card.contract`, the examples and the stub.
+Each must be met in the new cards, or disputed: when a finding is wrong (it contradicts the request, the Kit brief or a contract above), keep what it is about as it is and write, before the JSON, one line `DISPUTE | <what the finding asks> | <why it is wrong>`. The reviewer then judges it again with your reason. A finding outranks the module's `Provides:` line and the Design Brief where they differ: when it asks for a member, parameter or behaviour they do not list, add it to `card.contract`, the examples and the stub.
 - [domain] units
 
 
@@ -1156,7 +1199,7 @@ acceptance: the value is observed
 
 
 # Plan Review Findings
-Each must be met in the new cards. A finding outranks the module's `Provides:` line and the Design Brief where they differ: when it asks for a member, parameter or behaviour they do not list, add it to `card.contract`, the examples and the stub.
+Each must be met in the new cards, or disputed: when a finding is wrong (it contradicts the request, the Kit brief or a contract above), keep what it is about as it is and write, before the JSON, one line `DISPUTE | <what the finding asks> | <why it is wrong>`. The reviewer then judges it again with your reason. A finding outranks the module's `Provides:` line and the Design Brief where they differ: when it asks for a member, parameter or behaviour they do not list, add it to `card.contract`, the examples and the stub.
 - [interface] `value` and `count` differ between `dev-app-alpha` and `dev-app-beta`
 - [brief-errata] negative numbers are numbers too
 
@@ -1205,7 +1248,7 @@ Amend these; keep what no finding touches.
 
 
 # Plan Review Findings
-Each must be met in the new cards. A finding outranks the module's `Provides:` line and the Design Brief where they differ: when it asks for a member, parameter or behaviour they do not list, add it to `card.contract`, the examples and the stub.
+Each must be met in the new cards, or disputed: when a finding is wrong (it contradicts the request, the Kit brief or a contract above), keep what it is about as it is and write, before the JSON, one line `DISPUTE | <what the finding asks> | <why it is wrong>`. The reviewer then judges it again with your reason. A finding outranks the module's `Provides:` line and the Design Brief where they differ: when it asks for a member, parameter or behaviour they do not list, add it to `card.contract`, the examples and the stub.
 - [unowned] the gamma module must change and no item edits src/app-gamma.js
 - [brief-errata] negative numbers are numbers too
 
@@ -1269,7 +1312,7 @@ acceptance: the value is observed
 
 
 # Plan Review Findings
-Each must be met in the new cards. A finding outranks the module's `Provides:` line and the Design Brief where they differ: when it asks for a member, parameter or behaviour they do not list, add it to `card.contract`, the examples and the stub.
+Each must be met in the new cards, or disputed: when a finding is wrong (it contradicts the request, the Kit brief or a contract above), keep what it is about as it is and write, before the JSON, one line `DISPUTE | <what the finding asks> | <why it is wrong>`. The reviewer then judges it again with your reason. A finding outranks the module's `Provides:` line and the Design Brief where they differ: when it asks for a member, parameter or behaviour they do not list, add it to `card.contract`, the examples and the stub.
 - [polish:testability] the example names no result
 
 
@@ -1332,7 +1375,7 @@ acceptance: the value is observed
 
 
 # Plan Review Findings
-Each must be met in the new cards. A finding outranks the module's `Provides:` line and the Design Brief where they differ: when it asks for a member, parameter or behaviour they do not list, add it to `card.contract`, the examples and the stub.
+Each must be met in the new cards, or disputed: when a finding is wrong (it contradicts the request, the Kit brief or a contract above), keep what it is about as it is and write, before the JSON, one line `DISPUTE | <what the finding asks> | <why it is wrong>`. The reviewer then judges it again with your reason. A finding outranks the module's `Provides:` line and the Design Brief where they differ: when it asks for a member, parameter or behaviour they do not list, add it to `card.contract`, the examples and the stub.
 - [unmet-call] `dev-app-beta` calls `app.missing()`, which no item it depends on exports: use the name and arguments the module's contract declares, or add it to that contract (and the dependency).
 
 
@@ -1388,7 +1431,7 @@ acceptance: the value is observed
 
 
 # Plan Review Findings
-Each must be met in the new cards. A finding outranks the module's `Provides:` line and the Design Brief where they differ: when it asks for a member, parameter or behaviour they do not list, add it to `card.contract`, the examples and the stub.
+Each must be met in the new cards, or disputed: when a finding is wrong (it contradicts the request, the Kit brief or a contract above), keep what it is about as it is and write, before the JSON, one line `DISPUTE | <what the finding asks> | <why it is wrong>`. The reviewer then judges it again with your reason. A finding outranks the module's `Provides:` line and the Design Brief where they differ: when it asks for a member, parameter or behaviour they do not list, add it to `card.contract`, the examples and the stub.
 - [domain] `value` or `count` again
 
 
@@ -1444,7 +1487,7 @@ acceptance: the value is observed
 
 
 # Plan Review Findings
-Each must be met in the new cards. A finding outranks the module's `Provides:` line and the Design Brief where they differ: when it asks for a member, parameter or behaviour they do not list, add it to `card.contract`, the examples and the stub.
+Each must be met in the new cards, or disputed: when a finding is wrong (it contradicts the request, the Kit brief or a contract above), keep what it is about as it is and write, before the JSON, one line `DISPUTE | <what the finding asks> | <why it is wrong>`. The reviewer then judges it again with your reason. A finding outranks the module's `Provides:` line and the Design Brief where they differ: when it asks for a member, parameter or behaviour they do not list, add it to `card.contract`, the examples and the stub.
 - [unmet-call] `dev-app-beta` calls `app.missing()`, which no item it depends on exports: use the name and arguments the module's contract declares, or add it to that contract (and the dependency).
 
 
@@ -1505,7 +1548,7 @@ acceptance: the value is observed
 
 
 # Plan Review Findings
-Each must be met in the new cards. A finding outranks the module's `Provides:` line and the Design Brief where they differ: when it asks for a member, parameter or behaviour they do not list, add it to `card.contract`, the examples and the stub.
+Each must be met in the new cards, or disputed: when a finding is wrong (it contradicts the request, the Kit brief or a contract above), keep what it is about as it is and write, before the JSON, one line `DISPUTE | <what the finding asks> | <why it is wrong>`. The reviewer then judges it again with your reason. A finding outranks the module's `Provides:` line and the Design Brief where they differ: when it asks for a member, parameter or behaviour they do not list, add it to `card.contract`, the examples and the stub.
 - [unmet-call] `dev-app-beta` calls `app.missing()`, which no item it depends on exports: use the name and arguments the module's contract declares, or add it to that contract (and the dependency).
 
 
@@ -4759,6 +4802,230 @@ Split: write - one function
 
 # Prior Open Findings
 - F1 [blocking|coverage] dev-app-beta: unowned: nothing shows the total; a `dev-app-gamma` card is needed
+
+=== MESSAGE user ===
+# Request
+a counter
+
+# Kit brief (web/app@1)
+Plain browser JavaScript: ES modules, no dependencies, no build step. EVERY web capability is available, in a real Chrome: CSS and layout, 2D canvas, WebGL2 and WebGPU on the GPU, animation, Web Audio, storage, workers, pointer and keyboard input. The supplied files are in the workspace, each listed with what it provides: do not recreate them. Test anything a user sees, hears or does in the real browser, tests/helpers/browser.mjs: `import { openPage } from './helpers/browser.mjs'`; `openPage()` loads index.html served from the workspace, `openPage({ html })` a page of your own (it may `import` from '/src/<module>.js'). Every page method returns a promise: await it. Close every page you open: the shared page in `after`, a page that one test opens in a `finally`. A test waits for a fact (page.waitFor), never for a fixed time, and asserts page.errors is empty. Write one `test()` per behaviour, at least three in a file: `let page; before(async () => { page = await openPage(); }); after(() => page.close()); test('draws', async () => assert.equal(await page.isBlank('canvas'), false));`
+Pure logic that needs no screen may use the fast fake DOM, tests/helpers/dom-stub.mjs: `const { document, add, window, frame } = createDom()`; `add` takes a tag, then `{ id }`. Never for index.html: it reads no HTML, and `getElementById` is null unless `add` made it.
+index.html loads modules (`<script type="module">`, static `import` from './NAME.js'); never paste their code into it: the harness builds the one-file copy, which opens from disk with no server, so a page that must open from disk still loads modules.
+The page cannot reach the internet and there are no third-party libraries: write what is needed, or declare it as a limitation. The plan's scaffold supplies a STUB of every .js module a developer writes: it exports every name the tests import, with bodies that do nothing and never throw. A tester's tests of new behaviour fail against those stubs, by a failed assertion rather than a hang; a number that is not whole is compared with a tolerance (`assert.ok(Math.abs(got - 0.3) < 1e-9)`), never with `strictEqual`; a test that rightly passes there has the comment `// intent: guard: <reason>` on the line above it.
+A page that draws or animates sizes its canvases from the window on init and resize, draws with one shared camera, and runs every module in one live loop.
+
+# Files already supplied (no card writes them)
+package.json, serve.mjs, tests/helpers/browser.mjs, tests/helpers/dom-stub.mjs, tests/helpers/net-guard.mjs
+Supplied files (in every workspace, read only: what they provide is all there is, and nothing any item writes can add to it):
+- package.json: it holds { "name": "web-project", "private": true, "type": "module", "scripts": { "test": "node --test tests/", "start": "node serve.mjs 8080" } }
+- serve.mjs: The project's static server, for the integrator's check and for a person (`node serve.mjs 8080`). Tests do not use it: tests/helpers/browser.mjs serves the workspace itself.
+  startServer(port = 0, root = path.dirname(fileURLToPath(import.meta.url)))
+- tests/helpers/browser.mjs: A real browser for tests: the installed Chrome, headless, driven over its DevTools protocol. No dependencies and no downloads. The page is served from this workspace on 127.0.0.1; nothing else is reachable unless SUB0SQUAD_WEB_NETWORK=1.
+  findChrome()
+  openPage({ root = process.cwd(), path = '/', html, url, width = 1280, height = 800 } = {}): Opens a page. `path` is a file of the workspace; or give `html` (it may import '/src/x.js'); or a whole `url`.
+    returns errors, logs, dialogs, origin, send(method, params = {}, sessionId = session), on(method, fn), dialogAnswer, eval(code, ...args), waitFor(code, { timeout: asked, args = [] } = {}), goto(to), setContent(content), reload(), box(selector), move(at), click(at, { button = 'left', count = 1 } = {}), drag(from, to, { steps = 8 } = {}), tap(at), touchDrag(from, to, { steps = 8, holdMs = 300 } = {}), wheel(at, deltaY, deltaX = 0), keyDown(key), keyUp(key), press(chord), hold(key, ms), type(text), fill(selector, text), screenshot(file), pixels(selector), colours(selector), motion(selector, ms = 400), isBlank(selector), moves(selector, ms), fps(ms = 500), audible(ms = 1000), evaluate, waitForFunction, close()
+      send: Any DevTools protocol method, so nothing the browser can do is out of reach.
+      eval: Runs a function (or an expression) inside the page and returns its value; promises are awaited.
+      box: Where an element is on screen, after real layout; null when it is missing or takes no space. Supports CSS selectors and `text=<label>`.
+      move: Real pointer input at an element's centre (or {x,y}): whatever is on top receives it.
+      press: Presses and releases one key or chord: 'a', 'Enter', 'ArrowUp', ' ', 'Control+s'.
+      fill: Put `text` in one field, whatever holds the focus now: focus it, select what is there, and type over it.
+      pixels: What is really on screen (CSS, 2D, WebGL, WebGPU alike): { width, height, data } in RGBA, of one element or the whole view.
+      colours: How many different colours are shown, coarsely: 1 means a blank rectangle.
+      motion: The share (0 to 1) of pixels that change over `ms`: above 0 means it moves.
+      isBlank: Plain answers for an element (usually a canvas): is it all one colour, and does it change over time.
+      fps: Frames a second the page really achieves.
+      audible: Whether a signal reaches the speakers within `ms`.
+- tests/helpers/dom-stub.mjs: A small fake DOM for tests (no browser, no jsdom). It does NOT read index.html: a test adds every element the code looks for with add(), and getElementById is null for any other. Nothing is laid out or rendered. A canvas records what is drawn on it, and animation frames run only when a test calls frame().
+  createDom()
+    returns document {activeElement, createElement, getElementById, querySelector, querySelectorAll, addEventListener, removeEventListener, dispatch}, add(tag, props = {}, parent = body), window, frame(ms = 16)
+      frame: Runs the frames queued so far, once; returns how many ran.
+- tests/helpers/net-guard.mjs: Keeps test code from reaching another machine by accident. Loaded before the tests with `node --import`. It refuses every host but 127.0.0.1, ::1 and localhost with "S0Q-NET: <host> is outside this machine". A guard against accidents, not a sandbox: code that sets out to get round it can.
+  It exports nothing: nothing imports it.
+
+# Module Design (design.md)
+## app
+A counter shared by two modules.
+Split: divide
+
+## app.alpha
+Provides: alpha(n)
+Observable: alpha adds one
+Check: it is exported
+Split: write - one function
+
+## app.beta
+Provides: beta(n)
+Observable: beta doubles
+Needs: app.alpha
+Check: it is exported
+Split: write - one function
+
+
+# Candidate Plan (plan-4)
+{
+  "schema": "plan-4",
+  "task": "a counter",
+  "kit": "web/app@1",
+  "project": "app",
+  "reasons": [
+    "Per-module plan from design.md"
+  ],
+  "scaffold": [],
+  "items": [
+    {
+      "id": "test-app-alpha",
+      "title": "t",
+      "goal": "g",
+      "complexity": 1,
+      "card": {
+        "context": "c",
+        "contract": "alpha(n) returns n + 1",
+        "acceptance": [
+          "the value is observed"
+        ],
+        "include": [
+          "src/app-alpha.js"
+        ],
+        "notes": [],
+        "examples": [
+          "f(1) is 2",
+          "f(2) is 3",
+          "f(0) is 1"
+        ]
+      },
+      "gate": {
+        "minTests": 3,
+        "tests": [
+          "tests/app-alpha.test.mjs"
+        ]
+      },
+      "files": [
+        "tests/app-alpha.test.mjs"
+      ],
+      "deps": [],
+      "rev": 1
+    },
+    {
+      "id": "dev-app-alpha",
+      "title": "t",
+      "goal": "g",
+      "complexity": 1,
+      "card": {
+        "context": "c",
+        "contract": "alpha(n) returns n + 1",
+        "acceptance": [
+          "the value is observed"
+        ],
+        "include": [
+          "tests/app-alpha.test.mjs"
+        ],
+        "notes": [],
+        "examples": [
+          "f(1) is 2",
+          "f(2) is 3",
+          "f(0) is 1"
+        ]
+      },
+      "gate": {
+        "minTests": 1,
+        "tests": [
+          "tests/app-alpha.test.mjs"
+        ]
+      },
+      "files": [
+        "src/app-alpha.js"
+      ],
+      "deps": [
+        "test-app-alpha"
+      ],
+      "rev": 1
+    },
+    {
+      "id": "test-app-beta",
+      "title": "t",
+      "goal": "g",
+      "complexity": 1,
+      "card": {
+        "context": "c",
+        "contract": "beta(n) returns n * 2",
+        "acceptance": [
+          "the value is observed"
+        ],
+        "include": [
+          "src/app-beta.js"
+        ],
+        "notes": [],
+        "examples": [
+          "f(1) is 2",
+          "f(2) is 3",
+          "f(0) is 1"
+        ]
+      },
+      "gate": {
+        "minTests": 3,
+        "tests": [
+          "tests/app-beta.test.mjs"
+        ]
+      },
+      "files": [
+        "tests/app-beta.test.mjs"
+      ],
+      "deps": [
+        "dev-app-alpha"
+      ],
+      "rev": 1
+    },
+    {
+      "id": "dev-app-beta",
+      "title": "t",
+      "goal": "g",
+      "complexity": 1,
+      "card": {
+        "context": "c",
+        "contract": "beta(n) returns n * 2",
+        "acceptance": [
+          "the value is observed"
+        ],
+        "include": [
+          "tests/app-beta.test.mjs"
+        ],
+        "notes": [],
+        "examples": [
+          "f(1) is 2",
+          "f(2) is 3",
+          "f(0) is 1"
+        ]
+      },
+      "gate": {
+        "minTests": 1,
+        "tests": [
+          "tests/app-beta.test.mjs"
+        ]
+      },
+      "files": [
+        "src/app-beta.js",
+        "index.html"
+      ],
+      "deps": [
+        "test-app-beta",
+        "dev-app-alpha"
+      ],
+      "rev": 1
+    }
+  ]
+}
+
+# Scaffold Files
+- src/app-alpha.js
+- src/app-beta.js
+- index.html
+
+# Prior Open Findings
+- F1 [blocking|interface] dev-app-beta: write src/app-beta.js as a classic script
+
+# Findings Their Authors Dispute
+- dev-app-beta: a classic script: the Kit brief fixes ES modules
 
 === MESSAGE user ===
 # Request

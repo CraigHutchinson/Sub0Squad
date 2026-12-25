@@ -31,6 +31,7 @@ std::vector<Section> planReviewSections(const ReviewRequest& ask, const agent::T
             prior += "- F" + std::to_string(i + 1) + " [" + f.severity + "|" + f.category + "] " + f.item + ": " + f.text + "\n";
         }
     }
+    if (!ask.disputes.empty()) prior += "\n# Findings Their Authors Dispute\n" + ask.disputes;
     const Plan& plan = ask.plan;
     const auto view = [&plan, scale](std::size_t room) {
         agent::ViewInput input;
@@ -132,7 +133,7 @@ bool reviewModulePlan(PlanningRun& run, ModuleSet& modules, PlanPublisher& publi
         bare.scaffold.clear();
         bare.base.clear();
         return planReviewRequest({.request = request, .plan = plan, .designDoc = designDocText, .designBrief = designBriefText,
-                                  .candidate = bare, .scaffoldList = scList, .briefLast = true, .priorOpen = priorOpen},
+                                  .candidate = bare, .scaffoldList = scList, .briefLast = true, .priorOpen = priorOpen, .disputes = modules.disputes()},
                                  reviewEngineBase, renderPrompt("reviewer/plan-review-system"), dir, round);
     };
     if (planReviewEnabled) {
