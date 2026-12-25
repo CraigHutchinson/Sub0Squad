@@ -12,8 +12,11 @@
 #include <random>
 #include <string>
 #include <thread>
+#include <vector>
 
 inline int gFailures = 0;
+/// Every directory `makeTempDir` made for this test program: a passing test leaves none behind (`finish`).
+inline std::vector<std::filesystem::path> gTempDirs;
 #define CHECK(cond) do { if (!(cond)) { std::fprintf(stderr, "%s:%d: CHECK failed: %s\n", __FILE__, __LINE__, #cond); ++gFailures; } } while (0)
 #define CHECK_EQ(a, b) do { auto&& _a = (a); auto&& _b = (b); if (!(_a == _b)) { std::fprintf(stderr, "%s:%d: CHECK_EQ failed: %s != %s\n", __FILE__, __LINE__, #a, #b); ++gFailures; } } while (0)
 
@@ -35,7 +38,7 @@ inline std::filesystem::path makeTempDir(const char* tag)
         for (char& c : suffix) c = letters[random() % 36];
         const std::filesystem::path p = root / (std::string{"s0q-"} + tag + "-" + suffix);
         std::error_code ec;
-        if (std::filesystem::create_directory(p, ec)) return p;
+        if (std::filesystem::create_directory(p, ec)) { gTempDirs.push_back(p); return p; }
     }
     std::fprintf(stderr, "cannot make a temporary directory under %s\n", root.string().c_str());
     std::exit(2);
@@ -50,4 +53,11 @@ inline void removeTree(const std::filesystem::path& p)
         std::this_thread::sleep_for(std::chrono::milliseconds(100));
     }
 }
-inline int finish() { if (gFailures) std::fprintf(stderr, "%d check(s) failed\n", gFailures); return gFailures ? 1 : 0; }
+/// The result of a test program. A passing one removes what it made: left to pile up (21,000 directories), the leftovers put tests past their time
+/// limits. A failing one keeps them to be read.
+inline int finish()
+{
+    if (gFailures) { std::fprintf(stderr, "%d check(s) failed\n", gFailures); return 1; }
+    for (const auto& dir : gTempDirs) removeTree(dir);
+    return 0;
+}
