@@ -97,7 +97,8 @@ static int llmAgent(const std::vector<std::string>& args)
             const std::string t = slurp(d / "out" / file);
             if (t.empty()) continue;
             const std::string g = readArtefact(dir, artefact::gateText, {owner, k});
-            if (g.rfind("GATE PASS", 0) == 0) continue;
+            // The version that passed is what a dispute or a review sends back to be changed; a repair of it that failed since comes after it.
+            if (g.rfind("GATE PASS", 0) == 0) { bestFail = 1 << 30; bestText = t; gateOut = g; continue; }
             // A draft that did not build ranks below every draft the tests judged (wrong-approach: attempts 6 and 7 once restarted from attempt 1's
             // non-compiling draft because its compiler error said "binding reference of type").
             const int counted = gateTestCounts(g).first;
@@ -124,7 +125,8 @@ static int llmAgent(const std::vector<std::string>& args)
             if (draftGate.empty()) draftGate = g;
         }
         if (!drafts.empty())
-            feedback = (origin.empty() ? std::string{"Your best earlier draft is below. It failed:\n"} : "An earlier draft from before '" + origin + "' was divided is below (it may be incomplete or wrong: keep what is right, fix the rest). It failed:\n") +
+            feedback = (draftGate.starts_with("GATE PASS") ? renderPrompt("worker/accepted-draft") + "\n" :
+                        origin.empty() ? std::string{"Your best earlier draft is below. It failed:\n"} : "An earlier draft from before '" + origin + "' was divided is below (it may be incomplete or wrong: keep what is right, fix the rest). It failed:\n") +
                        fitText(draftGate, windowRoom(engine->contextTokens, 16)) + "\n" + drafts + "Change only what is needed and keep everything else. " + editSyntax() + "\n";
         else if (attempt > 1) feedback = "Your previous attempt produced nothing usable. Reply in the required file format.\n";
         if (!disputeText.empty()) feedback = disputeText + (feedback.empty() ? std::string{} : "\n" + feedback);

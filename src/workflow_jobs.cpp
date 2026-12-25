@@ -138,12 +138,14 @@ NodeView viewOf(const WorkItem& it, const Mine& mine, const WorkflowRecord& wf)
     NodeView v;
     v.item = &it;
     const Disputed disputed = disputedOf(wf, it.id);
-    std::set<int> taskPasses, localPasses, frontierPasses;
-    // Passes made against a contract that the parent has since revised (the send-back of a failing leaf) count against no budget of the new one.
+    std::set<int> taskPasses, briefPasses, localPasses, frontierPasses;
+    // Passes made against a contract that the parent has since revised (the send-back of a failing leaf) count against no budget of the new one, nor do those
+    // before a dispute re-opened the node (calc-haiku-full-4: a tester sent its tests back had one pass, no repair, and the disputed tests were restored).
     int oldContract = 0;
     for (const auto& d : wf.decisions) {
         if (d.item == it.id && d.action == "askParent" && d.why == "failed" && it.rev > d.rev) oldContract = std::max(oldContract, d.attempt);
     }
+    v.settledAt = std::max(oldContract, disputed.at);
     // Attempts the harness answers for: those a rule on trial refused (refusal.hpp), once the owner has found the rule wrong (`ruleOnTrial`).
     std::set<int> harnessVoided;
     for (const JobRecord* j : mine.of(it.id))
@@ -156,17 +158,17 @@ NodeView viewOf(const WorkItem& it, const Mine& mine, const WorkflowRecord& wf)
         if (role == "agent" || role == "decompose" || role == "rearchitect" || role == "answer") {
             v.attempts.push_back(j);
             v.maxAttempt = std::max<int>(v.maxAttempt, static_cast<int>(j->spec.attempt));
-            if (voidsTaskAttempt(*j) || (role == "agent" && harnessVoided.contains(static_cast<int>(j->spec.attempt)))) ++v.voidedAttempts;
-            else if (static_cast<int>(j->spec.attempt) > oldContract) {
-                taskPasses.insert(static_cast<int>(j->spec.attempt));
-                if (role == "agent") {
-                    if (j->spec.tier == "frontier-stub") frontierPasses.insert(static_cast<int>(j->spec.attempt));
-                    else localPasses.insert(static_cast<int>(j->spec.attempt));
-                }
+            const int pass = static_cast<int>(j->spec.attempt);
+            const bool ofThisBrief = pass > v.settledAt;
+            if (voidsTaskAttempt(*j) || (role == "agent" && harnessVoided.contains(pass))) ++v.voidedAttempts;
+            else {
+                if (pass > oldContract) taskPasses.insert(pass);
+                if (ofThisBrief) briefPasses.insert(pass);
+                if (ofThisBrief && role == "agent") (j->spec.tier == "frontier-stub" ? frontierPasses : localPasses).insert(pass);
             }
-            if (role == "decompose") v.decomposeTried = true;
-            if (role == "rearchitect") v.rearchitectTried = true;
-            if (role == "answer") { ++v.answerJobs; if (j->state == JobState::succeeded) ++v.answersGiven; }
+            if (role == "decompose" && ofThisBrief) v.decomposeTried = true;
+            if (role == "rearchitect" && ofThisBrief) v.rearchitectTried = true;
+            if (role == "answer" && ofThisBrief) { ++v.answerJobs; if (j->state == JobState::succeeded) ++v.answersGiven; }
             if (!v.latest || j->spec.attempt >= v.latest->spec.attempt) { v.latest = j; v.latestTier = j->spec.tier; }
         } else if (role == "repair-review") {
             v.repairReview = j;
@@ -187,6 +189,7 @@ NodeView viewOf(const WorkItem& it, const Mine& mine, const WorkflowRecord& wf)
     if (v.restorable && disputed.restored) v.accepted = true;
     v.gatePassed = v.accepted;
     v.taskAttempts = static_cast<int>(taskPasses.size());
+    v.briefAttempts = static_cast<int>(briefPasses.size());
     v.localAttempts = static_cast<int>(localPasses.size());
     v.frontierAttempts = static_cast<int>(frontierPasses.size());
     return v;
@@ -203,6 +206,14 @@ bool anyOpenBlocking(const WorkflowRecord& wf)
 {
     for (const auto& r : wf.requests) if (r.status == "open" && r.blocking) return true;
     return false;
+}
+
+std::string answersGivenTo(const WorkflowRecord& wf, const std::string& item)
+{
+    std::string out;
+    for (const auto& r : wf.requests)
+        if (r.from == item && r.status == "answered" && !r.answer.empty()) out += "- " + r.answer + "\n";
+    return out;
 }
 
 const DecisionRecord* decisionFor(const WorkflowRecord& wf, const std::string& item, int attempt)
@@ -475,17 +486,17 @@ std::string answerIn(const std::string& exitJson)
 }
 
 /// How many times a mend was applied to an item (`name` empty: any mend). Mends are decisions, so this is read from the journal.
-int mendsApplied(const WorkflowRecord& wf, const std::string& item, const std::string& name)
+int mendsApplied(const WorkflowRecord& wf, const std::string& item, const std::string& name, int after)
 {
     int n = 0;
-    for (const auto& d : wf.decisions) if (d.item == item && d.action == "mend" && (name.empty() || d.tier == name)) ++n;
+    for (const auto& d : wf.decisions) if (d.item == item && d.attempt > after && d.action == "mend" && (name.empty() || d.tier == name)) ++n;
     return n;
 }
 
-int failoversApplied(const WorkflowRecord& wf, const std::string& item)
+int failoversApplied(const WorkflowRecord& wf, const std::string& item, int attempt)
 {
-    int n = 0;
-    for (const auto& d : wf.decisions) if (d.item == item && d.action == "failover") ++n;
+    int n = 0;   // each hop starts the next attempt, so the hops of one fault are the run of decisions that ends just before `attempt`
+    while (std::ranges::any_of(wf.decisions, [&](const DecisionRecord& d) { return d.item == item && d.action == "failover" && d.attempt == attempt - 1 - n; })) ++n;
     return n;
 }
 
@@ -1299,8 +1310,8 @@ void advanceLeaf(const NodeCtx& nc, const NodeView& v, std::vector<WorkflowActio
         if (!d && (failed || disputed)) {
             DecisionContext ctx;
             ctx.workflow = wf.id; ctx.item = v.item->id; ctx.attempt = n;
-            const int mended = mendsApplied(wf, v.item->id);   // a mend's attempt is the harness's work: it counts against no budget of the ladder
-            const int failovers = failoversApplied(wf, v.item->id);   // horizontal provider failovers do not consume task attempts
+            const int mended = mendsApplied(wf, v.item->id, {}, v.settledAt);   // a mend's attempt is the harness's work: it counts against no budget of the ladder
+            const int failovers = failoversApplied(wf, v.item->id, n);   // horizontal provider failovers do not consume task attempts
             // An attempt that asked and was answered, and the planner's job on it, count against no budget either.
             ctx.localAttempts = std::max(0, v.localAttempts - mended - v.answersGiven); ctx.frontierAttempts = v.frontierAttempts;
             ctx.failedRole = role == "agent" ? (latest->state != JobState::succeeded ? "agent" : "gate") : role;
@@ -1309,7 +1320,7 @@ void advanceLeaf(const NodeCtx& nc, const NodeView& v, std::vector<WorkflowActio
             ctx.frontier = st.offMachine.policy;
             ctx.maxLocalAttempts = wf.spec.maxLocalAttempts;
             ctx.depth = static_cast<int>(std::count(v.item->id.begin(), v.item->id.end(), '.'));
-            ctx.totalAttempts = std::max(0, v.taskAttempts - mended - v.answersGiven - v.answerJobs);
+            ctx.totalAttempts = std::max(0, v.briefAttempts - mended - v.answersGiven - v.answerJobs);
             if (wf.spec.ladder.has_value()) {
                 ctx.providerHops = failovers;
                 ctx.maxProviderHops = wf.spec.ladder->maxProviderHopsPerAttempt;
@@ -1365,7 +1376,7 @@ void advanceLeaf(const NodeCtx& nc, const NodeView& v, std::vector<WorkflowActio
             for (const JobRecord* j : v.attempts) if (j->spec.tool == "llm-fork") ctx.forked = true;
             ctx.decomposeTried = v.decomposeTried;
             ctx.rearchitectTried = v.rearchitectTried;
-            for (const auto& dd : wf.decisions) if (dd.item == v.item->id && dd.action == "reviseTests") ctx.reviseTried = true;
+            for (const auto& dd : wf.decisions) if (dd.item == v.item->id && dd.action == "reviseTests" && dd.attempt > v.settledAt) ctx.reviseTried = true;
             {   // Did any of this item's tests ever fail? Only gates that say so count; one that does not say leaves the ladder as it was.
                 bool reported = false, failedOnce = false;
                 for (const JobRecord* g : v.gates)
@@ -1471,7 +1482,7 @@ void advanceLeaf(const NodeCtx& nc, const NodeView& v, std::vector<WorkflowActio
                 }
             }
             // Fall back to the verified gate-passing version from before a dispute/critique when the ladder is spent OR post-critique polish oscillates on repeated/stuck failures.
-            const bool restore = v.restorable && (dec.action == Action::fail || ((ctx.repeatedFailure || ctx.stuckNearPass) && v.taskAttempts >= 4));
+            const bool restore = v.restorable && (dec.action == Action::fail || ((ctx.repeatedFailure || ctx.stuckNearPass) && v.briefAttempts >= 4));
             const auto order = strategyOrder(wf, workRoute(wf, *v.item), v.item->id, n, rules.strategies);
             const int usedStrategies = strategiesUsed(wf, v.item->id);
             const bool thinkFirst = dec.action == Action::think;   // the policy chose the first strategy itself (a stuck near pass); recorded as that strategy

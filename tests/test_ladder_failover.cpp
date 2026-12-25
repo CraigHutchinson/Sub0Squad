@@ -341,6 +341,11 @@ int main()
             // Attempt 2 hopped to a sibling (a failover decision): attempt 3 is the second task attempt, still on the first rung.
             wf.decisions.push_back({item.id, 2, "failover", "local", ""});
             CHECK_EQ(ladderRung(wf, "author", item.id, 3), std::size_t{0});
+            // The hop cap is an attempt's: a fault met later, after an attempt that ran, starts from no hops.
+            CHECK_EQ(failoversApplied(wf, item.id, 3), 1);
+            CHECK_EQ(failoversApplied(wf, item.id, 5), 0);
+            wf.decisions.push_back({item.id, 3, "failover", "local", ""});
+            CHECK_EQ(failoversApplied(wf, item.id, 4), 2);
             wf.decisions.clear();
             // An `engine` strategy climbs one rung more.
             wf.decisions.push_back({item.id, 1, "strategy", "engine", ""});

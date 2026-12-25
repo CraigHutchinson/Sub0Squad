@@ -2,6 +2,7 @@
 #include "kit_run.hpp"
 #include "sub0squad/fixtures.hpp"
 #include "workflow_sim.hpp"
+#include "sub0squad/workflow_jobs.hpp"
 #include "sub0squad/node.hpp"
 #include "sub0squad/runner.hpp"
 #include <sstream>
@@ -236,6 +237,26 @@ int main()
             CHECK_EQ(count(s, "reviseTests"), 1);
             CHECK_EQ(count(s, "disputed"), 1);
             CHECK_EQ(count(s, "retry"), 0);   // the first failure went to the tests, not to a retry
+        }
+        {   // A tester re-opened by a dispute has the attempts of a new brief: one that fails its gate is repaired, not given up for the disputed tests
+            // (calc-haiku-full-4: its one pass fixed what was disputed and was refused for something else; the old tests came back, twice).
+            SCENARIO("disputed-tests-are-repaired");
+            Plan p;
+            p.task = "t"; p.kit = "web/app@1";
+            WorkItem t; t.id = "t"; t.title = "Tests"; t.goal = "g"; t.files = {"tests/e.test.mjs"}; t.gate = gate("tests/e.test.mjs");
+            WorkItem a; a.id = "a"; a.title = "Work"; a.goal = "g"; a.files = {"src/e.js"}; a.deps = {"t"}; a.gate = gate("tests/e.test.mjs");
+            p.items = {t, a};
+            Sim s = startSim(2, OffMachinePolicy::off);
+            s.feed("workflowPlanned", wfbody::planned("w-000001", p));
+            drive(s, [&](const JobRecord& j) {
+                if (j.spec.role != "gate") return ok;
+                if (j.spec.item == "t" && (j.spec.attempt == 1 || j.spec.attempt == 3)) return Outcome{JobState::failed, "{\"code\":1}"};   // spent before the dispute; the revision's first try
+                return j.spec.item == "a" && j.spec.attempt == 1 ? Outcome{JobState::failed, "{\"code\":5}"} : ok;
+            });
+            CHECK(s.wfs.find("w-000001")->state == WorkflowState::succeeded);
+            CHECK_EQ(count(s, "disputed"), 1);
+            CHECK_EQ(count(s, "restored") + count(s, "rearchitect"), 0);
+            CHECK_EQ(count(s, "retry"), 2);
         }
         {   // agent exit 4 (the item is too big for one attempt): divided at once, and the whole division runs to the integration
             SCENARIO("oversize-divides");
@@ -555,8 +576,11 @@ int main()
         auto request = acts[0].request;
         request.id = "r-1";
         s.feed("workflowRequestRaised", wfbody::requestRaised("w-000001", request));
+        CHECK(answersGivenTo(*s.wfs.find("w-000001"), request.from).empty());   // open: nothing to pass on
         CHECK(s.step().empty());
         s.feed("workflowRequestAnswered", wfbody::requestAnswered("w-000001", "r-1", "answered", resolution, "user"));
+        CHECK_EQ(answersGivenTo(*s.wfs.find("w-000001"), request.from), std::string{"- answered\n"});   // what a dispute carries to the owner of the disputed work
+        CHECK(answersGivenTo(*s.wfs.find("w-000001"), "someone-else").empty());
         acts = s.step();
         if (resolution == "retry") CHECK(acts.size() == 2 && acts[0].job.role == "agent");
         else CHECK(acts.size() == 1 && acts[0].kind == WorkflowAction::Kind::finish && acts[0].finalState == WorkflowState::failed);

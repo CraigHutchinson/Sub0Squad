@@ -59,6 +59,7 @@ Call sites are by file, not line. This index is not embedded in the binary. The 
 | `validator/test-audit-system` | Author integration and system tests for the merged product | tests and journeys; fixes nothing | `validator.cpp` | - | none |
 | `validator/visual-review-system` | Judge screenshots of the driven product | visual and UX findings only | `validator.cpp` | - | none |
 | `worker/after-read` | What follows the lines a read asked for: edit now, or that the read showed nothing new | - | `canvas_agent.cpp`, `llm_agent.cpp` | - | `fresh`, `costs`, `repeat` |
+| `worker/accepted-draft` | Introduces the accepted version of a node that is sent back | which draft it is; the reason is the dispute's or the review's | `llm_agent.cpp` | - | none |
 | `worker/canvas/fold-description` | Explains folded views | format only | `canvas_agent.cpp` (`foldDescription()`) | `validator/repair-system` | none |
 | `worker/canvas/read-instruction` | How to read folded or project files | format only | `canvas_agent.cpp` (`readInstruction()`) | - | none |
 | `worker/canvas/resumed` | Says the files are what the stopped job had committed | the first turn of a resumed attempt only | `canvas_agent.cpp` | - | none |

@@ -70,8 +70,12 @@ struct NodeView
     bool gatePassed = false;  ///< a gate passed and no dispute voided it (`accepted` is this, until a process asks for more before a node is accepted)
     bool restorable = false;  ///< an earlier attempt passed before a dispute voided it: its accepted output is still on disk
     int maxAttempt = 0;
+    /// The last pass made to an earlier brief: before the node's contract was revised at its asking, or before a dispute re-opened it. What the ladder counts
+    /// (`briefAttempts`, local, frontier, answers, `...Tried`) is of the passes after it, so a re-opened node has its attempts, not what earlier work left of them.
+    int settledAt = 0;
     int localAttempts = 0, frontierAttempts = 0;
-    int taskAttempts = 0, voidedAttempts = 0;  ///< counted logical passes and separate non-work job incidents
+    int taskAttempts = 0, voidedAttempts = 0;  ///< counted logical passes (what the node has spent) and separate non-work job incidents
+    int briefAttempts = 0;                     ///< those of them made to the present brief (after `settledAt`): what the ladder's limits are held to
     bool decomposeTried = false, rearchitectTried = false;
     int answerJobs = 0, answersGiven = 0;   ///< the planner's jobs on this item's requests, and those that answered
     std::string latestTier;
@@ -89,9 +93,14 @@ struct Disputed { int at = 0; bool restored = false; };
 /// An open blocking request holds the nodes in its scope (every node when the scope is empty): nothing new starts for them.
 [[nodiscard]] bool blockedByRequest(const WorkflowRecord& wf, const std::string& item);
 [[nodiscard]] bool anyOpenBlocking(const WorkflowRecord& wf);
+/// What `item` was answered to its own requests, one paragraph each, oldest first; "" when nothing was. An answer that finds the fault in another's work
+/// goes with the dispute that sends that work back: its owner was not in the request's scope.
+[[nodiscard]] std::string answersGivenTo(const WorkflowRecord& wf, const std::string& item);
 [[nodiscard]] const DecisionRecord* decisionFor(const WorkflowRecord& wf, const std::string& item, int attempt);
-[[nodiscard]] int mendsApplied(const WorkflowRecord& wf, const std::string& item, const std::string& name = {});
-[[nodiscard]] int failoversApplied(const WorkflowRecord& wf, const std::string& item);
+/// The mends applied to `item` (of `name` alone, when given) at the passes after `after`.
+[[nodiscard]] int mendsApplied(const WorkflowRecord& wf, const std::string& item, const std::string& name = {}, int after = 0);
+/// The hops to a sibling engine that led to `attempt`: what the cap of one attempt is held to. A later fault, after an attempt that ran, starts from none.
+[[nodiscard]] int failoversApplied(const WorkflowRecord& wf, const std::string& item, int attempt);
 
 // ---- what a job reported -----------------------------------------------------------------------------------------------
 /// The mend a failed gate reported (`outer` is `result` for a gate's `exitJson`, `mend` for a recorded decision).

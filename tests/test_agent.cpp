@@ -87,6 +87,19 @@ int main()
         CHECK_EQ(slurp(attemptDir(d, 2) / "out" / kFile), ref);
         CHECK(!fs::exists(attemptDir(d, 2) / "out" / "stray.py"));
     }
+    {   // A version that passed its gate and is sent back is shown as what it is, whatever failed before it: never as nothing usable, nor the older draft.
+        const fs::path d = workflow("agent-sent-back");
+        failedAttempt(d, 1, bad);
+        fs::create_directories((attemptDir(d, 2) / "out" / kFile).parent_path());
+        CHECK(sub0platform::writeFileAtomic(attemptDir(d, 2) / "out" / kFile, ref).has_value());
+        recorded::put(attemptDir(d, 2) / "gate.txt", "GATE PASS: dev-engine attempt 2 (3 tests, 0 failing)\n");
+        recorded::put(d / "nodes" / "dev-engine" / "dispute.txt", "Your part passed its own tests, but the integration failed.\n");
+        fake::Engine engine({{fileBlock(ref)}});
+        (void)runLlmAgent(agentArgs(d, engine, 3, 0));
+        const auto rq = engine.requests();
+        CHECK(!rq.empty() && rq[0].last().contains("Your accepted version is below.") && rq[0].last().contains("the integration failed") && !rq[0].last().contains("It failed:"));
+        CHECK(!rq.empty() && rq[0].last().contains("| " + fixedLine) && !rq[0].last().contains("| " + lines(bad)[static_cast<std::size_t>(bugLine) - 1]));
+    }
     {   // A retry is shown the earlier draft with line numbers and repairs it with a LINES edit; nothing else changes.
         const fs::path d = workflow("agent-lines");
         failedAttempt(d, 1, bad);

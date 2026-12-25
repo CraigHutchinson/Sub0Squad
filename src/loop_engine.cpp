@@ -347,7 +347,7 @@ std::vector<PassRecord> historyOf(const WorkflowRecord& wf, const std::string& n
     std::vector<PassRecord> history;
     const std::vector<std::pair<std::string, int>>* before = nullptr;
     std::vector<PassFacts> facts;
-    for (int k = 1; k < pass; ++k) {
+    for (int k = disputedOf(wf, node).at + 1; k < pass; ++k) {   // a dispute began the work again: passes before it converge with none after
         for (const auto& d : wf.decisions) {
             if (d.item != node || d.attempt != k || (d.action != "revise" && d.action != "continue" && d.action != "arbitrate" && d.action != "accept")) continue;
             PassFacts f = passFactsOf(d);

@@ -226,12 +226,14 @@ void Daemon::Impl::executeWorkflowAction(const std::string& wfId, const Workflow
                 objected += readArtefact(sandbox, artefact::concerns, {a.fromItem, n});
             objected = concernsNaming(objected, named);
             const std::string said = objected.empty() ? std::string{} : "The developer of '" + a.fromItem + "' said this about your tests (check it, it may be wrong):\n" + objected;
+            const std::string ruled = answersGivenTo(*wf, a.fromItem);
+            const std::string answers = ruled.empty() ? std::string{} : "The planner, who owns the contract, answered '" + a.fromItem + "' about it; what it says of the tests is for you:\n" + ruled;
             const std::string leftover = quoted.find("run on its own this test PASSES") == std::string::npos ? std::string{}
                 : "A test marked as passing on its own depends on what an earlier test left behind: unless the contract requires that to be cleared, have the test "
                   "set up everything it reads (every field it uses, or a fresh page).\n";
             handOver(sandbox, artefact::dispute, {a.item},
                                       "Item '" + a.fromItem + "' is graded by your tests and failed them even after several attempts. Some of your tests may contradict the contract. Failures reported:\n" +
-                                          quoted + hints + leftover + diag + said + "Check each failing test against the contract and fix the tests that are wrong; keep the ones that are right.\n");
+                                          quoted + hints + leftover + diag + said + answers + "Check each failing test against the contract and fix the tests that are wrong; keep the ones that are right.\n");
             break;
         }
         case WorkflowAction::Kind::raiseRequest: raiseRequest(wfId, a.request); break;
