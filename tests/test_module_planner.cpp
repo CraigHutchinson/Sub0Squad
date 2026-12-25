@@ -75,6 +75,8 @@ int main()
         });
         CHECK_EQ(runLlmPlanner(args(d, engine)), 0);
         CHECK_EQ(engine.requestCount(), std::size_t{2});
+        // a card's author is shown the supplied files' signatures, as the workers its card binds are (calc-haiku-11: createDom and startServer by name only)
+        CHECK(engine.requests()[0].last().contains("openPage({ root = process.cwd()") && engine.requests()[0].last().contains("Makes the element and returns it"));
         const auto plan = Plan::fromJson(slurp(d / "plan.json"));
         CHECK(plan && plan->find("dev-app-alpha") && plan->find("dev-app-alpha")->deps == std::vector<std::string>{"test-app-alpha"});
         CHECK(plan && plan->find("dev-app-alpha")->files == std::vector<std::string>{"src/app-alpha.js"});
@@ -221,7 +223,7 @@ int main()
         CHECK(plan && plan->find("dev-app-beta") && plan->find("dev-app-beta")->files == std::vector<std::string>{"src/app-beta.js"});
         CHECK((plan && plan->find("dev-app-page") && plan->find("dev-app-page")->deps == std::vector<std::string>{"test-app-page", "dev-app-alpha", "dev-app-beta"}));
         CHECK(asked.contains("app.page (`dev-app-page`, file: `index.html`)") && !asked.contains("Source file: src/app-page.js\n"));   // one file stated, the one it writes
-        CHECK(asked.contains("tests/helpers/browser.mjs (") && asked.contains("openPage"));   // told what is supplied, read from the files (calc-haiku-8)
+        CHECK(asked.contains("- tests/helpers/browser.mjs: ") && asked.contains("openPage"));   // told what is supplied, read from the files (calc-haiku-8)
         // the brief's obligations the design gave the page are on its cards' request, and only those (calc-haiku-8: styling reached no card's acceptance)
         CHECK(asked.contains("# Obligations it meets\n- R1: the page is styled with CSS\n") && !asked.contains("# Obligations it meets\n- R2"));
         removeTree(d);

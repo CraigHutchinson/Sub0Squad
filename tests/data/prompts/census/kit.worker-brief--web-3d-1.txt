@@ -35,6 +35,7 @@ Supplied files (in every workspace, read only: do not recreate them; what they p
 - tests/helpers/dom-stub.mjs: A small fake DOM for tests (no browser, no jsdom). It does NOT read index.html: a test adds every element the code looks for with add(), and getElementById is null for any other. Nothing is laid out or rendered. A canvas records what is drawn on it, and animation frames run only when a test calls frame().
   createDom()
     returns document {activeElement, createElement, getElementById, querySelector, querySelectorAll, addEventListener, removeEventListener, dispatch}, add(tag, props = {}, parent = body), window, frame(ms = 16)
+      add: Makes the element and returns it: value, textContent, style, dataset and classList, addEventListener(type, fn), dispatch(type, extra) and click().
       frame: Runs the frames queued so far, once; returns how many ran.
 - tests/helpers/measure.mjs: Measurements of a running Three.js page: what moves, how fast and how far it turns, what input does to it, what is actually drawn, and what passes through what. The page is observed through Three's own `__THREE_DEVTOOLS__` announcements, so the product needs no hooks. Positions are world units, angles radians, times milliseconds, shares 0..1. The analyses are pure functions of the sampled frames.
   exports: openMeasured(), record(), visibility(), coverage(), geometry(), kinematics(), controlled(), settleTime(), penetrations(), judge(), expect(), inspect() -> {schema, measured, findings}

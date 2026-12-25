@@ -105,6 +105,7 @@ export function createDom() {
   const root = new Element('html');
   const body = root.appendChild(new Element('body'));
   const added = new Set();   // what add() made with no id
+  // Makes the element and returns it: value, textContent, style, dataset and classList, addEventListener(type, fn), dispatch(type, extra) and click().
   const add = (tag, props = {}, parent = body) => {
     if (!ELEMENT_NAME.test(String(tag)))
       throw new Error(`S0Q-MISUSE: add(tag, props) takes a tag first, and '${tag}' is no element name. For an element with that id: add('div', { id: '${tag}' }).`);
@@ -133,6 +134,7 @@ export function createDom() {
     querySelectorAll: (selector) => root.querySelectorAll(selector),
     addEventListener: (type, fn) => root.addEventListener(type, fn),
     removeEventListener: (type, fn) => root.removeEventListener(type, fn),
+    // Runs the listeners of `type` on the document, given an event with the fields of `extra`; an element has its own dispatch.
     dispatch: (type, extra) => root.dispatch(type, extra),
   };
   return { document, add, ...createWindow(document) };

@@ -195,7 +195,7 @@ int planPerModule(PlanningRun& run)
         // What the kit already supplies, read from the files themselves with its signatures: an author not told writes a card for a helper that is there
         // (calc-haiku-8), and one told only the names writes a test contract that cannot name the call (calc-haiku-11: createDom, startServer).
         if (kitPtr)
-            if (const std::string supplied = suppliedView(*kitPtr, SuppliedDetail::index); !supplied.empty()) mUser += supplied + "\n";
+            if (const std::string supplied = suppliedView(*kitPtr, SuppliedDetail::signatures, kSuppliedRoom); !supplied.empty()) mUser += supplied + "\n";
         if (!reviewNotes.empty()) {   // a revision amends its own earlier cards; authored afresh it repeats what the design says and drops the finding
             std::string previous, findings;
             {
