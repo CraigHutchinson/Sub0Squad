@@ -73,6 +73,12 @@ std::string planReviewRequest(const ReviewRequest& ask, const EngineProfile& eng
     return out;
 }
 
+void PlanPublisher::publishPlan(const std::string& planJson, const std::string& derivedFrom)
+{
+    if (auto key = publishArtefact(storeDir.parent_path(), artefact::plan, {}, planJson, "planner", derivedFrom)) planKey = std::move(*key);
+    else std::println(stderr, "llm-planner: {}", key.error());
+}
+
 std::string PlanPublisher::publish(const std::string& kind, int rev, const std::string& path, const std::string& text, const std::string& actor, const std::string& prevKey,
                                    const std::string& derivedFrom)
 {
@@ -342,8 +348,7 @@ bool reviewModulePlan(PlanningRun& run, ModuleSet& modules, PlanPublisher& publi
                 std::println(stderr, "llm-planner: plan-review: {} {} is overruled: its revision was refused twice by the harness: {}", finding->category, finding->item, why);
             finalPlan = assemble();
             fixStaticScaffolds();
-            const std::string prevPlan = publisher.planKey;
-            publisher.planKey = publisher.publish("plan", ++publisher.planRev, "plan.json", finalPlan.toJson(), "planner", prevPlan);
+            publisher.publishPlan(finalPlan.toJson());
         }
         if (!everJudged || unjudged > 0) {
             unresolvedBlocking = true;
@@ -395,8 +400,7 @@ bool reviewModulePlan(PlanningRun& run, ModuleSet& modules, PlanPublisher& publi
                 finalPlan = assemble();
                 fixStaticScaffolds();
                 polishedCards = true;
-                const std::string prevPlan = publisher.planKey;
-                publisher.planKey = publisher.publish("plan", ++publisher.planRev, "plan.json", finalPlan.toJson(), "planner", prevPlan);
+                publisher.publishPlan(finalPlan.toJson());
             }
             // Polish rewrites accepted cards, so what it wrote is reviewed too: a plan it made worse is put back.
             if (polishedCards) {
@@ -414,7 +418,7 @@ bool reviewModulePlan(PlanningRun& run, ModuleSet& modules, PlanPublisher& publi
                 if (!reply || said.verdict == "none" || std::ranges::any_of(said.findings, &PlanFinding::blocks)) {
                     std::println(stderr, "llm-planner: the polished plan {}: the plan as it stood before polish is kept", !reply || said.verdict == "none" ? "was not judged" : "has blocking findings");
                     finalPlan = unpolished;
-                    publisher.planKey = publisher.publish("plan", ++publisher.planRev, "plan.json", finalPlan.toJson(), "planner", publisher.planKey);
+                    publisher.publishPlan(finalPlan.toJson());
                 }
             }
         }

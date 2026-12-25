@@ -398,7 +398,7 @@ static int llmPlanner(const std::vector<std::string>& args)
         if (ok) ok = runnable(*supplied);
         if (!ok) { std::println(stderr, "llm-planner: the supplied plan is refused: {}", ok.error()); return 1; }
         if (const std::string bad = scaffoldProblems(*supplied); !bad.empty()) { std::println(stderr, "llm-planner: the supplied plan is refused: {}", bad); return 1; }
-        if (!writeFile(dir / "plan.json", supplied->toJson())) return 1;
+        if (const auto written = writeArtefact(dir, artefact::plan, {}, supplied->toJson(), "planner"); !written) { std::println(stderr, "llm-planner: {}", written.error()); return 1; }
         {   // the record the portal reads: no turns, and what was mended on the way in
             json::Writer w;
             w.beginObject().kv("schema", "planner-1").kv("request", request).kvBool("valid", true).kv("turns", static_cast<std::int64_t>(0)).kvBool("supplied", true).key("mends").beginArray();

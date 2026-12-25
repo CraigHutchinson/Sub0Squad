@@ -18,6 +18,7 @@
 #include "sub0squad/run_store.hpp"
 #include "sub0squad/node.hpp"
 #include "sub0squad/review.hpp"
+#include "sub0squad/run_artefacts.hpp"
 #include "sub0squad/stance.hpp"
 #include "sub0squad/workflow_jobs.hpp"
 #include "sub0platform/file.hpp"
@@ -31,6 +32,13 @@ namespace {
 {
     const auto done = sub0platform::writeFile(path, text);
     return done ? std::string{} : "cannot write " + path.string() + ": " + done.error().what();
+}
+
+/// "" once `plan` is the run's latest plan revision and its working copy, else why not: every plan the daemon changes is recorded as the planner's are.
+[[nodiscard]] std::string writePlanRefusal(const std::filesystem::path& workflowDir, const Plan& plan)
+{
+    const auto done = writeArtefact(workflowDir, artefact::plan, {}, plan.toJson(), "daemon");
+    return done ? std::string{} : done.error();
 }
 
 }  // namespace
@@ -141,7 +149,7 @@ void Daemon::Impl::executeWorkflowAction(const std::string& wfId, const Workflow
                         break;
                     }
                 }
-                if (const std::string refused = writeRefusal(sandbox / "plan.json", merged->toJson()); !refused.empty()) {
+                if (const std::string refused = writePlanRefusal(sandbox, *merged); !refused.empty()) {
                     record("workflowAmendRejected", wfbody::amendRejected(wfId, a.item, a.attempt, refused));
                     logf("workflow %s: division of '%s' not applied: %s", wfId.c_str(), a.item.c_str(), refused.c_str());
                     break;
@@ -162,7 +170,7 @@ void Daemon::Impl::executeWorkflowAction(const std::string& wfId, const Workflow
             std::istringstream ids{a.note};
             for (std::string dep; std::getline(ids, dep, ',');)
                 for (auto& item : next.items) if (item.id == a.item) item.deps.push_back(dep);
-            if (const std::string refused = writeRefusal(std::filesystem::path{wf->spec.sandboxDir} / "plan.json", next.toJson()); !refused.empty()) {
+            if (const std::string refused = writePlanRefusal(std::filesystem::path{wf->spec.sandboxDir}, next); !refused.empty()) {
                 // Not recorded, the engine would ask for the same wait for ever: the run stops here and says why.
                 record("workflowFinished", wfbody::finished(wfId, WorkflowState::paused, "'" + a.item + "' cannot wait for " + a.note + ": " + refused));
                 logf("workflow %s paused: %s", wfId.c_str(), refused.c_str());
@@ -324,7 +332,7 @@ void Daemon::Impl::executeWorkflowAction(const std::string& wfId, const Workflow
                 if (const auto bad = next.validate(); !bad) reason = bad.error();
                 else if (const std::string narrower = narrowingProblem(*before, *revised, wf->spec.process.mayNarrow); !narrower.empty()) reason = narrower;
                 else if (const auto ok = validateAgainstSnapshot(next, sandbox); !ok) reason = ok.error();
-                else if (const std::string refused = writeRefusal(sandbox / "plan.json", next.toJson()); !refused.empty()) reason = refused;
+                else if (const std::string refused = writePlanRefusal(sandbox, next); !refused.empty()) reason = refused;
                 else {
                     std::string by = "architect";
                     for (const auto& j : store.jobs()) if (j.spec.workflow == wfId && j.spec.role == "revise" && j.spec.item == a.item && j.spec.attempt == a.attempt) by = actorOf(j.spec);
@@ -629,7 +637,7 @@ std::string Daemon::Impl::doWorkflowPlan(const std::string& id, const std::strin
     if (!plan) return errorReply("plan rejected: " + plan.error());
     if (const auto ok = validateAgainstSnapshot(*plan, wf->spec.sandboxDir); !ok)
         return errorReply("plan rejected: " + ok.error());
-    if (const std::string refused = writeRefusal(std::filesystem::path{wf->spec.sandboxDir} / "plan.json", plan->toJson()); !refused.empty()) return errorReply(refused);
+    if (const std::string refused = writePlanRefusal(std::filesystem::path{wf->spec.sandboxDir}, *plan); !refused.empty()) return errorReply(refused);
     record("workflowPlanned", wfbody::planned(id, *plan));
     logf("workflow %s: plan supplied, %zu item(s)", id.c_str(), plan->items.size());
     advanceWorkflows();

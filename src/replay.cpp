@@ -5,6 +5,7 @@
 #include "sub0squad/replay.hpp"
 
 #include "sub0squad/plan.hpp"
+#include "sub0squad/run_artefacts.hpp"
 #include "sub0squad/run_store.hpp"
 #include "sub0platform/process.hpp"
 #include "sub0platform/file.hpp"
@@ -81,7 +82,7 @@ int runReplay(const ReplayOptions& o)
         v.seed = seed;
         v.dir = base / ("s" + std::to_string(seed));
         fs::create_directories(WorkflowLayout{v.dir}.nodeDir(o.node), ec);
-        fs::copy_file(o.sandbox / "plan.json", v.dir / "plan.json", fs::copy_options::overwrite_existing, ec);
+        if (const auto written = writeArtefact(v.dir, artefact::plan, {}, plan->toJson(), "replay"); !written) { std::println(stderr, "replay: {}", written.error()); return 1; }
         if (fs::is_directory(kitSnapshotDir(o.sandbox), ec))   // the variant is judged by the same kits
             fs::copy(kitSnapshotDir(o.sandbox), kitSnapshotDir(v.dir), fs::copy_options::recursive | fs::copy_options::overwrite_existing, ec);
         for (const auto& dep : plan->dependencyClosure(o.node)) {   // what the node is given: the accepted outputs of everything it depends on

@@ -464,7 +464,7 @@ int planPerModule(PlanningRun& run)
     fixStaticScaffolds();
 
     PlanPublisher publisher{runStore, storeDir};
-    publisher.planKey = publisher.publish("plan", publisher.planRev, "plan.json", finalPlan.toJson(), "planner", {}, "planning/design@r1");
+    publisher.publishPlan(finalPlan.toJson(), "planning/design@r1");
     ModuleSet modules{.design = *design,
                       .totalCalls = totalCalls,
                       .slugOf = slugOf,
@@ -526,7 +526,7 @@ int planPerModule(PlanningRun& run)
         (void)runBatch(batch);
         finalPlan = assemble();
         fixStaticScaffolds();
-        publisher.planKey = publisher.publish("plan", ++publisher.planRev, "plan.json", finalPlan.toJson(), "planner", publisher.planKey);
+        publisher.publishPlan(finalPlan.toJson());
     }
     for (const ChangedSignature& changed : changedSignatures(finalPlan)) {   // what the authors would not keep is written into the contract
         for (auto& item : finalPlan.items)
@@ -552,7 +552,7 @@ int planPerModule(PlanningRun& run)
     lastSpeedup = lint.expectedSpeedup;
     barMet = true;
     lintText = lint.toText();
-    if (!writeFile(dir / "plan.json", finalPlan.toJson())) { std::println(stderr, "llm-planner: cannot write plan.json"); return 1; }
+    if (const auto written = writeArtefact(dir, artefact::plan, {}, finalPlan.toJson(), "planner"); !written) { std::println(stderr, "llm-planner: {}", written.error()); return 1; }
     model.verdict({"", "", "planner", "", "planner", 1, totalCalls},
                                 "accepted: planned " + std::to_string(finalPlan.items.size()) + " item(s) per-module in " + std::to_string(totalCalls) + " call(s)");
     events::metric("plan.items", static_cast<double>(finalPlan.items.size()));

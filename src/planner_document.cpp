@@ -313,7 +313,7 @@ int planAsDocument(PlanningRun& run)
                     const PlanLint& lint = barLint;
                     lintText = lint.toText();
                     if (!barWaived.empty()) std::println(stderr, "llm-planner: turn {}: the {:.2f}x bar is waived: {}", turn, bar, barWaived);
-                    if (!writeFile(dir / "plan.json", plan->toJson())) { std::println(stderr, "llm-planner: cannot write plan.json"); return 1; }
+                    if (const auto written = writeArtefact(dir, artefact::plan, {}, plan->toJson(), "planner"); !written) { std::println(stderr, "llm-planner: {}", written.error()); return 1; }
                     model.verdict(call,
                                                 "accepted: planned " + std::to_string(plan->items.size()) + " item(s) in " + std::to_string(turn) + " turn(s)");
                     events::metric("plan.items", static_cast<double>(plan->items.size()));
@@ -358,7 +358,7 @@ int planAsDocument(PlanningRun& run)
         }
     }
     if (!bestPlanJson.empty()) {   // valid plans exist but none reached the bar: the best one stands, and the record says the bar was not met
-        if (!writeFile(dir / "plan.json", bestPlanJson)) return 1;
+        if (const auto written = writeArtefact(dir, artefact::plan, {}, bestPlanJson, "planner"); !written) { std::println(stderr, "llm-planner: {}", written.error()); return 1; }
         lintText = bestLintText;
         lastSpeedup = bestSpeedup;
         record(true, static_cast<int>(problemsByTurn.size()));

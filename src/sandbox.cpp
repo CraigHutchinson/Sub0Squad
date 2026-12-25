@@ -13,6 +13,7 @@
 #include "sub0squad/mends.hpp"
 #include "sub0squad/node.hpp"
 #include "sub0squad/plan.hpp"
+#include "sub0squad/run_artefacts.hpp"
 #include "sub0squad/stance.hpp"
 #include "sub0platform/file.hpp"
 #include "sub0platform/proc.hpp"
@@ -135,7 +136,9 @@ int runMockPlanner(const std::vector<std::string>& args)
         auto parsed = Plan::fromJson(fixture->plan);
         if (!parsed) { std::println(stderr, "mock-planner: blueprint invalid: {}", parsed.error()); return 1; }
         events::metric("plan.items", static_cast<double>(parsed->items.size()));
-        if (!sub0platform::writeFileAtomic(out, parsed->toJson())) { std::println(stderr, "mock-planner: cannot write {}", out); return 1; }
+        const fs::path plan{out};   // the workflow's plan: recorded in its run store, plan.json written from the record
+        if (plan.filename() != artefact::plan.file) { std::println(stderr, "mock-planner: --out must name a workflow's {}, not {}", artefact::plan.file, out); return 64; }
+        if (const auto written = writeArtefact(plan.parent_path(), artefact::plan, {}, parsed->toJson(), "mock-planner"); !written) { std::println(stderr, "mock-planner: {}", written.error()); return 1; }
         events::progress(1, 1, "planned");
         std::println("planned {} item(s) for {} from the blueprint", parsed->items.size(), task);
         return 0;

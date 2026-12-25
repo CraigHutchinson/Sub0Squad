@@ -381,7 +381,7 @@ const std::vector<StageTool>& stageTools()
     static const std::vector<StageTool> tools = {
         {"mock-designer", "check the module design in --design-file and write it to <sandbox>/design.md (a machinery-test fixture: no model designs yet)", false},
         {"llm-designer", "a model divides the request into modules, one call per module that divides, written to <sandbox>/design.md", false},
-        {"mock-planner", "write the blueprint plan of a known task to the path after --out (a machinery-test fixture: a real-model run plans with llm-planner)", false},
+        {"mock-planner", "record the blueprint plan of a known task as the plan of the workflow whose plan.json follows --out (a machinery-test fixture: a real-model run plans with llm-planner)", false},
         {"llm-planner", "a model plans from the request alone: plan-4 JSON written to <sandbox>/plan.json, refused plans repaired from the validator's messages", false},
         {"kit:integrate", "the integrator of the plan's kit: merge the accepted items into <sandbox>/product and run the whole suite", true},
         {"llm-validate", "post-build integration & system test auditor and repair loop over <sandbox>/product: authors L2/L3 sys-* tests, repairs real integration defects while protecting L1 unit tests, and re-delivers", false},

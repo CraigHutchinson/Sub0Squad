@@ -1,4 +1,5 @@
 #include "check.hpp"
+#include "sub0squad/run_artefacts.hpp"
 #include "sub0squad/run_store.hpp"
 #include "sub0canvas/content_id.hpp"
 #include "sub0platform/proc.hpp"
@@ -133,6 +134,35 @@ int main()
         const auto loaded = sub0squad::loadRunStore(dir);
         const auto* held = loaded.store.item("issues/bytes");
         CHECK(held && held->item.title == "bad \xEF\xBF\xBD title" && held->state == sub0canvas::ItemState::held);
+    }
+
+    {   // The run's record of its artefacts (run_artefacts.hpp): a revision is a new item that revises the last, the working copy is the latest one's text.
+        using namespace sub0squad;
+        const fs::path run = makeTempDir("run-artefacts");
+        const auto first = writeArtefact(run, artefact::plan, {}, "{\"v\":1}", "planner", "planning/design@r1");
+        CHECK(first.has_value() && *first == "planning/plan@r1");
+        CHECK(writeArtefact(run, artefact::plan, {}, "{\"v\":1}", "daemon") == first);   // the same text is no new revision, whoever writes it
+        const auto second = writeArtefact(run, artefact::plan, {}, "{\"v\":2}", "daemon");   // another process's writer: its own segment
+        CHECK(second.has_value() && *second == "planning/plan@r2");
+        const RunArtefacts record = RunArtefacts::load(run);
+        CHECK_EQ(record.text(artefact::plan, {}), std::string{"{\"v\":2}"});
+        CHECK_EQ(readAll(run / "plan.json"), std::string{"{\"v\":2}"});
+        const auto history = record.history(artefact::plan, {});
+        CHECK(history.size() == 2 && history[0].text == "{\"v\":1}" && history[1].writer == "record-daemon-root");
+        const auto* item = record.store().item("planning/plan@r2");
+        CHECK(item && item->links.size() == 1 && item->links[0].kind == "revises" && item->links[0].key == "planning/plan@r1" && item->tags.empty());
+        CHECK(record.store().linksTo("planning/design@r1").size() == 1);
+        // A text that names this machine is hidden from every query that does not ask for it, and still read by the run's own roles.
+        CHECK(writeArtefact(run, artefact::plan, {}, fs::absolute(run).generic_string() + "/x", "daemon").has_value());
+        const RunArtefacts after = RunArtefacts::load(run);
+        CHECK(after.latest(artefact::plan, {})->revision == 3);
+        CHECK_EQ(after.store().items().size(), std::size_t{2});
+        // What cannot be written where its readers look is not recorded.
+        const fs::path blocked = makeTempDir("run-artefacts-blocked");
+        fs::create_directories(blocked / "plan.json" / "x");
+        CHECK(!writeArtefact(blocked, artefact::plan, {}, "{}", "daemon").has_value() && !RunArtefacts::load(blocked).latest(artefact::plan, {}));
+        fs::remove_all(run);
+        fs::remove_all(blocked);
     }
 
     std::error_code ec;

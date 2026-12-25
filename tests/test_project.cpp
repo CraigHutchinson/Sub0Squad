@@ -11,6 +11,7 @@
 #include "sub0squad/plan_checks.hpp"
 #include "sub0squad/loop_process.hpp"
 #include "sub0squad/review.hpp"
+#include "sub0squad/run_artefacts.hpp"
 #include "sub0squad/stance.hpp"
 
 using namespace e2e;
@@ -307,6 +308,7 @@ int main(int, char** argv)
         const Result plan = sq.cli({"project", "plan", wf, "--file", std::string{SUB0SQUAD_SOURCE_DIR} + "/registry/fixtures/calculator-py/plan.json"}, true);
         CHECK(plan.exitCode != 0 && plan.out.find("cannot write") != std::string::npos);
         CHECK_EQ(field(wfStatus(sq, wf), "state"), "awaiting-plan");
+        CHECK(!sub0squad::RunArtefacts::load(sq.home() / "plan-box").latest(sub0squad::artefact::plan, {}).has_value());   // a plan that was not taken is not recorded
     }
 
     { // Retrying a node answers its own open blocker: it would otherwise go on holding the node.
@@ -649,6 +651,11 @@ int main(int, char** argv)
         { std::ofstream o(sq.home() / "bad.json"); o << "{\"schema\":\"plan-4\",\"items\":[]}"; }
         CHECK(sq.cli({"project", "plan", wf, "--file", (sq.home() / "bad.json").string()}).exitCode != 0);  // an invalid plan is rejected with a reason
         CHECK(sq.cli({"project", "plan", wf, "--file", planFile.string()}).exitCode == 0);
+        {   // the plan the owner supplied is the run's recorded plan, as a planner's would be: plan.json is its working copy
+            const auto wfDir = sq.home() / "state" / "workflows" / wf;
+            const auto recorded = sub0squad::RunArtefacts::load(wfDir).latest(sub0squad::artefact::plan, {});
+            CHECK(recorded.has_value() && recorded->key == "planning/plan@r1" && recorded->text == slurp(wfDir / "plan.json"));
+        }
         CHECK(waitWorkflow(sq, wf, "succeeded", 90000));
         CHECK(sq.cli({"project", "plan", wf, "--file", planFile.string()}).exitCode != 0);  // no longer awaiting
     }

@@ -42,6 +42,11 @@ def selected(home):
             body = sandbox / "store" / ".bodies" / identity
             if body.is_file():
                 yield f"sandbox/store/.bodies/{identity}", body
+    for segment in sorted(sandbox.glob("store/segments/record-*.ndjson")):   # and those the recorded artefacts name (run_artefacts.hpp)
+        for identity in ID.findall(segment.read_text()):
+            body = sandbox / "store" / ".bodies" / identity
+            if body.is_file():
+                yield f"sandbox/store/.bodies/{identity}", body
 
 
 def export(home, out):

@@ -9,6 +9,7 @@
 #include "sub0squad/kit_process.hpp"
 #include "sub0squad/kit_gate.hpp"
 #include "sub0squad/plan.hpp"
+#include "sub0squad/run_artefacts.hpp"
 #include "sub0platform/proc.hpp"
 #include "sub0squad/scenario_compare.hpp"
 
@@ -122,7 +123,7 @@ bool makeFixture(const PlatformDef& pd, const Def& def, const fs::path& dir, Fix
     fx.dir = dir;
     std::error_code ec;
     fs::remove_all(dir, ec);
-    writeFile(dir / "plan.json", fx.plan.toJson());
+    if (const auto written = writeArtefact(dir, artefact::plan, {}, fx.plan.toJson(), "scenario"); !written) { err = written.error(); return false; }
     if (const auto taken = snapshotKits(builtinKits(), dir); !taken) { err = "kits: " + taken.error(); return false; }
     for (const char* key : def.acceptedKeys) {   // the reference outputs of the items this one depends on, as if already accepted
         const WorkItem* it = fx.plan.find(itemId(pd, key));
