@@ -387,6 +387,19 @@ Split: write
         CHECK_EQ(runLlmDesigner({"--workflow-dir", d7.string(), "--engine", half.profile(), "--request", "x", "--timeout", "30", "--frame"}), 2);
         CHECK(!fs::exists(d7 / "design-brief.md"));
     }
+    {   // Every design role is told what the kit fixes, from one place: before the brief names a kit, the one the request suggests; then the brief's.
+        const fs::path d = makeTempDir("designer-kit-facts");
+        const std::string brief = "## Kit Selection\nKit: web/3d@1\nA scene.\n";
+        fake::Engine engine({{"## Axis: one\n- an idea\n"}, {"## Core Obligations (Must Deliver)\n- a page\n"}, {brief}, {"## app.page\nProvides: index.html\nCheck: x\nSplit: write\n"}, {"NONE"}});
+        CHECK_EQ(runLlmDesigner({"--workflow-dir", d.string(), "--engine", engine.profile(), "--request", "a calculator web page", "--timeout", "30", "--frame", "--design-polish",
+                                 "--ideation-rounds", "1", "--scope-level", "ambitious"}), 0);
+        const auto rq = engine.requests();
+        CHECK_EQ(rq.size(), std::size_t{5});
+        for (std::size_t i = 0; i < rq.size(); ++i) {
+            CHECK(rq[i].last().contains(i < 3 ? "# Kit brief (web/app@1, the kit this request suggests)" : "# Kit brief (web/3d@1)\n"));
+            CHECK(rq[i].last().contains(builtinKit(i < 3 ? "web/app@1" : "web/3d@1").brief));
+        }
+    }
     {   // A part that only tests is left out without asking again; a refusal is answered from the reply it refused, so its good parts are not lost.
         const auto part = [](const std::string& id, const std::string& needs) {
             return "## " + id + "\nProvides: " + id + "()\n" + (needs.empty() ? std::string{} : "Needs: " + needs + "\n") + "Check: unit tests\nSplit: write\n\n";

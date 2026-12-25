@@ -12,7 +12,6 @@
 #include "sub0squad/engine.hpp"
 #include "sub0squad/event_channel.hpp"
 #include "sub0squad/kit_snapshot.hpp"
-#include "sub0squad/verdict.hpp"
 #include "sub0squad/base_product.hpp"
 #include "sub0squad/plan_scaffold.hpp"
 #include "sub0squad/plan.hpp"
@@ -166,7 +165,7 @@ std::string existingSection(const Plan& plan)
     std::string out = signatures.empty() ? std::string{} : "\n# Existing modules (keep these signatures)\n" + signatures;
     if (const KitManifest* kit = builtinKits().find(plan.kit)) {   // or a review asks for a file that is already there, and a card writes it
         // What the harness fixes (module format, files, delivery): a reviewer not shown it imposed classic scripts against it (calc-haiku-full-1).
-        out += "\n# Kit brief (" + kit->id.str() + ")\n" + kitBrief(*kit) + "\n";
+        out += kitBriefSection(*kit);
         // A kit's stub that a card writes (index.html) is that card's, not a supplied file: listed as supplied, the review ruled that no card may write it,
         // which no card could obey (calc-14).
         std::string supplied;

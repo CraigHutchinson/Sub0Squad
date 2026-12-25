@@ -1,4 +1,5 @@
 #include "sub0squad/triage.hpp"
+#include "sub0squad/verdict.hpp"
 
 #include "json_util.hpp"
 #include "sub0squad/fixtures.hpp"
@@ -93,6 +94,11 @@ std::string kitOfDesign(std::string_view designBrief, const std::string& request
     if (read.projectType != "unknown" && kits.find(read.projectType)) return read.projectType;
     if (kits.find("web/app@1")) return "web/app@1";
     return kits.all().empty() ? std::string{} : kits.all().front().id.str();
+}
+
+std::string kitBriefSection(const KitManifest& kit, bool chosen)
+{
+    return "\n" + renderPrompt("common/kit-brief", {{"kit", kit.id.str()}, {"suggested", !chosen}, {"brief", kitBrief(kit)}}) + "\n";
 }
 
 std::string TriageResult::toJson() const

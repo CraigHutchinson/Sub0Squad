@@ -34,6 +34,10 @@ struct TriageResult
 
 /// The kit a design is for: the designer's own `Kit: <id>` line in its brief, else what the request says, else `web/app@1`, else the catalogue's first.
 [[nodiscard]] std::string kitOfDesign(std::string_view designBrief, const std::string& request, const KitCatalogue& kits);
+
+/// The kit's brief as every role is shown it whose words bind another's work (the design, the plan, their reviews, the judge of the checks), with what makes it
+/// binding (`common/kit-brief`): one text, so no prompt says it again. `chosen` false: the project's kit is not settled; this is the one its request suggests.
+[[nodiscard]] std::string kitBriefSection(const KitManifest& kit, bool chosen = true);
 /// The `needs-plan.md` handoff: everything an architect (a frontier model or a person) needs to answer with one plan-4 file over `kits` (the
 /// workflow's snapshot).
 [[nodiscard]] std::string needsPlanPacket(const std::string& taskText, const TriageResult& t, const std::string& workflowId, const KitCatalogue& kits = builtinKits());

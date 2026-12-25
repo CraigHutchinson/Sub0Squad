@@ -11,6 +11,7 @@
 #include "sub0squad/event_channel.hpp"
 #include "sub0squad/kit.hpp"
 #include "sub0squad/kit_gate.hpp"
+#include "sub0squad/triage.hpp"
 #include "sub0squad/paths.hpp"
 #include "sub0squad/outline.hpp"
 #include "sub0squad/plan.hpp"
@@ -802,6 +803,7 @@ static int llmValidator(const std::vector<std::string>& args)
         std::ostringstream u;
         u << "# Request\n" << request << "\n\n";
         if (!brief.empty()) u << "# Design Brief (what the product must do)\n" << fitText(brief, documentRoom) << "\n\n";
+        u << kitBriefSection(kit) << "\n";
         if (!supplied.empty()) u << supplied << "\n";
         u << "# Validation Checks\n";
         for (const auto& t : listTests(project, kit.testSuffix))

@@ -4,7 +4,6 @@
 
 #include "sub0squad/design.hpp"
 #include "sub0squad/kit.hpp"
-#include "sub0squad/verdict.hpp"
 #include "sub0squad/triage.hpp"
 #include "sub0squad/prompts.hpp"
 #include "sub0squad/engine.hpp"
@@ -271,7 +270,14 @@ static int llmDesigner(const std::vector<std::string>& args)
     std::set<std::string> known = baseModules(dir);   // a run on an existing product may call what is already built
     known.insert(root.id);
     int calls = 0;
-    std::string vision;
+    std::string vision, brief;
+    // The one place every design role is told what the kit fixes: a role not told writes the page's module format and delivery itself, and every later role
+    // must obey it or fight it (calc-haiku-full-1 and -3: classic scripts, because the page "opens from disk"). Until the brief names the kit, it is the
+    // one the request suggests.
+    const auto kitFacts = [&]() -> std::string {
+        const KitManifest* kit = builtinKits().find(kitOfDesign(brief, request, builtinKits()));
+        return kit ? kitBriefSection(*kit, !brief.empty()) : std::string{};
+    };
     if (ideationRounds > 0) {
         std::string accumulated;
         std::string lastIdeationKey;
@@ -279,8 +285,8 @@ static int llmDesigner(const std::vector<std::string>& args)
             events::progress(calls, calls + ideationRounds - round + 2,
                              round == 1 ? "ideating feature axes (round 1)" : std::format("expanding ideation gaps & depth (round {})", round));
             ++calls;
-            std::string ask = "# Request\n" + request;
-            if (round > 1) ask += "\n\n# Prior Brainstorm\n" + accumulated + "\n\n# Round " + std::to_string(round);
+            std::string ask = "# Request\n" + request + "\n" + kitFacts();
+            if (round > 1) ask += "\n# Prior Brainstorm\n" + accumulated + "\n\n# Round " + std::to_string(round);
             const std::vector<ChatMessage> msgs{{"system", renderPrompt(round == 1 ? "designer/ideate-diverge-system" : "designer/ideate-deepen-system", scoped)}, {"user", ask}};
             const auto reply = askWhole(msgs, {std::format("call/designer/ideate/r{}", round), std::format("designer ideate r{}", round), "designer",
                                                          std::format("ideate-r{}", round), "designer", 1, calls});
@@ -307,7 +313,7 @@ static int llmDesigner(const std::vector<std::string>& args)
             ++calls;
             const std::vector<ChatMessage> synthMsgs{
                 {"system", renderPrompt("designer/ideate-converge-system", scoped)},
-                {"user", "# Request\n" + request + "\n\n# Brainstorm\n" + accumulated}};
+                {"user", "# Request\n" + request + "\n" + kitFacts() + "\n# Brainstorm\n" + accumulated}};
             const auto reply = askWhole(synthMsgs, {"call/designer/ideate/converge", "designer vision", "designer", "vision", "designer", 1, calls});
             if (!reply) { std::println(stderr, "llm-designer: vision: {}", reply.error()); return 2; }
             vision = reply->content;
@@ -322,12 +328,11 @@ static int llmDesigner(const std::vector<std::string>& args)
             }
         }
     }
-    std::string brief;
     if (frameFirst) {
         events::progress(0, maxCalls > 0 ? maxCalls : 1, "framing design brief");
         ++calls;
         std::string frameUser = "Request:\n" + request + "\n";
-        frameUser += "\n# Available Kits\n" + kitPlanningIndex(builtinKits(), request) + "\n";
+        frameUser += "\n# Available Kits\n" + kitPlanningIndex(builtinKits(), request) + "\n" + kitFacts();
         if (!vision.empty()) frameUser += "\n# Feature Vision\n" + vision + "\n";
         frameUser += "\nProduce the design brief (including ## Kit Selection).";
         const std::vector<ChatMessage> frameMsgs{
@@ -361,6 +366,7 @@ static int llmDesigner(const std::vector<std::string>& args)
             std::string user = "Request: " + request + "\n";
             if (!vision.empty() && parent.id == "app") user += "\n# Feature Vision\n" + vision + "\n";
             if (!brief.empty() && parent.id == "app") user += "\nDesign brief (every obligation, flow, shared convention and risk must be covered by the modules):\n" + brief + "\n";
+            if (parent.id == "app") user += kitFacts();
             user += "\nDivide this module into its children:\n" + parent.text;
             if (parent.id != "app" && known.size() > 1) {
                 user += "\nAlready owned by other modules in this design (call them via Needs; NEVER recreate or duplicate them as children of " + parent.id + "):\n";
@@ -529,8 +535,7 @@ static int llmDesigner(const std::vector<std::string>& args)
             std::string pUser = "# Request\n" + request + "\n";
             if (!vision.empty()) pUser += "\n# Feature Vision\n" + vision + "\n";
             if (!brief.empty()) pUser += "\n# Design Brief\n" + brief + "\n";
-            // What the kit fixes (module format, files, delivery): a polish not shown it moved the page to classic scripts (calc-haiku-full-1).
-            if (designKit) pUser += "\n# Kit brief (" + designKit->id.str() + ")\n" + kitBrief(*designKit) + "\n";
+            pUser += kitFacts();
             pUser += "\n# Module Design (design.md)\n" + design + "\n";
             const std::vector<ChatMessage> pMsgs{{"system", renderPrompt("designer/polish-system", scoped)}, {"user", pUser}};
             const auto pReply = model.ask(*engine, pMsgs, {std::format("call/designer/polish/r{}", pr), std::format("designer polish r{}", pr), "designer",
