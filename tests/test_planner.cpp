@@ -632,14 +632,14 @@ Split: write
             return std::pair{sent, slurp(d / "planner.json")};
         };
         const auto capped = budgets("planner-budget-run", 94208, "", "24000");
-        CHECK_EQ(capped.first[0], 24000L);
-        CHECK_EQ(capped.first[1], 24000L);   // an edit turn's budget is the first turn's
-        CHECK(capped.second.find("\"budgets\":[{\"turn\":1,\"replyTokens\":24000,\"boundBy\":\"run\",\"ctx\":94208") != std::string::npos);
+        CHECK_EQ(capped.first[0], 48000L);   // the run's cap divides a worker's item; a planner's is a failsafe (longReplyCap)
+        CHECK_EQ(capped.first[1], 48000L);   // an edit turn's budget is the first turn's
+        CHECK(capped.second.find("\"budgets\":[{\"turn\":1,\"replyTokens\":48000,\"boundBy\":\"run\",\"ctx\":94208") != std::string::npos);
         const auto limited = budgets("planner-budget-reply", 94208, ",reply=4000", "24000");
         CHECK_EQ(limited.first[0], 4000L);
         CHECK(limited.second.find("\"boundBy\":\"reply\"") != std::string::npos);
         const auto open = budgets("planner-budget-window", 94208, "", nullptr);
-        CHECK(open.first[0] > 2 * capped.first[0] && open.first[1] > 2 * capped.first[1]);   // bounded by the window, far above any cap (the exact figure moves with the prompt's length)
+        CHECK(open.first[0] > capped.first[0] && open.first[1] > capped.first[1]);   // bounded by the window, above any cap (the exact figure moves with the prompt's length)
         CHECK(open.second.find("\"boundBy\":\"window\"") != std::string::npos);
         const auto small = budgets("planner-budget-small", 16384, "", nullptr);
         // A small window still leaves the reply most of what the prompt does not take (the figure moves with the prompt: the kits' supplied files' index

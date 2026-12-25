@@ -364,7 +364,7 @@ static int llmPlanner(const std::vector<std::string>& args)
     const std::string request = jobArg(args, "request");
     const int maxTurns = std::atoi(jobArg(args, "max-turns", "32").c_str());   // generous runaway failsafe; stagnation stops stuck loops early
     const int timeoutSec = std::atoi(jobArg(args, "timeout", "3300").c_str());   // one engine call; a small model on a CPU writes a plan at a few tokens a second
-    const int maxTokensArg = std::atoi(jobArg(args, "max-tokens", "0").c_str());
+    const int maxTokensArg = longReplyCap(std::atoi(jobArg(args, "max-tokens", "0").c_str()));
     const int wallSec = std::atoi(jobArg(args, "wall", "7000").c_str());
     // The parallelism bar (owner: iterate the plan until the nodes can keep the slots busy): a plan that passes every check but whose expected speedup on the
     // engine's slots (plan-lint's Monte Carlo over unknown item sizes) is below this goes back to the planner like any other problem. 0 = no bar.

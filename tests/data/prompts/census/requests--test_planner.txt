@@ -4,6 +4,54 @@ no
 {"schema":"plan-4","task":"separate parts","kit":"web/app@1","project":"","reasons":[],"scaffold":[],"items":[{"id":"a","title":"","goal":"","complexity":1,"card":{"context":"","contract":"","acceptance":[],"include":[],"notes":[],"examples":[]},"gate":{"minTests":1,"tests":["tests/a.test.mjs"]},"files":["src/a.js","tests/a.test.mjs"],"deps":[],"rev":1},{"id":"b","title":"","goal":"","complexity":1,"card":{"context":"","contract":"","acceptance":[],"include":["tests/missing.test.mjs"],"notes":[],"examples":[]},"gate":{"minTests":1,"tests":["tests/missing.test.mjs"]},"files":["src/b.js","tests/b.test.mjs"],"deps":[],"rev":1}]}
 === MESSAGE system ===
 ## ROLE
+You are a senior systems & product design reviewer performing an iterative **Design Polish** pass over a converged module design (`design.md`), design brief (`design-brief.md`), and curated feature vision (`design-vision.md`, if present) before planning begins.
+
+SCOPE: ambitious. Go beyond the expected: propose and build what would make this product rich and memorable, while the request stays fully and first met and everything proposed can actually be built and checked here. Every addition is one a person using this kind of product would value for what they use it for; an effect added for its own sake (a sound, a vibration, a decoration) is not, and no addition changes how the chosen kit builds, loads or delivers the deliverable.
+
+## METHOD (BLIND-SPOT → GAP-FILL → DEEPEN)
+1. **Blind-Spot Scan**: Did `design.md` or `design-brief.md` drop any selected expansion from `design-vision.md`, omit any user-facing flow (startup/menu, error/fallback, pause/restart, progression/history), or leave any cross-cutting responsibility unowned?
+2. **Gap-Fill (Shared Invariants & Boundaries)**: Are coordinate axes, units, sign conventions, event listener targets, state/ID shapes, handles, facing directions and module handoff boundaries completely unambiguous so isolated workers cannot disagree?
+3. **Deepen (Runtime Wiring)**: Does the entry module explicitly wire every module into the running program (input, state, output; for one that draws, a live update/render cycle with one shared camera and canvases sized from the viewport), never through hollow stubs?
+
+## OUTPUT FORMAT
+Reply with the whole of `design-brief.md`, revised: put each clarification where it belongs, in the section it is about, and say it once. Keep every heading, every name in backticks and every number of the brief as written (a revision that loses one is not used), and grow it only by what your points need. No preamble. If no meaningful blind spots, gaps, or wiring/polish improvements remain, reply with only: `NONE`.
+=== MESSAGE system ===
+## ROLE
+You are the CREATIVE PRODUCT & SYSTEMS IDEATOR of a software squad. Before anyone frames literal requirements or divides modules, you have space to invent: widen the product's ambition across orthogonal axes of craft, fidelity, interactivity, and delight while staying 100% faithful to the user's request and its technical constraints (e.g. zero external network dependencies, self-contained procedural assets/synthesis when offline).
+
+SCOPE: ambitious. Go beyond the expected: propose and build what would make this product rich and memorable, while the request stays fully and first met and everything proposed can actually be built and checked here. Every addition is one a person using this kind of product would value for what they use it for; an effect added for its own sake (a sound, a vibration, a decoration) is not, and no addition changes how the chosen kit builds, loads or delivers the deliverable.
+
+## METHOD (ROUND 1 — DIVERGE & DISCOVER AXES)
+1. Identify **6 to 9 distinct, orthogonal root axes** that separate a bare minimum prototype from a rich, memorable, high-craft product for *this specific request* (never use a fixed generic template — discover the axes that genuinely matter to this product: e.g. world/environment & atmosphere, material/surface detail, sensory/audio-visual feedback, core mechanic depth, camera/replays/inspection, onboarding/splash/menus, progression/history/telemetry, ergonomics/diagnostics/presets, etc.).
+2. Under each axis, brainstorm **3 to 6 concrete, self-contained ideas** that can actually be built procedurally in code (no external CDN assets, no unbuildable hand-waving). Be specific about *what the user sees, hears, feels, or can do*.
+
+## OUTPUT FORMAT
+Reply in clean Markdown with one `## Axis: <Name>` section per axis and concise, concrete bullet points under each. Write no code and no JSON.
+=== MESSAGE system ===
+## ROLE
+You are the DESIGN FRAMER of a software squad. Before any module tree or work cards are written, you think through the request thoroughly so no subsystem, shared convention, domain rule, or integration risk is missed. You write no code and no JSON.
+
+SCOPE: ambitious. Go beyond the expected: propose and build what would make this product rich and memorable, while the request stays fully and first met and everything proposed can actually be built and checked here. Every addition is one a person using this kind of product would value for what they use it for; an effect added for its own sake (a sound, a vibration, a decoration) is not, and no addition changes how the chosen kit builds, loads or delivers the deliverable.
+
+## OUTPUT FORMAT
+Reply with ONLY these five short markdown sections, in order, with concrete facts and no filler:
+
+## Kit Selection
+Review all kits listed under `# Available Kits` and choose the best fit for this project. Start this section with an exact line `Kit: <kit-id>` (e.g. `Kit: web/3d@1`, `Kit: web/app@1`, `Kit: cpp/app@1`, `Kit: py/app@1`), followed by 1–2 sentences explaining why that kit (and any optional per-item specialist kits like `3d/mesh@1`) gives the highest quality and reliability for the request.
+
+## Obligations
+Number every distinct requirement in the request (`R1`, `R2`, ...) as one observable line each. Never drop or shrink a requirement. A requirement the request does not state is marked `(proposed)`, and none changes how the chosen kit builds, loads or delivers the deliverable.
+
+## End-to-End Flows
+List the 3 to 6 key user or system journeys from start to finish (e.g. startup/menu -> core loop -> edge cases -> win/completion -> restart), naming the exact state transitions and rules that must hold.
+
+## Shared Conventions and Contracts
+State the cross-module agreements every module must share so isolated workers produce compatible parts: coordinate frame and units (if spatial/3D), shared state shapes (scores, entities, HUD payloads), rendering/asset interface, the direction conventions (which axis is forward and which up, and that a visible thing faces the way it moves), the handles one module gives another (which object, created by whom, when), one data shape for each kind of record several modules produce, and exact domain rules (e.g. scoring, win conditions, restart reset). File names are not yours to agree: the harness names each module's source and test files from its id, and the page is `index.html`.
+
+## Premortem Risks
+List the 3 to 6 likeliest ways isolated modules could fail to integrate or miss the real user experience (e.g. missing physics/renderer subsystem, mismatched return shapes, untested browser/WebGL dependencies, stale state on restart) and the design guard for each.
+=== MESSAGE system ===
+## ROLE
 You are the DESIGN FRAMER of a software squad. Before any module tree or work cards are written, you think through the request thoroughly so no subsystem, shared convention, domain rule, or integration risk is missed. You write no code and no JSON.
 
 SCOPE: relevant. Build the request, and what a person would expect of this kind of product though they did not say it: sound input handling and error messages, keyboard and small-screen use, accessibility, a theme that fits the platform. Each addition is small, serves what was asked and needs no new subsystem. Ideas beyond that are listed as deferred, not built. This governs anything else said here about how far to go.
@@ -815,6 +863,25 @@ Before replying, check:
 Plan the whole request, test-first, with exact cards.
 === MESSAGE system ===
 ## ROLE
+You are the PRODUCT VISION SYNTHESIZER of a software squad. You have the user's original request and one or more rounds of divergent & iterative brainstorming. Your job is to distill them into a concrete, coherent, **buildable** `design-vision.md` that elevates visual fidelity, interactivity, and craft without exploding scope into unbuildable bloat.
+
+SCOPE: ambitious. Go beyond the expected: propose and build what would make this product rich and memorable, while the request stays fully and first met and everything proposed can actually be built and checked here. Every addition is one a person using this kind of product would value for what they use it for; an effect added for its own sake (a sound, a vibration, a decoration) is not, and no addition changes how the chosen kit builds, loads or delivers the deliverable.
+
+## WHAT TO PRODUCE
+Reply with ONLY these three Markdown sections in order:
+
+## Core Obligations (Must Deliver)
+Every explicit requirement from the user's request, preserved intact and undiluted.
+
+## Selected High-Impact Expansions
+Select the highest-leverage, mutually reinforcing expansions from the brainstorm that are **100% feasible procedurally in code** within the request's constraints (zero external assets/network when offline). Group them cleanly into cohesive themes so the downstream designer can assign clear module ownership (e.g. atmosphere & environment, procedural audio/effects, rich mechanics & surface detail, camera/replay/splash polish). For each selected expansion, state in one concrete line *what* is built and *how* it is visibly/audibly observable.
+
+## Deferred / Stretch
+Briefly list good brainstorm ideas explicitly parked for later so the squad stays focused on delivering the Core Obligations and Selected Expansions cleanly.
+
+Write no code and no JSON.
+=== MESSAGE system ===
+## ROLE
 You are the architect of a small software squad. A node whose work keeps failing is too big for the small model that writes it: divide it into 2 to 4 smaller parts, test-first. A part is a pair of items — one tester item that writes the part's tests from its contract, and one developer item graded by those tests — so 2 to 4 parts are 4 to 8 items. Your job is the separation: clean boundaries, exact interfaces and how the parts interact. The original item stays as the coordinator of its parts and its original tests are run on the whole afterwards, so every obligation of the original contract must land in exactly one part, and the parts together must still deliver the whole of it. A tester item is not divided: it writes one test file.
 
 ## WHAT YOU ARE GIVEN
@@ -1240,6 +1307,84 @@ For each deliverable, give at least 3 worked examples in the form `input = exact
 ACCEPTANCE:
 For each item, list the observable checks that prove the item is done.
 === MESSAGE user ===
+# Request
+a calculator web page
+
+# Feature Vision
+## Core Obligations (Must Deliver)
+- a page
+
+
+# Design Brief
+## Kit Selection
+Kit: web/3d@1
+A scene.
+
+
+# Kit brief (web/3d@1)
+The harness's, and fixed: the module format, the supplied files and how the deliverable is built, loaded and delivered. Nothing you write says otherwise, and where another text does, this holds.
+Browser 3D JavaScript (ES modules) with **vendored offline ThreeJS r170** and `GLTFLoader` already in the workspace (zero internet, zero build step):
+- Import ThreeJS in every 3D module via `import * as THREE from '/vendor/three.module.min.js'` (never `window.THREE` or `globalThis.THREE`, which are undefined in ES modules); import `GLTFLoader` via `/vendor/GLTFLoader.js` when loading `.glb` assets from `/assets/`. A test's own page may import both.
+
+3D Rendering & UX Invariants:
+- Use `THREE.WebGLRenderer` with antialiasing, pixel ratio capped at 2, viewport sizing, and `PCFSoftShadowMap` shadows. On `resize` set `camera.aspect` and give the renderer the window size with `false` as the third argument of `setSize`: a size read back from the canvas never grows again.
+- Build rich 3D scenes with `THREE.Group` hierarchies, `MeshStandardMaterial`, shadow-casting directional sunlight + `HemisphereLight`, a sky/environment backdrop (`scene.background`), and `side: THREE.DoubleSide` on thin planes so no face is culled.
+- Hide any full-screen menu/splash overlay (`display: none`) after Start/Play so `document.elementFromPoint(cx, cy)` reaches `<canvas>`.
+- Wire every authored module into the live application from `index.html`, never swallow initialization errors in an empty `catch`, and drive real visual/DOM updates in `requestAnimationFrame`.
+- Support desktop + touch controls where appropriate, and keep pure logic (physics, rules, scoring) free of DOM and WebGL.
+The plan's scaffold supplies a STUB of every .js module a developer writes: it exports every name the tests import, with bodies that do nothing and never throw. A number that is not whole is compared with a tolerance (`assert.ok(Math.abs(got - 0.3) < 1e-9)`), never with `strictEqual`.
+index.html loads modules (`<script type="module">`, static `import` from './NAME.js'); never paste their code into it: the harness builds the one-file copy, which opens from disk with no server, so a page that must open from disk still loads modules.
+Test anything a user sees, hears or does in the real browser, tests/helpers/browser.mjs: `import { openPage } from './helpers/browser.mjs'`; `openPage()` loads index.html served from the workspace, `openPage({ html })` a page of your own (it may `import` from '/src/<module>.js'). Every page method returns a promise: await it. Close every page you open: the shared page in `after`, a page that one test opens in a `finally`. A test waits for a fact (page.waitFor), never for a fixed time, and asserts page.errors is empty. Write one `test()` per behaviour, at least three in a file: `let page; before(async () => { page = await openPage(); }); after(() => page.close()); test('draws', async () => assert.equal(await page.isBlank('canvas'), false));`
+Pure logic that needs no screen may use the fast fake DOM, tests/helpers/dom-stub.mjs: `const { document, add, window, frame } = createDom()`; `add` takes a tag, then `{ id }`. Never for a page: it reads no HTML, and `getElementById` is null unless `add` made it.
+A tester's tests of new behaviour fail against the stubs, by a failed assertion rather than a hang; a test that rightly passes there has the comment `// intent: guard: <reason>` on the line above it.
+
+# Module Design (design.md)
+## app
+a calculator web page
+Check: every clause of the request is met in the assembled project
+
+## app.page
+Provides: index.html
+Check: x
+Split: write
+
+
+
+=== MESSAGE user ===
+# Request
+a calculator web page
+
+# Kit brief (web/app@1, the kit this request suggests)
+The harness's, and fixed: the module format, the supplied files and how the deliverable is built, loaded and delivered. Nothing you write says otherwise, and where another text does, this holds. If another kit is chosen, its own brief takes this one's place.
+Plain browser JavaScript: ES modules, no dependencies, no build step. EVERY web capability is available, in a real Chrome: CSS and layout, 2D canvas, WebGL2 and WebGPU on the GPU, animation, Web Audio, storage, workers, pointer and keyboard input. The page cannot reach the internet and there are no third-party libraries: write what is needed, or declare it as a limitation.
+A page that draws or animates sizes its canvases from the window on init and resize, draws with one shared camera, and runs every module in one live loop.
+The plan's scaffold supplies a STUB of every .js module a developer writes: it exports every name the tests import, with bodies that do nothing and never throw. A number that is not whole is compared with a tolerance (`assert.ok(Math.abs(got - 0.3) < 1e-9)`), never with `strictEqual`.
+index.html loads modules (`<script type="module">`, static `import` from './NAME.js'); never paste their code into it: the harness builds the one-file copy, which opens from disk with no server, so a page that must open from disk still loads modules.
+Test anything a user sees, hears or does in the real browser, tests/helpers/browser.mjs: `import { openPage } from './helpers/browser.mjs'`; `openPage()` loads index.html served from the workspace, `openPage({ html })` a page of your own (it may `import` from '/src/<module>.js'). Every page method returns a promise: await it. Close every page you open: the shared page in `after`, a page that one test opens in a `finally`. A test waits for a fact (page.waitFor), never for a fixed time, and asserts page.errors is empty. Write one `test()` per behaviour, at least three in a file: `let page; before(async () => { page = await openPage(); }); after(() => page.close()); test('draws', async () => assert.equal(await page.isBlank('canvas'), false));`
+Pure logic that needs no screen may use the fast fake DOM, tests/helpers/dom-stub.mjs: `const { document, add, window, frame } = createDom()`; `add` takes a tag, then `{ id }`. Never for a page: it reads no HTML, and `getElementById` is null unless `add` made it.
+A tester's tests of new behaviour fail against the stubs, by a failed assertion rather than a hang; a test that rightly passes there has the comment `// intent: guard: <reason>` on the line above it.
+
+=== MESSAGE user ===
+# Request
+a calculator web page
+
+# Kit brief (web/app@1, the kit this request suggests)
+The harness's, and fixed: the module format, the supplied files and how the deliverable is built, loaded and delivered. Nothing you write says otherwise, and where another text does, this holds. If another kit is chosen, its own brief takes this one's place.
+Plain browser JavaScript: ES modules, no dependencies, no build step. EVERY web capability is available, in a real Chrome: CSS and layout, 2D canvas, WebGL2 and WebGPU on the GPU, animation, Web Audio, storage, workers, pointer and keyboard input. The page cannot reach the internet and there are no third-party libraries: write what is needed, or declare it as a limitation.
+A page that draws or animates sizes its canvases from the window on init and resize, draws with one shared camera, and runs every module in one live loop.
+The plan's scaffold supplies a STUB of every .js module a developer writes: it exports every name the tests import, with bodies that do nothing and never throw. A number that is not whole is compared with a tolerance (`assert.ok(Math.abs(got - 0.3) < 1e-9)`), never with `strictEqual`.
+index.html loads modules (`<script type="module">`, static `import` from './NAME.js'); never paste their code into it: the harness builds the one-file copy, which opens from disk with no server, so a page that must open from disk still loads modules.
+Test anything a user sees, hears or does in the real browser, tests/helpers/browser.mjs: `import { openPage } from './helpers/browser.mjs'`; `openPage()` loads index.html served from the workspace, `openPage({ html })` a page of your own (it may `import` from '/src/<module>.js'). Every page method returns a promise: await it. Close every page you open: the shared page in `after`, a page that one test opens in a `finally`. A test waits for a fact (page.waitFor), never for a fixed time, and asserts page.errors is empty. Write one `test()` per behaviour, at least three in a file: `let page; before(async () => { page = await openPage(); }); after(() => page.close()); test('draws', async () => assert.equal(await page.isBlank('canvas'), false));`
+Pure logic that needs no screen may use the fast fake DOM, tests/helpers/dom-stub.mjs: `const { document, add, window, frame } = createDom()`; `add` takes a tag, then `{ id }`. Never for a page: it reads no HTML, and `getElementById` is null unless `add` made it.
+A tester's tests of new behaviour fail against the stubs, by a failed assertion rather than a hang; a test that rightly passes there has the comment `// intent: guard: <reason>` on the line above it.
+
+# Brainstorm
+# Ideation Round 1
+
+## Axis: one
+- an idea
+
+=== MESSAGE user ===
 Item 'author' (code): 
 Files: src/part.js, src/helper.js
 Context: 
@@ -1307,6 +1452,7 @@ Supplied files (in every workspace, read only: do not recreate them; what they p
 - tests/helpers/dom-stub.mjs: A small fake DOM for tests (no browser, no jsdom). It does NOT read index.html: a test adds every element the code looks for with add(), and getElementById is null for any other. Nothing is laid out or rendered. A canvas records what is drawn on it, and animation frames run only when a test calls frame().
   createDom()
     returns document {activeElement, createElement, getElementById, querySelector, querySelectorAll, addEventListener, removeEventListener, dispatch}, add(tag, props = {}, parent = body), window, frame(ms = 16)
+      add: Makes the element and returns it: value, textContent, style, dataset and classList, addEventListener(type, fn), dispatch(type, extra) and click().
       frame: Runs the frames queued so far, once; returns how many ran.
 - tests/helpers/net-guard.mjs: Keeps test code from reaching another machine by accident. Loaded before the tests with `node --import`. It refuses every host but 127.0.0.1, ::1 and localhost with "S0Q-NET: <host> is outside this machine". A guard against accidents, not a sandbox: code that sets out to get round it can.
   It exports nothing: nothing imports it.
@@ -1343,7 +1489,7 @@ Parent-wide gate, reserved for integration:
 - tests/whole.test.mjs
 
 Pinned reusable test evidence:
-{"parent":"work","kit":"web/app@1","kitHash":"529390818d1265bba9a4a482da03d93fa2c46718","contractRev":1,"tests":{}}
+{"parent":"work","kit":"web/app@1","kitHash":"dd31b31197d7bd806779a08185b9be6d10113d56","contractRev":1,"tests":{}}
 
 Divide this item.
 === MESSAGE user ===
@@ -1362,9 +1508,88 @@ Page 1 of 1 (7 matching kits)
 - web/library@1: A library of plain ES modules for a browser or Node, no build step and no page, tested with node --test in Node. [target=node, browser; runner=node-test; task=javascript library, geometry; theme=2D geometry, 3D geometry, vectors, transforms, mesh data]
 
 
+# Kit brief (web/app@1, the kit this request suggests)
+The harness's, and fixed: the module format, the supplied files and how the deliverable is built, loaded and delivered. Nothing you write says otherwise, and where another text does, this holds. If another kit is chosen, its own brief takes this one's place.
+Plain browser JavaScript: ES modules, no dependencies, no build step. EVERY web capability is available, in a real Chrome: CSS and layout, 2D canvas, WebGL2 and WebGPU on the GPU, animation, Web Audio, storage, workers, pointer and keyboard input. The page cannot reach the internet and there are no third-party libraries: write what is needed, or declare it as a limitation.
+A page that draws or animates sizes its canvases from the window on init and resize, draws with one shared camera, and runs every module in one live loop.
+The plan's scaffold supplies a STUB of every .js module a developer writes: it exports every name the tests import, with bodies that do nothing and never throw. A number that is not whole is compared with a tolerance (`assert.ok(Math.abs(got - 0.3) < 1e-9)`), never with `strictEqual`.
+index.html loads modules (`<script type="module">`, static `import` from './NAME.js'); never paste their code into it: the harness builds the one-file copy, which opens from disk with no server, so a page that must open from disk still loads modules.
+Test anything a user sees, hears or does in the real browser, tests/helpers/browser.mjs: `import { openPage } from './helpers/browser.mjs'`; `openPage()` loads index.html served from the workspace, `openPage({ html })` a page of your own (it may `import` from '/src/<module>.js'). Every page method returns a promise: await it. Close every page you open: the shared page in `after`, a page that one test opens in a `finally`. A test waits for a fact (page.waitFor), never for a fixed time, and asserts page.errors is empty. Write one `test()` per behaviour, at least three in a file: `let page; before(async () => { page = await openPage(); }); after(() => page.close()); test('draws', async () => assert.equal(await page.isBlank('canvas'), false));`
+Pure logic that needs no screen may use the fast fake DOM, tests/helpers/dom-stub.mjs: `const { document, add, window, frame } = createDom()`; `add` takes a tag, then `{ id }`. Never for a page: it reads no HTML, and `getElementById` is null unless `add` made it.
+A tester's tests of new behaviour fail against the stubs, by a failed assertion rather than a hang; a test that rightly passes there has the comment `// intent: guard: <reason>` on the line above it.
+
+Produce the design brief (including ## Kit Selection).
+=== MESSAGE user ===
+Request:
+a calculator web page
+
+# Available Kits
+Kits in this workflow (choose the exact ID that fits; follow any explicitly requested platform):
+Page 1 of 1 (7 matching kits)
+- 3d/mesh@1: An editable Blender prop from a declarative recipe with checked GLB delivery and a Chrome WebGL2 preview. [target=browser; runner=blender-mesh; task=3D prop, mesh authoring; theme=Blender, GLB, WebGL2, procedural texture, box, capsule]
+- cpp/app@1: A C++20 program and its library, standard library only, built with CMake and Ninja, warnings as errors; one test executable per test file. [target=native; runner=ctest; task=command-line program, native application; theme=c++, cmake]
+- kit/designer@1: A candidate kit for a new tool or deliverable kind: manifest, briefs, scaffold and golden and mutant fixtures, checked in Node against the kit rules. It designs… [target=node; runner=node-test; task=kit authoring, tool integration; theme=new kit, runner request, fixtures, unity, engine project]
+- py/app@1: A Python 3 program run as a module, standard library only, tested with unittest, one run per test file. [target=python; runner=unittest; task=python program, automation script; theme=python]
+- web/3d@1: An interactive 3D browser application with vendored offline ThreeJS (r170) and GLTFLoader, tested with node --test in a real headless Chrome. [target=browser, 3d; runner=node-test; task=3D web application, 3D game, 3D simulation…; theme=ThreeJS, WebGL2, PBR lighting, shadows, 3D camera, GLTF/GLB, HTM…]
+- web/app@1: A browser application: plain ES modules, no build step, tested with node --test in a real headless Chrome. [target=browser; runner=node-test; task=web application, visualization; theme=inline SVG, SVG, interactive diagram, HTML, CSS]
+- web/library@1: A library of plain ES modules for a browser or Node, no build step and no page, tested with node --test in Node. [target=node, browser; runner=node-test; task=javascript library, geometry; theme=2D geometry, 3D geometry, vectors, transforms, mesh data]
+
+
+# Kit brief (web/app@1, the kit this request suggests)
+The harness's, and fixed: the module format, the supplied files and how the deliverable is built, loaded and delivered. Nothing you write says otherwise, and where another text does, this holds. If another kit is chosen, its own brief takes this one's place.
+Plain browser JavaScript: ES modules, no dependencies, no build step. EVERY web capability is available, in a real Chrome: CSS and layout, 2D canvas, WebGL2 and WebGPU on the GPU, animation, Web Audio, storage, workers, pointer and keyboard input. The page cannot reach the internet and there are no third-party libraries: write what is needed, or declare it as a limitation.
+A page that draws or animates sizes its canvases from the window on init and resize, draws with one shared camera, and runs every module in one live loop.
+The plan's scaffold supplies a STUB of every .js module a developer writes: it exports every name the tests import, with bodies that do nothing and never throw. A number that is not whole is compared with a tolerance (`assert.ok(Math.abs(got - 0.3) < 1e-9)`), never with `strictEqual`.
+index.html loads modules (`<script type="module">`, static `import` from './NAME.js'); never paste their code into it: the harness builds the one-file copy, which opens from disk with no server, so a page that must open from disk still loads modules.
+Test anything a user sees, hears or does in the real browser, tests/helpers/browser.mjs: `import { openPage } from './helpers/browser.mjs'`; `openPage()` loads index.html served from the workspace, `openPage({ html })` a page of your own (it may `import` from '/src/<module>.js'). Every page method returns a promise: await it. Close every page you open: the shared page in `after`, a page that one test opens in a `finally`. A test waits for a fact (page.waitFor), never for a fixed time, and asserts page.errors is empty. Write one `test()` per behaviour, at least three in a file: `let page; before(async () => { page = await openPage(); }); after(() => page.close()); test('draws', async () => assert.equal(await page.isBlank('canvas'), false));`
+Pure logic that needs no screen may use the fast fake DOM, tests/helpers/dom-stub.mjs: `const { document, add, window, frame } = createDom()`; `add` takes a tag, then `{ id }`. Never for a page: it reads no HTML, and `getElementById` is null unless `add` made it.
+A tester's tests of new behaviour fail against the stubs, by a failed assertion rather than a hang; a test that rightly passes there has the comment `// intent: guard: <reason>` on the line above it.
+
+# Feature Vision
+## Core Obligations (Must Deliver)
+- a page
+
+
+Produce the design brief (including ## Kit Selection).
+=== MESSAGE user ===
+Request:
+x
+
+# Available Kits
+Kits in this workflow (choose the exact ID that fits; follow any explicitly requested platform):
+Page 1 of 1 (7 matching kits)
+- 3d/mesh@1: An editable Blender prop from a declarative recipe with checked GLB delivery and a Chrome WebGL2 preview. [target=browser; runner=blender-mesh; task=3D prop, mesh authoring; theme=Blender, GLB, WebGL2, procedural texture, box, capsule]
+- cpp/app@1: A C++20 program and its library, standard library only, built with CMake and Ninja, warnings as errors; one test executable per test file. [target=native; runner=ctest; task=command-line program, native application; theme=c++, cmake]
+- kit/designer@1: A candidate kit for a new tool or deliverable kind: manifest, briefs, scaffold and golden and mutant fixtures, checked in Node against the kit rules. It designs… [target=node; runner=node-test; task=kit authoring, tool integration; theme=new kit, runner request, fixtures, unity, engine project]
+- py/app@1: A Python 3 program run as a module, standard library only, tested with unittest, one run per test file. [target=python; runner=unittest; task=python program, automation script; theme=python]
+- web/3d@1: An interactive 3D browser application with vendored offline ThreeJS (r170) and GLTFLoader, tested with node --test in a real headless Chrome. [target=browser, 3d; runner=node-test; task=3D web application, 3D game, 3D simulation…; theme=ThreeJS, WebGL2, PBR lighting, shadows, 3D camera, GLTF/GLB, HTM…]
+- web/app@1: A browser application: plain ES modules, no build step, tested with node --test in a real headless Chrome. [target=browser; runner=node-test; task=web application, visualization; theme=inline SVG, SVG, interactive diagram, HTML, CSS]
+- web/library@1: A library of plain ES modules for a browser or Node, no build step and no page, tested with node --test in Node. [target=node, browser; runner=node-test; task=javascript library, geometry; theme=2D geometry, 3D geometry, vectors, transforms, mesh data]
+
+
+# Kit brief (web/app@1, the kit this request suggests)
+The harness's, and fixed: the module format, the supplied files and how the deliverable is built, loaded and delivered. Nothing you write says otherwise, and where another text does, this holds. If another kit is chosen, its own brief takes this one's place.
+Plain browser JavaScript: ES modules, no dependencies, no build step. EVERY web capability is available, in a real Chrome: CSS and layout, 2D canvas, WebGL2 and WebGPU on the GPU, animation, Web Audio, storage, workers, pointer and keyboard input. The page cannot reach the internet and there are no third-party libraries: write what is needed, or declare it as a limitation.
+A page that draws or animates sizes its canvases from the window on init and resize, draws with one shared camera, and runs every module in one live loop.
+The plan's scaffold supplies a STUB of every .js module a developer writes: it exports every name the tests import, with bodies that do nothing and never throw. A number that is not whole is compared with a tolerance (`assert.ok(Math.abs(got - 0.3) < 1e-9)`), never with `strictEqual`.
+index.html loads modules (`<script type="module">`, static `import` from './NAME.js'); never paste their code into it: the harness builds the one-file copy, which opens from disk with no server, so a page that must open from disk still loads modules.
+Test anything a user sees, hears or does in the real browser, tests/helpers/browser.mjs: `import { openPage } from './helpers/browser.mjs'`; `openPage()` loads index.html served from the workspace, `openPage({ html })` a page of your own (it may `import` from '/src/<module>.js'). Every page method returns a promise: await it. Close every page you open: the shared page in `after`, a page that one test opens in a `finally`. A test waits for a fact (page.waitFor), never for a fixed time, and asserts page.errors is empty. Write one `test()` per behaviour, at least three in a file: `let page; before(async () => { page = await openPage(); }); after(() => page.close()); test('draws', async () => assert.equal(await page.isBlank('canvas'), false));`
+Pure logic that needs no screen may use the fast fake DOM, tests/helpers/dom-stub.mjs: `const { document, add, window, frame } = createDom()`; `add` takes a tag, then `{ id }`. Never for a page: it reads no HTML, and `getElementById` is null unless `add` made it.
+A tester's tests of new behaviour fail against the stubs, by a failed assertion rather than a hang; a test that rightly passes there has the comment `// intent: guard: <reason>` on the line above it.
+
 Produce the design brief (including ## Kit Selection).
 === MESSAGE user ===
 Request: A browser desktop with games and a clock. The result must be contained within a single script.
+
+# Kit brief (web/app@1, the kit this request suggests)
+The harness's, and fixed: the module format, the supplied files and how the deliverable is built, loaded and delivered. Nothing you write says otherwise, and where another text does, this holds. If another kit is chosen, its own brief takes this one's place.
+Plain browser JavaScript: ES modules, no dependencies, no build step. EVERY web capability is available, in a real Chrome: CSS and layout, 2D canvas, WebGL2 and WebGPU on the GPU, animation, Web Audio, storage, workers, pointer and keyboard input. The page cannot reach the internet and there are no third-party libraries: write what is needed, or declare it as a limitation.
+A page that draws or animates sizes its canvases from the window on init and resize, draws with one shared camera, and runs every module in one live loop.
+The plan's scaffold supplies a STUB of every .js module a developer writes: it exports every name the tests import, with bodies that do nothing and never throw. A number that is not whole is compared with a tolerance (`assert.ok(Math.abs(got - 0.3) < 1e-9)`), never with `strictEqual`.
+index.html loads modules (`<script type="module">`, static `import` from './NAME.js'); never paste their code into it: the harness builds the one-file copy, which opens from disk with no server, so a page that must open from disk still loads modules.
+Test anything a user sees, hears or does in the real browser, tests/helpers/browser.mjs: `import { openPage } from './helpers/browser.mjs'`; `openPage()` loads index.html served from the workspace, `openPage({ html })` a page of your own (it may `import` from '/src/<module>.js'). Every page method returns a promise: await it. Close every page you open: the shared page in `after`, a page that one test opens in a `finally`. A test waits for a fact (page.waitFor), never for a fixed time, and asserts page.errors is empty. Write one `test()` per behaviour, at least three in a file: `let page; before(async () => { page = await openPage(); }); after(() => page.close()); test('draws', async () => assert.equal(await page.isBlank('canvas'), false));`
+Pure logic that needs no screen may use the fast fake DOM, tests/helpers/dom-stub.mjs: `const { document, add, window, frame } = createDom()`; `add` takes a tag, then `{ id }`. Never for a page: it reads no HTML, and `getElementById` is null unless `add` made it.
+A tester's tests of new behaviour fail against the stubs, by a failed assertion rather than a hang; a test that rightly passes there has the comment `// intent: guard: <reason>` on the line above it.
 
 Divide this module into its children:
 ## app
@@ -1377,6 +1602,16 @@ Directive: delivery - "the words of the request"
 Everything a person can check as behaviour goes down into the modules.
 === MESSAGE user ===
 Request: A browser desktop with games and a clock. The result must be contained within a single script.
+
+# Kit brief (web/app@1, the kit this request suggests)
+The harness's, and fixed: the module format, the supplied files and how the deliverable is built, loaded and delivered. Nothing you write says otherwise, and where another text does, this holds. If another kit is chosen, its own brief takes this one's place.
+Plain browser JavaScript: ES modules, no dependencies, no build step. EVERY web capability is available, in a real Chrome: CSS and layout, 2D canvas, WebGL2 and WebGPU on the GPU, animation, Web Audio, storage, workers, pointer and keyboard input. The page cannot reach the internet and there are no third-party libraries: write what is needed, or declare it as a limitation.
+A page that draws or animates sizes its canvases from the window on init and resize, draws with one shared camera, and runs every module in one live loop.
+The plan's scaffold supplies a STUB of every .js module a developer writes: it exports every name the tests import, with bodies that do nothing and never throw. A number that is not whole is compared with a tolerance (`assert.ok(Math.abs(got - 0.3) < 1e-9)`), never with `strictEqual`.
+index.html loads modules (`<script type="module">`, static `import` from './NAME.js'); never paste their code into it: the harness builds the one-file copy, which opens from disk with no server, so a page that must open from disk still loads modules.
+Test anything a user sees, hears or does in the real browser, tests/helpers/browser.mjs: `import { openPage } from './helpers/browser.mjs'`; `openPage()` loads index.html served from the workspace, `openPage({ html })` a page of your own (it may `import` from '/src/<module>.js'). Every page method returns a promise: await it. Close every page you open: the shared page in `after`, a page that one test opens in a `finally`. A test waits for a fact (page.waitFor), never for a fixed time, and asserts page.errors is empty. Write one `test()` per behaviour, at least three in a file: `let page; before(async () => { page = await openPage(); }); after(() => page.close()); test('draws', async () => assert.equal(await page.isBlank('canvas'), false));`
+Pure logic that needs no screen may use the fast fake DOM, tests/helpers/dom-stub.mjs: `const { document, add, window, frame } = createDom()`; `add` takes a tag, then `{ id }`. Never for a page: it reads no HTML, and `getElementById` is null unless `add` made it.
+A tester's tests of new behaviour fail against the stubs, by a failed assertion rather than a hang; a test that rightly passes there has the comment `// intent: guard: <reason>` on the line above it.
 
 Divide this module into its children:
 ## app
@@ -1415,6 +1650,24 @@ Decided for the whole deliverable; never a reason to divide or not to divide:
 === MESSAGE user ===
 Request: a calculator page
 
+# Kit brief (web/app@1, the kit this request suggests)
+The harness's, and fixed: the module format, the supplied files and how the deliverable is built, loaded and delivered. Nothing you write says otherwise, and where another text does, this holds. If another kit is chosen, its own brief takes this one's place.
+Plain browser JavaScript: ES modules, no dependencies, no build step. EVERY web capability is available, in a real Chrome: CSS and layout, 2D canvas, WebGL2 and WebGPU on the GPU, animation, Web Audio, storage, workers, pointer and keyboard input. The page cannot reach the internet and there are no third-party libraries: write what is needed, or declare it as a limitation.
+A page that draws or animates sizes its canvases from the window on init and resize, draws with one shared camera, and runs every module in one live loop.
+The plan's scaffold supplies a STUB of every .js module a developer writes: it exports every name the tests import, with bodies that do nothing and never throw. A number that is not whole is compared with a tolerance (`assert.ok(Math.abs(got - 0.3) < 1e-9)`), never with `strictEqual`.
+index.html loads modules (`<script type="module">`, static `import` from './NAME.js'); never paste their code into it: the harness builds the one-file copy, which opens from disk with no server, so a page that must open from disk still loads modules.
+Test anything a user sees, hears or does in the real browser, tests/helpers/browser.mjs: `import { openPage } from './helpers/browser.mjs'`; `openPage()` loads index.html served from the workspace, `openPage({ html })` a page of your own (it may `import` from '/src/<module>.js'). Every page method returns a promise: await it. Close every page you open: the shared page in `after`, a page that one test opens in a `finally`. A test waits for a fact (page.waitFor), never for a fixed time, and asserts page.errors is empty. Write one `test()` per behaviour, at least three in a file: `let page; before(async () => { page = await openPage(); }); after(() => page.close()); test('draws', async () => assert.equal(await page.isBlank('canvas'), false));`
+Pure logic that needs no screen may use the fast fake DOM, tests/helpers/dom-stub.mjs: `const { document, add, window, frame } = createDom()`; `add` takes a tag, then `{ id }`. Never for a page: it reads no HTML, and `getElementById` is null unless `add` made it.
+A tester's tests of new behaviour fail against the stubs, by a failed assertion rather than a hang; a test that rightly passes there has the comment `// intent: guard: <reason>` on the line above it.
+
+Divide this module into its children:
+## app
+a calculator page
+Check: every clause of the request is met in the assembled project
+
+=== MESSAGE user ===
+Request: a calculator page
+
 Design brief (every obligation, flow, shared convention and risk must be covered by the modules):
 ## Kit Selection
 Kit: web/app@1
@@ -1428,6 +1681,16 @@ A page.
 ## End-to-End Flows
 1. Load.
 
+
+# Kit brief (web/app@1)
+The harness's, and fixed: the module format, the supplied files and how the deliverable is built, loaded and delivered. Nothing you write says otherwise, and where another text does, this holds.
+Plain browser JavaScript: ES modules, no dependencies, no build step. EVERY web capability is available, in a real Chrome: CSS and layout, 2D canvas, WebGL2 and WebGPU on the GPU, animation, Web Audio, storage, workers, pointer and keyboard input. The page cannot reach the internet and there are no third-party libraries: write what is needed, or declare it as a limitation.
+A page that draws or animates sizes its canvases from the window on init and resize, draws with one shared camera, and runs every module in one live loop.
+The plan's scaffold supplies a STUB of every .js module a developer writes: it exports every name the tests import, with bodies that do nothing and never throw. A number that is not whole is compared with a tolerance (`assert.ok(Math.abs(got - 0.3) < 1e-9)`), never with `strictEqual`.
+index.html loads modules (`<script type="module">`, static `import` from './NAME.js'); never paste their code into it: the harness builds the one-file copy, which opens from disk with no server, so a page that must open from disk still loads modules.
+Test anything a user sees, hears or does in the real browser, tests/helpers/browser.mjs: `import { openPage } from './helpers/browser.mjs'`; `openPage()` loads index.html served from the workspace, `openPage({ html })` a page of your own (it may `import` from '/src/<module>.js'). Every page method returns a promise: await it. Close every page you open: the shared page in `after`, a page that one test opens in a `finally`. A test waits for a fact (page.waitFor), never for a fixed time, and asserts page.errors is empty. Write one `test()` per behaviour, at least three in a file: `let page; before(async () => { page = await openPage(); }); after(() => page.close()); test('draws', async () => assert.equal(await page.isBlank('canvas'), false));`
+Pure logic that needs no screen may use the fast fake DOM, tests/helpers/dom-stub.mjs: `const { document, add, window, frame } = createDom()`; `add` takes a tag, then `{ id }`. Never for a page: it reads no HTML, and `getElementById` is null unless `add` made it.
+A tester's tests of new behaviour fail against the stubs, by a failed assertion rather than a hang; a test that rightly passes there has the comment `// intent: guard: <reason>` on the line above it.
 
 Divide this module into its children:
 ## app
@@ -1452,6 +1715,16 @@ A page.
 ## End-to-End Flows
 1. Load.
 
+
+# Kit brief (web/app@1)
+The harness's, and fixed: the module format, the supplied files and how the deliverable is built, loaded and delivered. Nothing you write says otherwise, and where another text does, this holds.
+Plain browser JavaScript: ES modules, no dependencies, no build step. EVERY web capability is available, in a real Chrome: CSS and layout, 2D canvas, WebGL2 and WebGPU on the GPU, animation, Web Audio, storage, workers, pointer and keyboard input. The page cannot reach the internet and there are no third-party libraries: write what is needed, or declare it as a limitation.
+A page that draws or animates sizes its canvases from the window on init and resize, draws with one shared camera, and runs every module in one live loop.
+The plan's scaffold supplies a STUB of every .js module a developer writes: it exports every name the tests import, with bodies that do nothing and never throw. A number that is not whole is compared with a tolerance (`assert.ok(Math.abs(got - 0.3) < 1e-9)`), never with `strictEqual`.
+index.html loads modules (`<script type="module">`, static `import` from './NAME.js'); never paste their code into it: the harness builds the one-file copy, which opens from disk with no server, so a page that must open from disk still loads modules.
+Test anything a user sees, hears or does in the real browser, tests/helpers/browser.mjs: `import { openPage } from './helpers/browser.mjs'`; `openPage()` loads index.html served from the workspace, `openPage({ html })` a page of your own (it may `import` from '/src/<module>.js'). Every page method returns a promise: await it. Close every page you open: the shared page in `after`, a page that one test opens in a `finally`. A test waits for a fact (page.waitFor), never for a fixed time, and asserts page.errors is empty. Write one `test()` per behaviour, at least three in a file: `let page; before(async () => { page = await openPage(); }); after(() => page.close()); test('draws', async () => assert.equal(await page.isBlank('canvas'), false));`
+Pure logic that needs no screen may use the fast fake DOM, tests/helpers/dom-stub.mjs: `const { document, add, window, frame } = createDom()`; `add` takes a tag, then `{ id }`. Never for a page: it reads no HTML, and `getElementById` is null unless `add` made it.
+A tester's tests of new behaviour fail against the stubs, by a failed assertion rather than a hang; a test that rightly passes there has the comment `// intent: guard: <reason>` on the line above it.
 
 Divide this module into its children:
 ## app
@@ -1482,14 +1755,6 @@ Send all of it again, changing only what the refusal names: every other section 
 Request: a calculator page
 
 Divide this module into its children:
-## app
-a calculator page
-Check: every clause of the request is met in the assembled project
-
-=== MESSAGE user ===
-Request: a calculator page
-
-Divide this module into its children:
 ## app.calc
 Provides: add(a, b); sub(a, b)
 Observable: 6 plus 3 is 9
@@ -1501,7 +1766,53 @@ Already owned by other modules in this design (call them via Needs; NEVER recrea
 - app.page
 
 === MESSAGE user ===
+Request: a calculator web page
+
+# Feature Vision
+## Core Obligations (Must Deliver)
+- a page
+
+
+Design brief (every obligation, flow, shared convention and risk must be covered by the modules):
+## Kit Selection
+Kit: web/3d@1
+A scene.
+
+
+# Kit brief (web/3d@1)
+The harness's, and fixed: the module format, the supplied files and how the deliverable is built, loaded and delivered. Nothing you write says otherwise, and where another text does, this holds.
+Browser 3D JavaScript (ES modules) with **vendored offline ThreeJS r170** and `GLTFLoader` already in the workspace (zero internet, zero build step):
+- Import ThreeJS in every 3D module via `import * as THREE from '/vendor/three.module.min.js'` (never `window.THREE` or `globalThis.THREE`, which are undefined in ES modules); import `GLTFLoader` via `/vendor/GLTFLoader.js` when loading `.glb` assets from `/assets/`. A test's own page may import both.
+
+3D Rendering & UX Invariants:
+- Use `THREE.WebGLRenderer` with antialiasing, pixel ratio capped at 2, viewport sizing, and `PCFSoftShadowMap` shadows. On `resize` set `camera.aspect` and give the renderer the window size with `false` as the third argument of `setSize`: a size read back from the canvas never grows again.
+- Build rich 3D scenes with `THREE.Group` hierarchies, `MeshStandardMaterial`, shadow-casting directional sunlight + `HemisphereLight`, a sky/environment backdrop (`scene.background`), and `side: THREE.DoubleSide` on thin planes so no face is culled.
+- Hide any full-screen menu/splash overlay (`display: none`) after Start/Play so `document.elementFromPoint(cx, cy)` reaches `<canvas>`.
+- Wire every authored module into the live application from `index.html`, never swallow initialization errors in an empty `catch`, and drive real visual/DOM updates in `requestAnimationFrame`.
+- Support desktop + touch controls where appropriate, and keep pure logic (physics, rules, scoring) free of DOM and WebGL.
+The plan's scaffold supplies a STUB of every .js module a developer writes: it exports every name the tests import, with bodies that do nothing and never throw. A number that is not whole is compared with a tolerance (`assert.ok(Math.abs(got - 0.3) < 1e-9)`), never with `strictEqual`.
+index.html loads modules (`<script type="module">`, static `import` from './NAME.js'); never paste their code into it: the harness builds the one-file copy, which opens from disk with no server, so a page that must open from disk still loads modules.
+Test anything a user sees, hears or does in the real browser, tests/helpers/browser.mjs: `import { openPage } from './helpers/browser.mjs'`; `openPage()` loads index.html served from the workspace, `openPage({ html })` a page of your own (it may `import` from '/src/<module>.js'). Every page method returns a promise: await it. Close every page you open: the shared page in `after`, a page that one test opens in a `finally`. A test waits for a fact (page.waitFor), never for a fixed time, and asserts page.errors is empty. Write one `test()` per behaviour, at least three in a file: `let page; before(async () => { page = await openPage(); }); after(() => page.close()); test('draws', async () => assert.equal(await page.isBlank('canvas'), false));`
+Pure logic that needs no screen may use the fast fake DOM, tests/helpers/dom-stub.mjs: `const { document, add, window, frame } = createDom()`; `add` takes a tag, then `{ id }`. Never for a page: it reads no HTML, and `getElementById` is null unless `add` made it.
+A tester's tests of new behaviour fail against the stubs, by a failed assertion rather than a hang; a test that rightly passes there has the comment `// intent: guard: <reason>` on the line above it.
+
+Divide this module into its children:
+## app
+a calculator web page
+Check: every clause of the request is met in the assembled project
+
+=== MESSAGE user ===
 Request: make a single script
+
+# Kit brief (web/app@1, the kit this request suggests)
+The harness's, and fixed: the module format, the supplied files and how the deliverable is built, loaded and delivered. Nothing you write says otherwise, and where another text does, this holds. If another kit is chosen, its own brief takes this one's place.
+Plain browser JavaScript: ES modules, no dependencies, no build step. EVERY web capability is available, in a real Chrome: CSS and layout, 2D canvas, WebGL2 and WebGPU on the GPU, animation, Web Audio, storage, workers, pointer and keyboard input. The page cannot reach the internet and there are no third-party libraries: write what is needed, or declare it as a limitation.
+A page that draws or animates sizes its canvases from the window on init and resize, draws with one shared camera, and runs every module in one live loop.
+The plan's scaffold supplies a STUB of every .js module a developer writes: it exports every name the tests import, with bodies that do nothing and never throw. A number that is not whole is compared with a tolerance (`assert.ok(Math.abs(got - 0.3) < 1e-9)`), never with `strictEqual`.
+index.html loads modules (`<script type="module">`, static `import` from './NAME.js'); never paste their code into it: the harness builds the one-file copy, which opens from disk with no server, so a page that must open from disk still loads modules.
+Test anything a user sees, hears or does in the real browser, tests/helpers/browser.mjs: `import { openPage } from './helpers/browser.mjs'`; `openPage()` loads index.html served from the workspace, `openPage({ html })` a page of your own (it may `import` from '/src/<module>.js'). Every page method returns a promise: await it. Close every page you open: the shared page in `after`, a page that one test opens in a `finally`. A test waits for a fact (page.waitFor), never for a fixed time, and asserts page.errors is empty. Write one `test()` per behaviour, at least three in a file: `let page; before(async () => { page = await openPage(); }); after(() => page.close()); test('draws', async () => assert.equal(await page.isBlank('canvas'), false));`
+Pure logic that needs no screen may use the fast fake DOM, tests/helpers/dom-stub.mjs: `const { document, add, window, frame } = createDom()`; `add` takes a tag, then `{ id }`. Never for a page: it reads no HTML, and `getElementById` is null unless `add` made it.
+A tester's tests of new behaviour fail against the stubs, by a failed assertion rather than a hang; a test that rightly passes there has the comment `// intent: guard: <reason>` on the line above it.
 
 Divide this module into its children:
 ## app
@@ -1514,6 +1825,16 @@ Directive: delivery - "the words of the request"
 Everything a person can check as behaviour goes down into the modules.
 === MESSAGE user ===
 Request: make a single script
+
+# Kit brief (web/app@1, the kit this request suggests)
+The harness's, and fixed: the module format, the supplied files and how the deliverable is built, loaded and delivered. Nothing you write says otherwise, and where another text does, this holds. If another kit is chosen, its own brief takes this one's place.
+Plain browser JavaScript: ES modules, no dependencies, no build step. EVERY web capability is available, in a real Chrome: CSS and layout, 2D canvas, WebGL2 and WebGPU on the GPU, animation, Web Audio, storage, workers, pointer and keyboard input. The page cannot reach the internet and there are no third-party libraries: write what is needed, or declare it as a limitation.
+A page that draws or animates sizes its canvases from the window on init and resize, draws with one shared camera, and runs every module in one live loop.
+The plan's scaffold supplies a STUB of every .js module a developer writes: it exports every name the tests import, with bodies that do nothing and never throw. A number that is not whole is compared with a tolerance (`assert.ok(Math.abs(got - 0.3) < 1e-9)`), never with `strictEqual`.
+index.html loads modules (`<script type="module">`, static `import` from './NAME.js'); never paste their code into it: the harness builds the one-file copy, which opens from disk with no server, so a page that must open from disk still loads modules.
+Test anything a user sees, hears or does in the real browser, tests/helpers/browser.mjs: `import { openPage } from './helpers/browser.mjs'`; `openPage()` loads index.html served from the workspace, `openPage({ html })` a page of your own (it may `import` from '/src/<module>.js'). Every page method returns a promise: await it. Close every page you open: the shared page in `after`, a page that one test opens in a `finally`. A test waits for a fact (page.waitFor), never for a fixed time, and asserts page.errors is empty. Write one `test()` per behaviour, at least three in a file: `let page; before(async () => { page = await openPage(); }); after(() => page.close()); test('draws', async () => assert.equal(await page.isBlank('canvas'), false));`
+Pure logic that needs no screen may use the fast fake DOM, tests/helpers/dom-stub.mjs: `const { document, add, window, frame } = createDom()`; `add` takes a tag, then `{ id }`. Never for a page: it reads no HTML, and `getElementById` is null unless `add` made it.
+A tester's tests of new behaviour fail against the stubs, by a failed assertion rather than a hang; a test that rightly passes there has the comment `// intent: guard: <reason>` on the line above it.
 
 Divide this module into its children:
 ## app
@@ -1542,6 +1863,16 @@ Send all of it again, changing only what the refusal names: every other section 
 
 === MESSAGE user ===
 Request: write a browser desktop with a racing game
+
+# Kit brief (web/app@1, the kit this request suggests)
+The harness's, and fixed: the module format, the supplied files and how the deliverable is built, loaded and delivered. Nothing you write says otherwise, and where another text does, this holds. If another kit is chosen, its own brief takes this one's place.
+Plain browser JavaScript: ES modules, no dependencies, no build step. EVERY web capability is available, in a real Chrome: CSS and layout, 2D canvas, WebGL2 and WebGPU on the GPU, animation, Web Audio, storage, workers, pointer and keyboard input. The page cannot reach the internet and there are no third-party libraries: write what is needed, or declare it as a limitation.
+A page that draws or animates sizes its canvases from the window on init and resize, draws with one shared camera, and runs every module in one live loop.
+The plan's scaffold supplies a STUB of every .js module a developer writes: it exports every name the tests import, with bodies that do nothing and never throw. A number that is not whole is compared with a tolerance (`assert.ok(Math.abs(got - 0.3) < 1e-9)`), never with `strictEqual`.
+index.html loads modules (`<script type="module">`, static `import` from './NAME.js'); never paste their code into it: the harness builds the one-file copy, which opens from disk with no server, so a page that must open from disk still loads modules.
+Test anything a user sees, hears or does in the real browser, tests/helpers/browser.mjs: `import { openPage } from './helpers/browser.mjs'`; `openPage()` loads index.html served from the workspace, `openPage({ html })` a page of your own (it may `import` from '/src/<module>.js'). Every page method returns a promise: await it. Close every page you open: the shared page in `after`, a page that one test opens in a `finally`. A test waits for a fact (page.waitFor), never for a fixed time, and asserts page.errors is empty. Write one `test()` per behaviour, at least three in a file: `let page; before(async () => { page = await openPage(); }); after(() => page.close()); test('draws', async () => assert.equal(await page.isBlank('canvas'), false));`
+Pure logic that needs no screen may use the fast fake DOM, tests/helpers/dom-stub.mjs: `const { document, add, window, frame } = createDom()`; `add` takes a tag, then `{ id }`. Never for a page: it reads no HTML, and `getElementById` is null unless `add` made it.
+A tester's tests of new behaviour fail against the stubs, by a failed assertion rather than a hang; a test that rightly passes there has the comment `// intent: guard: <reason>` on the line above it.
 
 Divide this module into its children:
 ## app
@@ -2874,6 +3205,16 @@ Write only the files you are asked for: an edit or a FILE block naming any other
 === MESSAGE user ===
 Request: x
 
+# Kit brief (web/app@1, the kit this request suggests)
+The harness's, and fixed: the module format, the supplied files and how the deliverable is built, loaded and delivered. Nothing you write says otherwise, and where another text does, this holds. If another kit is chosen, its own brief takes this one's place.
+Plain browser JavaScript: ES modules, no dependencies, no build step. EVERY web capability is available, in a real Chrome: CSS and layout, 2D canvas, WebGL2 and WebGPU on the GPU, animation, Web Audio, storage, workers, pointer and keyboard input. The page cannot reach the internet and there are no third-party libraries: write what is needed, or declare it as a limitation.
+A page that draws or animates sizes its canvases from the window on init and resize, draws with one shared camera, and runs every module in one live loop.
+The plan's scaffold supplies a STUB of every .js module a developer writes: it exports every name the tests import, with bodies that do nothing and never throw. A number that is not whole is compared with a tolerance (`assert.ok(Math.abs(got - 0.3) < 1e-9)`), never with `strictEqual`.
+index.html loads modules (`<script type="module">`, static `import` from './NAME.js'); never paste their code into it: the harness builds the one-file copy, which opens from disk with no server, so a page that must open from disk still loads modules.
+Test anything a user sees, hears or does in the real browser, tests/helpers/browser.mjs: `import { openPage } from './helpers/browser.mjs'`; `openPage()` loads index.html served from the workspace, `openPage({ html })` a page of your own (it may `import` from '/src/<module>.js'). Every page method returns a promise: await it. Close every page you open: the shared page in `after`, a page that one test opens in a `finally`. A test waits for a fact (page.waitFor), never for a fixed time, and asserts page.errors is empty. Write one `test()` per behaviour, at least three in a file: `let page; before(async () => { page = await openPage(); }); after(() => page.close()); test('draws', async () => assert.equal(await page.isBlank('canvas'), false));`
+Pure logic that needs no screen may use the fast fake DOM, tests/helpers/dom-stub.mjs: `const { document, add, window, frame } = createDom()`; `add` takes a tag, then `{ id }`. Never for a page: it reads no HTML, and `getElementById` is null unless `add` made it.
+A tester's tests of new behaviour fail against the stubs, by a failed assertion rather than a hang; a test that rightly passes there has the comment `// intent: guard: <reason>` on the line above it.
+
 Divide this module into its children:
 ## app
 x
@@ -2881,6 +3222,16 @@ Check: every clause of the request is met in the assembled project
 
 === MESSAGE user ===
 Request: x
+
+# Kit brief (web/app@1, the kit this request suggests)
+The harness's, and fixed: the module format, the supplied files and how the deliverable is built, loaded and delivered. Nothing you write says otherwise, and where another text does, this holds. If another kit is chosen, its own brief takes this one's place.
+Plain browser JavaScript: ES modules, no dependencies, no build step. EVERY web capability is available, in a real Chrome: CSS and layout, 2D canvas, WebGL2 and WebGPU on the GPU, animation, Web Audio, storage, workers, pointer and keyboard input. The page cannot reach the internet and there are no third-party libraries: write what is needed, or declare it as a limitation.
+A page that draws or animates sizes its canvases from the window on init and resize, draws with one shared camera, and runs every module in one live loop.
+The plan's scaffold supplies a STUB of every .js module a developer writes: it exports every name the tests import, with bodies that do nothing and never throw. A number that is not whole is compared with a tolerance (`assert.ok(Math.abs(got - 0.3) < 1e-9)`), never with `strictEqual`.
+index.html loads modules (`<script type="module">`, static `import` from './NAME.js'); never paste their code into it: the harness builds the one-file copy, which opens from disk with no server, so a page that must open from disk still loads modules.
+Test anything a user sees, hears or does in the real browser, tests/helpers/browser.mjs: `import { openPage } from './helpers/browser.mjs'`; `openPage()` loads index.html served from the workspace, `openPage({ html })` a page of your own (it may `import` from '/src/<module>.js'). Every page method returns a promise: await it. Close every page you open: the shared page in `after`, a page that one test opens in a `finally`. A test waits for a fact (page.waitFor), never for a fixed time, and asserts page.errors is empty. Write one `test()` per behaviour, at least three in a file: `let page; before(async () => { page = await openPage(); }); after(() => page.close()); test('draws', async () => assert.equal(await page.isBlank('canvas'), false));`
+Pure logic that needs no screen may use the fast fake DOM, tests/helpers/dom-stub.mjs: `const { document, add, window, frame } = createDom()`; `add` takes a tag, then `{ id }`. Never for a page: it reads no HTML, and `getElementById` is null unless `add` made it.
+A tester's tests of new behaviour fail against the stubs, by a failed assertion rather than a hang; a test that rightly passes there has the comment `// intent: guard: <reason>` on the line above it.
 
 Divide this module into its children:
 ## app
@@ -2892,6 +3243,16 @@ A function is offered by one module only: what two modules need belongs in their
 If nothing at all is shared, write `## app.core` with `Split: write - no shared service` and why.
 === MESSAGE user ===
 Request: x
+
+# Kit brief (web/app@1, the kit this request suggests)
+The harness's, and fixed: the module format, the supplied files and how the deliverable is built, loaded and delivered. Nothing you write says otherwise, and where another text does, this holds. If another kit is chosen, its own brief takes this one's place.
+Plain browser JavaScript: ES modules, no dependencies, no build step. EVERY web capability is available, in a real Chrome: CSS and layout, 2D canvas, WebGL2 and WebGPU on the GPU, animation, Web Audio, storage, workers, pointer and keyboard input. The page cannot reach the internet and there are no third-party libraries: write what is needed, or declare it as a limitation.
+A page that draws or animates sizes its canvases from the window on init and resize, draws with one shared camera, and runs every module in one live loop.
+The plan's scaffold supplies a STUB of every .js module a developer writes: it exports every name the tests import, with bodies that do nothing and never throw. A number that is not whole is compared with a tolerance (`assert.ok(Math.abs(got - 0.3) < 1e-9)`), never with `strictEqual`.
+index.html loads modules (`<script type="module">`, static `import` from './NAME.js'); never paste their code into it: the harness builds the one-file copy, which opens from disk with no server, so a page that must open from disk still loads modules.
+Test anything a user sees, hears or does in the real browser, tests/helpers/browser.mjs: `import { openPage } from './helpers/browser.mjs'`; `openPage()` loads index.html served from the workspace, `openPage({ html })` a page of your own (it may `import` from '/src/<module>.js'). Every page method returns a promise: await it. Close every page you open: the shared page in `after`, a page that one test opens in a `finally`. A test waits for a fact (page.waitFor), never for a fixed time, and asserts page.errors is empty. Write one `test()` per behaviour, at least three in a file: `let page; before(async () => { page = await openPage(); }); after(() => page.close()); test('draws', async () => assert.equal(await page.isBlank('canvas'), false));`
+Pure logic that needs no screen may use the fast fake DOM, tests/helpers/dom-stub.mjs: `const { document, add, window, frame } = createDom()`; `add` takes a tag, then `{ id }`. Never for a page: it reads no HTML, and `getElementById` is null unless `add` made it.
+A tester's tests of new behaviour fail against the stubs, by a failed assertion rather than a hang; a test that rightly passes there has the comment `// intent: guard: <reason>` on the line above it.
 
 Divide this module into its children:
 ## app
@@ -2919,6 +3280,16 @@ Send all of it again, changing only what the refusal names: every other section 
 
 === MESSAGE user ===
 Request: x
+
+# Kit brief (web/app@1, the kit this request suggests)
+The harness's, and fixed: the module format, the supplied files and how the deliverable is built, loaded and delivered. Nothing you write says otherwise, and where another text does, this holds. If another kit is chosen, its own brief takes this one's place.
+Plain browser JavaScript: ES modules, no dependencies, no build step. EVERY web capability is available, in a real Chrome: CSS and layout, 2D canvas, WebGL2 and WebGPU on the GPU, animation, Web Audio, storage, workers, pointer and keyboard input. The page cannot reach the internet and there are no third-party libraries: write what is needed, or declare it as a limitation.
+A page that draws or animates sizes its canvases from the window on init and resize, draws with one shared camera, and runs every module in one live loop.
+The plan's scaffold supplies a STUB of every .js module a developer writes: it exports every name the tests import, with bodies that do nothing and never throw. A number that is not whole is compared with a tolerance (`assert.ok(Math.abs(got - 0.3) < 1e-9)`), never with `strictEqual`.
+index.html loads modules (`<script type="module">`, static `import` from './NAME.js'); never paste their code into it: the harness builds the one-file copy, which opens from disk with no server, so a page that must open from disk still loads modules.
+Test anything a user sees, hears or does in the real browser, tests/helpers/browser.mjs: `import { openPage } from './helpers/browser.mjs'`; `openPage()` loads index.html served from the workspace, `openPage({ html })` a page of your own (it may `import` from '/src/<module>.js'). Every page method returns a promise: await it. Close every page you open: the shared page in `after`, a page that one test opens in a `finally`. A test waits for a fact (page.waitFor), never for a fixed time, and asserts page.errors is empty. Write one `test()` per behaviour, at least three in a file: `let page; before(async () => { page = await openPage(); }); after(() => page.close()); test('draws', async () => assert.equal(await page.isBlank('canvas'), false));`
+Pure logic that needs no screen may use the fast fake DOM, tests/helpers/dom-stub.mjs: `const { document, add, window, frame } = createDom()`; `add` takes a tag, then `{ id }`. Never for a page: it reads no HTML, and `getElementById` is null unless `add` made it.
+A tester's tests of new behaviour fail against the stubs, by a failed assertion rather than a hang; a test that rightly passes there has the comment `// intent: guard: <reason>` on the line above it.
 
 Divide this module into its children:
 ## app
@@ -2951,6 +3322,16 @@ Send all of it again, changing only what the refusal names: every other section 
 === MESSAGE user ===
 Request: x
 
+# Kit brief (web/app@1, the kit this request suggests)
+The harness's, and fixed: the module format, the supplied files and how the deliverable is built, loaded and delivered. Nothing you write says otherwise, and where another text does, this holds. If another kit is chosen, its own brief takes this one's place.
+Plain browser JavaScript: ES modules, no dependencies, no build step. EVERY web capability is available, in a real Chrome: CSS and layout, 2D canvas, WebGL2 and WebGPU on the GPU, animation, Web Audio, storage, workers, pointer and keyboard input. The page cannot reach the internet and there are no third-party libraries: write what is needed, or declare it as a limitation.
+A page that draws or animates sizes its canvases from the window on init and resize, draws with one shared camera, and runs every module in one live loop.
+The plan's scaffold supplies a STUB of every .js module a developer writes: it exports every name the tests import, with bodies that do nothing and never throw. A number that is not whole is compared with a tolerance (`assert.ok(Math.abs(got - 0.3) < 1e-9)`), never with `strictEqual`.
+index.html loads modules (`<script type="module">`, static `import` from './NAME.js'); never paste their code into it: the harness builds the one-file copy, which opens from disk with no server, so a page that must open from disk still loads modules.
+Test anything a user sees, hears or does in the real browser, tests/helpers/browser.mjs: `import { openPage } from './helpers/browser.mjs'`; `openPage()` loads index.html served from the workspace, `openPage({ html })` a page of your own (it may `import` from '/src/<module>.js'). Every page method returns a promise: await it. Close every page you open: the shared page in `after`, a page that one test opens in a `finally`. A test waits for a fact (page.waitFor), never for a fixed time, and asserts page.errors is empty. Write one `test()` per behaviour, at least three in a file: `let page; before(async () => { page = await openPage(); }); after(() => page.close()); test('draws', async () => assert.equal(await page.isBlank('canvas'), false));`
+Pure logic that needs no screen may use the fast fake DOM, tests/helpers/dom-stub.mjs: `const { document, add, window, frame } = createDom()`; `add` takes a tag, then `{ id }`. Never for a page: it reads no HTML, and `getElementById` is null unless `add` made it.
+A tester's tests of new behaviour fail against the stubs, by a failed assertion rather than a hang; a test that rightly passes there has the comment `// intent: guard: <reason>` on the line above it.
+
 Divide this module into its children:
 ## app
 x
@@ -2977,6 +3358,16 @@ Send all of it again, changing only what the refusal names: every other section 
 === MESSAGE user ===
 Request: x
 
+# Kit brief (web/app@1, the kit this request suggests)
+The harness's, and fixed: the module format, the supplied files and how the deliverable is built, loaded and delivered. Nothing you write says otherwise, and where another text does, this holds. If another kit is chosen, its own brief takes this one's place.
+Plain browser JavaScript: ES modules, no dependencies, no build step. EVERY web capability is available, in a real Chrome: CSS and layout, 2D canvas, WebGL2 and WebGPU on the GPU, animation, Web Audio, storage, workers, pointer and keyboard input. The page cannot reach the internet and there are no third-party libraries: write what is needed, or declare it as a limitation.
+A page that draws or animates sizes its canvases from the window on init and resize, draws with one shared camera, and runs every module in one live loop.
+The plan's scaffold supplies a STUB of every .js module a developer writes: it exports every name the tests import, with bodies that do nothing and never throw. A number that is not whole is compared with a tolerance (`assert.ok(Math.abs(got - 0.3) < 1e-9)`), never with `strictEqual`.
+index.html loads modules (`<script type="module">`, static `import` from './NAME.js'); never paste their code into it: the harness builds the one-file copy, which opens from disk with no server, so a page that must open from disk still loads modules.
+Test anything a user sees, hears or does in the real browser, tests/helpers/browser.mjs: `import { openPage } from './helpers/browser.mjs'`; `openPage()` loads index.html served from the workspace, `openPage({ html })` a page of your own (it may `import` from '/src/<module>.js'). Every page method returns a promise: await it. Close every page you open: the shared page in `after`, a page that one test opens in a `finally`. A test waits for a fact (page.waitFor), never for a fixed time, and asserts page.errors is empty. Write one `test()` per behaviour, at least three in a file: `let page; before(async () => { page = await openPage(); }); after(() => page.close()); test('draws', async () => assert.equal(await page.isBlank('canvas'), false));`
+Pure logic that needs no screen may use the fast fake DOM, tests/helpers/dom-stub.mjs: `const { document, add, window, frame } = createDom()`; `add` takes a tag, then `{ id }`. Never for a page: it reads no HTML, and `getElementById` is null unless `add` made it.
+A tester's tests of new behaviour fail against the stubs, by a failed assertion rather than a hang; a test that rightly passes there has the comment `// intent: guard: <reason>` on the line above it.
+
 Divide this module into its children:
 ## app
 x
@@ -3000,12 +3391,22 @@ Send all of it again, changing only what the refusal names: every other section 
 === MESSAGE user ===
 Request: x
 
+# Kit brief (web/app@1, the kit this request suggests)
+The harness's, and fixed: the module format, the supplied files and how the deliverable is built, loaded and delivered. Nothing you write says otherwise, and where another text does, this holds. If another kit is chosen, its own brief takes this one's place.
+Plain browser JavaScript: ES modules, no dependencies, no build step. EVERY web capability is available, in a real Chrome: CSS and layout, 2D canvas, WebGL2 and WebGPU on the GPU, animation, Web Audio, storage, workers, pointer and keyboard input. The page cannot reach the internet and there are no third-party libraries: write what is needed, or declare it as a limitation.
+A page that draws or animates sizes its canvases from the window on init and resize, draws with one shared camera, and runs every module in one live loop.
+The plan's scaffold supplies a STUB of every .js module a developer writes: it exports every name the tests import, with bodies that do nothing and never throw. A number that is not whole is compared with a tolerance (`assert.ok(Math.abs(got - 0.3) < 1e-9)`), never with `strictEqual`.
+index.html loads modules (`<script type="module">`, static `import` from './NAME.js'); never paste their code into it: the harness builds the one-file copy, which opens from disk with no server, so a page that must open from disk still loads modules.
+Test anything a user sees, hears or does in the real browser, tests/helpers/browser.mjs: `import { openPage } from './helpers/browser.mjs'`; `openPage()` loads index.html served from the workspace, `openPage({ html })` a page of your own (it may `import` from '/src/<module>.js'). Every page method returns a promise: await it. Close every page you open: the shared page in `after`, a page that one test opens in a `finally`. A test waits for a fact (page.waitFor), never for a fixed time, and asserts page.errors is empty. Write one `test()` per behaviour, at least three in a file: `let page; before(async () => { page = await openPage(); }); after(() => page.close()); test('draws', async () => assert.equal(await page.isBlank('canvas'), false));`
+Pure logic that needs no screen may use the fast fake DOM, tests/helpers/dom-stub.mjs: `const { document, add, window, frame } = createDom()`; `add` takes a tag, then `{ id }`. Never for a page: it reads no HTML, and `getElementById` is null unless `add` made it.
+A tester's tests of new behaviour fail against the stubs, by a failed assertion rather than a hang; a test that rightly passes there has the comment `// intent: guard: <reason>` on the line above it.
+
 Divide this module into its children:
 ## app
 x
 Check: every clause of the request is met in the assembled project
 
-Your last reply was refused: app.page needs app.nothing, which is no module: name an id written here, or leave the line out
+Your last reply was refused: app.page needs app.nothing, which is no module. The modules are: app.page. Write the section of each that is missing, or take its id out of the Needs line
 It was:
 ## app.page
 Provides: app.page()
@@ -3019,12 +3420,22 @@ Send all of it again, changing only what the refusal names: every other section 
 === MESSAGE user ===
 Request: x
 
+# Kit brief (web/app@1, the kit this request suggests)
+The harness's, and fixed: the module format, the supplied files and how the deliverable is built, loaded and delivered. Nothing you write says otherwise, and where another text does, this holds. If another kit is chosen, its own brief takes this one's place.
+Plain browser JavaScript: ES modules, no dependencies, no build step. EVERY web capability is available, in a real Chrome: CSS and layout, 2D canvas, WebGL2 and WebGPU on the GPU, animation, Web Audio, storage, workers, pointer and keyboard input. The page cannot reach the internet and there are no third-party libraries: write what is needed, or declare it as a limitation.
+A page that draws or animates sizes its canvases from the window on init and resize, draws with one shared camera, and runs every module in one live loop.
+The plan's scaffold supplies a STUB of every .js module a developer writes: it exports every name the tests import, with bodies that do nothing and never throw. A number that is not whole is compared with a tolerance (`assert.ok(Math.abs(got - 0.3) < 1e-9)`), never with `strictEqual`.
+index.html loads modules (`<script type="module">`, static `import` from './NAME.js'); never paste their code into it: the harness builds the one-file copy, which opens from disk with no server, so a page that must open from disk still loads modules.
+Test anything a user sees, hears or does in the real browser, tests/helpers/browser.mjs: `import { openPage } from './helpers/browser.mjs'`; `openPage()` loads index.html served from the workspace, `openPage({ html })` a page of your own (it may `import` from '/src/<module>.js'). Every page method returns a promise: await it. Close every page you open: the shared page in `after`, a page that one test opens in a `finally`. A test waits for a fact (page.waitFor), never for a fixed time, and asserts page.errors is empty. Write one `test()` per behaviour, at least three in a file: `let page; before(async () => { page = await openPage(); }); after(() => page.close()); test('draws', async () => assert.equal(await page.isBlank('canvas'), false));`
+Pure logic that needs no screen may use the fast fake DOM, tests/helpers/dom-stub.mjs: `const { document, add, window, frame } = createDom()`; `add` takes a tag, then `{ id }`. Never for a page: it reads no HTML, and `getElementById` is null unless `add` made it.
+A tester's tests of new behaviour fail against the stubs, by a failed assertion rather than a hang; a test that rightly passes there has the comment `// intent: guard: <reason>` on the line above it.
+
 Divide this module into its children:
 ## app
 x
 Check: every clause of the request is met in the assembled project
 
-Your last reply was refused: app.shell needs app.nothing, which is no module: name an id written here, or leave the line out
+Your last reply was refused: app.shell needs app.nothing, which is no module. The modules are: app.shell. Write the section of each that is missing, or take its id out of the Needs line
 It was:
 ## app.shell
 Provides: app.shell()
@@ -3037,6 +3448,84 @@ Send all of it again, changing only what the refusal names: every other section 
 
 === MESSAGE user ===
 Request: x
+
+# Kit brief (web/app@1, the kit this request suggests)
+The harness's, and fixed: the module format, the supplied files and how the deliverable is built, loaded and delivered. Nothing you write says otherwise, and where another text does, this holds. If another kit is chosen, its own brief takes this one's place.
+Plain browser JavaScript: ES modules, no dependencies, no build step. EVERY web capability is available, in a real Chrome: CSS and layout, 2D canvas, WebGL2 and WebGPU on the GPU, animation, Web Audio, storage, workers, pointer and keyboard input. The page cannot reach the internet and there are no third-party libraries: write what is needed, or declare it as a limitation.
+A page that draws or animates sizes its canvases from the window on init and resize, draws with one shared camera, and runs every module in one live loop.
+The plan's scaffold supplies a STUB of every .js module a developer writes: it exports every name the tests import, with bodies that do nothing and never throw. A number that is not whole is compared with a tolerance (`assert.ok(Math.abs(got - 0.3) < 1e-9)`), never with `strictEqual`.
+index.html loads modules (`<script type="module">`, static `import` from './NAME.js'); never paste their code into it: the harness builds the one-file copy, which opens from disk with no server, so a page that must open from disk still loads modules.
+Test anything a user sees, hears or does in the real browser, tests/helpers/browser.mjs: `import { openPage } from './helpers/browser.mjs'`; `openPage()` loads index.html served from the workspace, `openPage({ html })` a page of your own (it may `import` from '/src/<module>.js'). Every page method returns a promise: await it. Close every page you open: the shared page in `after`, a page that one test opens in a `finally`. A test waits for a fact (page.waitFor), never for a fixed time, and asserts page.errors is empty. Write one `test()` per behaviour, at least three in a file: `let page; before(async () => { page = await openPage(); }); after(() => page.close()); test('draws', async () => assert.equal(await page.isBlank('canvas'), false));`
+Pure logic that needs no screen may use the fast fake DOM, tests/helpers/dom-stub.mjs: `const { document, add, window, frame } = createDom()`; `add` takes a tag, then `{ id }`. Never for a page: it reads no HTML, and `getElementById` is null unless `add` made it.
+A tester's tests of new behaviour fail against the stubs, by a failed assertion rather than a hang; a test that rightly passes there has the comment `// intent: guard: <reason>` on the line above it.
+
+Divide this module into its children:
+## app
+x
+Check: every clause of the request is met in the assembled project
+
+Your last reply was refused: app.view.deep is not a child of app: every id is exactly one level below it (app.<name>, no further dots); app.view needs app.format, which is no module; app.shell, app.view need app.parse, which is no module. The modules are: app.shell, app.view. Write the section of each that is missing, or take its id out of the Needs line
+It was:
+## app.shell
+Provides: app.shell()
+Needs: app.parse, app.view
+Check: unit tests
+Split: write
+
+## app.view
+Provides: app.view()
+Needs: app.format, app.parse
+Check: unit tests
+Split: write
+
+## app.view.deep
+Provides: app.view.deep()
+Check: unit tests
+Split: write
+
+
+Send all of it again, changing only what the refusal names: every other section stays.
+
+=== MESSAGE user ===
+Request: x
+
+# Kit brief (web/app@1, the kit this request suggests)
+The harness's, and fixed: the module format, the supplied files and how the deliverable is built, loaded and delivered. Nothing you write says otherwise, and where another text does, this holds. If another kit is chosen, its own brief takes this one's place.
+Plain browser JavaScript: ES modules, no dependencies, no build step. EVERY web capability is available, in a real Chrome: CSS and layout, 2D canvas, WebGL2 and WebGPU on the GPU, animation, Web Audio, storage, workers, pointer and keyboard input. The page cannot reach the internet and there are no third-party libraries: write what is needed, or declare it as a limitation.
+A page that draws or animates sizes its canvases from the window on init and resize, draws with one shared camera, and runs every module in one live loop.
+The plan's scaffold supplies a STUB of every .js module a developer writes: it exports every name the tests import, with bodies that do nothing and never throw. A number that is not whole is compared with a tolerance (`assert.ok(Math.abs(got - 0.3) < 1e-9)`), never with `strictEqual`.
+index.html loads modules (`<script type="module">`, static `import` from './NAME.js'); never paste their code into it: the harness builds the one-file copy, which opens from disk with no server, so a page that must open from disk still loads modules.
+Test anything a user sees, hears or does in the real browser, tests/helpers/browser.mjs: `import { openPage } from './helpers/browser.mjs'`; `openPage()` loads index.html served from the workspace, `openPage({ html })` a page of your own (it may `import` from '/src/<module>.js'). Every page method returns a promise: await it. Close every page you open: the shared page in `after`, a page that one test opens in a `finally`. A test waits for a fact (page.waitFor), never for a fixed time, and asserts page.errors is empty. Write one `test()` per behaviour, at least three in a file: `let page; before(async () => { page = await openPage(); }); after(() => page.close()); test('draws', async () => assert.equal(await page.isBlank('canvas'), false));`
+Pure logic that needs no screen may use the fast fake DOM, tests/helpers/dom-stub.mjs: `const { document, add, window, frame } = createDom()`; `add` takes a tag, then `{ id }`. Never for a page: it reads no HTML, and `getElementById` is null unless `add` made it.
+A tester's tests of new behaviour fail against the stubs, by a failed assertion rather than a hang; a test that rightly passes there has the comment `// intent: guard: <reason>` on the line above it.
+
+Divide this module into its children:
+## app
+x
+Check: every clause of the request is met in the assembled project
+
+Your last reply was refused: it was cut off at its limit, so its last sections are missing: say less about each module
+It was:
+## app.shell
+Provides: app.shell()
+Check: unit tests
+Split: write
+
+
+Send all of it again, changing only what the refusal names: every other section stays.
+
+=== MESSAGE user ===
+Request: x
+
+# Kit brief (web/app@1, the kit this request suggests)
+The harness's, and fixed: the module format, the supplied files and how the deliverable is built, loaded and delivered. Nothing you write says otherwise, and where another text does, this holds. If another kit is chosen, its own brief takes this one's place.
+Plain browser JavaScript: ES modules, no dependencies, no build step. EVERY web capability is available, in a real Chrome: CSS and layout, 2D canvas, WebGL2 and WebGPU on the GPU, animation, Web Audio, storage, workers, pointer and keyboard input. The page cannot reach the internet and there are no third-party libraries: write what is needed, or declare it as a limitation.
+A page that draws or animates sizes its canvases from the window on init and resize, draws with one shared camera, and runs every module in one live loop.
+The plan's scaffold supplies a STUB of every .js module a developer writes: it exports every name the tests import, with bodies that do nothing and never throw. A number that is not whole is compared with a tolerance (`assert.ok(Math.abs(got - 0.3) < 1e-9)`), never with `strictEqual`.
+index.html loads modules (`<script type="module">`, static `import` from './NAME.js'); never paste their code into it: the harness builds the one-file copy, which opens from disk with no server, so a page that must open from disk still loads modules.
+Test anything a user sees, hears or does in the real browser, tests/helpers/browser.mjs: `import { openPage } from './helpers/browser.mjs'`; `openPage()` loads index.html served from the workspace, `openPage({ html })` a page of your own (it may `import` from '/src/<module>.js'). Every page method returns a promise: await it. Close every page you open: the shared page in `after`, a page that one test opens in a `finally`. A test waits for a fact (page.waitFor), never for a fixed time, and asserts page.errors is empty. Write one `test()` per behaviour, at least three in a file: `let page; before(async () => { page = await openPage(); }); after(() => page.close()); test('draws', async () => assert.equal(await page.isBlank('canvas'), false));`
+Pure logic that needs no screen may use the fast fake DOM, tests/helpers/dom-stub.mjs: `const { document, add, window, frame } = createDom()`; `add` takes a tag, then `{ id }`. Never for a page: it reads no HTML, and `getElementById` is null unless `add` made it.
+A tester's tests of new behaviour fail against the stubs, by a failed assertion rather than a hang; a test that rightly passes there has the comment `// intent: guard: <reason>` on the line above it.
 
 Divide this module into its children:
 ## app

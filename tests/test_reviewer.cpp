@@ -175,7 +175,8 @@ int main()
             return {std::string{"=== EDIT: "} + kFile + " LINES " + std::to_string(line) + " ===\n                v = v % d\n=== END EDIT ===\n"};
         });
         CHECK_EQ(sub0squad::runLlmValidator({"--workflow-dir", d.string(), "--request", "Write a calculator", "--engine", engine.profile() + ",ctx=65536", "--validation-rounds", "1",
-                                             "--repair-attempts", "1", "--drive-strict", "0"}), 0);
+                                             "--repair-attempts", "1", "--drive-strict", "0", "--max-tokens", "8000"}), 0);
+        for (const auto& rq : engine.requests()) CHECK(rq.maxTokens > 40000);   // the run's cap is a worker's: a judge or a repair reasons past it (calc-8)
         CHECK(slurp(product / kFile).contains("v = v % d"));
         std::vector<std::string> repairs;
         for (const auto& rq : engine.requests()) if (rq.all().contains("REPAIR ENGINEER")) repairs.push_back(rq.last());

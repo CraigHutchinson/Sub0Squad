@@ -284,7 +284,7 @@ int planAsDocument(PlanningRun& run)
                     const std::vector<ChatMessage> revMsgs{{"system", renderPrompt("reviewer/plan-review-system")}, {"user", revUser}};
                     bool judged = false;
                     for (int tries = 0; tries < 2 && !judged; ++tries) {
-                        const ReplyBudget revBudget = replyBudget(reviewEngine, revMsgs, longReplyCap(maxTokensArg));
+                        const ReplyBudget revBudget = replyBudget(reviewEngine, revMsgs, maxTokensArg);
                         ++planReviewsDone;
                         const auto revReply = model.ask(reviewEngine, revMsgs, {"call/plan-reviewer/r" + std::to_string(planReviewsDone) + "/t" + std::to_string(turn), "plan-reviewer r" + std::to_string(planReviewsDone),
                                                                                 "plan-reviewer", "", "reviewer", planReviewsDone, turn}, revBudget.tokens, timeoutSec);

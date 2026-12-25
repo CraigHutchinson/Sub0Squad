@@ -108,7 +108,9 @@ struct ReplyBudget
 /// off); it is `least`, what the role asks for when the window, as stated, seems to leave less. The prompt is not counted by the engine before the call, so
 /// it is estimated high (3 characters a token, 1600 tokens an image).
 [[nodiscard]] ReplyBudget replyBudget(const EngineProfile& engine, const std::vector<ChatMessage>& messages, int runCap, int least = 256);
-/// The run's cap is for cards: a review reasons before it answers and a design is many cards long, so theirs is higher.
+/// The run's cap (`--max-tokens`) is a worker's: a reply past it means the item is too big and is divided. No other role's work can be divided by its reply's
+/// length, and each reasons before it answers, so theirs is at least 48,000: a failsafe, not a size (calc-8: a check judge that reasoned through all of its
+/// 8,000 tokens corrected nothing, and nobody was told).
 [[nodiscard]] int longReplyCap(int runCap);
 /// `reply` for a role that needs all of it: one cut off at its limit is an error that says so, never a shorter answer.
 [[nodiscard]] std::expected<ChatResult, std::string> wholeReply(std::expected<ChatResult, std::string> reply, int limit);

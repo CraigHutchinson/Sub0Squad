@@ -609,7 +609,9 @@ static int llmValidator(const std::vector<std::string>& args)
     }
     const int validationRounds = std::max(0, std::atoi(jobArg(args, "validation-rounds", "2").c_str()));
     const int repairAttempts = std::max(1, std::atoi(jobArg(args, "repair-attempts", "3").c_str()));
-    const int maxTokens = std::atoi(jobArg(args, "max-tokens", "0").c_str()) > 0 ? std::atoi(jobArg(args, "max-tokens", "0").c_str()) : 12000;
+    const int runCap = std::atoi(jobArg(args, "max-tokens", "0").c_str());
+    const int maxTokens = runCap > 0 ? runCap : 12000;   // what a turn is composed to leave for its reply; the reply's limit is what is really left
+    const auto replyLimit = [&](const EngineProfile& asked, const std::vector<ChatMessage>& messages) { return replyBudget(asked, messages, longReplyCap(runCap), maxTokens).tokens; };
     const int timeoutSec = std::atoi(jobArg(args, "timeout", "1800").c_str());
     const bool driveStrict = jobArg(args, "drive-strict", "1") == "1";
 
@@ -816,8 +818,9 @@ static int llmValidator(const std::vector<std::string>& args)
         judge.thinking = true;
         ++calls;
         const std::vector<ChatMessage> msgs{{"system", renderPrompt("validator/check-system")}, {"user", u.str()}};
-        const auto reply = model.ask(judge, msgs, {std::format("call/validator/checks/r{}", round), std::format("validator checks r{}", round), "validator",
-                                                   std::format("checks-r{}", round), "validator", 1, calls}, maxTokens, timeoutSec);
+        const int limit = replyLimit(judge, msgs);
+        const auto reply = wholeReply(model.ask(judge, msgs, {std::format("call/validator/checks/r{}", round), std::format("validator checks r{}", round), "validator",
+                                                   std::format("checks-r{}", round), "validator", 1, calls}, limit, timeoutSec), limit);
         if (!reply) {
             std::println(stderr, "llm-validate: check judge r{}: {}", round, reply.error());
             return {};
@@ -890,7 +893,7 @@ static int llmValidator(const std::vector<std::string>& args)
                 ++calls;
                 const std::vector<ChatMessage> auditMsgs{{"system", renderPrompt("validator/test-audit-system")}, {"user", user}};
                 auditReply = model.ask(*engine, auditMsgs, {std::format("call/validator/audit/r{}", round), std::format("validator audit r{}", round), "validator",
-                                                            std::format("audit-r{}", round), "validator", 1, calls}, maxTokens, timeoutSec);
+                                                            std::format("audit-r{}", round), "validator", 1, calls}, replyLimit(*engine, auditMsgs), timeoutSec);
                 if (auditReply) break;
             }
             if (!auditReply) {
@@ -1086,7 +1089,7 @@ static int llmValidator(const std::vector<std::string>& args)
                 const std::vector<std::string> tryImgs = (netTry < 2) ? repImageUris : std::vector<std::string>{};
                 const std::vector<ChatMessage> repMsgs{{"system", renderPrompt("validator/repair-system")}, {"user", user, tryImgs}};
                 repReply = model.ask(*engine, repMsgs, {std::format("call/validator/repair/r{}-a{}", round, attempt), std::format("validator repair r{} a{}", round, attempt),
-                                                        "validator", std::format("repair-r{}-a{}", round, attempt), "validator", attempt, calls}, maxTokens, timeoutSec);
+                                                        "validator", std::format("repair-r{}-a{}", round, attempt), "validator", attempt, calls}, replyLimit(*engine, repMsgs), timeoutSec);
                 if (repReply) break;
             }
             if (!repReply) {

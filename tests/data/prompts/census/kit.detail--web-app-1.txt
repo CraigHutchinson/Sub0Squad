@@ -17,7 +17,7 @@ One developer item writes index.html, with its tester item (the tests open it in
   Needs: node, chrome
   Specialist guidance: For inline SVG in a browser app, plan the viewBox, coordinate system, accessible name, and interaction. Use the browser helper to assert SVG namespace, attributes and interactions in real headless Chrome. A browser screenshot can support visual review. A standalone SVG file with its own delivery and validation requires a separate capability proof.
 runner: node-test
-content: 529390818d1265bba9a4a482da03d93fa2c46718
+content: dd31b31197d7bd806779a08185b9be6d10113d56
 files:
   stub       index.html
   instrument package.json

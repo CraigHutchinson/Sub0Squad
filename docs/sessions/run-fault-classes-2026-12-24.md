@@ -270,16 +270,16 @@ other runs (`turns` above 1), reviews among them; each lost whatever its earlier
 
 | Class | What it is here | Fix | Rows |
 |---|---|---|---|
-| K5, K7 | Half a reply taken for all of it | The bridge joins every turn. A completion with no finish reason is an error, asked again of a hosted engine (section 5, item 1). A review, vision, brief or division cut at its limit is not taken as whole (`wholeReply`). A repeated request no longer leaves a blank message, which the command line refuses (three lost calls in calc-haiku-11). | 256, 257 |
-| **K16** | A reply limit that is a role's guess of its answer's length, while a reasoning model spends the same limit on both | One owner, `replyBudget` (engine.hpp), was the planner's; the reviewer (2,500), visual review (2,048), architect (4,500) and designer (12,000) now use it, and their figure is a least. The two "cut-off: reviewer" reports were 10,000 tokens each, in four turns, for no review. | 258 |
-| **K17** | A refusal that names one fault of several, with one retry to answer it | The division, the module cards and the node review name every fault of a kind at once; an unknown module is refused with the list of the modules there are. | 259 |
-| K10 | A role that is not told what the kit fixes decides it | `kitBriefSection` is the one text, with the rule that it holds; every design role gets it from one place (`kitFacts`), the plan's judges and the check judge too. Three prompt sentences that restated the rule are gone. Before the brief names a kit it is the one the request suggests, and says so. | 260 |
-| K6 | A card author given the supplied files' names, not their signatures | The view the workers have. The fake DOM's `add` says what it returns and how an event is sent. | 261 |
-| **K18** | A check no product can pass | `type` sets a value by script; Chrome refuses `1e999` in a number input that way, but a person can type it. The drive now presses the keys before it fails the step. | 262 |
-| K14 | A dispute that waits | dev-app-arithmetic's code was right at attempt 1; the test's helper asserted a literal. Its author said so, with the line, at attempt 2, but the ladder's "think first" came before "tests disputed", so attempt 3 said it again. A disputed test now goes to its owner first. Three attempts, not four. | 263 |
+| K5, K7 | Half a reply taken for all of it | The bridge joins every turn. A completion with no finish reason is an error, asked again of a hosted engine (section 5, item 1). A review, vision, brief or division cut at its limit is not taken as whole (`wholeReply`). A repeated request no longer leaves a blank message, which the command line refuses (three lost calls in calc-haiku-11). | 259, 260 |
+| **K16** | A reply limit that is a role's guess of its answer's length, while a reasoning model spends the same limit on both | One owner, `replyBudget` (engine.hpp), was the planner's; the reviewer (2,500), visual review (2,048), architect (4,500) and designer (12,000) now use it, and their figure is a least. The two "cut-off: reviewer" reports were 10,000 tokens each, in four turns, for no review. | 261 |
+| **K17** | A refusal that names one fault of several, with one retry to answer it | The division, the module cards and the node review name every fault of a kind at once; an unknown module is refused with the list of the modules there are. | 262 |
+| K10 | A role that is not told what the kit fixes decides it | `kitBriefSection` is the one text, with the rule that it holds; every design role gets it from one place (`kitFacts`), the plan's judges and the check judge too. Three prompt sentences that restated the rule are gone. Before the brief names a kit it is the one the request suggests, and says so. | 263 |
+| K6 | A card author given the supplied files' names, not their signatures | The view the workers have. The fake DOM's `add` says what it returns and how an event is sent. | 264 |
+| **K18** | A check no product can pass | `type` sets a value by script; Chrome refuses `1e999` in a number input that way, but a person can type it. The drive now presses the keys before it fails the step. | 265 |
+| K14 | A dispute that waits | dev-app-arithmetic's code was right at attempt 1; the test's helper asserted a literal. Its author said so, with the line, at attempt 2, but the ladder's "think first" came before "tests disputed", so attempt 3 said it again. A disputed test now goes to its owner first. Three attempts, not four. | 266 |
 
 **Case against.** K5: the joined text can hold a seam where the model restarted a line; the readers and gates see that, and the alternative lost the reply.
-K16: a runaway reply may now fill the window; the call's timeout and the stream guards stop it, as for the planner since it had this rule. K17: a long refusal
+K16: a runaway reply may now fill the window, or 48,000 tokens under a run cap; only the call's timeout stops it sooner. K17: a long refusal
 can bury the first cause; each is one clause. K10: the brief costs each design call about a thousand tokens and tells an ideator about test helpers; a
 shorter "fixed facts" part would be the kit modularity work's to cut. K18: the page's number is still empty, so such a journey proves what a person sees and not that
 the parser met the text; that is the module test's. K14: a wrong dispute costs a tester pass; the tester is told to keep what is right.
@@ -288,10 +288,27 @@ the parser met the text; that is the module test's. K14: a wrong dispute costs a
 
 - K17: the fork's skeleton check, `Plan::validate`, the architect's readers (`review.cpp`, `division.cpp`) stop at the first fault. They have three or more
   tries, or name the choices.
-- K16: the workers' `--max-tokens` (3,000 by default) is a size limit on purpose (a reply past it divides the item). The validator's 12,000 stays the reserve
-  its turns are composed around. A cut plan review keeps the findings that arrived.
+- K16: a cut plan review keeps the findings that arrived.
 - K6, K10: the node reviewer and the architect's arbitrate, answer and revise modes are shown neither the kit brief nor the signatures; the visual review needs neither.
 - `projectDesign` ends the designer with no retry when a leaf has no `Check`.
+
+**Does any limit still cut a reply that should be whole?** Measured over every recorded model call of the calculator runs, against the limits before this
+branch. The `claude` bridge applies a limit to each turn and joins up to four, so there a limit is in effect four times its figure; every other engine cuts
+at the figure.
+
+| Role | Limit then | Longest reply | Past or at the limit | Now |
+|---|---|---|---|---|
+| Reviewer | 2,500 | 10,000 | 19 past, 3 cut, 19 more failed calls (all for the limit) | the window |
+| Designer | run cap (16,000) | 22,416 | 3 past (first part lost) | the window, or a run cap of at least 48,000 |
+| Module cards | run cap (16,000) | 19,407 | 2 past (first part lost) | the same |
+| Validator: check judge, repair | run cap (8,000) | 8,000 | 4 cut (calc-8): the judge had only reasoned, twice, and counted as "no corrections" | the same; a cut judgement is an error |
+| Plan document and reviews | the window | 43,359 | none | the window |
+| Architect | 4,500 | 3,849 | none | the window |
+| Visual review | 2,048 | 1,427 | none | the window |
+
+What still cuts, on purpose: a worker's `--max-tokens` (local executors: past it the item is divided) and the hosted adapter's 24,000 (qwen) and 32,000
+(claude); 48,000 where a run gives a cap and the reply is longer than any recorded; an engine's own stated `reply=`; the window. A turn's timeout is the
+other bound: the visual review has 180 s, about 36,000 tokens at the bridge's measured rate, far less on a local model.
 
 **The other reports of calc-haiku-11.** 4, 6: the design's `Check:` line asked an entry module for a test of the page, which another item writes: a check is
 not matched to the item that can run it (open; the plan checks are the place). 5: `openPage`'s path, answered by the signatures. 7: the plan's `scaffold` is

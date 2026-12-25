@@ -5,6 +5,9 @@
 Looks fine to me.
 === MESSAGE assistant ===
 VERDICT: accept
+
+=== MESSAGE assistant ===
+VERDICT: accept
 STATEMENT | a1 | met |
 STATEMENT | a2 | met |
 
@@ -338,6 +341,34 @@ Trace the first failing assertion from its fixture through the actual module, in
 
 Reply with one JSON object and nothing after it:
 {"item":"<subject item>","action":"<offered action>","evidence":"<failure evidence and proposed repair>"}
+=== MESSAGE user ===
+# Request
+Write a calculator
+
+
+# Kit brief (py/app@1)
+The harness's, and fixed: the module format, the supplied files and how the deliverable is built, loaded and delivered. Nothing you write says otherwise, and where another text does, this holds.
+Python 3, standard library only. `from helpers.cli import run` (tests/helpers/cli.py) runs the project's package, the one that has a __main__.py.
+Each tests/NAME_test.py runs on its own and defines unittest.TestCase classes (no unittest.main()). The plan's scaffold supplies its package and a stub of every Python module.
+A tester's tests of new behaviour fail against the stubs, by a failed assertion rather than an error or a hang; a test that rightly passes there has the comment `# intent: guard: <reason>` on the line above it.
+
+Supplied files (in every workspace, read only: do not recreate them; what they provide is all there is; no item adds to it):
+- tests/helpers/cli.py: Runs the project's program for a test: `from helpers.cli import run`.
+  package(): The project's program: the package of the project root that has a __main__.py.
+  run(*args, stdin=None): Run the app (python -m PACKAGE, one argument per string) from the project root; returns (stdout and stderr together, exit code).
+- tests/helpers/tap.py: The runner: it runs one unittest file and prints a TAP report (the same shape the other harnesses print); a test does not import it. `--timeout SECONDS` before the file limits each test.
+  TestTimeout
+  TapResult
+    returns startTest(self, test), stopTest(self, test), addSuccess(self, test), addFailure(self, test, err), addError(self, test, err)
+  main(path, timeout=0)
+
+# Validation Checks
+# Failures
+1 of 16 tests failed
+- FAIL: EvalTests.test_modulo (tests/eval_test.py:8)
+  AssertionError: 3.3333333333333335 != 1 within 9 places (2.3333333333333335 difference)
+
+
 === MESSAGE user ===
 # Request
 Write a calculator
@@ -1908,27 +1939,6 @@ Your requested source lines are shown above under 'Zoomed-In Source Lines'. Now 
 
 
 === MESSAGE user ===
-# Request
-Write a calculator
-
-Supplied files (in every workspace, read only: do not recreate them; what they provide is all there is; no item adds to it):
-- tests/helpers/cli.py: Runs the project's program for a test: `from helpers.cli import run`.
-  package(): The project's program: the package of the project root that has a __main__.py.
-  run(*args, stdin=None): Run the app (python -m PACKAGE, one argument per string) from the project root; returns (stdout and stderr together, exit code).
-- tests/helpers/tap.py: The runner: it runs one unittest file and prints a TAP report (the same shape the other harnesses print); a test does not import it. `--timeout SECONDS` before the file limits each test.
-  TestTimeout
-  TapResult
-    returns startTest(self, test), stopTest(self, test), addSuccess(self, test), addFailure(self, test, err), addError(self, test, err)
-  main(path, timeout=0)
-
-# Validation Checks
-# Failures
-1 of 16 tests failed
-- FAIL: EvalTests.test_modulo (tests/eval_test.py:8)
-  AssertionError: 3.3333333333333335 != 1 within 9 places (2.3333333333333335 difference)
-
-
-=== MESSAGE user ===
 # The request
 calculator-py
 
@@ -3085,6 +3095,8 @@ Your reply was rejected: the arbitration: the reply.decision: 'maybe' is not one
 === MESSAGE user ===
 Your reply was rejected: the revision: the reply.changes: 'files' is not a field a revision may change (title, goal, complexity, card.context, card.contract, card.acceptance, card.notes, card.examples, constraints, gate.tests, gate.minTests). Reply again with the corrected JSON object only, changing just what the error names.
 === MESSAGE user ===
-Your reply was rejected: there is no SCOPE line for a1. Reply again with the corrected lines only.
+Your reply was rejected: there is no SCOPE line for a1, a2. Reply again with the corrected lines only.
+=== MESSAGE user ===
+Your reply was rejected: there is no STATEMENT line for a1, a2. Reply again with the corrected lines only.
 === MESSAGE user ===
 Your reply was rejected: there is no VERDICT line. Reply again with the corrected lines only.
