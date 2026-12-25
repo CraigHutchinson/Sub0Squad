@@ -499,6 +499,7 @@ ForkResult runCanvasFork(const ForkOptions& o)
     Canvas canvas;
     AttemptLog attemptLog(o.dir, o.itemId, o.attempt);
     std::mutex mu;                                   // guards the canvas, its log and the result counters
+    std::vector<Concern> raised;                     // every concern of this attempt, whichever section raised it (under `mu`)
     // The wall budget: a base plus an allowance per section (known once the skeleton is). Every call is bounded by what is left; none starts after it is spent.
     std::atomic<int> budget{o.wallBudgetSec};
     const auto remainingSec = [&]() -> int { return o.wallBudgetSec <= 0 ? o.timeoutSec : std::max(0, std::min(o.timeoutSec, budget.load() - static_cast<int>(since(t0)))); };
@@ -890,6 +891,8 @@ ForkResult runCanvasFork(const ForkOptions& o)
             if (!concerns.empty()) {
                 std::lock_guard<std::mutex> l(mu);
                 s.concerns += static_cast<int>(concerns.size());
+                raised.insert(raised.end(), concerns.begin(), concerns.end());
+                publishConcerns(raised);   // the job's result, as every other executor's: what the workflow routes a concern from
                 (void)recordConcerns(o.dir, o.itemId, o.attempt, s.name, tryNo, concerns);
                 recordVerdictInStore(secStore.get(), storeDir, o.itemId, s.name, o.attempt, s.calls - 1, std::to_string(concerns.size()) + " concern(s) recorded in concerns.md");
             }

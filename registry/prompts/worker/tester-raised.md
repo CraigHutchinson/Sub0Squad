@@ -1,0 +1,2 @@
+What the author of your tests ('{{tester}}') raised about the contract, unanswered when the tests were accepted. It is no rule: follow the contract, choose what meets both it and the tests, and say in a CONCERN where the two cannot both be met.
+{{concerns}}

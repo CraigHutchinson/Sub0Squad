@@ -70,6 +70,9 @@ bool recordConcerns(const std::filesystem::path& workflowDir, const std::string&
 /// with its heading, in the order raised; a concern raised again in the same words is given once. Empty when none does.
 [[nodiscard]] std::string concernsNaming(std::string_view concernsMd, const std::vector<std::string>& names);
 
+/// `recordedConcerns` as the lines whoever builds on the work reads: `- <kind>: <text>`; "" when there are none.
+[[nodiscard]] std::string concernList(std::string_view concernsMd);
+
 /// Concerns as a job's result: `{"concerns":[{"kind":..,"text":..}]}`, the first four, each text clipped, so it fits an exit record.
 [[nodiscard]] std::string concernsResult(const std::vector<Concern>& concerns);
 

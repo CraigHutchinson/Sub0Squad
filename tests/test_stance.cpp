@@ -116,6 +116,8 @@ int main()
         CHECK(all.size() == 2 && all[0].kind == "wrong" && all[0].text.starts_with("tests/app-page.test.mjs needs") && all[1].kind == "missing");
         CHECK(all.size() == 2 && all[1].text == "The contract does not say what an empty display shows.");
         CHECK(recordedConcerns("").empty());
+        CHECK_EQ(concernList("## CONCERN: wrong  (t, turn 1)\n\nfirst\n\n## CONCERN: (no kind)  (t, turn 1)\n\nsecond\n\n"), std::string{"- wrong: first\n- second\n"});
+        CHECK(concernList("").empty());
     }
     {   // Recorded with the attempt: who raised it, on which turn, its kind and text; appended, never overwritten.
         const auto dir = makeTempDir("stance");

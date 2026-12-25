@@ -76,6 +76,19 @@ std::string testNames(const std::string& source)
     return n ? out : std::string{};
 }
 
+/// The concerns `itemId`'s accepted pass left behind, one line each; "" when it raised none or nothing was accepted.
+std::string acceptedConcerns(const fs::path& dir, const std::string& itemId)
+{
+    int pass = 0;
+    try {
+        json::withObject(readArtefact(dir, artefact::acceptance, {itemId}), [&](simdjson::ondemand::object& obj) {
+            for (auto f : obj) if (json::keyOf(f) == "attempt") pass = static_cast<int>(f.value().get_int64());
+        });
+    } catch (const simdjson::simdjson_error&) { return {}; }
+    if (pass < 1) return {};
+    return concernList(readArtefact(dir, artefact::concerns, {itemId, pass}));
+}
+
 const std::string& editSyntax()
 {
     static const std::string text = renderPrompt("worker/edit-syntax");
@@ -122,6 +135,13 @@ std::string buildCard(const fs::path& dir, const Plan& plan, const WorkItem& ite
             card << "\nProvided file " << inc << ":\n=== FILE: " << inc << " ===\n" << (whole ? content : fileView(inc, content, "", includeRoom)) << "\n=== END FILE ===\n";
         }
     }
+    // What the author of the tests found unclear in the contract both work to: it was accepted with the question open, and the developer is the first who
+    // can meet it. An answer the card has had since is in the contract above.
+    if (writesCode(workOf(*item)))
+        for (const auto& depId : item->deps)
+            if (const WorkItem* dep = plan.find(depId); dep && workOf(*dep) == Work::tests)
+                if (const std::string open = acceptedConcerns(dir, depId); !open.empty())
+                    card << "\n" << renderPrompt("worker/tester-raised", {{"tester", depId}, {"concerns", open}});
     if (!item->card.notes.empty()) { card << "\nNotes:\n"; for (const auto& x : item->card.notes) card << "- " << x << "\n"; }
     if (const std::string said = readArtefact(dir, artefact::ownerRequirements, {itemId}); !said.empty())
         card << "\nThe owner requires, over the contract above:\n" << said;

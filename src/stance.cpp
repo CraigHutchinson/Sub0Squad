@@ -156,6 +156,13 @@ std::vector<Concern> recordedConcerns(std::string_view concernsMd)
     return out;
 }
 
+std::string concernList(std::string_view concernsMd)
+{
+    std::string out;
+    for (const Concern& c : recordedConcerns(concernsMd)) out += "- " + (c.kind.empty() ? std::string{} : c.kind + ": ") + c.text + "\n";
+    return out;
+}
+
 std::string concernsNaming(std::string_view concernsMd, const std::vector<std::string>& names)
 {
     const std::vector<std::string_view> blocks = concernBlocks(concernsMd);

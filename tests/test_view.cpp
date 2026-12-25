@@ -210,5 +210,21 @@ int main()
         const std::string existing = planning::existingSection(web);
         CHECK(existing.contains("Files already supplied") && existing.contains("openPage(") && existing.contains("startServer("));
     }
+    {   // The author of the tests left a question open (calc-haiku-full-4): the developer those tests grade is told, as a question.
+        const fs::path d = makeTempDir("tester-concern");
+        Plan p;
+        p.kit = "web/app@1";
+        WorkItem t; t.id = "test-x"; t.files = {"tests/x.test.mjs"};
+        WorkItem dev; dev.id = "dev-x"; dev.goal = "g"; dev.files = {"src/x.js"}; dev.deps = {"test-x"}; dev.card.contract = "c";
+        p.items = {t, dev};
+        recorded::put(d / "nodes" / "test-x" / "pass-1" / "concerns.md", "## CONCERN: wrong  (test-x, turn 1)\n\nan old question\n\n");
+        recorded::put(d / "nodes" / "test-x" / "pass-2" / "concerns.md", "## CONCERN: underspecified  (test-x, turn 1)\n\nis a bad hash 'empty' or 'malformed'?\n\n");
+        long tests = 0;
+        CHECK(!agent::buildCard(d, p, dev, "dev-x", "baseline", tests, 100000).contains("raised about the contract"));   // nothing accepted yet
+        recorded::put(d / "nodes" / "test-x" / "accepted.json", "{\"item\":\"test-x\",\"attempt\":2}");
+        const std::string card = agent::buildCard(d, p, dev, "dev-x", "baseline", tests, 100000);
+        CHECK(card.contains("author of your tests ('test-x') raised about the contract") && card.contains("- underspecified: is a bad hash") && !card.contains("an old question"));
+        CHECK(!agent::buildCard(d, p, t, "test-x", "baseline", tests, 100000).contains("raised about the contract"));
+    }
     return finish();
 }
