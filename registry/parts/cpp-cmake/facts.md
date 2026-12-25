@@ -1,0 +1,2 @@
+- Every workspace starts with CMakeLists.txt and tests/helpers/check.hpp (TEST, CHECK, CHECK_EQ, CHECK_NEAR, CHECK_THROWS); the plan's own scaffold is the project's headers and a stub of every source file a developer writes.
+- Cheapest checks first: `-fsyntax-only` of each written file (file, line, message), then a build of only the gate's targets, then the tests (TAP with expected and actual). The integrator builds everything again under AddressSanitizer and UBSan and runs every test.

@@ -6,7 +6,7 @@
   "targets": ["node", "browser"],
   "cannot": ["use third-party packages", "show or check a page"],
   "sourceGlob": "**/*.{js,mjs}",
-  "deliverableStyle": "plain ES module, no dependencies",
+  "deliverableStyle": "ES module that imports no package and touches no page",
   "brief": "@file:brief.md",
   "facts": "@file:facts.md",
   "requestWords": ["javascript library", "js library", "es module", "node library"],

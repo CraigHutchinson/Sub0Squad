@@ -384,7 +384,7 @@ registry/parts/<name>/                             a part: part.json, brief.md, 
 ```
 
 **Parts: what several kits share, one axis each** (`KitPart`, `kit.hpp`): a runner's language (`node-test`), a module form (`es-module`), a page
-(`web-page`), a test helper (`browser`, `dom-stub`). A manifest names them, `"parts": ["node-test", "es-module", "dom-stub"]`, and
+(`web-page`), a test helper (`browser`, `dom-stub`), a language with its build (`python`, `cpp-cmake`). A manifest names them, `"parts": ["node-test", "es-module", "dom-stub"]`, and
 they are resolved as the kit is read (`kitFromTree`):
 
 - **Fields** (`part.json`): what a language, page or helper decides (`runner`, `testSuffix`, `modulePath`, `sourceGlob`, `planRules`, `importPattern`,
@@ -399,7 +399,7 @@ kit is its resolved fields, texts and files: the names are not kept, so the cont
 are one self-contained kit. `kit show ID --sources` prints each piece with the part it came from. A user's kit may name a built-in part.
 
 `test_kit` holds the sharing up: no two identical files under `registry/kits` or `registry/parts`, no part that no kit names, no field that restates what
-the kit has without it.
+the kit has without it, no clause that two of them both say (exact, once case and marks are folded), and the designer's list of parts equal to the registry's.
 
 **A manifest holds only what the kit chooses.** The judge's rules (`JudgeRules`), `divideBySections: false` and an empty `children` are code
 defaults: a field that restates one is refused by `test_kit`, which removes each field of each built-in manifest and expects the resolved kit
@@ -453,7 +453,7 @@ same five and adds ThreeJS (`vendor/`), `tests/helpers/measure.mjs` and its rend
 
 The manifest is [kit.json](../../registry/kits/cpp/app@1/kit.json).
 
-Files: `CMakeLists.txt`, `tests/helpers/check.hpp`, `tests/helpers/main.cpp`, `tests/helpers/app.hpp` (instruments). The
+Files (instruments): `CMakeLists.txt`, `tests/helpers/check.hpp` and `tests/helpers/main.cpp` from the part `cpp-cmake`, and its own `tests/helpers/app.hpp`. The
 calculator-specific `include/calc/calc.hpp`, `src/calc.cpp` and `src/main.cpp` stubs leave the kit (section 4.5). The files and
 texts moved byte for byte in step 2, so they still say `calc`. In step 9, with the old path gone, `CMakeLists.txt`
 loses the name `calc`: the library target becomes `project_lib`, the program `app`, the define `APP_PATH` (was `CALC_CLI_PATH`);
@@ -462,7 +462,7 @@ directory that is not a `test_*`, told by its first bytes: a mounted Windows dri
 
 ### 4.4 `py/app@1` and `web/library@1`
 
-`py/app@1`: runner `unittest`, targets `["python"]`, needs `["python3"]`, test suffix `_test.py`, files `tests/helpers/tap.py` and
+`py/app@1`: runner `unittest`, targets `["python"]`, needs `["python3"]`, test suffix `_test.py`, files `tests/helpers/tap.py` (the part `python`) and
 `tests/helpers/cli.py` (instruments; `cli.py` runs `python -m <package>` with the package read from the plan's scaffold, not `calc`);
 the `calc/` stubs leave the kit (`cli.py` and the texts still say `calc` until step 9). `web/library@1` (step 9, data only): runner `node-test`, targets `["node", "browser"]`, needs
 `["node"]`, files `package.json`, `tests/helpers/dom-stub.mjs` and `tests/helpers/net-guard.mjs` only (without the guard the `node-test`

@@ -415,7 +415,7 @@ std::string suppliedView(const KitManifest& kit, SuppliedDetail detail, std::siz
     const auto render = [&] {
         std::string out = detail == SuppliedDetail::names
                               ? "Supplied files (in every workspace, read only; nothing can be added to them):\n"
-                              : "Supplied files (in every workspace, read only, never to be recreated: what they provide is all there is, and nothing any item writes can add to it):\n";
+                              : "Supplied files (in every workspace, read only: do not recreate them; what they provide is all there is; no item adds to it):\n";
         for (std::size_t i = 0; i < files.size(); ++i) out += fileEntry(files[i], detail, fold[i]);
         return out;
     };

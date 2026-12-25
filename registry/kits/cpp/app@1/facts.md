@@ -1,6 +1,2 @@
-- Kit `cpp/app@1`: C++20, standard library only, built with CMake and Ninja under -Wall -Wextra -Werror (a warning is a failure), tests are one executable per tests/NAME.test.cpp.
-- Every workspace starts with the kit's CMakeLists.txt, tests/helpers/check.hpp (TEST, CHECK, CHECK_EQ, CHECK_NEAR, CHECK_THROWS) and its runner, tests/helpers/app.hpp (app::run), and the plan's own scaffold: the project's headers and a stub of every source file a developer writes.
-- The library is every src/*.cpp except main.cpp; the program is main.cpp; a test file runs it with `#include "helpers/app.hpp"` and app::run("ARGS"), or app::run("ARG1", "ARG2", ...) with one string per argument (returns .output and .code).
-- A worker replies with whole files as `=== FILE: path === ... === END FILE ===`; anything outside the item's allowed files is rejected.
-- Cheapest checks first: the allowlist, then `-fsyntax-only` of each written file (file, line, message), then a build of only the gate's targets, then the tests (TAP with expected and actual).
-- The integrator builds everything again under AddressSanitizer and UBSan, runs every test, and starts the program; a plan without a scaffold of its own also has to pass the acceptance runs of the kit's default fixture, and the captured screen is stored as capture.txt.
+- Kit `cpp/app@1`: a C++20 library and its command-line program, src/main.cpp. A test file runs the program with `#include "helpers/app.hpp"` and app::run("ARGS"), or app::run("ARG1", "ARG2", ...) with one string per argument (returns .output and .code).
+- The integrator starts the program too; a plan without a scaffold of its own also has to pass the acceptance runs of the kit's default fixture, and the captured screen is stored as capture.txt.

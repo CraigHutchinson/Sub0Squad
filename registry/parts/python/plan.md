@@ -1,0 +1,1 @@
+A STUB, as a scaffold FILE block, of every Python module a developer writes: it defines every name the tests import and returns a neutral value such as None, 0 or an empty string; it never raises, so a test that expects an error cannot pass against it.

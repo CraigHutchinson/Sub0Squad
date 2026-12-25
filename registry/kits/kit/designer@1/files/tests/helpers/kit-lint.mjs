@@ -4,10 +4,21 @@ import { readFileSync, readdirSync, existsSync, statSync } from 'node:fs';
 import { join, basename, dirname } from 'node:path';
 
 export const BUILTIN_RUNNERS = ['node-test', 'ctest', 'unittest'];
+// The fields each built-in part gives.
+export const PARTS = {
+  'browser': { gives: ['needs'] },
+  'cpp-cmake': { runner: 'ctest', gives: ['cannot', 'lineComment', 'modulePath', 'needs', 'planRules', 'runner', 'sourceGlob', 'stubFailure', 'testSuffix'] },
+  'dom-stub': { gives: [] },
+  'es-module': { gives: ['hostCalls', 'importPattern', 'modulePath', 'stubFunction'] },
+  'node-test': { runner: 'node-test', gives: ['cannot', 'lineComment', 'needs', 'runner', 'stubFailure', 'testSuffix'] },
+  'python': { runner: 'unittest', gives: ['cannot', 'importPattern', 'lineComment', 'moduleFiles', 'modulePath', 'needs', 'runner', 'sourceGlob', 'stubFailure', 'stubFunction', 'testSuffix'] },
+  'web-page': { gives: ['planRules', 'sourceGlob'] },
+};
 const ID = /^[a-z][a-z0-9-]*\/[a-z][a-z0-9-]*@[1-9][0-9]*$/;
 const COMMAND_KEYS = new Set(['command', 'cmd', 'exec', 'shell', 'script', 'run', 'args', 'argv']);
 const REQUIRED_TEXT = ['description', 'brief', 'facts', 'discoveryBrief'];
-const REQUIRED_LIST = ['targets', 'needs', 'cannot', 'tasks', 'themes', 'requestWords'];
+const REQUIRED_LIST = ['targets', 'cannot', 'tasks', 'themes', 'requestWords'];
+const JOINED = new Set(['needs', 'cannot']);
 
 const readJson = (path) => JSON.parse(readFileSync(path, 'utf8'));
 
@@ -51,6 +62,27 @@ function lintFixtures(dir, problems) {
   }
 }
 
+const partsOf = (m) => (Array.isArray(m.parts) ? m.parts : []);
+
+// The manifest's own runner, or the one a part it names gives.
+function runnerOf(m) {
+  return m.runner ?? partsOf(m).map((part) => PARTS[part]?.runner).find(Boolean);
+}
+
+// A named part exists, and nothing is given twice: there is no override (needs and cannot join the kit's own).
+function lintParts(m, problems) {
+  const known = partsOf(m).filter((part) => Object.hasOwn(PARTS, part));
+  for (const part of partsOf(m)) if (!known.includes(part)) problems.push(`kit.json: ${part} is not a built-in part (${Object.keys(PARTS).join(', ')})`);
+  for (const field of new Set(known.flatMap((part) => PARTS[part].gives))) {
+    if (JOINED.has(field)) continue;
+    const from = known.filter((part) => PARTS[part].gives.includes(field)).map((part) => `part ${part}`);
+    if (field in m) from.push('the kit');
+    if (from.length > 1) problems.push(`kit.json: ${field} is given twice, by ${from.join(' and ')}`);
+  }
+  const needs = known.some((part) => PARTS[part].gives.includes('needs')) || (Array.isArray(m.needs) && m.needs.length > 0);
+  if (!needs) problems.push('kit.json: needs must be a non-empty list, its own or a part\'s');
+}
+
 export function lintKit(dir) {
   const problems = [];
   const file = join(dir, 'kit.json');
@@ -62,10 +94,12 @@ export function lintKit(dir) {
   else if (m.id !== `${basename(dirname(dir))}/${basename(dir)}`) problems.push(`kit.json: id ${m.id} must equal the directory <family>/<kind>@<n>`);
   for (const f of REQUIRED_TEXT) text(dir, m, f, problems);
   for (const f of REQUIRED_LIST) if (!Array.isArray(m[f]) || m[f].length === 0) problems.push(`kit.json: ${f} must be a non-empty list`);
+  lintParts(m, problems);
   commandKeys(m, 'kit.json', problems);
-  const unproven = !BUILTIN_RUNNERS.includes(m.runner);
-  if (typeof m.runner !== 'string' || m.runner === '') problems.push('kit.json: runner is missing');
-  else if (unproven && !existsSync(join(dir, 'runner-request.md'))) problems.push(`kit.json: runner ${m.runner} is not built in; write runner-request.md`);
+  const runner = runnerOf(m);
+  const unproven = !BUILTIN_RUNNERS.includes(runner);
+  if (typeof runner !== 'string' || runner === '') problems.push('kit.json: runner is missing');
+  else if (unproven && !existsSync(join(dir, 'runner-request.md'))) problems.push(`kit.json: runner ${runner} is not built in; write runner-request.md`);
   lintFixtures(dir, problems);
   return problems;
 }
@@ -74,6 +108,6 @@ export function lintKit(dir) {
 export function kitStatus(dir) {
   const m = readJson(join(dir, 'kit.json'));
   const recorded = join(dir, 'fixtures', 'recorded');
-  if (!BUILTIN_RUNNERS.includes(m.runner)) return 'unproven';
+  if (!BUILTIN_RUNNERS.includes(runnerOf(m))) return 'unproven';
   return existsSync(recorded) && readdirSync(recorded).length > 0 ? 'proven' : 'unproven';
 }

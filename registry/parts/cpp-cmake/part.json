@@ -1,0 +1,11 @@
+{
+  "runner": "ctest",
+  "testSuffix": ".test.cpp",
+  "lineComment": "//",
+  "stubFailure": "a failed check rather than a crash, a hang or a build error",
+  "modulePath": "src/{module}.cpp",
+  "sourceGlob": "{src,include}/**.{cpp,hpp,h}",
+  "planRules": "cpp-interface",
+  "needs": ["cmake", "ninja", "cxx"],
+  "cannot": ["reach the internet"]
+}

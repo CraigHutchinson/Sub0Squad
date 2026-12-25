@@ -770,7 +770,7 @@ std::string workerBrief(const KitManifest& kit, const Plan& plan, SuppliedSeen s
     // What the supplied files provide, read from them: no brief lists a helper's methods, so none can name one the helper does not have.
     const std::string supplied = seen == SuppliedSeen::told ? suppliedView(kit, SuppliedDetail::signatures, kSuppliedRoom)
                                  : suppliedFiles(kit).empty()      ? std::string{}
-                                                                   : std::string{"The kit's supplied files are in the workspace: do not recreate them."};
+                                                                   : std::string{"The kit's files are in the workspace: do not recreate them."};
     // The test rule is the judge's: said once, in its words, after what the kit says of its own.
     const auto withSupplied = [&](const std::string& brief) { return onNextLine(onNextLine(brief, describeTestRule(kit)), supplied); };
     if (!plan.scaffold.empty() || !plan.base.empty()) return withSupplied(kit.ownScaffoldBrief.empty() ? kit.brief : kit.ownScaffoldBrief);

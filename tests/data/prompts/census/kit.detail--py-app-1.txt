@@ -1,13 +1,15 @@
 - py/app@1 (python; unittest): A Python 3 program run as a module, standard library only, tested with unittest, one run per test file.
   Tasks: python program, automation script
   Themes: python
-- "py/app@1" (test files end in "_test.py"; runs in: python): Python 3, standard library only. Each tests/NAME_test.py runs on its own and defines unittest.TestCase classes (no unittest.main()). Already in the workspace (do not recreate; each listed with what it provides): tests/helpers/tap.py (the runner) and tests/helpers/cli.py: `from helpers.cli import run` runs the project's package, the one that has a __main__.py. The plan's scaffold supplies that package and a stub of every module a developer writes.
-  It cannot: use third-party packages; reach the internet.
+- "py/app@1" (test files end in "_test.py"; runs in: python): Python 3, standard library only. `from helpers.cli import run` (tests/helpers/cli.py) runs the project's package, the one that has a __main__.py.
+Each tests/NAME_test.py runs on its own and defines unittest.TestCase classes (no unittest.main()). The plan's scaffold supplies its package and a stub of every Python module.
+  It cannot: reach the internet; use third-party packages.
   Supplied (read only; nothing can be added to them): tests/helpers/cli.py (package, run); tests/helpers/tap.py (TestTimeout, TapResult, main).
-  Its plan must supply: The PLAN carries the project's own package as scaffold FILE blocks: its __init__.py, its __main__.py when there is a program, and a STUB of every module a developer writes. A stub defines every name the tests import and returns a neutral value such as None, 0 or an empty string; it never raises, so a test that expects an error cannot pass against it. The harness supplies tests/helpers/; do not write it.
+  Its plan must supply: The PLAN carries the project's own package as scaffold FILE blocks: its __init__.py and, when there is a program, its __main__.py. The harness supplies tests/helpers/; do not write it.
+A STUB, as a scaffold FILE block, of every Python module a developer writes: it defines every name the tests import and returns a neutral value such as None, 0 or an empty string; it never raises, so a test that expects an error cannot pass against it.
   Needs: python3
 runner: unittest
-content: 5a02baa5ac81d200a315be439138107ff5c935fa
+content: 875bd90f75498954980017f35eae84ff2a410be6
 files:
   instrument tests/helpers/cli.py
   instrument tests/helpers/tap.py

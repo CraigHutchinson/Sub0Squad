@@ -183,6 +183,78 @@ void checkOneSource()
     CHECK(restatedFields({{"kit.json", "not json"}}).empty());
 }
 
+/// The clauses of a text: cut at sentence punctuation and line ends, with case, spacing and marks folded away.
+std::set<std::string> clausesOf(std::string_view text)
+{
+    std::set<std::string> out;
+    std::string clause;
+    const auto end = [&] {
+        while (clause.ends_with(' ')) clause.pop_back();
+        if (!clause.empty()) out.insert(clause);
+        clause.clear();
+    };
+    for (std::size_t i = 0; i < text.size(); ++i) {
+        const unsigned char c = static_cast<unsigned char>(text[i]);
+        const bool last = i + 1 == text.size() || std::isspace(static_cast<unsigned char>(text[i + 1]));
+        if (c == '\n' || ((c == '.' || c == ';' || c == ':') && last)) end();
+        else if (std::isalnum(c)) clause += static_cast<char>(std::tolower(c));
+        else if (!clause.empty() && !clause.ends_with(' ')) clause += ' ';
+    }
+    end();
+    return out;
+}
+
+/// What two kits both say is a part's to say: no clause of one kit's or part's words is another's. Exact, so there is no likeness to tune; a copy that has
+/// begun to drift still shares the clauses that have not. Files, fields and texts each have their guard (checkKitDirs, checkOneSource, here).
+void checkSaidOnce()
+{
+    std::map<std::string, std::pair<std::string, std::string>> said;   // clause: who says it, and in which text
+    std::size_t clauses = 0;
+    const auto say = [&](const std::string& owner, const std::string& where, std::string_view text) {
+        for (const std::string& clause : clausesOf(text)) {
+            ++clauses;
+            const auto [at, fresh] = said.try_emplace(clause, owner, where);
+            if (fresh || at->second.first == owner) continue;
+            std::fprintf(stderr, "%s and %s both say \"%s\": make it a part's paragraph (registry/parts)\n", at->second.second.c_str(), where.c_str(), clause.c_str());
+            CHECK(false);
+        }
+    };
+    // Read as resolved, piece by piece, so a text inline in a manifest is held as one in a file is.
+    static const std::set<std::string, std::less<>> kProse{"description", "deliverableStyle", "stubFailure", "brief", "facts", "ownScaffoldBrief", "planBrief", "planItems", "discoveryBrief"};
+    for (const KitManifest& kit : builtinKits().all())
+        for (const KitSource& piece : kit.sources) {
+            const std::string owner = piece.part.empty() ? "kit " + kit.id.str() : "part " + piece.part;
+            if (kProse.contains(piece.field)) say(owner, owner + " (" + piece.field + ")", piece.value);
+        }
+    CHECK(clauses > 150);
+    CHECK((clausesOf("`add` takes a tag; see tests/a.mjs: ok.\n- ADD takes a  tag") == std::set<std::string>{"add takes a tag", "see tests a mjs", "ok"}));
+}
+
+/// The parts the kit designer is told of are the parts there are, with what each gives: its lint runs in a workspace that has no registry.
+void checkDesignerKnowsParts()
+{
+    const KitFile* lint = builtinKit("kit/designer@1").file("tests/helpers/kit-lint.mjs");
+    CHECK(lint != nullptr);
+    if (!lint) return;
+    std::string expected = "export const PARTS = {\n";
+    for (const auto& [name, part] : kitParts()) {
+        std::set<std::string> gives;
+        std::string runner;
+        for (const KitManifest& kit : builtinKits().all())
+            for (const KitSource& piece : kit.sources) {
+                if (piece.part != name || piece.value.empty() || part.texts.contains(piece.field)) continue;
+                gives.insert(piece.field);
+                if (piece.field == "runner") runner = "runner: '" + kit.runner + "', ";
+            }
+        std::string list;
+        for (const auto& field : gives) list += (list.empty() ? "'" : ", '") + field + "'";
+        expected += "  '" + name + "': { " + runner + "gives: [" + list + "] },\n";
+    }
+    expected += "};\n";
+    if (!lint->content.contains(expected)) std::fprintf(stderr, "kit-lint.mjs should hold:\n%s", expected.c_str());
+    CHECK(lint->content.contains(expected));
+}
+
 /// The judge's test rule has one statement (describeTestRule): no text or manifest of a kit or part words it, and every worker of a kit whose tests can carry
 /// a comment is told it exactly once. Four wordings of it had drifted apart, one asking for stubs that fail by a crash.
 void checkTestRule()
@@ -212,7 +284,7 @@ void checkTestRule()
         }
         // The kit's files are said to be there once, by the harness: listed for a worker told them, one line for one that sees them.
         const std::string seen = workerBrief(kit, own, SuppliedSeen::inView);
-        CHECK(seen.contains("supplied files are in the workspace: do not recreate them") && workerBrief(kit, own).contains("never to be recreated"));
+        CHECK(seen.contains("The kit's files are in the workspace: do not recreate them.") && workerBrief(kit, own).contains("do not recreate them"));
         CHECK(!describeKit(kit).contains("intent:"));   // a role choosing a kit writes no test
     }
     CHECK(told == 6);
@@ -854,6 +926,8 @@ int main()
     checkBuiltins();
     checkOneSource();
     checkTestRule();
+    checkSaidOnce();
+    checkDesignerKnowsParts();
     checkKitDirs();
     checkFixtures();
 

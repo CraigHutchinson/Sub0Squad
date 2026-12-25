@@ -47,7 +47,7 @@ Kits are data over built-in runners ([kit-core.md](../architecture/kit-core.md),
 kits and parts (per node, reusing work); a terminal app kit (pseudo-terminal, with the OS sandbox and `cpp/library`); more web app kits; a windowed app kit;
 kit versions side by side. External kits and parts need an explicit flag and user-defined trust
 ([rules](../architecture/tool-box.md#in-house-first-owner-2026-12-14)). Then: [Windows verification](../sessions/windows-verification.md) and the
-[kit designer](../architecture/kit-designer.md) follow-ons.
+[kit designer](../architecture/kit-designer.md) follow-ons; the Three.js names in the `es-module` part's `hostCalls` ([why they stayed](../sessions/kit-modularity-plan-2026-12-24.md#7-outcome-2026-12-25)).
 
 ## Later
 

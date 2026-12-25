@@ -1,0 +1,13 @@
+{
+  "runner": "unittest",
+  "testSuffix": "_test.py",
+  "lineComment": "#",
+  "stubFailure": "a failed assertion rather than an error or a hang",
+  "modulePath": "src/{module}.py",
+  "sourceGlob": "**/*.py",
+  "importPattern": "from\\s+([\\w.]+)\\s+import\\s+\\(?([\\w, \\t]+)",
+  "moduleFiles": ["{module}.py", "{module}/__init__.py"],
+  "stubFunction": "def {name}(*args, **kwargs):\n    raise NotImplementedError\n",
+  "needs": ["python3"],
+  "cannot": ["reach the internet"]
+}

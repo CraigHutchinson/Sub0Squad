@@ -1,0 +1,1 @@
+- Tests are unittest.TestCase classes in tests/NAME_test.py, run one file at a time by tests/helpers/tap.py (prints TAP with expected and actual), at integration in Python's development mode with warnings as errors. Each written file is byte-compiled first (file, line, message).

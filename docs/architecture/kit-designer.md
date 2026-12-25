@@ -43,6 +43,9 @@ is therefore explicit that Unity is outcome B: no existing runner drives the Uni
 | `tasks`, `themes` | tasks `kit authoring`, `tool integration`; themes `new kit`, `runner request`, `fixtures`, `unity`, `engine project` (catalogue discovery facets) |
 | `judge` | `testRule` `intent` and the same judge numbers as the other `node-test` kits; tests are the kit's fixtures |
 
+A candidate names the built-in parts it is made of (`parts`, [kit-core](kit-core.md#41-layout)) and never copies what one gives: `kit-lint.mjs` lists them (`PARTS`,
+held to the registry by `test_kit`) and refuses a field given twice.
+
 The skeleton's scaffold (harness-owned files) is `package.json`, `tests/helpers/kit-lint.mjs` and `tests/helpers/net-guard.mjs`; its brief states ADR 8 and the runner-request rule, so a worker cannot invent a shell command. A kit schema reference, a manifest template and one worked example per built-in kit are still to add (F1).
 
 ### The checks

@@ -1,6 +1,7 @@
 # Kit modularity: review and plan (2026-12-24)
 
-Status: plan only, provisional; nothing here is built. It reviews the built-in kits for where inheritance, extension or plug-in
+Status: phases 0 to 3 built 2026-12-25 on `feat/kit-modularity`; what is left is in the Outcome (section 7). Sections 1 to 3 describe the kits as
+they were. It reviewed the built-in kits for where inheritance, extension or plug-in
 modularity would remove duplication, and ranks the work by what it does for the current goal: finish the canvas adoption, prove a
 greenfield browser calculator (`web/app@1`) on cheap models with no harness faults, then Lylat Wars (`web/3d@1`). It follows the
 earlier kit review that added shared parts (commits `08d1d5f2`..`0a1db5cf`, [interventions](../proving/interventions.md) rows 204 and
@@ -163,3 +164,38 @@ design.
   resolved brief is what is reviewed.
 - **Wrong axis.** If a fourth web kit needs half of `browser`'s paragraph, the part is split, not overridden: no override mechanism is
   added, so a conflict is always a refusal that names both sources.
+
+## 7. Outcome (2026-12-25)
+
+Built as recommended: D for the rule the harness enforces (`describeTestRule`), C for the rest (`KitPart`, [kit-core.md](../architecture/kit-core.md)
+section 4.1). Seven parts: `node-test`, `es-module`, `web-page`, `browser`, `dom-stub`, and the languages `python` and `cpp-cmake`. Interventions
+rows 256 to 258.
+
+Where the build differs from the plan, and why:
+
+- **The kit's own words come first**, then the parts' paragraphs: every reader (a worker, a planner's list of kits) meets what the kit is before how its
+  helpers are used. `web/app`'s paragraphs were put in that order in a commit of their own, reviewed as a prompt change; the move to parts then left
+  `kit show web/app@1 --json`, content hash included, byte for byte the same.
+- **`net-guard` became `node-test`**: the guard is what the runner refuses to run without, so the runner's fields lie beside it, and `kit/designer` shares them.
+- **The per-path plan brief** is a field (`planItems`, `items.md`), told only to a planner that decides the items.
+- **"The files are there, do not recreate them" and the allowlist** were in five kits' words; the harness says both once.
+- **The kit designer names parts** and its lint knows what each gives; `test_kit` holds that list to the registry's.
+
+What a model is shown, in bytes of the census (only `web/3d@1`, which gained the lessons it lacked, grew):
+
+| Kit | Worker's brief before | after | Planner's description before | after |
+|---|---|---|---|---|
+| `web/app@1` | 6,351 | 6,246 | 3,397 | 3,105 |
+| `web/3d@1` | 7,567 | 8,306 | 3,940 | 4,710 |
+| `web/library@1` | 2,207 | 2,186 | 1,448 | 1,303 |
+| `cpp/app@1` | 3,187 | 3,037 | 2,227 | 1,803 |
+| `py/app@1` | 1,743 | 1,667 | 1,304 | 1,049 |
+| `kit/designer@1` | 2,121 | 2,116 | 2,026 | 1,789 |
+| `3d/mesh@1` | 3,517 | 3,516 | 2,080 | 2,080 |
+
+Left, and what blocks it:
+
+- *A kit project proposing a new part, versioned parts, and a user's own parts directory*: they are the kit-evolution backlog item, whose shape
+  (contention and proof of a kit's rules) another session is settling. A user's kit can already name a built-in part.
+- *`hostCalls` holds Three.js names for every web kit* (`lookAt`, `setSize`): moving them to `web/3d` alters what `web/app` resolves to, so it needs a
+  replay of the calculator corpus's plans of its own, not this migration, whose proof is that `web/app` did not change.
