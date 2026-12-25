@@ -79,6 +79,16 @@ std::string planReviewRequest(const ReviewRequest& ask, const EngineProfile& eng
     return out;
 }
 
+std::string keepBrief(PlanningRun& run, std::string brief, const std::string& derivedFrom)
+{
+    if (brief == run.designBriefText) return {};
+    run.designBriefText = std::move(brief);
+    writeFile(run.dir / "planner" / "brief-as-left.md", run.designBriefText);
+    const auto key = writeArtefact(run.dir, artefact::designBrief, {}, run.designBriefText, "plan-reviewer", derivedFrom);
+    if (!key) std::println(stderr, "llm-planner: {}", key.error());
+    return key.value_or(std::string{});
+}
+
 void PlanPublisher::publishPlan(const std::string& planJson, const std::string& derivedFrom)
 {
     if (auto key = publishArtefact(storeDir.parent_path(), artefact::plan, {}, planJson, "planner", derivedFrom)) planKey = std::move(*key);
@@ -164,8 +174,11 @@ bool reviewModulePlan(PlanningRun& run, ModuleSet& modules, PlanPublisher& publi
                 if (std::ranges::none_of(rr.findings, [](const PlanFinding& f) { return f.needsWork(); }) && rr.verdict == "revise") rr.verdict = "accept";
             }
             writeFile(dir / ("plan-trace-r" + std::to_string(r) + ".md"), revReply->content + "\n");   // what was traced, for whoever checks the review
+            // What the findings change in the brief is changed there, before anyone is sent it again.
+            std::string amended = rr.verdict == "none" ? designBriefText : amendBrief(designBriefText, rr.findings);
             planReviewRounds.push_back(rr);
             writePlanReview(publisher.planKey);
+            const std::string briefKey = keepBrief(run, std::move(amended), latestKey(dir, artefact::planReview));
 
             if (rr.verdict == "none") {
                 std::println(stderr, "llm-planner: plan-review round {} gave no verdict", r);
@@ -191,6 +204,7 @@ bool reviewModulePlan(PlanningRun& run, ModuleSet& modules, PlanPublisher& publi
                     (void)runStore->putItem("issues", "plan-reviewer", in);
                     (void)runStore->link(ik, "affects", f.item, "plan-reviewer");
                     (void)runStore->link(ik, "found-in", publisher.planKey, "plan-reviewer");
+                    if (!briefKey.empty() && !f.outcome.empty()) (void)runStore->link(ik, "answered-by", briefKey, "plan-reviewer");
                 }
                 for (const auto& prevIk : openIssueKeys) {
                     if (!roundIssueKeys.contains(prevIk))
@@ -199,20 +213,8 @@ bool reviewModulePlan(PlanningRun& run, ModuleSet& modules, PlanPublisher& publi
                 openIssueKeys = roundIssueKeys;
             }
             std::println(stderr, "llm-planner: per-module plan-review round {}: {} ({} finding(s))", r, rr.verdict, rr.findings.size());
-
-            // Apply any brief-errata findings directly to design-brief.md so future rounds don't oscillate against a poisoned brief.
-            std::string errataBlock;
             for (const auto& f : rr.findings)
-                if (f.category == "brief-errata") errataBlock += "- " + f.text + "\n";
-            if (!errataBlock.empty()) errataBlock = unsaidPoints(designBriefText, errataBlock);
-            if (!errataBlock.empty()) {
-                // One errata section, last in the brief and added to: a heading per round only repeated itself.
-                if (designBriefText.find("\n## Errata\n") == std::string::npos) designBriefText += "\n## Errata\n";
-                else if (!designBriefText.ends_with('\n')) designBriefText += '\n';
-                designBriefText += errataBlock;
-                (void)keepArtefact(dir, artefact::designBrief, {}, designBriefText + "\n", "plan-reviewer");
-                writeFile(dir / "planner" / "brief-as-left.md", designBriefText + "\n");
-            }
+                if (!f.outcome.empty()) std::println(stderr, "llm-planner: plan-review round {}: {}", r, f.outcome);
 
             priorOpen.clear();
             std::string curSig;
@@ -270,16 +272,15 @@ bool reviewModulePlan(PlanningRun& run, ModuleSet& modules, PlanPublisher& publi
                 const std::string did = "call/plan-decide/r" + std::to_string(r);
                 const auto decided = model.ask(reviewEngine, msgs, {did, "plan-decide r" + std::to_string(r), "plan-reviewer", "", "reviewer", r, totalCalls}, db.tokens, timeoutSec);
                 if (decided) {
-                    std::string rules;
+                    std::vector<std::string> rules;
                     std::istringstream in(decided->content);
                     for (std::string line; std::getline(in, line);)
-                        if (const auto at = line.find("DECISION |"); at != std::string::npos) rules += "- " + line.substr(at + 10) + "\n";
+                        if (const auto at = line.find("DECISION |"); at != std::string::npos) rules.push_back(line.substr(at + 10));
                     if (!rules.empty()) {
-                        designBriefText += "\n## Decisions (binding: they settle what cards disagreed on)\n" + rules;
-                        (void)keepArtefact(dir, artefact::designBrief, {}, designBriefText + "\n", "plan-reviewer");
-                        writeFile(dir / "planner" / "brief-as-left.md", designBriefText + "\n");
+                        (void)keepBrief(run, decideInBrief(designBriefText, rules), latestKey(dir, artefact::planReview));
                         for (Topic* t : due) t->decided = true;
-                        std::print(stderr, "llm-planner: plan-review: settled {} recurring disagreement(s)\n{}", due.size(), rules);
+                        std::println(stderr, "llm-planner: plan-review: settled {} recurring disagreement(s)", due.size());
+                        for (const std::string& rule : rules) std::println(stderr, "-{}", rule);
                     }
                 }
             }
@@ -312,9 +313,9 @@ bool reviewModulePlan(PlanningRun& run, ModuleSet& modules, PlanPublisher& publi
                 for (const auto& leaf : design.leaves) leafIds.push_back(leaf.id);
                 std::set<std::size_t> hit = leavesNamed(f.item + " " + f.text, leafIds);   // both sides of a disagreement hear of it
                 for (const std::size_t i : leavesForFinding(f.item, leafIds)) hit.insert(i);
-                if (f.category == "brief-errata" && hit.empty())
+                if (onBrief(f) && hit.empty())   // every card was written to the brief
                     for (std::size_t i = 0; i < leafIds.size(); ++i) hit.insert(i);
-                for (const std::size_t i : hit) notesByMod[i].push_back("[" + f.category + "] " + f.text);
+                for (const std::size_t i : hit) notesByMod[i].push_back(f.told());
                 if (f.needsWork()) routes.emplace_back(&f, std::move(hit));
             }
             if (notesByMod.empty()) break;

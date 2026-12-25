@@ -803,11 +803,13 @@ PlanReply readPlanReply(std::string_view reply)
 {
     PlanReply out;
     std::string said;
+    bool underFinding = false, endsInEdit = false;   // whether the last finding line was read; whether the reply's last line so far is an edit
     std::istringstream in{std::string{reply}};
     for (std::string line; std::getline(in, line);) {
         const auto b = line.find_first_not_of(" \t`*-");
         if (b == std::string::npos) continue;
         line.erase(0, b);
+        endsInEdit = false;
         if (line.starts_with("VERDICT:")) {
             std::string v = line.substr(8);
             const auto vb = v.find_first_not_of(" \t*");
@@ -828,9 +830,19 @@ PlanReply readPlanReply(std::string_view reply)
                 p = first == std::string::npos ? std::string{} : p.substr(first, p.find_last_not_of(" \t\r") - first + 1);
             }
             const bool graded = parts.size() == 5 && (parts[3] == "blocking" || parts[3] == "major" || parts[3] == "minor");
-            if (graded && !parts[4].empty()) out.findings.push_back({parts[1], parts[2], parts[3], parts[4]});
+            underFinding = graded && !parts[4].empty();
+            if (underFinding) out.findings.push_back({parts[1], parts[2], parts[3], parts[4]});
             else out.dropped.push_back(line);   // missing or shifted columns: not judged, and said
+        } else if (line.starts_with("REPLACE") && line.find_first_not_of(" *`", 7) == line.find('|')) {
+            const std::size_t old = line.find('|'), bar = old == std::string::npos ? old : line.find('|', old + 1);
+            endsInEdit = underFinding && bar != std::string::npos && line.find_first_not_of(" \t\r", bar + 1) != std::string::npos;
+            if (endsInEdit) out.findings.back().replaces.push_back(line.substr(old + 1));
+            else out.dropped.push_back(line);
         }
+    }
+    if (endsInEdit && said.empty()) {   // the reply was cut off in it, so its new words may be half of what was meant
+        out.dropped.push_back("REPLACE |" + out.findings.back().replaces.back());
+        out.findings.back().replaces.pop_back();
     }
     if (std::ranges::any_of(out.findings, [](const PlanFinding& f) { return f.needsWork(); })) out.verdict = "revise";
     else if (!said.empty()) out.verdict = said;

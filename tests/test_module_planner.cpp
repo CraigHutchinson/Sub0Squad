@@ -352,6 +352,39 @@ int main()
         CHECK(plan && plan->find("dev-app-beta") && std::ranges::count(plan->find("dev-app-beta")->files, "index.html") == 0);
         removeTree(d);
     }
+    {   // A finding on the brief, whatever its category, amends it before anyone reads it again: the next review and every author are shown one rule. The
+        // brief's revisions say what changed and which review changed it, and a revised module is no longer told what the design said it provides.
+        const fs::path d = makeTempDir("module-cards-brief");
+        recorded::put(d / "design-brief.md", "Kit: web/app@1\n\nA result has exactly one of two shapes.\n");
+        std::vector<std::string> reviewed, authored;
+        fake::Engine engine([&](const fake::Request& r, int) {
+            const bool ofAlpha = about(r, "app.alpha");
+            if (ofAlpha || about(r, "app.beta")) {
+                if (r.all().contains("# Plan Review Findings")) authored.push_back(r.all());
+                return fake::Reply{ofAlpha ? alpha : beta};
+            }
+            reviewed.push_back(r.all());
+            if (reviewed.size() == 1)
+                return fake::Reply{"FINDING | domain | brief | blocking | an error is a third shape\nREPLACE | exactly one of two shapes | exactly one of three shapes\nVERDICT: revise\n"};
+            if (reviewed.size() == 2) return fake::Reply{"FINDING | domain | dev-app-beta | major | units\nVERDICT: revise\n"};
+            return fake::Reply{"VERDICT: accept\n"};
+        });
+        auto a = args(d, engine);
+        a.push_back("--plan-review");
+        CHECK_EQ(runLlmPlanner(a), 0);
+        CHECK_EQ(reviewed.size(), std::size_t{3});
+        CHECK_EQ(authored.size(), std::size_t{3});   // both modules for the brief, one for its own card
+        for (const std::string& request : authored) {
+            CHECK(request.contains("exactly one of three shapes.") && !request.contains("one of two shapes") && !request.contains("\nProvides: "));
+            CHECK(request.contains("# Your Previous Cards"));
+        }
+        if (reviewed.size() > 1) CHECK(reviewed[1].contains("exactly one of three shapes.") && !reviewed[1].contains("one of two shapes"));
+        const RunArtefacts record = RunArtefacts::load(d);
+        const auto briefs = record.history(artefact::designBrief, {});
+        CHECK(briefs.size() == 2 && briefs[0].text.contains("two shapes") && briefs[1].text.contains("three shapes") && briefs[1].writer.contains("plan-reviewer"));
+        CHECK(record.history(artefact::planReview, {}).front().text.contains("\"outcome\":\"the Design Brief now says: exactly one of three shapes\""));
+        removeTree(d);
+    }
     {   // Round 6: a planning job stopped by the cap after its review changed the brief, run again, asks only for what it had not been answered
         const fs::path d = makeTempDir("module-cards-resumed");
         recorded::put(d / "design-brief.md", "Kit: web/app@1\n\nNumbers are whole numbers.\n");

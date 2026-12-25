@@ -3602,7 +3602,7 @@ Contract:
 src/games.js exports createSnake(doc) and createPong(doc) with the exact methods and behaviour in the tester card.
 Acceptance:
 - every test in tests/games.test.mjs passes
-Worked examples:
+Examples:
 - snake: getScore() starts 0
 - snake: move('up') then step() -> status 'playing'
 - snake: step() after eating food increments getScore()

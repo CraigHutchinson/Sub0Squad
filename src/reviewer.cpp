@@ -99,7 +99,7 @@ std::string reviewPrompt(const fs::path& dir, const Plan& plan, const WorkItem& 
     o << "\nContract:\n" << item.card.contract << "\n";
     const auto ids = statementIds(item);
     if (!ids.empty()) { o << "\nStatements it must meet:\n"; for (std::size_t i = 0; i < ids.size(); ++i) o << "- " << ids[i] << ": " << item.card.acceptance[i] << "\n"; }
-    if (!item.card.examples.empty()) { o << "\nWorked examples:\n"; for (const auto& e : item.card.examples) o << "- " << e << "\n"; }
+    if (!item.card.examples.empty()) { o << "\nExamples:\n"; for (const auto& e : item.card.examples) o << "- " << e << "\n"; }
 
     const std::string gate = readArtefact(dir, artefact::gateText, {item.id, pass});
     bool folded = false;

@@ -5,6 +5,7 @@
 
 #include "model_calls.hpp"
 #include "view.hpp"
+#include "sub0squad/brief_amend.hpp"
 #include "sub0squad/composer.hpp"
 #include "sub0squad/design.hpp"
 #include "sub0squad/edits.hpp"
@@ -155,6 +156,10 @@ struct ReviewRequest
 /// The review turn's user message fitted to `engine`'s window beside `system`, recorded in `<dir>/planner/compose.ndjson` as turn `round`. `closing` ends it.
 [[nodiscard]] std::string planReviewRequest(const ReviewRequest& ask, const EngineProfile& engine, const std::string& system, const fs::path& dir, int round,
                                             const std::string& closing = {});
+
+/// Makes `brief` the run's design brief: the next revision in its record, `derivedFrom` the review that changed it. Returns the revision's key; "" when
+/// the brief is as it was.
+std::string keepBrief(PlanningRun& run, std::string brief, const std::string& derivedFrom);
 
 // Shared reading of replies and plans (planner.cpp).
 [[nodiscard]] std::string layoutJson(const std::string& text);

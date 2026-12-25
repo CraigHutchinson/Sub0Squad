@@ -32,7 +32,7 @@ Today, model turns for `llm-designer`, `llm-planner`, and `plan-reviewer` alread
   - Track the set of currently `open` issue keys emitted in prior rounds.
   - On round `r > 1`, an issue transitions to `ItemState::resolved` via `runStore->setState(key, ItemState::resolved, "plan-reviewer", "verified resolved in round " + r)` **only when** the reviewer no longer reports that defect on the revised plan.
   - Any defect still present in the final round — or any `brief-errata` / `polish` finding that was not re-verified — **remains `ItemState::open`** on the Canvas `issues` layer, ensuring 100% discoverability in the portal and downstream tools.
-  - When a `brief-errata` finding triggers an errata append to `design-brief.md`, publish `planning/design-brief@r<N>`, link `revises`, and mark the `brief-errata` issue `ItemState::resolved` citing the new brief revision key.
+  - When a finding on the brief changes `design-brief.md`, publish `planning/design-brief@r<N>` (`revises` the last, `derived-from` the plan review) and link the finding's issue `answered-by` that revision; the next round says whether it is resolved.
 
 ### 3. Portal & Front-Door Visibility (`src/portal_provider.cpp`, `web/squad-extension.json`)
 - **Viewable planning documents:** Extend `portal_provider.cpp` (`manifest`, `changes`, `document`) to list and serve `<wf>/planning/design-brief.md`, `<wf>/planning/design.md`, `<wf>/planning/plan.json`, and `<wf>/planning/plan-review.json` (reading from the Canvas `.bodies/<sha1>` when present in the `planning` layer, with fallback to workflow files for older runs).

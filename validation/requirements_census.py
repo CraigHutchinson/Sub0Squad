@@ -21,7 +21,7 @@ Obligation lines (`R<n>` under `## Obligations`), by origin, judged mechanically
                it, a reader of the marker does not
   serving      the line asserts how the page is opened (from disk, `file://`, no server): a claim the request never makes, contested in six runs
 
-Binding lines: the `## Errata`, `## Decisions (binding ...)` and `## Design Polish` blocks the plan review and the design polish appended. Each
+Binding lines: the `## Errata` (older runs), `## Overrides`, `## Decisions (binding ...)` and `## Design Polish` blocks the plan review and the design polish appended. Each
 is checked against fixed items, on its prescribing part only (the text after `Fix:`, `correction:` or `amend`, else the whole line):
   kit-module   prescribes classic scripts, no export, CommonJS or `node:vm` globals where the kit's deliverable is plain ES modules
   kit-runner   prescribes a test runner other than the kit's `node --test`
@@ -264,7 +264,7 @@ def census_text(name, request, brief, scope="unrecorded"):
                                     "byCover": {str(c): origin(text, request, c)[0] for c in COVERS},
                                     "marked": bool(PROPOSED.search(text[:40])), "proseAck": bool(PROSE_ACK.search(text)),
                                     "serving": bool(SERVING.search(text))}
-        kind = ("errata" if head.startswith("Errata") else "decision" if head.startswith("Decisions") else
+        kind = ("errata" if head.startswith(("Errata", "Overrides")) else "decision" if head.startswith("Decisions") else
                 "polish" if head.startswith("Design Polish") else "")
         if kind:
             for line in body:

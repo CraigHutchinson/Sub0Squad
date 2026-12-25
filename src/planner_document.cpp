@@ -284,15 +284,17 @@ int planAsDocument(PlanningRun& run)
                         const auto revReply = model.ask(reviewEngine, revMsgs, {"call/plan-reviewer/r" + std::to_string(planReviewsDone) + "/t" + std::to_string(turn), "plan-reviewer r" + std::to_string(planReviewsDone),
                                                                                 "plan-reviewer", "", "reviewer", planReviewsDone, turn}, revBudget.tokens, timeoutSec);
                         if (!revReply) { std::println(stderr, "llm-planner: plan-review round {} failed: {}", planReviewsDone, revReply.error()); continue; }
-                        const PlanReply said = readPlanReply(revReply->content);
+                        PlanReply said = readPlanReply(revReply->content);
+                        const std::string amended = said.verdict == "none" ? designBriefText : amendBrief(designBriefText, said.findings);
                         planReviewRounds.push_back({.round = planReviewsDone, .turn = turn, .verdict = said.verdict, .raw = revReply->content, .findings = said.findings, .dropped = said.dropped});
                         writePlanReview({});
+                        (void)keepBrief(run, amended, latestKey(dir, artefact::planReview));
                         std::println(stderr, "llm-planner: plan-review round {}: {} ({} finding(s))", planReviewsDone, said.verdict, said.findings.size());
                         if (said.verdict == "none") { reviewEngine.thinking = false; continue; }   // the reply did not fit: the same request again would be cut off the same way
                         judged = true;
                         if (said.verdict == "revise")
                             for (const auto& f : said.findings)
-                                if (f.needsWork()) problems.push_back("[plan-review:" + f.category + "] " + f.item + ": " + f.text);
+                                if (f.needsWork()) problems.push_back("[plan-review] " + f.item + ": " + f.told());
                     }
                     if (!judged) {
                         std::println(stderr, "llm-planner: the plan as it stands was not reviewed: it is held");

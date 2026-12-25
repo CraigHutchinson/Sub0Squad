@@ -1,5 +1,6 @@
 // A module design (docs/sessions/design-first.md, D1): parsed from design.md, projected to its leaf modules in dependency order.
 #include "check.hpp"
+#include "sub0squad/brief_amend.hpp"
 #include "sub0squad/design.hpp"
 #include "sub0squad/shared_page.hpp"
 #include <sub0canvas/blocks.hpp>
@@ -28,7 +29,66 @@ std::string errorOf(const std::string& markdown)
 
 }  // namespace
 
-// A slice on a product that exists: new modules must be reached from a module that exists, or nothing runs them.
+// A finding on the brief changes what the brief says, so that no reader is told a rule and its correction; what cannot be edited in stands above it.
+static void amended()
+{
+    const std::string brief = "Kit: web/app@1\n\n## Obligations\n- R1: a result has exactly one\n  of two shapes\n- R2: ten rows\n";
+    const auto finding = [](const char* item, const char* severity, std::vector<std::string> replaces) {
+        return std::vector<PlanFinding>{{"domain", item, severity, "amend the brief so a third is allowed", std::move(replaces)}};
+    };
+    auto found = finding("brief", "major", {" exactly one of two shapes | exactly one of three shapes"});   // whatever the category; the brief wraps the quote
+    const std::string next = amendBrief(brief, found);
+    CHECK_EQ(next, std::string{"Kit: web/app@1\n\n## Obligations\n- R1: a result has exactly one of three shapes\n- R2: ten rows\n"});
+    CHECK(contains(found[0].outcome, "now says: exactly one of three shapes") && contains(found[0].told(), "[domain] amend the brief"));
+    found[0].outcome.clear();
+    CHECK_EQ(amendBrief(next, found), next);   // the same finding again changes nothing and notes nothing
+    CHECK(contains(found[0].outcome, "already says"));
+    auto wider = finding("`Design Brief`", "major", {"\"ten rows\" | \"ten rows or none\""});
+    const std::string once = amendBrief(brief, wider);
+    CHECK(contains(once, "R2: ten rows or none\n"));
+    CHECK_EQ(amendBrief(once, wider), once);   // the new words hold the old ones
+
+    // What the harness reads by its place is never lost, and a quote must name one place: the words then stand above the brief, which is left as it was.
+    for (const char* edit : {"R2: ten rows | twenty rows", "Kit: web/app@1 | Kit: py/app@1", "## Obligations | ## Wishes", "twelve rows | twenty rows", "s | t", "- | *"}) {
+        auto refused = finding("brief", "blocking", {edit});
+        const std::string noted = amendBrief(brief, refused);
+        CHECK(noted.starts_with("## Overrides (") && noted.ends_with("\n## Brief\n" + brief) && contains(refused[0].outcome, "noted above"));
+        CHECK(obligationsOf(noted).size() == 2 && obligationsOf(noted)[1].text == "ten rows");
+    }
+    auto minor = finding("brief", "minor", {});
+    CHECK_EQ(amendBrief(brief, minor), brief);
+    auto overruled = finding("brief", "overruled", {"ten rows | no rows"});
+    CHECK_EQ(amendBrief(brief, overruled), brief);
+    auto card = finding("dev-a", "blocking", {"words of a card | other words"});   // an edit of a card is not the brief's to note
+    CHECK_EQ(amendBrief(brief, card), brief);
+    auto unquoted = finding("brief", "major", {});
+    const std::string above = amendBrief(brief, unquoted);
+    CHECK(contains(above, "- amend the brief so a third is allowed\n"));
+    CHECK_EQ(amendBrief(above, unquoted), above);
+    auto table = finding("brief", "major", {"| a | b | | | a | c |"});   // a quote may hold bars
+    CHECK_EQ(amendBrief("| a | b |\n", table), std::string{"| a | c |\n"});
+
+    // A later decision on the same names supersedes the earlier one; a note the brief comes to say itself goes.
+    CHECK(decisionsOf(brief).empty());
+    const std::string decided = decideInBrief(brief, {" `speed` and `drag` are in metres in `dev-a`", " `rows` start at 0"});
+    const std::string again = decideInBrief(decided, {"`speed` and `drag` are in feet"});
+    CHECK(contains(decisionsOf(again), "in feet") && !contains(again, "metres") && contains(decisionsOf(again), "`rows` start at 0") && !contains(decisionsOf(again), "Kit"));
+    CHECK(again.ends_with("\n## Brief\n" + brief));
+    auto note = finding("brief", "major", {"no such words | `lives` and `score` start at 3"});
+    const std::string both = amendBrief(again, note);
+    CHECK(contains(both, "\n## Overrides (") && !decisionsOf(both).empty() && !contains(decisionsOf(both), "lives"));
+    auto edited = finding("brief", "major", {"ten rows | ten rows; `lives` and `score` start at 5"});
+    const std::string last = amendBrief(both, edited);
+    CHECK(!contains(last, "## Overrides") && contains(last, "start at 5") && !contains(last, "start at 3"));
+    auto decision = finding("brief", "major", {"are in feet | are in yards"});
+    CHECK(contains(decisionsOf(amendBrief(last, decision)), "are in yards"));
+
+    const PlanReply said = readPlanReply("FINDING | domain | brief | major | wrong\nREPLACE | a | b\n- REPLACE | c | d | e\nREPLACE | no new words |\nREPLACE the rest\nVERDICT: revise\n");
+    CHECK(said.findings.size() == 1 && said.findings[0].replaces == (std::vector<std::string>{" a | b", " c | d | e"}) && said.dropped.size() == 1);
+    CHECK(readPlanReply("FINDING | domain | brief | major | wrong\nREPLACE | a | half of what was m").findings[0].replaces.empty());   // cut off
+    CHECK(readPlanReply("REPLACE | a | b\nVERDICT: accept\n").dropped.size() == 1);
+}
+
 // A polish round adds only what has not been said; a distinct point about the same thing is kept.
 static void repeated()
 {
@@ -70,6 +130,7 @@ int main()
     }
     uncalled();
     repeated();
+    amended();
     {   // racer-tree-projects-leaves
         std::ifstream in(SUB0SQUAD_TEST_DATA "/design/browser-os.design.md", std::ios::binary);
         std::stringstream text;

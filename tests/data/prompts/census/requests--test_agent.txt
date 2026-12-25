@@ -304,7 +304,7 @@ Acceptance:
 - flow 29 shows its result
 - flow 30 shows its result
 - flow 31 shows its result
-Worked examples:
+Examples:
 - snake: getScore() starts 0
 - snake: move('up') then step() -> status 'playing'
 - snake: step() after eating food increments getScore()
@@ -331,7 +331,7 @@ createSnake(doc) returns { move(dir), step(), getScore(), getStatus() }. move('u
 Acceptance:
 - snake and pong behave as specified
 - tests fail against the stub
-Worked examples:
+Examples:
 - snake: getScore() starts 0
 - snake: move('up') then step() -> status 'playing'
 - snake: step() after eating food increments getScore()
@@ -357,7 +357,7 @@ createSnake(doc) returns { move(dir), step(), getScore(), getStatus() }. move('u
 Acceptance:
 - snake and pong behave as specified
 - tests fail against the stub
-Worked examples:
+Examples:
 - snake: getScore() starts 0
 - snake: move('up') then step() -> status 'playing'
 - snake: step() after eating food increments getScore()

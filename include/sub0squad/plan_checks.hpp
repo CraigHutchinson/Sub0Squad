@@ -88,6 +88,10 @@ void deriveGateCounts(Plan& plan, std::vector<std::string>* mends = nullptr);
 struct PlanFinding
 {
     std::string category, item, severity, text;
+    std::vector<std::string> replaces{};   ///< the edits of the design brief it asks for, each the `<old> | <new>` of a `REPLACE` line under it (brief_amend.hpp)
+    std::string outcome{};                 ///< what became of them
+    /// The finding as the author of a card is told it: with what the design brief says since.
+    [[nodiscard]] std::string told() const { return "[" + category + "] " + text + (outcome.empty() ? "" : " (" + outcome + ")"); }
     [[nodiscard]] bool blocks() const { return severity == "blocking"; }
     [[nodiscard]] bool needsWork() const { return severity == "blocking" || severity == "major"; }
 };
@@ -122,7 +126,7 @@ struct PlanReply
 {
     std::string verdict = "none";
     std::vector<PlanFinding> findings;
-    std::vector<std::string> dropped;   ///< `FINDING` lines that could not be read (not five parts, or no known severity)
+    std::vector<std::string> dropped;   ///< `FINDING` lines that could not be read (not five parts, or no known severity), and `REPLACE` lines that are not two parts under one
 };
 [[nodiscard]] PlanReply readPlanReply(std::string_view reply);
 

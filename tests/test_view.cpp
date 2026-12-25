@@ -3,6 +3,7 @@
 // give way in order and say what they were whole.
 #include "check.hpp"
 #include "recorded.hpp"
+#include "sub0squad/brief_amend.hpp"
 #include "fake_engine.hpp"
 #include "sub0squad/composer.hpp"
 #include "sub0squad/referee.hpp"
@@ -140,7 +141,7 @@ int main()
         Plan plan;
         for (const char* id : {"dev-a", "dev-b"}) { plan.items.emplace_back(); plan.items.back().id = id; plan.items.back().files = {std::string{id} + ".py"}; }
         CHECK(!agent::projectFiles({}, plan, dir, "dev-a").contains("@decisions/plan.md"));
-        recorded::put(dir / "design-brief.md", "# Brief\nshape\n## Decisions (binding)\n- names are lower case\n## Errata\nnone\n");
+        recorded::put(dir / "design-brief.md", decideInBrief("# Brief\nshape\n", {"names are lower case"}));
         CHECK(accept(dir, "dev-b", {{"dev-b.py", "def secret(x):\n    return x * 41\n"}}, "dev-b").has_value());
         recorded::put(dir / "nodes/dev-a/pass-1/referee.json", setAsideJson({{"tests/t.py", "exact timing"}}));
         recorded::put(dir / "nodes/dev-a/pass-1/gate.txt", "GATE FAIL\n");
@@ -152,7 +153,7 @@ int main()
         earlier.findings.push_back({"F1", "the sum is wrong", "dev-a.py:1", "a1", "", Question::wrong});
         recorded::put(dir / "nodes/dev-a/pass-1/review.json", toJson(earlier));
         const auto project = agent::projectFiles({}, plan, dir, "dev-a");
-        CHECK(project.at("@decisions/plan.md").text.find("names are lower case") != std::string::npos && project.at("@decisions/plan.md").text.find("none") == std::string::npos);
+        CHECK(project.at("@decisions/plan.md").text.find("names are lower case") != std::string::npos && project.at("@decisions/plan.md").text.find("shape") == std::string::npos);
         CHECK(project.at("@decisions/dev-a.md").text.find("`exact timing` of tests/t.py is set aside") != std::string::npos);
         const auto refused = agent::resolveRead({"dev-b.py", 1, 2, {}}, {}, project, 20000);
         CHECK(refused.text.find("refused: 'dev-b' is not part of your build") != std::string::npos && refused.text.find("CONCERN") != std::string::npos);

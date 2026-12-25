@@ -120,12 +120,17 @@ int planPerModule(PlanningRun& run)
         if (!isWebApp || idx != entryLeaf) return canonicalSrc(slugOf(m.id));
         return declaresFunctions(m.provides) ? "index.html` and `" + canonicalSrc(slugOf(m.id)) : std::string{"index.html"};
     };
-    const auto moduleIndex = [&] {
+    /// By module revised since the design: the signatures of its cards' stub, which stand in place of the design's `Provides:` (a finding may have changed them).
+    std::map<std::size_t, std::string> revisedNames;
+    /// The modules and what each provides. `revising` is the one whose cards the reader is shown whole.
+    const auto moduleIndex = [&](std::optional<std::size_t> revising) {
         std::string index;
         for (std::size_t i = 0; i < design->leaves.size(); ++i) {
             const DesignModule& m = design->leaves[i];
             index += "- " + m.id + " (`dev-" + slugOf(m.id) + "`, file: `" + fileOf(i) + "`)";
-            if (!m.provides.empty()) index += ": " + m.provides;
+            const auto revised = revisedNames.find(i);
+            const std::string& provides = revised != revisedNames.end() ? revised->second : m.provides;
+            if (!provides.empty() && revising != i) index += ": " + provides;
             index += "\n";
         }
         return index;
@@ -173,12 +178,14 @@ int planPerModule(PlanningRun& run)
         for (std::size_t i = 0; i < testDeps.size(); ++i) testDepsStr += (i ? ", " : "") + testDeps[i];
         std::string mUser = "# Request\n" + request + "\n";
         if (!designBriefText.empty()) mUser += "\n# Design Brief\n" + designBriefText + "\n";
-        mUser += "\n# All Modules\n" + moduleIndex();
+        // A revision amends the cards its module has: they say what it provides, and the design's line of it may be what a finding found wrong.
+        const bool revising = [&] { const std::scoped_lock lk(sharedMu); return !reviewNotes.empty() && !authored[idx].devItem.id.empty(); }();
+        mUser += "\n# All Modules\n" + moduleIndex(revising ? std::optional{idx} : std::nullopt);
         mUser += "\n# Target Module: " + m.id + "\n";
         if (const std::string existing = baseSource(dir, canonicalSrc(slugOf(m.id))); !existing.empty())
             mUser += "\n" + renderPrompt("planner/existing-module", {{"path", canonicalSrc(slugOf(m.id))}, {"source", existing}, {"signatures", signatureList(existing)}}) + "\n";
         if (!m.prose.empty()) mUser += m.prose + "\n";
-        if (!m.provides.empty()) mUser += "Provides: " + m.provides + "\n";
+        if (!m.provides.empty() && !revising) mUser += "Provides: " + m.provides + "\n";
         for (const auto& o : m.observable) mUser += "Observable: " + o + "\n";
         if (!m.check.empty()) mUser += "Check: " + m.check + "\n";
         {   // the brief's obligations the design gave this module (`Covers:`): its card is where each gets a check, or none does
@@ -371,6 +378,7 @@ int planPerModule(PlanningRun& run)
         const std::size_t workers = std::max<std::size_t>(1, std::min<std::size_t>(static_cast<std::size_t>(std::max(1, slots)), batch.size()));
         std::atomic<std::size_t> next{0};
         std::atomic<bool> ok{true};
+        std::vector<char> written(batch.size(), 0);
         std::vector<std::thread> pool;
         pool.reserve(workers);
         for (std::size_t w = 0; w < workers; ++w) {
@@ -380,11 +388,20 @@ int planPerModule(PlanningRun& run)
                     if (pos >= batch.size()) break;
                     const auto& [idx, notes] = batch[pos];
                     { std::scoped_lock lk(sharedMu); events::progress(static_cast<int>(pos), static_cast<int>(batch.size()), "planning " + design->leaves[idx].id); }
-                    if (!authorOne(idx, notes)) ok.store(false, std::memory_order_relaxed);   // the others are still authored
+                    if (authorOne(idx, notes)) written[pos] = 1;
+                    else ok.store(false, std::memory_order_relaxed);   // the others are still authored
                 }
             });
         }
         for (auto& t : pool) t.join();
+        for (std::size_t pos = 0; pos < batch.size(); ++pos) {   // between batches, so that every author of one batch is shown the same
+            const auto& [idx, notes] = batch[pos];
+            if (!written[pos] || notes.empty()) continue;
+            std::string names;
+            for (const PlanFile& stub : authored[idx].stubs)
+                if (const std::string here = signatureList(stub.content); !here.empty()) names += (names.empty() ? "" : ", ") + here;
+            if (!names.empty()) revisedNames[idx] = std::move(names);
+        }
         return ok.load();
     };
 

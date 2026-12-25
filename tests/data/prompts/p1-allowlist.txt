@@ -1,5 +1,5 @@
 agent_card| are named as follows (the file itself is not sh
-agent_card|\nWorked examples (facts the contract commits to
+agent_card|\nExamples (facts the contract commits to: the t
 architect|(The worked examples stay on the card whatever y
 architect|(mock planner) do what the card says and test on
 architect|(mock reviewer) address the remaining failed che
@@ -192,7 +192,6 @@ planner_modules|llm-planner: per-module '{}': acceptance taken f
 planner_modules|llm-planner: per-module plan held with unresolve
 planner_modules|llm-planner: pre-review static check found {} is
 planner_modules|planned {} item(s) per-module for '{}' on kit {}
-planner_review|\n## Decisions (binding: they settle what cards 
 planner_review|llm-planner: plan-review round {} asked a tester
 planner_review|llm-planner: plan-review: a settled disagreement
 planner_review|llm-planner: plan-review: no fewer blocking find

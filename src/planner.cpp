@@ -508,8 +508,16 @@ static int llmPlanner(const std::vector<std::string>& args)
                 rw.endArray();
             }
             rw.key("findings").beginArray();
-            for (const auto& f : rd.findings)
-                rw.beginObject().kv("category", f.category).kv("item", f.item).kv("severity", f.severity).kv("text", f.text).endObject();
+            for (const auto& f : rd.findings) {
+                rw.beginObject().kv("category", f.category).kv("item", f.item).kv("severity", f.severity).kv("text", f.text);
+                if (!f.replaces.empty()) {
+                    rw.key("replaces").beginArray();
+                    for (const auto& edit : f.replaces) rw.str(edit);
+                    rw.endArray();
+                }
+                if (!f.outcome.empty()) rw.kv("outcome", f.outcome);
+                rw.endObject();
+            }
             rw.endArray().endObject();
         }
         rw.endArray().endObject();

@@ -106,7 +106,7 @@ std::string examplesText(const WorkCard& c)
 {
     std::string out;
     for (const auto& e : c.examples) out += "- " + e + "\n";
-    return out.empty() ? out : "Worked examples:\n" + out;
+    return out.empty() ? out : "Examples:\n" + out;
 }
 
 /// The job's result, carried into the journal by the shim: what the workflow engine hands the tester.

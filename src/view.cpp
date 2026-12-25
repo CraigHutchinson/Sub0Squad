@@ -3,6 +3,7 @@
 #include "sub0squad/gate_records.hpp"
 #include "sub0squad/run_artefacts.hpp"
 #include "sub0squad/base_product.hpp"
+#include "sub0squad/brief_amend.hpp"
 #include "sub0squad/paths.hpp"
 #include "sub0squad/review.hpp"
 #include "sub0squad/referee.hpp"
@@ -33,7 +34,7 @@ std::string planCard(const WorkItem& item)
     for (std::size_t i = 0; i < item.files.size(); ++i) card << (i ? ", " : "") << item.files[i];
     card << "\n\n## Contract\n" << item.card.contract << "\n";
     if (!item.card.acceptance.empty()) { card << "\n## Acceptance\n"; for (const auto& line : item.card.acceptance) card << "- " << line << "\n"; }
-    if (!item.card.examples.empty()) { card << "\n## Worked examples\n"; for (const auto& line : item.card.examples) card << "- " << line << "\n"; }
+    if (!item.card.examples.empty()) { card << "\n## Examples\n"; for (const auto& line : item.card.examples) card << "- " << line << "\n"; }
     return card.str();
 }
 
@@ -90,16 +91,8 @@ std::map<std::string, ProjectFile> projectFiles(const std::map<std::string, std:
     // harness and its reviewer, by the same READ that reads a file.
     for (const auto& item : plan.items) files["@plan/" + item.id + ".md"] = {planCard(item), "the plan's card for " + item.id};
     // What settled a disagreement: the plan's decisions, and for this item what was arbitrated or set aside. Mounted only when there is one.
-    const std::string brief = readArtefact(dir, artefact::designBrief, {});
-    if (const auto at = brief.find("## Decisions"); at != std::string::npos) {
-        const auto next = brief.find("\n## ", at + 1);
-        std::string section = brief.substr(at, next == std::string::npos ? std::string::npos : next - at + 1);
-        for (auto again = brief.find("## Decisions", at + section.size()); again != std::string::npos; again = brief.find("## Decisions", again + 1)) {
-            const auto end = brief.find("\n## ", again + 1);
-            section += brief.substr(again, end == std::string::npos ? std::string::npos : end - again + 1);
-        }
-        files["@decisions/plan.md"] = {section, "what the plan review decided"};
-    }
+    if (const std::string decisions = decisionsOf(readArtefact(dir, artefact::designBrief, {})); !decisions.empty())
+        files["@decisions/plan.md"] = {decisions, "what the plan review decided"};
     if (const WorkItem* mine = plan.find(forItem)) {
         const WorkflowLayout layout{dir};
         const RunArtefacts record = RunArtefacts::load(dir, mine->id);

@@ -152,7 +152,7 @@ there is always scope for a kit to evolve. Hence two authorities:
 
 | Today | Becomes | Deleted |
 |---|---|---|
-| `## Errata` and `## Decisions (binding ...)` appended to `design-brief.md` (`planner_review.cpp`) | `review`-origin items: proposed, or accepted by plan decide when they conflict with no fixed item; the brief is rendered from the layer | both append blocks, `brief-as-left.md` rewrites |
+| `## Overrides` and `## Decisions (binding ...)` above `design-brief.md`, and its quoted edits (`brief_amend.cpp`) | `review`-origin items: proposed, or accepted by plan decide when they conflict with no fixed item; the brief is rendered from the layer | both blocks, `brief-as-left.md` rewrites |
 | `(proposed)` text read by nothing | standing, set by the harness | the prompt's marking rule becomes the quote rule |
 | `overrule` / `overruled` map (K10 backstop) | a contest settled by evidence (refused twice) | the map and its plumbing |
 | `R`/`a`/root-clause/`o` numbering; `rootClauseIds`; positional `o<n>` in `validator.cpp` | one key per item; `covers:` names keys | the duplicate `R` namespace, positional numbering |

@@ -24,7 +24,7 @@ Call sites are by file, not line. This index is not embedded in the binary. The 
 | `common/flexible-plan-item-rules` | Field rules for that shape | ids, files, deps, gate | - | `architect/flexible-decompose-system` | `cardBudget` (partial) |
 | `common/gap-polish-framework` | Shared quality checklist: gaps, observable verification, polish | shared by reviewer, polish and specialist workers; must stay Kit-neutral | - | `reviewer/system`, `reviewer/plan-polish-system`, `stance/specialist-piece` | none (partial) |
 | `reviewer/stub-left-out` | Stands for a stub's text in the plan a reviewer is shown | says what is left out | `planner_review.cpp` | - | none |
-| `common/plan-item-form` | JSON shape of one plan item (test-first) | format only | - | `architect/decompose-system`, `planner/system`, `planner/module-card-system`, `triage/needs-plan` | none (partial) |
+| `common/plan-item-form` | JSON shape of one plan item (test-first) | format only | - | `architect/decompose-system`, `planner/system`, `triage/needs-plan` | none (partial) |
 | `common/plan-item-rules` | Field rules for that shape | ids, files, deps, gate, card size | - | `architect/decompose-system`, `planner/system`, `triage/needs-plan` | `cardBudget` (partial) |
 | `designer/frame-system` | Think through subsystems and conventions before any module tree | design facts; writes no cards or code | `designer.cpp` | - | none |
 | `designer/covers` | Ask the root division to name, for each module, the design brief's obligations it meets | the obligation-to-module trace; the code refuses an obligation no module names | `designer.cpp`; census | - | none |
@@ -38,11 +38,12 @@ Call sites are by file, not line. This index is not embedded in the binary. The 
 | `designer/polish-system` | Polish pass over a converged design | gaps and depth; not a redesign | `designer.cpp` | - | none |
 | `designer/system` | Divide ONE module into its parts | module boundaries; writes no code | `designer.cpp`; census | - | none |
 | `planner/kit-index` | Kit list and catalogue rules for the planner | which Kit, and inspect before planning | `planner.cpp` | - | `index` |
-| `planner/module-card-system` | Write the test and dev cards for one leaf module | that leaf only; the design is fixed | `planner.cpp` | - | none (includes `common/plan-item-form`) |
+| `planner/module-card-system` | Write the test and dev cards for one leaf module | that leaf only; the design is fixed | `planner.cpp` | - | none (includes `planner/module-card-form`) |
+| `planner/module-card-form` | JSON shape of a module's two items | format only, without what the harness sets (`deps`) | - | `planner/module-card-system` | none (partial) |
 | `planner/prose` | Plan in plain prose before formatting | what to build and how to split; no JSON | `planner.cpp` | - | `discovery`, `kitIndex`, `oneSlot`, `projects`, `slots` |
 | `planner/system` | Turn a request into an executable plan-4 | the whole plan and its limitations | `planner.cpp` | - | `specialist`, `discovery`, `kits`, `kitIndex`, `slots`, `oneSlot` (+ partial tags). Note: `planner/prose.md` writes `{{!}}`, which the renderer reads as an empty authoring note, so it has no visible effect |
 | `reviewer/plan-polish-system` | Improvement pass on an already accepted plan | finish quality and blind spots; not correctness gating | `planner.cpp` | - | none (includes `common/gap-polish-framework`) |
-| `reviewer/plan-review-system` | Independent audit of a candidate plan before work starts | judges the plan only; never writes it | `planner.cpp` | - | none |
+| `reviewer/plan-review-system` | Independent audit of a candidate plan before work starts | judges the plan, never writes it; amends the design brief by quoted edits | `planner.cpp` | - | none |
 | `reviewer/rejected-retry` | Re-prompt after an unreadable review reply | corrected lines only | `reviewer.cpp`; census | - | `error` |
 | `reviewer/system` | Review one node's files against its contract and evidence | findings only; does not edit | `reviewer.cpp`; test `tests/test_reviewer.cpp` | - | none (includes `common/gap-polish-framework`) |
 | `stance/concern-syntax` | CONCERN block form | format only | `stance.cpp` | `stance/push-back` | none |
@@ -77,5 +78,5 @@ Call sites are by file, not line. This index is not embedded in the binary. The 
 | `common/stub-rule` | What a stub file must be | one rule, shared wherever a stub is described | - | `planner/module-card-system`, `planner/system`, `architect/decompose-system`, `architect/flexible-decompose-system`, `triage/needs-plan` | none |
 | `planner/existing-module` | What a module author is given when the module already exists (`--base`) | the file's source; the contract keeps what it has and states the change; not the design | `planner.cpp` |
 | `planner/card-rejected` | Re-prompt a module author whose cards were refused, after its own reply | quotes the refusal; changes nothing else | `planner.cpp` | - | `error` |
-| `planner/revision` | What a module author is given when a plan review sends its cards back | the previous cards and the findings; findings outrank the design | `planner.cpp` | - | `previous`, `findings` |
+| `planner/revision` | What a module author is given when a plan review sends its cards back | the previous cards and the findings; findings outrank the design of the module, and the brief is already amended | `planner.cpp` | - | `previous`, `findings` |
 | `planner/hollow-acceptance` | Why a module card whose acceptance names nothing observable is sent back | one rejection line | `planner.cpp` | - | none |
