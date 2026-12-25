@@ -368,6 +368,24 @@ Split: write
         fake::Engine unknown({{child("app.shell", "app.nothing")}, {child("app.shell", "")}});
         CHECK_EQ(runLlmDesigner({"--workflow-dir", d3.string(), "--engine", unknown.profile(), "--request", "x", "--timeout", "30"}), 0);
         CHECK_EQ(unknown.requestCount(), static_cast<std::size_t>(2));
+        // Every fault is said at once, with the modules there are: the one retry cannot answer a fault it was not told of (calc-haiku-full-3).
+        const fs::path d5 = makeTempDir("designer-needs");
+        fake::Engine lost({{child("app.shell", "app.parse, app.view") + child("app.view", "app.format, app.parse") + child("app.view.deep", "")},
+                           {child("app.shell", "app.view") + child("app.view", "")}});
+        CHECK_EQ(runLlmDesigner({"--workflow-dir", d5.string(), "--engine", lost.profile(), "--request", "x", "--timeout", "30"}), 0);
+        const std::string told = lost.requestCount() == 2 ? lost.requests()[1].last() : std::string{};
+        CHECK(told.contains("app.view needs app.format, which is no module") && told.contains("app.shell, app.view need app.parse, which is no module"));
+        CHECK(told.contains("The modules are: app.shell, app.view.") && told.contains("app.view.deep is not a child of app"));
+        // A division cut off at its limit is not a smaller design, though what arrived of it reads well.
+        const fs::path d6 = makeTempDir("designer-cut");
+        fake::Engine cut({{child("app.shell", ""), "length"}, {child("app.shell", "") + child("app.view", "")}});
+        CHECK_EQ(runLlmDesigner({"--workflow-dir", d6.string(), "--engine", cut.profile(), "--request", "x", "--timeout", "30"}), 0);
+        CHECK(cut.requestCount() == 2 && cut.requests()[1].last().contains("cut off at its limit") && slurp(d6 / "design.md").contains("## app.view"));
+        // Nor is a design brief.
+        const fs::path d7 = makeTempDir("designer-brief-cut");
+        fake::Engine half({{"## Kit Selection\nKit: web/app@1\n", "length"}});
+        CHECK_EQ(runLlmDesigner({"--workflow-dir", d7.string(), "--engine", half.profile(), "--request", "x", "--timeout", "30", "--frame"}), 2);
+        CHECK(!fs::exists(d7 / "design-brief.md"));
     }
     {   // A part that only tests is left out without asking again; a refusal is answered from the reply it refused, so its good parts are not lost.
         const auto part = [](const std::string& id, const std::string& needs) {

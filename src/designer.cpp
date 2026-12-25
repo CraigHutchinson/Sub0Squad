@@ -47,31 +47,43 @@ std::string leafNameOf(const std::string& id)
     return dot == std::string::npos ? id : id.substr(dot + 1);
 }
 
-/// What is wrong with the children as a set: a heading a level too deep, a sibling duplicate, a need nothing answers, a loop of needs. Empty: nothing.
-std::string slipsIn(const std::string& reply, const Section& parent, const std::vector<Section>& children, const std::set<std::string>& known)
+/// Everything wrong with the children as a set: a heading a level too deep, a sibling duplicate, a need nothing answers, a loop of needs. Empty: nothing.
+/// All of it at once, with the names that would be right: a division has one retry, so a fault it is not told of is the end of the run (calc-haiku-full-3:
+/// eight modules missing, one named on each of the two tries).
+std::vector<std::string> slipsIn(const std::string& reply, const Section& parent, const std::vector<Section>& children, const std::set<std::string>& known)
 {
+    std::vector<std::string> slips;
     for (std::size_t at = 0; (at = reply.find("## " + parent.id + ".", at)) != std::string::npos; ++at) {
         const std::string id = reply.substr(at + 3, reply.find_first_of(" \r\n", at + 3) - at - 3);
         if (const std::string leaf = leafNameOf(id); leaf == "test" || leaf == "tests") continue;   // test code at any depth is no module: left out, not refused
         if (id.find('.', parent.id.size() + 1) != std::string::npos)
-            return id + " is not a child of " + parent.id + ": every id is exactly one level below it (" + parent.id + ".<name>, no further dots)";
+            slips.push_back(id + " is not a child of " + parent.id + ": every id is exactly one level below it (" + parent.id + ".<name>, no further dots)");
     }
     for (const auto& c : children) {
         const std::string shortName = leafNameOf(c.id);
         for (const auto& need : parent.needs) {
             if (leafNameOf(need) == shortName)
-                return c.id + " duplicates existing module '" + need + "' that " + parent.id + " already needs: call " + need + " via Needs instead of recreating it as a child";
+                slips.push_back(c.id + " duplicates existing module '" + need + "' that " + parent.id + " already needs: call " + need + " via Needs instead of recreating it as a child");
         }
         // The same name under another parent is the same concern twice (calc-14: app.theme and app.page.theme), and two owners never agree in review.
         for (const auto& other : known)
-            if (other != c.id && other != parent.id && leafNameOf(other) == shortName && !parent.id.starts_with(other + "."))
-                return c.id + " and the existing module '" + other + "' are one concern named twice: name " + other + " in the Needs line of the part that uses it, and create no second one";
+            if (other != c.id && other != parent.id && leafNameOf(other) == shortName && !parent.id.starts_with(other + ".") && std::ranges::find(parent.needs, other) == parent.needs.end())
+                slips.push_back(c.id + " and the existing module '" + other + "' are one concern named twice: name " + other + " in the Needs line of the part that uses it, and create no second one");
     }
     std::map<std::string, const Section*> siblings;
     for (const auto& c : children) siblings[c.id] = &c;
+    std::map<std::string, std::string> missing;   // a needed module that is not there, and who needs it
     for (const auto& c : children)
         for (const auto& n : c.needs)
-            if (!siblings.contains(n) && !known.contains(n)) return c.id + " needs " + n + ", which is no module: name an id written here, or leave the line out";
+            if (!siblings.contains(n) && !known.contains(n)) missing[n] += (missing[n].empty() ? "" : ", ") + c.id;
+    if (!missing.empty()) {
+        std::string there;
+        for (const auto& [id, c] : siblings) there += (there.empty() ? "" : ", ") + id;
+        for (const auto& id : known)
+            if (id != "app" && !siblings.contains(id)) there += (there.empty() ? "" : ", ") + id;
+        for (const auto& [id, by] : missing) slips.push_back(by + (by.contains(',') ? " need " : " needs ") + id + ", which is no module");
+        slips.back() += ". The modules are: " + there + ". Write the section of each that is missing, or take its id out of the Needs line";
+    }
     std::set<std::string> clear;
     while (clear.size() < siblings.size()) {
         const std::size_t before = clear.size();
@@ -81,10 +93,11 @@ std::string slipsIn(const std::string& reply, const Section& parent, const std::
             std::string stuck;
             for (const auto& [id, c] : siblings)
                 if (!clear.contains(id)) stuck += (stuck.empty() ? "" : ", ") + id;
-            return "these modules need each other in a loop: " + stuck + ". Needs names only what a module calls";
+            slips.push_back("these modules need each other in a loop: " + stuck + ". Needs names only what a module calls");
+            break;
         }
     }
-    return {};
+    return slips;
 }
 
 constexpr const char* kSortClauses = R"(
@@ -144,15 +157,16 @@ Name the shared core first: a section `## app.core` whose Provides are the inter
 A function is offered by one module only: what two modules need belongs in their parent's core. The core never needs a feature.
 If nothing at all is shared, write `## app.core` with `Split: write - no shared service` and why.)";
 
-/// What the core rules refuse in the children of `parent`; empty: nothing.
-std::string coreSlips(const std::string& parent, const std::vector<Section>& children)
+/// Everything the core rules refuse in the children of `parent`; empty: nothing.
+std::vector<std::string> coreSlips(const std::string& parent, const std::vector<Section>& children)
 {
+    std::vector<std::string> slips;
     const std::string core = parent + ".core";
     const Section* kernel = nullptr;
     for (const auto& c : children)
         if (c.id == core) kernel = &c;
     if (parent == "app" && (!kernel || (kernel->provides.empty() && kernel->split.find("no shared service") == std::string::npos)))
-        return "there is no `## app.core` section with a Provides line: name the shared interfaces first, or say `Split: write - no shared service`";
+        slips.push_back("there is no `## app.core` section with a Provides line: name the shared interfaces first, or say `Split: write - no shared service`");
     std::map<std::string, std::string> offered;
     for (const auto& c : children) {
         const std::string& p = c.provides;
@@ -164,14 +178,14 @@ std::string coreSlips(const std::string& parent, const std::vector<Section>& chi
             const std::string name = p.substr(from, i - from);
             const auto [at, fresh] = offered.emplace(name, c.id);
             if (!fresh && at->second != c.id)
-                return name + " is provided by both " + at->second + " and " + c.id + ": offer it once, from " + core;
+                slips.push_back(name + " is provided by both " + at->second + " and " + c.id + ": offer it once, from " + core);
         }
     }
     if (kernel)
         for (const auto& need : kernel->needs)
             for (const auto& c : children)
-                if (c.id == need && c.id != core) return core + " needs " + need + ": the core never needs a feature";
-    return {};
+                if (c.id == need && c.id != core) slips.push_back(core + " needs " + need + ": the core never needs a feature");
+    return slips;
 }
 
 /// The `## id` sections of a reply that are direct children of `parent`; anything else is chatter.
@@ -242,6 +256,11 @@ static int llmDesigner(const std::vector<std::string>& args)
     const auto replyLimit = [&](const std::vector<ChatMessage>& messages) { return replyBudget(*engine, messages, runCap, 12000).tokens; };
     const int timeoutSec = std::atoi(jobArg(args, "timeout", "3300").c_str());
     agent::ModelCalls model(dir, "designer");
+    // A document the later steps build on: one cut off at its limit is not taken for a shorter one.
+    const auto askWhole = [&](const std::vector<ChatMessage>& messages, const agent::ModelCall& call) {
+        const int limit = replyLimit(messages);
+        return wholeReply(model.ask(*engine, messages, call, limit, timeoutSec), limit);
+    };
     const fs::path& storeDir = model.storeDir();
     RunStoreWriter* const runStore = model.store();
 
@@ -256,11 +275,6 @@ static int llmDesigner(const std::vector<std::string>& args)
     if (ideationRounds > 0) {
         std::string accumulated;
         std::string lastIdeationKey;
-    // A document the later steps build on: one cut off at its limit is not taken for a shorter one.
-    const auto askWhole = [&](const std::vector<ChatMessage>& messages, const agent::ModelCall& call) {
-        const int limit = replyLimit(messages);
-        return wholeReply(model.ask(*engine, messages, call, limit, timeoutSec), limit);
-    };
         for (int round = 1; round <= ideationRounds; ++round) {
             events::progress(calls, calls + ideationRounds - round + 2,
                              round == 1 ? "ideating feature axes (round 1)" : std::format("expanding ideation gaps & depth (round {})", round));
@@ -379,12 +393,18 @@ static int llmDesigner(const std::vector<std::string>& args)
                 deficiencies.push_back(c.id + ": left out, tests are not a module");
                 return true;
             });
-            problem = children.empty() ? "it has no `## " + parent.id + ".<name>` section" : "";
+            // Every fault of the division is said at once: it has one retry.
+            std::vector<std::string> slips;
+            if (reply->finishReason == "length") slips.push_back("it was cut off at its limit, so its last sections are missing: say less about each module");
+            if (children.empty()) slips.push_back("it has no `## " + parent.id + ".<name>` section");
             for (const auto& c : children)
                 if (!parent.provides.empty() && c.provides == parent.provides && c.observable == parent.observable)
-                    problem = c.id + " restates its parent: its Provides and Observable lines are the same. Give each child a part of the work";
-            if (problem.empty() && coreFirst) problem = coreSlips(parent.id, children);
-            if (problem.empty()) problem = slipsIn(reply->content, parent, children, known);
+                    slips.push_back(c.id + " restates its parent: its Provides and Observable lines are the same. Give each child a part of the work");
+            if (coreFirst && !children.empty())
+                for (auto& slip : coreSlips(parent.id, children)) slips.push_back(std::move(slip));
+            for (auto& slip : slipsIn(reply->content, parent, children, known)) slips.push_back(std::move(slip));
+            problem.clear();
+            for (const auto& slip : slips) problem += (problem.empty() ? "" : "; ") + slip;
             if (problem.empty() && parent.id == "app" && !obligations.empty()) {
                 std::vector<std::string> covers;
                 for (const auto& c : children) covers.push_back(c.covers);

@@ -192,7 +192,8 @@ int planPerModule(PlanningRun& run)
         mUser += "\nKit: " + kitId + "\nTest id: " + testId + "\nDev id: " + devId + "\nTest file: " + testFile + "\nSource file: " +
                  (isEntry ? "index.html, which you stub; a script of its own, only if it needs one, is " + srcFile : srcFile) + "\nTest deps: " + (testDepsStr.empty() ? "(none)" : testDepsStr) + "\nDev deps: " + depsStr + "\n";
         if (kitPtr && !kitPtr->planBrief.empty()) mUser += "Kit brief: " + kitPtr->planBrief + "\n";
-        // What the kit already supplies, from the files themselves: an author not told writes a card for a helper that is there (calc-haiku-8).
+        // What the kit already supplies, read from the files themselves with its signatures: an author not told writes a card for a helper that is there
+        // (calc-haiku-8), and one told only the names writes a test contract that cannot name the call (calc-haiku-11: createDom, startServer).
         if (kitPtr)
             if (const std::string supplied = suppliedView(*kitPtr, SuppliedDetail::index); !supplied.empty()) mUser += supplied + "\n";
         if (!reviewNotes.empty()) {   // a revision amends its own earlier cards; authored afresh it repeats what the design says and drops the finding
@@ -277,23 +278,31 @@ int planPerModule(PlanningRun& run)
             ti.deps = testDeps;
             di.deps = reqDeps;
             if (isEntry && std::ranges::find(di.files, "index.html") == di.files.end()) di.files.push_back("index.html");
-            if (ti.card.examples.size() < 3 || di.card.examples.size() < 3) return std::unexpected(std::string{"need >= 3 examples on both items"});
-            if (ti.card.contract.empty() || di.card.contract.empty()) return std::unexpected(std::string{"empty contract"});
+            {   // what is missing from the pair, all of it at once and by item
+                std::string lacking;
+                for (const WorkItem* item : {&ti, &di}) {
+                    if (item->card.contract.empty()) lacking += (lacking.empty() ? "" : "; ") + item->id + ": empty contract";
+                    if (item->card.examples.size() < 3) lacking += (lacking.empty() ? "" : "; ") + item->id + ": need >= 3 examples on both items, it has " + std::to_string(item->card.examples.size());
+                }
+                if (!lacking.empty()) return std::unexpected(lacking);
+            }
             if (hollowAcceptance(di.card.acceptance)) {
                 if (!hollowAsked) return std::unexpected(renderPrompt("planner/hollow-acceptance"));
                 // Asked once and answered the same way: the card's own worked examples are what can be observed. One card never costs the whole plan.
                 for (const auto& example : di.card.examples) di.card.acceptance.push_back("Observable: " + example);
                 std::println(stderr, "llm-planner: per-module '{}': acceptance taken from the card's examples", m.id);
             }
+            std::string stubless;
             for (const auto& f : di.files) {
                 const auto itS = std::ranges::find_if(stubs, [&](const PlanFile& s) { return s.path == f; });
                 const bool isJs = f.ends_with(".js") || f.ends_with(".mjs");
                 if (itS == stubs.end()) {
-                    if (isJs) return std::unexpected("missing FILE block with export declarations for " + f);
+                    if (isJs) { stubless += (stubless.empty() ? "" : "; ") + ("missing FILE block with export declarations for " + f); continue; }
                     stubs.push_back({f, f.ends_with(".html") ? "<!doctype html><meta charset=\"utf-8\"><body></body>\n" : (f.ends_with(".json") ? "{}\n" : "// stub\n")});
                 } else if (isJs && itS->content.find("export ") == std::string::npos && itS->content.find("export{") == std::string::npos && declaresFunctions(di.card.contract))
-                    return std::unexpected("stub FILE block for " + f + " has no export declarations");
+                    stubless += (stubless.empty() ? "" : "; ") + ("stub FILE block for " + f + " has no export declarations");
             }
+            if (!stubless.empty()) return std::unexpected(stubless);
             // What a plan holds every item to (card size, entry lengths, paths) is held here, to this pair: found at assembly it would refuse the whole plan.
             Plan pair;
             pair.kit = kitId;
