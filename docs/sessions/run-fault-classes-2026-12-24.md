@@ -1,6 +1,6 @@
 # Run faults as classes: collation, sweep and fixes (2026-12-24)
 
-Status: done for this pass (2026-12-24). Branches `fix/run-classes`, then `fix/run-classes-2` for calc-haiku-8 (section 6) and `fix/run-classes-3` for calc-haiku-full-1 (section 7). It follows the [resilience study](harness-resilience-2026-12-24.md) and the
+Status: done for this pass (2026-12-24). Branches `fix/run-classes`, then `fix/run-classes-2` for calc-haiku-8 (section 6) and `fix/run-classes-3` for calc-haiku-full-1 (sections 7 and 8), `-4` (section 9) and `-5` (section 10). It follows the [resilience study](harness-resilience-2026-12-24.md) and the
 [canvas file-path audit](canvas-file-path-audit-2026-12-24.md), and covers the faults that the real runs `calc-14` to `calc-21` and `calc-haiku-1` to
 `calc-haiku-7` showed (under `out/proving/e2e/`), the [interventions](../proving/interventions.md) rows 175 to 231 and the harness-diagnostics reports
 of `calc-haiku-6` (28) and `calc-haiku-7` (7). Each fault had been patched where it appeared. This pass asks what class each belongs to, sweeps the
@@ -258,3 +258,41 @@ review finding goes to the arbitrator), arbitration, the check judge, the design
 **The other reports.** 1, 8, 9: K14. 2, 3, 6: K15. 11 (the visual review's prompt named a Design Vision it was not given): the prompt says "where the
 project has them". 4 and 10 (errata are appended while the line they correct stays) and 5 (`openPage()`'s signature: a card author is shown the index of
 the supplied files, not their signatures) and 7 (a finding about a `src` the contract does not have; a revision can now dispute it) stand.
+
+## 10. calc-haiku-full-3 and calc-haiku-11 (branch `fix/run-classes-5`)
+
+**Why calc-haiku-full-3 failed.** Not the rule, and not the model. The division ran past the reply limit (17,477 and 22,416 tokens against 16,000). The
+`claude` command line then continues the reply itself, up to three turns, and its `result` holds the last turn only; the bridge returned that as the whole
+reply, `finish_reason: stop`. The designer got a division without its first eight modules, refused it for needing them (rightly), and showed the model the
+half it had received with "send all of it again, changing only what the refusal names". The model did that, twice. Checked with the real command line
+against a stand-in API on loopback (no model): two turns, `result` the second. `bridge/calls.jsonl` shows 40 continued calls in ten
+other runs (`turns` above 1), reviews among them; each lost whatever its earlier turns had written (none of it, where they only reasoned).
+
+| Class | What it is here | Fix | Rows |
+|---|---|---|---|
+| K5, K7 | Half a reply taken for all of it | The bridge joins every turn. A completion with no finish reason is an error, asked again of a hosted engine (section 5, item 1). A review, vision, brief or division cut at its limit is not taken as whole (`wholeReply`). A repeated request no longer leaves a blank message, which the command line refuses (three lost calls in calc-haiku-11). | 256, 257 |
+| **K16** | A reply limit that is a role's guess of its answer's length, while a reasoning model spends the same limit on both | One owner, `replyBudget` (engine.hpp), was the planner's; the reviewer (2,500), visual review (2,048), architect (4,500) and designer (12,000) now use it, and their figure is a least. The two "cut-off: reviewer" reports were 10,000 tokens each, in four turns, for no review. | 258 |
+| **K17** | A refusal that names one fault of several, with one retry to answer it | The division, the module cards and the node review name every fault of a kind at once; an unknown module is refused with the list of the modules there are. | 259 |
+| K10 | A role that is not told what the kit fixes decides it | `kitBriefSection` is the one text, with the rule that it holds; every design role gets it from one place (`kitFacts`), the plan's judges and the check judge too. Three prompt sentences that restated the rule are gone. Before the brief names a kit it is the one the request suggests, and says so. | 260 |
+| K6 | A card author given the supplied files' names, not their signatures | The view the workers have. The fake DOM's `add` says what it returns and how an event is sent. | 261 |
+| **K18** | A check no product can pass | `type` sets a value by script; Chrome refuses `1e999` in a number input that way, but a person can type it. The drive now presses the keys before it fails the step. | 262 |
+| K14 | A dispute that waits | dev-app-arithmetic's code was right at attempt 1; the test's helper asserted a literal. Its author said so, with the line, at attempt 2, but the ladder's "think first" came before "tests disputed", so attempt 3 said it again. A disputed test now goes to its owner first. Three attempts, not four. | 263 |
+
+**Case against.** K5: the joined text can hold a seam where the model restarted a line; the readers and gates see that, and the alternative lost the reply.
+K16: a runaway reply may now fill the window; the call's timeout and the stream guards stop it, as for the planner since it had this rule. K17: a long refusal
+can bury the first cause; each is one clause. K10: the brief costs each design call about a thousand tokens and tells an ideator about test helpers; a
+shorter "fixed facts" part would be the kit modularity work's to cut. K18: the page's number is still empty, so such a journey proves what a person sees and not that
+the parser met the text; that is the module test's. K14: a wrong dispute costs a tester pass; the tester is told to keep what is right.
+
+**Swept, not fixed.**
+
+- K17: the fork's skeleton check, `Plan::validate`, the architect's readers (`review.cpp`, `division.cpp`) stop at the first fault. They have three or more
+  tries, or name the choices.
+- K16: the workers' `--max-tokens` (3,000 by default) is a size limit on purpose (a reply past it divides the item). The validator's 12,000 stays the reserve
+  its turns are composed around. A cut plan review keeps the findings that arrived.
+- K6, K10: the node reviewer and the architect's arbitrate, answer and revise modes are shown neither the kit brief nor the signatures; the visual review needs neither.
+- `projectDesign` ends the designer with no retry when a leaf has no `Check`.
+
+**The other reports of calc-haiku-11.** 4, 6: the design's `Check:` line asked an entry module for a test of the page, which another item writes: a check is
+not matched to the item that can run it (open; the plan checks are the place). 5: `openPage`'s path, answered by the signatures. 7: the plan's `scaffold` is
+empty in the polished plan the reviewer is shown while the stubs are listed under another heading (open). 3, 8, 9: K18.
