@@ -177,6 +177,9 @@ def kit_rules(kit_id):
     path = REPO / "registry" / "kits" / kit_id / "kit.json"
     try:
         kit = json.loads(path.read_text())
+        for name in kit.get("parts", []):   # a part gives the fields its files need (the kit loader merges them the same way)
+            fields = REPO / "registry" / "parts" / name / "part.json"
+            kit.update(json.loads(fields.read_text()) if fields.is_file() else {})   # a part may only ship files
     except (OSError, ValueError):
         return {}
     style = (kit.get("deliverableStyle", "") + " " + kit.get("description", "")).lower()
