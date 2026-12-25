@@ -10,9 +10,11 @@ tests read it instead of folders they build by hand, so a reader and the writer 
     golden_run.py update HOME_FILE   write that run as the new golden (after a change to what the writer writes; review the diff)
 """
 import json
+import os
 import pathlib
 import re
 import shutil
+import subprocess
 import sys
 import tempfile
 
@@ -133,6 +135,14 @@ def drift(fresh, golden):
     return out
 
 
+def record_faults(home):
+    """What `project check-record` says of the run just written, asked of the build that wrote it; "" when its files and its record agree."""
+    exe = json.loads((home / "state" / "run-info.json").read_text())["exe"]
+    done = subprocess.run([exe, "project", "check-record", str(home / "state" / "workflows" / "w-000001")], capture_output=True, text=True, timeout=30,
+                          env=dict(os.environ, SUB0SQUAD_HOME=str(home)))
+    return "" if done.returncode == 0 else done.stdout + done.stderr
+
+
 def home_of(home_file):
     return pathlib.Path(pathlib.Path(home_file).read_text().strip())
 
@@ -142,6 +152,9 @@ def main(argv):
         print(__doc__, file=sys.stderr)
         return 2
     home = home_of(argv[1])
+    if disagreement := record_faults(home):
+        print("golden run: the run's files and its record disagree:\n" + disagreement, file=sys.stderr)
+        return 1
     with tempfile.TemporaryDirectory() as tmp:
         fresh = pathlib.Path(tmp) / "run"
         private = export(home, fresh)

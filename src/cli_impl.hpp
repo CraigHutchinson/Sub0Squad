@@ -1,7 +1,7 @@
 #pragma once
 /// @file cli_impl.hpp
 /// The command line's private header: what its translation units share. `cli.cpp` is the dispatch and the usage text; `cli_jobs.cpp` the job commands
-/// (submit, status, logs, wait, cancel, resume, ping, check, stop); `cli_project.cpp` the workflow commands (do, project, request); `cli_tools.cpp` the
+/// (submit, status, logs, wait, cancel, resume, ping, check, stop); `cli_project.cpp` the workflow commands (do, project, request); `cli_record.cpp` those that read one workflow's run store (project bundle, check-record); `cli_tools.cpp` the
 /// commands that are tools around a run (serve, portal, replay, qa, recall, plan-lint). `client.cpp` is only the connection to the daemon.
 
 #include "sub0squad/paths.hpp"
@@ -47,6 +47,10 @@ bool takeAllowMismatch(int& argc, char** argv);
 [[nodiscard]] int doRequest(const RuntimePaths& paths, int argc, char** argv, std::string* replyOut);
 [[nodiscard]] int cmdRequest(const RuntimePaths& paths, int argc, char** argv);
 [[nodiscard]] int cmdProject(const RuntimePaths& paths, int argc, char** argv);
+
+// Over one workflow's run store, no daemon needed (cli_record.cpp). `argc`/`argv` start at the sub-command word.
+[[nodiscard]] int cmdBundle(const RuntimePaths& paths, int argc, char** argv);
+[[nodiscard]] int cmdCheckRecord(const RuntimePaths& paths, int argc, char** argv);
 
 // Tools around a run (cli_tools.cpp). These take the whole command line (argv[1] is the command word).
 [[nodiscard]] int cmdServe(const RuntimePaths& paths, int argc, char** argv);

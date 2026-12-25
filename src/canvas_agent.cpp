@@ -422,9 +422,24 @@ int runCanvasAttempt(const AttemptContext& a)
         for (const auto& t : a.item->gate.tests) if (const std::string src = slurp(attemptDir / "ws" / t); !src.empty()) testSources[t] = src;
         issues = parseIssues(all.empty() ? text : all, blockIndex, testSources);
         if (runStore) {
-            (void)runStore->putLayer("issues", "squad-gate", issues);
+            // On the store an issue is its node's: two nodes failing alike are two items, and a reader asks for one node's by `item`, not by what a key contains.
+            const auto keyOf = [&](const LayerItem& issue) { return issue.key.empty() ? std::string{} : "issues/" + a.item->id + "/" + issue.key; };
+            std::vector<sub0canvas::ItemInput> inputs;
+            for (const LayerItem& issue : issues) {
+                sub0canvas::ItemInput& in = inputs.emplace_back();
+                in.item = issue;
+                in.item.key = keyOf(issue);
+                in.data = std::format("{{\"item\":\"{}\",\"attempt\":{}}}", a.item->id, a.attempt);
+            }
+            (void)runStore->putLayer("issues", "squad-gate", inputs);
             for (auto& issue : issues)   // what the store holds is what the verdict is built from; an item it did not take (an empty key) stays as parsed
-                if (const auto* held = runStore->store().item(issue.key)) { const int number = issue.number; issue = held->item; issue.number = number; }
+                if (const auto* held = runStore->store().item(keyOf(issue))) {
+                    const int number = issue.number;
+                    std::string key = std::move(issue.key);
+                    issue = held->item;
+                    issue.number = number;
+                    issue.key = std::move(key);
+                }
         }
         std::map<std::string, int> revisions;
         for (const auto& path : canvas.paths()) revisions[path] = canvas.revision(path);

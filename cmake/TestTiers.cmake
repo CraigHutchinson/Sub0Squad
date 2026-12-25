@@ -26,7 +26,7 @@ set(otherLinkProofs ${SUB0SQUAD_LINK_PROOFS})
 list(REMOVE_ITEM otherLinkProofs link_presentation)
 
 sub0squad_label_tests(structure smoke build_current layering test_reporting dependency_selftest link_presentation test_topic test_cli_docs test_scorecard test_plan_bench test_context_report test_run_kpis test_requirements_census test_select_tests test_dom_stub test_measure test_browser_keys test_portal_inbox_browser test_dependency_versions)
-sub0squad_label_tests(workflow  smoke test_coverage test_run_store test_run_document)
+sub0squad_label_tests(workflow  smoke test_coverage test_run_store test_record_check test_run_document)
 sub0squad_label_tests(structure full  ${otherLinkProofs})
 sub0squad_label_tests(kernel    smoke test_job_spec test_journal test_layout test_footprint)
 sub0squad_label_tests(kernel    full  test_job_store test_shim test_idle test_host_guard test_archive test_adapter m0_graph_growth)

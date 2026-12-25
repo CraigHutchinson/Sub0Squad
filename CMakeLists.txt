@@ -228,6 +228,7 @@ sub0squad_add_test(test_predicate domain)
 # The topic test (GW10): the squad's code names no project of its own; the allowlist only shrinks.
 sub0squad_add_test(test_coverage domain)
 sub0squad_add_test(test_run_store domain)
+sub0squad_add_test(test_record_check domain)
 sub0squad_add_test(test_run_document presentation)
 set_tests_properties(test_run_document PROPERTIES TIMEOUT 120)
 sub0squad_add_test(test_topic kernel)

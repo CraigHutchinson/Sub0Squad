@@ -659,6 +659,26 @@ int main(int, char** argv)
         CHECK(waitWorkflow(sq, wf, "succeeded", 90000));
         CHECK(sq.cli({"project", "plan", wf, "--file", planFile.string()}).exitCode != 0);  // no longer awaiting
     }
+    { // A bundle is made to be handed on: it names no directory of this machine, and a node's bundle holds that node's issues only.
+        Squad sq(exe, "projbundle");
+        const auto wfDir = sq.home() / "w-000009";
+        std::filesystem::create_directories(wfDir);
+        { std::ofstream o(wfDir / "report.md"); o << "Built in " << wfDir.string() << "/product\n"; }
+        {
+            sub0squad::RunStoreWriter w(sub0squad::RunStoreWriter::segmentPath(wfDir / "store", "gate"), "w-000009", "gate");
+            for (const char* node : {"app", "dev-app"}) {
+                sub0canvas::ItemInput in;
+                in.item = {"issues", 0, "error", "t", std::string{"fault of "} + node, {}, std::string{"issues/"} + node + "/k"};
+                in.data = std::string{"{\"item\":\""} + node + "\"}";
+                CHECK(w.putItem("issues", "squad-gate", in).has_value());
+            }
+        }
+        const std::string all = sq.cli({"project", "bundle", wfDir.string(), "--scope", "all"}).out;
+        CHECK(all.find("# Workflow Bundle: w-000009") != std::string::npos && all.find("Built in product") != std::string::npos);
+        CHECK(all.find(sq.home().string()) == std::string::npos);
+        const std::string node = sq.cli({"project", "bundle", wfDir.string(), "--scope", "node:app"}).out;
+        CHECK(node.find("fault of app") != std::string::npos && node.find("fault of dev-app") == std::string::npos);
+    }
     { // A request in any script arrives as it was typed: on Windows a program's arguments are in the system's code page unless it asks for UTF-8 (a request
       // with a dash like this one was refused by the daemon as invalid UTF-8). The escapes are UTF-8 bytes: an em dash, an e acute and a CJK character.
         Squad sq(exe, "projutf8");

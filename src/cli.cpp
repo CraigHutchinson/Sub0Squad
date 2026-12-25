@@ -66,6 +66,7 @@ const char* const kUsage =
     "  project pause ID | resume ID [--stop-after STAGE|NODE] | retry ID [NODE...] [--no-downstream] [--stop-after STAGE|NODE] [--guide NODE TEXT]   checkpoint, resume, or retry failed/named nodes with optional scoped guidance\n"
     "  project recheck-engine ID ENGINE    arm one authorised half-open trial after restoring access\n"
     "  project bundle WF [--scope plan|node:ID|product|all] [--out FILE]   export an offline review bundle from the workflow and Canvas store\n"
+    "  project check-record WF [--report] [--json]   whether the run's files and its recorded items agree; --report publishes what does not on the harness layer\n"
     "  --process clarified                  a planning stage first: what the request leaves open (platform, executor) is asked ONCE in the inbox\n"
     "                                       (`request list`, then `request answer ID r-1 --answer go` or `--answer platform=python`); --defaults asks nothing\n"
     "  project answers [--forget]           the remembered answers to the planning questions\n"
