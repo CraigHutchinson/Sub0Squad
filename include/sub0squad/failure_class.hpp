@@ -57,4 +57,12 @@ enum class FailureClass
 /// Parses a canonical snake_case failure class name, or returns nullopt if unknown.
 [[nodiscard]] std::optional<FailureClass> parseFailureClass(std::string_view text) noexcept;
 
+/// What an engine's or provider's error text says went wrong: a rate limit, a used-up quota (a subscription's spent 5-hour or weekly limit included), a
+/// refused key, or an engine that is down.
+[[nodiscard]] FailureClass classifyProviderError(std::string_view message);
+
+/// The class of an engine error that only the owner or time can cure (`quotaExhausted`, `authRequired`): every later call would meet it too. nullopt for any
+/// other error. HTTP 402 is a cap or quota, 401 and 403 a refused key; a spent limit is known by its words, whatever status carried them.
+[[nodiscard]] std::optional<FailureClass> providerStop(std::string_view error);
+
 }  // namespace sub0squad

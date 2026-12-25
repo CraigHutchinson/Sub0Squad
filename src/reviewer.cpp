@@ -222,7 +222,7 @@ std::expected<Review, std::string> readReply(const std::string& reply, const Pla
 
 }  // namespace
 
-int runLlmReviewer(const std::vector<std::string>& args)
+static int llmReviewer(const std::vector<std::string>& args)
 {
     std::setvbuf(stdout, nullptr, _IOLBF, 0);
     const fs::path dir = jobArg(args, "workflow-dir");
@@ -307,6 +307,11 @@ int runLlmReviewer(const std::vector<std::string>& args)
     }
     std::println("DECLINED: {}", lastError);
     return 3;
+}
+
+int runLlmReviewer(const std::vector<std::string>& args)
+{
+    return agent::providerBound([&] { return llmReviewer(args); });
 }
 
 }  // namespace sub0squad

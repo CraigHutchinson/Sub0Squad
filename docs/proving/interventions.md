@@ -3,7 +3,7 @@
 **Rule:** every manual fix is a missing self-mending rule—unfinished until it has (a) a regression fixture, (b) a detector, and (c) a mending action.
 Classes: **H** harness · **P** plan/architect · **M** model weakness · **C** contract/test · **I** infra/host · **O** operation.
 
-**Next new row number: `251`.**
+**Next new row number: `252`.**
 Resolved historical rows (1–106, pre-consolidation) are preserved verbatim in [../archive.md](../archive.md) (commit `9902b38`). Only **built self-mending tables** and **open / unverified rows** stay here.
 
 ## Built Self-Mending Data
@@ -186,6 +186,7 @@ Resolved historical rows (1–106, pre-consolidation) are preserved verbatim in 
 | 248 | H | The visual review was sent `drive.png` and the first three `drive-*.png` of fifteen, by a fixed cap, and said PASS; the reviewer itself said the divide-by-zero shot was not attached (calc-haiku-9): a check that judged less than it claims. | Every journey's shot is attached (`collectDriveImages`, now public). | `test_reviewer`. |
 | 249 | H | Every observable's "by its module's tests" read "no test ran" while 74 tests passed (calc-haiku-9): node's TAP gives a location only for a failed test, so a passing test had no file; the test of the column built its results by hand with files filled in. | The node runner adds a second reporter that writes each test point's file in the TAP's order (`Program::pointFiles`), and `parseTap` takes it for a test with no location: every reader of a test's file (the module-test column, the gate's own-tests count, the baseline match) gets it. The test reads TAP as node writes it. | `test_runner_node` (real node, two files), `test_reviewer`. |
 | 250 | H | A repair line said "13 total tests passing" counting only the validation checks (calc-haiku-9). | The line names both runs: the module tests re-run and the validation tests. | read in the next run's report. |
+| 251 | H | A spent subscription limit ("You've hit your 5-hour limit · resets 12:30am") was read as an engine that is down (HTTP 502): two runs failed ("designer failed twice", "validation failed twice") instead of pausing. Behind it, a stop was each role's to notice: the validator took a visual review nobody made as passed, the check judge's lost reply as "no corrections", a plan polish or a worker's later turn went on without its call, and a review the provider stopped twice left the node `unreviewed` (calc-haiku-10, calc-haiku-full-2). | The bridge and `classifyProviderError` know a spent limit by its words. One owner for every role: `providerStop` names the errors only the owner or time cures, `noteEngineError` keeps the first, no call is made after it, and `providerBound`, around each role's run, ends the job stopped (exit 2, its class in the result), whatever the role made of it. The run pauses; resumed, the job has the replies it had. A stopped review, arbitration, revision, referee or repair review is asked again and spends no try (`asksAgain`). | `test_failure_class`, `test_claude_bridge`, `test_loop_engine` (`loop-review-provider-stopped`), `test_reviewer`, `test_module_planner`. |
 
 ## Unbuilt Self-Mending Infrastructure
 

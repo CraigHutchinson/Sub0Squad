@@ -781,7 +781,7 @@ int runCanvasAttempt(const AttemptContext& a)
             recordActivityTouch(runStore, "agent", a.itemId, std::string{toString(workOf(*a.item))}, a.itemId, "", a.attempt, callKey,
                                 "shown", "refused", "", "", 0, 0, a.itemId, reply.error());
             std::println(stderr, "llm-agent: engine call failed: {}", reply.error());
-            if (!haveFiles) { recordAttemptFailure(attemptDir, "agent", FailureClass::engineUnavailable, "the engine call of turn " + std::to_string(call) + " failed: " + reply.error()); return 2; }
+            if (!haveFiles) { recordAttemptFailure(attemptDir, "agent", providerStopped().value_or(FailureClass::engineUnavailable), "the engine call of turn " + std::to_string(call) + " failed: " + reply.error()); return 2; }
             break;
         }
         recordCall(attemptDir, call, a.engine.name, *reply);   // one record per engine call: `run coverage` counts these (backbone review D3)

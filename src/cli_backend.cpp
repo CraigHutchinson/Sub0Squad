@@ -1,6 +1,7 @@
 #include "sub0squad/gate_records.hpp"
 #include "sub0squad/prompts.hpp"
 #include "sub0squad/cli_backend.hpp"
+#include "sub0squad/failure_class.hpp"
 #include "agent_impl.hpp"
 #include "sub0squad/paths.hpp"
 
@@ -31,31 +32,6 @@ namespace sub0squad {
 namespace fs = std::filesystem;
 
 namespace {
-
-std::string toLowerCopy(std::string_view text)
-{
-    std::string out;
-    out.reserve(text.size());
-    for (const char c : text) out.push_back(static_cast<char>(std::tolower(static_cast<unsigned char>(c))));
-    return out;
-}
-
-bool containsAny(std::string_view haystackLower, std::initializer_list<std::string_view> needles) noexcept
-{
-    for (const auto needle : needles) {
-        if (haystackLower.find(needle) != std::string_view::npos) return true;
-    }
-    return false;
-}
-
-FailureClass classifyProviderError(std::string_view message) noexcept
-{
-    const std::string lower = toLowerCopy(message);
-    if (containsAny(lower, {"rate_limit", "rate limit", "429", "too many requests"})) return FailureClass::rateLimited;
-    if (containsAny(lower, {"quota", "credit", "usage limit", "billing"})) return FailureClass::quotaExhausted;
-    if (containsAny(lower, {"auth", "401", "unauthorized", "api key", "invalid x-api-key"})) return FailureClass::authRequired;
-    return FailureClass::engineUnavailable;
-}
 
 fs::path resolveExecutable(const std::string& exe)
 {

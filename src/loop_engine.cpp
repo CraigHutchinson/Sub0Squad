@@ -556,7 +556,7 @@ Ask askParentFlow(const PassCtx& c, const WorkItem& item, int pass, const std::s
     // Requests of nodes under one parent that are open together are settled by ONE job of that parent (12.6): the first node's flow starts it with every request in its text
     // and names the others (`--merged`); each of those waits for it and is told its answer. A request raised after the job started is a request of its own.
     if (const MergedJob leader = mergedLeaderOf(c, req->id); leader.found) {
-        if (!leader.job || !terminalJob(leader.job) || leader.job->state == JobState::lost) return Ask::waiting;   // the job is the first node's: it runs it again if it was lost
+        if (!leader.job || !terminalJob(leader.job) || leader.job->state == JobState::lost || asksAgain(c.st, *leader.job)) return Ask::waiting;   // the job is the first node's: it runs it again if it was lost or stopped
         const auto settled = contractChangeFromJson(readText(passDir(wf, leader.job->spec.item, static_cast<int>(leader.job->spec.attempt)) / "contract.json"));
         WorkflowAction answer;
         answer.kind = WorkflowAction::Kind::answerRequest;
@@ -590,6 +590,7 @@ Ask askParentFlow(const PassCtx& c, const WorkItem& item, int pass, const std::s
     };
     if (!job) { c.out.push_back(begin()); return Ask::waiting; }
     if (!terminalJob(job)) return Ask::waiting;
+    if (asksAgain(c.st, *job)) { c.out.push_back(begin()); return Ask::waiting; }
     if (job->state == JobState::lost && c.process.lostJob == "rerun" &&
         retryLost(wf, id, pass, lostCount(c.mine, "revise", id, pass), "The parent of '" + id + "' cannot answer", "The revise job for pass " + std::to_string(pass) + " was lost twice. Repair the cause, then answer retry; nothing is spent.", begin, c.out))
         return Ask::waiting;
@@ -727,6 +728,7 @@ std::string critiqueAndDecide(const PassCtx& c, const LoopNode& node)
             const JobRecord* job = arbitrationJobOf(c.mine, id, pass, question);
             const auto startIt = [&] { return start(arbitrateJob(wf, c.st, id, pass, question, c.rules.wall)); };
             if (!job) { c.out.push_back(startIt()); return {}; }
+            if (asksAgain(c.st, *job)) { c.out.push_back(startIt()); return {}; }
             if (job->state == JobState::lost && rerun) {
                 if (!retryLost(wf, id, pass, lostArbitrations(c.mine, id, pass, question), "The arbitrator of '" + id + "' cannot run", "The arbitration of pass " + std::to_string(pass) + " was lost twice. Repair the cause, then answer retry; nothing is spent.", startIt, c.out)) return id;
                 return {};
@@ -839,6 +841,7 @@ std::string critiqueAndDecide(const PassCtx& c, const LoopNode& node)
             for (const bool second : {false, true}) {
                 const JobRecord* job = second ? secondJobRecord : reviewJobRecord;
                 if (!job || (second && !panel)) continue;
+                if (asksAgain(c.st, *job)) { c.out.push_back(start(build(second))); return {}; }
                 if (job->state == JobState::lost && rerun) {
                     const auto begin = [&] { return start(build(second)); };
                     if (!retryLost(wf, id, pass, lostCount(c.mine, "review", id, pass), "The review of '" + id + "' cannot run", "The review of pass " + std::to_string(pass) + " was lost twice. Repair the cause, then answer retry; nothing is spent.", begin, c.out)) return id;
@@ -848,7 +851,7 @@ std::string critiqueAndDecide(const PassCtx& c, const LoopNode& node)
                 // node goes on unreviewed and says so (`reviewFailed`): it is never taken for an accept (calc-haiku-7).
                 if (job->state == JobState::failed) {
                     const auto failed = std::ranges::count_if(c.mine.of(id), [&](const JobRecord* j) {
-                        return j->spec.role == "review" && j->spec.attempt == pass && j->state == JobState::failed && (std::ranges::find(j->spec.argv, "--panel") != j->spec.argv.end()) == second; });
+                        return j->spec.role == "review" && j->spec.attempt == pass && j->state == JobState::failed && !stoppedByProvider(*j) && (std::ranges::find(j->spec.argv, "--panel") != j->spec.argv.end()) == second; });
                     if (failed < 2) { c.out.push_back(start(build(second))); return {}; }
                     if (!second) reviewFailed = true;
                 }

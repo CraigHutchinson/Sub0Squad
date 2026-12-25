@@ -585,7 +585,7 @@ VisualReading readVisualReview(const std::string& content, const std::string& fi
     return out;
 }
 
-int runLlmValidator(const std::vector<std::string>& args)
+static int llmValidator(const std::vector<std::string>& args)
 {
     std::setvbuf(stdout, nullptr, _IOLBF, 0);
     const fs::path dir = jobArg(args, "workflow-dir");
@@ -1303,6 +1303,11 @@ int runLlmValidator(const std::vector<std::string>& args)
     }
     std::println("VALIDATION PASS: {} sys-* test file(s) added, {} total tests passed, {} model call(s)", sysTestsCreated.size(), done.passed, calls);
     return 0;
+}
+
+int runLlmValidator(const std::vector<std::string>& args)
+{
+    return agent::providerBound([&] { return llmValidator(args); });
 }
 
 }  // namespace sub0squad

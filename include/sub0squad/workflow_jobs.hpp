@@ -125,6 +125,9 @@ struct ConcernSaid { std::string kind, text; };
 [[nodiscard]] bool faultedByHarness(const JobRecord& job);
 /// Whether the job failed on a used-up cap or quota or a refused key: only the owner can repair it.
 [[nodiscard]] bool stoppedByProvider(const JobRecord& job);
+/// Whether a judge's job (review, arbitration, revision, repair review) is to be started again as the one it was because the provider stopped it: it judged
+/// nothing and spends no try. The new job waits behind the used-up engine, and the run pauses until the owner resumes it.
+[[nodiscard]] bool asksAgain(const WorkflowSettings& settings, const JobRecord& job);
 /// Engine identity from a job's profile or named engine lease.
 [[nodiscard]] std::string engineNameOf(const JobSpec& spec);
 /// A gate that could not judge: it left no verdict (killed, or lost), or says the harness is at fault. The work is not to blame.

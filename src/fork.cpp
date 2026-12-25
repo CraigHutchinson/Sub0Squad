@@ -36,6 +36,7 @@
 #include "sub0squad/outline.hpp"
 #include "sub0squad/run_store.hpp"
 #include "sub0squad/sandbox.hpp"
+#include "model_calls.hpp"
 #include "sub0squad/stance.hpp"
 #include "sub0squad/node.hpp"
 
@@ -473,8 +474,10 @@ ForkResult runCanvasFork(const ForkOptions& o)
     struct Reports { std::mutex mutex; std::unique_ptr<RunStoreWriter> writer; };   // one writer for the job's sections, which call at once
     const auto reportsTo = std::make_shared<Reports>();
     const ChatFn chat = [rawChat, callNumber, attemptDir, diagnostics, reportsTo, dir = o.dir, writer = "fork-" + o.itemId + "-a" + std::to_string(o.attempt)](
-                            const EngineProfile& e, const std::vector<ChatMessage>& m, int maxTokens, int timeoutSec, const StreamGuard& guard) {
+                            const EngineProfile& e, const std::vector<ChatMessage>& m, int maxTokens, int timeoutSec, const StreamGuard& guard) -> std::expected<ChatResult, std::string> {
+        if (std::string stopped = providerStopError(); !stopped.empty()) return std::unexpected(std::move(stopped));   // as ModelCalls::ask: nothing more is asked
         auto reply = rawChat(e, diagnostics ? withHarnessDiagnostics(m) : m, maxTokens, timeoutSec, guard);
+        if (!reply) noteEngineError(reply.error());
         if (reply) recordCall(attemptDir, ++*callNumber, e.name, *reply);
         if (reply && diagnostics) {
             std::vector<HarnessReport> reports = takeHarnessReports(reply->content);
@@ -1231,7 +1234,7 @@ ForkResult runCanvasFork(const ForkOptions& o)
     }
 }
 
-int runLlmFork(const std::vector<std::string>& args)
+static int llmFork(const std::vector<std::string>& args)
 {
     std::setvbuf(stdout, nullptr, _IOLBF, 0);
     ForkOptions o;
@@ -1296,6 +1299,11 @@ int runLlmFork(const std::vector<std::string>& args)
     // gate's exit 3 there; alone, the fork's own exit code is 3).
     if (jobArg(args, "agent-exit", "0") == "1") return r.exitCode == 2 ? 2 : 0;
     return r.exitCode;
+}
+
+int runLlmFork(const std::vector<std::string>& args)
+{
+    return agent::providerBound([&] { return llmFork(args); });
 }
 
 }  // namespace sub0squad

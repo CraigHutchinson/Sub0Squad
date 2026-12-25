@@ -37,6 +37,9 @@ if 'OVER' in prompt:
     print(json.dumps({'is_error': True, 'subtype': 'success', 'usage': usage,
                       'result': "API Error: Claude's response exceeded the 2500 output token maximum. To configure this behavior, set the CLAUDE_CODE_MAX_OUTPUT_TOKENS environment variable."}))
     sys.exit(1)
+if 'HOURS' in prompt or 'WEEKLY' in prompt:
+    said = "You've hit your 5-hour limit \u00b7 resets 12:30am (Europe/London)" if 'HOURS' in prompt else "You've hit your weekly limit \u00b7 resets Mon 9am"
+    print(json.dumps({'is_error': True, 'subtype': 'success', 'result': said})); sys.exit(1)
 if 'LIMIT' in prompt:
     print('Claude AI usage limit reached'); sys.exit(1)
 stop = 'refusal' if 'REFUSE' in prompt else 'max_tokens' if 'LONG' in prompt else 'end_turn'
@@ -85,11 +88,11 @@ class CallTest(Fixture):
         self.assertEqual(claude_cli.call(self.cli, "claude-haiku-5-5", "", "REFUSE")["finish"], "content_filter")
         over = claude_cli.call(self.cli, "claude-haiku-5-5", "", "OVER")   # the command line's error for a reply past its limit is a cut-off, and is charged
         self.assertEqual((over["finish"], over["text"], over["usage"]["output"]), ("length", "", 400))
-        for prompt, kind in (("BUDGET", "quota_exhausted"), ("LIMIT", "quota_exhausted")):
+        for prompt, kind in (("BUDGET", "quota_exhausted"), ("LIMIT", "quota_exhausted"), ("HOURS", "quota_exhausted"), ("WEEKLY", "quota_exhausted")):
             with self.assertRaises(claude_cli.ClaudeError) as caught:
                 claude_cli.call(self.cli, "claude-haiku-5-5", "", prompt)
             self.assertEqual(caught.exception.kind, kind)
-        self.assertEqual(caught.exception.usage, {})
+            self.assertFalse(prompt == "LIMIT" and caught.exception.usage)
 
     def test_prices_follow_the_table_and_haikus_long_prompt_tier(self):
         self.assertAlmostEqual(prices.cost("claude-sonnet-5-6", {"input": 1e6, "cacheRead": 1e6, "output": 1e6}), 12.10)
@@ -229,6 +232,7 @@ class BridgeTest(Served):
 
     def test_a_provider_stop_is_a_402_and_its_usage_is_still_charged(self):
         self.assertEqual(self.refusal({"messages": [{"role": "user", "content": "BUDGET"}]}), 402)
+        self.assertEqual(self.refusal({"messages": [{"role": "user", "content": "HOURS"}]}), 402)   # a spent subscription limit pauses a run, as a used-up cap does
         self.assertEqual(self.meter.report()["tokens_cached"], 3000)
         self.assertEqual(json.loads((self.root / "calls.jsonl").read_text().splitlines()[-1])["error"], "quota_exhausted")
 

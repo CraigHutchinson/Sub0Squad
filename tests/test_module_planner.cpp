@@ -349,7 +349,7 @@ int main()
                 return fake::Reply{"FINDING | domain | dev-app-beta | blocking | units\nFINDING | brief-errata | brief | major | negative numbers are numbers too\nVERDICT: revise\n"};
             return fake::Reply{.content = "spend cap, call limit or bucket used up", .status = 402};
         });
-        CHECK_EQ(runLlmPlanner(paid(capped)), 1);
+        CHECK_EQ(runLlmPlanner(paid(capped)), 2);   // stopped, not refused: the job judged nothing
         fake::Engine raised([](const fake::Request&, int) { return fake::Reply{"VERDICT: accept\n"}; });
         CHECK_EQ(runLlmPlanner(paid(raised)), 0);
         CHECK_EQ(raised.requestCount(), std::size_t{1});   // the review the cap stopped
@@ -365,7 +365,7 @@ int main()
         };
         std::atomic<int> alphaAsked{0};
         fake::Engine flaky([&](const fake::Request& r, int) {
-            if (about(r, "app.alpha")) return alphaAsked++ == 0 ? fake::Reply{.content = "spend cap, call limit or bucket used up", .status = 402} : fake::Reply{alpha};
+            if (about(r, "app.alpha")) return alphaAsked++ == 0 ? fake::Reply{.content = "a passing fault", .status = 400} : fake::Reply{alpha};
             if (about(r, "app.beta")) return fake::Reply{beta};
             return fake::Reply{"no verdict here"};
         });

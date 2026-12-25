@@ -265,7 +265,7 @@ int runMockArchitect(const std::vector<std::string>& args)
     return 64;
 }
 
-int runLlmArchitect(const std::vector<std::string>& args)
+static int llmArchitect(const std::vector<std::string>& args)
 {
     std::setvbuf(stdout, nullptr, _IOLBF, 0);  // a killed job must not lose what it already printed
     const std::string mode = jobArg(args, "mode"), itemId = jobArg(args, "item");
@@ -603,6 +603,11 @@ int runLlmArchitect(const std::vector<std::string>& args)
     }
     std::println("DECLINED: {}", lastError);
     return 3;
+}
+
+int runLlmArchitect(const std::vector<std::string>& args)
+{
+    return agent::providerBound([&] { return llmArchitect(args); });
 }
 
 }  // namespace sub0squad

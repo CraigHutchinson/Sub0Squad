@@ -13,6 +13,7 @@ cached at all. What a call wrote to and read from the cache is in its usage, so 
 """
 import json
 import os
+import re
 import subprocess
 import tempfile
 import time
@@ -39,8 +40,15 @@ class ClaudeError(RuntimeError):
         self.kind, self.usage = kind, usage or {}
 
 
+# A subscription's spent allowance, in the command line's words ("You've hit your 5-hour limit · resets 12:30am", weekly and per-model alike): waiting for
+# the reset is the only cure, so it is a used-up quota and never an engine that is down (calc-haiku-10, calc-haiku-full-2: two runs failed on it).
+SPENT_LIMIT = re.compile(r"(hit|reached|exceeded) your .{0,40}limit|(hour|weekly|daily|session|usage|opus|sonnet|haiku) limit\b.{0,40}(reset|reached)|out of .{0,20}usage")
+
+
 def kind_of(text):
     lower = text.lower()
+    if SPENT_LIMIT.search(lower):
+        return "quota_exhausted"
     return next((kind for word, kind in FAILURES if word in lower), "engine_unavailable")
 
 

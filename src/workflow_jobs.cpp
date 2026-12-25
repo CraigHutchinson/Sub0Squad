@@ -520,6 +520,8 @@ bool stoppedByProvider(const JobRecord& job)
     return fault && (*fault == FailureClass::quotaExhausted || *fault == FailureClass::authRequired);
 }
 
+bool asksAgain(const WorkflowSettings& settings, const JobRecord& job) { return settings.engineHealth && stoppedByProvider(job); }
+
 bool faultedByHarness(const JobRecord& job)
 {
     if (job.state != JobState::failed) return false;
@@ -1097,6 +1099,7 @@ bool refereed(const WorkflowRecord& wf, const WorkflowSettings& st, const NodeRu
     constexpr int kMostReferees = 3;
     const WorkflowLayout layout{std::filesystem::path{wf.spec.sandboxDir}};
     if (v.referee && static_cast<int>(v.referee->spec.attempt) == n) {
+        if (asksAgain(st, *v.referee)) { out.push_back(start(architectJob(wf, st, *v.item, n, "referee", rules.wall))); return true; }
         if (std::filesystem::exists(layout.passDir(v.item->id, n) / "referee-applied")) return false;
         if (setAsideIn(sub0platform::readFileText(layout.passDir(v.item->id, n) / "referee.json")).empty()) return false;
         for (const auto& dep : v.item->deps)
@@ -1408,7 +1411,7 @@ void advanceLeaf(const NodeCtx& nc, const NodeView& v, std::vector<WorkflowActio
                     const bool llm = wf.spec.agent == "llm";
                     const auto reviewer = llm ? chatEngine(wf, st, "reviewer") : std::nullopt;
                     const bool reviewAvailable = !llm || (reviewer && !reviewer->isCli());
-                    if (!v.repairReview && !options.empty() && reviewAvailable) {
+                    if ((!v.repairReview || asksAgain(st, *v.repairReview)) && !options.empty() && reviewAvailable) {
                         JobSpec job = baseJob(wf, st, "repair-review", llm ? "llm-architect" : "mock-architect", "local", llm ? rules.wall.reviewLlm : rules.wall.reviewOther);
                         job.item = v.item->id; job.attempt = n;
                         job.argv = {st.exe, job.tool, "--mode", "repair-review", "--workflow-dir", wf.spec.sandboxDir, "--item", job.item, "--attempt", std::to_string(n)};

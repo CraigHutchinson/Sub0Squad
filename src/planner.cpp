@@ -377,7 +377,7 @@ std::vector<std::size_t> leavesForFinding(const std::string& item, const std::ve
     return named.empty() ? under : named;
 }
 
-int runLlmPlanner(const std::vector<std::string>& args)
+static int llmPlanner(const std::vector<std::string>& args)
 {
     std::setvbuf(stdout, nullptr, _IOLBF, 0);
     const fs::path dir = jobArg(args, "workflow-dir");
@@ -663,6 +663,11 @@ int runLlmPlanner(const std::vector<std::string>& args)
                     .appendReadAnswer = appendReadAnswer};
     const bool perModule = std::find(args.begin(), args.end(), "--per-module") != args.end();
     return perModule && design && !design->leaves.empty() ? planPerModule(run) : planAsDocument(run);
+}
+
+int runLlmPlanner(const std::vector<std::string>& args)
+{
+    return agent::providerBound([&] { return llmPlanner(args); });
 }
 
 }  // namespace sub0squad

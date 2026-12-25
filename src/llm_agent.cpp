@@ -40,7 +40,7 @@ namespace sub0squad {
 namespace fs = std::filesystem;
 using namespace agent;
 
-int runLlmAgent(const std::vector<std::string>& args)
+static int llmAgent(const std::vector<std::string>& args)
 {
     std::setvbuf(stdout, nullptr, _IOLBF, 0);  // a killed job must not lose what it already printed
     const fs::path dir = jobArg(args, "workflow-dir");
@@ -236,7 +236,7 @@ int runLlmAgent(const std::vector<std::string>& args)
             recordActivityTouch(runStore, "agent", itemId, std::string{toString(workOf(*item))}, itemId, "", attempt, callKey,
                                 "shown", "refused", "", "", 0, 0, itemId, reply.error());
             std::println(stderr, "llm-agent: engine call failed: {}", reply.error());
-            if (!haveFiles) { recordAttemptFailure(attemptDir, "agent", FailureClass::engineUnavailable, "the engine call of turn " + std::to_string(turn) + " failed: " + reply.error()); return 2; }
+            if (!haveFiles) { recordAttemptFailure(attemptDir, "agent", providerStopped().value_or(FailureClass::engineUnavailable), "the engine call of turn " + std::to_string(turn) + " failed: " + reply.error()); return 2; }
             break;  // keep the files of the earlier turn
         }
         ++turns;
@@ -435,6 +435,11 @@ int runLlmAgent(const std::vector<std::string>& args)
         return 4;
     }
     return 0;
+}
+
+int runLlmAgent(const std::vector<std::string>& args)
+{
+    return agent::providerBound([&] { return llmAgent(args); });
 }
 
 }  // namespace sub0squad

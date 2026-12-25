@@ -9,6 +9,7 @@
 #include <cstdlib>
 #include <format>
 #include <functional>
+#include <print>
 
 namespace sub0squad::agent {
 
@@ -30,6 +31,42 @@ std::string requestKey(const EngineProfile& engine, const std::vector<ChatMessag
 
 }  // namespace
 
+namespace {
+std::mutex stopMutex;
+std::string stopError;   // the first error that ended this job's calls (providerStop), or empty
+}  // namespace
+
+std::string providerStopError()
+{
+    const std::scoped_lock lock(stopMutex);
+    return stopError;
+}
+
+std::optional<FailureClass> providerStopped()
+{
+    return providerStop(providerStopError());
+}
+
+void noteEngineError(const std::string& error)
+{
+    const std::scoped_lock lock(stopMutex);
+    if (stopError.empty() && providerStop(error)) stopError = error;
+}
+
+int providerBound(const std::function<int()>& role)
+{
+    {
+        const std::scoped_lock lock(stopMutex);
+        stopError.clear();
+    }
+    const int code = role();
+    const auto stopped = providerStopped();
+    if (!stopped) return code;
+    std::println(stderr, "the provider stopped answering, so this job judged nothing: {}", providerStopError());
+    (void)publishResult(std::format("{{\"failureClass\":\"{}\"}}", toString(*stopped)));
+    return 2;
+}
+
 ModelCalls::ModelCalls(const std::filesystem::path& workflowDir, const std::string& writerName)
     : storeDir_(workflowDir / "store"), document_(workflowDir.filename().string()),
       writer_(std::make_unique<RunStoreWriter>(RunStoreWriter::segmentPath(storeDir_, writerName), document_, writerName)), replies_(workflowDir / "replies" / writerName),
@@ -47,6 +84,7 @@ ModelCalls::ModelCalls(const std::filesystem::path& workflowDir, const std::stri
 std::expected<ChatResult, std::string> ModelCalls::ask(const EngineProfile& engine, const std::vector<ChatMessage>& messages, const ModelCall& call, int maxTokens,
                                                        int timeoutSec, const DeltaSink& also, const StreamGuard& guard)
 {
+    if (std::string stopped = providerStopError(); !stopped.empty()) return std::unexpected(std::move(stopped));   // the provider answers nobody: nothing more is asked
     const bool paid = engine.leavesMachine();
     // The developer option: the call is asked for harness reports (harness_diagnostics.hpp). Off, `sent` is the caller's messages, untouched.
     const bool diagnostics = harnessDiagnosticsOn();
@@ -84,10 +122,7 @@ std::expected<ChatResult, std::string> ModelCalls::ask(const EngineProfile& engi
     if (paid) std::filesystem::create_directories(replies_, ec);
     if (!reply) {
         if (paid) (void)sub0platform::writeFile(lost, reply.error() + "\n");
-        // A used-up cap or quota, or a refused key: said in the job's result, so the workflow pauses for the owner instead of failing (or retrying at once).
-        const std::string& why = reply.error();
-        if (why.contains("HTTP 402") || why.contains("quota")) (void)publishResult(R"({"failureClass":"quota_exhausted"})");
-        else if (why.contains("HTTP 401") || why.contains("HTTP 403")) (void)publishResult(R"({"failureClass":"auth_required"})");
+        noteEngineError(reply.error());
         recordVerdictInStore(writer_.get(), storeDir_, call.part, call.section, call.attempt, call.turn, "the engine call failed: " + reply.error());
         return reply;
     }

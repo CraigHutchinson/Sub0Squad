@@ -5,13 +5,16 @@
 
 #include "sub0squad/call_usage.hpp"
 #include "sub0squad/engine.hpp"
+#include "sub0squad/failure_class.hpp"
 #include "sub0squad/run_store.hpp"
 
 #include <expected>
 #include <filesystem>
+#include <functional>
 #include <map>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <set>
 #include <string>
 #include <vector>
@@ -27,6 +30,17 @@ struct ModelCall
     std::string role = "agent";
     int attempt = 1, turn = 0;
 };
+
+/// A provider that stopped answering this job (`providerStop`: a used-up cap, quota or subscription limit, a refused key) is the end of the job, whatever
+/// the role made of it: a reviewer's "not reviewed", a loop's "no corrections" or a file kept from an earlier turn is not a judgement. One owner for every
+/// role: `noteEngineError` remembers the first such error, no call is made after it, and `providerBound`, around each role's whole run, ends the job as
+/// stopped (exit 2, the class in its result), so the workflow pauses and the resumed job runs again with the replies it had
+/// (calc-haiku-10, calc-haiku-full-2: a spent 5-hour limit failed two runs).
+[[nodiscard]] std::optional<FailureClass> providerStopped();
+/// The error the calls of a stopped job get without being made; empty while none is stopped.
+[[nodiscard]] std::string providerStopError();
+void noteEngineError(const std::string& error);
+[[nodiscard]] int providerBound(const std::function<int()>& role);
 
 /// Every member may be called from several threads at once.
 class ModelCalls

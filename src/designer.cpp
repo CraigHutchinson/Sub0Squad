@@ -220,7 +220,7 @@ std::vector<Section> childrenIn(const std::string& reply, const std::string& par
 
 }  // namespace
 
-int runLlmDesigner(const std::vector<std::string>& args)
+static int llmDesigner(const std::vector<std::string>& args)
 {
     std::setvbuf(stdout, nullptr, _IOLBF, 0);
     const fs::path dir = jobArg(args, "workflow-dir");
@@ -529,6 +529,11 @@ int runLlmDesigner(const std::vector<std::string>& args)
     if (!notes.empty()) files::writeFile(dir / "design-deficiencies.txt", notes);
     std::print("designed {} leaf module(s) in {} call(s)\n{}", projected->leaves.size(), calls, notes);
     return 0;
+}
+
+int runLlmDesigner(const std::vector<std::string>& args)
+{
+    return agent::providerBound([&] { return llmDesigner(args); });
 }
 
 }  // namespace sub0squad

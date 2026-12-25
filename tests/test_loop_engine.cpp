@@ -235,6 +235,22 @@ int main()
         CHECK(accept && accept->decisionJson.find("unreviewed") != std::string::npos);
         CHECK(accept && accept->decisionJson.find("accepted-with-deficiencies") != std::string::npos);
     }
+    {   // a review the provider stopped (a spent limit) judged nothing and is no failed review: it is asked again as often as that happens, never "unreviewed"
+        SCENARIO("loop-review-provider-stopped");
+        Sandbox sb;
+        Sim s = startLoop(sb, process, planOf());
+        EngineHealthStore health;
+        s.settings.engineHealth = &health;
+        auto acts = authorAndGate(s, "a", 1);
+        for (int i = 0; i < 3; ++i) {
+            CHECK(acts.size() == 1 && acts[0].kind == WorkflowAction::Kind::startJob && acts[0].job.role == "review");
+            const auto ids = s.run(acts);
+            if (ids.empty()) break;
+            s.finishJob(ids[0], JobState::failed, R"({"code":2,"result":{"failureClass":"quota_exhausted"}})");
+            acts = s.step();
+            CHECK(!hasDecision(acts, "accept"));
+        }
+    }
     {
         SCENARIO("loop-fresh-context-reviewer");
         Sandbox sb;
