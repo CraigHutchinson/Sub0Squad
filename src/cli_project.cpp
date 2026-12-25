@@ -833,6 +833,9 @@ int cmdProject(const RuntimePaths& paths, int argc, char** argv)
         return 0;
     }
     if (sub == "bundle") return cmdBundle(paths, argc, argv);
+    if (sub == "items") return cmdItems(paths, argc, argv);
+    if (sub == "show") return cmdShow(paths, argc, argv);
+    if (sub == "accepted") return cmdAccepted(paths, argc, argv);
     if (sub == "check-record") return cmdCheckRecord(paths, argc, argv);
     if (sub == "plan") {
         std::string id, file;

@@ -31,6 +31,8 @@ import urllib.request
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(REPO / "validation"))
+import run_record  # noqa: E402
 RUNS = REPO / "out" / "element-runs"
 RESULTS = REPO / "docs" / "proving" / "element-runs" / "results.csv"
 PINS = REPO / "docs" / "proving" / "element-runs" / "identity.json"
@@ -206,8 +208,9 @@ def workflow_dir(home: Path, wf: str = "w-000001") -> Path:
 
 
 def ledger_records(home: Path, wf: str = "w-000001") -> list[dict]:
-    rows = jsonl(workflow_dir(home, wf) / "store" / "segments" / "ledger.ndjson")
-    return [r["payload"]["data"] for r in rows if r.get("kind") == "item.put@1" and r.get("payload", {}).get("data", {}).get("schema") == "ledger-1"]
+    if not (workflow_dir(home, wf) / "store").is_dir():
+        return []
+    return [item["data"] for item in run_record.items(workflow_dir(home, wf), "bench") if item.get("data", {}).get("schema") == "ledger-1"]
 
 
 def model_calls(root: Path) -> list[dict]:

@@ -1,4 +1,5 @@
-// The commands that read one workflow's run store and its working copies without a daemon: the bundle to hand on, and the check that the two agree.
+// The commands that read one workflow's run store and its working copies without a daemon: the bundle to hand on, the items
+// and accepted work any reader asks for (validation/run_record.py is the Python tools' way to them), and the check that the two agree.
 #include "cli_impl.hpp"
 
 #include "json_util.hpp"
@@ -198,6 +199,170 @@ int cmdBundle(const RuntimePaths& paths, int argc, char** argv)
     } else {
         std::fwrite(result.data(), 1, result.size(), stdout);
     }
+    return 0;
+}
+
+namespace {
+
+/// One item as every reader outside the program sees it: what the store holds of it, its data as written, and with `texts` the bodies it names.
+void writeItem(json::Writer& w, const sub0canvas::Store& store, const sub0canvas::StoredItem& it, const std::vector<std::pair<std::string, std::string>>* texts)
+{
+    w.beginObject().kv("key", it.item.key).kv("layer", it.item.layer).kv("kind", it.item.kind).kv("title", it.item.title).kv("detail", it.item.detail)
+        .kv("state", sub0canvas::stateName(it.state)).kv("source", it.source).kv("node", itemNodeOf(it)).kv("writer", it.updated.writer.writer).kv("time", it.updated.time);
+    if (it.lastTransition) w.key("transition").beginObject().kv("actor", it.lastTransition->actor).kv("reason", it.lastTransition->reason).endObject();
+    w.key("tags").beginArray();
+    for (const auto& tag : it.tags) w.str(tag);
+    w.endArray().key("links").beginArray();
+    for (const auto& link : it.links) w.beginObject().kv("kind", link.kind).kv("key", link.key).endObject();
+    w.endArray().key("linkedFrom").beginArray();
+    for (const auto& back : store.linksTo(it.item.key)) w.beginObject().kv("kind", back.kind).kv("key", back.fromKey).endObject();
+    w.endArray();
+    if (!it.data.empty()) w.kvRaw("data", it.data);
+    if (texts) {
+        w.key("texts").beginObject();
+        for (const auto& [field, text] : *texts) w.kv(field, text);
+        w.endObject();
+    }
+    w.endObject();
+}
+
+/// The bodies an item's data names, by field: `bodyId`, and the `...TextId` ones a transcript has.
+std::vector<std::pair<std::string, std::string>> itemTexts(const fs::path& workflowDir, const sub0canvas::StoredItem& it)
+{
+    std::vector<std::pair<std::string, std::string>> out;
+    if (it.data.empty()) return out;
+    try {
+        json::withObject(it.data, [&](simdjson::ondemand::object& object) {
+            for (auto field : object) {
+                const std::string key{json::keyOf(field)};
+                if (key != "bodyId" && !key.ends_with("TextId")) continue;
+                if (auto text = readBody(workflowDir / "store", json::toString(field.value()))) out.emplace_back(key, std::move(*text));
+            }
+        });
+    } catch (const simdjson::simdjson_error&) {
+        return {};
+    }
+    return out;
+}
+
+}  // namespace
+
+int cmdItems(const RuntimePaths& paths, int argc, char** argv)
+{
+    std::string target, node;
+    bool jsonOut = false, texts = false, all = false, anyNode = true;
+    sub0canvas::Query q;
+    for (int i = 1; i < argc; ++i) {
+        const std::string_view a{argv[i]};
+        const bool more = i + 1 < argc;
+        if (a == "--layer" && more) q.layers.insert(argv[++i]);
+        else if (a == "--kind" && more) q.kinds.insert(argv[++i]);
+        else if (a == "--state" && more) q.states.insert(argv[++i]);
+        else if (a == "--find" && more) q.text = argv[++i];
+        else if (a == "--node" && more) { node = argv[++i]; anyNode = false; }
+        else if (a == "--private") all = true;
+        else if (a == "--texts") texts = true;
+        else if (a == "--json") jsonOut = true;
+        else if (!a.starts_with("--") && target.empty()) target = a;
+        else { std::println(stderr, "project items: unknown option '{}'", a); return 2; }
+    }
+    if (target.empty()) { std::println(stderr, "usage: sub0squad project items WF [--layer L]... [--kind K]... [--node ID] [--state S]... [--find TEXT] [--private] [--texts] [--json]"); return 2; }
+    const auto dir = workflowDirOf(paths, target);
+    if (!dir) { std::println(stderr, "project items: {}", dir.error()); return 2; }
+    const LoadedRunStore loaded = loadRunStore(*dir / "store");
+    sub0canvas::Query every = q;
+    every.hiddenTagPrefixes.clear();
+    const auto wanted = [&](const sub0canvas::Query& query) {
+        auto items = loaded.store.items(query);
+        if (!anyNode) std::erase_if(items, [&](const auto* it) { return itemNodeOf(*it) != node; });
+        return items;
+    };
+    const auto items = wanted(all ? every : q);
+    const std::size_t hidden = wanted(every).size() - items.size();
+    if (jsonOut) {
+        json::Writer w;
+        w.beginObject().kv("workflow", dir->filename().string()).kv("hidden", static_cast<std::int64_t>(hidden)).key("items").beginArray();
+        for (const auto* it : items) {
+            const auto held = texts ? itemTexts(*dir, *it) : std::vector<std::pair<std::string, std::string>>{};
+            writeItem(w, loaded.store, *it, texts ? &held : nullptr);
+        }
+        w.endArray().endObject();
+        std::println("{}", w.take());
+        return 0;
+    }
+    for (const auto* it : items) {
+        std::println("{:<9} {}  {}", sub0canvas::stateName(it->state), it->item.key, it->item.title);
+        if (texts) for (const auto& [field, text] : itemTexts(*dir, *it)) std::println("{}", text);
+    }
+    if (hidden > 0) std::println(stderr, "{} item(s) are private to this machine (--private shows them)", hidden);
+    return 0;
+}
+
+int cmdShow(const RuntimePaths& paths, int argc, char** argv)
+{
+    std::string target, key;
+    bool jsonOut = false;
+    for (int i = 1; i < argc; ++i) {
+        const std::string_view a{argv[i]};
+        if (a == "--json") jsonOut = true;
+        else if (!a.starts_with("--") && target.empty()) target = a;
+        else if (!a.starts_with("--") && key.empty()) key = a;
+        else { std::println(stderr, "project show: unknown option '{}'", a); return 2; }
+    }
+    if (key.empty()) { std::println(stderr, "usage: sub0squad project show WF KEY [--json]"); return 2; }
+    const auto dir = workflowDirOf(paths, target);
+    if (!dir) { std::println(stderr, "project show: {}", dir.error()); return 2; }
+    const LoadedRunStore loaded = loadRunStore(*dir / "store");
+    const auto* it = loaded.store.item(key);
+    if (!it) { std::println(stderr, "project show: the run has no item '{}' (`project items {}`)", key, target); return 1; }
+    const auto texts = itemTexts(*dir, *it);
+    if (jsonOut) {
+        json::Writer w;
+        writeItem(w, loaded.store, *it, &texts);
+        std::println("{}", w.take());
+        return 0;
+    }
+    std::println("{} [{}] by {} at {}", it->item.key, sub0canvas::stateName(it->state), it->updated.writer.writer, it->updated.time);
+    std::println("{}", it->item.title);
+    if (it->lastTransition) std::println("{}: {}", it->lastTransition->actor, it->lastTransition->reason);
+    for (const auto& link : it->links) std::println("  {} {}", link.kind, link.key);
+    for (const auto& back : loaded.store.linksTo(key)) std::println("  {} of {}", back.kind, back.fromKey);
+    for (const auto& [field, text] : texts) std::println("\n{}", text);
+    if (texts.empty() && !it->item.detail.empty()) std::println("\n{}", it->item.detail);
+    return 0;
+}
+
+int cmdAccepted(const RuntimePaths& paths, int argc, char** argv)
+{
+    std::string target, only;
+    bool jsonOut = false;
+    for (int i = 1; i < argc; ++i) {
+        const std::string_view a{argv[i]};
+        if (a == "--json") jsonOut = true;
+        else if (!a.starts_with("--") && target.empty()) target = a;
+        else if (!a.starts_with("--") && only.empty()) only = a;
+        else { std::println(stderr, "project accepted: unknown option '{}'", a); return 2; }
+    }
+    if (target.empty()) { std::println(stderr, "usage: sub0squad project accepted WF [NODE] [--json]"); return 2; }
+    const auto dir = workflowDirOf(paths, target);
+    if (!dir) { std::println(stderr, "project accepted: {}", dir.error()); return 2; }
+    std::error_code ec;
+    std::vector<std::string> nodes;
+    for (const auto& entry : fs::directory_iterator(WorkflowLayout{*dir}.nodesDir(), ec))
+        if (const std::string id = entry.path().filename().string(); entry.is_directory(ec) && (only.empty() || only == id) && hasAccepted(*dir, id)) nodes.push_back(id);
+    std::ranges::sort(nodes);
+    json::Writer w;
+    w.beginObject().kv("workflow", dir->filename().string()).key("nodes").beginObject();
+    for (const std::string& id : nodes) {
+        w.key(id).beginObject();
+        for (const auto& [path, text] : acceptedTexts(*dir, id)) {
+            if (jsonOut) w.kv(path, text);
+            else std::println("{}\t{}\t{} bytes", id, path, text.size());
+        }
+        w.endObject();
+    }
+    w.endObject().endObject();
+    if (jsonOut) std::println("{}", w.take());
     return 0;
 }
 

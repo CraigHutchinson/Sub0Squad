@@ -13,6 +13,7 @@
 #include "sub0squad/loop_process.hpp"
 #include "sub0squad/review.hpp"
 #include "sub0squad/run_artefacts.hpp"
+#include "sub0squad/run_record.hpp"
 #include "sub0squad/stance.hpp"
 
 using namespace e2e;
@@ -678,6 +679,18 @@ int main(int, char** argv)
         CHECK(all.find(sq.home().string()) == std::string::npos);
         const std::string node = sq.cli({"project", "bundle", wfDir.string(), "--scope", "node:app"}).out;
         CHECK(node.find("fault of app") != std::string::npos && node.find("fault of dev-app") == std::string::npos);
+        // Any reader outside the program asks for the record by layer, kind and node; what names this machine is counted, and shown only when asked for.
+        recorded::put(wfDir / "nodes" / "app" / "pass-1" / "gate.txt", "GATE FAIL: 1 of 2 tests failed\n");
+        recorded::put(wfDir / "nodes" / "app" / "pass-1" / "gate.txt", "GATE FAIL in " + wfDir.string() + "/ws\n");
+        const std::string listed = sq.cli({"project", "items", wfDir.string(), "--layer", "gate", "--node", "app", "--texts", "--json"}).out;
+        CHECK(listed.find("\"key\":\"gate/app/p1/gate-text@r1\"") != std::string::npos && listed.find("1 of 2 tests failed") != std::string::npos);
+        CHECK(listed.find("\"linkedFrom\":[{\"kind\":\"revises\",\"key\":\"gate/app/p1/gate-text@r2\"}]") != std::string::npos);
+        CHECK(listed.find("\"hidden\":1") != std::string::npos && listed.find(wfDir.string()) == std::string::npos);
+        CHECK(sq.cli({"project", "items", wfDir.string(), "--layer", "gate", "--node", "dev-app", "--json"}).out.find("\"items\":[]") != std::string::npos);
+        CHECK(sq.cli({"project", "show", wfDir.string(), "gate/app/p1/gate-text@r1"}).out.find("GATE FAIL: 1 of 2") != std::string::npos);
+        CHECK_EQ(sq.cli({"project", "show", wfDir.string(), "gate/app/p9/gate-text@r1"}).exitCode, 1);
+        CHECK(sub0squad::accept(wfDir, "app", {{"a.js", "let a;\n"}}, "app").has_value());
+        CHECK(sq.cli({"project", "accepted", wfDir.string(), "app", "--json"}).out.find("\"nodes\":{\"app\":{\"a.js\":\"let a;\\n\"}}") != std::string::npos);
     }
     { // A request in any script arrives as it was typed: on Windows a program's arguments are in the system's code page unless it asks for UTF-8 (a request
       // with a dash like this one was refused by the daemon as invalid UTF-8). The escapes are UTF-8 bytes: an em dash, an e acute and a CJK character.

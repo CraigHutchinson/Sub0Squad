@@ -3,6 +3,10 @@ from collections import Counter
 import json
 from pathlib import Path
 import re
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+import run_record  # noqa: E402
 
 
 FENCE = re.compile(r"^(\x60{3,})$\n(.*?)^\1(?:\n|\Z)", re.MULTILINE | re.DOTALL)
@@ -41,13 +45,6 @@ TURN = re.compile(r"^## Turn (\d+) ", re.MULTILINE)
 USAGE = re.compile(r"^### Reply, turn \d+ \([^\n]*\): (\d+) prompt tokens, (\d+) completion tokens", re.MULTILINE)
 
 
-def _read_store_body(store_dir, text_id):
-    if not text_id:
-        return ""
-    body = store_dir / ".bodies" / text_id
-    return body.read_text(encoding="utf-8", errors="replace") if body.is_file() else ""
-
-
 def attempt_conversation_text(attempt):
     """Return legacy `conversation.md` or reconstruct the equivalent transcript from unified `store/`."""
     path = attempt / "conversation.md"
@@ -59,35 +56,22 @@ def attempt_conversation_text(attempt):
     attempt_no = int(m.group(1))
     item_id = attempt.parent.name
     store_dir = attempt.parent.parent.parent / "store"
-    seg_dir = store_dir / "segments"
-    if not seg_dir.is_dir():
+    if not store_dir.is_dir():
         return ""
     entries = []
-    for seg in sorted(seg_dir.glob("*.ndjson")):
-        for line in seg.read_text(encoding="utf-8", errors="replace").splitlines():
-            if not line.strip():
-                continue
-            try:
-                ev = json.loads(line)
-            except json.JSONDecodeError:
-                continue
-            if ev.get("kind") != "item.put@1":
-                continue
-            payload = ev.get("payload") or {}
-            if payload.get("layer") != "control":
-                continue
-            data = payload.get("data") or {}
-            if not isinstance(data, dict) or data.get("part") != item_id or data.get("attempt") != attempt_no:
-                continue
-            kind = payload.get("kind", "")
-            order = 0 if kind == "transcript" else 1 if kind == "verdict" else 2
-            entries.append((int(data.get("turn", 0)), str(data.get("section", "")), order, str(ev.get("subject", "")), kind, data))
-    entries.sort()
+    for item in run_record.items(store_dir.parent, "control", texts=True):
+        data = item.get("data") or {}
+        if data.get("part") != item_id or data.get("attempt") != attempt_no:
+            continue
+        kind = item["kind"]
+        order = 0 if kind == "transcript" else 1 if kind == "verdict" else 2
+        entries.append((int(data.get("turn", 0)), str(data.get("section", "")), order, item["key"], kind, dict(data, texts=item["texts"])))
+    entries.sort(key=lambda entry: entry[:4])
     lines = []
     for turn, _sec, _order, _key, kind, data in entries:
         if kind == "transcript":
             lines.append(f"## Turn {turn} (00:00)\n")
-            prompt_text = _read_store_body(store_dir, data.get("promptTextId", ""))
+            prompt_text = data["texts"].get("promptTextId", "")
             if prompt_text:
                 sys_marker = "=== system ===\n"
                 if sys_marker in prompt_text:
@@ -103,10 +87,10 @@ def attempt_conversation_text(attempt):
                 f"### Reply, turn {turn} (00:00): {int(data.get('tokensIn', 0) or 0)} prompt tokens, "
                 f"{int(data.get('tokensOut', 0) or 0)} completion tokens, finish `{data.get('finish', '')}`{extra}\n"
             )
-            answer_text = _read_store_body(store_dir, data.get("answerTextId", ""))
+            answer_text = data["texts"].get("answerTextId", "")
             lines.append(f"Answer:\n\n```\n{answer_text}\n```\n")
         elif kind == "verdict":
-            verdict_text = _read_store_body(store_dir, data.get("verdictTextId", "")) or str(data.get("verdict", ""))
+            verdict_text = data["texts"].get("verdictTextId", "") or str(data.get("verdict", ""))
             if verdict_text:
                 lines.append(f"### Verdict, turn {turn} (00:00)\n\n```\n{verdict_text}\n```\n")
     return "\n".join(lines)

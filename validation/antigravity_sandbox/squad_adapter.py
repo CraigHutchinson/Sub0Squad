@@ -18,6 +18,9 @@ import time
 import urllib.error
 import urllib.request
 
+sys.path[:0] = [str(Path(__file__).resolve().parent), str(Path(__file__).resolve().parent.parent)]   # beside this file when copied, else validation/
+import run_record  # noqa: E402
+
 BRIDGES = {"qwen": "http://127.0.0.1:8095/v1", "claude": os.environ.get("SUB0SQUAD_CLAUDE_BRIDGE", "http://127.0.0.1:8193/v1")}
 LIMIT = 60000  # characters of one included file
 PROMPT_BUDGET = (65536 - 24000) * 3  # conservative input estimate, reserving the existing completion allowance
@@ -58,20 +61,12 @@ def read(path, limit=LIMIT):
         return None
 
 
-def accepted_files(workflow, node):
-    """What the run record holds as a node's accepted work: path to the stored body (`nodes/<id>/accepted.files`, a content id and a path a line)."""
-    out = {}
-    record = workflow / "nodes" / node / "accepted.files"
-    if record.is_file():
-        for line in record.read_text(encoding="utf-8").splitlines():
-            identity, tab, path = line.partition("\t")
-            body = workflow / "store" / ".bodies" / identity
-            if tab and re.fullmatch(r"[0-9a-f]{40}", identity) and body.is_file():
-                out[path] = body
-    return out
+def accepted_files(workflow, node=None):
+    """What the run's record holds as accepted work, node to {path: text}, asked of the program (run_record.py)."""
+    return run_record.accepted(workflow, node)
 
 
-def accepted_inputs(workflow, items, item):
+def accepted_inputs(accepted, items, item):
     """Mirror the gate's dependency closure and file ownership in the worker prompt."""
     by_id = {entry["id"]: entry for entry in items}
     dependencies = set()
@@ -89,7 +84,7 @@ def accepted_inputs(workflow, items, item):
             pending.extend(by_id[dependency].get("deps", []))
     out = {}
     for dependency in sorted(dependencies):
-        record = accepted_files(workflow, dependency)
+        record = accepted.get(dependency, {})
         for path in by_id[dependency].get("files", []):
             if path in record:
                 out[path] = record[path]
@@ -274,7 +269,8 @@ def prompt_for(task):
                 parts.append(f"Pinned kit {kit}:\n" + "\n".join(spec.get(key, "") for key in ("brief", "facts")))
     starting = {entry["path"]: entry["content"]
                 for group in ("scaffold", "given") for entry in plan.get(group, [])}
-    accepted = accepted_inputs(workflow, plan["items"], item)
+    everything = accepted_files(workflow)
+    accepted = accepted_inputs(everything, plan["items"], item)
     # Also surface any already-accepted non-test source file explicitly named in the card's contract/context or latest gate diagnostic.
     repair_parts = repair_context(attempt_dir, item.get("files", []), specialist, task["promptText"])
     card_blob = (card.get("contract", "") or "") + "\n" + (card.get("context", "") or "") + "\n" + "\n".join(repair_parts[:1])
@@ -286,7 +282,7 @@ def prompt_for(task):
                 continue
             base = Path(rel).name
             if rel in card_blob or base in card_blob:
-                cand = accepted_files(workflow, entry["id"]).get(rel)
+                cand = everything.get(entry["id"], {}).get(rel)
                 if cand:
                     accepted[rel] = cand
     given = {entry["path"] for entry in plan.get("given", [])}
@@ -296,7 +292,7 @@ def prompt_for(task):
     explicit = list(dict.fromkeys([*card.get("include", []), *given_tests, *item.get("files", [])]))
     inputs = {}
     for name in dict.fromkeys([*dep_sources, *explicit]):
-        content = (read(accepted[name], LIMIT + 1) if name in accepted else None) or starting.get(name)
+        content = accepted.get(name, "")[:LIMIT + 1] or starting.get(name)
         if content is None and kit_files is not None:
             path = Path(name)
             if not path.is_absolute() and ".." not in path.parts:

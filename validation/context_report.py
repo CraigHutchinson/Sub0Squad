@@ -17,6 +17,9 @@ import subprocess
 import sys
 import tempfile
 
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import run_record  # noqa: E402
+
 CUT = re.compile(r"\(cut\)|\[cut[:\]]|not shown: the files are over the size shown")
 
 
@@ -92,9 +95,9 @@ def blind_failures(run):
 def shared_paths(run):
     """Paths more than one item had accepted, with the items: the second acceptance wrote over, or beside, the first."""
     owners = {}
-    for record in sorted(run.glob("sandbox/nodes/*/accepted.files")):
-        for line in record.read_text(encoding="utf-8").splitlines():
-            owners.setdefault(line.partition("\t")[2], []).append(record.parent.name)
+    for node, files in run_record.accepted(run / "sandbox").items():
+        for path in files:
+            owners.setdefault(path, []).append(node)
     return {path: items for path, items in owners.items() if len(items) > 1}
 
 
@@ -247,6 +250,8 @@ def selftest():
         for item in ("one", "two"):
             (run / "sandbox/nodes" / item).mkdir(parents=True)
             (run / "sandbox/nodes" / item / "accepted.files").write_text("e69de29bb2d1d6434b8b29ae775ad8c2e48c5391\ta.py\n")
+        (run / "sandbox/store/.bodies").mkdir(parents=True)
+        (run / "sandbox/store/.bodies/e69de29bb2d1d6434b8b29ae775ad8c2e48c5391").write_text("")
         assert shared_paths(run) == {"a.py": ["one", "two"]}, shared_paths(run)
         assert "Paths accepted by two or more items: 1" in render_findings(reads_of(run), blind_failures(run), shared_paths(run))
     # What the real writer wrote (tests/data/golden-run, from the README's mock run): the build it names, each accepted path one owner's, no blind faults.

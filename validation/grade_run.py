@@ -12,6 +12,9 @@ Two independent judgements of the sandbox project `calculator-cpp`:
 """
 import argparse, json, os, shutil, subprocess, sys, tarfile, tempfile
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import run_record  # noqa: E402
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 REF = os.path.join(HERE, "reference", "calculator-cpp")
 
@@ -55,11 +58,11 @@ def find_scaffold(wf):
 
 
 def accepted_or_best(wf, item, rel):
-    record = os.path.join(wf, "nodes", item, "accepted.files")
-    if os.path.exists(record):
-        with open(record, encoding="utf-8") as lines:
-            for identity, _, path in (line.rstrip("\n").partition("\t") for line in lines):
-                if path == rel: return os.path.join(wf, "store", ".bodies", identity), "accepted"
+    text = run_record.accepted(wf, item).get(item, {}).get(rel)
+    if text is not None:
+        kept = os.path.join(tempfile.mkdtemp(prefix="grade-accepted-"), os.path.basename(rel))
+        with open(kept, "w", encoding="utf-8", newline="") as out: out.write(text)
+        return kept, "accepted"
     best = None
     d = os.path.join(wf, "nodes", item)
     if os.path.isdir(d):

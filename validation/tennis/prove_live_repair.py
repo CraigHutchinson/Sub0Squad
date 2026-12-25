@@ -41,6 +41,7 @@ def main():
     (kit / "files/src/game.js").write_text(bad)
     # The seed passes intentionally replay a known defect. Only pass 3 and later calls Qwen.
     shutil.copyfile(repo / "validation/antigravity_sandbox/squad_adapter.py", root / "squad_adapter.py")
+    shutil.copyfile(repo / "validation/run_record.py", root / "run_record.py")
     wrapper = root / "cloud-worker"
     wrapper.write_text("""#!/usr/bin/env -S python3 -E -s -B
 import json

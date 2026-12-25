@@ -22,7 +22,7 @@ sub0squad down [--cancel]                      # pause running workflows (resuma
 | Task | Commands | Zoom-in section in `cli-reference.md` |
 |---|---|---|
 | Health & daemon | `doctor`, `preflight`, `up`, `down`, `serve`, `ping`, `check`, `stop`, `portal`, `archive`, `wizard` | `Lifecycle and Daemon` |
-| Workflows & inbox | `do`, `project submit\|status\|plan\|pause\|resume\|retry\|bundle\|check-record\|wait\|watch\|cancel\|answers`, `request list\|raise\|answer`, `process list\|show\|tools\|check\|mends\|add` | `Workflows and Inbox` |
+| Workflows & inbox | `do`, `project submit\|status\|plan\|pause\|resume\|retry\|bundle\|items\|show\|accepted\|check-record\|wait\|watch\|cancel\|answers`, `request list\|raise\|answer`, `process list\|show\|tools\|check\|mends\|add` | `Workflows and Inbox` |
 | Raw process jobs | `submit`, `status`, `logs`, `wait`, `cancel`, `resume` | `Process Jobs` |
 | Analysis & proving | `replay`, `qa`, `recall`, `plan-lint`, `blueprint`, `kit list\|show\|replay`, `prompts list\|show`, `guard`, `fetch-model`, `block list\|run`, `scenario list\|selftest\|run\|compare`, `run coverage`, `optimize-job` | `Analysis and Proving` |
 | Role jobs (internal, run by the engine) | `mock-reviewer`, `llm-reviewer`, `mock-arbitrator`, `mock-architect\|llm-architect --mode revise\|arbitrate` | `Internal Worker Commands` |
@@ -33,7 +33,7 @@ sub0squad down [--cancel]                      # pause running workflows (resuma
 - **Exit codes:** `0` ok · `1` runtime/check failure · `2` usage/bad arg/unknown workflow ID · `3` daemon unreachable · `64` standalone usage/precondition error · `124` timeout (run keeps going).
 - **Catalogue:** `kit list --query TEXT` searches installed kits. `kit show ID` reads one exact kit; `--sources` names the part each piece comes from. Add `--workflow-dir DIR` to inspect a pinned catalogue.
 - **Prompts:** `prompts list` names every embedded prompt (registry/prompts) with the values its tags read; `prompts show ID [--set NAME=TEXT]... [--set-list NAME=A,B]... [--flag NAME]...` renders one.
-- **Offline-readable:** `status`, `project status`, `project bundle`, `project check-record`, `request list`, `logs`, and `portal` read the journal/logs/store directly when the daemon is stopped.
+- **Offline-readable:** `status`, `project status`, `project bundle`, `project items\|show\|accepted\|check-record`, `request list`, `logs`, and `portal` read the journal/logs/store directly when the daemon is stopped.
 - **Build-ID guard:** after a rebuild, run `sub0squad down && sub0squad up` (stale daemon rejects `submit`/`do`/`resume` with exit `1`).
 - **Safety:** off-machine engines require `--allow-off-machine` (owner-requested runs only); frontier stays `off` or `stub` unless the owner requests one hosted run (`owner_approved_run`, [cli-reference.md](cli-reference.md)). `stop` leaves jobs/portal running; `down` ends jobs and pauses workflows. State × verb: `pause` running; `resume` paused or cancelled; `retry` any but running or awaiting-plan (also `root.STEP`; not the plan/brief steps); `cancel` running, awaiting-plan or paused.
 - **Canvas mode:** there is no `llm-canvas` subcommand—use `--executor canvas` (or `session` / `fork`).

@@ -44,16 +44,14 @@ class Smoke(unittest.TestCase):
         nodes = sorted(p.name for p in (workflow / "nodes").iterdir() if (p / "accepted.files").is_file())
         self.assertTrue(nodes)
         for node in nodes:
-            files = adapter.accepted_files(workflow, node)
+            files = adapter.accepted_files(workflow, node)[node]
             lines = (workflow / "nodes" / node / "accepted.files").read_text().splitlines()
             self.assertEqual(sorted(files), sorted(line.split("\t", 1)[1] for line in lines))
-            for body in files.values():
-                self.assertEqual(content_id(body.read_bytes()), body.name)
+            self.assertEqual(sorted(content_id(text.encode()) for text in files.values()), sorted(line.split("\t", 1)[0] for line in lines))
         with tempfile.TemporaryDirectory() as folder:
             mine = Path(folder)
-            text = adapter.accepted_files(workflow, nodes[0])
-            name, body = next(iter(text.items()))
-            record_accepted(mine, nodes[0], name, body.read_text())
+            name, text = next(iter(adapter.accepted_files(workflow, nodes[0])[nodes[0]].items()))
+            record_accepted(mine, nodes[0], name, text)
             self.assertEqual((mine / "nodes" / nodes[0] / "accepted.files").read_text(), (workflow / "nodes" / nodes[0] / "accepted.files").read_text())
 
     def setUp(self):

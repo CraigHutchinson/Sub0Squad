@@ -17,7 +17,7 @@ Per run and per engine (with the model each engine named):
            calls (the run store's `harness` layer, the one record of them), grouped by category and the thing named, the most reported first. Given several runs, the groups
            reported in more than one run are listed last, so a fault that recurs stands out.
 
-Reads files only. Standard library only."""
+Reads the run's record through the program (run_record.py) and its other files directly. Standard library only."""
 import collections
 import json
 import pathlib
@@ -28,6 +28,7 @@ sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE / "engines"))
 import context_report  # noqa: E402
 import prices  # noqa: E402
+import run_record  # noqa: E402
 
 USAGE = ("tokensIn", "tokensOut", "tokensCached", "tokensCacheWrite", "costUsd", "calls", "cutOff", "refused", "replayed")
 
@@ -55,20 +56,8 @@ def models_of(run):
 
 
 def ledger(run):
-    """The ledger-1 records of the run's store, one per job run (a record written again replaces the first)."""
-    records = {}
-    for segment in sorted(run.glob("sandbox/store/segments/*.ndjson")):
-        for line in segment.read_text(errors="replace").splitlines():
-            if '"ledger-1"' not in line:
-                continue
-            try:
-                data = json.loads(line)["payload"]["data"]
-            except (ValueError, KeyError, TypeError):
-                continue
-            if isinstance(data, str):
-                data = json.loads(data)
-            records[(data.get("job"), data.get("run"))] = data
-    return list(records.values())
+    """The ledger-1 records of the run's store (its `bench` items), one per job run."""
+    return [item["data"] for item in run_record.items(run / "sandbox", "bench") if item.get("data", {}).get("schema") == "ledger-1"]
 
 
 def spend(records, models):
@@ -132,29 +121,10 @@ def harness(run):
     return {"decisions": dict(decisions.most_common()), "concerns": dict(concerns.most_common()), "reviewFindings": dict(findings)}
 
 
-def harness_layer(run):
-    """The run store's `harness` layer: the last `item.put` of each item (its key), payload and all."""
-    items = {}
-    for path in [run / "sandbox/store/orchestration.ndjson", *sorted(run.glob("sandbox/store/segments/*.ndjson"))]:
-        if not path.is_file():
-            continue
-        for line in path.read_text(errors="replace").splitlines():
-            if '"harness"' not in line:
-                continue
-            try:
-                event = json.loads(line)
-            except ValueError:
-                continue   # a torn last line
-            payload = event.get("payload") if isinstance(event, dict) else None
-            if str(event.get("kind", "")).startswith("item.put") and isinstance(payload, dict) and payload.get("layer") == "harness":
-                items[event.get("subject")] = payload
-    return list(items.values())
-
-
 def diagnostics(run):
     """The harness layer grouped (harness_diagnostics.cpp): source, category, the group key its writer published, the calls and roles, the most reported first."""
     groups, order = {}, 0
-    for payload in harness_layer(run):
+    for payload in run_record.items(run / "sandbox", "harness"):
         data = payload.get("data") if isinstance(payload.get("data"), dict) else {}
         key = (data.get("source") or "model", payload.get("kind") or "other", data.get("group") or "")
         if key not in groups:
@@ -234,7 +204,9 @@ def selftest():
                     tokensCacheWrite=2000, costUsd=0.5, calls=4, cutOff=1, refused=1, replayed=0)
         unsaid = dict(schema="ledger-1", job="j-2", run=1, engine="qwen", durationSec=3600, tokensIn=1_000_000, tokensOut=0, calls=20)   # 50K a prompt
         old = dict(unsaid, tokensIn=5)   # the same job run, recorded again: the later record counts
-        lines = [{"payload": {"data": record}} for record in (said, old, unsaid)]
+        lines = [{"kind": "item.put@1", "writer": {"namespace": "squad", "writer": "ledger"}, "lamport": n, "subject": f"ledger/{record['job']}/r1", "time": "",
+                  "payload": {"layer": "bench", "source": "ledger", "kind": "ledger", "title": record["job"], "detail": "", "data": record}}
+                 for n, record in enumerate((said, old, unsaid), 1)]
         (run / "sandbox/store/segments/ledger.ndjson").write_text("\n".join(map(json.dumps, lines)) + "\n")
         for item, attempts, accepted_at in (("dev-a", 1, 1), ("dev-b", 3, 3), ("dev-c", 2, None)):
             for n in range(1, attempts + 1):
@@ -254,10 +226,12 @@ def selftest():
         assert "need-tool 1" in render(result) and "at list price" in render(result)
         assert result["harness"]["diagnostics"] == [], result["harness"]
         # The developer option's layer: one fault worded twice by two calls is one group; an item put again is one item; a torn line is skipped.
+        clock = [0]
         def diag(at, writer, call, category, subject, text, group, role="planner", source="model"):
             (at / "sandbox/store/segments").mkdir(parents=True, exist_ok=True)
             data = dict(schema="harness-report-1", source=source, category=category, subject=subject, group=group, role=role, call=call, engine="e")
-            event = {"kind": "item.put@1", "writer": {"namespace": "squad", "writer": writer}, "subject": f"harness/{writer}/{call}/{text}",
+            clock[0] += 1
+            event = {"kind": "item.put@1", "lamport": clock[0], "time": "", "writer": {"namespace": "squad", "writer": writer}, "subject": f"harness/{writer}/{call}/{text}",
                      "payload": {"layer": "harness", "source": writer, "kind": category, "title": f"{category}: {subject}", "detail": text, "data": data}}
             with (at / f"sandbox/store/segments/{writer}.ndjson").open("a") as f:
                 f.write(json.dumps(event) + "\n")
