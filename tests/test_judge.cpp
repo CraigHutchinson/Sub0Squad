@@ -394,7 +394,7 @@ void everyRow()
         // fewer fail there than the node's minimum: refused, naming the ones that prove nothing
         const Verdict refused = judged(seenAs(Role::tests, report(10, 2), 3));
         EXPECT_CLASS(refused, intentMismatch);
-        CHECK(refused.forWorker.starts_with("GATE FAIL: 8 of 10 tests do not do what their intent says\n- t3: `intent: new` but it passes on the stub"));
+        CHECK(refused.forWorker.starts_with("GATE FAIL: 8 of 10 tests do not do what their intent says\n- t3: no comment says its intent, so it counts as `new`, but it passes on the stub"));
         CHECK(refused.forWorker.contains("`intent: guard: <reason>`") && refused.forWorker.contains("- t10: "));
         CHECK_EQ(refused.findings.size(), 8u);
         CHECK_EQ(refused.findings[0].test, std::string{"t3"});
@@ -698,17 +698,20 @@ void intentComments()
         "# intent: preserve covers: a1, R3\n    def test_kept(self):\n"
         "// intent: new\n// covers: a4\ntest('two lines', f);\n"
         "// intent: fix\n\ntest('after a blank', f);\n"
-        "// intent: fix\n// b\n// c\n// d\ntest('too far', f);\n"
+        "// intent: fix\n// b\n// c\n// d\ntest('long comment', f);\n"
         "// intent: fix\nconst x = 1;\ntest('apart', f);\n"
         "test('bare', f);\n"
         "// intent: guard\ntest('no reason', f);\n"
         "// intent: maybe\ntest('unknown', f);\n"
         "// covers: a1, banana\ntest('bad id', f);\n"
         "// intent: fix\ntest('t10', f);\ntest('t1', f);\n"
+        "test('in the body', async () => {\n  // intent: guard: empty on a stub too\n  f();\n});\n"
+        "// intent: fix\ntest(\n  'on the next line', f);\n"
+        "# intent: fix\n@skipIf(x)\ndef decorated(self):\n"
         "# intent: fix\n    def test_add(self):\n";
-    const auto intents = intentsOf({source}, {"empty", "fixed", "test_kept", "two lines", "after a blank", "too far", "apart", "bare", "no reason", "unknown", "bad id", "t1",
+    const auto intents = intentsOf({source}, {"empty", "fixed", "test_kept", "two lines", "after a blank", "long comment", "in the body", "on the next line", "decorated", "apart", "bare", "no reason", "unknown", "bad id", "t1",
                                               "Eval.test_add", "missing"});
-    CHECK_EQ(intents.size(), std::size_t{9});
+    CHECK_EQ(intents.size(), std::size_t{13});
     const auto at = [&](const char* name) { return intents.at(name); };
     CHECK(at("empty").kind == IntentKind::guard && at("empty").reason == "the stub already returns an empty list" && at("empty").covers == std::vector<std::string>{"a2"});
     CHECK(at("empty").problem.empty());
@@ -717,7 +720,10 @@ void intentComments()
     CHECK(at("two lines").kind == IntentKind::fresh && at("two lines").covers == std::vector<std::string>{"a4"});
     CHECK(at("after a blank").kind == IntentKind::fix);   // blank lines between the comment and the test do not matter
     CHECK(at("Eval.test_add").kind == IntentKind::fix);   // a runner's `Class.method` is the method the source declares
-    for (const char* none : {"too far", "apart", "bare", "t1", "missing"}) CHECK(!intents.contains(none));   // three lines at most; a line of code ends the comment
+    // where models write it: the whole block above, a decorator between, a title on its own line, the first lines of the body (calc-haiku-12)
+    CHECK(at("long comment").kind == IntentKind::fix && at("decorated").kind == IntentKind::fix && at("on the next line").kind == IntentKind::fix);
+    CHECK(at("in the body").kind == IntentKind::guard && at("in the body").reason == "empty on a stub too");
+    for (const char* none : {"apart", "bare", "t1", "missing"}) CHECK(!intents.contains(none));   // a line of code ends the comment
     CHECK(at("no reason").problem.contains("`intent: guard: <reason>`"));
     CHECK(at("unknown").problem.contains("`intent: maybe` is not an intent"));
     CHECK(at("bad id").problem.contains("`covers: banana`"));
@@ -745,7 +751,7 @@ void intentRule()
         refusedWith(judged(hollow, rules), "no test covering a2 fails there");
         vacuous.minTests = 8;
         const Verdict v = judged(vacuous, rules);
-        refusedWith(v, "GATE FAIL: 3 of 10 tests do not do what their intent says\n- t8: `intent: new` but it passes on the stub, so it does not test the new behaviour\n");
+        refusedWith(v, "GATE FAIL: 3 of 10 tests do not do what their intent says\n- t8: no comment says its intent, so it counts as `new`, but it passes on the stub, so it does not test the new behaviour\n");
         CHECK(v.forWorker.contains("- t10: ") && v.forWorker.contains("\nNext: make each test do what its intent says"));
         CHECK_EQ(v.findings.size(), std::size_t{3});
         CHECK(v.findings[0].test == "t8" && v.findings[0].file == "tests/a.test.mjs" && v.findings[0].line == 8);
@@ -795,7 +801,7 @@ void intentRule()
         CHECK_EQ(judge(seen, rules).tests, 4);
         seen.ownTests = {"tests/a.test.mjs", "tests/given.test.mjs"};
         seen.minTests = 4;
-        refusedWith(judged(seen, rules), "- given: `intent: new` but it passes on the stub");
+        refusedWith(judged(seen, rules), "- given: no comment says its intent, so it counts as `new`, but it passes on the stub");
     }
     {   // row 6 and row 8 come first, as for every tester rule
         EXPECT_CLASS(judged(seenAs(Role::tests, report(1, 1), 3), rules), formatError);
@@ -825,11 +831,11 @@ void intentRule()
             return seen;
         };
         CHECK_EQ(judged(mixed(allPass, before({{"t1", false}, {"t2", true}}), {}), rules).unproven.size(), std::size_t{1});
-        refusedWith(judged(needingBoth(mixed(allPass, before({{"t1", false}, {"t2", true}}), {})), rules), "1 of 2 tests do not do what their intent says\n- t2: `intent: new` but it passes on the baseline");
-        refusedWith(judged(mixed(allPass, before({{"t1", false}, {"t2", false, "test timed out after 3000 ms"}}), {}), rules), "- t2: `intent: new` but it fails on the baseline by a crash");
+        refusedWith(judged(needingBoth(mixed(allPass, before({{"t1", false}, {"t2", true}}), {})), rules), "1 of 2 tests do not do what their intent says\n- t2: no comment says its intent, so it counts as `new`, but it passes on the baseline");
+        refusedWith(judged(mixed(allPass, before({{"t1", false}, {"t2", false, "test timed out after 3000 ms"}}), {}), rules), "- t2: no comment says its intent, so it counts as `new`, but it fails on the baseline by a crash");
         RunReport dead;   // the test file does not load before the change
         dead.loadErrors = {found("SyntaxError: x", "tests/a.test.mjs", 1, FailureClass::testFailure)};
-        refusedWith(judged(mixed(allPass, dead, {}), rules), "- t1: `intent: new` but it did not run on the baseline (its file failed to load or to build there)");
+        refusedWith(judged(mixed(allPass, dead, {}), rules), "- t1: no comment says its intent, so it counts as `new`, but it did not run on the baseline (its file failed to load or to build there)");
         refusedWith(judged(mixed(allPass, std::nullopt, {}), rules), "did not run on the baseline");
         EXPECT_PASS(judged(mixed(allPass, dead, {{"t1", "// intent: guard: loads only with the code"}, {"t2", "// intent: guard: the same"}}), rules));
 
@@ -839,12 +845,18 @@ void intentRule()
         refusedWith(judged(mixed(allPass, before({{"t1", true}, {"t2", false}}), declared), rules), "- t2: `intent: preserve` but it fails on the baseline");
         EXPECT_PASS(judged(mixed(allPass, before({{"t1", false}, {"t2", false}}), {{"t1", "// intent: fix"}, {"t2", "// intent: fix"}}), rules));
 
-        // no intent said, and the test passed in the last accepted verdict: it is `preserve`
+        // no intent said, and the test passed in the last accepted verdict: it is kept while it still passes, and a new test once it is made to fail; a
+        // `preserve` is only ever what a comment says (calc-haiku-full-4)
         GateObservation again = mixed(allPass, before({{"t1", true}, {"t2", false}}), {});
         again.lastPassing = {"t1"};
         EXPECT_PASS(judged(again, rules));
         again.baseline = suiteOf({{"t1", false}, {"t2", false}});
-        refusedWith(judged(again, rules), "- t1: `intent: preserve` but it fails on the baseline");
+        EXPECT_PASS(judged(again, rules));
+        GateObservation revised = intentSeen(Role::tests, suiteOf({{"origin", false}, {"t2", false}}), {});   // a tester told to make `origin` fail on the stub
+        revised.lastPassing = {"origin"};
+        EXPECT_PASS(judged(revised, rules));
+        revised.testSources = {sourceOf({{"origin", "// intent: preserve"}})};
+        refusedWith(judged(revised, rules), "- origin: `intent: preserve` but it fails on the stub");
 
         // a test of a file that is not this node's, and one that was skipped before, are not judged
         std::vector<Spec> run = {{"t1", true}, {"theirs", true, "", "tests/other.test.mjs"}};

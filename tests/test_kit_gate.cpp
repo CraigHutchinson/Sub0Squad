@@ -880,7 +880,7 @@ void intentGate(const fs::path& base, const fs::path& exe)
     write(1, doubled, hollow);
     const GateOutcome refused = gateAs(1, true);
     CHECK(refused.verdict.outcome == Outcome::fail && refused.verdict.cls == FailureClass::intentMismatch);
-    CHECK(has(refused.verdict.forWorker, "GATE FAIL: 1 of 3 tests do not do what their intent says\n- DoubleTests.test_is_callable: `intent: new` but it passes on the baseline"));
+    CHECK(has(refused.verdict.forWorker, "GATE FAIL: 1 of 3 tests do not do what their intent says\n- DoubleTests.test_is_callable: no comment says its intent, so it counts as `new`, but it passes on the baseline"));
     CHECK(has(text(refused.verdictFile), "\"class\":\"intent_mismatch\"") && has(text(refused.verdictFile), "\"burnsAttempt\":true"));
     CHECK(has(text(dir / "nodes/double/pass-1/observation.json"), "\"baseline\""));
     CHECK(!fs::exists(dir / "nodes/double/pass-1/ws-base") && !fs::exists(dir / "nodes/double/accepted.json"));

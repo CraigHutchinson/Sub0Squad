@@ -63,7 +63,7 @@ struct GateObservation
     std::optional<RunReport> baseline;
     std::vector<std::string> ownTests;            ///< the test files this node itself wrote in this pass: the tests the test-intent rule judges (a tester with none named: all; a developer with none is judged as ever)
     std::vector<std::string> statementIds;        ///< the node's acceptance statements (`a1`..), for the evidence a verdict carries
-    std::vector<std::string> lastPassing;         ///< names of the tests that passed in the node's last accepted verdict: what an unstated intent means (`preserve`)
+    std::vector<std::string> lastPassing;         ///< names of the tests that passed in the node's last accepted verdict: one that still passes before the change and states no intent is `preserve`
     std::vector<std::string> testSources;         ///< the gate's test files' text (the "passes on stub:" and `intent:` comments)
     std::vector<std::string> unacceptedSections;  ///< fork sections still stubbed
     std::optional<Previous> previous;             ///< for "same failures" and "stuck near pass"

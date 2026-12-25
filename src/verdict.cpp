@@ -34,7 +34,15 @@ constexpr std::size_t kShownFindings = 12, kShownFailures = 6, kShownBytes = 130
     return line;
 }
 
-/// The comment lines (at most three, blank lines between them and the declaration ignored) above each declaration of the test `name`, one text per declaration.
+/// Whether `line` opens a test call whose title is on the next line (`test(` alone).
+[[nodiscard]] bool opensTest(std::string line)
+{
+    while (!line.empty() && std::isspace(static_cast<unsigned char>(line.back()))) line.pop_back();
+    return line.ends_with("test(") || line.ends_with("it(");
+}
+
+/// The comment lines that touch each declaration of the test `name` (blank lines ignored), one text per declaration: the whole block above it, past any
+/// decorator, and the block that opens its body, where models write it as often (calc-haiku-12: a `guard` there was read as no intent).
 [[nodiscard]] std::vector<std::string> notesAbove(const std::vector<std::string>& sources, const std::string& name)
 {
     // A runner may report `Class.method`; the source declares the method alone. A JavaScript title has spaces and stays whole.
@@ -44,18 +52,27 @@ constexpr std::size_t kShownFindings = 12, kShownFailures = 6, kShownBytes = 130
     for (const auto& source : sources) {
         std::istringstream in(source);
         std::vector<std::string> above;   // the lines before, blank ones left out
+        std::size_t body = std::string::npos;   // the indent of the last declaration while its body has only had comments; npos otherwise
         for (std::string line; std::getline(in, line);) {
             if (line.find_first_not_of(" \t\r") == std::string::npos) continue;
+            const auto indent = line.find_first_not_of(" \t");
+            if (body != std::string::npos && isCommentLine(line) && indent > body) notes.back() += (notes.back().empty() ? "" : "\n") + commentText(line);
+            else body = std::string::npos;
             // the name must end where it is written, so `test_case_1` does not claim `test_case_10`
             const auto at = line.find(declared);
             const auto after = at == std::string::npos ? std::string::npos : at + declared.size();
             const bool whole = at != std::string::npos && (after >= line.size() || (!std::isalnum(static_cast<unsigned char>(line[after])) && line[after] != '_'));
-            const bool declares = whole && (line.contains("test(") || line.contains("it(") || line.contains("def " + declared) || line.contains("TEST"));
+            const bool declares = whole && (line.contains("test(") || line.contains("it(") || line.contains("def " + declared) || line.contains("TEST") ||
+                                            (!above.empty() && opensTest(above.back())));
             if (declares) {
+                std::size_t top = above.size();
+                const auto decorates = [](const std::string& l) { return l[l.find_first_not_of(" \t\r")] == '@'; };
+                while (top > 0 && (opensTest(above[top - 1]) || decorates(above[top - 1]))) --top;
                 std::string text;
-                for (std::size_t back = 0; back < 3 && back < above.size() && isCommentLine(above[above.size() - 1 - back]); ++back)
-                    text = commentText(above[above.size() - 1 - back]) + (text.empty() ? "" : "\n") + text;
+                for (; top > 0 && isCommentLine(above[top - 1]); --top) text = commentText(above[top - 1]) + (text.empty() ? "" : "\n") + text;
                 notes.push_back(std::move(text));
+                const char last = line[line.find_last_not_of(" \t\r")];
+                if (last == '{' || last == ':' || last == '(') body = indent;
             }
             above.push_back(line);
         }
@@ -379,10 +396,14 @@ enum class Before { passed, assertion, crashed, absent, neutral };
     for (const TestResult* t : mine) {
         TestIntent intent;
         if (const auto at = intents.find(t->name); at != intents.end()) intent = at->second;
-        IntentKind kind = intent.kind;
-        if (kind == IntentKind::unstated)
-            kind = std::ranges::find(seen.lastPassing, t->name) != seen.lastPassing.end() ? IntentKind::preserve : IntentKind::fresh;
         const Before before = tester ? beforeOf(*t) : baselineOf(seen.baseline ? &*seen.baseline : nullptr, *t);
+        IntentKind kind = intent.kind;
+        const bool stated = kind != IntentKind::unstated;
+        // An author that said nothing is held to nothing it did not say: a test that passed in the last accepted verdict is kept when it still passes, and is
+        // a new test when it now fails (calc-haiku-full-4: a reviewer had it made to fail, and three passes were refused as a `preserve` nobody wrote).
+        if (!stated)
+            kind = before == Before::passed && std::ranges::find(seen.lastPassing, t->name) != seen.lastPassing.end() ? IntentKind::preserve : IntentKind::fresh;
+        const std::string claim = stated ? std::format("`intent: {}`", toString(kind)) : "no comment says its intent, so it counts as `new`,";
 
         const bool fresh = kind == IntentKind::fresh && intent.problem.empty();
         if (fresh)
@@ -397,10 +418,10 @@ enum class Before { passed, assertion, crashed, absent, neutral };
         } else if (before != Before::neutral && kind != IntentKind::guard) {
             const bool wantsFailure = kind != IntentKind::preserve;
             if (before == Before::absent) {
-                what = std::format("`intent: {}` but it did not run on {} (its file failed to load or to build there)", toString(kind), where);
+                what = std::format("{} but it did not run on {} (its file failed to load or to build there)", claim, where);
                 hint = "make the test file load against what exists before the change (a missing name should fail the test, not the file), or write `intent: guard: <reason>`";
             } else if (wantsFailure && before == Before::passed) {
-                what = std::format("`intent: {}` but it passes on {}, so it does not test the new behaviour", toString(kind), where);
+                what = std::format("{} but it passes on {}, so it does not test the new behaviour", claim, where);
                 hint = "a `new` test must fail before the change; if it rightly passes, write `intent: guard: <reason>`";
                 idle = kind == IntentKind::fresh;
             } else if (wantsFailure && before == Before::crashed) {
@@ -410,8 +431,8 @@ enum class Before { passed, assertion, crashed, absent, neutral };
                     detail = fitText(t->message.substr(0, nl), 600);
                 }
                 what = detail.empty()
-                    ? std::format("`intent: {}` but it fails on {} by a crash or a time limit, not by an assertion", toString(kind), where)
-                    : std::format("`intent: {}` but it fails on {} by a crash or a time limit, not by an assertion: {}", toString(kind), where, detail);
+                    ? std::format("{} but it fails on {} by a crash or a time limit, not by an assertion", claim, where)
+                    : std::format("{} but it fails on {} by a crash or a time limit, not by an assertion: {}", claim, where, detail);
                 hint = detail.find("Cannot find module") != std::string::npos
                     ? "it imports a file that does not exist: import only files the workspace holds, and write no test that needs a helper it was not given"
                     : "make it fail by what it checks, not by running out of time or crashing";
