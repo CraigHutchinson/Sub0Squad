@@ -4,6 +4,7 @@
 
 #include "sub0squad/design.hpp"
 #include "sub0squad/kit.hpp"
+#include "sub0squad/verdict.hpp"
 #include "sub0squad/triage.hpp"
 #include "sub0squad/prompts.hpp"
 #include "sub0squad/engine.hpp"
@@ -503,7 +504,7 @@ static int llmDesigner(const std::vector<std::string>& args)
             if (!vision.empty()) pUser += "\n# Feature Vision\n" + vision + "\n";
             if (!brief.empty()) pUser += "\n# Design Brief\n" + brief + "\n";
             // What the kit fixes (module format, files, delivery): a polish not shown it moved the page to classic scripts (calc-haiku-full-1).
-            if (designKit) pUser += "\n# Kit brief (" + designKit->id.str() + ")\n" + designKit->brief + "\n";
+            if (designKit) pUser += "\n# Kit brief (" + designKit->id.str() + ")\n" + kitBrief(*designKit) + "\n";
             pUser += "\n# Module Design (design.md)\n" + design + "\n";
             const std::vector<ChatMessage> pMsgs{{"system", renderPrompt("designer/polish-system", scoped)}, {"user", pUser}};
             const auto pReply = model.ask(*engine, pMsgs, {std::format("call/designer/polish/r{}", pr), std::format("designer polish r{}", pr), "designer",

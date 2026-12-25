@@ -368,7 +368,7 @@ static int llmArchitect(const std::vector<std::string>& args)
         }
         for (const auto& file : it.card.include)
             if (shown.insert(file).second) appendEvidence("Declared input " + file, workspaceFile(file));
-        appendEvidence("Pinned kit brief and instrument facts", kit->brief + "\n" + kit->facts + "\n" + suppliedView(*kit, SuppliedDetail::signatures, kSuppliedRoom));
+        appendEvidence("Pinned kit brief and instrument facts", kitBrief(*kit) + "\n" + kit->facts + "\n" + suppliedView(*kit, SuppliedDetail::signatures, kSuppliedRoom));
     } else if (mode == "referee") {
         std::vector<std::string> testFiles;
         std::string testsFrom;

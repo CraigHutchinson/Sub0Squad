@@ -138,6 +138,17 @@ struct DriveDefect
 /// The worker-facing gate rules ("- Tester gate: ...", "- Developer gate: ..."), rendered from the rules the judge applies.
 [[nodiscard]] std::string describeRules(const JudgeRules& rules);
 
+/// The test rule as a model that writes or judges tests is told it, its one statement: a test of new behaviour fails against the stubs the way the kit's
+/// language says (`stubFailure`), and one that rightly passes there carries the rule's guard marker behind the kit's `lineComment`. No kit or part text
+/// restates it (`test_kit`). Empty for a kit whose tests hold no comment (a mesh contract is JSON).
+[[nodiscard]] std::string describeTestRule(const KitManifest& kit);
+
+/// What the kit fixes, for a role that writes, repairs or judges its items' work: the kit's brief, then the test rule.
+[[nodiscard]] std::string kitBrief(const KitManifest& kit);
+
+/// `text`, then `more` on a line of its own; `text` as it is when there is no more.
+[[nodiscard]] std::string onNextLine(std::string text, std::string_view more);
+
 [[nodiscard]] std::string toJson(const Verdict& verdict);
 [[nodiscard]] std::expected<Verdict, std::string> verdictFromJson(std::string_view text);
 

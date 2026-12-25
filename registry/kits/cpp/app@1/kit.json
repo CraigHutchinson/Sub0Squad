@@ -7,6 +7,8 @@
   "needs": ["cmake", "ninja", "cxx"],
   "cannot": ["use third-party libraries", "reach the internet"],
   "modulePath": "src/{module}.cpp",
+  "lineComment": "//",
+  "stubFailure": "a failed check rather than a crash, a hang or a build error",
   "testSuffix": ".test.cpp",
   "sourceGlob": "{src,include}/**.{cpp,hpp,h}",
   "deliverableStyle": "C++20, standard library only, no warnings",

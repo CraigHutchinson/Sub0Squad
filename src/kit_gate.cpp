@@ -23,6 +23,7 @@
 #include "sub0squad/node.hpp"
 #include "sub0squad/plan_checks.hpp"
 #include "sub0squad/qa.hpp"
+#include "sub0squad/verdict.hpp"
 
 #include <algorithm>
 #include <cstdio>
@@ -768,7 +769,8 @@ std::string workerBrief(const KitManifest& kit, const Plan& plan, SuppliedSeen s
 {
     // What the supplied files provide, read from them: no brief lists a helper's methods, so none can name one the helper does not have.
     const std::string supplied = seen == SuppliedSeen::told ? suppliedView(kit, SuppliedDetail::signatures, kSuppliedRoom) : std::string{};
-    const auto withSupplied = [&](const std::string& brief) { return supplied.empty() ? brief : brief + (brief.ends_with('\n') ? "" : "\n") + supplied; };
+    // The test rule is the judge's: said once, in its words, after what the kit says of its own.
+    const auto withSupplied = [&](const std::string& brief) { return onNextLine(onNextLine(brief, describeTestRule(kit)), supplied); };
     if (!plan.scaffold.empty() || !plan.base.empty()) return withSupplied(kit.ownScaffoldBrief.empty() ? kit.brief : kit.ownScaffoldBrief);
     for (const KitFixture& fixture : builtinFixtures())
         if (fixture.isDefault && fixture.kit == kit.id && !fixture.brief.empty()) return withSupplied(kit.brief + "\n" + fixture.brief);

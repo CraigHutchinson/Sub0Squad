@@ -255,6 +255,7 @@ std::string toJson(const KitManifest& kit)
     }
     if (!kit.stubFunction.empty()) w.kv("stubFunction", kit.stubFunction);
     if (!kit.hostCalls.empty()) writeStrings(w, "hostCalls", kit.hostCalls);
+    if (!kit.lineComment.empty()) w.kv("lineComment", kit.lineComment).kv("stubFailure", kit.stubFailure);
     writeStrings(w, "requestWords", kit.requestWords);
     if (!kit.tasks.empty()) writeStrings(w, "tasks", kit.tasks);
     if (!kit.themes.empty()) writeStrings(w, "themes", kit.themes);
@@ -333,6 +334,8 @@ std::expected<KitManifest, std::string> parseKit(std::string_view manifestJson, 
                 else if (key == "moduleFiles") strings(v, kit.moduleFiles);
                 else if (key == "stubFunction") kit.stubFunction = json::toString(v);
                 else if (key == "hostCalls") strings(v, kit.hostCalls);
+                else if (key == "lineComment") kit.lineComment = json::toString(v);
+                else if (key == "stubFailure") kit.stubFailure = json::toString(v);
                 else if (key == "planBrief") kit.planBrief = longText(v);
                 else if (key == "requestWords") strings(v, kit.requestWords);
                 else if (key == "tasks") strings(v, kit.tasks);
@@ -378,6 +381,8 @@ std::expected<KitManifest, std::string> parseKit(std::string_view manifestJson, 
         }))
         return std::unexpected("kit authorDiscipline must use lower-case ASCII letters, digits or hyphens");
     if (kit.runner.empty()) return std::unexpected(std::format("kit {}: no runner is named", kit.id.str()));
+    if (kit.lineComment.empty() != kit.stubFailure.empty())
+        return std::unexpected(std::format("kit {}: lineComment and stubFailure say the test rule together: give both or neither", kit.id.str()));
     if (kit.judge.testRule != kTestRule)
         return std::unexpected(std::format("kit {}: unknown test rule '{}' (intent is the only rule)", kit.id.str(), kit.judge.testRule));
 

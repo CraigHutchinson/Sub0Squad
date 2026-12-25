@@ -3,7 +3,7 @@
 **Rule:** every manual fix is a missing self-mending rule—unfinished until it has (a) a regression fixture, (b) a detector, and (c) a mending action.
 Classes: **H** harness · **P** plan/architect · **M** model weakness · **C** contract/test · **I** infra/host · **O** operation.
 
-**Next new row number: `256`.**
+**Next new row number: `257`.**
 Resolved historical rows (1–106, pre-consolidation) are preserved verbatim in [../archive.md](../archive.md) (commit `9902b38`). Only **built self-mending tables** and **open / unverified rows** stay here.
 
 ## Built Self-Mending Data
@@ -191,6 +191,7 @@ Resolved historical rows (1–106, pre-consolidation) are preserved verbatim in 
 | 253 | H | That finding of round 1 failed the run although rounds 2 and 3 and the final review passed the whole product: the count of unresolved rounds was cleared only by a repair (calc-haiku-10). A review nobody made was also reported as passed. | A later round in which tests, drive and visual review all pass clears it; an unreviewed product clears nothing and is reported `NOT REVIEWED`. | `test_reviewer`. |
 | 254 | H | Sweep of 252: an author revising a module's cards had to meet every plan review finding, right or wrong. | It may keep the card and write a `DISPUTE` line with its reason; the next review is shown the reason and drops the finding or repeats it answering the reason. | `test_module_planner`. |
 | 255 | H | The design brief named files (`src/arith.js`) the harness names otherwise (`src/app-arith.js`), in three runs, although its prompt says file names are not its to give: most of the reports of calc-haiku-9 and calc-haiku-10. | Once the modules exist, the brief is rewritten with the harness's names (`withModuleFiles`) and kept so by every polish; the names are made in one place (`moduleSlug`, `moduleSource`, `moduleTest`). | `test_design`. |
+| 256 | H | One rule, five wordings: six kit briefs each told workers the test-intent rule in their own words, and `web/3d`'s plan brief asked for stubs that export `undefined`, whose tests fail by a crash, which its own brief forbade (kit review, 2026-12-24; the K2 class, before Lylat Wars met it). | The judge states it once (`describeTestRule`), the kit's language supplying the comment marker and the failure; the six sentences and the contradiction are deleted. | `test_kit` (`checkTestRule`), `test_prompts_census`. |
 
 ## Unbuilt Self-Mending Infrastructure
 

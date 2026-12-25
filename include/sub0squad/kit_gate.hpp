@@ -117,8 +117,8 @@ enum class SuppliedSeen
 };
 
 /// What a worker is told the workspace of `plan` holds: the kit's brief (its `ownScaffoldBrief` instead when the plan brings a scaffold and the kit has
-/// one), followed by the default fixture's brief exactly when startingFiles lays that fixture's stubs, so the files named are the files there; then,
-/// unless the worker sees them itself, what the supplied files provide.
+/// one), followed by the default fixture's brief exactly when startingFiles lays that fixture's stubs, so the files named are the files there; then the test
+/// rule (describeTestRule); then, unless the worker sees them itself, what the supplied files provide.
 [[nodiscard]] std::string workerBrief(const KitManifest& kit, const Plan& plan, SuppliedSeen seen = SuppliedSeen::told);
 
 /// startingFiles, then the accepted outputs of the dependency closure of `itemId`, written into `ws`.

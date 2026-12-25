@@ -634,6 +634,23 @@ std::string describeRules(const JudgeRules& rules)
                        count, stub, rules.nearPassMinTests, rules.nearPassMaxFailPercent, rules.sameFailuresMinTests, rules.sameFailuresMaxFailPercent);
 }
 
+std::string onNextLine(std::string text, std::string_view more)
+{
+    if (more.empty()) return text;
+    if (!text.empty() && !text.ends_with('\n')) text += '\n';
+    return text += more;
+}
+
+std::string describeTestRule(const KitManifest& kit)
+{
+    if (kit.lineComment.empty()) return {};
+    return std::format("A tester's tests of new behaviour fail against the stubs, by {}; a test that rightly passes there has the comment `{} {}: guard: <reason>` on "
+                       "the line above it.",
+                       kit.stubFailure, kit.lineComment, kit.judge.testRule);
+}
+
+std::string kitBrief(const KitManifest& kit) { return onNextLine(kit.brief, describeTestRule(kit)); }
+
 namespace {
 
 /// The statements a passing test covers, and every test that passed: what the acceptance floor reads from a verdict. Not for a tester's stub run, where a passing

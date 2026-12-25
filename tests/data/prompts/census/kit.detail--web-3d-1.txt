@@ -5,7 +5,6 @@
 - Import ThreeJS in every 3D module via `import * as THREE from '/vendor/three.module.min.js'` (never `window.THREE` or `globalThis.THREE`, which are undefined in ES modules); import `GLTFLoader` via `/vendor/GLTFLoader.js` when loading `.glb` assets from `/assets/`.
 - The supplied files (each listed with what it provides) are in the workspace: do not recreate them. Test in real headless Chrome with WebGL2 through `tests/helpers/browser.mjs`: `import { openPage } from './helpers/browser.mjs'`; `openPage()` loads `index.html`, `openPage({ html })` custom HTML (it may `import` from `/src/<module>.js` or `/vendor/three.module.min.js`). Every page method is async (`page.eval`, not Playwright's evaluate). Close every page (`after(() => page.close())` or `finally`).
   - Pure logic, physics and scoring that need no WebGL context may use the fast fake DOM, `tests/helpers/dom-stub.mjs`: `const { document, add, window, frame } = createDom()`; `add` takes a tag, then `{ id }`. `getElementById` is null unless `add` made it.
-  - Stub-test rule: tests of new behaviour must fail against stubs by assertion (not by crash/timeout); a test that rightly passes on a stub needs `// intent: guard: <reason>` on the line above it.
 
 3D Rendering & UX Invariants:
 - Use `THREE.WebGLRenderer` with antialiasing, pixel ratio capped at 2, viewport sizing, and `PCFSoftShadowMap` shadows. On `resize` set `camera.aspect` and give the renderer the window size with `false` as the third argument of `setSize`: a size read back from the canvas never grows again.
@@ -20,14 +19,14 @@
   Its plan must supply: Plan a modular 3D browser application using vendored offline ThreeJS (`vendor/three.module.min.js`).
 - Keep pure domain logic (physics, rules, scoring, progression, state) separated from 3D scene/mesh builders, camera/renderer, audio, and HUD/menus.
 - Keep root app orchestration (`index.html` + optional single orchestrator module) cohesive — never split orchestration into many mocked pass-through micro-modules.
-- Provide a neutral stub in `scaffold` for every source module (exporting every symbol with `undefined`/empty bodies so `intent: new` tests fail on stubs before implementation).
+- Provide a neutral stub in `scaffold` for every source module (exporting every symbol with bodies that do nothing and never throw).
 - Include `index.html` in the final entry item, depending on all sibling `dev-*` modules so every authored module is wired into the live application.
 
   Needs: node, chrome
   Specialist guidance: Interactive 3D browser applications, games, simulations, and visualizers built with vendored offline ThreeJS r170, PBR lighting and shadows, real headless Chrome E2E testing, and self-contained offline HTML delivery.
 
 runner: node-test
-content: e01b7dd6b73b038af436d65570faefd5fabc06d5
+content: 391a9b7fad3097cd8951c3963cb438e22d0e0f1e
 files:
   stub       index.html
   instrument package.json

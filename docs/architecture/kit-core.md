@@ -393,6 +393,11 @@ self-contained directory, and a user's kit may name a built-in part. `test_kit` 
 defaults: a field that restates one is refused by `test_kit`, which removes each field of each built-in manifest and expects the resolved kit
 to change (`restatedFields`). `toJson` writes every value, so a snapshot and `kit show --json` still show the whole kit.
 
+**The test rule is the judge's to state.** `describeTestRule(kit)` (`verdict.hpp`) is the one sentence that tells a model a test of new
+behaviour fails against the stubs, and how a test that rightly passes says so. The kit gives only what its language decides: `lineComment`
+(`//`, `#`) and `stubFailure` ("a failed assertion rather than a hang"), both or neither. `workerBrief` ends the kit's own words with it, and
+every role that repairs or judges tests reads it through `kitBrief`. No kit or part text words it (`test_kit`).
+
 **What the supplied files provide is read from their code** (`supplied.hpp`, L2), never written in a brief. For every instrument file
 `suppliedFiles` gives its purpose (its opening comment: every helper a kit authors has one, `test_kit` checks) and its members: a
 script's exports (a function's signature, its doc line, and the members of the object it returns, so a test sees that `openPage()` gives

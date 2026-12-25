@@ -864,7 +864,7 @@ static int llmValidator(const std::vector<std::string>& args)
                 if (netTry > 0) std::this_thread::sleep_for(seconds{3 * netTry});
                 const auto sourcesAt = [&](std::size_t room) { return "# Assembled Product Sources\n" + productSources(sources, driveText, room, measured.charsPerToken); };
                 const auto documentAt = [&](const std::string& whole) { return [&whole, &measured](std::size_t room) { return fitText(whole, measured.chars(room)) + "\n\n"; }; };
-                const std::string head = "# Request\n" + request + "\n\n# Kit\n" + kit.id.str() + " (testSuffix: " + kit.testSuffix + ")\n" + kit.brief + "\n" + supplied + "\n";
+                const std::string head = "# Request\n" + request + "\n\n# Kit\n" + kit.id.str() + " (testSuffix: " + kit.testSuffix + ")\n" + kitBrief(kit) + "\n" + supplied + "\n";
                 const std::string visionText = vision.empty() ? std::string{} : "# Feature Vision\n" + vision, briefText = brief.empty() ? std::string{} : "# Design Brief\n" + brief;
                 std::string middle;
                 if (!numbered.empty()) {

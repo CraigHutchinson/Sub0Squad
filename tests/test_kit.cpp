@@ -11,6 +11,7 @@
 #include "sub0squad/kit_snapshot.hpp"
 #include "sub0squad/supplied.hpp"
 #include "sub0squad/triage.hpp"
+#include "sub0squad/verdict.hpp"
 
 #include <algorithm>
 #include <array>
@@ -174,6 +175,39 @@ void checkOneSource()
     CHECK((restatedFields(restating) == std::vector<std::string>{"divideBySections", "children", "judge.defaultMinTests"}));
     CHECK(restatedFields({{"kit.json", minimal(R"J(,"divideBySections":true)J")}}).empty());
     CHECK(restatedFields({{"kit.json", "not json"}}).empty());
+}
+
+/// The judge's test rule has one statement (describeTestRule): no text or manifest of a kit or part words it, and every worker of a kit whose tests can carry
+/// a comment is told it exactly once. Four wordings of it had drifted apart, one asking for stubs that fail by a crash.
+void checkTestRule()
+{
+    std::size_t texts = 0, told = 0;
+    for (const EmbeddedFile& f : embeddedRegistryFiles()) {
+        if (!(f.path.starts_with("kits/") || f.path.starts_with("parts/")) || f.path.contains("/files/")) continue;
+        ++texts;
+        for (const char* worded : {"intent:", "new behaviour fail", "`undefined`"})
+            if (f.content.contains(worded)) {
+                std::fprintf(stderr, "%s says '%s': the test rule is the judge's to state (describeTestRule)\n", std::string{f.path}.c_str(), worded);
+                CHECK(false);
+            }
+    }
+    CHECK(texts > 20);
+    for (const KitManifest& kit : builtinKits().all()) {
+        const std::string rule = describeTestRule(kit);
+        CHECK(rule.empty() == (kit.id.str() == "3d/mesh@1"));   // a mesh contract is JSON: it holds no comment
+        if (rule.empty()) continue;
+        ++told;
+        CHECK(rule.contains("`" + kit.lineComment + " intent: guard: <reason>`") && rule.contains(kit.stubFailure));
+        Plan own;
+        own.scaffold.push_back({"src/x", "x"});
+        for (const std::string& brief : {workerBrief(kit, Plan{}), workerBrief(kit, own), workerBrief(kit, own, SuppliedSeen::inView), kitBrief(kit)}) {
+            const auto at = brief.find(rule);
+            CHECK(at != std::string::npos && brief.find("intent:") == brief.find("intent:", at) && brief.find("intent:", at + rule.size()) == std::string::npos);
+        }
+        CHECK(!describeKit(kit).contains("intent:"));   // a role choosing a kit writes no test
+    }
+    CHECK(told == 6);
+    refused(minimal(R"J(,"lineComment":"//")J"), "both or neither");
 }
 
 void checkKitDirs()
@@ -787,6 +821,7 @@ int main()
     checkEmbedded();
     checkBuiltins();
     checkOneSource();
+    checkTestRule();
     checkKitDirs();
     checkFixtures();
 

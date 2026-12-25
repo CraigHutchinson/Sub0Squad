@@ -11,6 +11,8 @@
   "hostCalls": ["push", "forEach", "map", "filter", "find", "set", "get", "has", "add", "delete", "clone", "copy", "normalize", "lerp", "length", "addEventListener", "removeEventListener", "lookAt", "setSize", "render", "dispose", "update"],
   "importPattern": "import\\s*\\{([^}]*)\\}\\s*from\\s*['\"]([^'\"]+)['\"]",
   "stubFunction": "export function {name}() {}\n",
+  "lineComment": "//",
+  "stubFailure": "a failed assertion rather than a hang",
   "testSuffix": ".test.mjs",
   "sourceGlob": "**/*.{js,mjs}",
   "deliverableStyle": "plain ES module, no dependencies",

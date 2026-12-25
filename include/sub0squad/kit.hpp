@@ -106,6 +106,9 @@ struct KitManifest
     std::string importPattern{};            ///< a regular expression with two groups: the names and the module (module first when `moduleFiles` is given)
     std::vector<std::string> moduleFiles{}; ///< for a dotted module, the files it may be, `{module}` standing for its path; empty: the module is a relative path
     std::string stubFunction{};             ///< a function that exists and does nothing right, `{name}` standing for its name
+    // How a test of this kit's language carries the judge's test rule (describeTestRule, verdict.hpp); both or neither.
+    std::string lineComment{};              ///< what starts a comment line: "//", "#"; "" : its tests hold no comment, and no worker is told the rule
+    std::string stubFailure{};              ///< how a test of new behaviour fails against a stub: "a failed assertion rather than a hang"
     std::string planBrief{};                ///< what a plan for this kit must supply, as a planner is told; "" : nothing beyond every plan's
     std::vector<std::string> requestWords;  ///< detection hints for triage
     std::vector<std::string> tasks{};       ///< positive discovery facets, independent of requestWords
