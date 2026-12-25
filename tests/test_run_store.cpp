@@ -161,8 +161,34 @@ int main()
         const fs::path blocked = makeTempDir("run-artefacts-blocked");
         fs::create_directories(blocked / "plan.json" / "x");
         CHECK(!writeArtefact(blocked, artefact::plan, {}, "{}", "daemon").has_value() && !RunArtefacts::load(blocked).latest(artefact::plan, {}));
-        fs::remove_all(run);
-        fs::remove_all(blocked);
+        // Taken back: none in force, its copy gone, what it said still in its history; the next text is a further revision.
+        CHECK(writeArtefact(run, artefact::dispute, {"app"}, "test 3 is wrong", "daemon").has_value());
+        CHECK(withdrawArtefact(run, artefact::dispute, {"app"}, "worker", "given to pass 2").has_value());
+        CHECK(readArtefact(run, artefact::dispute, {"app"}).empty() && !fs::exists(run / artefactPath(artefact::dispute, {"app"})));
+        CHECK(withdrawArtefact(run, artefact::dispute, {"app"}, "worker", "again").has_value());   // nothing to take back
+        CHECK(*writeArtefact(run, artefact::dispute, {"app"}, "test 3 is wrong", "daemon") == "guidance/app/dispute@r3");
+        const auto disputes = RunArtefacts::load(run, "app").history(artefact::dispute, {"app"});
+        CHECK(disputes.size() == 3 && disputes[0].text == "test 3 is wrong" && disputes[1].withdrawn);
+        CHECK(RunArtefacts::load(run).store().item("guidance/app/dispute@r2")->lastTransition->reason == "given to pass 2");
+        // A node begun again: its passes' findings are history, what the owner said of it stands, another node's are its own.
+        for (const int pass : {1, 2}) CHECK(writeArtefact(run, artefact::gateText, {"app", pass}, "GATE FAIL", "gate").has_value());
+        CHECK(writeArtefact(run, artefact::gateText, {"dev-app", 1}, "GATE PASS", "gate").has_value());
+        CHECK(writeArtefact(run, artefact::ownerRequirements, {"app"}, "keep it small", "daemon").has_value());
+        CHECK(RunArtefacts::load(run, "app").passes(artefact::gateText, "app") == std::vector<int>({1, 2}));
+        CHECK(withdrawNode(run, "app", "daemon", "retried").has_value());
+        CHECK(RunArtefacts::load(run).passes(artefact::gateText, "app").empty() && RunArtefacts::load(run).passes(artefact::gateText, "dev-app") == std::vector<int>{1});
+        CHECK_EQ(readArtefact(run, artefact::ownerRequirements, {"app"}), std::string{"keep it small"});
+        // A run recorded before the record: its files are read as first revisions and left alone, and the first artefact published takes them in.
+        const fs::path older = makeTempDir("run-artefacts-older");
+        const auto put = [](const fs::path& at, const std::string& text) { fs::create_directories(at.parent_path()); std::ofstream(at, std::ios::binary) << text; };
+        put(older / "plan.json", "{}");
+        put(older / artefactPath(artefact::gateText, {"app", 1}), "GATE FAIL: 1 of 3 tests failed");
+        CHECK_EQ(readArtefact(older, artefact::gateText, {"app", 1}), std::string{"GATE FAIL: 1 of 3 tests failed"});
+        CHECK(!fs::exists(older / "store"));
+        CHECK(*writeArtefact(older, artefact::gateText, {"app", 1}, "GATE PASS", "gate") == "gate/app/p1/gate-text@r2");
+        const auto resumed = RunArtefacts::load(older).history(artefact::gateText, {"app", 1});
+        CHECK(resumed.size() == 2 && resumed[0].text.starts_with("GATE FAIL") && RunArtefacts::load(older).text(artefact::plan, {}) == "{}");
+        for (const fs::path& done : {run, blocked, older}) fs::remove_all(done);
     }
 
     std::error_code ec;

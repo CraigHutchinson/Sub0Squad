@@ -31,9 +31,6 @@ namespace sub0squad {
 /// Reads and content-verifies an immutable body from `<storeDir>/.bodies/<textId>`. Returns nullopt if absent, malformed, or mismatched.
 [[nodiscard]] std::optional<std::string> readBody(const std::filesystem::path& storeDir, std::string_view textId);
 
-/// Archives an existing file as `<prefix><n><ext>` in the same directory before overwriting it (preserving prior overrides/disputes).
-void archiveExistingFile(const std::filesystem::path& path, std::string_view prefix);
-
 /// Appends `canvas-events-1` events for one writer into a single-writer segment (`<storeDir>/segments/<safeWriter>.ndjson` or
 /// `<storeDir>/orchestration.ndjson`), replaying any valid prior lines on open so Lamport timestamps remain strictly monotone.
 class RunStoreWriter

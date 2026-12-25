@@ -13,6 +13,7 @@
 #include "sub0squad/event_channel.hpp"
 #include "sub0squad/node.hpp"
 #include "sub0squad/plan.hpp"
+#include "sub0squad/run_artefacts.hpp"
 #include "sub0squad/review.hpp"
 #include "sub0squad/reviewer.hpp"
 #include "sub0squad/run_store.hpp"
@@ -294,7 +295,11 @@ static int llmReviewer(const std::vector<std::string>& args)
             review->scripted = false;
             review->contractRev = item.rev;
             review->artefact = outputTreeId(passDir / "out");
-            if (!files::writeFile(passDir / (panel == 2 ? "review-2.json" : "review.json"), toJson(*review))) return 1;
+            // The two reviewers of a panel may run at once: each writes as itself.
+            if (const auto done = writeArtefact(dir, panel == 2 ? artefact::secondReview : artefact::review, {itemId, attempt}, toJson(*review), panel == 2 ? "reviewer-2" : "reviewer"); !done) {
+                std::println(stderr, "llm-reviewer: {}", done.error());
+                return 1;
+            }
             calls.verdict(call, "accepted: " + review->verdict + " with " + std::to_string(review->findings.size()) + " finding(s)");
             if (!publishResult(reviewSummary(*review))) return 1;
             events::progress(kTurns, kTurns, "reviewed");

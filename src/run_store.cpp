@@ -248,21 +248,6 @@ std::optional<std::string> readBody(const fs::path& storeDir, std::string_view t
     return body;
 }
 
-void archiveExistingFile(const fs::path& path, std::string_view prefix)
-{
-    std::error_code ec;
-    if (!fs::exists(path, ec)) return;
-    const std::string ext = path.extension().string();
-    const fs::path parent = path.parent_path();
-    for (int n = 1;; ++n) {
-        const fs::path dst = parent / (std::string{prefix} + std::to_string(n) + ext);
-        if (!fs::exists(dst, ec)) {
-            fs::rename(path, dst, ec);
-            return;
-        }
-    }
-}
-
 sub0canvas::ReducerRegistry fullReducerRegistry()
 {
     auto reg = sub0canvas::ReducerRegistry::core();

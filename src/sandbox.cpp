@@ -285,7 +285,10 @@ int runMockReviewer(const std::vector<std::string>& args)
     const fs::path passDir = passDirectory(t.dir, t.node, t.pass);
     review.artefact = outputTreeId(passDir / "out");
     if (const std::string problem = reviewProblem(*t.plan, *t.item, review); !problem.empty()) { std::println(stderr, "mock-reviewer: {}", problem); return 1; }
-    if (!writeRecord(passDir / (panel == 2 ? "review-2.json" : "review.json"), toJson(review))) { std::println(stderr, "mock-reviewer: cannot write the review"); return 1; }
+    if (const auto done = writeArtefact(t.dir, panel == 2 ? artefact::secondReview : artefact::review, {t.node, t.pass}, toJson(review), panel == 2 ? "reviewer-2" : "reviewer"); !done) {
+        std::println(stderr, "mock-reviewer: {}", done.error());
+        return 1;
+    }
     if (!publishResult(reviewSummary(review))) return 1;
     events::progress(1, 1, "reviewed");
     std::println("reviewed '{}' pass {}: {} ({} finding(s), {})", t.node, t.pass, review.verdict, review.findings.size(), review.independence);
@@ -310,7 +313,7 @@ int runMockArbitrator(const std::vector<std::string>& args)
     arbitration.node = t.node;
     arbitration.pass = t.pass;
     arbitration.question = question;
-    if (!writeRecord(passDirectory(t.dir, t.node, t.pass) / "arbitration.json", toJson(arbitration))) { std::println(stderr, "mock-arbitrator: cannot write the arbitration"); return 1; }
+    if (const auto done = writeArtefact(t.dir, artefact::arbitration, {t.node, t.pass}, toJson(arbitration), "architect"); !done) { std::println(stderr, "mock-arbitrator: {}", done.error()); return 1; }
     if (!publishResult(arbitrationSummary(arbitration))) return 1;
     events::progress(1, 1, "arbitrated");
     std::println("arbitrated '{}' pass {} ({}): {}", t.node.empty() ? "root" : t.node, t.pass, question, arbitration.decision);

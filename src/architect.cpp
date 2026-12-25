@@ -7,6 +7,7 @@
 #include "model_calls.hpp"
 #include "sub0squad/supplied.hpp"
 #include "sub0squad/run_record.hpp"
+#include "sub0squad/run_artefacts.hpp"
 #include "sub0squad/prompts.hpp"
 #include "sub0squad/paths.hpp"
 #include "file_util.hpp"
@@ -283,6 +284,11 @@ static int llmArchitect(const std::vector<std::string>& args)
     const WorkItem noItem;
     const WorkItem* found = plan->find(itemId);
     const WorkItem& it = found ? *found : noItem;
+    const auto ruled = [&](const ArtefactKind& kind, const std::string& text) {   // a ruling is recorded, or the job fails
+        const auto done = writeArtefact(dir, kind, {itemId, attempt}, text, "architect");
+        if (!done) std::println(stderr, "llm-architect: {}", done.error());
+        return done.has_value();
+    };
     const std::string failure = fitText(latestFailure(dir, itemId, attempt), windowRoom(engine->contextTokens, 8));
     const std::string repairGuidance = (mode == "decompose" || mode == "rearchitect")
         ? slurp(WorkflowLayout{dir}.passDir(itemId, attempt - 1) / "repair-guidance.txt") : std::string{};
@@ -385,8 +391,7 @@ static int llmArchitect(const std::vector<std::string>& args)
         }
         roundedOnly = rounded;
         if (disputed.empty() && !rounded.empty()) {   // nothing to ask
-            const fs::path pass = WorkflowLayout{dir}.passDir(itemId, attempt);
-            if (!writeFile(pass / "referee.json", setAsideJson(rounded))) return 1;
+            if (!ruled(artefact::referee, setAsideJson(rounded))) return 1;
             std::println("rounding={}", rounded.size());
             return 0;
         }
@@ -481,7 +486,7 @@ static int llmArchitect(const std::vector<std::string>& args)
                     if (wrong) aside.emplace_back(v.file, v.name);
                 }
                 calls.verdict(call, said);
-                if (!writeFile(attemptDir / "referee.json", setAsideJson(aside))) return 1;
+                if (!ruled(artefact::referee, setAsideJson(aside))) return 1;
                 std::print("{}", said);
                 return 0;
             }
@@ -560,7 +565,7 @@ static int llmArchitect(const std::vector<std::string>& args)
                 decided->pass = attempt;
                 decided->question = question;
                 calls.verdict(call, "accepted: " + decided->decision);
-                if (!writeFile(attemptDir / "arbitration.json", toJson(*decided)) || !publishResult(arbitrationSummary(*decided))) return 1;
+                if (!ruled(artefact::arbitration, toJson(*decided)) || !publishResult(arbitrationSummary(*decided))) return 1;
                 events::progress(kTurns, kTurns, "arbitrated");
                 std::println("arbitrated '{}': {}", ofRoot ? "root" : itemId, decided->decision);
                 return 0;

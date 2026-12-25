@@ -33,7 +33,8 @@ bool writeFile(const std::filesystem::path& p, const std::string& text);
 /// The session agent measures the share of its last reply that was file content; the canvas and the fork have no single reply, so they count what stands.
 [[nodiscard]] double deliverableTokens(const EngineProfile& engine, const std::filesystem::path& out, double tokensOut);
 
-/// The guidance note for this attempt (a disputed test, a send-down, the manager's): `nodes/<id>/dispute.txt`, clipped, consumed once (renamed `dispute-used-N.txt`).
+/// The guidance note for this attempt (`artefact::dispute`: a disputed test, a send-down, the manager's), consumed once: the
+/// pass keeps it as its own (`artefact::disputeGiven`), so the same pass run again is told the same.
 [[nodiscard]] std::string takeDispute(const std::filesystem::path& dir, const std::string& itemId, int attempt);
 /// What the last review of the node found, as the next pass is told it (`findingsGuidance`): from the nearest earlier pass that has a `review.json`; "" when none does.
 [[nodiscard]] std::string reviewFindingsFor(const std::filesystem::path& dir, const std::string& itemId, int attempt);

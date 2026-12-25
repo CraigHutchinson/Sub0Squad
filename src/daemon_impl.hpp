@@ -19,6 +19,7 @@
 #include "sub0squad/orchestration_layer.hpp"
 #include "sub0squad/overseer.hpp"
 #include "sub0squad/recall.hpp"
+#include "sub0squad/run_artefacts.hpp"
 #include "sub0squad/run_document.hpp"
 #include "sub0squad/run_store.hpp"
 #include "sub0squad/progress.hpp"
@@ -62,6 +63,12 @@ inline void logf(const char* fmt, ...)
     std::vfprintf(stderr, fmt, ap);
     std::fputc('\n', stderr);
     va_end(ap);
+}
+
+/// Hands a node something beside its card, on the record (run_artefacts.hpp); what could not be recorded is logged.
+inline void handOver(const std::filesystem::path& workflowDir, const ArtefactKind& kind, const ArtefactPlace& place, const std::string& text)
+{
+    if (const auto done = writeArtefact(workflowDir, kind, place, text, "daemon"); !done) logf("workflow %s: %s", workflowDir.filename().c_str(), done.error().c_str());
 }
 
 inline std::map<std::string, std::string> currentSquadSwitches()

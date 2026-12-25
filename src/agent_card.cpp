@@ -3,6 +3,7 @@
 #include "job_args.hpp"
 #include "agent_impl.hpp"
 #include "sub0squad/run_record.hpp"
+#include "sub0squad/run_artefacts.hpp"
 #include "sub0squad/gate_records.hpp"
 #include "sub0squad/prompts.hpp"
 #include "sub0squad/paths.hpp"
@@ -21,6 +22,7 @@
 #include <fstream>
 #include <memory>
 #include <regex>
+#include <print>
 #include <sstream>
 
 namespace sub0squad::agent {
@@ -290,13 +292,12 @@ DeltaSink combineDeltaSinks(DeltaSink a, DeltaSink b)
 
 std::string takeDispute(const fs::path& dir, const std::string& itemId, int attempt)
 {
-    const fs::path itemDir = WorkflowLayout{dir}.nodeDir(itemId), file = itemDir / "dispute.txt";
-    std::error_code ec;
-    const fs::path used = itemDir / ("dispute-used-" + std::to_string(attempt) + ".txt");
-    if (!fs::exists(file, ec)) return slurp(used);   // the same pass run again (its first job was lost or refused by the engine) is told what that one was
-    std::string text = slurp(file);
-    fs::rename(file, used, ec);
-    return text;
+    const auto waiting = RunArtefacts::load(dir, itemId).latest(artefact::dispute, {itemId});
+    if (!waiting) return readArtefact(dir, artefact::disputeGiven, {itemId, attempt});   // the same pass run again (its first job was lost or refused by the engine) is told what that one was
+    const auto given = writeArtefact(dir, artefact::disputeGiven, {itemId, attempt}, waiting->text, "worker", waiting->key);
+    if (!given) std::println(stderr, "worker: {}", given.error());
+    else if (const auto taken = withdrawArtefact(dir, artefact::dispute, {itemId}, "worker", "given to pass " + std::to_string(attempt)); !taken) std::println(stderr, "worker: {}", taken.error());
+    return waiting->text;
 }
 
 std::string reviewFindingsFor(const fs::path& dir, const std::string& itemId, int attempt)

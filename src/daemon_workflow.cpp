@@ -56,8 +56,7 @@ void Daemon::Impl::executeWorkflowAction(const std::string& wfId, const Workflow
         case WorkflowAction::Kind::recordDecision:
             if (!a.note.empty()) {
                 if (const auto* wf = wfStore.find(wfId)) {
-                    const WorkflowLayout layout{std::filesystem::path{wf->spec.sandboxDir}};
-                    (void)sub0platform::writeFile(layout.passDir(a.item, a.attempt) / "repair-guidance.txt", a.note);
+                    handOver(wf->spec.sandboxDir, artefact::repairGuidance, {a.item, a.attempt}, a.note);
                 }
             }
             record("workflowDecision", wfbody::decision(wfId, a.item, a.attempt, a.decisionAction, a.decisionTier, a.decisionJson));
@@ -211,8 +210,6 @@ void Daemon::Impl::executeWorkflowAction(const std::string& wfId, const Workflow
             }
             const std::string quoted = failures.empty() ? std::string{"(no attempt of '" + a.fromItem + "' reached the tests: there are no failing tests to quote)\n"}
                                                         : "From attempt " + std::to_string(from) + ":\n" + failures;
-            const std::filesystem::path disputePath = WorkflowLayout{sandbox}.nodeDir(a.item) / "dispute.txt";
-            archiveExistingFile(disputePath, "dispute-prev-");
             const bool deep = quoted.find("not to be strictly deep-equal") != std::string::npos || quoted.find("not to be deep-equal") != std::string::npos;
             const bool floats = quoted.find("Float32Array") != std::string::npos || quoted.find("element[") != std::string::npos;
             const std::string hints = deep || floats ? renderPrompt("worker/dispute-hints", {{"deepEqual", deep}, {"floats", floats}}) : std::string{};
@@ -240,7 +237,7 @@ void Daemon::Impl::executeWorkflowAction(const std::string& wfId, const Workflow
             const std::string leftover = quoted.find("run on its own this test PASSES") == std::string::npos ? std::string{}
                 : "A test marked as passing on its own depends on what an earlier test left behind: unless the contract requires that to be cleared, have the test "
                   "set up everything it reads (every field it uses, or a fresh page).\n";
-            (void)sub0platform::writeFile(disputePath,
+            handOver(sandbox, artefact::dispute, {a.item},
                                       "Item '" + a.fromItem + "' is graded by your tests and failed them even after several attempts. Some of your tests may contradict the contract. Failures reported:\n" +
                                           quoted + hints + leftover + diag + said + "Check each failing test against the contract and fix the tests that are wrong; keep the ones that are right.\n");
             break;
@@ -256,8 +253,7 @@ void Daemon::Impl::executeWorkflowAction(const std::string& wfId, const Workflow
             if (!wf) break;
             bool think = a.note == "think", engine = a.note == "engine";
             for (const auto& dd : wf->decisions) if (dd.item == a.item && dd.action == "strategy") { think = think || dd.tier == "think"; engine = engine || dd.tier == "engine"; }
-            const std::filesystem::path f = WorkflowLayout{std::filesystem::path{wf->spec.sandboxDir}}.nodeDir(a.item) / "strategy.json";
-            (void)sub0platform::writeFile(f, std::string{"{\"think\":"} + (think || engine ? "true" : "false") + ",\"engine\":" + (engine ? "true" : "false") + ",\"latest\":\"" + a.note + "\"}\n");
+            handOver(wf->spec.sandboxDir, artefact::strategy, {a.item}, std::string{"{\"think\":"} + (think || engine ? "true" : "false") + ",\"engine\":" + (engine ? "true" : "false") + ",\"latest\":\"" + a.note + "\"}\n");
             logf("workflow %s: manager strategy '%s' for '%s'", wfId.c_str(), a.note.c_str(), a.item.c_str());
             break;
         }
@@ -300,9 +296,7 @@ void Daemon::Impl::executeWorkflowAction(const std::string& wfId, const Workflow
             if (!pick) break;
             int childAttempt = 1;
             for (const auto& j : store.jobs()) if (j.spec.workflow == wfId && j.spec.item == pick->id) childAttempt = std::max<int>(childAttempt, static_cast<int>(j.spec.attempt));
-            const std::filesystem::path disputePath = WorkflowLayout{sandbox}.nodeDir(pick->id) / "dispute.txt";
-            archiveExistingFile(disputePath, "dispute-prev-");
-            (void)sub0platform::writeFile(disputePath,
+            handOver(sandbox, artefact::dispute, {pick->id},
                                       "Your part of '" + a.item + "' passed its own tests, but the integration of '" + a.item + "' (its tests over all the parts together) failed. Failures reported:\n" +
                                           failure + "Fix your part so the combined result passes; keep what already works.\n");
             json::Writer w;
@@ -847,19 +841,22 @@ std::string Daemon::Impl::doWorkflowRetry(const std::string& id, const std::stri
         if (isRootNode(n)) continue;   // a root step keeps no node directory: its jobs are hidden by the watermark
         const auto nd = layout.nodeDir(n);
         std::filesystem::remove(nd / "accepted.json", ec);
-        std::filesystem::remove(nd / "dispute.txt", ec);
         if (std::filesystem::is_directory(nd, ec)) {
             int archIdx = 1;
             while (std::filesystem::exists(nd / ("prior-retry-" + std::to_string(archIdx)), ec)) ++archIdx;
             const auto archDir = nd / ("prior-retry-" + std::to_string(archIdx));
             for (const auto& entry : std::filesystem::directory_iterator(nd, ec)) {
                 const std::string name = entry.path().filename().string();
-                if (name.starts_with("pass-") || name.starts_with("dispute-")) {
+                if (name.starts_with("pass-")) {
                     std::filesystem::create_directories(archDir, ec);
                     std::filesystem::rename(entry.path(), archDir / name, ec);
                 }
             }
         }
+    }
+    for (const auto& n : resetSet) {   // its passes begin again from 1: what was found, ruled and handed over before is history (the owner's word stands)
+        if (isRootNode(n)) continue;
+        if (const auto done = withdrawNode(layout.dir, n, "daemon", "the node is retried"); !done) logf("workflow %s: %s", id.c_str(), done.error().c_str());
     }
     const std::string afterJobId = store.jobs().empty() ? std::string{} : store.jobs().back().id;
     if (stopAfter.empty() && wf->state == WorkflowState::paused && wf->note.starts_with("paused by request")) stopAfter = wf->spec.stopAfter;   // as in resume

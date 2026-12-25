@@ -24,14 +24,11 @@ void Daemon::Impl::applyGuidance(const WorkflowRecord& wf, const std::vector<std
         if (!it || workOf(*it) == Work::compose) continue;
         std::error_code ec;
         std::filesystem::create_directories(WorkflowLayout{sandbox}.nodeDir(id), ec);
-        const std::filesystem::path disputePath = WorkflowLayout{sandbox}.nodeDir(id) / "dispute.txt";
-        archiveExistingFile(disputePath, "dispute-prev-");
-        (void)sub0platform::writeFile(disputePath, source + " about your work:\n" + text + "\nTake it into account and keep what already works.\n");
+        handOver(sandbox, artefact::dispute, {id}, source + " about your work:\n" + text + "\nTake it into account and keep what already works.\n");
         // What the owner said holds for every later pass, not only the next one: the dispute is consumed once, this stays on the node's card.
         if (source.ends_with("the owner")) {
-            const std::filesystem::path kept = WorkflowLayout{sandbox}.nodeDir(id) / "owner-requirements.txt";
-            const std::string before = sub0platform::readFileText(kept);
-            if (before.find(text) == std::string::npos) (void)sub0platform::writeFile(kept, before + text + "\n");
+            const std::string before = readArtefact(sandbox, artefact::ownerRequirements, {id});
+            if (before.find(text) == std::string::npos) handOver(sandbox, artefact::ownerRequirements, {id}, before + text + "\n");
         }
         if (voidAccepted && std::filesystem::exists(WorkflowLayout{sandbox}.nodeDir(id) / "accepted.json")) {
             int attempt = 1;

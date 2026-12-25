@@ -14,6 +14,7 @@
 // Throughput by default: sections run side by side up to the idle slots (planParallel); one at a time needs a stated reason; memory pressure sheds forks.
 #include "job_args.hpp"
 #include "sub0squad/run_record.hpp"
+#include "sub0squad/run_artefacts.hpp"
 #include "sub0squad/verdict.hpp"
 #include "sub0squad/paths.hpp"
 #include "sub0squad/fork.hpp"
@@ -1171,7 +1172,8 @@ ForkResult runCanvasFork(const ForkOptions& o)
             std::string outside;
             for (const auto& path : canvas.paths())
                 for (const auto& f : compileFindings(strict, path)) { if (ForkSection* s = sectionAt(path, f.line)) findings[s] += f.text; else outside += f.text; }
-            (void)writeFile(attemptDir / "gate.txt", "GATE FAIL: the assembled file does not compile:\n" + strict + "\n");
+            if (const auto done = writeArtefact(o.dir, artefact::gateText, {o.itemId, o.attempt}, "GATE FAIL: the assembled file does not compile:\n" + strict + "\n", "fork"); !done)
+                std::println(stderr, "fork: {}", done.error());
             if (round >= o.rounds || remainingSec() <= 0) {
                 res.budgetSpent = res.budgetSpent || remainingSec() <= 0;
                 res.error = "the assembled file does not compile: " + clip(strict, 600);

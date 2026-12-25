@@ -19,6 +19,7 @@
 
 #include <expected>
 #include <filesystem>
+#include <map>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -34,13 +35,31 @@ struct ArtefactKind
 {
     std::string_view layer, kind, file;
     ArtefactScope scope = ArtefactScope::pass;
+    bool lasting = false;   ///< a node's that a retry of the node leaves in force
 };
 
 /// Every kind of artefact the record holds, the one table of them: a writer and a reader name one of these, never a file.
 namespace artefact {
 inline constexpr ArtefactKind plan{"planning", "plan", "plan.json", ArtefactScope::workflow};
-/// The table, for code that goes over every kind (the record check, the census).
-inline constexpr ArtefactKind all[] = {plan};
+// What the harness found of a pass.
+inline constexpr ArtefactKind gateText{"gate", "gate-text", "gate.txt"};          ///< the gate's text for the worker
+inline constexpr ArtefactKind verdict{"gate", "verdict", "verdict.json"};
+inline constexpr ArtefactKind failures{"gate", "failures", "failures.txt"};       ///< every failing test, where some failed
+inline constexpr ArtefactKind refusals{"gate", "refusals", "refusals.json"};      ///< the refusing rules, of a tester's pass
+// Who objected to what, and what was ruled.
+inline constexpr ArtefactKind review{"review", "review", "review.json"};
+inline constexpr ArtefactKind secondReview{"review", "review-2", "review-2.json"};
+inline constexpr ArtefactKind arbitration{"review", "arbitration", "arbitration.json"};
+inline constexpr ArtefactKind referee{"review", "referee", "referee.json"};
+// What a worker is handed beside its card.
+inline constexpr ArtefactKind dispute{"guidance", "dispute", "dispute.txt", ArtefactScope::node};   ///< waiting for the node's next pass
+inline constexpr ArtefactKind disputeGiven{"guidance", "dispute-given", "dispute.txt"};             ///< the one a pass was given
+inline constexpr ArtefactKind repairGuidance{"guidance", "repair-guidance", "repair-guidance.txt"};
+inline constexpr ArtefactKind strategy{"guidance", "strategy", "strategy.json", ArtefactScope::node, true};
+inline constexpr ArtefactKind ownerRequirements{"guidance", "owner-requirements", "owner-requirements.txt", ArtefactScope::node, true};
+/// The table, for code that goes over every kind (the record check, a run recorded before the record).
+inline constexpr ArtefactKind all[] = {plan, gateText, verdict, failures, refusals, review, secondReview, arbitration, referee, dispute, disputeGiven, repairGuidance, strategy,
+                                       ownerRequirements};
 }  // namespace artefact
 
 /// Where an artefact belongs: the node ("" is the root node) and the pass, as its kind's scope needs.
@@ -64,6 +83,7 @@ struct ArtefactRevision
     std::string key, text;
     int revision = 0;
     std::string writer;   ///< who put it (the event's writer name)
+    bool withdrawn = false;   ///< not a text: from here on the artefact is no longer in force
 };
 
 /// Publishes `text` as the next revision of an artefact (`revises` the last; `derivedFrom`, when given, linked `derived-from`) and returns its key. A text
@@ -75,14 +95,28 @@ struct ArtefactRevision
 [[nodiscard]] std::expected<std::string, std::string> writeArtefact(const std::filesystem::path& workflowDir, const ArtefactKind& kind, const ArtefactPlace& place,
                                                                    std::string_view text, const std::string& actor, const std::string& derivedFrom = {});
 
-/// The one reader of the record: loaded once (the `record-` segments only), asked many times.
+/// Takes an artefact back (a stale verdict before the pass is judged again, a dispute once a pass was given it): the next revision says it is withdrawn and
+/// why, its state `dropped`, the working copy goes, and `latest` finds none. What it said stays in its history. Nothing to take back is no error.
+std::expected<void, std::string> withdrawArtefact(const std::filesystem::path& workflowDir, const ArtefactKind& kind, const ArtefactPlace& place, const std::string& actor,
+                                                  const std::string& reason);
+/// Takes back every artefact of `node` in force, its passes' too, but the `lasting` ones: the node is begun again.
+std::expected<void, std::string> withdrawNode(const std::filesystem::path& workflowDir, const std::string& node, const std::string& actor, const std::string& reason);
+
+/// The latest text of one artefact, "" when there is none in force: `RunArtefacts::text` for a reader that asks once.
+[[nodiscard]] std::string readArtefact(const std::filesystem::path& workflowDir, const ArtefactKind& kind, const ArtefactPlace& place);
+
+/// The one reader of the record: loaded once (the `record-` segments only), asked many times. A run recorded before the record existed has no such segment:
+/// its working copies are read as each artefact's first revision (source `import`), and the first artefact published to it takes them into the record, so a
+/// paused run goes on and a recorded one can be read.
 class RunArtefacts
 {
 public:
     /// The record of the run in `workflowDir` (empty when it has none).
     [[nodiscard]] static RunArtefacts load(const std::filesystem::path& workflowDir);
+    /// The same for one node's artefacts only, which is less to replay.
+    [[nodiscard]] static RunArtefacts load(const std::filesystem::path& workflowDir, std::string_view node);
 
-    /// The latest revision of an artefact; nullopt when it has none.
+    /// The latest revision of an artefact; nullopt when it has none, or it was withdrawn.
     [[nodiscard]] std::optional<ArtefactRevision> latest(const ArtefactKind& kind, const ArtefactPlace& place) const;
     /// The latest revision's text, "" when there is none: for the readers that treat a missing artefact as an empty one.
     [[nodiscard]] std::string text(const ArtefactKind& kind, const ArtefactPlace& place) const;
@@ -94,11 +128,16 @@ public:
     [[nodiscard]] const sub0canvas::Store& store() const { return loaded_.store; }
 
 private:
+    friend std::expected<std::string, std::string> publishRevision(const std::filesystem::path&, const ArtefactKind&, const ArtefactPlace&, std::string_view,
+                                                                   const std::string&, const std::string&, bool);
+    [[nodiscard]] static RunArtefacts loadSegments(const std::filesystem::path& workflowDir, const std::vector<std::filesystem::path>& segments);
+    /// The last revision, withdrawn or not.
+    [[nodiscard]] std::optional<ArtefactRevision> last(const ArtefactKind& kind, const ArtefactPlace& place) const;
+    [[nodiscard]] ArtefactRevision revisionOfItem(const sub0canvas::StoredItem& item, int revision) const;
+
     std::filesystem::path storeDir_;
     LoadedRunStore loaded_;
+    std::map<std::string, std::string> unstored_;   ///< by content id, the texts of a run with no record, which no body holds yet
 };
-
-/// The `record-` segments of a store, in replay order.
-[[nodiscard]] std::vector<std::filesystem::path> recordSegments(const std::filesystem::path& storeDir);
 
 }  // namespace sub0squad

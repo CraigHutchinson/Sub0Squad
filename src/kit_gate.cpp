@@ -4,6 +4,7 @@
 #include "sub0squad/enhance.hpp"
 #include "sub0squad/stubs.hpp"
 #include "sub0squad/run_store.hpp"
+#include "sub0squad/run_artefacts.hpp"
 #include "sub0squad/paths.hpp"
 
 #include "file_util.hpp"
@@ -191,6 +192,12 @@ void addTree(std::string& all, const fs::path& ws)
 
 struct Timings { std::int64_t prepare = 0, precheck = 0, run = 0; };
 
+/// Records one artefact of the pass being judged. What could not be written is said: the judgement stands, and its readers would find an older one.
+void leave(const GateRequest& req, const ArtefactKind& kind, std::string_view text)
+{
+    if (const auto done = writeArtefact(req.workflowDir, kind, {req.itemId, req.attempt}, text, "gate"); !done) std::println(stderr, "gate: {}", done.error());
+}
+
 /// Everything a verdict leaves behind: verdict.json, gate.txt, failures.txt, the mend, the accepted outputs and the job's result.
 void conclude(const GateRequest& req, const Loaded* l, const GateObservation& seen, const std::string& key, const Timings& took, GateOutcome& out)
 {
@@ -230,10 +237,10 @@ void conclude(const GateRequest& req, const Loaded* l, const GateObservation& se
         std::string text = toJson(v);
         text.pop_back();   // the closing brace: the gate's context follows in the same object
         text += "," + w.take().substr(1);
-        writeFile(out.verdictFile, text + "\n");
+        leave(req, artefact::verdict, text + "\n");
     }
-    writeFile(attemptDir / "gate.txt", v.forWorker);
-    if (v.outcome == Outcome::fail && developer && v.failed != 0 && v.cls != FailureClass::interfaceGap && seen.run) writeFile(attemptDir / "failures.txt", std::format("{} of {} tests failed\n{}", v.failed, v.tests, allFailuresText(*seen.run)));
+    leave(req, artefact::gateText, v.forWorker);
+    if (v.outcome == Outcome::fail && developer && v.failed != 0 && v.cls != FailureClass::interfaceGap && seen.run) leave(req, artefact::failures, std::format("{} of {} tests failed\n{}", v.failed, v.tests, allFailuresText(*seen.run)));
 
     if (!req.publish) return;
     if (v.outcome == Outcome::pass && l) {
@@ -241,7 +248,7 @@ void conclude(const GateRequest& req, const Loaded* l, const GateObservation& se
             v.outcome = Outcome::infra;   // nothing was wrong with the work
             v.cls = FailureClass::workspaceCorrupt;
             v.forWorker = "GATE NOT RUN: " + stored.error() + "\n";
-            writeFile(attemptDir / "gate.txt", v.forWorker);
+            leave(req, artefact::gateText, v.forWorker);
         } else
             clearAttemptFailure(attemptDir);
     } else if (v.outcome == Outcome::fail) {
@@ -397,7 +404,9 @@ void gate(const GateRequest& req, GateOutcome& out, std::unique_ptr<Loaded>& l, 
     std::string key;
     const fs::path attemptDir = attemptDirOf(req.workflowDir, req.itemId, req.attempt);
     std::error_code ec;
-    for (const char* stale : {"mend.json", "verdict.json", "observation.json", "failures.txt", "refusals.json"}) fs::remove(attemptDir / stale, ec);
+    for (const char* stale : {"mend.json", "observation.json"}) fs::remove(attemptDir / stale, ec);
+    for (const ArtefactKind& stale : {artefact::verdict, artefact::failures, artefact::refusals})   // what an earlier check of this pass said is history
+        if (const auto done = withdrawArtefact(req.workflowDir, stale, {req.itemId, req.attempt}, "gate", "the pass is judged again"); !done) std::println(stderr, "gate: {}", done.error());
 
     JudgeRules rules;
     const auto done = [&] {
@@ -490,7 +499,7 @@ void gate(const GateRequest& req, GateOutcome& out, std::unique_ptr<Loaded>& l, 
         const std::string concerns = slurp(attemptDir / "concerns.md");
         for (const Refusal& r : refused.refusals)
             if (std::ranges::find(refused.disputed, r.rule) == refused.disputed.end() && disputes(concerns, r.rule)) refused.disputed.push_back(r.rule);
-        writeFile(attemptDir / "refusals.json", toJson(refused));
+        leave(req, artefact::refusals, toJson(refused));
         if (!refused.refusals.empty()) {
             std::vector<RefusedPass> before;
             for (int k = 1; k < req.attempt; ++k)

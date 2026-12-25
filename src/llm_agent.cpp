@@ -5,6 +5,7 @@
 #include "model_calls.hpp"
 #include "sub0squad/verdict.hpp"
 #include "sub0squad/paths.hpp"
+#include "sub0squad/run_artefacts.hpp"
 #include "sub0squad/attempt_failure.hpp"
 
 #include "sub0squad/edits.hpp"
@@ -149,7 +150,8 @@ static int llmAgent(const std::vector<std::string>& args)
     const long budget = sizeBudget;
     if (divide) {
         writeFile(WorkflowLayout{dir}.nodeDir(itemId) / "size.json", "{\"estimateTokens\":" + std::to_string(estimate) + ",\"budget\":" + std::to_string(budget) + ",\"configuredBudget\":" + std::to_string(sizeBudget) + ",\"capacity\":\"" + capacity + "\",\"tests\":" + std::to_string(testCount) + ",\"verdict\":\"split\"}\n");
-        writeFile(WorkflowLayout{dir}.passDir(itemId, 1) / "gate.txt", "PLAN PHASE: not attempted. Estimated " + std::to_string(estimate) + " completion tokens for " + std::to_string(testCount) + " tests, over the budget of " + std::to_string(sizeBudget) + ". Divide the item so each part is small.\n");
+        const auto told = writeArtefact(dir, artefact::gateText, {itemId, 1}, "PLAN PHASE: not attempted. Estimated " + std::to_string(estimate) + " completion tokens for " + std::to_string(testCount) + " tests, over the budget of " + std::to_string(sizeBudget) + ". Divide the item so each part is small.\n", "agent");
+        if (!told) std::println(stderr, "llm-agent: {}", told.error());
         events::note("plan phase: estimated " + std::to_string(estimate) + " tokens against a budget of " + std::to_string(budget) + (capacity.empty() ? std::string{} : " (" + capacity + ")") + ": split before implementing");
         std::println("size verdict: split (estimate {} tokens for {} tests, budget {}; {})", estimate, testCount, budget, capacity.empty() ? "capacity unknown" : capacity);
         recordAttemptFailure(WorkflowLayout{dir}.passDir(itemId, 1), "agent", FailureClass::oversize, "plan phase: not attempted; estimated " + std::to_string(estimate) + " completion tokens against a budget of " + std::to_string(budget));
