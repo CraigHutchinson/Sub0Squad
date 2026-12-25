@@ -320,7 +320,8 @@ empty in the polished plan the reviewer is shown while the stubs are listed unde
 them. The tests went back twice. Each time their author mended both, and the pass was refused for another test: one with no intent comment, which the gate
 held to `preserve` because it had passed on the stub once, after the reviewer had asked for it to fail there. The node had no attempt left for a
 repair, so the disputed tests were restored, and `dev-app-main` failed on them until its twelfth attempt. The helper that refused a fragment began it; the
-gate and the budget made it fatal.
+gate and the budget made it fatal. Replayed without a model: both refused passes pass the gate of this branch (34 tests, 34 failing on the stub), and the page
+of attempt 11 passes all 34 of the tests that failed it, with the new helper.
 
 **Why calc-haiku-12 took three passes for one test node.** Every review accepted the work and added one finding: the harness named no passing test to cite. A
 finding traced to the contract is taken now, so each cost a pass, and none could answer it.
