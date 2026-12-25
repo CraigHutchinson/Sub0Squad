@@ -204,6 +204,9 @@ void checkTestRule()
             const auto at = brief.find(rule);
             CHECK(at != std::string::npos && brief.find("intent:") == brief.find("intent:", at) && brief.find("intent:", at + rule.size()) == std::string::npos);
         }
+        // The kit's files are said to be there once, by the harness: listed for a worker told them, one line for one that sees them.
+        const std::string seen = workerBrief(kit, own, SuppliedSeen::inView);
+        CHECK(seen.contains("supplied files are in the workspace: do not recreate them") && workerBrief(kit, own).contains("never to be recreated"));
         CHECK(!describeKit(kit).contains("intent:"));   // a role choosing a kit writes no test
     }
     CHECK(told == 6);
@@ -249,7 +252,7 @@ void checkKitDirs()
         const KitManifest* kit = loaded->find("web/mine@2");
         CHECK(kit != nullptr);
         if (kit) {
-            CHECK_EQ(kit->brief, std::string{"Mine.\n"});
+            CHECK_EQ(kit->brief, std::string{"Mine."});   // the last line break ends the file, not the text
             CHECK_EQ(kit->instrumentPaths(), std::vector<std::string>{"lib/helper.mjs"});
             CHECK(kit->file("page.html") != nullptr && kit->file("page.html")->role == KitFile::Role::stub);
         }
@@ -525,7 +528,7 @@ struct KitText
 std::vector<KitText> kitTexts(const KitManifest& kit)
 {
     return {{"description", kit.description, 80}, {"brief", kit.brief, 800}, {"facts", kit.facts, 450}, {"ownScaffoldBrief", kit.ownScaffoldBrief, 800},
-            {"planBrief", kit.planBrief, 200}, {"discoveryBrief", kit.discoveryBrief, 160}};
+            {"planBrief", kit.planBrief, 200}, {"planItems", kit.planItems, 160}, {"discoveryBrief", kit.discoveryBrief, 160}};
 }
 
 /// What every built-in kit tells a model is true of the kit (docs/proving/prompt-review.md section 3): every file a text names is shipped by the kit, is
@@ -609,6 +612,14 @@ void checkKitTexts()
         CHECK(workerBrief(*kit, own).starts_with(kit->ownScaffoldBrief.empty() ? kit->brief : kit->ownScaffoldBrief) && !workerBrief(*kit, own).contains(fixture.brief));
     }
     CHECK(briefs >= 2);   // the C++ and Python calculators
+
+    // What a plan's items wait for is told only where a planner decides it: the per-module path derives items and dependencies from the design, and the card
+    // author, told `planBrief` alone, was given a second statement of them (K2, docs/sessions/run-fault-classes-2026-12-24.md).
+    for (const KitManifest& kit : builtinKits().all()) {
+        for (const char* order : {"depends on", "depending on", "comes first, then"}) CHECK(!kit.planBrief.contains(order));
+        CHECK(kit.planItems.empty() || describeKit(kit).contains("Its items: " + kit.planItems));
+    }
+    CHECK(builtinKit("web/app@1").planItems.contains("depends on that item"));
 
     // The checks refuse what they are for: the brief the C++ kit had before the review, and a helper that does not exist.
     std::vector<std::pair<std::string, std::string>> cppFiles;
@@ -844,8 +855,8 @@ int main()
         if (!kit) { std::fprintf(stderr, "%s\n", kit.error().c_str()); return finish(); }
         CHECK_EQ(kit->id.str(), std::string{"web/app@1"});
         CHECK_EQ(kit->runner, std::string{"node-test"});
-        CHECK_EQ(kit->brief, std::string{"Build it.\n"});
-        CHECK_EQ(kit->facts, std::string{"Facts.\n"});
+        CHECK_EQ(kit->brief, std::string{"Build it."});
+        CHECK_EQ(kit->facts, std::string{"Facts."});
         CHECK_EQ(kit->ownScaffoldBrief, std::string{"inline \"quoted\"\ntext"});
         CHECK(kit->divideBySections);
         CHECK_EQ(kit->children, std::vector<std::string>{"web/library"});
@@ -878,7 +889,7 @@ int main()
             if (change == 0) changed[0].content += " ";
             if (change == 1) changed[0].path += "x";
             if (change == 2) changed[1].role = KitFile::Role::instrument;
-            if (change == 3) texts["brief.md"] += "more";
+            if (change == 3) texts["brief.md"] = "More.\n";
             const auto other = parseKit(kFull, changed, texts);
             CHECK(other.has_value() && other->contentHash != kit->contentHash);
         }

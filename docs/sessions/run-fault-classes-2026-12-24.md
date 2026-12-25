@@ -73,9 +73,10 @@ to every project.
 the brief's; `test_kit` refuses the contrary wording in any kit text). The module card prompt no longer states a dependency rule: the lists given are
 the design's, and the card says that where another text differs, the harness's ids, files and deps hold. The entry's file is stated once (`fileOf`).
 The polish step and the brief's invariants apply to a page that draws.
-**Design (recorded, not built):** the kit plan briefs serve two planner paths. In the per-module path the harness decides files and deps, so the plan
-brief's dependency sentences are a second statement there; the clean form is a per-path plan brief (the facts the harness derives are left out where it
-derives them). Not built now: it touches every kit's `plan.md` and the planner census, for a contradiction the card now resolves explicitly.
+**Per-path plan brief (built 2026-12-25, [kit-modularity-plan](kit-modularity-plan-2026-12-24.md) phase 3).** The kit plan briefs served two planner
+paths. A kit now says apart what a plan must supply (`planBrief`, told to both) and which items it has and what they wait for (`planItems`, told
+only to a planner that decides them, by `describeKit`): the per-module path, where the harness derives files and deps, no longer reads a second
+statement of them.
 
 ### K6. The one who must judge never sees it; the one who sees it cannot act
 
@@ -134,7 +135,7 @@ calc-haiku-7 gave 7 and missed the worst fault, a review that never happened, wh
 
 - **Several readers parsing the run's on-disk layout:** confirmed by the canvas audit (Python and `enhance.cpp` re-implement `accepted.files` and
   `.bodies/`); its common read interface is the design. Not part of these run faults; not built here.
-- **Facts stated twice in prompts and briefs:** K2. Fixed where live; the per-path plan brief is the recorded design.
+- **Facts stated twice in prompts and briefs:** K2. Fixed where live, and the plan brief is per path.
 - **More than one hand-written scanner of source text:** K4. Recorded design above.
 - **Refusing rules each recording their own evidence:** `refusal.hpp` already gives the gate's static rules one record (row 216); the plan checks still
   return strings, and K6's `planCheckSubject` reads their subject from the text. The next step is plan checks returning `Refusal`s with a subject field,

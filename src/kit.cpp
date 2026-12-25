@@ -246,6 +246,7 @@ std::string toJson(const KitManifest& kit)
     w.kv("testSuffix", kit.testSuffix).kv("sourceGlob", kit.sourceGlob).kv("deliverableStyle", kit.deliverableStyle).kv("brief", kit.brief)
         .kv("facts", kit.facts).kv("ownScaffoldBrief", kit.ownScaffoldBrief).kvBool("divideBySections", kit.divideBySections).kv("planRules", kit.planRules)
         .kv("planBrief", kit.planBrief);
+    if (!kit.planItems.empty()) w.kv("planItems", kit.planItems);
     if (!kit.modulePath.empty()) w.kv("modulePath", kit.modulePath);
     if (!kit.importPattern.empty()) w.kv("importPattern", kit.importPattern);
     if (!kit.moduleFiles.empty()) {
@@ -282,6 +283,7 @@ std::string describeKit(const KitManifest& kit)
     if (const std::string supplied = suppliedView(kit, SuppliedDetail::index); !supplied.empty()) s += "  " + supplied + "\n";
     if (!kit.children.empty()) s += "  A project of it may also contain: " + joined(kit.children, ", ") + ".\n";
     if (!kit.planBrief.empty()) s += "  Its plan must supply: " + kit.planBrief + "\n";
+    if (!kit.planItems.empty()) s += "  Its items: " + kit.planItems + "\n";
     return s;
 }
 
@@ -301,7 +303,7 @@ std::expected<KitManifest, std::string> parseKit(std::string_view manifestJson, 
                 if (!text.starts_with(kRef)) return text;
                 const auto side = texts.find(text.substr(kRef.size()));
                 if (side == texts.end()) throw ManifestRefusal{std::format("'{}' names a file the kit directory does not have", text)};
-                return side->second;
+                return side->second.substr(0, side->second.find_last_not_of('\n') + 1);
             };
             const auto count = [](simdjson::ondemand::value v, int max) {
                 const std::int64_t n = v.get_int64();
@@ -337,6 +339,7 @@ std::expected<KitManifest, std::string> parseKit(std::string_view manifestJson, 
                 else if (key == "lineComment") kit.lineComment = json::toString(v);
                 else if (key == "stubFailure") kit.stubFailure = json::toString(v);
                 else if (key == "planBrief") kit.planBrief = longText(v);
+                else if (key == "planItems") kit.planItems = longText(v);
                 else if (key == "requestWords") strings(v, kit.requestWords);
                 else if (key == "tasks") strings(v, kit.tasks);
                 else if (key == "themes") strings(v, kit.themes);

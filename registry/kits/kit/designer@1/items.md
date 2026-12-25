@@ -1,0 +1,1 @@
+A spike item that writes `tool-notes.md` (command line, report format, licence and install needs, whether a built-in runner fits) comes first, then the fixtures (golden and mutants first), then the manifest and briefs. When no built-in runner fits, add an item for `runner-request.md`; a runner itself is a separate `cpp/app` plan, never an item of this one.

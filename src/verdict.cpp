@@ -630,7 +630,8 @@ std::string describeRules(const JudgeRules& rules)
                        "never a test.\n"
                        "- Developer gate: every test of the item's test files must pass. One failing test of at least {}, or at most {} % failing, is a near "
                        "pass and is repaired rather than divided; the same tests failing again, with at least {} tests and at most {} % failing, sends the tests "
-                       "back to the tester. A node that writes tests as well as code has its own tests run before its change too, and judged by their intent there.\n",
+                       "back to the tester. A node that writes tests as well as code has its own tests run before its change too, and judged by their intent there.\n"
+                       "- Every gate: a file outside the item's allowed files is rejected, and a missing or empty file fails.\n",
                        count, stub, rules.nearPassMinTests, rules.nearPassMaxFailPercent, rules.sameFailuresMinTests, rules.sameFailuresMaxFailPercent);
 }
 

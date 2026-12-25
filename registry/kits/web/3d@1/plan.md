@@ -1,5 +1,3 @@
 Plan a modular 3D browser application using vendored offline ThreeJS (`vendor/three.module.min.js`).
-- Keep pure domain logic (physics, rules, scoring, progression, state) separated from 3D scene/mesh builders, camera/renderer, audio, and HUD/menus.
-- Keep root app orchestration (`index.html` + optional single orchestrator module) cohesive — never split orchestration into many mocked pass-through micro-modules.
-- Provide a neutral stub in `scaffold` for every source module (exporting every symbol with bodies that do nothing and never throw).
-- Include `index.html` in the final entry item, depending on all sibling `dev-*` modules so every authored module is wired into the live application.
+A stub, as a scaffold FILE block, for every .js or .mjs file a developer item writes (exporting every name the tests import, with bodies that do nothing and never throw).
+The page loads the modules; the harness builds the one-file copy. A page's contract names the id of every element a test touches, and tests select by id or aria-label, never by position.

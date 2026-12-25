@@ -21,6 +21,7 @@
   "facts": "@file:facts.md",
   "planRules": "web-modules",
   "planBrief": "@file:plan.md",
+  "planItems": "@file:items.md",
   "requestWords": ["3d", "three.js", "threejs", "webgl", "webgl2", "3d game", "3d scene", "3d viewer", "3d simulation", "3d world", "isometric 3d", "orbital 3d"],
   "tasks": ["3D web application", "3D game", "3D simulation", "3D visualization"],
   "themes": ["ThreeJS", "WebGL2", "PBR lighting", "shadows", "3D camera", "GLTF/GLB", "HTML", "CSS"],

@@ -135,7 +135,7 @@ struct DriveDefect
 /// The defects of `driven`, in a fixed order; none when it is empty or says the drive was not run.
 [[nodiscard]] std::vector<DriveDefect> driveDefects(const std::string& driven);
 
-/// The worker-facing gate rules ("- Tester gate: ...", "- Developer gate: ..."), rendered from the rules the judge applies.
+/// The worker-facing gate rules ("- Tester gate: ...", "- Developer gate: ...", "- Every gate: ..."), rendered from the rules the judge applies.
 [[nodiscard]] std::string describeRules(const JudgeRules& rules);
 
 /// The test rule as a model that writes or judges tests is told it, its one statement: a test of new behaviour fails against the stubs the way the kit's

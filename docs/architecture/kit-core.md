@@ -398,6 +398,9 @@ behaviour fails against the stubs, and how a test that rightly passes says so. T
 (`//`, `#`) and `stubFailure` ("a failed assertion rather than a hang"), both or neither. `workerBrief` ends the kit's own words with it, and
 every role that repairs or judges tests reads it through `kitBrief`. No kit or part text words it (`test_kit`).
 
+**A plan brief is per path.** `planBrief` says what any plan of the kit supplies; `planItems` says which items it has and what they wait for, and
+only a planner that decides the items is told it (`describeKit`, `kit show`). The per-module path derives both from the design.
+
 **What the supplied files provide is read from their code** (`supplied.hpp`, L2), never written in a brief. For every instrument file
 `suppliedFiles` gives its purpose (its opening comment: every helper a kit authors has one, `test_kit` checks) and its members: a
 script's exports (a function's signature, its doc line, and the members of the object it returns, so a test sees that `openPage()` gives
@@ -420,7 +423,7 @@ and an element of that tag with no id is what the test made.
 
 The briefs say how to use the helpers (which to choose, what to close, what to wait for) and no longer list their methods.
 
-Long text fields (`brief`, `facts`, `ownScaffoldBrief`) may be given as `"@file:brief.md"`, read from the kit directory (`readKitDir` hands those files to `parseKit`; `writeKitDir` writes the canonical `toJson`, texts inline); this keeps the
+Long text fields (`brief`, `facts`, `ownScaffoldBrief`, `planBrief`, `planItems`, `discoveryBrief`) may be given as `"@file:brief.md"`, read from the kit directory without its last line break (`readKitDir` hands those files to `parseKit`; `writeKitDir` writes the canonical `toJson`, texts inline); this keeps the
 manifest small and the prose editable. The same layout serves the user's kits directory (`<state>/kits/`) and the snapshot
 (`<workflow>/kits/`). A kit directory is refused for: a link or other non-file, a file over 1 MiB, a directory other than `files/`,
 a `roles.json` with another field or naming an absent file. A directory's id must be `<family>/<kind>@<n>`. `writeKitDir` builds

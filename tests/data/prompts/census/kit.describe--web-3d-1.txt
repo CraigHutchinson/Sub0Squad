@@ -9,13 +9,12 @@
 - Hide any full-screen menu/splash overlay (`display: none`) after Start/Play so `document.elementFromPoint(cx, cy)` reaches `<canvas>`.
 - Wire every authored module into the live application from `index.html` (no dead/orphaned modules), never swallow renderer/scene/UI initialization errors in silent empty `catch` blocks, and drive real visual/DOM updates in `requestAnimationFrame`.
 - Support desktop + touch controls where appropriate, and keep pure logic modules decoupled from DOM/WebGL for fast Node unit tests.
-
   It cannot: reach the internet; use external CDN packages; run a server-side component.
   Supplied (read only; nothing can be added to them): serve.mjs (startServer); tests/helpers/browser.mjs (findChrome, openPage); tests/helpers/dom-stub.mjs (createDom); tests/helpers/measure.mjs (openMeasured, record, visibility, coverage, geometry, kinematics, controlled, settleTime, penetrations, judge, expect, inspect); tests/helpers/net-guard.mjs (nothing to import); vendor/GLTFLoader.js (GLTFLoader); vendor/three.module.min.js (a library of 415 names).
   A project of it may also contain: web/library, 3d/mesh.
   Its plan must supply: Plan a modular 3D browser application using vendored offline ThreeJS (`vendor/three.module.min.js`).
-- Keep pure domain logic (physics, rules, scoring, progression, state) separated from 3D scene/mesh builders, camera/renderer, audio, and HUD/menus.
-- Keep root app orchestration (`index.html` + optional single orchestrator module) cohesive — never split orchestration into many mocked pass-through micro-modules.
-- Provide a neutral stub in `scaffold` for every source module (exporting every symbol with bodies that do nothing and never throw).
-- Include `index.html` in the final entry item, depending on all sibling `dev-*` modules so every authored module is wired into the live application.
-
+A stub, as a scaffold FILE block, for every .js or .mjs file a developer item writes (exporting every name the tests import, with bodies that do nothing and never throw).
+The page loads the modules; the harness builds the one-file copy. A page's contract names the id of every element a test touches, and tests select by id or aria-label, never by position.
+  Its items: Keep pure domain logic (physics, rules, scoring, progression, state) separated from 3D scene/mesh builders, camera/renderer, audio, and HUD/menus. Keep root app orchestration (`index.html` + optional single orchestrator module) cohesive: never split it into many mocked pass-through micro-modules.
+An item that imports another item's file depends on that item.
+One developer item writes index.html, with its tester item (the tests open it in the browser), and depends on the items whose modules it loads.

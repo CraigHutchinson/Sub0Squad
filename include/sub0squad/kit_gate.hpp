@@ -113,7 +113,7 @@ void writeReport(const Plan& plan, const KitManifest& kit, const Delivery& deliv
 enum class SuppliedSeen
 {
     told,    ///< only through its brief: the brief carries what they provide, read from their code (a plain or hosted worker, a fork)
-    inView,  ///< in its own view of the project, folded and openable (a canvas worker): the brief does not repeat them
+    inView,  ///< in its own view of the project, folded and openable (a canvas worker): the brief says only that they are there
 };
 
 /// What a worker is told the workspace of `plan` holds: the kit's brief (its `ownScaffoldBrief` instead when the plan brings a scaffold and the kit has

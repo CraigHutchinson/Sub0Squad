@@ -3,7 +3,7 @@
 **Rule:** every manual fix is a missing self-mending rule—unfinished until it has (a) a regression fixture, (b) a detector, and (c) a mending action.
 Classes: **H** harness · **P** plan/architect · **M** model weakness · **C** contract/test · **I** infra/host · **O** operation.
 
-**Next new row number: `257`.**
+**Next new row number: `258`.**
 Resolved historical rows (1–106, pre-consolidation) are preserved verbatim in [../archive.md](../archive.md) (commit `9902b38`). Only **built self-mending tables** and **open / unverified rows** stay here.
 
 ## Built Self-Mending Data
@@ -192,6 +192,7 @@ Resolved historical rows (1–106, pre-consolidation) are preserved verbatim in 
 | 254 | H | Sweep of 252: an author revising a module's cards had to meet every plan review finding, right or wrong. | It may keep the card and write a `DISPUTE` line with its reason; the next review is shown the reason and drops the finding or repeats it answering the reason. | `test_module_planner`. |
 | 255 | H | The design brief named files (`src/arith.js`) the harness names otherwise (`src/app-arith.js`), in three runs, although its prompt says file names are not its to give: most of the reports of calc-haiku-9 and calc-haiku-10. | Once the modules exist, the brief is rewritten with the harness's names (`withModuleFiles`) and kept so by every polish; the names are made in one place (`moduleSlug`, `moduleSource`, `moduleTest`). | `test_design`. |
 | 256 | H | One rule, five wordings: six kit briefs each told workers the test-intent rule in their own words, and `web/3d`'s plan brief asked for stubs that export `undefined`, whose tests fail by a crash, which its own brief forbade (kit review, 2026-12-24; the K2 class, before Lylat Wars met it). | The judge states it once (`describeTestRule`), the kit's language supplying the comment marker and the failure; the six sentences and the contradiction are deleted. | `test_kit` (`checkTestRule`), `test_prompts_census`. |
+| 257 | H | A per-module card author was told the kit's own dependency rules beside the `deps` the harness had derived from the design: two statements of one fact, which the card prompt had to settle by saying which wins (row 230's class, K2). | `planItems` (which items, what they wait for) is apart from `planBrief` (what a plan supplies) and is told only to a planner that decides the items. | `test_kit`, `prompts_census_test_module_planner`. |
 
 ## Unbuilt Self-Mending Infrastructure
 

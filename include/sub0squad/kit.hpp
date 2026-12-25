@@ -4,7 +4,8 @@
 /// (docs/architecture/kit-core.md). Parsing, identity and the content hash are pure; only readKitDir, writeKitDir and KitCatalogue::load touch files.
 ///
 /// A kit directory, wherever it is (embedded from `registry/kits/<family>/<kind>@<n>/`, a user's kits, a workflow's snapshot):
-///   `kit.json`      the manifest; `brief`, `facts`, `ownScaffoldBrief` and `planBrief` may be `"@file:<name>"`, a file beside it
+///   `kit.json`      the manifest; a long text (`brief`, `facts`, `ownScaffoldBrief`, `planBrief`, `planItems`, `discoveryBrief`) may be `"@file:<name>"`, a file
+///                   beside it, whose last line break ends the file and not the text
 ///   `files/<path>`  every KitFile, at its workspace path
 ///   `roles.json`    `{"stub": ["<path>", ...]}`; absent: every file is an instrument
 /// A manifest may name `"parts": ["<name>", ...]`: files several kits share, kept once under `registry/parts/<name>/files/<path>` and laid at the same paths
@@ -109,7 +110,9 @@ struct KitManifest
     // How a test of this kit's language carries the judge's test rule (describeTestRule, verdict.hpp); both or neither.
     std::string lineComment{};              ///< what starts a comment line: "//", "#"; "" : its tests hold no comment, and no worker is told the rule
     std::string stubFailure{};              ///< how a test of new behaviour fails against a stub: "a failed assertion rather than a hang"
-    std::string planBrief{};                ///< what a plan for this kit must supply, as a planner is told; "" : nothing beyond every plan's
+    std::string planBrief{};                ///< what a plan for this kit must supply, as every planner is told; "" : nothing beyond every plan's
+    std::string planItems{};                ///< which items it has and what they wait for, told only to a planner that decides them (describeKit); one
+                                            ///< whose items the harness derives from the design is not given a second statement of them
     std::vector<std::string> requestWords;  ///< detection hints for triage
     std::vector<std::string> tasks{};       ///< positive discovery facets, independent of requestWords
     std::vector<std::string> themes{};      ///< positive discovery facets, independent of requestWords
@@ -127,11 +130,11 @@ struct KitManifest
 [[nodiscard]] std::string toJson(const KitManifest& kit);
 
 /// The kit as a planner is told of it, for every place that offers kits: its id, test suffix and targets, what it provides (the brief for a plan that
-/// carries its own interface, where the kit has one), what it cannot do, which kits a project of it may contain and what its plan must supply.
+/// carries its own interface, where the kit has one), what it cannot do, which kits a project of it may contain, what its plan must supply and how its items are divided.
 [[nodiscard]] std::string describeKit(const KitManifest& kit);
 
 /// Parse `kit.json` text plus the files beside it. `texts` holds the side files a long field may name as `"@file:brief.md"` (brief, facts,
-/// ownScaffoldBrief, planBrief). Refuses unknown or repeated fields, a wrong schema, id or type, a missing runner name, an unknown tester or plan rule, an
+/// ownScaffoldBrief, planBrief, planItems, discoveryBrief). Refuses unknown or repeated fields, a wrong schema, id or type, a missing runner name, an unknown tester or plan rule, an
 /// unresolved "@file:", duplicate file paths, and absolute or `..` paths.
 [[nodiscard]] std::expected<KitManifest, std::string> parseKit(std::string_view manifestJson, std::vector<KitFile> files,
                                                               const std::map<std::string, std::string>& texts = {});
