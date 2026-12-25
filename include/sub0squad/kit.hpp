@@ -8,8 +8,8 @@
 ///                   beside it, whose last line break ends the file and not the text
 ///   `files/<path>`  every KitFile, at its workspace path
 ///   `roles.json`    `{"stub": ["<path>", ...]}`; absent: every file is an instrument
-/// A manifest may name `"parts": ["<name>", ...]`: files several kits share, kept once under `registry/parts/<name>/files/<path>` and laid at the same paths
-/// as the kit's own. Once read, a kit is its files: the names are not kept, so the hash, a snapshot and `writeKitDir` see one self-contained directory.
+/// A manifest may name `"parts": ["<name>", ...]`: what several kits share, kept once under `registry/parts/<name>/` (KitPart) and resolved into the kit as it
+/// is read. Once read, a kit is its fields, texts and files: the names are not kept, so the hash, a snapshot and `writeKitDir` see one self-contained kit.
 
 #include "sub0squad/registry_files.hpp"
 
@@ -83,6 +83,14 @@ struct JudgeRules
     }
 };
 
+/// Where one field, one paragraph of a text or one file of a resolved kit came from (`kit show ID --sources`). Not part of the kit: neither hashed nor written.
+struct KitSource
+{
+    std::string field;   ///< the manifest's name for it; `files/<path>` for a file
+    std::string part;    ///< the part that gave it; "" : the kit's own directory
+    std::string value;   ///< a text's paragraph, or the field's JSON; "" for a file
+};
+
 /// The manifest (`kit.json`) and its files.
 struct KitManifest
 {
@@ -121,6 +129,7 @@ struct KitManifest
     JudgeRules judge;
     std::vector<KitFile> files;             ///< sorted by path
     std::string contentHash;                ///< sub0canvas::contentId over toJson(*this) and every file's path, role and content
+    std::vector<KitSource> sources{};       ///< what gave each piece, when it was read from a directory; a snapshot's pieces are all its own
 
     [[nodiscard]] const KitFile* file(std::string_view path) const;
     [[nodiscard]] std::vector<std::string> instrumentPaths() const;
@@ -139,14 +148,29 @@ struct KitManifest
 [[nodiscard]] std::expected<KitManifest, std::string> parseKit(std::string_view manifestJson, std::vector<KitFile> files,
                                                               const std::map<std::string, std::string>& texts = {});
 
-/// The built-in kit parts (`registry/parts/<name>/files/<path>`), by name: files more than one kit ships, kept once.
-[[nodiscard]] const std::map<std::string, std::vector<KitFile>>& kitParts();
+/// One axis kits share (a language, a page, a test helper), `registry/parts/<name>/`:
+///   `part.json`   manifest fields: runner, testSuffix, modulePath, sourceGlob, planRules, importPattern, moduleFiles, stubFunction, hostCalls, lineComment,
+///                 stubFailure, and needs and cannot, whose entries join the kit's (a part's first). What a kit is chosen by (id, description, facets,
+///                 requestWords, children) is the kit's alone.
+///   `brief.md`, `facts.md`, `plan.md`, `items.md`   a paragraph each, after the kit's own `brief`, `facts`, `planBrief` and `planItems`, in the order named
+///   `files/`, `roles.json`   as a kit's
+/// Every piece is optional. A field, entry or file given by two sources is refused, naming both: there is no override, so a part that fits only half is split.
+struct KitPart
+{
+    std::string fields;                          ///< part.json; "" : none
+    std::map<std::string, std::string> texts;    ///< by the manifest's field
+    std::vector<KitFile> files;
+};
+using KitParts = std::map<std::string, KitPart>;
+
+/// The built-in parts, by name. Throws std::runtime_error when one is wrong: a broken build.
+[[nodiscard]] const KitParts& kitParts();
 
 /// Read a kit directory (the layout above). Refuses what parseKit refuses, and: a symbolic link or other non-file, a file over 1 MiB, a directory
 /// other than `files/`, a `roles.json` with another field or naming a file the kit does not have.
 [[nodiscard]] std::expected<KitManifest, std::string> readKitDir(const std::filesystem::path& dir);
 
-/// The fields of a kit directory's manifest (`judge.<name>` for one field of the judge's rules) whose removal leaves the resolved kit, and so its content
+/// The fields of a kit directory's manifest (`judge.<name>` for one field of the judge's rules), and `part <name>: <field>` of each part it names, whose removal leaves the resolved kit, and so its content
 /// hash, as it is: each restates what the kit has without it, a code default, and gives a rule a second home in data. Empty when the directory does not
 /// resolve. `test_kit` holds every built-in kit to none.
 [[nodiscard]] std::vector<std::string> restatedFields(const FileTree& kitDir);
@@ -193,6 +217,9 @@ private:
 
 /// Full inspection of one exact kit, including planning constraints, discovery guidance and file roles.
 [[nodiscard]] std::string kitDetail(const KitManifest& kit, bool asJson = false);
+
+/// The resolved kit piece by piece, each field, paragraph and file with the part (or the kit) it came from.
+[[nodiscard]] std::string kitSources(const KitManifest& kit);
 
 /// Initial planning presentation: complete compact index plus the leading task-specific kit details.
 [[nodiscard]] std::string kitPlanningIndex(const KitCatalogue& kits, std::string_view request);

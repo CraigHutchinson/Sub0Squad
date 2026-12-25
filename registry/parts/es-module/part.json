@@ -1,0 +1,6 @@
+{
+  "modulePath": "src/{module}.js",
+  "importPattern": "import\\s*\\{([^}]*)\\}\\s*from\\s*['\"]([^'\"]+)['\"]",
+  "stubFunction": "export function {name}() {}\n",
+  "hostCalls": ["push", "forEach", "map", "filter", "find", "set", "get", "has", "add", "delete", "clone", "copy", "normalize", "lerp", "length", "addEventListener", "removeEventListener", "lookAt", "setSize", "render", "dispose", "update"]
+}

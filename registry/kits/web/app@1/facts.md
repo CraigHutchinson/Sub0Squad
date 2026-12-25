@@ -2,9 +2,3 @@
 - A workspace holds the scaffold, then the accepted outputs of every dependency, then the pass's own files.
 - Before its first pass an item with tests is sized (about 350 tokens + 30 per test) and divided when over the budget, which follows the engine's idle slots; a divided parent stays as a coordinator that runs its own tests over its parts and sends a failure down to the part it points at.
 - Each pass may repair its own output for a couple of turns using the gate's failure excerpt before it is judged.
-- Tests run with `node --test` (node:test and node:assert/strict), every one again over the merged project; tests/helpers/net-guard.mjs keeps them from reaching another machine.
-- The plan's own scaffold is a do-nothing stub of every .js module a developer writes, exporting every name the tests import.
-- Every workspace starts with package.json, serve.mjs (a static server) and a stub index.html.
-- The integrator serves the merged project and fetches what index.html and its modules load; a missing file or a leftover stub fails.
-- Tests drive a real headless Chrome through tests/helpers/browser.mjs.
-- tests/helpers/dom-stub.mjs is a fast fake DOM for pure logic.

@@ -1,0 +1,8 @@
+{
+  "runner": "node-test",
+  "testSuffix": ".test.mjs",
+  "lineComment": "//",
+  "stubFailure": "a failed assertion rather than a hang",
+  "needs": ["node"],
+  "cannot": ["reach the internet"]
+}

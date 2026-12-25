@@ -44,7 +44,7 @@ Use `--ladder FILE` with a `ladder-1` JSON file whose candidates name the suppli
 ## Kit Discovery
 
 - `kit list [--task TASK] [--theme THEME] [--target TARGET] [--runner RUNNER] [--query TEXT] [--workflow-dir DIR] [--json]` lists built-in and installed user kits in ID order. The facets intersect and compare exact values case-insensitively. Text search requires every ASCII word in the query to occur in the ID, runner, target or discovery tags. Kits without discovery tags can also match words in their description. An empty result is successful and returns `[]` with `--json`.
-- `kit show ID [--workflow-dir DIR] [--json]` takes an exact versioned ID such as `web/app@1`. Inspect the runner, host tools, limits, allowed child kits, scaffold requirements and specialist guidance before choosing. JSON gives the canonical manifest, content hash and roles of supplied files. Both commands read the pinned workflow catalogue when `--workflow-dir` is present.
+- `kit show ID [--workflow-dir DIR] [--json]` takes an exact versioned ID such as `web/app@1`. Inspect the runner, host tools, limits, allowed child kits, scaffold requirements and specialist guidance before choosing. JSON gives the canonical manifest, content hash and roles of supplied files. `kit show ID --sources` prints an installed kit piece by piece: each field, paragraph and file, with the shared part (`registry/parts`) or the kit it comes from. A pinned kit is already resolved, so it has none to show. Both commands read the pinned workflow catalogue when `--workflow-dir` is present.
 - User manifests can set `tasks` and `themes` to arrays of capability labels and `discoveryBrief` to planning guidance. Keep discovery labels positive. Triage still uses `requestWords`.
 
 ```bash

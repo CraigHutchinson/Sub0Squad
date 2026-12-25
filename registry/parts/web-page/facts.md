@@ -1,0 +1,2 @@
+- Every workspace starts with package.json, serve.mjs (a static server) and a stub index.html.
+- The integrator serves the merged project and fetches what index.html and its modules load; a missing file or a leftover stub fails.

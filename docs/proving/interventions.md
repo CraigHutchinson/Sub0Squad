@@ -3,7 +3,7 @@
 **Rule:** every manual fix is a missing self-mending rule—unfinished until it has (a) a regression fixture, (b) a detector, and (c) a mending action.
 Classes: **H** harness · **P** plan/architect · **M** model weakness · **C** contract/test · **I** infra/host · **O** operation.
 
-**Next new row number: `258`.**
+**Next new row number: `259`.**
 Resolved historical rows (1–106, pre-consolidation) are preserved verbatim in [../archive.md](../archive.md) (commit `9902b38`). Only **built self-mending tables** and **open / unverified rows** stay here.
 
 ## Built Self-Mending Data
@@ -193,6 +193,7 @@ Resolved historical rows (1–106, pre-consolidation) are preserved verbatim in 
 | 255 | H | The design brief named files (`src/arith.js`) the harness names otherwise (`src/app-arith.js`), in three runs, although its prompt says file names are not its to give: most of the reports of calc-haiku-9 and calc-haiku-10. | Once the modules exist, the brief is rewritten with the harness's names (`withModuleFiles`) and kept so by every polish; the names are made in one place (`moduleSlug`, `moduleSource`, `moduleTest`). | `test_design`. |
 | 256 | H | One rule, five wordings: six kit briefs each told workers the test-intent rule in their own words, and `web/3d`'s plan brief asked for stubs that export `undefined`, whose tests fail by a crash, which its own brief forbade (kit review, 2026-12-24; the K2 class, before Lylat Wars met it). | The judge states it once (`describeTestRule`), the kit's language supplying the comment marker and the failure; the six sentences and the contradiction are deleted. | `test_kit` (`checkTestRule`), `test_prompts_census`. |
 | 257 | H | A per-module card author was told the kit's own dependency rules beside the `deps` the harness had derived from the design: two statements of one fact, which the card prompt had to settle by saying which wins (row 230's class, K2). | `planItems` (which items, what they wait for) is apart from `planBrief` (what a plan supplies) and is told only to a planner that decides the items. | `test_kit`, `prompts_census_test_module_planner`. |
+| 258 | H | What the calculator runs taught `web/app` never reached `web/3d`, whose texts were an earlier copy: that the page loads its modules and the harness builds the one-file copy (row 214), that a test waits for a fact and asserts `page.errors` is empty, one `test()` per behaviour, a tolerance for fractions, how the integrator checks the page (kit review, 2026-12-24). | Parts give fields and paragraphs as well as files (`KitPart`), so the web kits read one text of each; a value given by two sources is refused. | `test_kit`, `test_prompts_census`. |
 
 ## Unbuilt Self-Mending Infrastructure
 

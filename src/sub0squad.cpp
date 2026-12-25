@@ -118,14 +118,14 @@ int kitCommand(const std::vector<std::string>& args)
     using namespace sub0squad;
     const auto usage = [] {
         std::println(stderr, "usage: sub0squad kit list [--task T] [--theme T] [--target T] [--runner R] [--query TEXT] [--workflow-dir DIR] [--json]");
-        std::println(stderr, "       sub0squad kit show ID [--workflow-dir DIR] [--json] | kit replay DIR...");
+        std::println(stderr, "       sub0squad kit show ID [--sources | [--workflow-dir DIR] [--json]] | kit replay DIR...");
         return 2;
     };
     if (args.empty()) return usage();
     const bool list = args.front() == "list";
     const bool show = args.front() == "show";
     if (!list && (!show || args.size() < 2 || args[1].starts_with("--"))) return usage();
-    bool asJson = false;
+    bool asJson = false, sources = false;
     std::filesystem::path workflow;
     KitQuery filters;
     for (std::size_t i = show ? 2 : 1; i < args.size(); ++i) {
@@ -135,11 +135,16 @@ int kitCommand(const std::vector<std::string>& args)
             asJson = true;
             continue;
         }
+        if (option == "--sources" && show && !sources) {
+            sources = true;
+            continue;
+        }
         if (!option.starts_with("--") || i + 1 == args.size() || args[i + 1].empty() || args[i + 1].starts_with("--")) return usage();
         const std::string& value = args[++i];
         if (option == "--workflow-dir" && workflow.empty()) workflow = value;
         else if (!list || !filters.set(option.substr(2), value)) return usage();
     }
+    if (sources && (asJson || !workflow.empty())) return usage();   // a pinned kit is already resolved: every piece is its own
     const auto kits = workflow.empty() ? KitCatalogue::load(RuntimePaths::fromEnvironment().stateDir / "kits")
                                        : KitCatalogue::readSnapshot(kitSnapshotDir(workflow));
     if (!kits) {
@@ -163,6 +168,10 @@ int kitCommand(const std::vector<std::string>& args)
     if (!kit) {
         std::println(stderr, "kit: there is no kit '{}' (kit list)", args[1]);
         return 1;
+    }
+    if (sources) {
+        std::print("{}", kitSources(*kit));
+        return 0;
     }
     std::print("{}{}", kitDetail(*kit, asJson), asJson ? "\n" : "");
     return 0;

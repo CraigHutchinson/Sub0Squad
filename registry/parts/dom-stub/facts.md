@@ -1,0 +1,1 @@
+- tests/helpers/dom-stub.mjs is a fast fake DOM for pure logic.

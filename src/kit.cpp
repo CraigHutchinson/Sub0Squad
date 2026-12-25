@@ -9,7 +9,9 @@
 #include <algorithm>
 #include <charconv>
 #include <format>
+#include <iterator>
 #include <set>
+#include <sstream>
 #include <stdexcept>
 
 namespace sub0squad {
@@ -118,43 +120,129 @@ struct ManifestRefusal
     return parts;
 }
 
-/// The kit a directory's files make, read from disk or embedded: its own files, then the files of every part it names (refused when a part is unknown or
-/// gives a path the kit or another part gives too), then the roles.
-[[nodiscard]] std::expected<KitManifest, std::string> kitFromTree(const FileTree& tree)
+/// The manifest fields a part may give: what a language, a page or a helper decides. What a kit is chosen by is the kit's alone.
+const std::set<std::string, std::less<>> kPartFields{"runner", "testSuffix", "modulePath", "sourceGlob", "planRules", "importPattern", "moduleFiles",
+                                                     "stubFunction", "hostCalls", "lineComment", "stubFailure", "needs", "cannot"};
+
+/// The texts a part adds a paragraph to: its file, and the manifest's field.
+constexpr std::array<std::pair<std::string_view, std::string_view>, 4> kPartTexts{{{"brief.md", "brief"}, {"facts.md", "facts"}, {"plan.md", "planBrief"}, {"items.md", "planItems"}}};
+
+/// A kit as its sources are read into it, one JSON object after another.
+struct ManifestReading
 {
-    std::vector<KitFile> files;
-    std::map<std::string, std::string> texts;
-    const std::string* manifest = nullptr;
-    const std::string* roles = nullptr;
-    for (const auto& [path, content] : tree) {
-        if (path.starts_with(kFilesDir)) files.push_back({path.substr(kFilesDir.size()), content});
-        else if (path == "kit.json") manifest = &content;
-        else if (path == "roles.json") roles = &content;
-        else if (path.contains('/')) return std::unexpected(std::format("'{}' is outside files/", path));
-        else texts.emplace(path, content);
+    KitManifest kit;
+    std::string schema, id;
+    std::map<std::string, std::string> givenBy;   ///< each field, by the part that gave it ("" : the kit)
+};
+
+/// A text without its last line breaks: they end the file it was in.
+[[nodiscard]] std::string withoutEnd(const std::string& text) { return text.substr(0, text.find_last_not_of('\n') + 1); }
+
+/// Reads one source's fields into `into`: a kit's manifest, or with `part` that part's fields. Why it may not be (" ..." or ", ..." after the file's name), else empty.
+[[nodiscard]] std::string readFields(std::string_view manifestJson, const std::map<std::string, std::string>& texts, const std::string& part, ManifestReading& into)
+{
+    KitManifest& kit = into.kit;
+    std::string where = "the manifest";
+    try {
+        json::withObject(manifestJson, [&](simdjson::ondemand::object& obj) {
+            const auto strings = [](simdjson::ondemand::value v, std::vector<std::string>& out) {
+                for (auto entry : v.get_array()) out.push_back(json::toString(entry));
+            };
+            const auto longText = [&](simdjson::ondemand::value v) {
+                std::string text = json::toString(v);
+                constexpr std::string_view kRef = "@file:";
+                if (!text.starts_with(kRef)) return text;
+                const auto side = texts.find(text.substr(kRef.size()));
+                if (side == texts.end()) throw ManifestRefusal{std::format("'{}' names a file the kit directory does not have", text)};
+                return withoutEnd(side->second);
+            };
+            const auto count = [](simdjson::ondemand::value v, int max) {
+                const std::int64_t n = v.get_int64();
+                if (n < 0 || n > max) throw ManifestRefusal{std::format("{} is outside 0..{}", n, max)};
+                return static_cast<int>(n);
+            };
+            for (auto f : obj) {
+                const std::string key{json::keyOf(f)};
+                where = std::format("the field '{}'", key);
+                if (!part.empty() && !kPartFields.contains(key)) throw ManifestRefusal{"a part may not give it"};
+                const auto entries = [&](simdjson::ondemand::value v, std::vector<std::string>& out) {   // joined, each entry with one source
+                    for (auto entry : v.get_array()) {
+                        out.push_back(json::toString(entry));
+                        if (std::ranges::count(out, out.back()) > 1) throw ManifestRefusal{std::format("'{}' is given twice", out.back())};
+                    }
+                };
+                const bool joins = key == "needs" || key == "cannot";
+                if (const auto [at, fresh] = into.givenBy.emplace(key, part); !fresh) {
+                    if (at->second == part) throw ManifestRefusal{"given twice"};
+                    if (!joins) throw ManifestRefusal{std::format("given twice: part '{}' gives it too", at->second)};
+                    at->second = part;
+                }
+                simdjson::ondemand::value v = f.value();
+                if (key == "schema") into.schema = json::toString(v);
+                else if (key == "id") into.id = json::toString(v);
+                else if (key == "description") kit.description = json::toString(v);
+                else if (key == "runner") kit.runner = json::toString(v);
+                else if (key == "targets") strings(v, kit.targets);
+                else if (key == "children") strings(v, kit.children);
+                else if (key == "needs") entries(v, kit.needs);
+                else if (key == "cannot") entries(v, kit.cannot);
+                else if (key == "testSuffix") kit.testSuffix = json::toString(v);
+                else if (key == "sourceGlob") kit.sourceGlob = json::toString(v);
+                else if (key == "deliverableStyle") kit.deliverableStyle = json::toString(v);
+                else if (key == "brief") kit.brief = longText(v);
+                else if (key == "facts") kit.facts = longText(v);
+                else if (key == "ownScaffoldBrief") kit.ownScaffoldBrief = longText(v);
+                else if (key == "divideBySections") kit.divideBySections = v.get_bool();
+                else if (key == "planRules") kit.planRules = json::toString(v);
+                else if (key == "modulePath") kit.modulePath = json::toString(v);
+                else if (key == "importPattern") kit.importPattern = json::toString(v);
+                else if (key == "moduleFiles") strings(v, kit.moduleFiles);
+                else if (key == "stubFunction") kit.stubFunction = json::toString(v);
+                else if (key == "hostCalls") strings(v, kit.hostCalls);
+                else if (key == "lineComment") kit.lineComment = json::toString(v);
+                else if (key == "stubFailure") kit.stubFailure = json::toString(v);
+                else if (key == "planBrief") kit.planBrief = longText(v);
+                else if (key == "planItems") kit.planItems = longText(v);
+                else if (key == "requestWords") strings(v, kit.requestWords);
+                else if (key == "tasks") strings(v, kit.tasks);
+                else if (key == "themes") strings(v, kit.themes);
+                else if (key == "authorDiscipline") kit.authorDiscipline = json::toString(v);
+                else if (key == "discoveryBrief") kit.discoveryBrief = longText(v);
+                else if (key == "parts") {   // resolved by the directory reader (kitFromTree): what they give, not their names, is the kit
+                    std::vector<std::string> ignored;
+                    strings(v, ignored);
+                }
+                else if (key == "judge") {
+                    std::set<std::string> judged;
+                    for (auto jf : v.get_object()) {
+                        const std::string jk{json::keyOf(jf)};
+                        where = std::format("the field 'judge.{}'", jk);
+                        if (!judged.insert(jk).second) throw ManifestRefusal{"given twice"};
+                        simdjson::ondemand::value jv = jf.value();
+                        constexpr int kMaxTests = 1'000'000;
+                        if (jk == "testerRule") throw ManifestRefusal{"testerRule is retired: write \"testRule\": \"intent\" (the test-intent rule is the only rule)"};
+                        else if (jk == "testRule") kit.judge.testRule = json::toString(jv);
+                        else if (jk == "defaultMinTests") kit.judge.defaultMinTests = count(jv, kMaxTests);
+                        else if (jk == "nearPassMinTests") kit.judge.nearPassMinTests = count(jv, kMaxTests);
+                        else if (jk == "nearPassMaxFailPercent") kit.judge.nearPassMaxFailPercent = count(jv, 100);
+                        else if (jk == "sameFailuresMinTests") kit.judge.sameFailuresMinTests = count(jv, kMaxTests);
+                        else if (jk == "sameFailuresMaxFailPercent") kit.judge.sameFailuresMaxFailPercent = count(jv, 100);
+                        else if (jk == "countSubtests") kit.judge.countSubtests = jv.get_bool();
+                        else throw ManifestRefusal{"unknown"};
+                    }
+                } else throw ManifestRefusal{"unknown"};
+            }
+        });
+    } catch (const simdjson::simdjson_error& e) {
+        return std::format(" is not valid JSON of the expected shape (at {}): {}", where, e.what());
+    } catch (const ManifestRefusal& refused) {
+        return std::format(", {}: {}", where, refused.why);
     }
-    if (manifest == nullptr) return std::unexpected(std::string{"there is no kit.json"});
-    for (const std::string& name : partsNamed(*manifest)) {
-        const auto part = kitParts().find(name);
-        if (part == kitParts().end()) return std::unexpected(std::format("'{}' is not a kit part (registry/parts)", name));
-        for (const KitFile& f : part->second) {
-            if (std::ranges::find(files, f.path, &KitFile::path) != files.end())
-                return std::unexpected(std::format("part '{}' gives '{}', which the kit already has", name, f.path));
-            files.push_back(f);
-        }
-    }
-    if (roles != nullptr)
-        if (const std::string why = applyRoles(*roles, files); !why.empty()) return std::unexpected(std::format("roles.json: {}", why));
-    return parseKit(*manifest, std::move(files), texts);
+    return {};
 }
 
-/// The kit of the directory `<name>` ("family/kind@n"), whose id must be that name.
-[[nodiscard]] std::expected<KitManifest, std::string> kitNamed(const std::string& name, const FileTree& tree)
-{
-    auto kit = kitFromTree(tree);
-    if (kit && kit->id.str() != name) return std::unexpected(std::format("its id is {}, not the directory's", kit->id.str()));
-    return kit;
-}
+/// The kit of what was read: checked, its files sorted, its content hash taken.
+[[nodiscard]] std::expected<KitManifest, std::string> finishKit(ManifestReading reading, std::vector<KitFile> files);
 
 /// The fields of a JSON object, each as its escaped key and its value's JSON text, in order. Throws simdjson::simdjson_error on malformed input.
 [[nodiscard]] std::vector<std::pair<std::string, std::string>> rawFields(std::string_view objectJson)
@@ -179,6 +267,86 @@ struct ManifestRefusal
     for (std::size_t i = 0; i < fields.size(); ++i)
         if (i != skip) text += std::format("{}\"{}\":{}", text.size() > 1 ? "," : "", fields[i].first, fields[i].second);
     return text + "}";
+}
+
+/// A directory's files by what they are: `manifest` (kit.json or part.json), roles applied. Why it may not be one, else empty.
+[[nodiscard]] std::string sortTree(const FileTree& tree, std::string_view manifestName, std::string& manifest, std::map<std::string, std::string>& texts, std::vector<KitFile>& files)
+{
+    for (const auto& [path, content] : tree) {
+        if (path.starts_with(kFilesDir)) files.push_back({path.substr(kFilesDir.size()), content});
+        else if (path == manifestName) manifest = content;
+        else if (path.contains('/')) return std::format("'{}' is outside files/", path);
+        else if (path != "roles.json") texts.emplace(path, content);
+    }
+    return {};
+}
+
+/// `text`, then `more` as a paragraph of its own.
+void addParagraph(std::string& text, const std::string& more) { text += (text.empty() ? "" : "\n") + more; }
+
+/// The kit a directory's files make, read from disk or embedded: what the parts it names give, then its own fields, texts and files, then the roles.
+[[nodiscard]] std::expected<KitManifest, std::string> kitFromTree(const FileTree& tree, const KitParts& parts = kitParts())
+{
+    std::vector<KitFile> files;
+    std::map<std::string, std::string> texts;
+    std::string manifest;
+    if (const std::string why = sortTree(tree, "kit.json", manifest, texts, files); !why.empty()) return std::unexpected(why);
+    if (manifest.empty()) return std::unexpected(std::string{"there is no kit.json"});
+
+    ManifestReading reading;
+    std::vector<KitSource> given, paragraphs, laid;
+    for (const KitFile& f : files) laid.push_back({std::string{kFilesDir} + f.path, {}, {}});
+    std::vector<const std::pair<const std::string, KitPart>*> named;
+    for (const std::string& name : partsNamed(manifest)) {
+        const auto part = parts.find(name);
+        if (part == parts.end()) return std::unexpected(std::format("'{}' is not a kit part (registry/parts)", name));
+        if (std::ranges::contains(named, &*part)) return std::unexpected(std::format("part '{}' is named twice", name));
+        named.push_back(&*part);
+        for (const KitFile& f : part->second.files) {
+            if (const auto had = std::ranges::find(files, f.path, &KitFile::path); had != files.end()) {
+                const auto by = std::ranges::find(laid, std::string{kFilesDir} + f.path, &KitSource::field);
+                return std::unexpected(std::format("part '{}' gives '{}', which {} already has", name, f.path, by->part.empty() ? "the kit" : "part '" + by->part + "'"));
+            }
+            files.push_back(f);
+            laid.push_back({std::string{kFilesDir} + f.path, name, {}});
+        }
+        if (part->second.fields.empty()) continue;
+        if (const std::string why = readFields(part->second.fields, {}, name, reading); !why.empty())
+            return std::unexpected(std::format("part '{}', part.json{}", name, why));
+        for (auto& [field, value] : rawFields(part->second.fields)) given.push_back({field, name, value});
+    }
+    if (const std::string why = readFields(manifest, texts, {}, reading); !why.empty()) return std::unexpected("kit.json" + why);
+
+    // A text is the kit's own words, then each part's paragraph: how to use what the part gives.
+    KitManifest& kit = reading.kit;
+    const std::map<std::string, std::string*, std::less<>> longTexts{{"brief", &kit.brief},           {"facts", &kit.facts},         {"ownScaffoldBrief", &kit.ownScaffoldBrief},
+                                                                    {"planBrief", &kit.planBrief},   {"planItems", &kit.planItems}, {"discoveryBrief", &kit.discoveryBrief}};
+    for (auto& [field, value] : rawFields(manifest)) {
+        if (field == "schema" || field == "parts") continue;
+        if (const auto text = longTexts.find(field); text != longTexts.end()) paragraphs.push_back({field, {}, *text->second});
+        else given.push_back({field, {}, value});
+    }
+    for (const auto* part : named)
+        for (const auto& [field, paragraph] : part->second.texts) {
+            addParagraph(*longTexts.at(field), paragraph);
+            paragraphs.push_back({field, part->first, paragraph});
+            if (field == "brief" && !kit.ownScaffoldBrief.empty()) addParagraph(kit.ownScaffoldBrief, paragraph);   // it stands in for the brief
+        }
+
+    if (const auto roles = tree.find("roles.json"); roles != tree.end())
+        if (const std::string why = applyRoles(roles->second, files); !why.empty()) return std::unexpected(std::format("roles.json: {}", why));
+    auto resolved = finishKit(std::move(reading), std::move(files));
+    if (resolved)
+        for (auto* pieces : {&given, &paragraphs, &laid}) std::ranges::move(*pieces, std::back_inserter(resolved->sources));
+    return resolved;
+}
+
+/// The kit of the directory `<name>` ("family/kind@n"), whose id must be that name.
+[[nodiscard]] std::expected<KitManifest, std::string> kitNamed(const std::string& name, const FileTree& tree)
+{
+    auto kit = kitFromTree(tree);
+    if (kit && kit->id.str() != name) return std::unexpected(std::format("its id is {}, not the directory's", kit->id.str()));
+    return kit;
 }
 
 /// The directories of `dir` in name order, hidden and half-written ones left out.
@@ -289,92 +457,17 @@ std::string describeKit(const KitManifest& kit)
 
 std::expected<KitManifest, std::string> parseKit(std::string_view manifestJson, std::vector<KitFile> files, const std::map<std::string, std::string>& texts)
 {
-    KitManifest kit;
-    std::string schema, id, where = "the manifest";
-    try {
-        json::withObject(manifestJson, [&](simdjson::ondemand::object& obj) {
-            std::set<std::string> seen;
-            const auto strings = [](simdjson::ondemand::value v, std::vector<std::string>& out) {
-                for (auto entry : v.get_array()) out.push_back(json::toString(entry));
-            };
-            const auto longText = [&](simdjson::ondemand::value v) {
-                std::string text = json::toString(v);
-                constexpr std::string_view kRef = "@file:";
-                if (!text.starts_with(kRef)) return text;
-                const auto side = texts.find(text.substr(kRef.size()));
-                if (side == texts.end()) throw ManifestRefusal{std::format("'{}' names a file the kit directory does not have", text)};
-                return side->second.substr(0, side->second.find_last_not_of('\n') + 1);
-            };
-            const auto count = [](simdjson::ondemand::value v, int max) {
-                const std::int64_t n = v.get_int64();
-                if (n < 0 || n > max) throw ManifestRefusal{std::format("{} is outside 0..{}", n, max)};
-                return static_cast<int>(n);
-            };
-            for (auto f : obj) {
-                const std::string key{json::keyOf(f)};
-                where = std::format("the field '{}'", key);
-                if (!seen.insert(key).second) throw ManifestRefusal{"given twice"};
-                simdjson::ondemand::value v = f.value();
-                if (key == "schema") schema = json::toString(v);
-                else if (key == "id") id = json::toString(v);
-                else if (key == "description") kit.description = json::toString(v);
-                else if (key == "runner") kit.runner = json::toString(v);
-                else if (key == "targets") strings(v, kit.targets);
-                else if (key == "children") strings(v, kit.children);
-                else if (key == "needs") strings(v, kit.needs);
-                else if (key == "cannot") strings(v, kit.cannot);
-                else if (key == "testSuffix") kit.testSuffix = json::toString(v);
-                else if (key == "sourceGlob") kit.sourceGlob = json::toString(v);
-                else if (key == "deliverableStyle") kit.deliverableStyle = json::toString(v);
-                else if (key == "brief") kit.brief = longText(v);
-                else if (key == "facts") kit.facts = longText(v);
-                else if (key == "ownScaffoldBrief") kit.ownScaffoldBrief = longText(v);
-                else if (key == "divideBySections") kit.divideBySections = v.get_bool();
-                else if (key == "planRules") kit.planRules = json::toString(v);
-                else if (key == "modulePath") kit.modulePath = json::toString(v);
-                else if (key == "importPattern") kit.importPattern = json::toString(v);
-                else if (key == "moduleFiles") strings(v, kit.moduleFiles);
-                else if (key == "stubFunction") kit.stubFunction = json::toString(v);
-                else if (key == "hostCalls") strings(v, kit.hostCalls);
-                else if (key == "lineComment") kit.lineComment = json::toString(v);
-                else if (key == "stubFailure") kit.stubFailure = json::toString(v);
-                else if (key == "planBrief") kit.planBrief = longText(v);
-                else if (key == "planItems") kit.planItems = longText(v);
-                else if (key == "requestWords") strings(v, kit.requestWords);
-                else if (key == "tasks") strings(v, kit.tasks);
-                else if (key == "themes") strings(v, kit.themes);
-                else if (key == "authorDiscipline") kit.authorDiscipline = json::toString(v);
-                else if (key == "discoveryBrief") kit.discoveryBrief = longText(v);
-                else if (key == "parts") {   // laid into `files` by the directory reader (kitFromTree): the files, not the names, are the kit
-                    std::vector<std::string> ignored;
-                    strings(v, ignored);
-                }
-                else if (key == "judge") {
-                    std::set<std::string> judged;
-                    for (auto jf : v.get_object()) {
-                        const std::string jk{json::keyOf(jf)};
-                        where = std::format("the field 'judge.{}'", jk);
-                        if (!judged.insert(jk).second) throw ManifestRefusal{"given twice"};
-                        simdjson::ondemand::value jv = jf.value();
-                        constexpr int kMaxTests = 1'000'000;
-                        if (jk == "testerRule") throw ManifestRefusal{"testerRule is retired: write \"testRule\": \"intent\" (the test-intent rule is the only rule)"};
-                        else if (jk == "testRule") kit.judge.testRule = json::toString(jv);
-                        else if (jk == "defaultMinTests") kit.judge.defaultMinTests = count(jv, kMaxTests);
-                        else if (jk == "nearPassMinTests") kit.judge.nearPassMinTests = count(jv, kMaxTests);
-                        else if (jk == "nearPassMaxFailPercent") kit.judge.nearPassMaxFailPercent = count(jv, 100);
-                        else if (jk == "sameFailuresMinTests") kit.judge.sameFailuresMinTests = count(jv, kMaxTests);
-                        else if (jk == "sameFailuresMaxFailPercent") kit.judge.sameFailuresMaxFailPercent = count(jv, 100);
-                        else if (jk == "countSubtests") kit.judge.countSubtests = jv.get_bool();
-                        else throw ManifestRefusal{"unknown"};
-                    }
-                } else throw ManifestRefusal{"unknown"};
-            }
-        });
-    } catch (const simdjson::simdjson_error& e) {
-        return std::unexpected(std::format("kit.json is not valid JSON of the expected shape (at {}): {}", where, e.what()));
-    } catch (const ManifestRefusal& refused) {
-        return std::unexpected(std::format("kit.json, {}: {}", where, refused.why));
-    }
+    ManifestReading reading;
+    if (const std::string why = readFields(manifestJson, texts, {}, reading); !why.empty()) return std::unexpected("kit.json" + why);
+    return finishKit(std::move(reading), std::move(files));
+}
+
+namespace {
+
+std::expected<KitManifest, std::string> finishKit(ManifestReading reading, std::vector<KitFile> files)
+{
+    KitManifest kit = std::move(reading.kit);
+    const std::string &schema = reading.schema, &id = reading.id;
     if (schema != "kit-1") return std::unexpected(std::format("unsupported kit schema '{}' (kit-1 is the only one)", schema));
     auto parsed = KitId::parse(id);
     if (!parsed) return std::unexpected(std::format("kit.json: {}", parsed.error()));
@@ -412,6 +505,8 @@ std::expected<KitManifest, std::string> parseKit(std::string_view manifestJson, 
     return kit;
 }
 
+}  // namespace
+
 std::expected<KitManifest, std::string> readKitDir(const std::filesystem::path& dir)
 {
     const auto tree = readTree(dir);
@@ -424,20 +519,14 @@ std::expected<KitManifest, std::string> readKitDir(const std::filesystem::path& 
 std::vector<std::string> restatedFields(const FileTree& kitDir)
 {
     const auto whole = kitFromTree(kitDir);
-    const auto manifest = kitDir.find("kit.json");
-    if (!whole || manifest == kitDir.end()) return {};
-    const auto unchangedWith = [&](std::string text) {
-        FileTree changed = kitDir;
-        changed["kit.json"] = std::move(text);
-        const auto kit = kitFromTree(changed);
-        return kit && kit->contentHash == whole->contentHash;
-    };
+    if (!whole) return {};
     std::vector<std::string> restated;
-    try {
-        const auto fields = rawFields(manifest->second);
+    // Every field of `object`, taken away in turn: `unchanged` says whether the kit resolved without it is the same.
+    const auto tryEach = [&](const std::string& object, const std::string& label, const auto& unchanged) {
+        const auto fields = rawFields(object);
         for (std::size_t i = 0; i < fields.size(); ++i) {
-            if (unchangedWith(objectWithout(fields, i))) {
-                restated.push_back(fields[i].first);
+            if (unchanged(objectWithout(fields, i))) {
+                restated.push_back(label + fields[i].first);
                 continue;
             }
             if (!fields[i].second.starts_with('{')) continue;
@@ -446,12 +535,24 @@ std::vector<std::string> restatedFields(const FileTree& kitDir)
             for (std::size_t j = 0; j < inner.size(); ++j) {
                 auto outer = fields;
                 outer[i].second = objectWithout(inner, j);
-                if (unchangedWith(objectWithout(outer, outer.size()))) restated.push_back(fields[i].first + "." + inner[j].first);
+                if (unchanged(objectWithout(outer, outer.size()))) restated.push_back(label + fields[i].first + "." + inner[j].first);
             }
         }
-    } catch (const simdjson::simdjson_error&) {
-        return {};
-    }
+    };
+    const auto same = [&](const std::expected<KitManifest, std::string>& kit) { return kit && kit->contentHash == whole->contentHash; };
+    const std::string& manifest = kitDir.at("kit.json");
+    tryEach(manifest, "", [&](std::string text) {
+        FileTree changed = kitDir;
+        changed["kit.json"] = std::move(text);
+        return same(kitFromTree(changed));
+    });
+    for (const std::string& name : partsNamed(manifest))
+        if (const std::string& fields = kitParts().at(name).fields; !fields.empty())
+            tryEach(fields, "part " + name + ": ", [&](std::string text) {
+                KitParts changed = kitParts();
+                changed.at(name).fields = std::move(text);
+                return same(kitFromTree(kitDir, changed));
+            });
     return restated;
 }
 
@@ -715,6 +816,17 @@ std::string kitDetail(const KitManifest& kit, bool asJson)
     return detail;
 }
 
+std::string kitSources(const KitManifest& kit)
+{
+    std::string out = std::format("{} (content {})\n", kit.id.str(), kit.contentHash);
+    for (const KitSource& piece : kit.sources) {
+        out += std::format("{:<34} {}\n", piece.field, piece.part.empty() ? "the kit" : "part " + piece.part);
+        std::istringstream lines{piece.value};
+        for (std::string line; std::getline(lines, line);) out += "    " + line + "\n";
+    }
+    return out;
+}
+
 std::string kitPlanningIndex(const KitCatalogue& kits, std::string_view request)
 {
     std::string text = "Kits in this workflow (choose the exact ID that fits; follow any explicitly requested platform):\n";
@@ -745,16 +857,23 @@ const KitCatalogue& builtinKits()
     return catalogue;
 }
 
-const std::map<std::string, std::vector<KitFile>>& kitParts()
+const KitParts& kitParts()
 {
-    static const std::map<std::string, std::vector<KitFile>> parts = [] {
-        std::map<std::string, std::vector<KitFile>> all;
+    static const KitParts parts = [] {
+        KitParts all;
         for (const auto& [name, tree] : embeddedDirs("parts", 1)) {
-            auto& files = all[name];
-            for (const auto& [path, content] : tree) {
-                if (!path.starts_with(kFilesDir)) throw std::runtime_error(std::format("kit part {}: '{}' is outside files/", name, path));
-                files.push_back({path.substr(kFilesDir.size()), content});
+            const auto refuse = [&](const std::string& why) { throw std::runtime_error(std::format("kit part {}: {}", name, why)); };
+            KitPart part;
+            std::map<std::string, std::string> texts;
+            if (const std::string why = sortTree(tree, "part.json", part.fields, texts, part.files); !why.empty()) refuse(why);
+            for (const auto& [file, text] : texts) {
+                const auto known = std::ranges::find(kPartTexts, file, &std::pair<std::string_view, std::string_view>::first);
+                if (known == kPartTexts.end()) refuse(std::format("'{}' is no text of a part", file));
+                part.texts.emplace(known->second, withoutEnd(text));
             }
+            if (const auto roles = tree.find("roles.json"); roles != tree.end())
+                if (const std::string why = applyRoles(roles->second, part.files); !why.empty()) refuse("roles.json: " + why);
+            all.emplace(name, std::move(part));
         }
         return all;
     }();

@@ -1,0 +1,1 @@
+- The plan's own scaffold is a do-nothing stub of every .js module a developer writes, exporting every name the tests import.

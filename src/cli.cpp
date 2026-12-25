@@ -74,6 +74,7 @@ const char* const kUsage =
     "  replay WF NODE [--seeds 1,2,3] [--think] [--decompose] [--fork [--parallel N | --sequential-reason TEXT]] [--stance baseline|specialist] [--accepted ITEM:FILE=PATH]...   run one node again in isolation, several seeds side by side (minutes, not a whole workflow); --accepted replaces a dependency's accepted file in every variant (an A/B case: correct against faulty tests)\n"
     "  kit list [--task T] [--theme T] [--target T] [--runner R] [--query TEXT] [--workflow-dir DIR] [--json]   search installed or pinned kits\n"
     "  kit show ID [--workflow-dir DIR] [--json]   inspect an exact kit's planning guidance, runner and files\n"
+    "  kit show ID --sources       each field, paragraph and file of an installed kit, with the part it comes from\n"
     "  kit replay DIR... [--observe] [--json]   judge recorded gate attempts again; --observe re-runs the kept workspaces and times them\n"
     "  prompts list | show ID [--set NAME=TEXT]... [--set-list NAME=A,B]... [--flag NAME]...   the prompts a model is sent (registry/prompts): their values, or one rendered\n"
     "  qa DIR|WORKFLOW                      quality findings over sources: duplicated code, the same helper declared twice, very long functions\n"

@@ -1,0 +1,4 @@
+{
+  "sourceGlob": "**/*.{js,mjs,html,css}",
+  "planRules": "web-modules"
+}

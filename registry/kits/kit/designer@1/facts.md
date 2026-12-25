@@ -1,5 +1,5 @@
-- Kit `kit/designer@1`: JSON and Markdown only, tested in Node with `node --test` (node:test and node:assert/strict). Nothing is installed, downloaded or run.
-- Every workspace starts with package.json, tests/helpers/kit-lint.mjs (the kit rules: schema, id equals directory, no command field, required discovery fields, golden and mutant fixtures) and tests/helpers/net-guard.mjs.
+- Kit `kit/designer@1`: JSON and Markdown only. Nothing is installed, downloaded or run.
+- tests/helpers/kit-lint.mjs holds the kit rules: schema, id equals directory, no command field, required discovery fields, golden and mutant fixtures.
 - Built-in runners are `node-test`, `ctest` and `unittest`. Any other runner id means a runner request and an unproven kit.
 - A fixture is a directory with `expect.json` holding `{"verdict": "accept"}` or `{"verdict": "reject", "kind": "<failure kind>"}`. Each kit has one `fixtures/golden` and at least one `fixtures/mutants/<name>`. `fixtures/recorded/` holds raw tool output from a live run; without it the kit stays unproven.
-- The integrator runs every test over the merged project; the delivery is the candidate directory and the report.
+- The delivery is the candidate directory and the report.

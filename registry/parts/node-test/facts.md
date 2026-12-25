@@ -1,0 +1,1 @@
+- Tests run with `node --test` (node:test and node:assert/strict), every one again over the merged project; tests/helpers/net-guard.mjs keeps them from reaching another machine.

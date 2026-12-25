@@ -163,7 +163,9 @@ void checkBuiltins()
 void checkOneSource()
 {
     std::size_t kits = 0;
+    std::set<std::string> used;
     for (const auto& [name, tree] : embeddedDirs("kits", 2)) {
+        for (const KitSource& piece : builtinKit(name).sources) used.insert(piece.part);
         ++kits;
         for (const std::string& field : restatedFields(tree)) {
             std::fprintf(stderr, "kit %s: its field '%s' restates what the kit has without it: delete it\n", name.c_str(), field.c_str());
@@ -171,6 +173,10 @@ void checkOneSource()
         }
     }
     CHECK(kits == builtinKits().all().size());
+    for (const auto& [name, part] : kitParts()) {
+        if (!used.contains(name)) std::fprintf(stderr, "part %s: no kit names it\n", name.c_str());
+        CHECK(used.contains(name));
+    }
     const FileTree restating = {{"kit.json", minimal(R"J(,"divideBySections":false,"children":[],"judge":{"defaultMinTests":1,"nearPassMinTests":4}})J")}};
     CHECK((restatedFields(restating) == std::vector<std::string>{"divideBySections", "children", "judge.defaultMinTests"}));
     CHECK(restatedFields({{"kit.json", minimal(R"J(,"divideBySections":true)J")}}).empty());
@@ -300,13 +306,21 @@ void checkKitDirs()
     refusedWith(readKitDir(dir / "absent"), "absent");
 
     // A kit may name shared parts: their files are laid at their paths beside its own, a role may name one, and the kit is its files thereafter.
-    CHECK(kitParts().contains("dom-stub") && kitParts().contains("net-guard"));
-    put(mine / "kit.json", minimal(R"J(,"parts":["dom-stub","net-guard"])J", "web/mine@2"));
+    CHECK(kitParts().contains("dom-stub") && kitParts().contains("node-test"));
+    put(mine / "kit.json", R"J({"schema":"kit-1","id":"web/mine@2","brief":"@file:brief.md","cannot":["fly"],"parts":["dom-stub","node-test"]})J");
     put(mine / "roles.json", R"J({"stub":["page.html"]})J");
     if (const auto parted = readKitDir(mine); parted) {
         const KitFile* stub = parted->file("tests/helpers/dom-stub.mjs");
-        CHECK(stub && stub->content == kitParts().at("dom-stub").front().content && stub->role == KitFile::Role::instrument);
+        CHECK(stub && stub->content == kitParts().at("dom-stub").files.front().content && stub->role == KitFile::Role::instrument);
         CHECK(parted->file("tests/helpers/net-guard.mjs") != nullptr && parted->file("lib/helper.mjs") != nullptr);
+        // A part's fields are the kit's, its entries join the kit's own (a part's first), and its paragraph follows the kit's words: how to use what it gives.
+        CHECK(parted->runner == "node-test" && parted->testSuffix == ".test.mjs" && parted->lineComment == "//");
+        CHECK((parted->cannot == std::vector<std::string>{"reach the internet", "fly"}));
+        CHECK_EQ(parted->brief, "Mine.\n" + kitParts().at("dom-stub").texts.at("brief"));
+        const std::string sources = kitSources(*parted);
+        for (const char* line : {"runner                             part node-test\n    \"node-test\"", "brief                              the kit\n    Mine.",
+                                 "brief                              part dom-stub\n", "files/tests/helpers/dom-stub.mjs   part dom-stub", "files/lib/helper.mjs               the kit"})
+            CHECK(sources.contains(line));
         CHECK(!toJson(*parted).contains("parts"));   // written out, the directory holds the files themselves
         const fs::path out = dir / "parted";
         CHECK(writeKitDir(*parted, out).has_value());
@@ -321,6 +335,13 @@ void checkKitDirs()
     put(mine / "kit.json", minimal(R"J(,"parts":["dom-stub"])J", "web/mine@2"));
     put(mine / "files" / "tests" / "helpers" / "dom-stub.mjs", "export {}\n");
     refusedWith(readKitDir(mine), "already has");
+    // There is no override: what two sources give is refused, naming the part. Parts are named by a manifest, not by its fields' values.
+    put(mine / "kit.json", minimal(R"J(,"parts":["node-test"])J", "web/mine@2"));
+    refusedWith(readKitDir(mine), "the field 'runner': given twice: part 'node-test' gives it too");
+    put(mine / "kit.json", R"J({"schema":"kit-1","id":"web/mine@2","needs":["node"],"parts":["node-test"]})J");
+    refusedWith(readKitDir(mine), "'node' is given twice");
+    put(mine / "kit.json", R"J({"schema":"kit-1","id":"web/mine@2","parts":["node-test","node-test"]})J");
+    refusedWith(readKitDir(mine), "named twice");
     fs::remove_all(mine / "files" / "tests");
     put(mine / "kit.json", minimal({}, "web/mine@2"));
     // A file two kits ship is kept once, as a part: no two files under registry/kits or registry/parts have the same bytes.

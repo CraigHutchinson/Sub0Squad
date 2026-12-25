@@ -31,7 +31,7 @@ sub0squad down [--cancel]                      # pause running workflows (resuma
 ## Key Invariants & Exit Codes
 
 - **Exit codes:** `0` ok · `1` runtime/check failure · `2` usage/bad arg/unknown workflow ID · `3` daemon unreachable · `64` standalone usage/precondition error · `124` timeout (run keeps going).
-- **Catalogue:** `kit list --query TEXT` searches installed kits. `kit show ID` reads one exact kit. Add `--workflow-dir DIR` to inspect a pinned catalogue.
+- **Catalogue:** `kit list --query TEXT` searches installed kits. `kit show ID` reads one exact kit; `--sources` names the part each piece comes from. Add `--workflow-dir DIR` to inspect a pinned catalogue.
 - **Prompts:** `prompts list` names every embedded prompt (registry/prompts) with the values its tags read; `prompts show ID [--set NAME=TEXT]... [--set-list NAME=A,B]... [--flag NAME]...` renders one.
 - **Offline-readable:** `status`, `project status`, `project bundle`, `request list`, `logs`, and `portal` read the journal/logs/store directly when the daemon is stopped.
 - **Build-ID guard:** after a rebuild, run `sub0squad down && sub0squad up` (stale daemon rejects `submit`/`do`/`resume` with exit `1`).

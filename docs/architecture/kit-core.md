@@ -380,18 +380,30 @@ holds in step): `kit-gate --workflow-dir D --item I --attempt N [--no-publish 1]
 registry/kits/<family>/<kind>@<n>/kit.json        the manifest
 registry/kits/<family>/<kind>@<n>/files/<path>     every KitFile, at its workspace path
 registry/kits/<family>/<kind>@<n>/roles.json       {"stub": ["index.html", ...]}  (absent: every file is an instrument)
-registry/parts/<name>/files/<path>                 a part: files several kits ship, kept once
+registry/parts/<name>/                             a part: part.json, brief.md, facts.md, plan.md, items.md, files/, roles.json, each optional
 ```
 
-A manifest may name `"parts": ["web-page", "browser", "dom-stub", "net-guard"]`: each part's files are laid at their paths beside the
-kit's own, and `roles.json` may name them. A kit that names an unknown part, or a part that gives a path the kit (or another part) gives,
-is refused. Once read a kit is its files: the names are not kept, so the content hash, a workflow's snapshot and `writeKitDir` see one
-self-contained directory, and a user's kit may name a built-in part. `test_kit` refuses two identical files under `registry/kits` or
-`registry/parts`: a helper is written once.
+**Parts: what several kits share, one axis each** (`KitPart`, `kit.hpp`): a runner's language (`node-test`), a module form (`es-module`), a page
+(`web-page`), a test helper (`browser`, `dom-stub`). A manifest names them, `"parts": ["node-test", "es-module", "dom-stub"]`, and
+they are resolved as the kit is read (`kitFromTree`):
+
+- **Fields** (`part.json`): what a language, page or helper decides (`runner`, `testSuffix`, `modulePath`, `sourceGlob`, `planRules`, `importPattern`,
+  `moduleFiles`, `stubFunction`, `hostCalls`, `lineComment`, `stubFailure`), and `needs` and `cannot`, whose entries come before the kit's own. What a kit
+  is chosen by (`id`, `description`, facets, `requestWords`, `children`) is the kit's alone.
+- **Texts** (`brief.md`, `facts.md`, `plan.md`, `items.md`): a paragraph each, after the kit's own words, in the order the parts are named. The paragraph on
+  how to use a helper lies beside the helper.
+- **Files** and their roles, laid beside the kit's own.
+
+A field, entry or file given by two sources is refused, naming the part: there is no override, so a part that fits only half is split. Once read a
+kit is its resolved fields, texts and files: the names are not kept, so the content hash, a workflow's snapshot, `writeKitDir` and what a model is shown
+are one self-contained kit. `kit show ID --sources` prints each piece with the part it came from. A user's kit may name a built-in part.
+
+`test_kit` holds the sharing up: no two identical files under `registry/kits` or `registry/parts`, no part that no kit names, no field that restates what
+the kit has without it.
 
 **A manifest holds only what the kit chooses.** The judge's rules (`JudgeRules`), `divideBySections: false` and an empty `children` are code
 defaults: a field that restates one is refused by `test_kit`, which removes each field of each built-in manifest and expects the resolved kit
-to change (`restatedFields`). `toJson` writes every value, so a snapshot and `kit show --json` still show the whole kit.
+to change (`restatedFields`; a part's fields too). `toJson` writes every value, so a snapshot and `kit show --json` still show the whole kit.
 
 **The test rule is the judge's to state.** `describeTestRule(kit)` (`verdict.hpp`) is the one sentence that tells a model a test of new
 behaviour fails against the stubs, and how a test that rightly passes says so. The kit gives only what its language decides: `lineComment`
@@ -433,10 +445,9 @@ a `roles.json` with another field or naming an absent file. A directory's id mus
 
 The manifest is [kit.json](../../registry/kits/web/app@1/kit.json).
 
-Files, all from parts: `web-page` (`package.json`, `serve.mjs`, `index.html`, role `stub`), `browser` (`tests/helpers/browser.mjs`),
-`dom-stub` (`tests/helpers/dom-stub.mjs`) and `net-guard` (`tests/helpers/net-guard.mjs`, section 9); `web/3d@1` adds its own
-`tests/helpers/measure.mjs` and `vendor/`, `web/library@1` its own `package.json`. `brief.md` and `facts.md` are today's `webHarnessBrief()` and
-`webHarnessFacts()` with "Project type `web-static`" renamed and the gate rules generated from `judge` (section 7.2), not written twice.
+Everything but its own words and facets comes from parts: `node-test` (`tests/helpers/net-guard.mjs`, section 9), `es-module`, `web-page` (`package.json`,
+`serve.mjs`, `index.html`, role `stub`), `browser` (`tests/helpers/browser.mjs`) and `dom-stub` (`tests/helpers/dom-stub.mjs`). `web/3d@1` names the
+same five and adds ThreeJS (`vendor/`), `tests/helpers/measure.mjs` and its rendering rules; `web/library@1` names three and adds its own `package.json`.
 
 ### 4.3 `cpp/app@1`
 

@@ -1,0 +1,1 @@
+- Tests drive a real headless Chrome through tests/helpers/browser.mjs.
