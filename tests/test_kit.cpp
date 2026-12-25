@@ -157,6 +157,25 @@ void checkBuiltins()
     CHECK(threw);
 }
 
+/// A rule has one home: no built-in manifest restates a value the kit has without it (the judge's rules and `divideBySections` live in the code,
+/// docs/sessions/kit-modularity-plan-2026-12-24.md phase 0), and the check names what does.
+void checkOneSource()
+{
+    std::size_t kits = 0;
+    for (const auto& [name, tree] : embeddedDirs("kits", 2)) {
+        ++kits;
+        for (const std::string& field : restatedFields(tree)) {
+            std::fprintf(stderr, "kit %s: its field '%s' restates what the kit has without it: delete it\n", name.c_str(), field.c_str());
+            CHECK(false);
+        }
+    }
+    CHECK(kits == builtinKits().all().size());
+    const FileTree restating = {{"kit.json", minimal(R"J(,"divideBySections":false,"children":[],"judge":{"defaultMinTests":1,"nearPassMinTests":4}})J")}};
+    CHECK((restatedFields(restating) == std::vector<std::string>{"divideBySections", "children", "judge.defaultMinTests"}));
+    CHECK(restatedFields({{"kit.json", minimal(R"J(,"divideBySections":true)J")}}).empty());
+    CHECK(restatedFields({{"kit.json", "not json"}}).empty());
+}
+
 void checkKitDirs()
 {
     const fs::path dir = makeTempDir("kit-dirs");
@@ -767,6 +786,7 @@ int main()
     checkKitTexts();
     checkEmbedded();
     checkBuiltins();
+    checkOneSource();
     checkKitDirs();
     checkFixtures();
 

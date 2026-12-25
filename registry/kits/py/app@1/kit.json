@@ -4,7 +4,6 @@
   "description": "A Python 3 program run as a module, standard library only, tested with unittest, one run per test file.",
   "runner": "unittest",
   "targets": ["python"],
-  "children": [],
   "needs": ["python3"],
   "cannot": ["use third-party packages", "reach the internet"],
   "modulePath": "src/{module}.py",
@@ -16,11 +15,8 @@
   "deliverableStyle": "Python 3, standard library only",
   "brief": "@file:brief.md",
   "facts": "@file:facts.md",
-  "divideBySections": false,
   "planBrief": "@file:plan.md",
   "requestWords": ["python", "py script", "pip", "unittest"],
   "tasks": ["python program", "automation script"],
-  "themes": ["python"],
-  "judge": {"testRule": "intent", "defaultMinTests": 1, "nearPassMinTests": 3, "nearPassMaxFailPercent": 15,
-            "sameFailuresMinTests": 5, "sameFailuresMaxFailPercent": 40, "countSubtests": true}
+  "themes": ["python"]
 }

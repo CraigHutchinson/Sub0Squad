@@ -156,6 +156,31 @@ struct ManifestRefusal
     return kit;
 }
 
+/// The fields of a JSON object, each as its escaped key and its value's JSON text, in order. Throws simdjson::simdjson_error on malformed input.
+[[nodiscard]] std::vector<std::pair<std::string, std::string>> rawFields(std::string_view objectJson)
+{
+    std::vector<std::pair<std::string, std::string>> fields;
+    json::withObject(objectJson, [&](simdjson::ondemand::object& obj) {
+        for (auto entry : obj) {
+            simdjson::ondemand::field f = entry;
+            const std::string key{f.escaped_key()};
+            std::string_view value = f.value().raw_json();
+            while (!value.empty() && std::string_view{" \t\r\n"}.contains(value.back())) value.remove_suffix(1);
+            fields.emplace_back(key, std::string{value});
+        }
+    });
+    return fields;
+}
+
+/// The object of `fields` without the one at `skip` (none when it is past the end).
+[[nodiscard]] std::string objectWithout(const std::vector<std::pair<std::string, std::string>>& fields, std::size_t skip)
+{
+    std::string text = "{";
+    for (std::size_t i = 0; i < fields.size(); ++i)
+        if (i != skip) text += std::format("{}\"{}\":{}", text.size() > 1 ? "," : "", fields[i].first, fields[i].second);
+    return text + "}";
+}
+
 /// The directories of `dir` in name order, hidden and half-written ones left out.
 [[nodiscard]] std::expected<std::vector<fs::path>, std::string> subDirs(const fs::path& dir)
 {
@@ -386,6 +411,40 @@ std::expected<KitManifest, std::string> readKitDir(const std::filesystem::path& 
     auto kit = kitFromTree(*tree);
     if (!kit) return std::unexpected(std::format("kit directory {}: {}", dir.string(), kit.error()));
     return kit;
+}
+
+std::vector<std::string> restatedFields(const FileTree& kitDir)
+{
+    const auto whole = kitFromTree(kitDir);
+    const auto manifest = kitDir.find("kit.json");
+    if (!whole || manifest == kitDir.end()) return {};
+    const auto unchangedWith = [&](std::string text) {
+        FileTree changed = kitDir;
+        changed["kit.json"] = std::move(text);
+        const auto kit = kitFromTree(changed);
+        return kit && kit->contentHash == whole->contentHash;
+    };
+    std::vector<std::string> restated;
+    try {
+        const auto fields = rawFields(manifest->second);
+        for (std::size_t i = 0; i < fields.size(); ++i) {
+            if (unchangedWith(objectWithout(fields, i))) {
+                restated.push_back(fields[i].first);
+                continue;
+            }
+            if (!fields[i].second.starts_with('{')) continue;
+            // An object (the judge's rules): each of its fields may restate its default while another does not.
+            const auto inner = rawFields(fields[i].second);
+            for (std::size_t j = 0; j < inner.size(); ++j) {
+                auto outer = fields;
+                outer[i].second = objectWithout(inner, j);
+                if (unchangedWith(objectWithout(outer, outer.size()))) restated.push_back(fields[i].first + "." + inner[j].first);
+            }
+        }
+    } catch (const simdjson::simdjson_error&) {
+        return {};
+    }
+    return restated;
 }
 
 std::expected<void, std::string> writeKitDir(const KitManifest& kit, const std::filesystem::path& dir)

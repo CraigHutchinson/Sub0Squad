@@ -5,7 +5,6 @@
   "runner": "node-test",
   "parts": ["dom-stub", "net-guard"],
   "targets": ["node", "browser"],
-  "children": [],
   "needs": ["node"],
   "cannot": ["reach the internet", "use third-party packages", "show or check a page"],
   "modulePath": "src/{module}.js",
@@ -17,12 +16,9 @@
   "deliverableStyle": "plain ES module, no dependencies",
   "brief": "@file:brief.md",
   "facts": "@file:facts.md",
-  "divideBySections": false,
   "planBrief": "@file:plan.md",
   "requestWords": ["javascript library", "js library", "es module", "node library"],
   "tasks": ["javascript library", "geometry"],
   "themes": ["2D geometry", "3D geometry", "vectors", "transforms", "mesh data"],
-  "discoveryBrief": "@file:discovery.md",
-  "judge": {"testRule": "intent", "defaultMinTests": 1, "nearPassMinTests": 3, "nearPassMaxFailPercent": 15,
-            "sameFailuresMinTests": 5, "sameFailuresMaxFailPercent": 40, "countSubtests": true}
+  "discoveryBrief": "@file:discovery.md"
 }

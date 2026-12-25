@@ -5,7 +5,6 @@
   "runner": "node-test",
   "parts": ["net-guard"],
   "targets": ["node"],
-  "children": [],
   "needs": ["node"],
   "cannot": ["reach the internet", "run the tool the kit is for", "install a host tool", "write or load a runner", "put a command in a manifest"],
   "modulePath": "src/{module}.js",
@@ -14,12 +13,9 @@
   "deliverableStyle": "one kit directory under candidate/<family>/<kind>@<n>, plain JSON and Markdown",
   "brief": "@file:brief.md",
   "facts": "@file:facts.md",
-  "divideBySections": false,
   "planBrief": "@file:plan.md",
   "requestWords": ["new kit", "create a kit", "kit for creating", "kit for making", "design a kit", "kit design"],
   "tasks": ["kit authoring", "tool integration"],
   "themes": ["new kit", "runner request", "fixtures", "unity", "engine project"],
-  "discoveryBrief": "For a new kit, name the deliverable, the host tool and its version, the runner that would check it and whether one exists, and what the kit cannot do. The kit proves nothing about the tool until its fixtures were recorded from a live run; until then it is unproven.",
-  "judge": {"testRule": "intent", "defaultMinTests": 1, "nearPassMinTests": 3, "nearPassMaxFailPercent": 15,
-            "sameFailuresMinTests": 5, "sameFailuresMaxFailPercent": 40, "countSubtests": true}
+  "discoveryBrief": "For a new kit, name the deliverable, the host tool and its version, the runner that would check it and whether one exists, and what the kit cannot do. The kit proves nothing about the tool until its fixtures were recorded from a live run; until then it is unproven."
 }

@@ -10,6 +10,8 @@
 /// A manifest may name `"parts": ["<name>", ...]`: files several kits share, kept once under `registry/parts/<name>/files/<path>` and laid at the same paths
 /// as the kit's own. Once read, a kit is its files: the names are not kept, so the hash, a snapshot and `writeKitDir` see one self-contained directory.
 
+#include "sub0squad/registry_files.hpp"
+
 #include <array>
 #include <compare>
 #include <expected>
@@ -137,6 +139,11 @@ struct KitManifest
 /// Read a kit directory (the layout above). Refuses what parseKit refuses, and: a symbolic link or other non-file, a file over 1 MiB, a directory
 /// other than `files/`, a `roles.json` with another field or naming a file the kit does not have.
 [[nodiscard]] std::expected<KitManifest, std::string> readKitDir(const std::filesystem::path& dir);
+
+/// The fields of a kit directory's manifest (`judge.<name>` for one field of the judge's rules) whose removal leaves the resolved kit, and so its content
+/// hash, as it is: each restates what the kit has without it, a code default, and gives a rule a second home in data. Empty when the directory does not
+/// resolve. `test_kit` holds every built-in kit to none.
+[[nodiscard]] std::vector<std::string> restatedFields(const FileTree& kitDir);
 
 /// Write `kit` as the directory `dir` (the canonical `kit.json`, long texts inline), replacing what is there. It is built beside `dir` and renamed
 /// into place, so a reader never sees half a kit under that name. The snapshot taken at submit.

@@ -4,7 +4,6 @@
   "description": "A C++20 program and its library, standard library only, built with CMake and Ninja, warnings as errors; one test executable per test file.",
   "runner": "ctest",
   "targets": ["native"],
-  "children": [],
   "needs": ["cmake", "ninja", "cxx"],
   "cannot": ["use third-party libraries", "reach the internet"],
   "modulePath": "src/{module}.cpp",
@@ -18,7 +17,5 @@
   "planBrief": "@file:plan.md",
   "requestWords": ["native", "c++", "cpp", "cmake", "command line", "command-line", "terminal"],
   "tasks": ["command-line program", "native application"],
-  "themes": ["c++", "cmake"],
-  "judge": {"testRule": "intent", "defaultMinTests": 1, "nearPassMinTests": 3, "nearPassMaxFailPercent": 15,
-            "sameFailuresMinTests": 5, "sameFailuresMaxFailPercent": 40, "countSubtests": true}
+  "themes": ["c++", "cmake"]
 }

@@ -17,13 +17,10 @@
   "deliverableStyle": "plain ES module, no dependencies",
   "brief": "@file:brief.md",
   "facts": "@file:facts.md",
-  "divideBySections": false,
   "planRules": "web-modules",
   "planBrief": "@file:plan.md",
   "requestWords": ["html", "css", "javascript", "browser", "web page", "web app", "canvas", "webgl", "web", "website", "page", "frontend"],
   "tasks": ["web application", "visualization"],
   "themes": ["inline SVG", "SVG", "interactive diagram", "HTML", "CSS"],
-  "discoveryBrief": "@file:discovery.md",
-  "judge": {"testRule": "intent", "defaultMinTests": 1, "nearPassMinTests": 3, "nearPassMaxFailPercent": 15,
-            "sameFailuresMinTests": 5, "sameFailuresMaxFailPercent": 40, "countSubtests": true}
+  "discoveryBrief": "@file:discovery.md"
 }

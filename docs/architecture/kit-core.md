@@ -389,6 +389,10 @@ is refused. Once read a kit is its files: the names are not kept, so the content
 self-contained directory, and a user's kit may name a built-in part. `test_kit` refuses two identical files under `registry/kits` or
 `registry/parts`: a helper is written once.
 
+**A manifest holds only what the kit chooses.** The judge's rules (`JudgeRules`), `divideBySections: false` and an empty `children` are code
+defaults: a field that restates one is refused by `test_kit`, which removes each field of each built-in manifest and expects the resolved kit
+to change (`restatedFields`). `toJson` writes every value, so a snapshot and `kit show --json` still show the whole kit.
+
 **What the supplied files provide is read from their code** (`supplied.hpp`, L2), never written in a brief. For every instrument file
 `suppliedFiles` gives its purpose (its opening comment: every helper a kit authors has one, `test_kit` checks) and its members: a
 script's exports (a function's signature, its doc line, and the members of the object it returns, so a test sees that `openPage()` gives
@@ -419,28 +423,7 @@ a `roles.json` with another field or naming an absent file. A directory's id mus
 
 ### 4.2 `web/app@1`
 
-```json
-{
-  "schema": "kit-1",
-  "id": "web/app@1",
-  "description": "A browser application: plain ES modules, no build step, tested with node --test in a real headless Chrome.",
-  "runner": "node-test",
-  "targets": ["browser"],
-  "children": ["web/library"],
-  "needs": ["node", "chrome"],
-  "cannot": ["reach the internet", "use third-party packages", "run a server-side component"],
-  "testSuffix": ".test.mjs",
-  "sourceGlob": "**/*.{js,mjs,html,css}",
-  "deliverableStyle": "plain ES module, no dependencies",
-  "brief": "@file:brief.md",
-  "facts": "@file:facts.md",
-  "divideBySections": false,
-  "planRules": "web-modules", "planBrief": "@file:plan.md",
-  "requestWords": ["html", "css", "javascript", "browser", "web page", "web app", "canvas", "webgl", "web", "website", "page", "frontend"],
-  "judge": {"testRule": "intent", "defaultMinTests": 1, "nearPassMinTests": 10, "nearPassMaxFailPercent": 15,
-            "sameFailuresMinTests": 5, "sameFailuresMaxFailPercent": 40, "countSubtests": true}
-}
-```
+The manifest is [kit.json](../../registry/kits/web/app@1/kit.json).
 
 Files, all from parts: `web-page` (`package.json`, `serve.mjs`, `index.html`, role `stub`), `browser` (`tests/helpers/browser.mjs`),
 `dom-stub` (`tests/helpers/dom-stub.mjs`) and `net-guard` (`tests/helpers/net-guard.mjs`, section 9); `web/3d@1` adds its own
@@ -449,27 +432,7 @@ Files, all from parts: `web-page` (`package.json`, `serve.mjs`, `index.html`, ro
 
 ### 4.3 `cpp/app@1`
 
-```json
-{
-  "schema": "kit-1",
-  "id": "cpp/app@1",
-  "description": "A C++20 program and its library, standard library only, built with CMake and Ninja, warnings as errors; one test executable per test file.",
-  "runner": "ctest",
-  "targets": ["native"],
-  "children": [],
-  "needs": ["cmake", "ninja", "cxx"],
-  "cannot": ["use third-party libraries", "reach the internet"],
-  "testSuffix": ".test.cpp",
-  "sourceGlob": "{src,include}/**.{cpp,hpp,h}",
-  "deliverableStyle": "C++20, standard library only, no warnings",
-  "brief": "@file:brief.md", "facts": "@file:facts.md",
-  "divideBySections": true,
-  "planRules": "cpp-interface", "planBrief": "@file:plan.md",
-  "requestWords": ["native", "c++", "cpp", "cmake", "command line", "command-line", "terminal"],
-  "judge": {"testRule": "intent", "defaultMinTests": 1, "nearPassMinTests": 10, "nearPassMaxFailPercent": 15,
-            "sameFailuresMinTests": 5, "sameFailuresMaxFailPercent": 40, "countSubtests": true}
-}
-```
+The manifest is [kit.json](../../registry/kits/cpp/app@1/kit.json).
 
 Files: `CMakeLists.txt`, `tests/helpers/check.hpp`, `tests/helpers/main.cpp`, `tests/helpers/app.hpp` (instruments). The
 calculator-specific `include/calc/calc.hpp`, `src/calc.cpp` and `src/main.cpp` stubs leave the kit (section 4.5). The files and

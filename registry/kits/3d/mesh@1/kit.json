@@ -7,7 +7,6 @@
   "targets": ["browser"],
   "needs": ["blender", "python3", "chrome"],
   "cannot": ["execute authored Blender scripts", "import untrusted Blender scenes", "export skinned or animated GLB"],
-  "children": [],
   "modulePath": "src/asset.mesh.json",
   "testSuffix": ".mesh-test.json",
   "sourceGlob": "src/*.mesh.json",
@@ -17,6 +16,5 @@
   "planBrief": "Use src/asset.mesh.json as editable source. A given test named tests/NAME.mesh-test.json supplies the exact metre-scale bounds, pivot, socket, place transform, material names and procedural texture contract.",
   "requestWords": ["3d prop", "mesh asset", "mesh modelling", "mesh modeling", "blender", "glb", "gltf", "stack of boxes"],
   "tasks": ["3D prop", "mesh authoring"],
-  "themes": ["Blender", "GLB", "WebGL2", "procedural texture", "box", "capsule"],
-  "judge": {"testRule":"intent","defaultMinTests":1}
+  "themes": ["Blender", "GLB", "WebGL2", "procedural texture", "box", "capsule"]
 }
