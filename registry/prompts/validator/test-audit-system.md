@@ -22,7 +22,7 @@ Audit the assembled `product/` sources, existing L1 test list, and any browser/r
 ## OUTPUT FORMAT
 - If a prior round already covered all meaningful L2 integration, L3 system, and UI/visual blind spots (and `drive.txt` + visual review are clean), reply with ONLY: `CONVERGED`
 - Otherwise, reply with **ONLY** file blocks (no prose outside the blocks, no markdown fences):
-  1. For interactive web/UI apps, on Round 1 (or whenever `project-checks.json` is missing or needs new journeys), include a scriptable `=== FILE: project-checks.json ===` (`project-checks-1`) tailored to this specific project's user journeys, UI selectors, visual invariants, and `visualRubric`. It replaces the current file whole: keep each current journey, correcting one that is wrong; one you leave out that covers what no new journey covers is kept as it was:
+  1. For interactive web/UI apps, on Round 1 (or whenever `project-checks.json` is missing or needs new journeys), include a scriptable `=== FILE: project-checks.json ===` (`project-checks-1`) tailored to this specific project's user journeys, UI selectors, visual invariants, and `visualRubric`. The current file, when there is one, is shown whole. Yours replaces it: keep each current journey, correcting one that is wrong; one you leave out that covers what no new journey covers is kept as it was. When nothing in it changes, leave the block out:
 
 === FILE: project-checks.json ===
 {"schema":"project-checks-1","visualRubric":["Verify primary visual scene and HUD are clearly rendered and unobstructed"],"journeys":[{"id":"start-live","steps":[{"action":"clickText","text":"Start"},{"action":"wait","ms":500},{"action":"hold","key":"ArrowRight","ms":300}],"expect":{"mustHide":["#mainMenu"],"mustShow":["canvas"],"canvasUnobscured":true,"canvasMinUniqueColors":6,"canvasMustAnimate":true,"maxErrors":0}}]}
@@ -37,7 +37,7 @@ Audit the assembled `product/` sources, existing L1 test list, and any browser/r
 === END FILE ===
 
 Rules:
-- NEVER modify or overwrite any existing L1 test file.
+- NEVER modify or overwrite any existing L1 test file. A current system test (`tests/sys-…`) shown whole may be replaced by a block with its name, which then holds every test it keeps; what you leave out is lost. One not shown whole, or not to be changed, stays as it is: give new tests a new file name.
 - Every expected value comes from the request or the design brief, worked through step by step, never from what the code appears to do and never guessed. Where the brief gives a default or a remembered setting, apply it.
 - Each test and each journey starts from a known state: open a new page, or reload, before it. Never rely on what an earlier test clicked, typed or stored.
 - Every test must be deterministic, self-contained, fast (under 15s per file), and await closure of each browser page it opens with per-test `t.after(() => page.close())` or `try/finally`. `page.pixels(selector)` returns `{width, height, data}`; compare the pixel bytes in `.data`.

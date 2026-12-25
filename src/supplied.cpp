@@ -9,6 +9,7 @@
 #include <cctype>
 #include <filesystem>
 #include <format>
+#include <iterator>
 #include <mutex>
 #include <regex>
 
@@ -160,6 +161,53 @@ struct ScriptRead
     std::vector<std::string> lines;
 };
 
+/// The public members of an instance of the class `name` declared in the file: its methods and getters, after the fields its constructor sets on `this`.
+[[nodiscard]] std::vector<SuppliedMember> instanceMembers(const ScriptRead& file, const std::string& name)
+{
+    std::vector<SuppliedMember> fields, methods;
+    const auto field = [&](const std::string& key) {
+        if (!key.starts_with('_') && std::ranges::find(fields, key, &SuppliedMember::name) == fields.end()) fields.push_back({key, {}, {}});
+    };
+    for (const auto& d : file.decls) {
+        if (!d.qualifiedName.starts_with(name + ".") || d.qualifiedName.substr(name.size() + 1).contains('.')) continue;
+        if (d.name != "constructor") {
+            if (!d.name.starts_with('#') && !d.name.starts_with('_') && std::ranges::find(methods, d.name, &SuppliedMember::name) == methods.end())
+                methods.push_back({d.name, parametersOf(d.signature), d.summary});
+            continue;
+        }
+        const std::string body = linesBetween(file.lines, d.first, d.last);
+        static const std::regex assigned{R"(\bObject\.assign\(\s*this\s*,\s*\{|\bthis\.([A-Za-z_$][\w$]*)\s*=[^=])"};
+        for (std::sregex_iterator it{body.begin(), body.end(), assigned}, end; it != end; ++it) {
+            if ((*it)[1].matched) { field((*it)[1]); continue; }
+            std::vector<std::string> keys, spreads;
+            literalKeys(bracedAt(body, static_cast<std::size_t>(it->position() + it->length() - 1)), keys, spreads);
+            for (const auto& key : keys) field(key);
+        }
+    }
+    for (auto& m : methods)
+        if (std::ranges::find(fields, m.name, &SuppliedMember::name) == fields.end()) fields.push_back(std::move(m));
+    return fields;
+}
+
+/// The class of the file whose instance `fn` returns, "" when it returns none: what it returns is `new C(...)`, or names a local that was made so (also as
+/// an argument: `return parent.appendChild(element)`, which gives the element back).
+[[nodiscard]] std::string returnedClass(const ScriptRead& file, const sub0canvas::Declaration& fn)
+{
+    const std::string body = linesBetween(file.lines, fn.first, fn.last);
+    const auto declared = [&](const std::string& name) {
+        return std::ranges::any_of(file.decls, [&](const auto& d) { return d.kind == "class" && d.qualifiedName == name; }) ? name : std::string{};
+    };
+    static const std::regex made{R"((?:\breturn\s+|=>\s*)new\s+([A-Za-z_$][\w$]*)\s*\()"}, returned{R"(\breturn\s+([^;]*);)"},
+        local{R"(\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*new\s+([A-Za-z_$][\w$]*)\s*\()"};
+    std::smatch m;
+    if (std::regex_search(body, m, made)) return declared(m[1]);
+    std::string result;
+    for (std::sregex_iterator it{body.begin(), body.end(), returned}, end; it != end; ++it) result = (*it)[1];
+    for (std::sregex_iterator it{body.begin(), body.end(), local}, end; it != end; ++it)
+        if (const std::regex uses{"(^|[^\\w$.])" + (*it)[1].str() + "($|[^\\w$])"}; std::regex_search(result, uses)) return declared((*it)[2]);
+    return {};
+}
+
 /// The members of what the function `fn` (a declaration of the file) returns: a returned object literal's keys (a spread of another function of the file
 /// gives that one's), or, for a returned local, every member assigned to it and every key of the literal it starts as.
 [[nodiscard]] std::vector<SuppliedMember> returnedMembers(const ScriptRead& file, const sub0canvas::Declaration& fn, int hops = 0)
@@ -172,10 +220,14 @@ struct ScriptRead
         SuppliedMember m{name, {}, {}, {}};
         const std::string inner = fn.qualifiedName + "." + name;
         for (const auto& d : file.decls)
-            if (d.qualifiedName == inner) { m.signature = parametersOf(d.signature); m.summary = d.summary; }
+            if (d.qualifiedName == inner) {
+                m.signature = parametersOf(d.signature);
+                m.summary = d.summary;
+                if (const std::string made = returnedClass(file, d); !made.empty()) m.returns = instanceMembers(file, made);
+            }
         // A returned object whose own members are declared (an object literal of functions): what a caller may read on it.
         for (const auto& d : file.decls)
-            if (d.qualifiedName.starts_with(inner + ".") && !d.qualifiedName.substr(inner.size() + 1).contains('.') && !d.name.contains('('))
+            if (m.signature.empty() && d.qualifiedName.starts_with(inner + ".") && !d.qualifiedName.substr(inner.size() + 1).contains('.') && !d.name.contains('('))
                 m.returns.push_back({d.name, parametersOf(d.signature), d.summary});
         out.push_back(std::move(m));
     };
@@ -256,11 +308,12 @@ struct ScriptRead
         SuppliedMember m{d.name, d.kind == "class" ? std::string{} : parametersOf(d.signature), d.summary};
         if (d.kind == "class") {
             for (const auto& c : file.decls)
-                if (c.qualifiedName.starts_with(d.name + ".") && !c.qualifiedName.substr(d.name.size() + 1).contains('.') && !c.name.starts_with('#') &&
-                    !c.name.starts_with('_'))
-                    m.returns.push_back({c.name == "constructor" ? "new " + d.name : c.name, parametersOf(c.signature), c.summary});
+                if (c.qualifiedName == d.name + ".constructor") m.returns.push_back({"new " + d.name, parametersOf(c.signature), c.summary});
+            std::ranges::move(instanceMembers(file, d.name), std::back_inserter(m.returns));
         } else if (d.kind == "function") {
             m.returns = returnedMembers(file, d);
+            if (m.returns.empty())
+                if (const std::string made = returnedClass(file, d); !made.empty()) m.returns = instanceMembers(file, made);
         }
         out.push_back(std::move(m));
     }
@@ -345,7 +398,7 @@ void writeMember(std::string& out, const SuppliedMember& m, SuppliedDetail detai
         const SuppliedMember& r = m.returns[i];
         out += (i ? ", " : " ") + r.name + r.signature;
         if (!r.returns.empty()) {
-            out += " {";
+            out += r.signature.empty() ? " {" : " -> {";   // an object's own members, or those of what the call gives
             for (std::size_t j = 0; j < r.returns.size(); ++j) out += (j ? ", " : "") + r.returns[j].name;
             out += "}";
         }

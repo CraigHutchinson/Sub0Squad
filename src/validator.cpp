@@ -653,6 +653,7 @@ static int llmValidator(const std::vector<std::string>& args)
     for (const auto& t : listTests(project, kit.testSuffix))
         if (t.find("sys-") == std::string::npos) l1List.push_back(t);
     const std::set<std::string> l1Tests(l1List.begin(), l1List.end());
+    const auto shownFile = [](const std::string& path, const std::string& text) { return "=== FILE: " + path + " ===\n" + text + "\n=== END FILE ===\n\n"; };
 
     const auto runSuite = [&](const std::vector<std::string>& tests) -> RunReport {
         RunRequest req;
@@ -818,9 +819,9 @@ static int llmValidator(const std::vector<std::string>& args)
         if (!supplied.empty()) u << supplied << "\n";
         u << "# Validation Checks\n";
         for (const auto& t : listTests(project, kit.testSuffix))
-            if (!l1Tests.contains(t)) u << "=== FILE: " << t << " ===\n" << files::slurp(project / t) << "\n=== END FILE ===\n\n";
+            if (!l1Tests.contains(t)) u << shownFile(t, files::slurp(project / t));
         const std::string checks = files::slurp(project / "project-checks.json");
-        if (!checks.empty()) u << "=== FILE: project-checks.json ===\n" << checks << "\n=== END FILE ===\n\n";
+        if (!checks.empty()) u << shownFile("project-checks.json", checks);
         u << "# Failures\n" << failures << "\n";
 
         EngineProfile judge = *engine;
@@ -875,6 +876,7 @@ static int llmValidator(const std::vector<std::string>& args)
         if (!skipAuditThisRound) {
             const agent::TokenScale measured = tokenScaleOf(sources);
             std::expected<ChatResult, std::string> auditReply = std::unexpected(std::string{"not run"});
+            std::string user;
             for (int netTry = 0; netTry < 3 && !agent::providerStopped(); ++netTry) {
                 if (netTry > 0) std::this_thread::sleep_for(seconds{3 * netTry});
                 const auto sourcesAt = [&](std::size_t room) { return "# Assembled Product Sources\n" + productSources(sources, driveText, room, measured.charsPerToken); };
@@ -891,10 +893,17 @@ static int llmValidator(const std::vector<std::string>& args)
                 middle += "# Existing Test Files\n";
                 for (const auto& t : allTestsNow) middle += "- " + t + "\n";
                 middle += "\n";
-                const std::string user = composeTurn({{"request", head, 9, 0, {}},
+                // What a reply may replace is shown as it stands: the journeys whole, and the system tests as far as the turn has room.
+                if (const std::string now = files::slurp(project / "project-checks.json"); !now.empty()) middle += "# Current project-checks.json\n" + shownFile("project-checks.json", now) + "\n";
+                std::string systemTests;
+                for (const auto& t : allTestsNow)
+                    if (!l1Tests.contains(t) && t.contains("sys-")) systemTests += shownFile(t, files::slurp(project / t));
+                if (!systemTests.empty()) systemTests = "# Current System Tests (one cut short here cannot be replaced: write a new file)\n" + systemTests;
+                user = composeTurn({{"request", head, 9, 0, {}},
                                                       {"vision", visionText.empty() ? visionText : visionText + "\n\n", 6, 0, documentAt(visionText)},
                                                       {"brief", briefText.empty() ? briefText : briefText + "\n\n", 7, 0, documentAt(briefText)},
                                                       {"state", middle, 8, 0, {}},
+                                                      {"system tests", systemTests.empty() ? systemTests : systemTests + "\n\n", 5, 0, documentAt(systemTests)},
                                                       // A third less on each retry: the engine may have refused the size.
                                                       {"view", sourcesAt(sourceRoom * static_cast<std::size_t>(3 - netTry) / 3), 4, turnRoom / 16, sourcesAt},
                                                       {"closer", "# Validation Round " + std::to_string(round) + "\n", 9, 0, {}}},
@@ -942,6 +951,10 @@ static int llmValidator(const std::vector<std::string>& args)
                 }
                 if (!kit.testSuffix.empty() && !b.path.ends_with(kit.testSuffix)) continue;
                 if (b.path.find("sys-") == std::string::npos) continue;
+                if (const std::string held = files::slurp(project / b.path); !held.empty() && !user.contains(shownFile(b.path, held))) {
+                    std::println(stderr, "llm-validate: the audit was not shown the whole of {}: it is kept as it is", b.path);
+                    continue;
+                }
                 files::writeFile(project / b.path, b.content);
                 roundNewTests.push_back(b.path);
                 if (std::ranges::find(sysTestsCreated, b.path) == sysTestsCreated.end()) sysTestsCreated.push_back(b.path);
@@ -1062,7 +1075,7 @@ static int llmValidator(const std::vector<std::string>& args)
                 std::string tests = "# Validation Test Files\n", unshown;
                 for (const auto& t : listTests(project, kit.testSuffix)) {
                     if (l1Tests.contains(t) && !lastSummary.contains(fs::path{t}.filename().string())) { unshown += "- " + t + "\n"; continue; }
-                    tests += "=== FILE: " + t + " ===\n" + files::slurp(project / t) + "\n=== END FILE ===\n\n";
+                    tests += shownFile(t, files::slurp(project / t));
                 }
                 if (!unshown.empty()) tests += "# Unit Tests That Also Grade This Product (read only; ask with === READ: <path> === to see one)\n" + unshown + "\n";
                 const std::string pcText = files::slurp(project / "project-checks.json");

@@ -13,6 +13,7 @@ Call sites are by file, not line. This index is not embedded in the binary. The 
 | `architect/decompose-system` | Divide a failing node into 2 to 4 test-first parts | parts, files, deps and cards; not the parent contract | `architect.cpp`; census | - | `kit`, `kitText`, `testSuffix`, `cardBudget` (via `common/plan-item-rules`) |
 | `architect/division-no-stub` | Repair turn: the division lacks stubs for new source files | names the problems only | `architect.cpp` | - | `problems` |
 | `architect/flexible-decompose-system` | Divide a node at responsibility boundaries with a free part count | as decompose-system, without the test-first pairing | `architect.cpp`; census | - | `kit`, `kitText`, `testSuffix`, `cardBudget` (via partials) |
+| `architect/include-no-field` | Repair turn: an answer that includes a rule but gives no card field that can be read | format only | `architect.cpp` | - | none |
 | `architect/invalid-card` | Repair turn: a rewritten card that cannot be read, and the shape it must have | format only | `architect.cpp` | - | none |
 | `architect/rearchitect-system` | Rewrite a work card a small model keeps failing | the card and its examples; not the obligations | `architect.cpp`; census | - | `statementBytes` |
 | `architect/referee-system` | Work out an expected test value from the contract | one value per case; no code, no opinion | `architect.cpp` | - | none |
@@ -63,7 +64,8 @@ Call sites are by file, not line. This index is not embedded in the binary. The 
 | `validator/test-audit-system` | Author integration and system tests for the merged product | tests and journeys; fixes nothing | `validator.cpp` | - | none |
 | `validator/visual-review-system` | Judge screenshots of the driven product | visual and UX findings only | `validator.cpp` | - | none |
 | `worker/after-read` | What follows the lines a read asked for: edit now, or that the read showed nothing new | - | `canvas_agent.cpp`, `llm_agent.cpp` | - | `fresh`, `costs`, `repeat` |
-| `worker/accepted-draft` | Introduces the accepted version of a node that is sent back | which draft it is; the reason is the dispute's or the review's | `llm_agent.cpp` | - | none |
+| `worker/superseded-verdict` | Heads a gate's text whose tests have changed since it was written | says it is history and what changed; judges nothing | `last_verdict.cpp`, `agent_card.cpp` | - | `pass`, `changed` |
+| `worker/accepted-draft` | Introduces the accepted version of a node that is sent back | which draft it is; the reason is the dispute's or the review's | `llm_agent.cpp`, `canvas_agent.cpp` | - | none |
 | `worker/canvas/fold-description` | Explains folded views | format only | `canvas_agent.cpp` (`foldDescription()`) | `validator/repair-system` | none |
 | `worker/canvas/read-instruction` | How to read folded or project files | format only | `canvas_agent.cpp` (`readInstruction()`) | - | none |
 | `worker/canvas/resumed` | Says the files are what the stopped job had committed | the first turn of a resumed attempt only | `canvas_agent.cpp` | - | none |
@@ -78,5 +80,5 @@ Call sites are by file, not line. This index is not embedded in the binary. The 
 | `common/stub-rule` | What a stub file must be | one rule, shared wherever a stub is described | - | `planner/module-card-system`, `planner/system`, `architect/decompose-system`, `architect/flexible-decompose-system`, `triage/needs-plan` | none |
 | `planner/existing-module` | What a module author is given when the module already exists (`--base`) | the file's source; the contract keeps what it has and states the change; not the design | `planner.cpp` |
 | `planner/card-rejected` | Re-prompt a module author whose cards were refused, after its own reply | quotes the refusal; changes nothing else | `planner.cpp` | - | `error` |
-| `planner/revision` | What a module author is given when a plan review sends its cards back | the previous cards and the findings; findings outrank the design of the module, and the brief is already amended | `planner.cpp` | - | `previous`, `findings` |
+| `planner/revision` | What a module author is given when a plan review sends its cards back | the previous items and stubs whole, and the findings; a card field left out is unchanged; findings outrank the design of the module, and the brief is already amended | `planner_modules.cpp` | - | `previous`, `findings` |
 | `planner/hollow-acceptance` | Why a module card whose acceptance names nothing observable is sent back | one rejection line | `planner.cpp` | - | none |

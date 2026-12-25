@@ -448,7 +448,7 @@ class Smoke(unittest.TestCase):
         self.assertIn("export function operation29()", prompt)
         self.assertLess(len(prompt), adapter.PROMPT_BUDGET)
 
-    def test_adapter_keeps_gate_feedback_and_draft_across_card_rewrite(self):
+    def test_adapter_keeps_the_draft_across_card_rewrite_and_leaves_the_verdict_to_squad(self):
         import squad_adapter as adapter
         workflow = self.path.parent / "wf"
         node = workflow / "nodes" / "author"
@@ -466,30 +466,30 @@ class Smoke(unittest.TestCase):
         ])))
         prompt, _, _ = adapter.prompt_for(dict(artifactsDir=str(node / "pass-3"), promptText="title"))
         self.assertIn("revised card", prompt)
-        self.assertIn("a best-of-three ends at two games", prompt)
+        self.assertNotIn("a best-of-three ends at two games", prompt)
         self.assertIn("export const nearWinner = 3;", prompt)
         self.assertNotIn("outside the editable scope", prompt)
 
-    def test_specialist_repair_keeps_gate_feedback_after_manager_failure(self):
+    def test_adapter_compares_only_passes_the_same_tests_judged(self):
         import squad_adapter as adapter
         node = self.path.parent / "nodes" / "author"
-        first = node / "pass-1"
-        draft = first / "out" / "src" / "asset.mesh.json"
-        draft.parent.mkdir(parents=True)
-        draft.write_text("previous mesh draft")
-        (first / "gate.txt").write_text("remove the generated material from the recipe")
-        second = node / "pass-2"
-        second.mkdir()
-        (second / "failure.json").write_text("manager job failed")
-        feedback = "\n".join(adapter.repair_context(node / "pass-3", ["src/asset.mesh.json"], specialist=True))
-        self.assertIn("remove the generated material", feedback)
-        self.assertIn("previous mesh draft", feedback)
-        self.assertNotIn("manager job failed", feedback)
-        general = "\n".join(adapter.repair_context(node / "pass-3", ["src/asset.mesh.json"]))
-        self.assertIn("remove the generated material", general)
-        self.assertIn("manager job failed", general)
+        path = "src/main.mjs"
+        for number, fails, tests in ((1, 1, "old"), (2, 4, "new"), (3, 5, "new")):
+            attempt = node / f"pass-{number}"
+            draft = attempt / "out" / path
+            draft.parent.mkdir(parents=True)
+            draft.write_text(f"draft {number}")
+            (attempt / "gate.txt").write_text(f"GATE FAIL: {fails} of 16 tests failed")
+            (attempt / "verdict.json").write_text(json.dumps(dict(outcome="fail", failed=fails, tests=16, testIds={"tests/a.test.mjs": tests})))
+            (attempt / "observation.json").write_text(json.dumps(dict(failingTests=[f"case {number}"])))
+        (node / "pass-3" / "repair-guidance.txt").write_text("repair the closest draft")
+        feedback = "\n".join(adapter.repair_context(node / "pass-4", [path]))
+        self.assertIn("Best judged draft pass-2", feedback)
+        self.assertNotIn("pass-1", feedback)
+        self.assertIn("pass-3: fail, 5/16 failed", feedback)
+        self.assertEqual(adapter.latest_drafts(node / "pass-4", [path]), {path: "draft 2"})
 
-    def test_retry_recovers_archived_feedback_and_edit_base(self):
+    def test_retry_recovers_the_archived_edit_base(self):
         import squad_adapter as adapter
         node = self.path.parent / "nodes" / "author"
         path = "src/main.mjs"
@@ -501,11 +501,11 @@ class Smoke(unittest.TestCase):
             (prior / "gate.txt").write_text(f"diagnostic {retry}")
         current = node / "pass-1"
         feedback = "\n".join(adapter.repair_context(current, [path]))
-        self.assertIn("diagnostic 10", feedback)
+        self.assertNotIn("diagnostic", feedback)
         self.assertIn("newest draft", feedback)
         self.assertEqual(adapter.latest_drafts(current, [path]), {path: "newest draft"})
 
-    def test_adapter_receives_validated_repair_and_best_coherent_draft(self):
+    def test_adapter_gives_a_guided_repair_the_best_coherent_draft(self):
         import squad_adapter as adapter
         workflow = self.path.parent / "wf"
         node = workflow / "nodes" / "author"
@@ -525,13 +525,11 @@ class Smoke(unittest.TestCase):
         ])))
         prompt, allowed, _ = adapter.prompt_for(dict(artifactsDir=str(node / "pass-3"), promptText="title"))
         self.assertEqual(allowed, files)
-        self.assertIn("Preserve the best draft and fix one assertion.", prompt)
-        self.assertIn("Gate feedback from pass-2", prompt)
         for path in files:
             self.assertIn(f"Best judged draft pass-1 ({path})", prompt)
             self.assertIn(f"best: {path}", prompt)
         self.assertNotIn("worse:", prompt)
-        self.assertNotIn("stale guidance", prompt)
+        self.assertNotIn("guidance", prompt)
         self.assertNotIn("unowned", prompt)
         self.assertEqual(adapter.latest_drafts(node / "pass-3", files), {path: f"best: {path}" for path in files})
 

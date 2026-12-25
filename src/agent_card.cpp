@@ -8,6 +8,8 @@
 #include "sub0squad/prompts.hpp"
 #include "sub0squad/paths.hpp"
 #include "sub0squad/briefing.hpp"
+#include "sub0squad/attempt_failure.hpp"
+#include "sub0squad/event_channel.hpp"
 #include "sub0squad/review.hpp"
 
 #include "json_util.hpp"
@@ -320,29 +322,88 @@ std::string takeDispute(const fs::path& dir, const std::string& itemId, int atte
     return waiting->text;
 }
 
+DraftStart startFrom(const ItemChecks& checks, const fs::path& dir, const std::string& itemId, const GateVerdict& said, const std::map<std::string, std::string>& draft,
+                     int attempt, bool guided)
+{
+    if (said.current()) return {said};
+    DraftStart start{checks.judgedNow(said, draft, attempt)};
+    if (start.verdict.current()) std::println("pass {} judged again ({}): {}", said.pass, said.changed, start.verdict.passed() ? "passes" : "fails");
+    if (start.verdict.current() && start.verdict.passed() && !said.passed() && !guided) {
+        const auto reviewed = latestFindings(dir, itemId, attempt);
+        start.handsOn = !reviewed || findingsGuidance(reviewed->first).empty();
+    }
+    if (start.handsOn) return start;
+    const fs::path out = WorkflowLayout{dir}.passDir(itemId, attempt) / "out";
+    std::error_code ec;
+    fs::remove_all(out, ec);
+    fs::create_directories(out, ec);
+    return start;
+}
+
+void handOn(const fs::path& dir, const std::string& itemId, int from, int attempt)
+{
+    const WorkflowLayout layout{dir};
+    const fs::path into = layout.passDir(itemId, attempt), built = layout.passDir(itemId, from);
+    std::map<std::string, std::string> maker;
+    bool offMachine = false;
+    for (const char* name : {"agent.json", "fork.json"}) {
+        const std::string text = slurp(built / name);
+        if (text.empty()) continue;
+        try {
+            json::withObject(text, [&](simdjson::ondemand::object& obj) {
+                for (auto f : obj) {
+                    const std::string key{json::keyOf(f)};
+                    if (key == "offMachine") offMachine = offMachine || f.value().get_bool();
+                    else if (key == "engine" || key == "model" || key == "tier") maker[key] = json::toString(f.value());
+                }
+            });
+        } catch (const simdjson::simdjson_error&) { continue; }
+    }
+    json::Writer w;
+    w.beginObject();
+    for (const auto& [key, value] : maker) w.kv(key, value);
+    w.kvBool("offMachine", offMachine).kv("concerns", 0).kv("tokensIn", 0).kv("tokensOut", 0).kv("turns", 0).kvBool("selfcheck", true).kv("draftOf", from).endObject();
+    (void)writeFile(into / "agent.json", w.take());
+    clearAttemptFailure(into);
+    events::note("the draft of attempt " + std::to_string(from) + " passes the changed tests: handed on, no model asked");
+    events::metric("agent.turns", 0.0);
+    events::metric("agent.selfcheck_passed", 1.0);
+    events::progress(1, 1, "written");
+}
+
 std::string reviewFindingsFor(const fs::path& dir, const std::string& itemId, int attempt)
 {
-    const std::string guidance = readArtefact(dir, artefact::repairGuidance, {itemId, attempt - 1});
-    std::string feedback = guidance.empty() ? std::string{} : "Adaptive repair review guidance:\n" + guidance;
+    std::string feedback;
+    if (const std::string guidance = readArtefact(dir, artefact::repairGuidance, {itemId, attempt - 1}); !guidance.empty()) {
+        // The guidance was read off that pass's verdict: it holds as long as the verdict does.
+        const GateVerdict judged = ItemVerdicts{dir, itemId}.at(attempt - 1);
+        feedback = (judged.current() ? std::string{} : renderPrompt("worker/superseded-verdict", {{"pass", std::to_string(judged.pass)}, {"changed", judged.changed}}) + "\n") +
+                   "Adaptive repair review guidance:\n" + guidance;
+    }
     if (const auto latest = latestFindings(dir, itemId, attempt))
         if (const std::string findings = findingsGuidance(latest->first); !findings.empty()) feedback += (feedback.empty() ? "" : "\n") + findings;
     return feedback;
+}
+
+std::map<std::string, std::string> passFiles(const fs::path& dir, const std::string& itemId, int pass)
+{
+    std::map<std::string, std::string> files;
+    const fs::path out = WorkflowLayout{dir}.passDir(itemId, pass) / "out";
+    std::error_code ec;
+    for (fs::recursive_directory_iterator it(out, ec), end; !ec && it != end; it.increment(ec))
+        if (it->is_regular_file(ec)) files[it->path().lexically_relative(out).generic_string()] = slurp(it->path());
+    return files;
 }
 
 std::optional<std::pair<Review, std::map<std::string, std::string>>> latestFindings(const fs::path& dir, const std::string& itemId, int attempt)
 {
     const RunArtefacts record = RunArtefacts::load(dir, itemId);
     for (int n = attempt - 1; n >= 1; --n) {
-        const fs::path pass = WorkflowLayout{dir}.passDir(itemId, n);
         const std::string text = record.text(artefact::review, {itemId, n});
         if (text.empty()) continue;
         auto review = reviewFromJson(text);
         if (!review) return std::nullopt;
-        std::map<std::string, std::string> files;
-        std::error_code ec;
-        for (fs::recursive_directory_iterator it(pass / "out", ec), end; !ec && it != end; it.increment(ec))
-            if (it->is_regular_file(ec)) files[it->path().lexically_relative(pass / "out").generic_string()] = slurp(it->path());
-        return std::pair{std::move(*review), std::move(files)};
+        return std::pair{std::move(*review), passFiles(dir, itemId, n)};
     }
     return std::nullopt;
 }

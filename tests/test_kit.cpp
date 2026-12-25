@@ -759,6 +759,10 @@ void checkSupplied()
     CHECK(createDom && createDom->returns.size() == 4);   // document, add, and what createWindow gives: window, frame
     if (createDom) {
         CHECK(member(createDom->returns, "add") && member(createDom->returns, "add")->signature.starts_with("(tag, props"));
+        // What add() returns is an instance of a class the file does not export: its fields and methods are what a test reads on the element.
+        const auto& element = member(createDom->returns, "add")->returns;
+        for (const char* name : {"id", "textContent", "children", "classList", "dispatch", "click", "getAttribute", "parentElement"}) CHECK(member(element, name) != nullptr);
+        CHECK(member(element, "constructor") == nullptr && member(element, "width") != nullptr);
         CHECK(member(createDom->returns, "frame") && member(createDom->returns, "document") && member(createDom->returns, "document")->returns.size() > 4);
     }
     CHECK(guard->script && guard->members.empty() && guard->purpose.contains("--import"));
@@ -785,7 +789,7 @@ void checkSupplied()
         CHECK(worker.empty() || !workerBrief(kit, Plan{}, SuppliedSeen::inView).contains(worker));   // a canvas worker's view shows the files themselves
     }
     const std::string worker = suppliedView(app, SuppliedDetail::signatures, kSuppliedRoom);
-    CHECK(worker.contains("add(tag, props = {}, parent = body)") && worker.contains("fill(selector, text)") && worker.contains("It exports nothing"));
+    CHECK(worker.contains("add(tag, props = {}, parent = body) -> {tagName, id, ") && worker.contains("fill(selector, text)") && worker.contains("It exports nothing"));
     CHECK(suppliedView(builtinKit("web/3d@1"), SuppliedDetail::signatures, kSuppliedRoom).contains("folded: open the file"));
     const std::string index = suppliedView(builtinKit("web/3d@1"), SuppliedDetail::index);
     CHECK(index.contains("serve.mjs (startServer)") && index.contains("net-guard.mjs (nothing to import)") && index.contains("a library of") && !index.contains("ACESFilmicToneMapping"));

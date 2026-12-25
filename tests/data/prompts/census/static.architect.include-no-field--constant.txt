@@ -1,0 +1,1 @@
+to include, give each card field that changes, whole: "contract" (not empty) or "context" as text, "acceptance" or "notes" as lists of text

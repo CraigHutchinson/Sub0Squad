@@ -8357,7 +8357,7 @@ Notes:
 - Output only tests/eval_test.py
 
 Repair evidence from before the read:
-These files are your best earlier draft. It failed:
+Your accepted version is below. It passed its gate, and is sent back to be changed as this message says:
 GATE PASS: test-engine attempt 1 (16 tests, 16 failing against stubs where expected)
 
 
@@ -8406,7 +8406,7 @@ Acceptance:
 Notes:
 - Output only tests/eval_test.py
 
-These files are your best earlier draft. It failed:
+Your accepted version is below. It passed its gate, and is sent back to be changed as this message says:
 GATE PASS: test-engine attempt 1 (16 tests, 16 failing against stubs where expected)
 
 

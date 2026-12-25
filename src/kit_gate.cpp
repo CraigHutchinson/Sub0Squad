@@ -21,6 +21,7 @@
 #include "sub0squad/fixtures.hpp"
 #include "sub0squad/gate_records.hpp"
 #include "sub0squad/kit_process.hpp"
+#include "sub0squad/last_verdict.hpp"
 #include "sub0squad/node.hpp"
 #include "sub0squad/plan_checks.hpp"
 #include "sub0squad/qa.hpp"
@@ -233,6 +234,11 @@ void conclude(const GateRequest& req, const Loaded* l, const GateObservation& se
         w.kv("role", seen.role == Role::tests ? "tests" : seen.role == Role::compose ? "compose" : "code");
         if (!key.empty()) w.kv("observation", std::format("{}/observation.json", WorkflowLayout::passDirName(req.attempt))).kvBool("reused", out.reused);
         if (seen.run && !seen.run->rawId.empty()) w.kv("rawId", seen.run->rawId);
+        if (l && !key.empty()) {   // the tests it was judged by: a verdict holds while they stand (last_verdict.hpp)
+            w.key("testIds").beginObject();
+            for (const auto& [path, id] : judgedTestIds(*l->item, attemptDir / "ws")) w.kv(path, id);
+            w.endObject();
+        }
         w.key("durationMs").beginObject().kv("prepare", took.prepare).kv("precheck", took.precheck).kv("run", took.run).endObject().endObject();
         std::string text = toJson(v);
         text.pop_back();   // the closing brace: the gate's context follows in the same object
@@ -428,7 +434,8 @@ void gate(const GateRequest& req, GateOutcome& out, std::unique_ptr<Loaded>& l, 
     seen = observationOf(item, req.attempt, attemptDir);
     seen.item = req.itemId;
     const fs::path mine = attemptDir / "out";
-    if (req.attempt > 1) {
+    // What failed under other tests is no sign that a repair changed nothing.
+    if (req.attempt > 1 && ItemVerdicts{req.workflowDir, req.itemId}.at(req.attempt - 1).current()) {
         const fs::path before = attemptDirOf(req.workflowDir, req.itemId, req.attempt - 1);
         GateObservation::Previous previous;
         (void)readSeen(before / "observation.json", &previous.failingTests);

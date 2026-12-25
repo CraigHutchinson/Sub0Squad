@@ -20,7 +20,7 @@ Supplied files (in every workspace, read only: do not recreate them; what they p
   exports: findChrome(), openPage() -> {errors, logs, dialogs, origin, send, on, dialogAnswer, eval, waitFor, goto, setContent, reload, box, move, click, drag, tap, touchDrag, wheel, keyDown, keyUp, press, hold, type, fill, screenshot, pixels, colours, motion, isBlank, moves, fps, audible, evaluate, waitForFunction, close}
 - tests/helpers/dom-stub.mjs: A small fake DOM for tests (no browser, no jsdom). It does NOT read index.html: a test adds every element the code looks for with add(), and getElementById is null for any other. Nothing is laid out or rendered. A canvas records what is drawn on it, and animation frames run only when a test calls frame().
   createDom()
-    returns document {activeElement, createElement, getElementById, querySelector, querySelectorAll, addEventListener, removeEventListener, dispatch}, add(tag, props = {}, parent = body), window, frame(ms = 16)
+    returns document {activeElement, createElement, getElementById, querySelector, querySelectorAll, addEventListener, removeEventListener, dispatch}, add(tag, props = {}, parent = body) -> {tagName, id, value, textContent, innerHTML, checked, className, dataset, style, attributes, children, parentNode, listeners, width, height, classList, getContext, getBoundingClientRect, appendChild, append, removeChild, remove, setAttribute, getAttribute, removeAttribute, hasAttribute, toggleAttribute, insertBefore, replaceChildren, parentElement, firstChild, lastChild, nextElementSibling, after, before, addEventListener, removeEventListener, dispatch, dispatchEvent, click, focus, blur, querySelectorAll, querySelector}, window, frame(ms = 16)
       add: Makes the element and returns it: value, textContent, style, dataset and classList, addEventListener(type, fn), dispatch(type, extra) and click().
       frame: Runs the frames queued so far, once; returns how many ran.
 - tests/helpers/measure.mjs: Measurements of a running Three.js page: what moves, how fast and how far it turns, what input does to it, what is actually drawn, and what passes through what. The page is observed through Three's own `__THREE_DEVTOOLS__` announcements, so the product needs no hooks. Positions are world units, angles radians, times milliseconds, shares 0..1. The analyses are pure functions of the sampled frames.
@@ -41,6 +41,6 @@ Supplied files (in every workspace, read only: do not recreate them; what they p
   It exports nothing: nothing imports it.
 - vendor/GLTFLoader.js
   GLTFLoader
-    returns new GLTFLoader( manager ), load( url, onLoad, onProgress, onError ), setDRACOLoader( dracoLoader ), setKTX2Loader( ktx2Loader ), setMeshoptDecoder( meshoptDecoder ), register( callback ), unregister( callback ), parse( data, path, onLoad, onError ), parseAsync( data, path )
+    returns new GLTFLoader( manager ), dracoLoader, ktx2Loader, meshoptDecoder, pluginCallbacks, load( url, onLoad, onProgress, onError ), setDRACOLoader( dracoLoader ), setKTX2Loader( ktx2Loader ), setMeshoptDecoder( meshoptDecoder ), register( callback ), unregister( callback ), parse( data, path, onLoad, onError ), parseAsync( data, path )
 - vendor/three.module.min.js: @license Copyright 2010-2024 Three.js Authors SPDX-License-Identifier: MIT
   It offers 415 names (folded: open the file to read them).

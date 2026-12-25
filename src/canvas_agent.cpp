@@ -250,12 +250,12 @@ int runCanvasAttempt(const AttemptContext& a)
     // What the next message says about the last turn: the failure of the earlier draft to begin with, then a gate failure, a refusal or the lines a read asked for.
     std::string seededNote;
     for (const auto& p : seeded) seededNote += (seededNote.empty() ? "" : ", ") + p;
-    std::string verdict = a.baselineFiles.empty() ? (seeded.empty() ? std::string{} : "These files are what the workspace starts with (" + seededNote + "): change them with edits, or write one whole when it is only a stub.") : (a.draftOrigin.empty() ? "These files are your best earlier draft. It failed:\n" : "These files are an earlier draft from before '" + a.draftOrigin + "' was divided (keep what is right, fix the rest). It failed:\n") + a.draftGate;
+    std::string verdict = a.baselineFiles.empty() ? (seeded.empty() ? std::string{} : "These files are what the workspace starts with (" + seededNote + "): change them with edits, or write one whole when it is only a stub.") : (a.draftVerdict.passed() ? renderPrompt("worker/accepted-draft") + "\n" : a.draftOrigin.empty() ? std::string{"These files are your best earlier draft. It failed:\n"} : "These files are an earlier draft from before '" + a.draftOrigin + "' was divided (keep what is right, fix the rest). It failed:\n") + a.draftVerdict.told();
     if (interrupted) {
         verdict = renderPrompt("worker/canvas/resumed");
         for (const auto& path : canvas.paths()) seeded.push_back(path);   // judged before the first turn, as starting files are
     }
-    std::string focus = interrupted ? std::string{} : a.draftGate;      // the text whose file:line references keep regions of the view open
+    std::string focus = interrupted || !a.draftVerdict.current() ? std::string{} : a.draftVerdict.text;      // the text whose file:line references keep regions of the view open
     std::string partial;                  // a reply cut off at the token limit, so far: the next reply is appended to it
     std::string prefill;                  // this turn continues `partial` as the assistant's own message, from this text (empty: not a prefill turn)
     int prefilled = 0;                    // continuations sent as a prefill (the rest fell back to the tail prompt)
@@ -381,7 +381,7 @@ int runCanvasAttempt(const AttemptContext& a)
         persistCanvas(canvas, attemptDir, attemptLog);
         return undone;
     };
-    if (const int f = failingTests(a.draftGate); f >= 0 && !a.baselineFiles.empty() && !interrupted) markBest(f, false);
+    if (const int f = failingTests(a.draftVerdict.text); f >= 0 && a.draftVerdict.current() && !a.baselineFiles.empty() && !interrupted) markBest(f, false);
 
     // The issues layer (Sub0Canvas docs/LAYERED_DOCUMENT.md): a verdict is parsed into issues bound to stable block ids, the worker is shown their summary (every
     // failure, each with the function it is in or likely in), the first few in full with their functions' code (slice 2), and reads any one in full with

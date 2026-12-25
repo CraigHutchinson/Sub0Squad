@@ -6,6 +6,7 @@
 #include "agent_impl.hpp"
 #include "file_util.hpp"
 #include "job_args.hpp"
+#include "json_util.hpp"
 #include "sub0squad/base_product.hpp"
 #include "sub0squad/event_channel.hpp"
 #include "sub0squad/plan_lint.hpp"
@@ -42,6 +43,64 @@ std::set<std::size_t> needed(const std::vector<DesignModule>& leaves, std::size_
                 if ((leaves[i].id == n || leaves[i].id.starts_with(n + ".")) && out.insert(i).second) open.push_back(i);
     }
     return out;
+}
+
+/// A module's cards and stubs as its author wrote them, in the form it replies in: a revision may replace any of it, so it is shown all of it.
+std::string cardsText(const std::vector<const WorkItem*>& items, const std::vector<PlanFile>& stubs)
+{
+    std::string out = "{\"items\":[";
+    for (const WorkItem* item : items) {
+        json::Writer w;
+        const auto list = [&](const char* name, const std::vector<std::string>& lines) {
+            w.key(name).beginArray();
+            for (const auto& line : lines) w.str(line);
+            w.endArray();
+        };
+        w.beginObject().kv("id", item->id).kv("title", item->title).kv("goal", item->goal);
+        list("files", item->files);
+        w.kv("complexity", item->complexity).key("card").beginObject().kv("context", item->card.context).kv("contract", item->card.contract);
+        list("acceptance", item->card.acceptance);
+        list("include", item->card.include);
+        list("notes", item->card.notes);
+        list("examples", item->card.examples);
+        w.endObject().endObject();
+        out += (item == items.front() ? "\n " : ",\n ") + w.take();
+    }
+    out += "\n]}\n";
+    for (const auto& stub : stubs) out += "=== FILE: " + stub.path + " ===\n" + stub.content + (stub.content.ends_with('\n') ? "" : "\n") + "=== END FILE ===\n";
+    return out;
+}
+
+/// The fields each item's `card` gives, by the item's place in the plan `text`.
+std::vector<std::set<std::string>> cardFieldsGiven(const std::string& text)
+{
+    std::vector<std::set<std::string>> out;
+    try {
+        json::withObject(text, [&](simdjson::ondemand::object& plan) {
+            for (auto part : plan) {
+                if (json::keyOf(part) != "items") continue;
+                for (auto item : part.value().get_array()) {
+                    std::set<std::string>& given = out.emplace_back();
+                    for (auto field : item.get_object()) {
+                        if (json::keyOf(field) != "card") continue;
+                        for (auto entry : field.value().get_object()) given.emplace(json::keyOf(entry));
+                    }
+                }
+            }
+        });
+    } catch (const simdjson::simdjson_error&) { return out; }
+    return out;
+}
+
+/// `card` with each field its author did not give as it was in `before`: left out is unchanged, and only an empty value written out clears a field.
+void keepUngiven(WorkCard& card, const WorkCard& before, const std::set<std::string>& given)
+{
+    if (!given.contains("context")) card.context = before.context;
+    if (!given.contains("contract")) card.contract = before.contract;
+    if (!given.contains("acceptance")) card.acceptance = before.acceptance;
+    if (!given.contains("include")) card.include = before.include;
+    if (!given.contains("notes")) card.notes = before.notes;
+    if (!given.contains("examples")) card.examples = before.examples;
 }
 
 /// The module that assembles the program, of those nothing needs: the one the design gives the page (`pages`: its Provides names index.html), when one alone
@@ -206,11 +265,7 @@ int planPerModule(PlanningRun& run)
             std::string previous, findings;
             {
                 std::scoped_lock lk(sharedMu);
-                for (const WorkItem* item : {&authored[idx].testItem, &authored[idx].devItem}) {
-                    if (item->id.empty()) continue;
-                    previous += "## " + item->id + "\ncontract: " + item->card.contract + "\n";
-                    for (const auto& a : item->card.acceptance) previous += "acceptance: " + a + "\n";
-                }
+                if (!authored[idx].devItem.id.empty()) previous = cardsText({&authored[idx].testItem, &authored[idx].devItem}, authored[idx].stubs);
             }
             for (const auto& note : reviewNotes) findings += "- " + note + "\n";
             // The author is answerable for agreeing with the cards around it, so it is shown them: what it calls, what calls it and what the findings name.
@@ -243,17 +298,26 @@ int planPerModule(PlanningRun& run)
             const std::size_t arrOpen = rawJson.find('[', itemsPos);
             const std::size_t arrClose = rawJson.rfind(']');
             if (arrOpen == std::string::npos || arrClose == std::string::npos || arrClose <= arrOpen) return std::unexpected(std::string{"malformed items array"});
-            const std::string wrapped = "{\"schema\":\"plan-4\",\"task\":\"t\",\"kit\":\"" + kitId + "\",\"project\":\"app\",\"reasons\":[\"m\"],\"limitations\":[],\"items\":["
+            std::string itemsRead = "{\"schema\":\"plan-4\",\"task\":\"t\",\"kit\":\"" + kitId + "\",\"project\":\"app\",\"reasons\":[\"m\"],\"limitations\":[],\"items\":["
                                         + rawJson.substr(arrOpen + 1, arrClose - arrOpen - 1) + "]}";
-            auto parsed = Plan::read(wrapped);
-            if (!parsed) {
-                if (const std::string fixed = repairJson(wrapped); !fixed.empty()) parsed = Plan::read(fixed);
-            }
+            auto parsed = Plan::read(itemsRead);
+            if (!parsed)
+                if (std::string fixed = repairJson(itemsRead); !fixed.empty())
+                    if (parsed = Plan::read(fixed); parsed) itemsRead = std::move(fixed);
             if (!parsed) return std::unexpected(parsed.error());
             if (parsed->items.size() != 2) return std::unexpected(std::string{"expected 2 items"});
             WorkItem& ti = parsed->items[0];
             WorkItem& di = parsed->items[1];
-            if (workOf(ti) != Work::tests && workOf(di) == Work::tests) std::swap(ti, di);
+            auto given = cardFieldsGiven(itemsRead);
+            given.resize(2);
+            if (workOf(ti) != Work::tests && workOf(di) == Work::tests) { std::swap(ti, di); std::swap(given[0], given[1]); }
+            if (!reviewNotes.empty()) {   // a revision amends the cards it was shown
+                const std::scoped_lock lk(sharedMu);
+                if (!authored[idx].devItem.id.empty()) {
+                    keepUngiven(ti.card, authored[idx].testItem.card, given[0]);
+                    keepUngiven(di.card, authored[idx].devItem.card, given[1]);
+                }
+            }
             // Ids, test files, dependencies and gates are the design's and the harness's: what the model wrote for them is not judged, only replaced.
             ti.id = testId;
             di.id = devId;

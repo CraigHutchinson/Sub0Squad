@@ -1,6 +1,7 @@
 #include "view.hpp"
 #include "agent_impl.hpp"
 #include "sub0squad/gate_records.hpp"
+#include "sub0squad/last_verdict.hpp"
 #include "sub0squad/run_artefacts.hpp"
 #include "sub0squad/base_product.hpp"
 #include "sub0squad/brief_amend.hpp"
@@ -108,9 +109,11 @@ std::map<std::string, ProjectFile> projectFiles(const std::map<std::string, std:
                 decided += "pass " + std::to_string(pass) + ": the test `" + name + "` of " + file + " is set aside\n";
         }
         if (!decided.empty()) files["@decisions/" + mine->id + ".md"] = {decided, "what was arbitrated for " + mine->id};
+        const ItemVerdicts verdicts{dir, mine->id};
         for (const int pass : record.passes(artefact::gateText, mine->id)) {
             const ArtefactPlace at{mine->id, pass};
-            files["@gate/" + mine->id + ".txt"] = {record.text(artefact::gateText, at), "what the harness found at pass " + std::to_string(pass)};
+            const GateVerdict said = verdicts.at(pass);
+            files["@gate/" + mine->id + ".txt"] = {said.told(), "what the harness found at pass " + std::to_string(pass) + (said.current() ? "" : ", under tests that have changed since")};
             if (const auto review = reviewFromJson(record.text(artefact::review, at)))
                 files["@findings/" + mine->id + ".md"] = {findingsGuidance(*review), "the reviewer's findings on pass " + std::to_string(pass)};
         }

@@ -535,6 +535,7 @@ int main()
             CHECK(has(prompt, "a1: every test in tests/eval_test.py passes") && has(prompt, "a2: Python 3, standard library only"));
             CHECK(has(prompt, "=== FILE: calc/engine.py ===") && has(prompt, ref.substr(0, 60)));                           // the pass's files
             CHECK(has(prompt, "GATE PASS"));                                                                                  // the harness's evidence
+            CHECK(!has(prompt, "# What the project type supplies"));                                                          // nothing in the pass uses it
             CHECK(!has(prompt, secret) && !has(prompt, "conversation") && !has(prompt, "reply.txt") && !has(prompt, "notes.txt"));   // never the author's words
             CHECK(!rq.empty() && has(rq[0].messages.front().second, "you were not shown how the author worked"));
             const auto review = reviewFromJson(slurp(passDir(d, 1) / "review.json"));
@@ -548,6 +549,16 @@ int main()
             }
             CHECK(has(result, "\"verdict\":\"revise\"") && has(result, "\"now\":1") && has(result, "\"independence\":\"fresh-context\""));
             CHECK(coverageOf(d).unaccounted.empty());
+        }
+        {   // a pass that imports a supplied file is reviewed beside what that file offers
+            const std::string whole = slurp(passDir(d, 1) / "out" / "calc/engine.py"), before = slurp(passDir(d, 1) / "review.json");
+            put(passDir(d, 1) / "out" / "calc/engine.py", "from helpers.tap import main\n" + whole);
+            fake::Engine engine({{good}});
+            CHECK_EQ(runLlmReviewer(mock(d, 1, {"--engine", engine.profile(), "--timeout", "30"})), 0);
+            const auto rq = engine.requests();
+            CHECK(!rq.empty() && has(rq[0].all(), "# What the project type supplies\nSupplied files") && has(rq[0].all(), "- tests/helpers/tap.py"));
+            put(passDir(d, 1) / "out" / "calc/engine.py", whole);
+            put(passDir(d, 1) / "review.json", before);
         }
         {   // a malformed reply is sent back once, with the reason, and then the review is written
             fs::remove(passDir(d, 1) / "review.json");

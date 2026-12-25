@@ -38,8 +38,26 @@ bool writeFile(const std::filesystem::path& p, const std::string& text);
 [[nodiscard]] std::string takeDispute(const std::filesystem::path& dir, const std::string& itemId, int attempt);
 /// What the last review of the node found, as the next pass is told it (`findingsGuidance`): from the nearest earlier pass that has a `review.json`; "" when none does.
 [[nodiscard]] std::string reviewFindingsFor(const std::filesystem::path& dir, const std::string& itemId, int attempt);
+/// The files pass `pass` of the item left in its `out/`, by path.
+[[nodiscard]] std::map<std::string, std::string> passFiles(const std::filesystem::path& dir, const std::string& itemId, int pass);
 /// The latest review before `attempt` that has findings, and the files it reviewed (that pass's `out/`); nullopt when none has.
 [[nodiscard]] std::optional<std::pair<Review, std::map<std::string, std::string>>> latestFindings(const std::filesystem::path& dir, const std::string& itemId, int attempt);
+
+/// Where an attempt starts from an earlier draft: what the gate says of it under the tests as they are now (last_verdict.hpp), and whether that ends the attempt.
+struct DraftStart
+{
+    GateVerdict verdict;
+    /// The draft failed only under tests that have since changed and nobody asked for anything else: it stands in `pass-N/out` as the attempt's work.
+    bool handsOn = false;
+};
+/// `said`, the verdict on `draft`, brought up to date for pass `attempt` (`ItemChecks::judgedNow`). `guided`: a dispute or a note asks for a change whatever the
+/// tests say; so do a reviewer's findings, which are looked up here. Unless the draft is handed on, `pass-N/out` is left empty.
+[[nodiscard]] DraftStart startFrom(const ItemChecks& checks, const std::filesystem::path& dir, const std::string& itemId, const GateVerdict& said,
+                                   const std::map<std::string, std::string>& draft, int attempt, bool guided);
+
+/// Ends an attempt whose draft is handed on (`DraftStart::handsOn`): its `agent.json` says who built that draft, in pass `from`, and where the prompts for it
+/// went (the report's provenance reads the accepted pass), and that no model was asked here.
+void handOn(const std::filesystem::path& dir, const std::string& itemId, int from, int attempt);
 
 /// The system block: work-neutral text first (shared by the server's prompt cache), the stance and the work kind last (`stance`: baseline | specialist | closed).
 [[nodiscard]] std::string systemBlock(Work work, const std::string& brief, const std::string& stance = "baseline");
@@ -67,7 +85,8 @@ struct AttemptContext
     std::string card;                                  ///< the work card text
     std::string guidance;                              ///< a dispute, a send-down or the manager's note for this attempt ("" when none)
     std::map<std::string, std::string> baselineFiles;  ///< the best earlier draft of each file (empty on a first attempt)
-    std::string draftGate, draftOrigin;                ///< that draft's failure text, and the ancestor it came from when it predates a division
+    GateVerdict draftVerdict;                          ///< what the gate says of that draft (last_verdict.hpp)
+    std::string draftOrigin;                           ///< the ancestor it came from when it predates a division
     std::chrono::steady_clock::time_point began;
 };
 

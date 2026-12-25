@@ -1,4 +1,5 @@
 #include "sub0squad/recall.hpp"
+#include "sub0squad/last_verdict.hpp"
 #include "sub0squad/run_artefacts.hpp"
 #include "sub0squad/paths.hpp"
 
@@ -134,10 +135,12 @@ std::vector<RecallHit> recallSearch(const fs::path& sandbox, const std::string& 
             scoreLines(ss, hitPath, hitKind, ws, need, hits);
         }
     }
+    std::map<std::string, ItemVerdicts> verdicts;   // by item: a line of a verdict the tests have outlived says so
     for (const ArtefactRevision& held : RunArtefacts::load(sandbox).everything(artefact::gateText)) {
         if (!item.empty() && !held.key.starts_with(std::format("{}/{}/", artefact::gateText.layer, item))) continue;
         std::istringstream in(held.text);
-        scoreLines(in, "store/" + held.key, "gate", ws, need, hits);
+        const auto judged = verdicts.try_emplace(held.place.node, sandbox, held.place.node).first;
+        scoreLines(in, "store/" + held.key, judged->second.at(held.place.pass).current() ? "gate" : "superseded gate", ws, need, hits);
     }
     std::vector<fs::path> files;
     for (fs::recursive_directory_iterator it(sandbox, fs::directory_options::skip_permission_denied, ec), end; it != end; it.increment(ec)) {

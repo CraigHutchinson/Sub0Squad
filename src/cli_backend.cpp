@@ -753,6 +753,23 @@ int runCliAgent(const std::vector<std::string>& args)
                 const ItemChecks checks{workflowDir, *plan, item};
                 long testCount = 0;
                 pinAccepted(*plan, *work, attempt, workflowDir);
+                const std::string dispute = agent::takeDispute(workflowDir, item, attempt);
+                // Why the pass before failed, as it stands now. One redone for a review or an enhancement did not fail.
+                const GateVerdict said = ItemVerdicts{workflowDir, item}.last(attempt);
+                const agent::DraftStart start = agent::startFrom(checks, workflowDir, item, said, agent::passFiles(workflowDir, item, said.pass), attempt, !dispute.empty());
+                if (start.handsOn) {
+                    agent::handOn(workflowDir, item, said.pass, attempt);
+                    WorkerOutcome outcome;
+                    outcome.ok = true;
+                    const std::string json = outcome.toJson() + "\n";
+                    (void)sub0platform::writeFile(fs::path{artifacts} / "outcome.json", json);
+                    std::fwrite(json.data(), 1, json.size(), stdout);
+                    return 0;
+                }
+                std::string failure = start.verdict.passed() ? std::string{} : start.verdict.told();
+                if (said.pass != attempt - 1)   // the pass before reached no gate: what stopped it is what there is to say of it
+                    if (const std::string stopped = attemptFailureReason(WorkflowLayout{fs::path{workflowDir}}.passDir(item, attempt - 1)); !stopped.empty())
+                        failure = stopped + (failure.empty() ? "" : "\nThe last attempt that was checked:\n" + failure);
                 // What every worker of the kit is told comes first, then who this one is (that checking is part of the work and how to push back, as the
                 // built-in agent's workers are told), then its own card: the text the workers share is one prefix a provider's prompt cache keeps
                 // (calc-haiku-3: the kit's brief came after each card, so Claude's cache wrote about twice what it read).
@@ -760,16 +777,17 @@ int runCliAgent(const std::vector<std::string>& args)
                 task.promptText = (brief.empty() ? std::string{} : "The project type:\n" + brief + "\n\n") + stanceText("baseline", workOf(*work), WorkerShape::files) +
                                   "\n\n" + task.promptText;
                 task.promptText += "\n\n" + agent::buildCard(workflowDir, *plan, *work, item, "baseline", testCount, hasViews ? kLargeProvided : std::string::npos, &provided);
-                for (const std::string& said : {agent::takeDispute(workflowDir, item, attempt), agent::reviewFindingsFor(workflowDir, item, attempt)})
+                for (const std::string& said : {dispute, agent::reviewFindingsFor(workflowDir, item, attempt)})
                     if (!said.empty()) task.promptText += "\n" + said + "\n";
                 const auto project = agent::projectFiles(checks.startingFiles(), *plan, workflowDir, item);
                 for (const auto& file : work->files)
                     if (const auto now = project.find(file); now != project.end() && !now->second.text.empty())
                         task.promptText += "\nThe current content of " + file + " (reply with the whole file, changed as the contract says):\n=== FILE: " + file + " ===\n" +
                                            now->second.text + "\n=== END FILE ===\n";
-                if (attempt > 1 && !attemptDir.empty())
-                    if (const std::string why = readArtefact(workflowDir, artefact::gateText, {item, attempt - 1}); !why.empty() && !why.starts_with("GATE PASS"))   // redone for a review or an enhancement: nothing failed
-                        task.promptText += "\nYour last attempt failed its check:\n" + fitText(why, 12000) + "\n";
+                if (!failure.empty()) {
+                    task.failure = fitText(failure, 12000);
+                    task.promptText += "\nYour last attempt failed its check:\n" + task.failure + "\n";
+                }
                 if (!provided.empty()) {
                     task.promptText += "\n\nProvided files shown folded above are whole in your workspace: open what is hidden with the canvas server (canvas_zoom, canvas_grep):";
                     for (const auto& [path, text] : provided) task.promptText += " " + path;

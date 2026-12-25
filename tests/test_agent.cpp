@@ -286,6 +286,15 @@ int main()
         CHECK(card.find("getBall()") != std::string::npos);
         CHECK(result.find("\"decision\":\"included\"") != std::string::npos);
         CHECK(result.find("The contract is now") != std::string::npos && result.find("getBall() returns {x, y}") != std::string::npos);
+        const auto shown = games->find("test-games")->card.notes;   // whoever may replace a field has read it
+        CHECK(prompt.contains("Notes:\n") && std::ranges::all_of(shown, [&](const std::string& note) { return prompt.contains("- " + note); }));
+        // A field left out is no change; an empty list clears one.
+        auto change = contractChangeFromJson(card);
+        CHECK(change && change->changes.contains("card.notes") && change->changes.at("card.notes").values.empty());
+        CHECK_EQ(ask("answer-contract-only", "{\"decision\":\"included\",\"answer\":\"It returns getBall().\",\"contract\":\"createPong(doc) returns { getBall() }.\"}", prompt, result, card), 0);
+        change = contractChangeFromJson(card);
+        CHECK(change && change->changes.size() == 1 && change->changes.contains("card.contract"));
+        CHECK(ask("answer-nothing-changed", "{\"decision\":\"included\",\"answer\":\"Yes.\"}", prompt, result, card) != 0);
         CHECK_EQ(ask("answer-declined", "{\"decision\":\"declined\",\"answer\":\"Do not test the ball: test only getScore().\"}", prompt, result, card), 0);
         CHECK(card.empty());
         CHECK(result.find("\"decision\":\"declined\"") != std::string::npos && result.find("test only getScore()") != std::string::npos);

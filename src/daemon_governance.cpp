@@ -3,6 +3,7 @@
 
 #include "daemon_impl.hpp"
 #include "sub0squad/kit_snapshot.hpp"
+#include "sub0squad/last_verdict.hpp"
 #include "sub0squad/paths.hpp"
 #include "sub0squad/run_store.hpp"
 #include "sub0squad/verdict.hpp"
@@ -53,8 +54,13 @@ void Daemon::Impl::firstResponder(const std::string& wfId, const std::string& ri
     if (!wi) return;
     const std::filesystem::path sandbox{wf->spec.sandboxDir};
     OverseerInput in;
+    std::vector<std::string> told;   // what a decider reads; the analysis is of the verdicts that still hold
+    const ItemVerdicts verdicts{sandbox, item};
     for (int k = std::max(1, req->attempt - 3); k <= req->attempt; ++k) {
-        if (std::string gate = readArtefact(sandbox, artefact::gateText, {item, k}); !gate.empty()) in.gates.push_back(std::move(gate));
+        const GateVerdict said = verdicts.at(k);
+        if (said.pass == 0) continue;
+        told.push_back(said.told());
+        if (said.current()) in.gates.push_back(said.text);
     }
     const JobRecord* lastAgent = nullptr;
     for (const auto& j : store.jobs()) if (j.spec.workflow == wfId && j.spec.item == item && j.spec.role == "agent" && (!lastAgent || j.spec.attempt >= lastAgent->spec.attempt)) lastAgent = &j;
@@ -72,7 +78,7 @@ void Daemon::Impl::firstResponder(const std::string& wfId, const std::string& ri
         b.item = item; b.work = std::string{toString(workOf(*wi))}; b.itemTitle = wi->title; b.goal = wi->goal; b.files = wi->files; b.contract = wi->card.contract; b.acceptance = wi->card.acceptance;
         const auto kit = kitOfItem(sandbox, *wf->plan, item);
         b.harnessFacts = kit ? kit->facts + "\n" + describeRules(kit->judge) : "(no kit facts: " + kit.error() + ")";
-        b.gates = in.gates; b.agentNote = in.agentNote; b.lastConversation = recallLastConversation(sandbox, item); b.triage = v.triage; b.analysis = v.analysis; b.options = req->options;
+        b.gates = told; b.agentNote = in.agentNote; b.lastConversation = recallLastConversation(sandbox, item); b.triage = v.triage; b.analysis = v.analysis; b.options = req->options;
         for (const auto& dd : wf->decisions) if (dd.item == item) b.history.push_back("attempt " + std::to_string(dd.attempt) + ": " + dd.action + (dd.tier.empty() ? "" : " (" + dd.tier + ")"));
         std::error_code ec;
         std::filesystem::create_directories(WorkflowLayout{sandbox}.nodeDir(item), ec);

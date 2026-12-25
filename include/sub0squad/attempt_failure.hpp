@@ -22,5 +22,7 @@ void recordAttemptExit(const std::filesystem::path& attemptDir, const std::strin
 void clearAttemptFailure(const std::filesystem::path& attemptDir);
 /// The record as JSON text, "" when the attempt has none.
 [[nodiscard]] std::string attemptFailureJson(const std::filesystem::path& attemptDir);
+/// The `reason` of the record, "" when the attempt has none.
+[[nodiscard]] std::string attemptFailureReason(const std::filesystem::path& attemptDir);
 
 }  // namespace sub0squad

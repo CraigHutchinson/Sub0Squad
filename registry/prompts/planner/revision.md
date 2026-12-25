@@ -1,5 +1,5 @@
 # Your Previous Cards
-Amend these; keep what no finding touches.
+These are your two items and your stubs as they stand. Amend them; keep what no finding touches. Reply with both items and every stub: a field of a `card` you leave out stays as it is here, one you give replaces it whole, and an empty list clears it.
 {{previous}}
 
 # Plan Review Findings

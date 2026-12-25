@@ -266,6 +266,40 @@ int main()
         CHECK_EQ(reviews.load(), 5);
         removeTree(d);
     }
+    {   // a revision is shown its whole items and stubs, and a card field it leaves out stays as it was; an empty list clears one
+        const fs::path d = makeTempDir("module-cards-amended");
+        const auto noted = [&](std::string reply) {
+            for (auto at = reply.find("\"examples\""); at != std::string::npos; at = reply.find("\"examples\"", at + 40)) reply.insert(at, "\"notes\":[\"mind the sign\"],");
+            return reply;
+        };
+        const std::string stub = beta.substr(beta.find("=== FILE:"));
+        const std::string amended = "{\"items\":[{\"id\":\"test-app-beta\",\"files\":[\"tests/app-beta.test.mjs\"],\"card\":{\"notes\":[]}},"
+                                    "{\"id\":\"dev-app-beta\",\"files\":[\"src/app-beta.js\"],\"card\":{\"contract\":\"beta(n) returns n * 2, a number\"}}]}\n" + stub;
+        std::string asked;
+        int reviews = 0;
+        fake::Engine engine([&](const fake::Request& r, int) {
+            if (about(r, "app.alpha")) return fake::Reply{alpha};
+            if (about(r, "app.beta")) {
+                if (!r.all().contains("# Plan Review Findings")) return fake::Reply{noted(beta)};
+                asked = r.all();
+                return fake::Reply{amended};
+            }
+            return fake::Reply{reviews++ == 0 ? "FINDING | interface | dev-app-beta | blocking | say what beta returns\nVERDICT: revise\n" : "VERDICT: accept\n"};
+        });
+        auto a = args(d, engine);
+        a.push_back("--plan-review");
+        CHECK_EQ(runLlmPlanner(a), 0);
+        CHECK(asked.contains("\"notes\":[\"mind the sign\"]") && asked.contains("\"examples\":[\"f(1) is 2\"") && asked.contains(stub));
+        const auto plan = Plan::fromJson(slurp(d / "plan.json"));
+        const WorkItem *tester = plan ? plan->find("test-app-beta") : nullptr, *developer = plan ? plan->find("dev-app-beta") : nullptr;
+        CHECK(tester && developer);
+        if (tester && developer) {
+            CHECK(tester->card.notes.empty() && tester->card.contract == "beta(n) returns n * 2" && tester->card.examples.size() == 3);
+            CHECK(developer->card.notes == std::vector<std::string>{"mind the sign"} && developer->card.contract == "beta(n) returns n * 2, a number");
+            CHECK(developer->card.context == "c" && developer->card.examples.size() == 3 && developer->card.acceptance.front() == "the value is observed");
+        }
+        removeTree(d);
+    }
     {   // a review finding the harness refuses is overruled: the module's revision was refused twice for one reason, so the next round does not send it
         // again or hold the plan on it, and a refusal repeated across rounds is asked once (calc-haiku-full-1: "classic scripts, no export" against
         // the stub check; five rounds re-asked every module twice and the plan was held)

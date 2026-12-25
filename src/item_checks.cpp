@@ -1,7 +1,10 @@
 #include "sub0squad/item_checks.hpp"
 
 #include "sub0squad/kit_gate.hpp"
+#include "sub0squad/paths.hpp"
+#include "file_util.hpp"
 
+#include <algorithm>
 #include <utility>
 
 namespace sub0squad {
@@ -28,6 +31,26 @@ bool ItemChecks::canGate() const { return kit_.has_value(); }
 int ItemChecks::gate(int attempt) const
 {
     return runKitGate({"--workflow-dir", dir_.string(), "--item", item_, "--attempt", std::to_string(attempt), "--no-publish", "1"});
+}
+
+GateVerdict ItemChecks::judgedNow(const GateVerdict& said, const std::map<std::string, std::string>& draft, int attempt) const
+{
+    const WorkItem* item = plan_.find(item_);
+    if (said.current() || !canGate() || !item || item->files.empty()) return said;
+    if (!std::ranges::all_of(item->files, [&](const std::string& file) { return draft.contains(file) && !draft.at(file).empty(); })) return said;
+    const std::filesystem::path out = WorkflowLayout{dir_}.passDir(item_, attempt) / "out";
+    std::error_code ec;
+    std::filesystem::remove_all(out, ec);
+    for (const auto& file : item->files)
+        if (!files::writeFile(out / file, draft.at(file))) return said;
+    GateRequest req;
+    req.workflowDir = dir_;
+    req.itemId = item_;
+    req.attempt = attempt;
+    req.publish = false;
+    if (runGate(req).verdict.outcome == Outcome::infra) return said;
+    const GateVerdict now = ItemVerdicts{dir_, item_}.at(attempt);
+    return now.pass != 0 && now.current() ? now : said;
 }
 
 std::string ItemChecks::precheck(int attempt, const std::filesystem::path& files, bool partial) const

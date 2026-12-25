@@ -11,6 +11,7 @@
 #include "json_util.hpp"
 #include "sub0squad/engine.hpp"
 #include "sub0squad/event_channel.hpp"
+#include "sub0squad/kit_snapshot.hpp"
 #include "sub0squad/node.hpp"
 #include "sub0squad/plan.hpp"
 #include "sub0squad/run_artefacts.hpp"
@@ -18,6 +19,7 @@
 #include "sub0squad/reviewer.hpp"
 #include "sub0squad/run_store.hpp"
 #include "sub0squad/sandbox.hpp"
+#include "sub0squad/supplied.hpp"
 #include "sub0squad/verdict.hpp"
 
 #include <algorithm>
@@ -85,6 +87,24 @@ std::string filesShown(const fs::path& dir, const Plan& plan, const WorkItem& it
     return shown;
 }
 
+/// What the kit supplies, when a file of the pass names one of its files: a call to a helper can only be judged against what the helper offers. "" else.
+std::string suppliedTo(const fs::path& dir, const Plan& plan, const WorkItem& item, const fs::path& out)
+{
+    const auto kit = kitOfItem(dir, plan, item.id);
+    std::error_code ec;
+    if (!kit || !fs::exists(out, ec)) return {};
+    for (const auto& name : files::filesUnder(out)) {
+        const std::string text = slurp(out / name);
+        for (const SuppliedFile& f : suppliedFiles(*kit)) {
+            const fs::path path{f.path};
+            // Python names a module (`from helpers.tap import ...`), every other language a file.
+            const std::string named = path.extension() == ".py" ? path.parent_path().filename().string() + "." + path.stem().string() : path.filename().string();
+            if (!f.members.empty() && text.contains(named)) return suppliedView(*kit, SuppliedDetail::signatures, kSuppliedRoom) + "\n";
+        }
+    }
+    return {};
+}
+
 /// Everything the reviewer is shown. Nothing here comes from the author's conversation: the card, the files, the verdict and the scope the author wrote down.
 std::string reviewPrompt(const fs::path& dir, const Plan& plan, const WorkItem& item, int pass, const std::string& scopeMode, std::size_t room)
 {
@@ -104,6 +124,8 @@ std::string reviewPrompt(const fs::path& dir, const Plan& plan, const WorkItem& 
     const std::string gate = readArtefact(dir, artefact::gateText, {item.id, pass});
     bool folded = false;
     o << "\n# The files of this pass\n" << filesShown(dir, plan, item, passDir / "out", room, gate, folded);
+
+    if (const std::string supplied = suppliedTo(dir, plan, item, passDir / "out"); !supplied.empty()) o << "\n# What the project type supplies\n" << supplied;
 
     o << "\n# What the harness found\n" << fitText(gate, room / 4) << "\n";
     if (const auto verdict = verdictFromJson(readArtefact(dir, artefact::verdict, {item.id, pass}))) {

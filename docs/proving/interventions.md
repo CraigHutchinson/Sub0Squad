@@ -3,7 +3,7 @@
 **Rule:** every manual fix is a missing self-mending rule—unfinished until it has (a) a regression fixture, (b) a detector, and (c) a mending action.
 Classes: **H** harness · **P** plan/architect · **M** model weakness · **C** contract/test · **I** infra/host · **O** operation.
 
-**Next new row number: `268`.**
+**Next new row number: `288`.**
 Resolved historical rows (1–106, pre-consolidation) are preserved verbatim in [../archive.md](../archive.md) (commit `9902b38`). Only **built self-mending tables** and **open / unverified rows** stay here.
 
 ## Built Self-Mending Data
@@ -221,6 +221,8 @@ Resolved historical rows (1–106, pre-consolidation) are preserved verbatim in 
 | 283 | H | A reply continued over turns that began its cut file again was joined into one text: a file header became file text, whole files before it were dropped, or the cut half was kept. | One rule at every reader: a later whole block replaces the earlier, whole ones stand, a header is never text. | `test_planner`, `test_claude_bridge`, `test_qwen_smoke`; Sub0Canvas `test_turn_control`, `test_replies`. |
 | 284 | H | "none" under a concern or an `ask:` line was put to the planner or the parent as a request; and a worker's request stayed open after its node was accepted, a deficiency of the node. | An entry that says nothing is dropped where it is read. The harness closes a worker's own request once the work has settled it, with the reason; a question nobody answered is still named at the run's end. | `test_stance`, `test_reviewer`, `test_workflow_outcomes`, `test_loop_engine`. |
 | 285 | H | A usage test or an element run that ended with an error left its browser or its daemon running. | Both close what they started whatever ended them. | `test_element_run`. |
+| 286 | H | A role was asked to replace what it had not been shown: the architect's card without its notes, a module author's items without most of their fields, the test audit's `project-checks.json` and system tests by name only. What it left out was cleared. | Whoever may replace a thing is shown it whole. A field left out is unchanged and an empty list clears it, in the architect's modes and in a module's revision. A system test the audit was not shown whole is not overwritten. | `test_agent`, `test_module_planner`, census. |
+| 287 | H | A failure reported by tests that had since been written again was told as the item's last failure, in eight places, and to a hosted worker twice. | A verdict names the tests that judged it, and `last_verdict` says whether they stand. A worker's old draft is judged again without a model: handed on when only the old tests failed it, else shown what the tests as they are now say. Every other reader is told it is history, or not given it. | `test_last_verdict`, `test_qwen_smoke`. |
 
 ## Unbuilt Self-Mending Infrastructure
 

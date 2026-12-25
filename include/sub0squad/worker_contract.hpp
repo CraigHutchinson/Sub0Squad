@@ -69,6 +69,7 @@ struct WorkerTask
     std::string workspaceDir;
     std::string artifactsDir;
     std::string promptText;
+    std::string failure;      ///< Why the attempt before failed, as `promptText` tells it: for an adapter that picks what else to show by it, never to be told again.
     std::string model;
     std::vector<std::string> allowedWritePaths;
     std::vector<std::string> readOnlyPaths;

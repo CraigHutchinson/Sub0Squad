@@ -4,8 +4,9 @@
 A ``qwen*`` model goes through its loopback bridge (qwen_bridge.py, which holds the key), a ``claude*`` model through
 validation/engines/claude_bridge.py (``SUB0SQUAD_CLAUDE_BRIDGE``, default port 8193). Each bridge holds its run's spend cap, so the workers and every
 other role of a run spend from one budget, and each reports what a call wrote to and read from the provider's prompt cache and what it cost. The prompt is the work card from plan.json, the files the
-card includes, the files to write as they stand, and prior failure evidence. A reviewed repair includes the selected
-review guidance and best judged coherent draft. Only the allowed files are written.
+card includes, the files to write as they stand, the earlier draft and how the passes went. Why the last attempt failed and what a review asks are in
+Squad's own text (``promptText``), which alone knows whether a verdict still holds. A reviewed repair starts from the best judged coherent draft. Only
+the allowed files are written.
 """
 import io
 import json
@@ -107,34 +108,51 @@ def previous_passes(attempt_dir):
                           key=lambda path: int(path.name.rsplit("-", 1)[-1]), reverse=True)
 
 
+def verdict_of(attempt):
+    """What the gate recorded of a pass, {} when it judged nothing."""
+    try:
+        verdict = json.loads((attempt / "verdict.json").read_text())
+    except (OSError, ValueError):
+        return {}
+    return verdict if isinstance(verdict, dict) else {}
+
+
+def judged_alike(attempt_dir):
+    """The judged passes whose verdicts can be compared, newest first: those the tests of the latest verdict judged (its `testIds`).
+
+    That is this pass's own when Squad judged the earlier draft again under changed tests. A count under other tests says nothing of this one."""
+    judged = [attempt for attempt in [attempt_dir, *previous_passes(attempt_dir)]
+              if (attempt / "gate.txt").is_file() or (attempt / "verdict.json").is_file()]
+    ids = [verdict_of(attempt).get("testIds") for attempt in judged]
+    return [attempt for attempt, tests in zip(judged, ids) if tests == ids[0] and attempt != attempt_dir]
+
+
 def reviewed_draft(attempt_dir, editable):
-    """Choose a coherent judged draft only when the immediately preceding pass gave repair guidance."""
+    """The coherent draft with the fewest failures, only when the immediately preceding pass gave repair guidance."""
     number = int(attempt_dir.name.rsplit("-", 1)[-1])
-    guidance = read(attempt_dir.parent / f"pass-{number - 1}" / "repair-guidance.txt", 4000)
-    if not guidance:
-        return None, None
+    if not read(attempt_dir.parent / f"pass-{number - 1}" / "repair-guidance.txt", 4000):
+        return None
     best = None
-    for attempt in previous_passes(attempt_dir):
-        gate = read(attempt / "gate.txt", 6000)
-        count = re.match(r"GATE FAIL: (\d+) of \d+ tests failed", gate or "")
+    for attempt in judged_alike(attempt_dir):
+        count = re.match(r"GATE FAIL: (\d+) of \d+ tests failed", read(attempt / "gate.txt", 6000) or "")
         if count:
             texts = {path: read(attempt / "out" / path, LIMIT + 1) for path in editable}
             if (all(texts.values()) and all(len(text) <= LIMIT for text in texts.values())
                     and (best is None or int(count[1]) < best[0])):
                 best = int(count[1]), attempt.relative_to(attempt_dir.parent).as_posix(), texts
-    return guidance, best
+    return best
 
 
 def gate_history(attempt_dir):
-    """Summarise observed pass outcomes and changes to failing cases, including archived retries."""
+    """Summarise the outcomes of the passes the same tests judged and the changes to their failing cases, including archived retries."""
     history = []
-    for attempt in previous_passes(attempt_dir):
+    for attempt in judged_alike(attempt_dir):
+        verdict = verdict_of(attempt)
         try:
-            verdict = json.loads((attempt / "verdict.json").read_text())
             observation = json.loads((attempt / "observation.json").read_text())
         except (OSError, ValueError):
             continue
-        if not isinstance(verdict, dict) or not isinstance(observation, dict):
+        if not verdict or not isinstance(observation, dict):
             continue
         failures = observation.get("failingTests", [])
         if not isinstance(failures, list):
@@ -155,42 +173,23 @@ def gate_history(attempt_dir):
     return "\n".join(lines)
 
 
-def repair_context(attempt_dir, editable, specialist=False, shown=""):
-    """Keep the latest diagnostic and scoped draft across control-only passes."""
-    diagnostic = None
-    gate_diagnostic = None
-    diagnostic_attempt = None
-    gate_attempt = None
+def repair_context(attempt_dir, editable, shown=""):
+    """The draft to repair, how the passes went and how to edit it. Why the last one failed is Squad's to tell (`promptText`): it knows whether the
+    verdict still holds under the tests as they are now."""
     drafts = {}
     for attempt in previous_passes(attempt_dir):
         previous = attempt.relative_to(attempt_dir.parent).as_posix()
-        if diagnostic is None:
-            for name in ("gate.txt", "failure.json", "failures.txt"):
-                if text := read(attempt / name, 6000):
-                    diagnostic = f"Feedback from {previous} ({name}):\n{text}"
-                    diagnostic_attempt = attempt
-                    break
-        if gate_diagnostic is None:
-            if text := read(attempt / "gate.txt", 6000):
-                gate_diagnostic = f"Gate feedback from {previous}:\n{text}"
-                gate_attempt = attempt
         for path in editable:
             if path not in drafts and (text := read(attempt / "out" / path, 48000)):
                 # A draft the prompt already holds as the file's current content is not sent twice (calc-19: a retry prompt more than doubled).
                 drafts[path] = "" if text.strip() in shown else f"Draft from {previous} ({path}):\n```\n{text}\n```"
-        if diagnostic and len(drafts) == len(editable) and gate_diagnostic:
+        if len(drafts) == len(editable):
             break
-    guidance, best = reviewed_draft(attempt_dir, editable)
-    if best:
+    if best := reviewed_draft(attempt_dir, editable):
         _, previous, texts = best
         drafts = {path: f"Best judged draft {previous} ({path}):\n```\n{text}\n```"
                   for path, text in texts.items()}
-    feedback = gate_diagnostic or diagnostic
-    out = ([feedback] if feedback else []) + [draft for draft in drafts.values() if draft]
-    if guidance:
-        out.insert(1 if feedback else 0, f"Validated adaptive repair guidance:\n{guidance}")
-    if not specialist and diagnostic and gate_diagnostic and diagnostic_attempt != gate_attempt:
-        out.insert(1, diagnostic)
+    out = [draft for draft in drafts.values() if draft]
     if history := gate_history(attempt_dir):
         out.append("Observed gate trajectory (oldest to newest):\n" + history)
     if drafts:
@@ -211,8 +210,7 @@ def latest_drafts(attempt_dir, allowed):
     drafts = {}
     if not re.fullmatch(r"pass-\d+", attempt_dir.name):
         return drafts
-    _, best = reviewed_draft(attempt_dir, allowed)
-    if best:
+    if best := reviewed_draft(attempt_dir, allowed):
         return best[2]
     for attempt in previous_passes(attempt_dir):
         for path in allowed:
@@ -274,9 +272,10 @@ def prompt_for(task):
                 for group in ("scaffold", "given") for entry in plan.get(group, [])}
     everything = accepted_files(workflow)
     accepted = accepted_inputs(everything, plan["items"], item)
-    # Also surface any already-accepted non-test source file explicitly named in the card's contract/context or latest gate diagnostic.
-    repair_parts = repair_context(attempt_dir, item.get("files", []), specialist, task["promptText"])
-    card_blob = (card.get("contract", "") or "") + "\n" + (card.get("context", "") or "") + "\n" + "\n".join(repair_parts[:1])
+    # Also surface any already-accepted non-test source file explicitly named in the card's contract/context or in why the last attempt failed.
+    repair_parts = repair_context(attempt_dir, item.get("files", []), task["promptText"])
+    failure = task.get("failure", "")
+    card_blob = (card.get("contract", "") or "") + "\n" + (card.get("context", "") or "") + "\n" + failure
     for entry in plan["items"]:
         if entry["id"] == item_id:
             continue
@@ -319,12 +318,11 @@ def prompt_for(task):
                     for name, content in dependencies.items()]
         parts.append("Folded dependency interfaces (implementation bodies omitted to preserve context; use the actual paths and contracts):\n" + "\n\n".join(outlines))
         remaining = max(0, available - sum(len(outline) + 2 for outline in outlines))
-        relevant = "\n".join([card.get("context", ""), card.get("contract", ""), *card.get("notes", []), *repair_parts[1:]])
-        latest_gate = repair_parts[0] if repair_parts else ""
-        ordered = sorted(dependencies, key=lambda name: (name not in latest_gate, name not in relevant))
+        relevant = "\n".join([card.get("context", ""), card.get("contract", ""), *card.get("notes", []), *repair_parts])
+        ordered = sorted(dependencies, key=lambda name: (name not in failure, name not in relevant))
         for name in ordered:
             content = dependencies[name]
-            if name in latest_gate or Path(name).stem in relevant or name in relevant:
+            if name in failure or Path(name).stem in relevant or name in relevant:
                 entry = f"Current {name}:\n```\n{content}\n```"
                 if len(entry) <= remaining:
                     parts.append(entry)
@@ -336,9 +334,7 @@ def prompt_for(task):
         parts.append("Browser test lifecycle: register awaited cleanup immediately after every openPage() (for example, in test('case', async t => { const page = await openPage({ html }); t.after(() => page.close()); ... })). A shared variable overwritten by later tests and closed once at suite exit leaks earlier browser contexts. In stub runs, assert missing or wrong result shapes instead of dereferencing an undefined return or waiting for a signal the stub cannot emit. Use the actual accepted dependency imports and reset mutable state independently for each case.")
     if dispute and dispute not in said:
         parts.append(f"Dispute / review guidance for this pass:\n{dispute}")
-    # A feedback block is left out when the failure it quotes is already there, under whatever heading.
-    parts.extend(part for part in repair_parts
-                 if not (re.match(r"(Gate feedback|Feedback) from ", part) and part.split(":\n", 1)[1].strip() in said))
+    parts.extend(repair_parts)
     return "\n\n".join(parts), item.get("files", []), SPECIALIST_SYSTEM if specialist else SYSTEM
 
 

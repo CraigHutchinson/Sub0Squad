@@ -7,6 +7,7 @@
 #include "sub0squad/kit.hpp"
 #include "sub0squad/kit_gate.hpp"
 #include "sub0squad/kit_snapshot.hpp"
+#include "sub0squad/last_verdict.hpp"
 #include "sub0squad/plan.hpp"
 
 #include <cstddef>
@@ -30,6 +31,10 @@ public:
     /// The item's gate over `pass-N/out`, publishing nothing: it prints what the gate job would, leaves `gate.txt` (and `failures.txt`, `mend.json`)
     /// and returns 0 on a pass.
     int gate(int attempt) const;
+    /// `said` as it stands under the tests as they are now. A superseded verdict on `draft` is replaced: the draft is judged again as what pass `attempt` starts
+    /// from (it is laid in `pass-N/out`, and stays there), with no model asked. `said` itself, still superseded, when that cannot be done: a file of the draft
+    /// or a test is missing, or the gate could not run.
+    [[nodiscard]] GateVerdict judgedNow(const GateVerdict& said, const std::map<std::string, std::string>& draft, int attempt) const;
     /// The cheapest check over the files under `files`, laid over the item's workspace: "" when they pass or there is nothing to check them with.
     /// `partial`: a file is still being written in sections.
     [[nodiscard]] std::string precheck(int attempt, const std::filesystem::path& files, bool partial) const;

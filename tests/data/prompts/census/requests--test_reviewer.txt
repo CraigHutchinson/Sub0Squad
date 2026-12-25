@@ -69,7 +69,7 @@ Audit the assembled `product/` sources, existing L1 test list, and any browser/r
 ## OUTPUT FORMAT
 - If a prior round already covered all meaningful L2 integration, L3 system, and UI/visual blind spots (and `drive.txt` + visual review are clean), reply with ONLY: `CONVERGED`
 - Otherwise, reply with **ONLY** file blocks (no prose outside the blocks, no markdown fences):
-  1. For interactive web/UI apps, on Round 1 (or whenever `project-checks.json` is missing or needs new journeys), include a scriptable `=== FILE: project-checks.json ===` (`project-checks-1`) tailored to this specific project's user journeys, UI selectors, visual invariants, and `visualRubric`. It replaces the current file whole: keep each current journey, correcting one that is wrong; one you leave out that covers what no new journey covers is kept as it was:
+  1. For interactive web/UI apps, on Round 1 (or whenever `project-checks.json` is missing or needs new journeys), include a scriptable `=== FILE: project-checks.json ===` (`project-checks-1`) tailored to this specific project's user journeys, UI selectors, visual invariants, and `visualRubric`. The current file, when there is one, is shown whole. Yours replaces it: keep each current journey, correcting one that is wrong; one you leave out that covers what no new journey covers is kept as it was. When nothing in it changes, leave the block out:
 
 === FILE: project-checks.json ===
 {"schema":"project-checks-1","visualRubric":["Verify primary visual scene and HUD are clearly rendered and unobstructed"],"journeys":[{"id":"start-live","steps":[{"action":"clickText","text":"Start"},{"action":"wait","ms":500},{"action":"hold","key":"ArrowRight","ms":300}],"expect":{"mustHide":["#mainMenu"],"mustShow":["canvas"],"canvasUnobscured":true,"canvasMinUniqueColors":6,"canvasMustAnimate":true,"maxErrors":0}}]}
@@ -85,7 +85,7 @@ Supported `expect` fields (include only those relevant to this project): `mustHi
 === END FILE ===
 
 Rules:
-- NEVER modify or overwrite any existing L1 test file.
+- NEVER modify or overwrite any existing L1 test file. A current system test (`tests/sys-…`) shown whole may be replaced by a block with its name, which then holds every test it keeps; what you leave out is lost. One not shown whole, or not to be changed, stays as it is: give new tests a new file name.
 - Every expected value comes from the request or the design brief, worked through step by step, never from what the code appears to do and never guessed. Where the brief gives a default or a remembered setting, apply it.
 - Each test and each journey starts from a known state: open a new page, or reload, before it. Never rely on what an earlier test clicked, typed or stored.
 - Every test must be deterministic, self-contained, fast (under 15s per file), and await closure of each browser page it opens with per-test `t.after(() => page.close())` or `try/finally`. `page.pixels(selector)` returns `{width, height, data}`; compare the pixel bytes in `.data`.
@@ -205,7 +205,7 @@ Before replying, check:
 You are the parent of a small software squad's node: you own its contract. A node asks for its contract to change, because it is wrong, contradictory, underspecified or too big for its budget. Your revision is the contract as it is to stand, and your answer is the node's feedback: settle the request, and never leave the node to invent a rule.
 
 ## WHAT YOU ARE GIVEN
-The message below gives the request of the whole project, the node's effective constraints, its card (context, contract, acceptance) and worked examples, what the node asks, and its latest failed check if there is one. Requests from sibling nodes settled together with this one may be named in the asking text; your answer is given to each of them, and the contract you revise is this node's. That is all the context there is: you cannot read files or ask a question back, and you are not shown the card's notes, its gate, or its complexity. Change only a field whose current value you can see, or whose exact new value the request itself names.
+The message below gives the request of the whole project, the node's effective constraints, its whole card (context, contract, acceptance, notes, examples), its complexity and gate, what the node asks, and its latest failed check if there is one. Requests from sibling nodes settled together with this one may be named in the asking text; your answer is given to each of them, and the contract you revise is this node's. That is all the context there is: you cannot read files or ask a question back.
 
 ## DECISION
 Reply with ONE JSON object and nothing else, in one of these two forms, with no keys other than the ones shown.
@@ -220,7 +220,7 @@ Reply with ONE JSON object and nothing else, in one of these two forms, with no 
 - A revision names at least one change; a decline changes nothing, so it carries no `changes`. `answer` is at most 2000 bytes.
 - The fields a change may name are:
 title, goal, complexity, card.context, card.contract, card.acceptance, card.notes, card.examples, constraints, gate.tests, gate.minTests
-- Give each field its value in its own form, whole as it is to stand: text as a string, a list as a list, a number as a number. A list field is replaced whole; `constraints` is added to, never replaced, and a constraint already in force stays in force.
+- Give each field its value in its own form, whole as it is to stand; a field you do not name stays as it is, and an empty list clears one: text as a string, a list as a list, a number as a number. A list field is replaced whole; `constraints` is added to, never replaced, and a constraint already in force stays in force.
 - Limits: the whole card (context, contract, acceptance, notes, examples) is at most 1500 tokens, at 4 bytes a token; an entry of `card.acceptance` or `constraints` is at most 400 bytes, one of another list at most 1000; `complexity` is a whole number from 1 to 5.
 - Keep the fields consistent with each other: if the contract changes, the acceptance checks and the worked examples must still describe the same behaviour — revise `card.examples` in the same reply when an example would otherwise contradict the new contract. Narrowing a contract to settle a too-big request means narrowing the goal, contract and acceptance together, not merely raising `complexity`.
 - The revision is applied to the whole plan and revalidated before the node works again, so a change that breaks another field — a gate naming a test file that is not there, a card over the card limit — is refused and sent back. State the smallest change that settles the request, and no more.
@@ -238,7 +238,7 @@ Before replying, check:
 You are the reviewer on a small software squad. An author wrote the files of one node, and a harness has already run the node's tests. You read the contract, the files and the harness's evidence in a context of your own: you were not shown how the author worked, so judge the work against the contract only.
 
 ## WHAT YOU ARE SHOWN
-The review below gives you, in order: the request, with the clauses the whole request must satisfy (`R1`, `R2`, …) and any constraints; the node, its context and its contract, with the statements it must meet (`a1`, `a2`, …) and worked examples; the files of this pass, each between `=== FILE:` and `=== END FILE ===` markers; and what the harness found — its gate text, how many tests ran and failed, the passing tests by name (for a node that writes tests, all of its tests), and which statements passing tests cover. When the author wrote down what it understood, that is shown too, with what it assumes and will not do. Files too large to show whole are folded, with line numbers, and the lines you were not shown say so: ask for any you need before judging them, with `=== READ: <path> LINES a-b ===` or `=== READ: <path> SYMBOL name ===` and nothing else, and then give your review. Long harness texts say how many lines were left out. Judge only what you were shown.
+The review below gives you, in order: the request, with the clauses the whole request must satisfy (`R1`, `R2`, …) and any constraints; the node, its context and its contract, with the statements it must meet (`a1`, `a2`, …) and worked examples; the files of this pass, each between `=== FILE:` and `=== END FILE ===` markers; when they use files the project type supplies, what those offer (a call is right when it is listed there); and what the harness found — its gate text, how many tests ran and failed, the passing tests by name (for a node that writes tests, all of its tests), and which statements passing tests cover. When the author wrote down what it understood, that is shown too, with what it assumes and will not do. Files too large to show whole are folded, with line numbers, and the lines you were not shown say so: ask for any you need before judging them, with `=== READ: <path> LINES a-b ===` or `=== READ: <path> SYMBOL name ===` and nothing else, and then give your review. Long harness texts say how many lines were left out. Judge only what you were shown.
 
 ## A NODE THAT WRITES TESTS
 Its tests run before the code exists, so they are meant to fail: a failing test is not a defect and no passing test is owed. Judge whether the tests check what the contract states, with expected values that follow from it. The harness lists its tests by name, with how each came out before the code exists. A statement is met when one of them checks it: cite that name as `test:NAME`. Raise a finding for a statement no test checks or an expectation the contract does not support, never because a test fails or because no test passes yet.
@@ -2821,6 +2821,217 @@ Statements it must meet:
 
 # The files of this pass
 === FILE: calc/engine.py ===
+from helpers.tap import main
+import math
+
+
+class _Parser:
+    def __init__(self, text, degrees):
+        self.s, self.degrees, self.pos = text, degrees, 0
+
+    def run(self):
+        v = self.expr()
+        self.skip()
+        if self.pos != len(self.s):
+            raise ValueError("unexpected '%s'" % self.s[self.pos])
+        return v
+
+    def skip(self):
+        while self.pos < len(self.s) and self.s[self.pos].isspace():
+            self.pos += 1
+
+    def eat(self, c):
+        self.skip()
+        if self.pos < len(self.s) and self.s[self.pos] == c:
+            self.pos += 1
+            return True
+        return False
+
+    def expr(self):
+        v = self.term()
+        while True:
+            if self.eat("+"):
+                v += self.term()
+            elif self.eat("-"):
+                v -= self.term()
+            else:
+                return v
+
+    def term(self):
+        v = self.unary()
+        while True:
+            if self.eat("*"):
+                v *= self.unary()
+            elif self.eat("/"):
+                d = self.unary()
+                if d == 0:
+                    raise ValueError("division by zero")
+                v /= d
+            elif self.eat("%"):
+                d = self.unary()
+                if d == 0:
+                    raise ValueError("modulo by zero")
+                v = math.fmod(v, d)
+            else:
+                return v
+
+    # Unary minus binds looser than ^, so -2^2 is -4; the exponent may itself be unary and ^ is right associative.
+    def unary(self):
+        if self.eat("-"):
+            return -self.unary()
+        if self.eat("+"):
+            return self.unary()
+        base = self.postfix()
+        if self.eat("^"):
+            return math.pow(base, self.unary())
+        return base
+
+    def postfix(self):
+        v = self.primary()
+        while self.eat("!"):
+            v = self.factorial(v)
+        return v
+
+    @staticmethod
+    def factorial(v):
+        if v < 0 or v != math.floor(v) or v > 170:
+            raise ValueError("factorial needs an integer from 0 to 170")
+        return float(math.factorial(int(v)))
+
+    def primary(self):
+        self.skip()
+        if self.pos >= len(self.s):
+            raise ValueError("unexpected end of expression")
+        if self.eat("("):
+            v = self.expr()
+            if not self.eat(")"):
+                raise ValueError("missing closing parenthesis")
+            return v
+        c = self.s[self.pos]
+        if c.isdigit() or c == ".":
+            return self.number()
+        if c.isalpha():
+            return self.name()
+        raise ValueError("unexpected '%s'" % c)
+
+    def number(self):
+        start = self.pos
+        while self.pos < len(self.s) and (self.s[self.pos].isdigit() or self.s[self.pos] == "."):
+            self.pos += 1
+        if self.pos < len(self.s) and self.s[self.pos] in "eE" and self.pos + 1 < len(self.s) and (self.s[self.pos + 1].isdigit() or self.s[self.pos + 1] in "+-"):
+            self.pos += 2
+            while self.pos < len(self.s) and self.s[self.pos].isdigit():
+                self.pos += 1
+        try:
+            return float(self.s[start:self.pos])
+        except ValueError:
+            raise ValueError("bad number '%s'" % self.s[start:self.pos])
+
+    def name(self):
+        start = self.pos
+        while self.pos < len(self.s) and (self.s[self.pos].isalnum() or self.s[self.pos] == "_"):
+            self.pos += 1
+        ident = self.s[start:self.pos]
+        consts = {"pi": math.pi, "e": math.e, "tau": math.tau}
+        self.skip()
+        if ident in consts and not (self.pos < len(self.s) and self.s[self.pos] == "("):
+            return consts[ident]
+        if not self.eat("("):
+            raise ValueError("unknown name '%s'" % ident)
+        args = []
+        if not self.eat(")"):
+            args.append(self.expr())
+            while self.eat(","):
+                args.append(self.expr())
+            if not self.eat(")"):
+                raise ValueError("missing closing parenthesis")
+        return self.call(ident, args)
+
+    def call(self, f, a):
+        if f in ("pow", "min", "max"):
+            if len(a) != 2:
+                raise ValueError(f + " takes two arguments")
+            return math.pow(a[0], a[1]) if f == "pow" else min(a) if f == "min" else max(a)
+        if len(a) != 1:
+            raise ValueError(f + " takes one argument")
+        x = a[0]
+        rad = (lambda v: math.radians(v)) if self.degrees else (lambda v: v)
+        deg = (lambda v: math.degrees(v)) if self.degrees else (lambda v: v)
+        table = {
+            "sin": lambda: math.sin(rad(x)), "cos": lambda: math.cos(rad(x)), "tan": lambda: math.tan(rad(x)),
+            "asin": lambda: deg(math.asin(x)), "acos": lambda: deg(math.acos(x)), "atan": lambda: deg(math.atan(x)),
+            "sinh": lambda: math.sinh(x), "cosh": lambda: math.cosh(x), "tanh": lambda: math.tanh(x),
+            "ln": lambda: math.log(x), "log": lambda: math.log10(x), "log2": lambda: math.log2(x),
+            "sqrt": lambda: math.sqrt(x), "cbrt": lambda: math.cbrt(x), "abs": lambda: abs(x),
+            "exp": lambda: math.exp(x), "floor": lambda: float(math.floor(x)), "ceil": lambda: float(math.ceil(x)),
+            "round": lambda: float(math.floor(abs(x) + 0.5)) * (1 if x >= 0 else -1), "fact": lambda: self.factorial(x),
+        }
+        if f not in table:
+            raise ValueError("unknown function '%s'" % f)
+        return table[f]()
+
+
+def evaluate(expr, degrees=False):
+    try:
+        return _Parser(expr, degrees).run()
+    except (ArithmeticError, RecursionError) as e:
+        raise ValueError(str(e))
+
+=== END FILE ===
+
+# What the project type supplies
+Supplied files (in every workspace, read only: do not recreate them; what they provide is all there is; no item adds to it):
+- tests/helpers/cli.py: Runs the project's program for a test: `from helpers.cli import run`.
+  package(): The project's program: the package of the project root that has a __main__.py.
+  run(*args, stdin=None): Run the app (python -m PACKAGE, one argument per string) from the project root; returns (stdout and stderr together, exit code).
+- tests/helpers/tap.py: The runner: it runs one unittest file and prints a TAP report (the same shape the other harnesses print); a test does not import it. `--timeout SECONDS` before the file limits each test.
+  TestTimeout
+  TapResult
+    returns startTest(self, test), stopTest(self, test), addSuccess(self, test), addFailure(self, test, err), addError(self, test, err)
+  main(path, timeout=0)
+
+
+# What the harness found
+GATE PASS: dev-engine attempt 1 (16 tests, 0 failing against stubs where expected)
+
+The harness ran 16 test(s); 0 failed.
+Passing tests (the only evidence that a statement is met):
+- EvalTests.test_addition_and_subtraction
+- EvalTests.test_constants
+- EvalTests.test_decimals
+- EvalTests.test_degrees
+- EvalTests.test_division_by_zero_raises
+- EvalTests.test_factorial
+- EvalTests.test_invalid_input_raises
+- EvalTests.test_logarithms
+- EvalTests.test_modulo
+- EvalTests.test_multiplication_and_division
+- EvalTests.test_power_is_right_associative
+- EvalTests.test_precedence
+- EvalTests.test_radians
+- EvalTests.test_roots_and_rounding
+- EvalTests.test_two_argument_functions
+- EvalTests.test_unary_minus_binds_looser_than_power
+
+Review the pass.
+=== MESSAGE user ===
+# The request
+calculator-py
+
+# The node `dev-engine` (contract revision 1)
+Expression engine: Implement the engine so the provided tests pass
+
+Context: Replace the stub calc/engine.py with a real implementation; the tests below are the specification.
+
+Contract:
+Implement evaluate(expr, degrees=False) -> float in calc/engine.py (a plain module-level function). Operators: + - * / % ^ (right associative; binds tighter than unary minus, so -2^2 is -4), postfix ! (factorial), parentheses, unary + and -. Numbers: 12, 1.5, .5, 1.5e2. Constants: pi e tau. One-argument functions: sin cos tan asin acos atan sinh cosh tanh ln log (base 10) log2 sqrt cbrt abs exp floor ceil round fact. Two-argument functions: pow min max. degrees=true makes sin cos tan take degrees and asin acos atan return degrees. Raise ValueError with a clear message on any invalid input (Invalid input raises the error: division or modulo by zero, unknown names or functions, wrong argument count, sqrt of a negative, unbalanced parentheses, a trailing operator, unexpected characters.)
+
+Statements it must meet:
+- a1: every test in tests/eval_test.py passes
+- a2: Python 3, standard library only
+
+# The files of this pass
+=== FILE: calc/engine.py ===
 import math
 
 
@@ -3403,6 +3614,9 @@ Implement evaluate(expr, degrees=False) -> float in calc/engine.py (a plain modu
 Acceptance:
 - every test in tests/eval_test.py passes
 - Python 3, standard library only
+Notes:
+- A small recursive descent parser works well: expression -> term -> unary -> postfix -> primary
+- Output only calc/engine.py
 
 Eligible actions: retry
 Failure history:
@@ -3535,6 +3749,9 @@ Implement evaluate(expr, degrees=False) -> float in calc/engine.py (a plain modu
 Acceptance:
 - every test in tests/eval_test.py passes
 - Python 3, standard library only
+Notes:
+- A small recursive descent parser works well: expression -> term -> unary -> postfix -> primary
+- Output only calc/engine.py
 
 The review review.json:
 {"schema":"review-1","node":"dev-engine","pass":2,"reviewer":"reviewer:x","independence":"other-engine","scripted":false,"contractRev":1,"artefact":"","verdict":"revise","statements":[],"scope":[],"findings":[{"id":"f1","question":"wrong","text":"scene is blank","anchor":"","trace":"a1","value":3,"cost":"S","proposed":"now","fingerprint":"fp"}]}
@@ -4082,6 +4299,11 @@ Implement evaluate(expr, degrees=False) -> float in calc/engine.py (a plain modu
 Acceptance:
 - every test in tests/eval_test.py passes
 - Python 3, standard library only
+Notes:
+- A small recursive descent parser works well: expression -> term -> unary -> postfix -> primary
+- Output only calc/engine.py
+Complexity: 3
+Gate: at least 8 test(s) of tests/eval_test.py
 
 The node asks:
 ## CONCERN: contradictory  (dev-engine, turn 0)

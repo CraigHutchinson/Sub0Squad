@@ -19,6 +19,8 @@ One home for what is proven, what awaits the owner, and the binding standing rul
 | Nothing raised is narrowed or lost: a later version of the project checks never covers less; a finding that needs another node's files is registered for that owner, never sent back; every concern of an accepted node reaches the report and the node that can act on it | `test_reviewer`, `test_nodes`, `test_loop_engine`, `test_project`, `test_stance` |
 | README mock path end to end; its run, as the real writer wrote it, is the golden the Python readers are tested on (`tests/data/golden-run/`, drift by structure fails) | `test_readme`, `test_golden_run`, `test_run_kpis`, `test_context_report`, `test_qwen_smoke` |
 | Fresh-build guard (fails on stale/unlinked Ninja builds) | `build_current` |
+| A gate's verdict holds while the tests that judged it stand: an old draft is judged again under changed tests without a model, and no reader is told an outlived failure as a current one | `test_last_verdict`, `test_qwen_smoke` |
+| Whoever may replace a card, a module's items, the project checks or a system test is shown it whole; what a reply leaves out is unchanged | `test_agent`, `test_module_planner` |
 | Executors `session`, `canvas`, `fork` (recorded replies + real daemon) | `test_agent`, `test_canvas_agent`, `test_fork`, `test_executors` |
 | Turn control: early abort, continuation, overlap trimming, bounded reads; a file begun again over turns replaces its cut block, whole ones stand | `test_stream`, `test_agent`, `test_planner`, `test_claude_bridge`, `test_qwen_smoke` |
 | Self-healing: mends table, `add-section`, `silence-unused`, per-workflow mends | `test_mends`, `test_mends_harness`, `test_workflow_mends`, `test_heal` |

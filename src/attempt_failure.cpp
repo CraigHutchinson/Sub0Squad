@@ -1,4 +1,5 @@
 #include "sub0squad/attempt_failure.hpp"
+#include "json_util.hpp"
 #include "sub0platform/file.hpp"
 
 #include <cstdlib>
@@ -70,6 +71,17 @@ std::string attemptFailureJson(const fs::path& attemptDir)
     std::string text = buffer.str();
     while (!text.empty() && (text.back() == '\n' || text.back() == ' ')) text.pop_back();
     return text;
+}
+
+std::string attemptFailureReason(const fs::path& attemptDir)
+{
+    std::string reason;
+    const std::string record = attemptFailureJson(attemptDir);
+    if (record.empty()) return reason;
+    try {
+        json::withObject(record, [&](simdjson::ondemand::object& obj) { for (auto f : obj) if (json::keyOf(f) == "reason") reason = json::toString(f.value()); });
+    } catch (const simdjson::simdjson_error&) { return {}; }
+    return reason;
 }
 
 }  // namespace sub0squad

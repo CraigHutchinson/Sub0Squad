@@ -18,6 +18,7 @@
 #include "sub0squad/run_store.hpp"
 #include "sub0squad/node.hpp"
 #include "sub0squad/review.hpp"
+#include "sub0squad/last_verdict.hpp"
 #include "sub0squad/run_artefacts.hpp"
 #include "sub0squad/stance.hpp"
 #include "sub0squad/workflow_jobs.hpp"
@@ -199,13 +200,13 @@ void Daemon::Impl::executeWorkflowAction(const std::string& wfId, const Workflow
             const std::filesystem::path sandbox{wf->spec.sandboxDir};
             // The failures to quote: the latest attempt whose gate ran the tests and saw some fail. The attempt that triggered the dispute may have failed
             // in its agent (no gate ran) or before the tests (a compile error): quoting it would hand the tester an empty or irrelevant list.
+            // Only what the tests as they are now found: the author cannot mend a test that has been written again since.
+            const ItemVerdicts verdicts{sandbox, a.fromItem};
             std::string failures;
             int from = 0;
-            for (int n = static_cast<int>(a.attempt); n >= 1 && failures.empty(); --n) {
-                std::string gate = readArtefact(sandbox, artefact::gateText, {a.fromItem, n});
-                if (gate.find(" tests failed") != std::string::npos) { failures = std::move(gate); from = n; }
-            }
-            const std::string quoted = failures.empty() ? std::string{"(no attempt of '" + a.fromItem + "' reached the tests: there are no failing tests to quote)\n"}
+            for (int n = static_cast<int>(a.attempt); n >= 1 && failures.empty(); --n)
+                if (GateVerdict said = verdicts.at(n); said.current() && said.text.contains(" tests failed")) { failures = std::move(said.text); from = n; }
+            const std::string quoted = failures.empty() ? std::string{"(no attempt of '" + a.fromItem + "' was judged by the tests as they are now: there are no failing tests to quote)\n"}
                                                         : "From attempt " + std::to_string(from) + ":\n" + failures;
             const bool deep = quoted.find("not to be strictly deep-equal") != std::string::npos || quoted.find("not to be deep-equal") != std::string::npos;
             const bool floats = quoted.find("Float32Array") != std::string::npos || quoted.find("element[") != std::string::npos;
@@ -214,7 +215,7 @@ void Daemon::Impl::executeWorkflowAction(const std::string& wfId, const Workflow
             // (calc-12: the cause, the test's own helper, was diagnosed two passes before the send-back and never reached the tester).
             std::string cause = a.note;
             for (int n = static_cast<int>(a.attempt); n >= 1 && cause.empty(); --n)
-                cause = readArtefact(sandbox, artefact::repairGuidance, {a.fromItem, n});
+                if (verdicts.at(n).current()) cause = readArtefact(sandbox, artefact::repairGuidance, {a.fromItem, n});
             const std::string diag = cause.empty() ? std::string{} : "A reviewer of the failing item concluded this (check it, it may be wrong):\n" + cause + "\n";
             // What the developer said about these tests while it tried (calc-haiku-1: "the test needs serveStatic, which serve.mjs does not export"): a sound
             // objection reaches the tests' author, not only the record of an attempt.

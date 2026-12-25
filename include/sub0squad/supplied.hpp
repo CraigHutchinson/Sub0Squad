@@ -8,7 +8,7 @@
 ///
 /// The interface is read from the syntax tree (`sub0canvas::declarationsOf`), with one rule per kind of file:
 ///   - a script (`.js`, `.mjs`, `.cjs`, `.ts`): its exports; for an exported function that returns an object (a literal, or a local it builds and returns),
-///     that object's members; for an exported class, its public methods;
+///     that object's members, and those of the class instance a member of it returns; for an exported class, its public fields and methods;
 ///   - Python: module-level functions and classes, and their methods, whose names do not start with `_`;
 ///   - C and C++: every declaration outside a `detail` namespace, and every function-like macro;
 ///   - anything else: what it is for only; a data file of at most `kSuppliedWholeAt` characters with no opening comment is shown whole.
@@ -31,7 +31,7 @@ struct SuppliedMember
     std::string name;        ///< as a caller writes it (`openPage`, `TapResult.startTest`, `CHECK_EQ`)
     std::string signature;   ///< its parameters as written (`({ html, url } = {})`), "" for a value
     std::string summary;     ///< the first line of its doc comment, "" when it has none
-    /// What the function returns, when that is an object whose members are known: the members a caller may read on the result.
+    /// What the function returns, when that is an object whose members are known: the members a caller may read on the result. For an object, its own.
     std::vector<SuppliedMember> returns = {};
 };
 

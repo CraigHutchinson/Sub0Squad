@@ -18,6 +18,7 @@
 #include "sub0squad/event_channel.hpp"
 #include "sub0squad/run_store.hpp"
 #include "sub0squad/kit_snapshot.hpp"
+#include "sub0squad/last_verdict.hpp"
 #include "sub0squad/plan.hpp"
 #include "sub0squad/plan_checks.hpp"
 #include "sub0squad/plan_scaffold.hpp"
@@ -30,6 +31,7 @@
 
 #include <algorithm>
 #include <map>
+#include <optional>
 #include <set>
 #include <cstdio>
 #include <cstdlib>
@@ -47,34 +49,23 @@ namespace {
 using files::slurp;
 using files::writeFile;
 
-// The most recent failure text for an item: the gate output of its highest attempt that has one.
+// The most recent failure of an item that a gate reported, as it stands under the tests as they are now.
 std::string latestFailure(const fs::path& dir, const std::string& item, int beforeAttempt)
 {
-    for (int n = beforeAttempt - 1; n >= 1; --n) {
-        const std::string g = readArtefact(dir, artefact::gateText, {item, n});
-        if (!g.empty() && g.rfind("GATE PASS", 0) != 0) return g;
-    }
-    return {};
+    return ItemVerdicts{dir, item}.last(beforeAttempt, true).told();
 }
 
 // Why each earlier attempt failed, one entry each: the attempt's record (which an attempt that never reached a gate has too), else its gate's first line.
 std::string failureHistory(const fs::path& dir, const std::string& item, int beforeAttempt)
 {
     std::string out;
+    const ItemVerdicts verdicts{dir, item};
     for (int n = 1; n < beforeAttempt; ++n) {
-        const fs::path attempt = WorkflowLayout{dir}.passDir(item, n);
-        std::string why;
-        if (const std::string record = attemptFailureJson(attempt); !record.empty()) {
-            try {
-                json::withObject(record, [&](simdjson::ondemand::object& obj) { for (auto f : obj) if (json::keyOf(f) == "reason") why = json::toString(f.value()); });
-            } catch (const simdjson::simdjson_error&) { why.clear(); }
-        }
-        if (why.empty()) {
-            const std::string gate = readArtefact(dir, artefact::gateText, {item, n});
-            if (gate.rfind("GATE FAIL", 0) == 0) why = gate.substr(0, gate.find('\n'));
-        }
+        std::string why = attemptFailureReason(WorkflowLayout{dir}.passDir(item, n));
+        const GateVerdict said = verdicts.at(n);
+        if (why.empty() && said.text.starts_with("GATE FAIL")) why = said.text.substr(0, said.text.find('\n'));
         if (why.size() > 300) { std::size_t k = 300; while (k > 0 && (static_cast<unsigned char>(why[k]) & 0xC0) == 0x80) --k; why.resize(k); }
-        if (!why.empty()) out += "attempt " + std::to_string(n) + ": " + why + "\n";
+        if (!why.empty()) out += "attempt " + std::to_string(n) + (said.current() ? "" : " (under earlier tests: " + said.changed + ")") + ": " + why + "\n";
     }
     return out;
 }
@@ -84,13 +75,34 @@ bool oneOf(const std::string& v, std::initializer_list<const char*> allowed)
     return std::ranges::any_of(allowed, [&](const char* a) { return v == a; });
 }
 
-std::string cardText(const WorkItem& it)
+std::string joinedNames(const std::vector<std::string>& names)
+{
+    std::string out;
+    for (const auto& name : names) out += (out.empty() ? "" : ", ") + name;
+    return out;
+}
+
+std::string examplesText(const WorkCard& c)
+{
+    std::string out;
+    for (const auto& e : c.examples) out += "- " + e + "\n";
+    return out.empty() ? out : "Examples:\n" + out;
+}
+
+/// The item's whole card, so that whoever may replace a field has read it. `withNotes` is false for the blind referee only: a note may say what the code gave.
+std::string cardText(const WorkItem& it, bool withNotes = true)
 {
     std::ostringstream o;
     o << "Item '" << it.id << "' (" << toString(workOf(it)) << "): " << it.goal << "\nFiles: ";
     for (std::size_t i = 0; i < it.files.size(); ++i) o << (i ? ", " : "") << it.files[i];
     o << "\nContext: " << it.card.context << "\nContract:\n" << it.card.contract << "\nAcceptance:\n";
     for (const auto& a : it.card.acceptance) o << "- " << a << "\n";
+    if (withNotes) {
+        o << "Notes:\n";
+        for (const auto& note : it.card.notes) o << "- " << note << "\n";
+        if (it.card.notes.empty()) o << "(none)\n";
+    }
+    o << examplesText(it.card);
     return o.str();
 }
 
@@ -100,13 +112,6 @@ std::string extractJson(const std::string& reply)
     const auto a = reply.find('{');
     const auto b = reply.rfind('}');
     return a == std::string::npos || b == std::string::npos || b < a ? std::string{} : reply.substr(a, b - a + 1);
-}
-
-std::string examplesText(const WorkCard& c)
-{
-    std::string out;
-    for (const auto& e : c.examples) out += "- " + e + "\n";
-    return out.empty() ? out : "Examples:\n" + out;
 }
 
 /// The job's result, carried into the journal by the shim: what the workflow engine hands the tester.
@@ -124,22 +129,29 @@ bool publishAnswer(const fs::path& attemptDir, const std::string& decision, cons
     return writeFile(attemptDir / "answer.json", w.take()) && publishDecision(decision, answer);
 }
 
-bool parseCard(const std::string& text, WorkCard& card)
+/// The card fields a reply gives, as the changes they are. A field it leaves out is no change; an empty list clears one. nullopt when a field is not of its
+/// kind, the contract is given empty, or nothing is given at all.
+std::optional<std::map<std::string, FieldChange>> cardChangesIn(const std::string& text)
 {
+    std::map<std::string, FieldChange> changes;
     try {
-        bool any = false;
         json::withObject(text, [&](simdjson::ondemand::object& obj) {
             for (auto f : obj) {
-                const std::string_view k = f.unescaped_key();
+                const std::string path = "card." + std::string{json::keyOf(f)};
                 auto v = f.value();
-                if (k == "context") { card.context = json::toString(v); any = true; }
-                else if (k == "contract") { card.contract = json::toString(v); any = true; }
-                else if (k == "acceptance") { for (auto x : v.get_array()) card.acceptance.push_back(json::toString(x.value())); }
-                else if (k == "notes") { for (auto x : v.get_array()) card.notes.push_back(json::toString(x.value())); }
+                if (path != "card.context" && path != "card.contract" && path != "card.acceptance" && path != "card.notes") continue;
+                if (v.type().value() == simdjson::ondemand::json_type::null) continue;
+                FieldChange change;
+                change.list = revisableKind(path) == "list";
+                if (change.list) { for (auto x : v.get_array()) change.values.push_back(json::toString(x.value())); }
+                else change.values = {json::toString(v)};
+                changes[path] = std::move(change);
             }
         });
-        return any && !card.contract.empty();
-    } catch (const simdjson::simdjson_error&) { return false; }
+    } catch (const simdjson::simdjson_error&) { return std::nullopt; }
+    if (const auto contract = changes.find("card.contract"); contract != changes.end() && contract->second.values.front().empty()) return std::nullopt;
+    if (changes.empty()) return std::nullopt;
+    return changes;
 }
 
 /// "" or why `changes` do not make a valid revision of `itemId` in `plan`: they are applied with `revisedItem` (the one way a contract changes), the item replaced in the
@@ -174,24 +186,21 @@ std::string arbitrationEvidence(const fs::path& dir, const std::string& itemId, 
     for (const ArtefactKind& kind : {artefact::review, artefact::secondReview})
         if (const std::string text = record.text(kind, here); !text.empty()) out += "The review " + std::string{kind.file} + ":\n" + fitText(text, room) + "\n";
     if (const std::string concerns = record.text(artefact::concerns, here); !concerns.empty()) out += "What the author objected to:\n" + fitText(concerns, room) + "\n";
-    if (const std::string gate = record.text(artefact::gateText, here); !gate.empty()) out += "The harness's text for this pass:\n" + fitText(gate, room) + "\n";
+    if (const std::string gate = ItemVerdicts{dir, itemId}.at(pass).told(); !gate.empty()) out += "The harness's text for this pass:\n" + fitText(gate, room) + "\n";
     if (const std::string history = failureHistory(dir, itemId, pass); !history.empty()) out += "Why earlier passes failed:\n" + history;
     return out;
 }
 
-/// A rewritten card as the contract revision it is: `pass-N/contract.json` (`contract-1`) naming the card's context, contract, acceptance and notes. The daemon applies it
+/// A rewritten card as the contract revision it is: `pass-N/contract.json` (`contract-1`) naming the card fields that change, and no other. The daemon applies it
 /// with `revisedItem` when the job ends (`reviseContract`), so a card changes in the one way a contract changes and the revision is journalled.
-ContractChange cardRevision(const std::string& itemId, int attempt, const WorkCard& card, const std::string& answer)
+ContractChange cardRevision(const std::string& itemId, int attempt, std::map<std::string, FieldChange> changes, const std::string& answer)
 {
     ContractChange change;
     change.node = itemId;
     change.pass = attempt;
     change.decision = "revised";
     change.answer = answer;
-    change.changes["card.context"] = FieldChange{{card.context}, false};
-    change.changes["card.contract"] = FieldChange{{card.contract}, false};
-    change.changes["card.acceptance"] = FieldChange{card.acceptance, true};
-    change.changes["card.notes"] = FieldChange{card.notes, true};
+    change.changes = std::move(changes);
     return change;
 }
 
@@ -272,10 +281,10 @@ int runMockArchitect(const std::vector<std::string>& args)
         return 0;
     }
     if (mode == "rearchitect") {
-        WorkCard c = it.card;
+        std::vector<std::string> notes = it.card.notes;
         const std::string failure = latestFailure(dir, itemId, attempt);
-        c.notes.push_back("Rewritten after failed attempts" + std::string{failure.empty() ? "" : ": " + fitText(failure, 300)});
-        if (!writeFile(passDirectory(dir, itemId, attempt) / "contract.json", toJson(cardRevision(itemId, attempt, c, "(mock architect) the card is rewritten")))) return 1;
+        notes.push_back("Rewritten after failed attempts" + std::string{failure.empty() ? "" : ": " + fitText(failure, 300)});
+        if (!writeFile(passDirectory(dir, itemId, attempt) / "contract.json", toJson(cardRevision(itemId, attempt, {{"card.notes", FieldChange{notes, true}}}, "(mock architect) the card is rewritten")))) return 1;
         events::progress(1, 1, "rewritten");
         std::println("rewrote the card of '{}'", itemId);
         return 0;
@@ -331,7 +340,7 @@ static int llmArchitect(const std::vector<std::string>& args)
     std::string system, user, divisionEvidence;
     if (mode == "repair-review") {
         system = renderPrompt("architect/repair-review-system");
-        user = cardText(it) + examplesText(it.card) + "\nEligible actions: " + jobArg(args, "options") + "\nFailure history:\n" + failureHistory(dir, itemId, attempt + 1) + builtText;
+        user = cardText(it) + "\nEligible actions: " + jobArg(args, "options") + "\nFailure history:\n" + failureHistory(dir, itemId, attempt + 1) + builtText;
         const WorkflowLayout layout{dir};
         // Fit causal evidence to the actual configured context, preserving reply room (`windowRoom`, the one conservative sizing of a document).
         const int context = std::min(engine->contextTokens, 65536);
@@ -348,7 +357,8 @@ static int llmArchitect(const std::vector<std::string>& args)
             }
         };
         const auto current = layout.passDir(itemId, attempt);
-        appendEvidence("Latest gate pass " + std::to_string(attempt), readArtefact(dir, artefact::gateText, {itemId, attempt}));
+        const ItemVerdicts verdicts{dir, itemId};
+        appendEvidence("Latest gate pass " + std::to_string(attempt), verdicts.at(attempt).told());
         // The exact tests the gate ran are causal inputs, not guesses from the work card.
         const auto workspaceFile = [&](const std::string& file) {
             if (const auto observed = slurp(current / "ws" / file); !observed.empty()) return observed;
@@ -366,18 +376,18 @@ static int llmArchitect(const std::vector<std::string>& args)
             appendEvidence("Gate test " + file + " (owner " + owner + ")", workspaceFile(file));
             shown.insert(file);
         }
-        int bestPass = 0, bestFailed = 1 << 30, latestDraft = 0;
+        int bestPass = 0, bestRank = 1 << 29, latestDraft = 0;
         for (int pass = 1; pass <= attempt; ++pass) {
             const auto base = layout.passDir(itemId, pass);
             if (it.files.empty() || !std::ranges::all_of(it.files, [&](const auto& file) { return !slurp(base / "out" / file).empty(); })) continue;
             latestDraft = pass;
-            const int count = gateTestCounts(readArtefact(dir, artefact::gateText, {itemId, pass})).first;
-            if (count >= 0 && count <= bestFailed) { bestPass = pass; bestFailed = count; }
+            const GateVerdict said = verdicts.at(pass);
+            if (gateTestCounts(said.text).first >= 0 && said.rank() <= bestRank) { bestPass = pass; bestRank = said.rank(); }
         }
         const int selected = bestPass ? bestPass : latestDraft;
         if (selected > 0) {
             if (selected != attempt)
-                appendEvidence("Gate for selected draft pass " + std::to_string(selected), readArtefact(dir, artefact::gateText, {itemId, selected}));
+                appendEvidence("Gate for selected draft pass " + std::to_string(selected), verdicts.at(selected).told());
             for (const auto& file : it.files) {
                 appendEvidence(std::string{bestPass ? "Best judged draft pass " : "Latest coherent draft pass "} + std::to_string(selected) + " (" + file + ")",
                                slurp(layout.passDir(itemId, selected) / "out" / file));
@@ -415,7 +425,7 @@ static int llmArchitect(const std::vector<std::string>& args)
         }
         if (disputed.empty()) { std::println(stderr, "llm-architect: attempt {} of '{}' disputes no value", attempt, itemId); return 1; }
         system = renderPrompt("architect/referee-system");
-        user = cardText(it) + examplesText(it.card) + cases;
+        user = cardText(it, false) + cases;
     } else if (mode == "decompose") {
         system = renderPrompt(flexible ? "architect/flexible-decompose-system" : "architect/decompose-system", {{"kit", flexible ? kit->id.str() : plan->kit}, {"testSuffix", tsuffix}, {"kitText", describeKit(*kit)}, {"cardBudget", std::to_string(Plan::kCardBudgetTokens)}});
         user = cardText(it) + (failure.empty() ? "" : "\nFailures so far:\n" + failure + "\n") + builtText;
@@ -423,7 +433,7 @@ static int llmArchitect(const std::vector<std::string>& args)
             const auto evidence = divisionTestEvidence(*plan, itemId, dir);
             if (!evidence) { std::println(stderr, "llm-architect: {}", evidence.error()); return 1; }
             divisionEvidence = *evidence;
-            user += examplesText(it.card) + "\nParent-wide gate, reserved for integration:\n";
+            user += "\nParent-wide gate, reserved for integration:\n";
             for (const auto& path : it.gate.tests) user += "- " + path + "\n";
             user += "\nPinned reusable test evidence:\n" + divisionEvidence + "\n";
         }
@@ -431,22 +441,22 @@ static int llmArchitect(const std::vector<std::string>& args)
     } else if (mode == "rearchitect") {
         system = renderPrompt("architect/rearchitect-system", {{"statementBytes", std::to_string(Plan::kStatementBytes)}});
         const std::string history = failureHistory(dir, itemId, attempt);
-        user = cardText(it) + examplesText(it.card) + (it.card.examples.empty() ? "" : "(The worked examples stay on the card whatever you write: the harness keeps them. Do not write a rule that forbids one.)\n") +
+        user = cardText(it) + (it.card.examples.empty() ? "" : "(The worked examples stay on the card whatever you write: the harness keeps them. Do not write a rule that forbids one.)\n") +
                (history.empty() ? "" : "\nWhy each attempt failed:\n" + history) + (failure.empty() ? "" : "\nThe latest failed check:\n" + failure + "\n") +
                builtText + cardRoom(it.card) + "\nKeep every acceptance line the work still has to meet, as written. Rewrite the card.";
     } else if (mode == "answer") {
         system = renderPrompt("architect/answer-system", {{"statementBytes", std::to_string(Plan::kStatementBytes)}});
-        const WorkItem& shown = it;   // an earlier answer already revised the contract: the plan holds it
         const std::string asked = readArtefact(dir, artefact::concerns, {itemId, attempt - 1});
         if (asked.empty()) { std::println(stderr, "llm-architect: attempt {} of '{}' asked nothing", attempt - 1, itemId); return 1; }
-        user = cardText(shown) + examplesText(it.card) + "\nThe worker asks:\n" + fitText(asked, windowRoom(engine->contextTokens, 4)) + (failure.empty() ? "" : "\nIts latest failed check:\n" + failure + "\n") + cardRoom(it.card) + "\nAnswer it.";
+        user = cardText(it) + "\nThe worker asks:\n" + fitText(asked, windowRoom(engine->contextTokens, 4)) + (failure.empty() ? "" : "\nIts latest failed check:\n" + failure + "\n") + cardRoom(it.card) + "\nAnswer it.";
     } else if (mode == "revise") {
         system = renderPrompt("architect/revise-system", {{"fields", revisablePaths()}, {"statementBytes", std::to_string(Plan::kStatementBytes)}, {"cardBudget", std::to_string(Plan::kCardBudgetTokens)}});
         const std::string asked = requestText(args, dir, itemId, attempt);
         if (asked.empty()) { std::println(stderr, "llm-architect: pass {} of '{}' asked nothing", attempt, itemId); return 1; }
         std::string constraints;
         for (const auto& c : constraintsOf(*plan, itemId)) constraints += "- " + c + "\n";
-        user = "The request of the whole project: " + plan->task + "\n" + (constraints.empty() ? "" : "Constraints:\n" + constraints) + cardText(it) + examplesText(it.card) +
+        user = "The request of the whole project: " + plan->task + "\n" + (constraints.empty() ? "" : "Constraints:\n" + constraints) + cardText(it) +
+               "Complexity: " + std::to_string(it.complexity) + "\nGate: at least " + std::to_string(it.gate.minTests) + " test(s) of " + (it.gate.tests.empty() ? "no file" : joinedNames(it.gate.tests)) + "\n" +
                "\nThe node asks:\n" + fitText(asked, windowRoom(engine->contextTokens, 4)) + (failure.empty() ? "" : "\nIts latest failed check:\n" + failure + "\n") + "\nAnswer it.";
     } else if (mode == "arbitrate") {
         if (!oneOf(question, {"conflict", "dispute", "converged", "oscillation", "ceiling", "child-failed"})) { std::println(stderr, "llm-architect: --question must name what is to be decided"); return 64; }
@@ -543,20 +553,18 @@ static int llmArchitect(const std::vector<std::string>& args)
                     }
                 });
             } catch (const simdjson::simdjson_error&) { decision.clear(); }
-            WorkCard card;
             const bool include = decision == "included";
-            const bool parsed = include && parseCard(json, card);
-            if (parsed && card.acceptance.empty()) card.acceptance = it.card.acceptance;
-            const ContractChange change = cardRevision(itemId, attempt, card, fitText(answer, 1900));
+            const auto changes = include ? cardChangesIn(json) : std::nullopt;
+            const ContractChange change = cardRevision(itemId, attempt, changes.value_or(std::map<std::string, FieldChange>{}), fitText(answer, 1900));
             if (!include && decision != "declined") error = "\"decision\" must be \"included\" or \"declined\"";
             else if (answer.empty()) error = "\"answer\" is missing: tell the tester what was decided and why";
-            else if (include && !parsed) error = "to include, the reply needs the whole new \"contract\"";
+            else if (include && !changes) error = renderPrompt("architect/include-no-field");
             else if (const std::string problem = include ? cardProblem(*plan, dir, change) : std::string{}; !problem.empty()) error = problem;
             else {
                 std::string reply = answer;
                 if (include) {
                     if (!writeFile(attemptDir / "contract.json", toJson(change))) return 1;
-                    reply += "\nThe contract is now:\n" + card.contract;
+                    if (const auto contract = changes->find("card.contract"); contract != changes->end()) reply += "\nThe contract is now:\n" + contract->second.values.front();
                 }
                 calls.verdict(call, "accepted: the request is " + decision);
                 if (!publishAnswer(attemptDir, decision, reply)) return 1;
@@ -591,10 +599,11 @@ static int llmArchitect(const std::vector<std::string>& args)
                 return 0;
             }
         } else {
-            WorkCard card;
-            const bool parsed = parseCard(json, card);
-            const ContractChange change = cardRevision(itemId, attempt, card, "the card was rewritten after failed attempts");
-            if (!parsed) error = renderPrompt("architect/invalid-card");
+            const auto changes = cardChangesIn(json);
+            const ContractChange change = cardRevision(itemId, attempt, changes.value_or(std::map<std::string, FieldChange>{}), "the card was rewritten after failed attempts");
+            const auto rewritten = revisedItem(it, change.changes);
+            const WorkCard card = rewritten ? rewritten->card : it.card;   // as it will stand, the fields left out as they were
+            if (!changes) error = renderPrompt("architect/invalid-card");
             else if (const std::string problem = cardProblem(*plan, dir, change); !problem.empty()) error = problem;
             else if (const std::string wrong = wrongIn(card); !wrong.empty()) error = renderPrompt("architect/wrong-import", {{"problems", wrong}});
             else if (const std::string against = contradictedExample(card.contract + "\n" + joined(card.acceptance) + joined(card.notes), it.card.examples); !against.empty()) error = against;
