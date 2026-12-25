@@ -1,6 +1,7 @@
 // The portal's HTTP server: Sub0Canvas shell, embedded viewer assets, generated site origin, /healthz, and POST /rpc (`canvas-event-provider-1`).
 #include "portal_impl.hpp"
 #include "sub0squad/paths.hpp"
+#include "sub0squad/run_artefacts.hpp"
 #include "portal_provider.hpp"
 
 #include "sub0platform/file.hpp"
@@ -111,10 +112,12 @@ bool isValidArtifactFilename(std::string_view name)
     return true;
 }
 
-/// The run's records the artefacts route serves from the workflow directory, where their one writer puts them; every other name is a file of the product.
-bool isWorkflowArtifact(std::string_view filename)
+/// The artefact of the run's record a name asks the artefacts route for; nullptr when it names a file of the product.
+const ArtefactKind* recordedArtifact(std::string_view filename)
 {
-    return filename == "drive.txt" || filename == "validation-report.md" || filename == "project-checks.json";
+    for (const ArtefactKind& kind : artefact::all)
+        if (kind.scope == ArtefactScope::workflow && kind.file == filename) return &kind;
+    return nullptr;
 }
 
 const char* artifactContentType(std::string_view filename)
@@ -456,17 +459,24 @@ int servePortal(int port, const std::function<std::string()>& state, const std::
                         }
                         fs::path full;
                         std::error_code ec;
+                        std::string body;
                         bool found = false;
                         if (!wfDir.empty()) {
-                            // One place per artefact: the run's records from the workflow directory, everything else from the product.
-                            const fs::path root = isWorkflowArtifact(filename) ? wfDir : WorkflowLayout{wfDir}.productDir();
-                            found = insideSandbox(root, filename, full) && fs::is_regular_file(full, ec);
+                            // One place per artefact: what the run recorded from its record, everything else from the product.
+                            if (const ArtefactKind* kind = recordedArtifact(filename)) {
+                                const auto held = RunArtefacts::load(wfDir, {}).latest(*kind, {});
+                                found = held.has_value();
+                                if (held) body = withoutMachinePaths(held->text, wfDir);
+                            } else if (insideSandbox(WorkflowLayout{wfDir}.productDir(), filename, full) && fs::is_regular_file(full, ec)) {
+                                found = true;
+                                body = slurp(full);
+                            }
                         }
                         if (!found) {
                             respond(c, 404, "text/plain", "not found\n");
                         } else {
                             const bool isHtml = std::string_view{contentType}.starts_with("text/html");
-                            respond(c, 200, contentType, slurp(full), isHtml ? kArtifactHtmlCsp : kArtifactDataCsp);
+                            respond(c, 200, contentType, body, isHtml ? kArtifactHtmlCsp : kArtifactDataCsp);
                         }
                     }
                 }

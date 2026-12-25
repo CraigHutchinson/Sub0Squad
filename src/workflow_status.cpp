@@ -486,7 +486,7 @@ void stampFinishStatus(const WorkflowRecord& wf, const JobStore& jobs)
     f.id = wf.id; f.state = toString(wf.state); f.note = wf.note;
     for (const auto& is : itemStatuses(wf, jobs)) { ++f.items; if (is.status == "accepted") ++f.accepted; else if (is.status == "failed") ++f.failedItems; }
     for (const auto& r : wf.requests) if (r.blocking && r.status == "open") ++f.openBlocking;
-    f.failedChecks = failingChecks(slurp(dir / "validation-report.md"));
+    f.failedChecks = failingChecks(readArtefact(dir, artefact::validationReport, {}));
     const std::string body = slurp(dir / "report.md");
     if (body.empty() && std::filesystem::exists(dir / "report.md", ec) && std::filesystem::file_size(dir / "report.md", ec) > 0) return;   // unreadable: never replace a report we could not read
     f.hasBody = !body.empty();

@@ -1,6 +1,7 @@
 # Audit: where the harness reads and writes file paths instead of the canvas (2026-12-24)
 
-Status: audit and plan, no code changed. Checked against `main` at `8885a39f` (Squad) and `dab18f5` (Sub0Canvas). Companions:
+Status: phases 1 to 3 built and phase 4 in part, on `feat/canvas-record` (2026-12-25): section 8 says what is done and section 10 what is left. Sections
+1 to 3 describe the code as audited, `main` at `8885a39f` (Squad) and `dab18f5` (Sub0Canvas), and are kept as the reason for the change. Companions:
 [canvas-view-adoption.md](canvas-view-adoption.md) (what agents see), [harness-resilience-2026-12-24.md](harness-resilience-2026-12-24.md) (fault classes,
 and the `harness` diagnostics layer being built beside this audit).
 
@@ -184,24 +185,28 @@ rules as the others: items keyed by node and pass where known, the reply that ra
 `run_kpis.py` reading it through the common reader once phase 3 lands. The gaps this audit finds (a stale plan item, a dead ledger reader, a
 fallback path) are the kind of thing a diagnostic report should name, so phase 1's consistency check can publish to `harness` as well.
 
-## 8. Phased plan (first steps small)
+## 8. What was built
 
-| phase | step | size | proof |
+| phase | step | where | proof |
 |---|---|---|---|
-| 1 | Remove the dead `ledger.ndjson` reader (`workflow_status.cpp:218`) and `appendLedger`/`readLedger`; drop the portal's `product/` fallbacks for `drive.txt` and `project-checks.json` (one writer, one place) | small | `test_portal`, status tests |
-| 1 | Publish every `plan.json` write as a `planning/plan@rN` item (daemon amendments, supplied and document plans), one helper used by every writer | small | a test: after a division the latest plan item equals `plan.json` |
-| 1 | Bundle: workflow-relative paths only; node scope matches issues by exact node | small | `test_cli_docs` / bundle test |
-| 1 | A consistency check (`project check-record`, also run by `test_golden_run`): `accepted.json`, `accepted.files` and the edit log agree; the plan item equals `plan.json`; every pass's `concerns.md` is in the `concerns` layer. Reports go to `harness` | small | golden run |
-| 2 | `RunArtefacts` reader; publish `gate`, `review` and `guidance` items beside the files (writers only, no reader moved) | medium | census of items in the golden run |
-| 2 | Python reads through `sub0squad project items|show --json` (or `sub0canvas serve`), not segments and bodies; `squad_adapter.py` first, since its drift broke hosted runs | medium | `test_golden_run`, `test_qwen_smoke` |
-| 3 | Move decision reads, one layer at a time: views' mounts first (they are one function), then reviewer and architect, then loop and daemon. Each move deletes the file read and makes the pass file a working copy written from the item | medium, per layer | the role's existing tests, same verdicts |
-| 3 | Concerns appended as items, `concerns.md` written from them; `accepted.json` folded into the run record's metadata; the `code` layer removed | medium | `test_stance`, `test_kit_gate` |
-| 4 | Portal node detail and artefacts read items; its file list goes. Bundle becomes a rendering of a Canvas export | medium | `test_portal`, `test_portal_page` |
-| 4 | Hosted worker's canvas MCP served the store's untagged items (adoption step 9's bookmark), so it can open `@gate/` and `@findings/` | medium, needs a Canvas locked-store mode | `test_agent_sandbox` |
-| 5 | Role handover by inbox: a role subscribes to the layers it acts on instead of being told file names | later | replay of the golden run |
+| 1 | The dead `ledger.ndjson` reader and its functions are gone; the portal has one place per artefact | `ledger`, `workflow_status`, `portal` | `test_workflow_outcomes`, `test_portal` |
+| 1 | Every plan a run is given is a `planning/plan@rN`, through one helper | `run_artefacts` | `test_run_store`, `test_project` |
+| 1 | The bundle names no directory of this machine; issues are keyed and marked by their node | `cli_record`, `canvas_agent` | `test_project` |
+| 1 | `project check-record [--report]`, asked of the golden run too | `record_check` | `test_record_check`, `test_golden_run` |
+| 2 | One table of artefacts, one writer (`writeArtefact`) and one reader (`RunArtefacts`); `gate`, `review` and `guidance` items; an artefact is withdrawn, not deleted | `run_artefacts` | `test_run_store` |
+| 2 | `project items`, `show` and `accepted`; `validation/run_record.py` is the Python tools' one way to a run's items, accepted work and stored texts | `cli_record`, `validation/`, `scripts/` | `test_project`, `test_qwen_smoke`, `test_run_kpis`, `test_context_report` |
+| 3 | Every role reads the plan, gate findings, reviews, rulings, disputes, guidance, concerns and acceptances from the record; the file reads are deleted, and a guard refuses a path to a working copy | all roles | `test_topic`, each role's own tests |
+| 3 | Concerns are recorded as they are raised and the `concerns` layer is made from the record; `accepted.json` is the acceptance artefact; an enhancement taken back goes through the edit log; the `code` layer is gone | `stance`, `orchestration_layer`, `gate_records`, `run_record`, `validator` | `test_stance`, `test_kit_gate`, `test_executors` |
+| 3, 4 | The design documents, plan reviews, project checks, validation report and drive text are recorded the same way, and their readers moved | `designer`, `planner*`, `validator`, `kit_gate` | `test_module_planner`, `test_planner`, `test_reviewer` |
+| 4 | The portal's node detail, planning files and artefacts read the record; its hand-kept file list is gone | `portal_provider`, `portal` | `test_portal` |
 
-Guard to add with phase 3: a structure test (as `test_topic` does for directory names) that refuses a read of a pass-directory file name outside the
-`RunArtefacts` reader and the materialiser, so a new reader cannot be left on a path.
+How to use it, for the next layer (the requirements layer of [requirements-layer-2026-12-24.md](https://github.com/CraigHutchinson/Sub0Squad/blob/docs/requirements-layer/docs/sessions/requirements-layer-2026-12-24.md)):
+
+- **An artefact's key does not change** and says what it is: `review/<node>/p<pass>/review@r1`, `gate/<node>/p<pass>/verdict@r2`, `gate/<node>/acceptance@r1`,
+  `planning/plan@r3`. A requirement links to one with the library's typed links (`tests`, `derived-from`, `contests`), and `project show` lists the links both ways.
+- **A run's store has everything the library offers an item**: state, transitions with their actor and reason, tags, links and backlinks. Nothing was missing
+  in Sub0Canvas and nothing was changed there. `putItem` on a layer of its own, with a segment of its own, is all a new layer needs.
+- **A run recorded before the record** is read from its files (source `import`), and the first artefact published to it takes them in, so a paused run goes on.
 
 ## 9. Decisions (provisional, taken as recommended; the owner may change any)
 
@@ -211,3 +216,16 @@ Guard to add with phase 3: a structure test (as `test_topic` does for directory 
 3. Anything holding a prompt, a hosted reply or a machine path is tagged `private/` and never served off the machine.
 4. A revision is a new item linked to the last, never an overwrite.
 5. Writers move before readers, and each reader moves in the change that deletes its file read (no runtime switch).
+
+## 10. Left, and what holds it
+
+| left | why |
+|---|---|
+| The hosted `claude` worker's canvas server opening `@gate/` and `@findings/` (phase 4) | its server is locked to the attempt's workspace by path; serving store items needs a store mode in Sub0Canvas's MCP server that is locked to one run and hides `private/` items. Not begun: the pasted card carries the same texts today |
+| The bundle as a rendering of a Canvas export (phase 4) | the bundle reads the record, but is still written by Squad; `layered-doc-1` holds items and not their bodies, so an export alone would lose the texts |
+| Role handover by inbox (phase 5) | planned for later; the items and their keys are what a subscription needs |
+| Pass records with one writer and few readers: `result.json`, `failure.json`, `agent.json`, `fork.json`, `observation.json`, `fragment.json`, `division-evidence.json`, `contract.json`, `scope.json`, `gaps.json`, `card-changes.txt`, `mends.json`, `mend.json`, `suite*.txt`, `size.json` | untouched: still files, read as files. Each is a row in the artefact table when it is moved |
+| Workflow records `brief.json`, `questions.json`, `design-deficiencies.txt`, `needs-plan.md`, `enhancement.json`, `report.md`, `deliverables.json` | untouched, as above; `report.md` and `deliverables.json` are what the owner is handed |
+| Python tools that open a working copy (`gate.txt`, `verdict.json`, `accepted.json`, `plan.json`, `dispute.txt`) in a recorded run or, the hosted adapter, for its prompt | they no longer parse the store, and `project check-record` holds the copies to the record; `project items --texts` gives them the same. The adapter also reads archived passes (`prior-retry-N/`), which are evidence and not working copies |
+| Screenshots as items with their content id (`evidence`) | the store takes text; delivery evidence shows the form |
+| Keys are unique within a run, not across runs | the portal's overview merges several runs' stores, so two runs' `planning/plan@r1` are one item there, as before this change |

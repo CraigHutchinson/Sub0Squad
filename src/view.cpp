@@ -90,7 +90,7 @@ std::map<std::string, ProjectFile> projectFiles(const std::map<std::string, std:
     // harness and its reviewer, by the same READ that reads a file.
     for (const auto& item : plan.items) files["@plan/" + item.id + ".md"] = {planCard(item), "the plan's card for " + item.id};
     // What settled a disagreement: the plan's decisions, and for this item what was arbitrated or set aside. Mounted only when there is one.
-    const std::string brief = slurp(dir / "design-brief.md");
+    const std::string brief = readArtefact(dir, artefact::designBrief, {});
     if (const auto at = brief.find("## Decisions"); at != std::string::npos) {
         const auto next = brief.find("\n## ", at + 1);
         std::string section = brief.substr(at, next == std::string::npos ? std::string::npos : next - at + 1);

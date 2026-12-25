@@ -95,7 +95,7 @@ struct PlanningRun
     std::function<const KitManifest*(const Plan&)> rootKit;
     std::function<std::expected<void, std::string>(const Plan&)> runnable;
     std::function<std::string(const Plan&)> scaffoldProblems;
-    std::function<std::string()> writePlanReview;
+    std::function<void(const std::string& planKey)> writePlanReview;
     std::function<void(bool, int)> record;
     std::function<int(int, const std::vector<ChatMessage>&)> budgetFor;
     std::function<bool(const ReadRequest&, std::string, std::string&, std::size_t)> appendReadAnswer;
@@ -107,15 +107,10 @@ struct PlanningRun
 /// The planning layer's chain in the run store: each revision of the plan and of the brief, linked to what it revises.
 struct PlanPublisher
 {
-    RunStoreWriter* runStore = nullptr;
     fs::path storeDir;
-    int briefRev = 1;
     std::string planKey = {};   ///< the latest plan revision published
     /// Publishes a revision of the plan in the run's record (run_artefacts.hpp, the one helper every writer of the plan uses) and keeps its key.
     void publishPlan(const std::string& planJson, const std::string& derivedFrom = {});
-    std::string briefKey = "planning/design-brief@r1";
-    std::string publish(const std::string& kind, int rev, const std::string& path, const std::string& text, const std::string& actor, const std::string& prevKey = {},
-                        const std::string& derivedFrom = {});
 };
 
 /// What the review of an assembled per-module plan may ask of the modules that made it.

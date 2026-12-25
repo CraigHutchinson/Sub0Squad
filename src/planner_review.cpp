@@ -79,24 +79,6 @@ void PlanPublisher::publishPlan(const std::string& planJson, const std::string& 
     else std::println(stderr, "llm-planner: {}", key.error());
 }
 
-std::string PlanPublisher::publish(const std::string& kind, int rev, const std::string& path, const std::string& text, const std::string& actor, const std::string& prevKey,
-                                   const std::string& derivedFrom)
-{
-            const std::string key = "planning/" + kind + "@r" + std::to_string(rev);
-            if (!runStore) return key;
-            const std::string bodyId = storeBody(storeDir, text);
-            json::Writer mw;
-            mw.beginObject().kv("kind", kind).kv("revision", static_cast<std::int64_t>(rev)).kv("path", path).kv("bodyId", bodyId).kv("bytes", static_cast<std::int64_t>(text.size())).endObject();
-            sub0canvas::ItemInput in;
-            in.item = {"planning", 0, kind, kind + " (rev " + std::to_string(rev) + ")", path, {}, key};
-            in.data = mw.take();
-            (void)runStore->putItem("planning", actor, in);
-            if (!prevKey.empty()) (void)runStore->link(key, "revises", prevKey, actor);
-            if (!derivedFrom.empty()) (void)runStore->link(key, "derived-from", derivedFrom, actor);
-            return key;
-        
-}
-
 bool reviewModulePlan(PlanningRun& run, ModuleSet& modules, PlanPublisher& publisher, Plan& finalPlan)
 {
     DesignProjection& design = modules.design;
@@ -182,8 +164,7 @@ bool reviewModulePlan(PlanningRun& run, ModuleSet& modules, PlanPublisher& publi
             }
             writeFile(dir / ("plan-trace-r" + std::to_string(r) + ".md"), revReply->content + "\n");   // what was traced, for whoever checks the review
             planReviewRounds.push_back(rr);
-            const std::string reviewJsonText = writePlanReview();
-            (void)publisher.publish("plan-review", r, "plan-review.json", reviewJsonText, "plan-reviewer", r > 1 ? "planning/plan-review@r" + std::to_string(r - 1) : std::string{}, publisher.planKey);
+            writePlanReview(publisher.planKey);
 
             if (rr.verdict == "none") {
                 std::println(stderr, "llm-planner: plan-review round {} gave no verdict", r);
@@ -228,10 +209,8 @@ bool reviewModulePlan(PlanningRun& run, ModuleSet& modules, PlanPublisher& publi
                 if (designBriefText.find("\n## Errata\n") == std::string::npos) designBriefText += "\n## Errata\n";
                 else if (!designBriefText.ends_with('\n')) designBriefText += '\n';
                 designBriefText += errataBlock;
-                writeFile(dir / "design-brief.md", designBriefText + "\n");
+                (void)keepArtefact(dir, artefact::designBrief, {}, designBriefText + "\n", "plan-reviewer");
                 writeFile(dir / "planner" / "brief-as-left.md", designBriefText + "\n");
-                const std::string prevBrief = publisher.briefKey;
-                publisher.briefKey = publisher.publish("design-brief", ++publisher.briefRev, "design-brief.md", designBriefText + "\n", "plan-reviewer", prevBrief);
             }
 
             priorOpen.clear();
@@ -296,9 +275,8 @@ bool reviewModulePlan(PlanningRun& run, ModuleSet& modules, PlanPublisher& publi
                         if (const auto at = line.find("DECISION |"); at != std::string::npos) rules += "- " + line.substr(at + 10) + "\n";
                     if (!rules.empty()) {
                         designBriefText += "\n## Decisions (binding: they settle what cards disagreed on)\n" + rules;
-                        writeFile(dir / "design-brief.md", designBriefText + "\n");
+                        (void)keepArtefact(dir, artefact::designBrief, {}, designBriefText + "\n", "plan-reviewer");
                         writeFile(dir / "planner" / "brief-as-left.md", designBriefText + "\n");
-                        publisher.briefKey = publisher.publish("design-brief", ++publisher.briefRev, "design-brief.md", designBriefText + "\n", "plan-reviewer", publisher.briefKey);
                         for (Topic* t : due) t->decided = true;
                         std::print(stderr, "llm-planner: plan-review: settled {} recurring disagreement(s)\n{}", due.size(), rules);
                     }
@@ -359,7 +337,7 @@ bool reviewModulePlan(PlanningRun& run, ModuleSet& modules, PlanPublisher& publi
             finalPlan = best;
             unresolvedBlocking = false;
         }
-        if (unresolvedBlocking && fewestAt > 0) writeFile(dir / "plan.candidate.json", best.toJson());   // the best that was reviewed, for whoever decides
+        if (unresolvedBlocking && fewestAt > 0) (void)keepArtefact(dir, artefact::planCandidate, {}, best.toJson(), "planner", publisher.planKey);   // the best that was reviewed, for whoever decides
         if (!unresolvedBlocking && planPolishEnabled) {
             const Plan unpolished = finalPlan;
             bool polishedCards = false;
@@ -381,8 +359,7 @@ bool reviewModulePlan(PlanningRun& run, ModuleSet& modules, PlanPublisher& publi
                 const PlanReply polished = readPlanReply(polReply->content);
                 PlanReviewRound prr{.round = static_cast<int>(planReviewRounds.size()) + 1, .turn = totalCalls, .verdict = polished.verdict, .raw = polReply->content, .findings = polished.findings, .polish = true, .dropped = polished.dropped};
                 planReviewRounds.push_back(prr);
-                const std::string reviewJsonText = writePlanReview();
-                (void)publisher.publish("plan-review", prr.round, "plan-review.json", reviewJsonText, "plan-polish", "planning/plan-review@r" + std::to_string(prr.round - 1), publisher.planKey);
+                writePlanReview(publisher.planKey);
                 if (prr.verdict != "revise" || prr.findings.empty()) break;
                 std::string polSig;
                 std::map<std::size_t, std::vector<std::string>> polMap;
@@ -413,7 +390,7 @@ bool reviewModulePlan(PlanningRun& run, ModuleSet& modules, PlanPublisher& publi
                 const PlanReply said = reply ? readPlanReply(reply->content) : PlanReply{};
                 if (reply) {
                     planReviewRounds.push_back({.round = round, .turn = totalCalls, .verdict = said.verdict, .raw = reply->content, .findings = said.findings, .dropped = said.dropped});
-                    (void)publisher.publish("plan-review", round, "plan-review.json", writePlanReview(), "plan-reviewer", "planning/plan-review@r" + std::to_string(round - 1), publisher.planKey);
+                    writePlanReview(publisher.planKey);
                 }
                 if (!reply || said.verdict == "none" || std::ranges::any_of(said.findings, &PlanFinding::blocks)) {
                     std::println(stderr, "llm-planner: the polished plan {}: the plan as it stood before polish is kept", !reply || said.verdict == "none" ? "was not judged" : "has blocking findings");

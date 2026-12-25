@@ -1,6 +1,7 @@
 // Front door F1 portal & provider tests: embedded Sub0Canvas shell + extension assets, path safety, POST /rpc `canvas-event-provider-1`,
 // and live loopback HTTP server checks (when sub0squad binary path is supplied as argv[1]).
 #include "check.hpp"
+#include "recorded.hpp"
 #include "e2e.hpp"
 #include "portal_impl.hpp"
 #include "portal_provider.hpp"
@@ -778,6 +779,11 @@ int main(int argc, char** argv)
             put(layout.productDir() / "drive.txt", "PRODUCT COPY\n");
             const std::string noDrive = handlePortalRpc(R"({"schema":"canvas-event-provider-1","op":"squad.artifacts","id":"ar3","workflow":"w-000001"})", stateJson, live);
             CHECK(contains(noDrive, "\"ok\":true") && !contains(noDrive, "PRODUCT COPY"));
+            // Once a run has a record that is what is shown: a working copy changed behind it is not, and no text names this machine's directories.
+            recorded::put(sb / "validation-report.md", "# Recorded in " + sb.generic_string() + "/product\n");
+            put(sb / "validation-report.md", "# Changed behind the record\n");
+            const std::string recordedReply = handlePortalRpc(R"({"schema":"canvas-event-provider-1","op":"squad.artifacts","id":"ar4","workflow":"w-000001"})", stateJson, live);
+            CHECK(contains(recordedReply, "# Recorded in product") && !contains(recordedReply, "Changed behind"));
         }
 
         CHECK(contains(handlePortalRpc(

@@ -1,5 +1,6 @@
 #include "job_args.hpp"
 #include "sub0squad/base_product.hpp"
+#include "sub0squad/run_artefacts.hpp"
 #include "sub0squad/designer.hpp"
 
 #include "sub0squad/design.hpp"
@@ -260,8 +261,6 @@ static int llmDesigner(const std::vector<std::string>& args)
         const int limit = replyLimit(messages);
         return wholeReply(model.ask(*engine, messages, call, limit, timeoutSec), limit);
     };
-    const fs::path& storeDir = model.storeDir();
-    RunStoreWriter* const runStore = model.store();
 
     Section root{.id = "app", .text = "## app\n" + request + "\nCheck: every clause of the request is met in the assembled project\n", .provides = {}, .split = "divide", .covers = {}, .observable = {}, .needs = {}, .size = 0};
     std::string design = root.text + "\n";
@@ -280,7 +279,6 @@ static int llmDesigner(const std::vector<std::string>& args)
     };
     if (ideationRounds > 0) {
         std::string accumulated;
-        std::string lastIdeationKey;
         for (int round = 1; round <= ideationRounds; ++round) {
             events::progress(calls, calls + ideationRounds - round + 2,
                              round == 1 ? "ideating feature axes (round 1)" : std::format("expanding ideation gaps & depth (round {})", round));
@@ -293,19 +291,8 @@ static int llmDesigner(const std::vector<std::string>& args)
             if (!reply) { std::println(stderr, "llm-designer: ideate round {}: {}", round, reply.error()); return 2; }
             const std::string text = reply->content;
             if (round > 1 && text.find("CONVERGED") == 0) break;
-            const std::string relPath = std::format("designer/ideation-r{}.md", round);
-            files::writeFile(dir / relPath, text + "\n");
+            (void)keepArtefact(dir, artefact::ideation, {}, text + "\n", "designer");
             accumulated += (accumulated.empty() ? "" : "\n\n---\n\n") + std::format("# Ideation Round {}\n\n", round) + text;
-            const std::string itemKey = std::format("planning/ideation@r{}", round);
-            if (runStore) {
-                const std::string bodyId = storeBody(storeDir, text + "\n");
-                sub0canvas::ItemInput in;
-                in.item = {"planning", 0, std::format("ideation-r{}", round), std::format("Feature-axis ideation (round {})", round), relPath, {}, itemKey};
-                in.data = std::format("{{\"kind\":\"ideation\",\"round\":{},\"path\":\"{}\",\"bodyId\":\"{}\",\"bytes\":{}}}", round, relPath, bodyId, text.size());
-                (void)runStore->putItem("planning", "designer-ideator", in);
-                if (!lastIdeationKey.empty()) (void)runStore->link(itemKey, "derived-from", lastIdeationKey, "designer-ideator");
-            }
-            lastIdeationKey = itemKey;
         }
         // Converge accumulated brainstorm rounds into a curated, buildable design-vision.md
         if (!accumulated.empty()) {
@@ -317,15 +304,7 @@ static int llmDesigner(const std::vector<std::string>& args)
             const auto reply = askWhole(synthMsgs, {"call/designer/ideate/converge", "designer vision", "designer", "vision", "designer", 1, calls});
             if (!reply) { std::println(stderr, "llm-designer: vision: {}", reply.error()); return 2; }
             vision = reply->content;
-            files::writeFile(dir / "design-vision.md", vision + "\n");
-            if (runStore) {
-                const std::string bodyId = storeBody(storeDir, vision + "\n");
-                sub0canvas::ItemInput in;
-                in.item = {"planning", 0, "design-vision", "Curated feature vision (rev 1)", "design-vision.md", {}, "planning/design-vision@r1"};
-                in.data = std::format("{{\"kind\":\"design-vision\",\"revision\":1,\"path\":\"design-vision.md\",\"rounds\":{},\"bodyId\":\"{}\",\"bytes\":{}}}", ideationRounds, bodyId, vision.size());
-                (void)runStore->putItem("planning", "designer-ideator", in);
-                if (!lastIdeationKey.empty()) (void)runStore->link("planning/design-vision@r1", "derived-from", lastIdeationKey, "designer-ideator");
-            }
+            (void)keepArtefact(dir, artefact::designVision, {}, vision + "\n", "designer", latestKey(dir, artefact::ideation));
         }
     }
     if (frameFirst) {
@@ -342,15 +321,7 @@ static int llmDesigner(const std::vector<std::string>& args)
         const auto reply = askWhole(frameMsgs, {"call/designer/a1/t" + std::to_string(calls), "designer frame", "designer", "app", "designer", 1, calls});
         if (!reply) { std::println(stderr, "llm-designer: frame: {}", reply.error()); return 2; }
         brief = reply->content;
-        files::writeFile(dir / "design-brief.md", brief + "\n");
-        if (runStore) {
-            const std::string bodyId = storeBody(storeDir, brief + "\n");
-            sub0canvas::ItemInput in;
-            in.item = {"planning", 0, "design-brief", "Design brief (rev 1)", "design-brief.md", {}, "planning/design-brief@r1"};
-            in.data = std::format("{{\"kind\":\"design-brief\",\"revision\":1,\"path\":\"design-brief.md\",\"bodyId\":\"{}\",\"bytes\":{}}}", bodyId, brief.size());
-            (void)runStore->putItem("planning", "designer", in);
-            if (!vision.empty()) (void)runStore->link("planning/design-brief@r1", "derived-from", "planning/design-vision@r1", "designer");
-        }
+        (void)keepArtefact(dir, artefact::designBrief, {}, brief + "\n", "designer", vision.empty() ? std::string{} : latestKey(dir, artefact::designVision));
     }
     // Only a kit whose pages are built as modules has markup and styling that are no module of their own.
     const std::vector<Obligation> obligations = obligationsOf(brief);   // each is owned by a module at the root (`Covers:`), and its leaves carry it
@@ -496,35 +467,17 @@ static int llmDesigner(const std::vector<std::string>& args)
     const auto projected = projectDesign(design, limits, baseModules(dir));
     if (!projected) { std::println(stderr, "llm-designer: the design does not project: {}", projected.error()); return 1; }
     for (const auto& d : projected->deficiencies) deficiencies.push_back(d);
-    if (!files::writeFile(dir / "design.md", design)) { std::println(stderr, "llm-designer: cannot write the design"); return 1; }
-    if (runStore) {
-        const std::string bodyId = storeBody(storeDir, design);
-        sub0canvas::ItemInput in;
-        in.item = {"planning", 0, "design", std::format("Module design ({} leaves)", projected->leaves.size()), "design.md", {}, "planning/design@r1"};
-        in.data = std::format("{{\"kind\":\"design\",\"revision\":1,\"path\":\"design.md\",\"leaves\":{},\"bodyId\":\"{}\",\"bytes\":{}}}", projected->leaves.size(), bodyId, design.size());
-        (void)runStore->putItem("planning", "designer", in);
-        if (!brief.empty()) (void)runStore->link("planning/design@r1", "derived-from", "planning/design-brief@r1", "designer");
-    }
+    if (!keepArtefact(dir, artefact::design, {}, design, "designer", brief.empty() ? std::string{} : latestKey(dir, artefact::designBrief))) return 1;
     // The brief was written before its modules had names: from here it is read with the harness's file names in it, and kept so by every revision.
     std::set<std::string> kitFiles;
     if (designKit) for (const KitFile& f : designKit->files) kitFiles.insert(f.path);
     const auto ownNames = [&](const std::string& text) {
         return designKit ? withModuleFiles(text, projected->leaves, designKit->modulePath, designKit->testSuffix.empty() ? ".test.mjs" : designKit->testSuffix, kitFiles) : text;
     };
-    int briefRev = 1;
-    const auto saveBrief = [&](const std::string& text, const std::string& how, const std::string& by) {
-        brief = text;
-        files::writeFile(dir / "design-brief.md", brief);
-        ++briefRev;
-        if (!runStore) return;
-        const std::string key = std::format("planning/design-brief@r{}", briefRev);
-        sub0canvas::ItemInput in;
-        in.item = {"planning", 0, "design-brief", std::format("Design brief (rev {}, {})", briefRev, how), "design-brief.md", {}, key};
-        in.data = std::format("{{\"kind\":\"design-brief\",\"revision\":{},\"path\":\"design-brief.md\",\"bodyId\":\"{}\",\"bytes\":{}}}", briefRev, storeBody(storeDir, brief), brief.size());
-        (void)runStore->putItem("planning", by, in);
-        (void)runStore->link(key, "revises", std::format("planning/design-brief@r{}", briefRev - 1), by);
-    };
-    if (const std::string named = ownNames(brief); named != brief) saveBrief(named, "the harness's file names", "designer");
+    if (const std::string named = ownNames(brief); named != brief) {
+        brief = named;
+        (void)keepArtefact(dir, artefact::designBrief, {}, brief, "designer", latestKey(dir, artefact::design));
+    }
     const bool designPolishFlag = std::ranges::find(args, std::string{"--design-polish"}) != args.end();
     const int designPolishRounds = std::min(scope.designPolishRounds, std::max(designPolishFlag ? 1 : 0, std::atoi(jobArg(args, "design-polish-rounds", "0").c_str())));
     if (designPolishRounds > 0) {
@@ -543,16 +496,7 @@ static int llmDesigner(const std::vector<std::string>& args)
             if (!pReply || pReply->content.empty() || pReply->finishReason == "length") break;   // a cut revision would pass for a shorter brief
             const std::string trimmed = pReply->content;
             allReviews += (allReviews.empty() ? "" : "\n\n---\n\n") + trimmed + "\n";
-            files::writeFile(dir / "design-review.md", allReviews);
-            if (runStore) {
-                const std::string rBodyId = storeBody(storeDir, trimmed + "\n");
-                const std::string rKey = std::format("planning/design-review@r{}", pr);
-                sub0canvas::ItemInput ri;
-                ri.item = {"planning", 0, "design-review", std::format("Design polish review (round {})", pr), "design-review.md", {}, rKey};
-                ri.data = std::format("{{\"kind\":\"design-review\",\"revision\":{},\"path\":\"design-review.md\",\"bodyId\":\"{}\",\"bytes\":{}}}", pr, rBodyId, trimmed.size());
-                (void)runStore->putItem("planning", "designer-polish", ri);
-                (void)runStore->link(rKey, "derived-from", "planning/design@r1", "designer-polish");
-            }
+            (void)keepArtefact(dir, artefact::designReview, {}, allReviews, "designer-polish", latestKey(dir, artefact::design));
             if (trimmed.find("NONE") == 0 || trimmed.find("CONVERGED") == 0 || trimmed.size() <= 16) break;
             // The brief is revised, not appended to: it goes whole to every author. A revision that loses a heading, a name or a number is not used.
             const std::string revised = ownNames(trimmed);
@@ -561,7 +505,8 @@ static int llmDesigner(const std::vector<std::string>& args)
                 break;
             }
             if (revised == brief) break;
-            saveBrief(revised, "polished", "designer-polish");
+            brief = revised;
+            (void)keepArtefact(dir, artefact::designBrief, {}, brief, "designer-polish", latestKey(dir, artefact::designReview));
         }
     }
     std::string notes;

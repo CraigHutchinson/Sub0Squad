@@ -2,6 +2,7 @@
 // dependencies, gates) is set by the harness, not judged in the model's reply; one card that cannot be made costs that card, not the others; and a refused card is
 // shown to its author.
 #include "check.hpp"
+#include "recorded.hpp"
 #include "fake_engine.hpp"
 #include "kit_run.hpp"
 #include "sub0squad/kit_snapshot.hpp"
@@ -54,7 +55,7 @@ std::string cards(const std::string& slug, const std::string& id, const std::str
 std::vector<std::string> args(const fs::path& d, const fake::Engine& e)
 {
     CHECK(snapshotKits(builtinKits(), d).has_value());
-    put(d / "design.md", kDesign);
+    recorded::put(d / "design.md", kDesign);
     return {"--workflow-dir", d.string(), "--engine", e.profile(32768), "--request", "a counter", "--design", "--per-module", "--kit", "web/app@1", "--slots", "1", "--timeout", "30"};
 }
 
@@ -188,7 +189,7 @@ int main()
             return fake::Reply{beta};
         });
         auto a = args(d, engine);
-        put(d / "design.md", "## app\nA counter.\nSplit: divide\n\n## app.beta\nProvides: beta(n)\nNeeds: app.alpha\nCheck: x\nSplit: write\n\n## app.alpha\nProvides: alpha(n)\nCheck: x\nSplit: write\n");
+        recorded::put(d / "design.md", "## app\nA counter.\nSplit: divide\n\n## app.beta\nProvides: beta(n)\nNeeds: app.alpha\nCheck: x\nSplit: write\n\n## app.alpha\nProvides: alpha(n)\nCheck: x\nSplit: write\n");
         CHECK_EQ(runLlmPlanner(a), 0);
         const auto plan = Plan::fromJson(slurp(d / "plan.json"));
         CHECK(plan && plan->find("dev-app-beta") && std::ranges::find(plan->find("dev-app-beta")->files, std::string{"index.html"}) != plan->find("dev-app-beta")->files.end());
@@ -214,9 +215,9 @@ int main()
             return fake::Reply{beta};
         });
         auto a = args(d, engine);
-        put(d / "design.md", "## app\nA counter page.\nSplit: divide\n\n## app.alpha\nProvides: alpha(n)\nCheck: x\nSplit: write\n\n## app.page\nProvides: index.html with #a and #result\n"
+        recorded::put(d / "design.md", "## app\nA counter page.\nSplit: divide\n\n## app.alpha\nProvides: alpha(n)\nCheck: x\nSplit: write\n\n## app.page\nProvides: index.html with #a and #result\n"
                              "Covers: R1\nCheck: x\nSplit: write\n\n## app.beta\nProvides: beta(n)\nNeeds: app.alpha\nCheck: x\nSplit: write\n");
-        put(d / "design-brief.md", "Kit: web/app@1\n\n## Obligations\n- R2: beta doubles\n- R1: the page is styled with CSS\n");
+        recorded::put(d / "design-brief.md", "Kit: web/app@1\n\n## Obligations\n- R2: beta doubles\n- R1: the page is styled with CSS\n");
         CHECK_EQ(runLlmPlanner(a), 0);
         const auto plan = Plan::fromJson(slurp(d / "plan.json"));
         CHECK(plan && plan->find("dev-app-page") && std::ranges::count(plan->find("dev-app-page")->files, "index.html") == 1);
@@ -234,7 +235,7 @@ int main()
         put(d / "base/src/app-alpha.js", "export function alpha(n) { return n; }\n");
         put(d / "base/src/app-gamma.js", "export function gamma() { return 0; }\n");
         put(d / "base/index.html", "<!doctype html><meta charset=\"utf-8\"><body></body>\n");
-        put(d / "design-brief.md", "Kit: web/app@1\n\nNumbers are whole numbers.\n");
+        recorded::put(d / "design-brief.md", "Kit: web/app@1\n\nNumbers are whole numbers.\n");
         std::string hollow = beta;
         for (auto at = hollow.find("the value is observed"); at != std::string::npos; at = hollow.find("the value is observed"))
             hollow.replace(at, 21, "all tests pass");
@@ -324,7 +325,7 @@ int main()
             return fake::Reply{"VERDICT: accept\n"};
         });
         auto a = args(d, engine);
-        put(d / "design.md", "## app\nA counter page.\nSplit: divide\n\n## app.alpha\nProvides: alpha(n)\nObservable: alpha adds one\nCheck: it is exported\nSplit: write - one function\n");
+        recorded::put(d / "design.md", "## app\nA counter page.\nSplit: divide\n\n## app.alpha\nProvides: alpha(n)\nObservable: alpha adds one\nCheck: it is exported\nSplit: write - one function\n");
         a.push_back("--plan-review");
         CHECK_EQ(runLlmPlanner(a), 0);
         const auto plan = Plan::fromJson(slurp(d / "plan.json"));
@@ -343,7 +344,7 @@ int main()
             return fake::Reply{"VERDICT: accept\n"};
         });
         auto a = args(d, engine);
-        put(d / "design.md", "## app\nA counter page.\nSplit: divide\n\n## app.alpha\nProvides: alpha(n)\nObservable: alpha adds one\nCheck: it is exported\nSplit: write - one function\n");
+        recorded::put(d / "design.md", "## app\nA counter page.\nSplit: divide\n\n## app.alpha\nProvides: alpha(n)\nObservable: alpha adds one\nCheck: it is exported\nSplit: write - one function\n");
         a.push_back("--plan-review");
         CHECK_EQ(runLlmPlanner(a), 0);
         const auto plan = Plan::fromJson(slurp(d / "plan.json"));
@@ -353,7 +354,7 @@ int main()
     }
     {   // Round 6: a planning job stopped by the cap after its review changed the brief, run again, asks only for what it had not been answered
         const fs::path d = makeTempDir("module-cards-resumed");
-        put(d / "design-brief.md", "Kit: web/app@1\n\nNumbers are whole numbers.\n");
+        recorded::put(d / "design-brief.md", "Kit: web/app@1\n\nNumbers are whole numbers.\n");
         const auto paid = [&](const fake::Engine& e) {
             auto a = args(d, e);
             a[3] += ",offmachine=1";

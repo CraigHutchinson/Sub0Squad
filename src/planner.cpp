@@ -495,7 +495,7 @@ static int llmPlanner(const std::vector<std::string>& args)
         reviewEngineBase = std::move(*parsed);
     }
     /// `plan-review.json`: every round so far, as the portal and the plan benchmark read it.
-    const auto writePlanReview = [&]() -> std::string {
+    const auto writePlanReview = [&](const std::string& planKey) {
         json::Writer rw;
         rw.beginObject().kv("schema", "plan-review-1").key("rounds").beginArray();
         for (const auto& rd : planReviewRounds) {
@@ -515,24 +515,20 @@ static int llmPlanner(const std::vector<std::string>& args)
         rw.endArray().endObject();
         for (const auto& line : planReviewRounds.empty() ? std::vector<std::string>{} : planReviewRounds.back().dropped)
             std::println(stderr, "llm-planner: plan-review: a finding line could not be read and is not judged: {}", line);
-        const std::string text = rw.take() + "\n";
-        writeFile(dir / "plan-review.json", text);
-        return text;
+        (void)keepArtefact(dir, artefact::planReview, {}, rw.take() + "\n", "plan-reviewer", planKey);
     };
     int planReviewsDone = 0;
     bool unmetCallsShown = false;
-    std::string designBriefText;
-    if (fs::exists(dir / "design-brief.md")) designBriefText = slurp(dir / "design-brief.md");
+    std::string designBriefText = readArtefact(dir, artefact::designBrief, {});
     // The plan review writes what it settles into the brief. A planning job repeating one that lost a call starts from the brief that job was given, or none of
     // the cards and replies already paid for would answer its requests.
     const fs::path briefGiven = dir / "planner" / "brief-as-given.md", briefLeft = dir / "planner" / "brief-as-left.md";
     if (model.resuming() && fs::exists(briefLeft) && fs::exists(briefGiven) && slurp(briefLeft) == designBriefText) {
         designBriefText = slurp(briefGiven);
-        writeFile(dir / "design-brief.md", designBriefText);
+        (void)keepArtefact(dir, artefact::designBrief, {}, designBriefText, "planner");
     }
     if (!designBriefText.empty()) writeFile(briefGiven, designBriefText);
-    std::string designDocText;
-    if (fs::exists(dir / "design.md")) designDocText = slurp(dir / "design.md");
+    const std::string designDocText = readArtefact(dir, artefact::design, {});
     // A module design (--design, written by an earlier stage): the planner is told its leaves and the plan is held to them.
     std::optional<DesignProjection> design;
     if (std::find(args.begin(), args.end(), "--design") != args.end()) {

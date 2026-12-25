@@ -92,7 +92,6 @@ int planPerModule(PlanningRun& run)
     auto& engine = run.engine;
     auto& model = run.model;
     auto& storeDir = run.storeDir;
-    auto& runStore = run.runStore;
     auto& designBriefText = run.designBriefText;
     auto& design = run.design;
     auto& slots = run.slots;
@@ -104,7 +103,7 @@ int planPerModule(PlanningRun& run)
     auto& scaffoldProblems = run.scaffoldProblems;
     auto& record = run.record;
     std::string kitId = jobArg(args, "kit");
-    if (kitId.empty()) kitId = kitOfDesign(files::slurp(dir / "design-brief.md"), request, kits);
+    if (kitId.empty()) kitId = kitOfDesign(readArtefact(dir, artefact::designBrief, {}), request, kits);
     const KitManifest* kitPtr = kits.find(kitId);
     const std::string testSuffix = kitPtr && !kitPtr->testSuffix.empty() ? kitPtr->testSuffix : ".test.mjs";
     const bool isWebApp = kitPtr && kitPtr->planRules == "web-modules";
@@ -463,8 +462,8 @@ int planPerModule(PlanningRun& run)
     };
     fixStaticScaffolds();
 
-    PlanPublisher publisher{runStore, storeDir};
-    publisher.publishPlan(finalPlan.toJson(), "planning/design@r1");
+    PlanPublisher publisher{storeDir};
+    publisher.publishPlan(finalPlan.toJson(), latestKey(dir, artefact::design));
     ModuleSet modules{.design = *design,
                       .totalCalls = totalCalls,
                       .slugOf = slugOf,

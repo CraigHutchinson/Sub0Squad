@@ -615,7 +615,7 @@ void gate(const GateRequest& req, GateOutcome& out, std::unique_ptr<Loaded>& l, 
         dreq.drive = true;
         const Delivery driven = l->runner->deliver(dreq);
         if (!driven.driven.empty() && driven.driven.find("drive: not checked:") == std::string::npos) {
-            writeFile(attemptDir / "drive.txt", driven.driven);
+            leave(req, artefact::passDrive, driven.driven);
             std::error_code ec;
             if (fs::exists(ws.root / "drive.png", ec)) fs::copy_file(ws.root / "drive.png", attemptDir / "drive.png", fs::copy_options::overwrite_existing, ec);
             std::vector<std::string> entryDefects;
@@ -952,7 +952,7 @@ int runIntegrate(const std::filesystem::path& workflowDir, std::chrono::millisec
     }
     if (!done.warning.empty()) std::println("WARNING: {}", done.warning);
     if (req.drive) {
-        writeFile(workflowDir / "drive.txt", done.driven);
+        (void)keepArtefact(workflowDir, artefact::drive, {}, done.driven, "gate");
         std::print("{}", done.driven);
         if (driveStrict) {
             std::string defects;

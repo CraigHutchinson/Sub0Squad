@@ -106,13 +106,10 @@ void collectProjectFiles(const fs::path& sandbox, std::vector<std::pair<std::str
     };
 
     // Include workflow planning artefacts so they are viewable in the portal even before product/ exists.
-    static constexpr std::string_view kPlanningFiles[] = {"design-vision.md", "design-brief.md", "design.md", "design-review.md", "plan.json", "plan.candidate.json", "plan-review.json", "drive.txt", "validation-report.md"};
-    for (const std::string_view name : kPlanningFiles) {
-        fs::path verified;
-        if (insideSandbox(sandbox, std::string{name}, verified) && fs::is_regular_file(verified, ec)) {
-            addEntry("planning/" + std::string{name}, slurp(verified));
-        }
-    }
+    const RunArtefacts record = RunArtefacts::load(sandbox, {});
+    for (const ArtefactKind& kind : artefact::all)
+        if (kind.scope == ArtefactScope::workflow)
+            if (const auto held = record.latest(kind, {})) addEntry("planning/" + std::string{kind.file}, withoutMachinePaths(held->text, sandbox));
 
     const fs::path projRoot = WorkflowLayout{sandbox}.productDir();
     if (fs::is_directory(projRoot, ec)) {
@@ -1156,7 +1153,7 @@ std::string pageForLayer(std::string_view layer)
 {
     if (layer == "runs" || layer == "settings") return "sub0squad/runs";
     if (layer == "orchestration") return "sub0squad/work";
-    if (layer == "concerns" || layer == "issues" || layer == "harness") return "sub0squad/attention";   // harness: the developer option's reports
+    if (layer == "concerns" || layer == "issues" || layer == "review" || layer == "harness") return "sub0squad/attention";   // harness: the developer option's reports
     return "sub0squad/workers";
 }
 
@@ -1414,7 +1411,7 @@ std::string nodeDetailReply(const RpcRequest& req, const std::vector<WorkflowSou
     const RunArtefacts record = RunArtefacts::load(ws->sandbox, nodeArg);
     for (const auto& [attempt, pDir] : passDirs) {
         const ArtefactPlace at{std::string{nodeArg}, attempt};
-        const std::string gateText = excerptUtf8(record.text(artefact::gateText, at), 4096);
+        const std::string gateText = excerptUtf8(withoutMachinePaths(record.text(artefact::gateText, at), ws->sandbox), 4096);
         const std::string failureText = readSandboxFile(pDir, "failure.json");
         const std::string verdictText = record.text(artefact::verdict, at);
         const std::string gapText = readSandboxFile(pDir, "gaps.json");
@@ -1439,11 +1436,12 @@ std::string artifactsReply(const RpcRequest& req, const std::vector<WorkflowSour
     const WorkflowLayout layout{it->sandbox};
     const fs::path prodDir = layout.productDir();
 
-    // The run's records are the workflow directory's (`isWorkflowArtifact`); the product holds only what was built, and its copy of the checks is the
-    // runner's working copy, never read here.
-    const std::string driveText = excerptUtf8(readSandboxFile(it->sandbox, "drive.txt"), 16384);
-    const std::string validationReport = excerptUtf8(readSandboxFile(it->sandbox, "validation-report.md"), 8192);
-    const std::string projectChecks = readSandboxFile(it->sandbox, "project-checks.json");
+    // From the run's record; the product holds only what was built, and its copy of the checks is the runner's working copy, never read here.
+    const RunArtefacts record = RunArtefacts::load(it->sandbox, {});
+    const auto shown = [&](const ArtefactKind& kind) { return withoutMachinePaths(record.text(kind, {}), it->sandbox); };
+    const std::string driveText = excerptUtf8(shown(artefact::drive), 16384);
+    const std::string validationReport = excerptUtf8(shown(artefact::validationReport), 8192);
+    const std::string projectChecks = shown(artefact::projectChecks);
 
     std::vector<std::string> screenshots;
     std::error_code ec;

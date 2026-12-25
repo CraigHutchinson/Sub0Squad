@@ -100,10 +100,11 @@ int cmdBundle(const RuntimePaths& paths, int argc, char** argv)
     if (hasStore) loaded = loadRunStore(storeDir);
 
     if (wantPlan) {
-        appendFile("Design Brief (`design-brief.md`)", wfDir / "design-brief.md", "");
-        appendFile("Design (`design.md`)", wfDir / "design.md", "");
-        appendFile("Held plan: the best one reviewed (`plan.candidate.json`)", wfDir / "plan.candidate.json", "json");
-        appendFile("Plan Review (`plan-review.json`)", wfDir / "plan-review.json", "json");
+        const RunArtefacts record = RunArtefacts::load(wfDir, {});
+        appendText("Design Brief (`design-brief.md`)", record.text(artefact::designBrief, {}), "");
+        appendText("Design (`design.md`)", record.text(artefact::design, {}), "");
+        appendText("Held plan: the best one reviewed (`plan.candidate.json`)", record.text(artefact::planCandidate, {}), "json");
+        appendText("Plan Review (`plan-review.json`)", record.text(artefact::planReview, {}), "json");
         if (loaded) {
             sub0canvas::Query pq;
             pq.layers.insert("planning");
@@ -186,11 +187,7 @@ int cmdBundle(const RuntimePaths& paths, int argc, char** argv)
     }
 
     // A bundle is made to be handed on: the texts in it (a report, a gate's findings) name files from the workflow's directory, never this machine's.
-    std::string result = out.str();
-    const std::string wfHere = fs::weakly_canonical(wfDir, ec).generic_string();
-    const char* home = std::getenv("HOME");
-    for (const auto& [place, word] : {std::pair<std::string, std::string_view>{wfHere + "/", ""}, {wfHere, "."}, {home && std::string_view{home}.size() > 1 ? home : "", "~"}})
-        for (std::size_t at = 0; !place.empty() && (at = result.find(place, at)) != std::string::npos; at += word.size()) result.replace(at, place.size(), word);
+    const std::string result = withoutMachinePaths(out.str(), wfDir);
     if (!outFile.empty()) {
         std::ofstream ofs(outFile, std::ios::binary | std::ios::trunc);
         if (!ofs) { std::println(stderr, "project bundle: cannot write '{}'", outFile); return 1; }

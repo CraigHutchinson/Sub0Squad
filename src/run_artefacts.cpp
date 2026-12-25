@@ -12,6 +12,7 @@
 #include <format>
 #include <functional>
 #include <mutex>
+#include <print>
 #include <set>
 
 namespace sub0squad {
@@ -225,6 +226,30 @@ std::expected<std::string, std::string> writeArtefact(const fs::path& dir, const
     if (const auto written = sub0platform::writeFile(copy, text); !written)
         return std::unexpected("cannot write '" + copy.generic_string() + "': " + written.error().what());
     return publishRevision(dir, kind, place, text, actor, derivedFrom, false);
+}
+
+bool keepArtefact(const fs::path& dir, const ArtefactKind& kind, const ArtefactPlace& place, std::string_view text, const std::string& actor, const std::string& derivedFrom)
+{
+    const auto done = writeArtefact(dir, kind, place, text, actor, derivedFrom);
+    if (!done) std::println(stderr, "{}: {}", actor, done.error());
+    return done.has_value();
+}
+
+std::string latestKey(const fs::path& dir, const ArtefactKind& kind)
+{
+    const auto held = RunArtefacts::load(dir, {}).latest(kind, {});
+    return held ? held->key : std::string{};
+}
+
+std::string withoutMachinePaths(std::string text, const fs::path& dir)
+{
+    std::error_code ec;
+    const std::string here = fs::weakly_canonical(dir, ec).generic_string();
+    const char* home = std::getenv("HOME");
+    const std::pair<std::string, std::string_view> places[] = {{here + "/", ""}, {here, "."}, {home && std::string_view{home}.size() > 1 ? home : "", "~"}};
+    for (const auto& [place, word] : places)
+        for (std::size_t at = 0; place.size() > 1 && (at = text.find(place, at)) != std::string::npos; at += word.size()) text.replace(at, place.size(), word);
+    return text;
 }
 
 std::expected<std::string, std::string> appendArtefact(const fs::path& dir, const ArtefactKind& kind, const ArtefactPlace& place, std::string_view text, const std::string& actor)

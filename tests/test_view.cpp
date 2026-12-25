@@ -140,7 +140,7 @@ int main()
         Plan plan;
         for (const char* id : {"dev-a", "dev-b"}) { plan.items.emplace_back(); plan.items.back().id = id; plan.items.back().files = {std::string{id} + ".py"}; }
         CHECK(!agent::projectFiles({}, plan, dir, "dev-a").contains("@decisions/plan.md"));
-        CHECK(sub0platform::writeFile(dir / "design-brief.md", "# Brief\nshape\n## Decisions (binding)\n- names are lower case\n## Errata\nnone\n").has_value());
+        recorded::put(dir / "design-brief.md", "# Brief\nshape\n## Decisions (binding)\n- names are lower case\n## Errata\nnone\n");
         CHECK(accept(dir, "dev-b", {{"dev-b.py", "def secret(x):\n    return x * 41\n"}}, "dev-b").has_value());
         recorded::put(dir / "nodes/dev-a/pass-1/referee.json", setAsideJson({{"tests/t.py", "exact timing"}}));
         recorded::put(dir / "nodes/dev-a/pass-1/gate.txt", "GATE FAIL\n");

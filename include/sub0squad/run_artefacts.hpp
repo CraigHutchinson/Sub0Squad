@@ -40,6 +40,16 @@ struct ArtefactKind
 
 /// Every kind of artefact the record holds, the one table of them: a writer and a reader name one of these, never a file.
 namespace artefact {
+// What was planned, and what the planning was reviewed and checked by.
+inline constexpr ArtefactKind ideation{"planning", "ideation", "designer/ideation.md", ArtefactScope::workflow};   ///< a revision a round
+inline constexpr ArtefactKind designVision{"planning", "design-vision", "design-vision.md", ArtefactScope::workflow};
+inline constexpr ArtefactKind designBrief{"planning", "design-brief", "design-brief.md", ArtefactScope::workflow};
+inline constexpr ArtefactKind design{"planning", "design", "design.md", ArtefactScope::workflow};
+inline constexpr ArtefactKind designReview{"planning", "design-review", "design-review.md", ArtefactScope::workflow};
+inline constexpr ArtefactKind planCandidate{"planning", "plan-candidate", "plan.candidate.json", ArtefactScope::workflow};   ///< the best plan reviewed, where none could stand
+inline constexpr ArtefactKind planReview{"planning", "plan-review", "plan-review.json", ArtefactScope::workflow};
+inline constexpr ArtefactKind projectChecks{"planning", "project-checks", "project-checks.json", ArtefactScope::workflow};
+inline constexpr ArtefactKind validationReport{"planning", "validation-report", "validation-report.md", ArtefactScope::workflow};
 inline constexpr ArtefactKind plan{"planning", "plan", "plan.json", ArtefactScope::workflow};
 // What the harness found of a pass.
 inline constexpr ArtefactKind gateText{"gate", "gate-text", "gate.txt"};          ///< the gate's text for the worker
@@ -59,8 +69,12 @@ inline constexpr ArtefactKind disputeGiven{"guidance", "dispute-given", "dispute
 inline constexpr ArtefactKind repairGuidance{"guidance", "repair-guidance", "repair-guidance.txt"};
 inline constexpr ArtefactKind strategy{"guidance", "strategy", "strategy.json", ArtefactScope::node, true};
 inline constexpr ArtefactKind ownerRequirements{"guidance", "owner-requirements", "owner-requirements.txt", ArtefactScope::node, true};
+// What running the product showed.
+inline constexpr ArtefactKind drive{"evidence", "drive", "drive.txt", ArtefactScope::workflow};
+inline constexpr ArtefactKind passDrive{"evidence", "pass-drive", "drive.txt"};
 /// The table, for code that goes over every kind (the record check, a run recorded before the record).
-inline constexpr ArtefactKind all[] = {plan, gateText, verdict, failures, refusals, acceptance, review, secondReview, concerns, arbitration, referee, dispute, disputeGiven, repairGuidance, strategy,
+inline constexpr ArtefactKind all[] = {ideation, designVision, designBrief, design, designReview, planCandidate, planReview, plan, projectChecks, validationReport, drive, passDrive,
+                                       gateText, verdict, failures, refusals, acceptance, review, secondReview, concerns, arbitration, referee, dispute, disputeGiven, repairGuidance, strategy,
                                        ownerRequirements};
 }  // namespace artefact
 
@@ -98,6 +112,13 @@ struct ArtefactRevision
 [[nodiscard]] std::expected<std::string, std::string> writeArtefact(const std::filesystem::path& workflowDir, const ArtefactKind& kind, const ArtefactPlace& place,
                                                                    std::string_view text, const std::string& actor, const std::string& derivedFrom = {});
 
+/// `writeArtefact` for a writer that goes on without it: what could not be recorded is said on standard error, and false returned.
+bool keepArtefact(const std::filesystem::path& workflowDir, const ArtefactKind& kind, const ArtefactPlace& place, std::string_view text, const std::string& actor,
+                  const std::string& derivedFrom = {});
+/// The key of the latest revision of a workflow's artefact, "" when there is none: what another is `derivedFrom`.
+[[nodiscard]] std::string latestKey(const std::filesystem::path& workflowDir, const ArtefactKind& kind);
+/// `text` as it may leave the machine: paths inside the workflow directory relative to it, the user's home as `~`.
+[[nodiscard]] std::string withoutMachinePaths(std::string text, const std::filesystem::path& workflowDir);
 /// Adds `text` to the end of an artefact: a revision that holds all said before it. Threads of one job may add to the same one.
 [[nodiscard]] std::expected<std::string, std::string> appendArtefact(const std::filesystem::path& workflowDir, const ArtefactKind& kind, const ArtefactPlace& place,
                                                                     std::string_view text, const std::string& actor);

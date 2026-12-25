@@ -667,14 +667,14 @@ static int llmValidator(const std::vector<std::string>& args)
         return runner->run(req);
     };
 
-    const std::string vision = files::slurp(dir / "design-vision.md");
-    const std::string brief = files::slurp(dir / "design-brief.md");
-    std::string driveText = files::slurp(dir / "drive.txt");
+    const std::string vision = readArtefact(dir, artefact::designVision, {});
+    const std::string brief = readArtefact(dir, artefact::designBrief, {});
+    std::string driveText = readArtefact(dir, artefact::drive, {});
     std::vector<std::string> observables, numbered;   // the design's, in its order: what the report gives a row each
     std::vector<std::string> observableTests;          // for each, the test file of its module's tester item ("" when it has none)
     const std::vector<Obligation> obligations = obligationsOf(brief);
     std::vector<DesignModule> leaves;
-    if (const auto design = projectDesign(files::slurp(dir / "design.md"))) leaves = design->leaves;
+    if (const auto design = projectDesign(readArtefact(dir, artefact::design, {}))) leaves = design->leaves;
     for (const DesignModule& leaf : leaves) {
         std::string slug = leaf.id;
         for (char& ch : slug) ch = ch == '.' ? '-' : static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
@@ -720,6 +720,14 @@ static int llmValidator(const std::vector<std::string>& args)
     int unresolvedCount = 0;
     std::vector<std::string> sysTestsCreated;
 
+    // An edit undone: the product's files as they were, and the project checks recorded so too.
+    const auto putBack = [&](const std::map<std::string, std::optional<std::string>>& before) {
+        for (const auto& [path, prev] : before) {
+            if (prev) files::writeFile(project / path, *prev);
+            else fs::remove(project / path, ec);
+            if (prev && path == artefact::projectChecks.file) (void)keepArtefact(dir, artefact::projectChecks, {}, *prev, "validator");
+        }
+    };
     const auto refreshDrive = [&]() {
         // Remove stale per-journey screenshots so visual review only inspects screenshots from this drive run.
         for (fs::directory_iterator it(project, ec), end; !ec && it != end; it.increment(ec)) {
@@ -739,7 +747,7 @@ static int llmValidator(const std::vector<std::string>& args)
         const Delivery done = runner->deliver(dReq);
         if (!done.driven.empty()) {
             driveText = done.driven;
-            files::writeFile(dir / "drive.txt", driveText);
+            (void)keepArtefact(dir, artefact::drive, {}, driveText, "validator");
         }
         return done;
     };
@@ -831,7 +839,7 @@ static int llmValidator(const std::vector<std::string>& args)
         for (const auto& [path, content] : applyRepairReply(reply->content, readRepairFiles(project), l1Tests).changed) {
             if (!isCheckFile(path)) continue;
             files::writeFile(project / path, content);
-            if (path == "project-checks.json") files::writeFile(dir / path, content);
+            if (path == artefact::projectChecks.file) (void)keepArtefact(dir, artefact::projectChecks, {}, content, "validator");
             corrected.push_back(path);
         }
         return corrected;
@@ -928,15 +936,8 @@ static int llmValidator(const std::vector<std::string>& args)
                         std::println(stderr, "llm-validate: the audit's project checks dropped {} journey(s) that covered what no new one does; kept", carried.size());
                     }
                     files::writeFile(project / "project-checks.json", checks);
-                    files::writeFile(dir / "project-checks.json", checks);
+                    (void)keepArtefact(dir, artefact::projectChecks, {}, checks, "validator");
                     updatedProjectChecks = true;
-                    if (runStore) {
-                        const std::string bodyId = storeBody(storeDir, checks);
-                        sub0canvas::ItemInput in;
-                        in.item = {"planning", 0, "project-checks", std::format("project-checks (rev {})", round), "project-checks.json", {}, std::format("planning/project-checks@r{}", round)};
-                        in.data = std::format("{{\"kind\":\"project-checks\",\"revision\":{},\"bodyId\":\"{}\",\"bytes\":{}}}", round, bodyId, checks.size());
-                        (void)runStore->putItem("planning", "validator", in);
-                    }
                     continue;
                 }
                 if (!kit.testSuffix.empty() && !b.path.ends_with(kit.testSuffix)) continue;
@@ -1161,25 +1162,14 @@ static int llmValidator(const std::vector<std::string>& args)
                     for (const auto& one : repaired) list += one + "\n";
                     files::writeFile(repairedList, list);
                 }
-                if (e.path == "project-checks.json") {
-                    files::writeFile(dir / "project-checks.json", e.content);
-                    if (runStore) {
-                        sub0canvas::ItemInput in;
-                        in.item = {"planning", 0, "project-checks", "Scriptable UI journey checks", "project-checks.json", {}, "planning/project-checks"};
-                        in.data = e.content;
-                        (void)runStore->putItem("planning", "validator", in);
-                    }
-                }
+                if (e.path == artefact::projectChecks.file) (void)keepArtefact(dir, artefact::projectChecks, {}, e.content, "validator");
             }
 
             // Fast scoped L1 ratchet: run only L1 test files affected by the edited modules first (full L1 verified before accepting `fixed`).
             const auto affectedL1 = selectAffectedL1(l1List, acceptedEdits, project);
             const RunReport l1Rep = runSuite(affectedL1);
             if (!l1Rep.complete || l1Rep.leafFailed() > 0 || !l1Rep.loadErrors.empty() || !l1Rep.buildErrors.empty()) {
-                for (const auto& [path, prev] : snapshot) {
-                    if (prev) files::writeFile(project / path, *prev);
-                    else fs::remove(project / path, ec);
-                }
+                putBack(snapshot);
                 extraNote = "Rolled back: edit regressed protected L1 unit tests:\n" + formatFailureSummary(l1Rep);
                 continue;
             }
@@ -1197,10 +1187,7 @@ static int llmValidator(const std::vector<std::string>& args)
             if (testsClean && affectedL1.size() < l1List.size()) {
                 const RunReport fullL1Rep = runSuite(l1List);
                 if (!fullL1Rep.complete || fullL1Rep.leafFailed() > 0 || !fullL1Rep.loadErrors.empty() || !fullL1Rep.buildErrors.empty()) {
-                    for (const auto& [path, prev] : snapshot) {
-                        if (prev) files::writeFile(project / path, *prev);
-                        else fs::remove(project / path, ec);
-                    }
+                    putBack(snapshot);
                     extraNote = "Rolled back: edit regressed full L1 unit suite:\n" + formatFailureSummary(fullL1Rep);
                     continue;
                 }
@@ -1276,7 +1263,7 @@ static int llmValidator(const std::vector<std::string>& args)
     const Delivery done = runner->deliver(delivReq);
     if (!done.driven.empty()) {
         driveText = done.driven;
-        files::writeFile(dir / "drive.txt", driveText);
+        (void)keepArtefact(dir, artefact::drive, {}, driveText, "validator");
     }
     if (done.ok) writeReport(*plan, kit, done, dir);
 
@@ -1310,24 +1297,10 @@ static int llmValidator(const std::vector<std::string>& args)
         reportMd << observableTable(observables, driveText, byTests);
     }
     reportMd << obligationTable(obligations, leaves);
-    // The store takes a JSON object: the text goes to the run's bodies and the item names it. A refusal is said, never dropped.
-    const auto publish = [&](const char* layer, sub0canvas::ItemInput& in, std::string_view kind, std::string_view path, const std::string& text) {
-        json::Writer w;
-        w.beginObject().kv("kind", kind).kv("path", path).kv("bodyId", storeBody(storeDir, text)).kv("bytes", static_cast<std::int64_t>(text.size()));
-        w.endObject();
-        in.data = w.take();
-        if (const auto put = runStore->putItem(layer, "validator", in); !put)
-            std::println(stderr, "llm-validate: the run record refused '{}': {}", path, put.error());
-    };
     // A browser that could not start says nothing about the product: the run is paused for the host's repair, not failed or passed.
     const bool noBrowser = driveText.find("S0Q-INFRA:") != std::string::npos;
     if (noBrowser) reportMd << "## Browser\n- **NOT VERIFIED**: the browser could not start, so nothing above was checked in it\n\n";
-    files::writeFile(dir / "validation-report.md", reportMd.str());
-    if (runStore) {
-        sub0canvas::ItemInput vr;
-        vr.item = {"planning", 0, "validation-report", "Post-build integration, drive & visual validation report", "validation-report.md", {}, "planning/validation-report"};
-        publish("planning", vr, "validation-report", "validation-report.md", reportMd.str());
-    }
+    (void)keepArtefact(dir, artefact::validationReport, {}, reportMd.str(), "validator");
 
     if (noBrowser) {
         std::println(stderr, "VALIDATION NOT VERIFIED: the browser could not start (see validation-report.md)");
@@ -1340,7 +1313,7 @@ static int llmValidator(const std::vector<std::string>& args)
         if (!restored) std::println(stderr, "llm-validate: the enhancement could not be taken back: {}", restored.error());
         else if (*restored) {
             std::println("ENHANCEMENT ROLLED BACK: the improved product did not pass validation; the version that had passed is put back");
-            files::writeFile(dir / "validation-report.md", reportMd.str() + "## Enhancement rolled back\n\nThe improved product did not pass; the product is the version validated before it.\n");
+            (void)keepArtefact(dir, artefact::validationReport, {}, reportMd.str() + "## Enhancement rolled back\n\nThe improved product did not pass; the product is the version validated before it.\n", "validator");
             return 0;
         }
         std::println(stderr, "VALIDATION FAIL: {} unresolved integration/system issue(s) (see validation-report.md)", unresolvedCount + (done.ok ? 0 : 1));

@@ -291,7 +291,7 @@ int planAsDocument(PlanningRun& run)
                         if (!revReply) { std::println(stderr, "llm-planner: plan-review round {} failed: {}", planReviewsDone, revReply.error()); continue; }
                         const PlanReply said = readPlanReply(revReply->content);
                         planReviewRounds.push_back({.round = planReviewsDone, .turn = turn, .verdict = said.verdict, .raw = revReply->content, .findings = said.findings, .dropped = said.dropped});
-                        (void)writePlanReview();
+                        writePlanReview({});
                         std::println(stderr, "llm-planner: plan-review round {}: {} ({} finding(s))", planReviewsDone, said.verdict, said.findings.size());
                         if (said.verdict == "none") { reviewEngine.thinking = false; continue; }   // the reply did not fit: the same request again would be cut off the same way
                         judged = true;
@@ -301,7 +301,7 @@ int planAsDocument(PlanningRun& run)
                     }
                     if (!judged) {
                         std::println(stderr, "llm-planner: the plan as it stands was not reviewed: it is held");
-                        writeFile(dir / "plan.candidate.json", plan->toJson());
+                        (void)keepArtefact(dir, artefact::planCandidate, {}, plan->toJson(), "planner");
                         record(false, turn);
                         return 1;
                     }
