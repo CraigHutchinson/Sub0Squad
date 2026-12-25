@@ -242,6 +242,9 @@ std::vector<std::pair<std::string, std::string>> itemTexts(const fs::path& workf
     return out;
 }
 
+/// Said of a run from before the record, whose store holds none of what its roles handed each other: an empty answer would read as "nothing was found".
+constexpr const char* kNoRecord = "this run is from before its artefacts were recorded as items: its plan, gate findings and reviews are files in its directory (`project bundle` shows its plan)";
+
 }  // namespace
 
 int cmdItems(const RuntimePaths& paths, int argc, char** argv)
@@ -278,7 +281,7 @@ int cmdItems(const RuntimePaths& paths, int argc, char** argv)
     const std::size_t hidden = wanted(every).size() - items.size();
     if (jsonOut) {
         json::Writer w;
-        w.beginObject().kv("workflow", dir->filename().string()).kv("hidden", static_cast<std::int64_t>(hidden)).key("items").beginArray();
+        w.beginObject().kv("workflow", dir->filename().string()).kvBool("recorded", hasRecord(*dir)).kv("hidden", static_cast<std::int64_t>(hidden)).key("items").beginArray();
         for (const auto* it : items) {
             const auto held = texts ? itemTexts(*dir, *it) : std::vector<std::pair<std::string, std::string>>{};
             writeItem(w, loaded.store, *it, texts ? &held : nullptr);
@@ -291,6 +294,7 @@ int cmdItems(const RuntimePaths& paths, int argc, char** argv)
         std::println("{:<9} {}  {}", sub0canvas::stateName(it->state), it->item.key, it->item.title);
         if (texts) for (const auto& [field, text] : itemTexts(*dir, *it)) std::println("{}", text);
     }
+    if (!hasRecord(*dir)) std::println(stderr, "{}", kNoRecord);
     if (hidden > 0) std::println(stderr, "{} item(s) are private to this machine (--private shows them)", hidden);
     return 0;
 }
@@ -311,7 +315,11 @@ int cmdShow(const RuntimePaths& paths, int argc, char** argv)
     if (!dir) { std::println(stderr, "project show: {}", dir.error()); return 2; }
     const LoadedRunStore loaded = loadRunStore(*dir / "store");
     const auto* it = loaded.store.item(key);
-    if (!it) { std::println(stderr, "project show: the run has no item '{}' (`project items {}`)", key, target); return 1; }
+    if (!it) {
+        std::println(stderr, "project show: the run has no item '{}' (`project items {}`)", key, target);
+        if (!hasRecord(*dir)) std::println(stderr, "{}", kNoRecord);
+        return 1;
+    }
     const auto texts = itemTexts(*dir, *it);
     if (jsonOut) {
         json::Writer w;

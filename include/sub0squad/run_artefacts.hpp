@@ -117,6 +117,8 @@ bool keepArtefact(const std::filesystem::path& workflowDir, const ArtefactKind& 
                   const std::string& derivedFrom = {});
 /// The key of the latest revision of a workflow's artefact, "" when there is none: what another is `derivedFrom`.
 [[nodiscard]] std::string latestKey(const std::filesystem::path& workflowDir, const ArtefactKind& kind);
+/// Whether the run has a record: false for one from before it, whose artefacts are files until the first is published to it.
+[[nodiscard]] bool hasRecord(const std::filesystem::path& workflowDir);
 /// `text` as it may leave the machine: paths inside the workflow directory relative to it, the user's home as `~`.
 [[nodiscard]] std::string withoutMachinePaths(std::string text, const std::filesystem::path& workflowDir);
 /// Adds `text` to the end of an artefact: a revision that holds all said before it. Threads of one job may add to the same one.

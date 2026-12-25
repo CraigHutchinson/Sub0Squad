@@ -241,6 +241,8 @@ std::string latestKey(const fs::path& dir, const ArtefactKind& kind)
     return held ? held->key : std::string{};
 }
 
+bool hasRecord(const fs::path& dir) { return !recordSegments(dir / "store").empty(); }
+
 std::string withoutMachinePaths(std::string text, const fs::path& dir)
 {
     std::error_code ec;

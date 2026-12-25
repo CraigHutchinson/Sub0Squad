@@ -679,6 +679,9 @@ int main(int, char** argv)
         CHECK(all.find(sq.home().string()) == std::string::npos);
         const std::string node = sq.cli({"project", "bundle", wfDir.string(), "--scope", "node:app"}).out;
         CHECK(node.find("fault of app") != std::string::npos && node.find("fault of dev-app") == std::string::npos);
+        // A run from before the record says so, rather than that nothing was found.
+        CHECK(sq.cli({"project", "items", wfDir.string()}, true).out.find("before its artefacts were recorded") != std::string::npos);
+        CHECK(sq.cli({"project", "items", wfDir.string(), "--json"}).out.find("\"recorded\":false") != std::string::npos);
         // Any reader outside the program asks for the record by layer, kind and node; what names this machine is counted, and shown only when asked for.
         recorded::put(wfDir / "nodes" / "app" / "pass-1" / "gate.txt", "GATE FAIL: 1 of 2 tests failed\n");
         recorded::put(wfDir / "nodes" / "app" / "pass-1" / "gate.txt", "GATE FAIL in " + wfDir.string() + "/ws\n");
