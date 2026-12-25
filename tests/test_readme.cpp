@@ -39,8 +39,14 @@ int main(int argc, char** argv)
     CHECK(commands.size() >= 11);   // doctor, up, do, wait, status, process list/add, do --process, wait, process show, down
 
     const fs::path home = makeTempDir("readme");
-    keepTempDir(home);   // test_golden_run reads the run this test leaves
-    if (argc > 3) std::ofstream{argv[3], std::ios::binary | std::ios::trunc} << home.string() << "\n";
+    if (argc > 3) {   // handed on to test_golden_run, which reads this run after this program ended: the next run of this test removes it
+        std::string before;
+        std::getline(std::ifstream{argv[3]}, before);
+        if (const fs::path last{before}; last.filename().string().starts_with("s0q-readme-")) removeTree(last);
+        std::ofstream{argv[3], std::ios::binary | std::ios::trunc} << home.string() << "\n";
+        std::erase(gTempDirs, home);
+    }
+    sub0platform::unsetEnvironment("SUB0SQUAD_TEST_TMP");   // this test's switch, not the program's: a run records the switches it was given
     sub0platform::setEnvironment("SUB0SQUAD_HOME", home.string());
     sub0platform::setEnvironment("SUB0SQUAD_EXIT_WITH", std::to_string(sub0platform::currentProcess()));   // `up`'s daemon ends with this test
     // Port 0: the portal takes a free pair from the system and `up` prints the one it got, so neither a real portal nor a parallel test can collide.

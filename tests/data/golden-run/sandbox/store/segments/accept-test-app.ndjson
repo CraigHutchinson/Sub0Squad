@@ -1,2 +1,2 @@
 {"schema":"canvas-events-1","document":"w-000001","producers":{"sub0squad":"accept-test-app"}}
-{"kind":"canvas.edit@1","writer":{"namespace":"squad","writer":"accept-test-app"},"lamport":1,"subject":"tests/cli.test.cpp","time":"2026-12-25T10:09:25Z","payload":{"path":"tests/cli.test.cpp","by":"test-app","base":"","result":"e6558ee8b14f29fd509697f0149ff6d7493683df","ops":[]}}
+{"kind":"canvas.edit@1","writer":{"namespace":"squad","writer":"accept-test-app"},"lamport":1,"subject":"tests/cli.test.cpp","time":"2026-12-25T17:47:39Z","payload":{"path":"tests/cli.test.cpp","by":"test-app","base":"","result":"e6558ee8b14f29fd509697f0149ff6d7493683df","ops":[]}}
