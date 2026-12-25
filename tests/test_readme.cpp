@@ -39,6 +39,7 @@ int main(int argc, char** argv)
     CHECK(commands.size() >= 11);   // doctor, up, do, wait, status, process list/add, do --process, wait, process show, down
 
     const fs::path home = makeTempDir("readme");
+    keepTempDir(home);   // test_golden_run reads the run this test leaves
     if (argc > 3) std::ofstream{argv[3], std::ios::binary | std::ios::trunc} << home.string() << "\n";
     sub0platform::setEnvironment("SUB0SQUAD_HOME", home.string());
     sub0platform::setEnvironment("SUB0SQUAD_EXIT_WITH", std::to_string(sub0platform::currentProcess()));   // `up`'s daemon ends with this test

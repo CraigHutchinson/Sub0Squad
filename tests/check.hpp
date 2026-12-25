@@ -53,6 +53,8 @@ inline void removeTree(const std::filesystem::path& p)
         std::this_thread::sleep_for(std::chrono::milliseconds(100));
     }
 }
+/// Keep a directory `makeTempDir` made: a later test reads it (a fixture another test consumes).
+inline void keepTempDir(const std::filesystem::path& dir) { std::erase(gTempDirs, dir); }
 /// The result of a test program. A passing one removes what it made: left to pile up (21,000 directories), the leftovers put tests past their time
 /// limits. A failing one keeps them to be read.
 inline int finish()
