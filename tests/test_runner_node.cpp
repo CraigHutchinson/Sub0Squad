@@ -336,6 +336,40 @@ void checkDeliver()
         CHECK(shaped.driven.find("check blank: PASS") != std::string::npos);
         CHECK(shaped.driven.find("check tucked: FAIL (mustShow missing/hidden: #tucked") != std::string::npos);
         CHECK(shaped.driven.find("check unseen: FAIL (mustShow missing/hidden: #unseen") != std::string::npos);
+        // `type` presses the field's keys and leaves the focus there, so what is pressed next reaches the page as a person's keys would: Enter in the first
+        // field moves on and the digit lands in the second. A list or slider, which keys cannot fill, is set and says so. A failing journey shows its steps.
+        ws.put("index.html", R"html(<!doctype html><title>x</title><input id="a" value="old"><input id="b"><select id="op"><option>plus</option><option>minus</option></select>
+<input id="r" type="range" max="9"><input id="off" disabled><input id="ro" readonly><div id="note" contenteditable>old</div><button id="go">Go</button><p id="out"></p><p id="keys"></p>
+<script>const $ = (id) => document.getElementById(id); let n = 0;
+$('a').addEventListener('keydown', (e) => { $('keys').textContent = 'keys ' + ++n; if (e.key === 'Enter') $('b').focus(); });
+for (const id of ['op', 'r']) $(id).addEventListener('change', (e) => { $('out').textContent += id + '=' + e.target.value + ' in ' + document.activeElement.id + ';'; });
+$('b').addEventListener('input', (e) => { $('out').textContent = 'b holds ' + e.target.value; });</script>)html");
+        ws.put("project-checks.json", R"json({"journeys":[
+          {"id":"moves","steps":[{"action":"type","selector":"#a","text":"6"},{"action":"press","key":"Enter"},{"action":"press","key":"2"}],"expect":{"domTextContains":["b holds 2","keys 2"]}},
+          {"id":"picked","steps":[{"action":"type","selector":"#op","text":"minus"},{"action":"type","selector":"#r","text":"7"}],"expect":{"domTextContains":["op=minus in op;r=7 in r;"]}},
+          {"id":"editable","steps":[{"action":"type","selector":"#note","text":"new"}],"expect":{"domTextContains":[{"selector":"#note","text":"new"}]}},
+          {"id":"disabled","steps":[{"action":"type","selector":"#off","text":"1"}]},
+          {"id":"readonly","steps":[{"action":"type","selector":"#ro","text":"1"}]},
+          {"id":"nofield","steps":[{"action":"type","selector":"#go","text":"1"}]},
+          {"id":"lost","steps":[{"action":"press","key":"2"},{"action":"type","selector":"#a","text":"6"},{"action":"press","key":"Enter"},{"action":"press","key":"Entr"}],"expect":{}}
+        ]})json");
+        const Delivery typed = ws.runner->deliver(drive);
+        if (!typed.driven.contains("check moves: PASS")) std::fprintf(stderr, "%s\n", typed.driven.c_str());
+        CHECK(typed.driven.contains("check moves: PASS\ncheck picked: PASS\ncheck editable: PASS\n"));   // a journey that passes shows no steps
+        CHECK(typed.driven.contains("check disabled: FAIL (type: #off did not take the focus"));
+        CHECK(typed.driven.contains("check readonly: FAIL (type: #ro did not take \"1\""));
+        CHECK(typed.driven.contains("check nofield: FAIL (type: #go is no field that takes text"));
+        CHECK(typed.driven.contains("check lost: FAIL (the drive could not run this journey"));
+        CHECK(typed.driven.contains("\n  step 1: press \"2\" -> body (no field took it)\n"
+                                    "  step 2: type #a \"6\" in body -> input#a, #a holds \"6\"\n"
+                                    "  step 3: press \"Enter\" in input#a -> input#b, input#b holds \"\"\n"
+                                    "  step 4: press \"Entr\" -> input#b"));
+        // With no journeys the drive clicks what a person could: not a hidden button, and not one something covers.
+        fs::remove(ws.root / "project-checks.json");
+        ws.put("index.html", R"html(<!doctype html><title>x</title><button hidden>Hidden</button><button style="position:absolute;top:80px;left:0" onclick="throw new Error('covered was clicked')">Covered</button>
+<div style="position:absolute;top:70px;left:0;width:200px;height:60px;z-index:2"></div><button onclick="this.textContent='Activated'">Activate</button>)html");
+        const Delivery probed = ws.runner->deliver(drive);
+        CHECK(probed.driven.contains("errors: 0, canvases: 0, buttons clicked: 1, domChanged: true"));
         ws.put("project-checks.json", "{\"journeys\": [");
         CHECK(ws.runner->deliver(drive).driven.find("check project-checks: FAIL (project-checks.json is not JSON") != std::string::npos);
         // ...and the prompt that asks for the file names exactly the fields the drive reads

@@ -232,6 +232,35 @@ int main()
             const std::string report = slurp(d / "validation-report.md");
             CHECK(report.contains("**UNRESOLVED**") && report.contains("## Final Visual Review\n- **PASS**"));
         }
+        {   // edits that are all refused count as a refusal: the second for the same thing ends the round, and the reply is shown labelled as what became of it
+            std::vector<std::string> turns;
+            fake::Engine engine([&](const fake::Request& r, int) -> fake::Reply {
+                const std::string all = r.all();
+                if (all.contains("VISUAL & UX REVIEWER")) return {finding};
+                if (!all.contains("REPAIR ENGINEER")) return {"CONVERGED\n"};
+                turns.push_back(r.last());
+                return {std::string{"=== EDIT: "} + kFile + " ===\n<<<<<<< SEARCH\nnothing like this\n=======\nx\n>>>>>>> REPLACE\n=== END EDIT ===\n"};
+            });
+            (void)validate(engine.profile(), "1");
+            CHECK_EQ(turns.size(), std::size_t{2});
+            CHECK(turns.size() == 2 && !turns[0].contains("# Your Previous Reply") && turns[1].contains("# Your Previous Reply (refused: ") && turns[1].contains("- not applied: "));
+            CHECK(slurp(d / "validation-report.md").contains("**UNRESOLVED** after 2 repair attempt(s)"));
+        }
+        {   // an edit that broke the unit tests is shown as rolled back, one that stands as applied
+            std::vector<std::string> turns;
+            const std::string edit = std::string{"=== EDIT: "} + kFile + " ===\n<<<<<<< SEARCH\nv = v % d\n=======\n";
+            fake::Engine engine([&](const fake::Request& r, int) -> fake::Reply {
+                const std::string all = r.all();
+                if (all.contains("VISUAL & UX REVIEWER")) return {finding};
+                if (!all.contains("REPAIR ENGINEER")) return {"CONVERGED\n"};
+                turns.push_back(r.last());
+                if (turns.size() > 2) return {"No repair is needed.\n"};
+                return {edit + (turns.size() == 1 ? "v = v / d" : "v = v % d  # remainder") + "\n>>>>>>> REPLACE\n=== END EDIT ===\n"};
+            });
+            (void)validate(engine.profile(), "1");
+            CHECK(turns.size() > 2 && turns[1].contains("# Your Previous Reply (rolled back: ") && turns[2].contains("# Your Previous Reply (applied: "));
+            std::ofstream(product / kFile, std::ios::binary) << sound;
+        }
         {   // a spent limit is no judgement: nothing is asked after it, no report is written over, and the job ends stopped, with its class (HTTP 502 it was)
             const fs::path runDir = d / "job";
             fs::create_directories(runDir);

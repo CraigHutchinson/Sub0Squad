@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { openPage, findChrome } from '../registry/parts/browser/files/tests/helpers/browser.mjs';
 
 if (findChrome()) {
-  const typed = "-1.5 (a%b) 'c' & #d $e !f \"g\"";
+  const typed = "-1.5 (a%b) 'c' & #d $e !f \"g\" é \u{1F600}";
   const page = await openPage({ html: '<meta charset="utf-8"><input id="t">' });
   await page.click('#t');
   await page.type(typed);

@@ -383,6 +383,127 @@ const toViewportPt = async (x, y) => {
   const py = (y >= 0 && y <= 1) ? Math.round(y * vp.h) : Math.round(y);
   return { x: px, y: py };
 };
+// Where a person's click reaches the target (a selector, a label's text, or the index of a button), or null when it is disabled, hidden or covered.
+const reachablePoint = (action, target) => page.eval((action, target) => {
+  const candidates = action === 'click' ? document.querySelectorAll(target) :
+    action === 'button' ? [...document.querySelectorAll('button')].slice(target, target + 1) :
+    [...document.querySelectorAll('button, [role="button"], a')].filter(el =>
+      (el.innerText || '').toLowerCase().includes(String(target).toLowerCase()));
+  for (const el of candidates) {
+    if (el.matches(':disabled') || el.closest('[inert], [aria-disabled="true"]')) continue;
+    let visible = true;
+    for (let parent = el; parent; parent = parent.parentElement) {
+      const style = getComputedStyle(parent);
+      if (style.display === 'none' || style.visibility !== 'visible' || Number(style.opacity) <= 0.01) {
+        visible = false;
+        break;
+      }
+    }
+    if (!visible) continue;
+    el.scrollIntoView({ block: 'center', inline: 'center' });
+    const r = el.getBoundingClientRect();
+    const left = Math.max(0, r.left), right = Math.min(innerWidth, r.right);
+    const top = Math.max(0, r.top), bottom = Math.min(innerHeight, r.bottom);
+    if (right <= left || bottom <= top) continue;
+    const x = (left + right) / 2, y = (top + bottom) / 2;
+    const hit = document.elementFromPoint(x, y);
+    if (hit && el.contains(hit)) return { x, y };
+  }
+  return null;
+}, action, target);
+// Types `text` into a field as a person does and leaves the focus there; returns why it did not, or null. A field that does not take the text (a number input
+// given "abc" holds "") leaves the journey proving nothing it says it typed, so the step fails. "1e999" stands in a number input as bad input and is typed.
+const typeInto = async (selector, text) => {
+  const field = await page.eval((sel) => {
+    const el = document.querySelector(sel);
+    if (!el) return null;
+    const tag = el.tagName;
+    const picked = tag === 'SELECT' || (tag === 'INPUT' && ['range', 'color', 'date', 'time', 'datetime-local', 'month', 'week'].includes(el.type));
+    const typed = tag === 'TEXTAREA' || el.isContentEditable || (tag === 'INPUT' && ['text', 'search', 'url', 'tel', 'email', 'password', 'number'].includes(el.type));
+    el.focus();
+    if (el.isContentEditable) getSelection().selectAllChildren(el);
+    return { picked, typed, focused: document.activeElement === el };
+  }, selector);
+  if (!field) return 'type target missing: ' + selector;
+  if (!field.picked && !field.typed) return 'type: ' + selector + ' is no field that takes text';
+  if (!field.focused) return 'type: ' + selector + ' did not take the focus (it is hidden or disabled, or the page moved the focus on)';
+  if (field.typed) await page.fill(selector, text);
+  else await page.eval((sel, value) => {   // no keys fill a list, a slider or a picker: it is set, and says so as it does when a person picks
+    const el = document.querySelector(sel);
+    el.value = value;
+    for (const type of ['input', 'change']) el.dispatchEvent(new Event(type, { bubbles: true }));
+  }, selector, text);
+  const now = await page.eval((sel) => {
+    const el = document.querySelector(sel);
+    return { value: String((el?.isContentEditable ? el.innerText : el?.value) ?? ''), bad: !!el?.validity?.badInput };
+  }, selector);
+  if (now.value === text || (now.bad && /^[-+.\deE]+$/.test(text))) return null;
+  return 'type: ' + selector + ' did not take ' + JSON.stringify(text) + ' (it holds ' + JSON.stringify(now.value) + ')';
+};
+// What has the focus, and what the step's target (else the focused element) holds: the trace a failing journey prints, one line a step.
+const focusNow = (selector) => page.eval((sel) => {
+  const el = document.activeElement ?? document.body;
+  const target = sel ? document.querySelector(sel) : el;
+  const holds = target && (target.isContentEditable ? target.innerText : /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName) ? target.value : null);
+  return { name: el.tagName.toLowerCase() + (el.id ? '#' + el.id : el.getAttribute('name') ? '[name=' + el.getAttribute('name') + ']' : ''),
+           field: el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName), holds: holds ?? null };
+}, selector ?? null).catch(() => ({ name: 'unknown', field: true, holds: null }));
+const stepLine = (step, n, before, after) => {
+  const { action, selector, text, key, x, y, from, to, ms, js, name } = step ?? {};
+  const quoted = [text, key, js].filter((v) => v != null).map((v) => JSON.stringify(v));
+  const places = [x != null || y != null ? [x, y] : null, from, to].filter(Boolean).map((v) => JSON.stringify(v));
+  const did = [action ?? 'step', selector, ...quoted, ...places, ms != null ? ms + ' ms' : null, name].filter((v) => v != null).join(' ').replace(/\s+/g, ' ');
+  const untaken = ['press', 'hold'].includes(action) && [...String(key ?? '')].length === 1 && !before.field && !after.field;
+  return '  step ' + n + ': ' + did.slice(0, 120) + (before.name === after.name ? '' : ' in ' + before.name) + ' -> ' + after.name +
+    (untaken ? ' (no field took it)' : after.holds === null ? '' : ', ' + (selector ?? after.name) + ' holds ' + JSON.stringify(after.holds.slice(0, 80)));
+};
+const runStep = async (step, fails) => {
+  const act = step.action || '';
+  if (act === 'wait') {
+    await new Promise((r) => setTimeout(r, Math.min(3000, Number(step.ms) || 300)));
+  } else if ((act === 'click' && step.selector) || (act === 'clickText' && step.text)) {
+    const target = step.selector || step.text;
+    const point = await reachablePoint(act, target).catch(() => null);
+    if (!point) {
+      fails.push(act + ' target missing or not reachable: ' + target);
+    } else {
+      await page.click(point);
+      buttonsClicked++;
+      await new Promise((r) => setTimeout(r, 150));
+    }
+  } else if (act === 'clickAt' && typeof step.x === 'number' && typeof step.y === 'number') {
+    buttonsClicked++;
+    await page.click(await toViewportPt(step.x, step.y));
+    await new Promise((r) => setTimeout(r, 150));
+  } else if (act === 'move' && typeof step.x === 'number' && typeof step.y === 'number') {
+    await page.move(await toViewportPt(step.x, step.y));
+    await new Promise((r) => setTimeout(r, 80));
+  } else if (act === 'drag' && Array.isArray(step.from) && Array.isArray(step.to)) {
+    const a = await toViewportPt(Number(step.from[0]), Number(step.from[1]));
+    const b = await toViewportPt(Number(step.to[0]), Number(step.to[1]));
+    await page.drag(a, b, { steps: Math.min(20, Number(step.steps) || 8) });
+    await new Promise((r) => setTimeout(r, 150));
+  } else if (act === 'press' && step.key) {
+    await page.keyDown(step.key);
+    await new Promise((r) => setTimeout(r, 80));
+    await page.keyUp(step.key);
+  } else if (act === 'hold' && step.key) {
+    await page.keyDown(step.key);
+    await new Promise((r) => setTimeout(r, Math.min(2000, Number(step.ms) || 250)));
+    await page.keyUp(step.key);
+  } else if (act === 'type' && step.selector && step.text != null) {
+    const refused = await typeInto(step.selector, String(step.text));
+    if (refused) fails.push(refused);
+  } else if (act === 'eval' && step.js) {
+    await page.eval((code) => { (new Function(code))(); }, step.js);
+  } else if (act === 'screenshot' && step.name) {
+    const sn = String(step.name).replace(/[^a-zA-Z0-9_-]/g, '-');
+    await page.screenshot('drive-' + sn + '.png');
+  } else {
+    fails.push('step not understood, so not run: ' + JSON.stringify(step));
+  }
+};
+let traceRoom = 200;   // lines, over all failing journeys: a runaway ceiling, so a check file that fails throughout does not bury the report
 if (projectChecks && Array.isArray(projectChecks.journeys) && projectChecks.journeys.length > 0) {
   const jList = projectChecks.journeys;   // every one: a journey kept for what it covers is driven, never left on paper
   const coversOf = (j) => Array.isArray(j.covers) && j.covers.length ? ' [' + j.covers.map(String).join(',').replace(/[^a-zA-Z0-9_,-]/g, '') + ']' : '';
@@ -395,92 +516,15 @@ if (projectChecks && Array.isArray(projectChecks.journeys) && projectChecks.jour
       await new Promise((r) => setTimeout(r, 700));
     }
     const errsBefore = page.errors.length;
-    const fails = [];
+    const fails = [], trace = [];
     try {   // a journey the drive cannot run fails alone, saying why: it never ends the drive and the journeys after it
     if ((j.steps || []).length > 25) fails.push('only the first 25 of ' + j.steps.length + ' steps were run');
+    let at = await focusNow();
     for (const step of (j.steps || []).slice(0, 25)) {
-      const act = step.action || '';
-      if (act === 'wait') {
-        await new Promise((r) => setTimeout(r, Math.min(3000, Number(step.ms) || 300)));
-      } else if ((act === 'click' && step.selector) || (act === 'clickText' && step.text)) {
-        const target = step.selector || step.text;
-        const point = await page.eval((action, target) => {
-          const candidates = action === 'click' ? document.querySelectorAll(target) :
-            [...document.querySelectorAll('button, [role="button"], a')].filter(el =>
-              (el.innerText || '').toLowerCase().includes(String(target).toLowerCase()));
-          for (const el of candidates) {
-            if (el.matches(':disabled') || el.closest('[inert], [aria-disabled="true"]')) continue;
-            let visible = true;
-            for (let parent = el; parent; parent = parent.parentElement) {
-              const style = getComputedStyle(parent);
-              if (style.display === 'none' || style.visibility !== 'visible' || Number(style.opacity) <= 0.01) {
-                visible = false;
-                break;
-              }
-            }
-            if (!visible) continue;
-            el.scrollIntoView({ block: 'center', inline: 'center' });
-            const r = el.getBoundingClientRect();
-            const left = Math.max(0, r.left), right = Math.min(innerWidth, r.right);
-            const top = Math.max(0, r.top), bottom = Math.min(innerHeight, r.bottom);
-            if (right <= left || bottom <= top) continue;
-            const x = (left + right) / 2, y = (top + bottom) / 2;
-            const hit = document.elementFromPoint(x, y);
-            if (hit && el.contains(hit)) return { x, y };
-          }
-          return null;
-        }, act, target).catch(() => null);
-        if (!point) {
-          fails.push(act + ' target missing or not reachable: ' + target);
-        } else {
-          await page.click(point);
-          buttonsClicked++;
-          await new Promise((r) => setTimeout(r, 150));
-        }
-      } else if (act === 'clickAt' && typeof step.x === 'number' && typeof step.y === 'number') {
-        buttonsClicked++;
-        await page.click(await toViewportPt(step.x, step.y));
-        await new Promise((r) => setTimeout(r, 150));
-      } else if (act === 'move' && typeof step.x === 'number' && typeof step.y === 'number') {
-        await page.move(await toViewportPt(step.x, step.y));
-        await new Promise((r) => setTimeout(r, 80));
-      } else if (act === 'drag' && Array.isArray(step.from) && Array.isArray(step.to)) {
-        const a = await toViewportPt(Number(step.from[0]), Number(step.from[1]));
-        const b = await toViewportPt(Number(step.to[0]), Number(step.to[1]));
-        await page.drag(a, b, { steps: Math.min(20, Number(step.steps) || 8) });
-        await new Promise((r) => setTimeout(r, 150));
-      } else if (act === 'press' && step.key) {
-        await page.keyDown(step.key);
-        await new Promise((r) => setTimeout(r, 80));
-        await page.keyUp(step.key);
-      } else if (act === 'hold' && step.key) {
-        await page.keyDown(step.key);
-        await new Promise((r) => setTimeout(r, Math.min(2000, Number(step.ms) || 250)));
-        await page.keyUp(step.key);
-      } else if (act === 'type' && step.selector && step.text != null) {
-        // A field that does not take the text (a number input given "abc" holds "") leaves the journey proving nothing it says it typed: it fails. What a
-        // script cannot set a person may still type: "1e999" stands in a number input, which reports it as bad input (calc-haiku-11: twelve repair attempts on
-        // a journey no product could pass). So the keys are pressed before the step is failed.
-        let held = await page.eval((sel, txt) => {
-          const el = document.querySelector(sel);
-          if (!el) return null;
-          el.value = String(txt); el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true }));
-          return String(el.value);
-        }, step.selector, step.text);
-        if (held !== null && held !== String(step.text)) {
-          await page.fill(step.selector, String(step.text));
-          const typed = await page.eval((sel) => { const el = document.querySelector(sel); return { value: String(el?.value ?? ''), bad: !!el?.validity?.badInput }; }, step.selector);
-          held = typed.bad && /^[-+.\deE]+$/.test(String(step.text)) ? String(step.text) : typed.value;
-        }
-        if (held === null) fails.push('type target missing: ' + step.selector);
-        else if (held !== String(step.text)) fails.push('type: ' + step.selector + ' did not take ' + JSON.stringify(String(step.text)) + ' (it holds ' + JSON.stringify(held) + ')');
-      } else if (act === 'eval' && step.js) {
-        await page.eval((code) => { (new Function(code))(); }, step.js);
-      } else if (act === 'screenshot' && step.name) {
-        const sn = String(step.name).replace(/[^a-zA-Z0-9_-]/g, '-');
-        await page.screenshot('drive-' + sn + '.png');
-      } else {
-        fails.push('step not understood, so not run: ' + JSON.stringify(step));
+      try { await runStep(step, fails); } finally {   // a step that throws is on the trace too
+        const now = await focusNow(step?.selector);
+        trace.push(stepLine(step, trace.length + 1, at, now));
+        at = now;
       }
     }
     await new Promise((r) => setTimeout(r, 250));
@@ -544,13 +588,20 @@ if (projectChecks && Array.isArray(projectChecks.journeys) && projectChecks.jour
     } catch (e) { fails.push('the drive could not run this journey: ' + String(e && e.message || e).slice(0, 200)); }
     await page.screenshot('drive-' + jid + '.png');
     journeyLines.push('check ' + jid + coversOf(j) + ': ' + (fails.length ? 'FAIL (' + fails.join('; ') + ')' : 'PASS'));
+    if (fails.length && traceRoom > 0) {
+      journeyLines.push(...trace.slice(0, traceRoom));
+      traceRoom -= trace.length;
+      if (traceRoom <= 0) journeyLines.push('  (the steps of further failing journeys are not shown)');
+    }
   }
 } else {
   // Generic fallback probe: click visible start/mode/action buttons first so apps with a splash or start menu enter live state.
   const buttons = await page.eval(() => document.querySelectorAll('button').length);
-  buttonsClicked = Math.min(buttons, 20);
-  for (let i = 0; i < buttonsClicked; i++) {
-    await page.eval((n) => { const b = document.querySelectorAll('button')[n]; if (b && b.offsetParent !== null) b.click(); }, i);
+  for (let i = 0; i < Math.min(buttons, 20); i++) {
+    const point = await reachablePoint('button', i);   // a real click, so a button something covers is not clicked, as no person could
+    if (!point) continue;
+    await page.click(point);
+    buttonsClicked++;
     await new Promise((r) => setTimeout(r, 150));
   }
   await new Promise((r) => setTimeout(r, 500));

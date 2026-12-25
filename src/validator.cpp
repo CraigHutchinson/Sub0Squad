@@ -1027,7 +1027,8 @@ static int llmValidator(const std::vector<std::string>& args)
         }
 
         bool fixed = false;
-        std::string extraNote, previousReply, unapplied;
+        std::string extraNote, previousReply, previousFate, unapplied;   // the note on the last attempt, its reply, what became of it, and its parts not applied
+        int attemptsMade = 0;
         // Keep a clean pre-round snapshot and a best-progress ratchet so L1-safe partial fixes are preserved across rounds.
         const auto preRoundSources = readProductSources(project, kit.testSuffix);
         auto bestSources = preRoundSources;
@@ -1040,9 +1041,10 @@ static int llmValidator(const std::vector<std::string>& args)
         std::set<std::string> seenReads;
         int readRounds = 0;
         for (int attempt = 1; attempt <= repairAttempts && !fixed; ++attempt) {
+            attemptsMade = attempt;
             events::progress(round - 1, validationRounds + 1, std::format("repairing integration/visual defects (round {}, attempt {})", round, attempt));
             const auto curSources = readProductSources(project, kit.testSuffix);
-            const std::string focus = driveText + "\n" + lastSummary + "\n" + extraNote;
+            const std::string focus = driveText + "\n" + lastSummary + "\n" + extraNote + unapplied;
             const auto curImgs = collectDriveImages(project);
             std::vector<std::string> repImageUris;
             for (const auto& [name, uri] : curImgs)   // the page as it stands, and each shot a finding names: a finding is judged from the shot it is about
@@ -1073,7 +1075,7 @@ static int llmValidator(const std::vector<std::string>& args)
                         held = *answer + "\n" + held;
                     return held.empty() ? held : "# Zoomed-In Source Lines (from your READ requests)\n" + held + "\n";
                 };
-                const std::string previous = extraNote.empty() || previousReply.empty() ? std::string{} : "# Your Previous Reply\n" + previousReply;
+                const std::string previous = previousReply.empty() ? std::string{} : std::format("# Your Previous Reply ({})\n{}", previousFate, previousReply);
                 const std::string user = composeTurn({{"request", "# Request\n" + request + "\n\n", 9, 0, {}},
                                                       {"brief", briefText.empty() ? briefText : briefText + "\n\n", 8, 0, fitted(briefText)},
                                                       {"view", sourcesAt(sourceRoom * static_cast<std::size_t>(3 - netTry) / 3), 4, turnRoom / 16, sourcesAt},
@@ -1083,7 +1085,7 @@ static int llmValidator(const std::vector<std::string>& args)
                                                       {"drive", drive.empty() ? drive : drive + "\n\n", 3, 0, fitted(drive)},
                                                       {"failures", "# Failing Tests, Drive & Visual Findings\n" + lastSummary + "\n", 9, 0, {}},
                                                       {"reads", readsAt(turnRoom), 5, turnRoom / 16, readsAt},
-                                                      {"note", extraNote.empty() ? std::string{} : "# Previous Attempt Note\n" + extraNote + "\n" + unapplied + "\n", 9, 0, {}},
+                                                      {"note", extraNote.empty() && unapplied.empty() ? std::string{} : "# Previous Attempt Note\n" + extraNote + "\n" + unapplied + "\n", 9, 0, {}},
                                                       {"previous", previous.empty() ? previous : previous + "\n\n", 1, 0, fitted(previous)}},
                                                      focus);
                 ++calls;
@@ -1101,16 +1103,20 @@ static int llmValidator(const std::vector<std::string>& args)
             }
 
             const RepairEdits repair = applyRepairReply(repReply->content, readRepairFiles(project), l1Tests);
-            // A retry is shown what it replied, and which parts of it were not applied: otherwise it can only guess what to change.
+            // A retry is shown what it replied, what became of it (else its text reads as part of the sources shown), and which parts of it were not applied.
             previousReply = repReply->content;
+            previousFate = "it held no edit";
             unapplied.clear();
             for (const auto& problem : repair.problems) unapplied += "- not applied: " + problem + "\n";
+            const agent::ModelCall asked{std::format("call/validator/repair/r{}-a{}", round, attempt), std::format("validator repair r{} a{}", round, attempt), "validator",
+                                         std::format("repair-r{}", round), "validator", attempt, calls};
             if (!repair.hasEdits) {
                 // A reply of reads costs no attempt while it asks for something new (the one read rule of every worker, with its runaway ceiling).
                 const std::vector<std::string> readAns = answerProductReads(repReply->content, readRepairFiles(project), seenReads,
                                                                            agent::projectReadRoom(engine->contextTokens, maxTokens));
                 if (!readAns.empty() && readRounds < agent::kReadCeiling) {
                     ++readRounds;
+                    previousFate = "read requests, answered above";
                     zoomedReads.insert(zoomedReads.end(), readAns.begin(), readAns.end());
                     extraNote = "Your requested source lines are shown above under 'Zoomed-In Source Lines'. Now reply with surgical === EDIT: <path> === patches to fix the root causes.";
                     --attempt;
@@ -1136,22 +1142,21 @@ static int llmValidator(const std::vector<std::string>& args)
                     }
                 }
                 extraNote = renderPrompt(factsOpen ? "validator/repair-facts-stand" : "validator/repair-findings-stand");
-                const agent::ModelCall asked{std::format("call/validator/repair/r{}-a{}", round, attempt), std::format("validator repair r{} a{}", round, attempt), "validator",
-                                             std::format("repair-r{}", round), "validator", attempt, calls};
                 if (model.refused(asked, "repair-without-edits", extraNote, repReply->content) >= 2) break;   // answered the same way twice running
                 continue;
             }
 
-            model.accepted({"", "", "validator", std::format("repair-r{}", round), "validator", attempt, calls});
+            if (repair.changed.empty()) {
+                previousFate = "refused: none of it was applied, the files shown are without it";
+                extraNote = repair.problems.empty() ? "Your edits leave every file as it is." : "None of your edits was applied:";
+                if (model.refused(asked, "repair-edits-refused", extraNote + "\n" + unapplied, repReply->content) >= 2) break;   // refused for the same thing twice running
+                continue;
+            }
+            model.accepted(asked);
             // Snapshot modified files so we can roll back cleanly on L1 regression or patch mismatch.
             std::map<std::string, std::optional<std::string>> snapshot;
             std::vector<PlanFile> acceptedEdits;
             for (const auto& [path, content] : repair.changed) acceptedEdits.push_back({path, content});
-            if (acceptedEdits.empty()) {
-                extraNote = repair.problems.empty() ? "No valid file edits provided." : "Edits failed to apply:\n";
-                for (const auto& problem : repair.problems) extraNote += "- " + problem + "\n";
-                continue;
-            }
             for (const auto& e : acceptedEdits) {
                 const fs::path target = project / e.path;
                 if (!snapshot.contains(e.path))
@@ -1165,11 +1170,13 @@ static int llmValidator(const std::vector<std::string>& args)
                 if (e.path == artefact::projectChecks.file) (void)keepArtefact(dir, artefact::projectChecks, {}, e.content, "validator");
             }
 
+            const std::string rolledBack = "rolled back: it broke the unit tests, the files shown are without it";
             // Fast scoped L1 ratchet: run only L1 test files affected by the edited modules first (full L1 verified before accepting `fixed`).
             const auto affectedL1 = selectAffectedL1(l1List, acceptedEdits, project);
             const RunReport l1Rep = runSuite(affectedL1);
             if (!l1Rep.complete || l1Rep.leafFailed() > 0 || !l1Rep.loadErrors.empty() || !l1Rep.buildErrors.empty()) {
                 putBack(snapshot);
+                previousFate = rolledBack;
                 extraNote = "Rolled back: edit regressed protected L1 unit tests:\n" + formatFailureSummary(l1Rep);
                 continue;
             }
@@ -1182,12 +1189,14 @@ static int llmValidator(const std::vector<std::string>& args)
             const RunReport fullRep = l2l3List.empty() ? l1Rep : runSuite(l2l3List);
             lastSummary = formatFailureSummary(fullRep);
             extraNote.clear();
+            previousFate = unapplied.empty() ? "applied: the files shown hold it, and what is listed above still fails" : "applied in part: the files shown hold the rest of it, and what is listed above still fails";
             bool testsClean = fullRep.complete && fullRep.leafFailed() == 0 && fullRep.loadErrors.empty() && fullRep.buildErrors.empty() && fullRep.leafCount() > 0;
             // Before declaring testsClean, verify the full L1 suite if we only ran a scoped subset above.
             if (testsClean && affectedL1.size() < l1List.size()) {
                 const RunReport fullL1Rep = runSuite(l1List);
                 if (!fullL1Rep.complete || fullL1Rep.leafFailed() > 0 || !fullL1Rep.loadErrors.empty() || !fullL1Rep.buildErrors.empty()) {
                     putBack(snapshot);
+                    previousFate = rolledBack;
                     extraNote = "Rolled back: edit regressed full L1 unit suite:\n" + formatFailureSummary(fullL1Rep);
                     continue;
                 }
@@ -1236,7 +1245,7 @@ static int llmValidator(const std::vector<std::string>& args)
         if (!fixed) {
             for (const auto& [path, body] : bestSources) files::writeFile(project / path, body);
             ++unresolvedCount;
-            reportMd << "- **UNRESOLVED** after " << repairAttempts << " repair attempt(s) (best score: " << bestFailed << " remaining, down from " << initialFailed << "):\n```\n" << lastSummary << "```\n\n";
+            reportMd << "- **UNRESOLVED** after " << attemptsMade << " repair attempt(s) (best score: " << bestFailed << " remaining, down from " << initialFailed << "):\n```\n" << lastSummary << "```\n\n";
         }
         if (fixed || bestFailed < initialFailed) {
             (void)refreshDrive();

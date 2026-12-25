@@ -346,7 +346,7 @@ export async function openPage({ root = process.cwd(), path = '/', html, url, wi
     const code = key === ' ' ? 'Space' : /^[a-z]$/i.test(key) ? 'Key' + key.toUpperCase() : /^\d$/.test(key) ? 'Digit' + key : key;
     // Only letters and digits have a virtual key code equal to their character code: '.' is Delete's and '-' is Insert's, so punctuation sends its text alone.
     const vk = KEYS[key] ?? (/^F\d+$/.test(key) ? 111 + Number(key.slice(1)) : /^[a-z0-9]$/i.test(key) ? key.toUpperCase().charCodeAt(0) : 0);
-    const text = type === 'keyDown' && !(modifiers & 6) ? (key === 'Enter' ? '\r' : key.length === 1 ? key : undefined) : undefined;
+    const text = type === 'keyDown' && !(modifiers & 6) ? (key === 'Enter' ? '\r' : [...key].length === 1 ? key : undefined) : undefined;
     return send('Input.dispatchKeyEvent', { type, key, code, modifiers, windowsVirtualKeyCode: vk, text });
   };
   page.keyDown = async (key) => keyEvent('keyDown', keyNamed(key), MODIFIERS[keyNamed(key)] ?? 0);
