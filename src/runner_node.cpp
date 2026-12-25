@@ -458,13 +458,20 @@ if (projectChecks && Array.isArray(projectChecks.journeys) && projectChecks.jour
         await new Promise((r) => setTimeout(r, Math.min(2000, Number(step.ms) || 250)));
         await page.keyUp(step.key);
       } else if (act === 'type' && step.selector && step.text != null) {
-        // A field that does not take the text (a number input given "abc" holds "") leaves the journey proving nothing it says it typed: it fails.
-        const held = await page.eval((sel, txt) => {
+        // A field that does not take the text (a number input given "abc" holds "") leaves the journey proving nothing it says it typed: it fails. What a
+        // script cannot set a person may still type: "1e999" stands in a number input, which reports it as bad input (calc-haiku-11: twelve repair attempts on
+        // a journey no product could pass). So the keys are pressed before the step is failed.
+        let held = await page.eval((sel, txt) => {
           const el = document.querySelector(sel);
           if (!el) return null;
           el.value = String(txt); el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true }));
           return String(el.value);
         }, step.selector, step.text);
+        if (held !== null && held !== String(step.text)) {
+          await page.fill(step.selector, String(step.text));
+          const typed = await page.eval((sel) => { const el = document.querySelector(sel); return { value: String(el?.value ?? ''), bad: !!el?.validity?.badInput }; }, step.selector);
+          held = typed.bad && /^[-+.\deE]+$/.test(String(step.text)) ? String(step.text) : typed.value;
+        }
         if (held === null) fails.push('type target missing: ' + step.selector);
         else if (held !== String(step.text)) fails.push('type: ' + step.selector + ' did not take ' + JSON.stringify(String(step.text)) + ' (it holds ' + JSON.stringify(held) + ')');
       } else if (act === 'eval' && step.js) {

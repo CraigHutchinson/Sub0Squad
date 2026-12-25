@@ -312,6 +312,8 @@ void checkDeliver()
           {"id":"unknown","steps":[],"expect":{"mustContain":["10"]}},
           {"id":"wrongshape","steps":[],"expect":{"maxErrors":"0"}},
           {"id":"untaken","steps":[{"action":"type","selector":"#n","text":"abc"}]},
+          {"id":"badinput","steps":[{"action":"type","selector":"#n","text":"1e999"}]},
+          {"id":"partly","steps":[{"action":"type","selector":"#n","text":"12abc"}]},
           {"id":"taken","steps":[{"action":"type","selector":"#t","text":"abc"}]},
           {"id":"absent","steps":[{"action":"type","selector":"#gone","text":"1"}]},
           {"id":"after","steps":[],"expect":{"mustShow":"#out"}},
@@ -324,6 +326,9 @@ void checkDeliver()
         CHECK(shaped.driven.find("check unknown: FAIL (check not understood: no expect field \"mustContain\"") != std::string::npos);
         CHECK(shaped.driven.find("check wrongshape: FAIL (check not understood: maxErrors takes a number") != std::string::npos);
         CHECK(shaped.driven.find("check untaken: FAIL (type: #n did not take \"abc\"") != std::string::npos);
+        // What a person can type and no script can set stands in the field as bad input (calc-haiku-11: a journey no product could pass).
+        CHECK(shaped.driven.find("check badinput: PASS") != std::string::npos);
+        CHECK(shaped.driven.find("check partly: FAIL (type: #n did not take \"12abc\"") != std::string::npos);
         CHECK(shaped.driven.find("check taken: PASS") != std::string::npos);
         CHECK(shaped.driven.find("check absent: FAIL (type target missing: #gone") != std::string::npos);
         CHECK(shaped.driven.find("check after: PASS") != std::string::npos);
