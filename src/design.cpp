@@ -204,6 +204,60 @@ std::expected<DesignProjection, std::string> projectDesign(std::string_view mark
     return out;
 }
 
+std::string moduleSlug(std::string_view id)
+{
+    std::string slug{id};
+    for (char& c : slug) c = c == '.' ? '-' : static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    return slug;
+}
+
+std::string moduleSource(std::string_view modulePath, std::string_view slug)
+{
+    std::string path{modulePath.empty() ? std::string_view{"src/{module}.js"} : modulePath};
+    if (const auto at = path.find("{module}"); at != std::string::npos) path.replace(at, 8, slug);
+    return path;
+}
+
+std::string moduleTest(std::string_view testSuffix, std::string_view slug) { return "tests/" + std::string{slug} + std::string{testSuffix}; }
+
+std::string withModuleFiles(std::string_view brief, const std::vector<DesignModule>& leaves, std::string_view modulePath, std::string_view testSuffix,
+                            const std::set<std::string>& kitFiles)
+{
+    const std::string sample = moduleSource(modulePath, "x");
+    const std::string extension = sample.substr(sample.rfind('.') == std::string::npos ? sample.size() : sample.rfind('.'));
+    std::map<std::string, std::string> slugs;   // the last word of a module's id -> its slug; "" when two modules share it
+    for (const DesignModule& leaf : leaves) {
+        const std::string slug = moduleSlug(leaf.id), word = moduleSlug(std::string_view{leaf.id}.substr(leaf.id.rfind('.') + 1));
+        if (const auto [at, added] = slugs.emplace(word, slug); !added) at->second.clear();
+    }
+    const auto named = [&](const std::string& token) -> std::string {
+        const auto slash = token.rfind('/');
+        const std::string dir = slash == std::string::npos ? std::string{} : token.substr(0, slash), file = slash == std::string::npos ? token : token.substr(slash + 1);
+        const std::string word = file.substr(0, file.find_first_of("._"));
+        const auto module = slugs.find(word);
+        if (module == slugs.end() || module->second.empty() || module->second == word) return {};
+        if (std::ranges::any_of(kitFiles, [&](const std::string& path) { return path == file || path.ends_with("/" + file); })) return {};
+        const std::string rest = file.substr(word.size());
+        if (rest == extension && (dir.empty() || dir == "src" || dir == "js" || dir == "lib")) return moduleSource(modulePath, module->second);
+        if ((rest.starts_with(".test.") || rest.starts_with("_test.")) && (dir.empty() || dir == "test" || dir == "tests")) return moduleTest(testSuffix, module->second);
+        return {};
+    };
+    const auto part = [](char c) { return std::isalnum(static_cast<unsigned char>(c)) != 0 || c == '_' || c == '-' || c == '.' || c == '/'; };
+    std::string out;
+    for (std::size_t at = 0; at < brief.size();) {
+        if (!part(brief[at])) { out += brief[at++]; continue; }
+        std::size_t end = at;
+        while (end < brief.size() && part(brief[end])) ++end;
+        std::string token{brief.substr(at, end - at)}, before, after;
+        if (token.starts_with("./")) { before = "./"; token.erase(0, 2); }
+        while (token.ends_with('.')) { after += '.'; token.pop_back(); }
+        const std::string ours = named(token);
+        out += before + (ours.empty() ? token : ours) + after;
+        at = end;
+    }
+    return out;
+}
+
 std::vector<Obligation> obligationsOf(std::string_view brief)
 {
     std::vector<Obligation> out;

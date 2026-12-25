@@ -56,6 +56,18 @@ static void uncalled()
 
 int main()
 {
+    {   // the brief is read with the harness's file names, not its author's (calc-haiku-9, calc-haiku-10: every card report named the contradiction)
+        using namespace sub0squad;
+        std::vector<DesignModule> leaves(3);
+        leaves[0].id = "app.arith"; leaves[1].id = "app.page"; leaves[2].id = "app.view.page";
+        const std::string said = "Files: `index.html`, `src/arith.js`; test/arith.test.js imports './src/arith.js'. arith.js is pure. `src/page.js`, src/arith.json, my/arith.js";
+        CHECK_EQ(withModuleFiles(said, leaves, "", ".test.mjs"),
+                 std::string("Files: `index.html`, `src/app-arith.js`; tests/app-arith.test.mjs imports './src/app-arith.js'. src/app-arith.js is pure. `src/page.js`, src/arith.json, my/arith.js"));
+        const std::string ours = withModuleFiles(said, leaves, "", ".test.mjs");
+        CHECK_EQ(withModuleFiles(ours, leaves, "", ".test.mjs"), ours);
+        CHECK_EQ(withModuleFiles("arith.js", leaves, "", ".test.mjs", {"src/arith.js"}), std::string("arith.js"));   // the kit's own file
+        CHECK_EQ(withModuleFiles("src/arith.cpp and tests/arith_test.cpp", leaves, "src/{module}.cpp", "_test.cpp"), std::string("src/app-arith.cpp and tests/app-arith_test.cpp"));
+    }
     uncalled();
     repeated();
     {   // racer-tree-projects-leaves

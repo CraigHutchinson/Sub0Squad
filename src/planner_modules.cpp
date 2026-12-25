@@ -108,17 +108,9 @@ int planPerModule(PlanningRun& run)
     const KitManifest* kitPtr = kits.find(kitId);
     const std::string testSuffix = kitPtr && !kitPtr->testSuffix.empty() ? kitPtr->testSuffix : ".test.mjs";
     const bool isWebApp = kitPtr && kitPtr->planRules == "web-modules";
-    const auto slugOf = [](const std::string& id) {
-        std::string s = id;
-        for (char& ch : s) ch = ch == '.' ? '-' : static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
-        return s;
-    };
-    const std::string modulePath = kitPtr && !kitPtr->modulePath.empty() ? kitPtr->modulePath : std::string{"src/{module}.js"};
-    const auto canonicalSrc = [&](const std::string& slug) -> std::string {
-        std::string path = modulePath;
-        if (const auto at = path.find("{module}"); at != std::string::npos) path.replace(at, 8, slug);
-        return path;
-    };
+    const auto slugOf = [](const std::string& id) { return moduleSlug(id); };
+    const std::string modulePath = kitPtr ? kitPtr->modulePath : std::string{};
+    const auto canonicalSrc = [&](const std::string& slug) { return moduleSource(modulePath, slug); };
     const std::string modSysPrompt = renderPrompt("planner/module-card-system", {{"cardBudget", std::to_string(Plan::kCardBudgetTokens)}});
     struct ModuleCards { WorkItem testItem, devItem; std::vector<PlanFile> stubs; };
     std::vector<ModuleCards> authored(design->leaves.size());
@@ -149,7 +141,7 @@ int planPerModule(PlanningRun& run)
         const std::string slug = slugOf(m.id);
         const std::string testId = "test-" + slug;
         const std::string devId = "dev-" + slug;
-        const std::string testFile = "tests/" + slug + testSuffix;
+        const std::string testFile = moduleTest(testSuffix, slug);
         const std::string srcFile = canonicalSrc(slug);
         const bool isEntry = isWebApp && (idx == entryLeaf);
         std::vector<std::string> testDeps;

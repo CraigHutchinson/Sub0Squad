@@ -3,7 +3,7 @@
 **Rule:** every manual fix is a missing self-mending rule—unfinished until it has (a) a regression fixture, (b) a detector, and (c) a mending action.
 Classes: **H** harness · **P** plan/architect · **M** model weakness · **C** contract/test · **I** infra/host · **O** operation.
 
-**Next new row number: `255`.**
+**Next new row number: `256`.**
 Resolved historical rows (1–106, pre-consolidation) are preserved verbatim in [../archive.md](../archive.md) (commit `9902b38`). Only **built self-mending tables** and **open / unverified rows** stay here.
 
 ## Built Self-Mending Data
@@ -190,6 +190,7 @@ Resolved historical rows (1–106, pre-consolidation) are preserved verbatim in 
 | 252 | H | The repair engineer could reply only with edits: given visual findings that said themselves "no defect", it answered "no repair is needed" six times, each refused as "no edit", and the round ended unresolved (calc-haiku-10). | A reply without an edit is its answer (`NOTHING TO REPAIR: <why>` in the prompt). With only a reviewer's findings open, the visual review is asked once more with the reason, and its new verdict stands; a failed test or drive check was run and is not argued with. The second reply without an edit ends the round. The engineer is sent the shots the findings name; the reviewer is told when each was taken and that a finding is a defect it can see. | `test_reviewer`. |
 | 253 | H | That finding of round 1 failed the run although rounds 2 and 3 and the final review passed the whole product: the count of unresolved rounds was cleared only by a repair (calc-haiku-10). A review nobody made was also reported as passed. | A later round in which tests, drive and visual review all pass clears it; an unreviewed product clears nothing and is reported `NOT REVIEWED`. | `test_reviewer`. |
 | 254 | H | Sweep of 252: an author revising a module's cards had to meet every plan review finding, right or wrong. | It may keep the card and write a `DISPUTE` line with its reason; the next review is shown the reason and drops the finding or repeats it answering the reason. | `test_module_planner`. |
+| 255 | H | The design brief named files (`src/arith.js`) the harness names otherwise (`src/app-arith.js`), in three runs, although its prompt says file names are not its to give: most of the reports of calc-haiku-9 and calc-haiku-10. | Once the modules exist, the brief is rewritten with the harness's names (`withModuleFiles`) and kept so by every polish; the names are made in one place (`moduleSlug`, `moduleSource`, `moduleTest`). | `test_design`. |
 
 ## Unbuilt Self-Mending Infrastructure
 

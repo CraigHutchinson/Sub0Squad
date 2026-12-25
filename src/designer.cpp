@@ -472,11 +472,30 @@ static int llmDesigner(const std::vector<std::string>& args)
         (void)runStore->putItem("planning", "designer", in);
         if (!brief.empty()) (void)runStore->link("planning/design@r1", "derived-from", "planning/design-brief@r1", "designer");
     }
+    // The brief was written before its modules had names: from here it is read with the harness's file names in it, and kept so by every revision.
+    std::set<std::string> kitFiles;
+    if (designKit) for (const KitFile& f : designKit->files) kitFiles.insert(f.path);
+    const auto ownNames = [&](const std::string& text) {
+        return designKit ? withModuleFiles(text, projected->leaves, designKit->modulePath, designKit->testSuffix.empty() ? ".test.mjs" : designKit->testSuffix, kitFiles) : text;
+    };
+    int briefRev = 1;
+    const auto saveBrief = [&](const std::string& text, const std::string& how, const std::string& by) {
+        brief = text;
+        files::writeFile(dir / "design-brief.md", brief);
+        ++briefRev;
+        if (!runStore) return;
+        const std::string key = std::format("planning/design-brief@r{}", briefRev);
+        sub0canvas::ItemInput in;
+        in.item = {"planning", 0, "design-brief", std::format("Design brief (rev {}, {})", briefRev, how), "design-brief.md", {}, key};
+        in.data = std::format("{{\"kind\":\"design-brief\",\"revision\":{},\"path\":\"design-brief.md\",\"bodyId\":\"{}\",\"bytes\":{}}}", briefRev, storeBody(storeDir, brief), brief.size());
+        (void)runStore->putItem("planning", by, in);
+        (void)runStore->link(key, "revises", std::format("planning/design-brief@r{}", briefRev - 1), by);
+    };
+    if (const std::string named = ownNames(brief); named != brief) saveBrief(named, "the harness's file names", "designer");
     const bool designPolishFlag = std::ranges::find(args, std::string{"--design-polish"}) != args.end();
     const int designPolishRounds = std::min(scope.designPolishRounds, std::max(designPolishFlag ? 1 : 0, std::atoi(jobArg(args, "design-polish-rounds", "0").c_str())));
     if (designPolishRounds > 0) {
         std::string allReviews;
-        int briefRev = 1;
         for (int pr = 1; pr <= designPolishRounds; ++pr) {
             events::progress(calls, calls + designPolishRounds - pr + 1, std::format("polishing design (round {})", pr));
             ++calls;
@@ -504,24 +523,13 @@ static int llmDesigner(const std::vector<std::string>& args)
             }
             if (trimmed.find("NONE") == 0 || trimmed.find("CONVERGED") == 0 || trimmed.size() <= 16) break;
             // The brief is revised, not appended to: it goes whole to every author. A revision that loses a heading, a name or a number is not used.
-            if (const auto lost = lostByRevision(brief, trimmed); !lost.empty()) {
+            const std::string revised = ownNames(trimmed);
+            if (const auto lost = lostByRevision(brief, revised); !lost.empty()) {
                 std::println(stderr, "llm-designer: polish {}: lost {} ({})", pr, lost.size(), lost.front());
                 break;
             }
-            if (trimmed == brief) break;
-            brief = trimmed;
-            files::writeFile(dir / "design-brief.md", brief);
-            ++briefRev;
-            if (runStore) {
-                const std::string bBodyId = storeBody(storeDir, brief);
-                const std::string bKey = std::format("planning/design-brief@r{}", briefRev);
-                const std::string prevKey = std::format("planning/design-brief@r{}", briefRev - 1);
-                sub0canvas::ItemInput bi;
-                bi.item = {"planning", 0, "design-brief", std::format("Design brief (rev {}, polished)", briefRev), "design-brief.md", {}, bKey};
-                bi.data = std::format("{{\"kind\":\"design-brief\",\"revision\":{},\"path\":\"design-brief.md\",\"bodyId\":\"{}\",\"bytes\":{}}}", briefRev, bBodyId, brief.size());
-                (void)runStore->putItem("planning", "designer-polish", bi);
-                (void)runStore->link(bKey, "revises", prevKey, "designer-polish");
-            }
+            if (revised == brief) break;
+            saveBrief(revised, "polished", "designer-polish");
         }
     }
     std::string notes;

@@ -45,6 +45,18 @@ struct Obligation
 /// between them (calc-haiku-8: "HTML, CSS and plain JavaScript" reached no module, card or check, and the page shipped with no style).
 [[nodiscard]] std::vector<Obligation> obligationsOf(std::string_view brief);
 
+/// The files a module of the design is written and tested in, which the harness names from its id: `app.arith` is `app-arith`, in `modulePath` (the kit's,
+/// `src/{module}.js` when empty) and `tests/`. The one place those names are made.
+[[nodiscard]] std::string moduleSlug(std::string_view id);
+[[nodiscard]] std::string moduleSource(std::string_view modulePath, std::string_view slug);
+[[nodiscard]] std::string moduleTest(std::string_view testSuffix, std::string_view slug);
+
+/// `brief` with the harness's file names in place of the ones its author gave the modules (`arith.js`, `src/arith.js`, `test/arith.test.js` for `app.arith`).
+/// The brief is written before the modules exist and goes whole to every author, so its own names contradicted every card (calc-haiku-9, calc-haiku-10,
+/// although its prompt says file names are not its to give). A name two modules end in, or a file of the kit's (`kitFiles`), is left as it is.
+[[nodiscard]] std::string withModuleFiles(std::string_view brief, const std::vector<DesignModule>& leaves, std::string_view modulePath, std::string_view testSuffix,
+                                          const std::set<std::string>& kitFiles = {});
+
 /// The obligation ids a `Covers:` value names, in order (`R1, R3`; any other word is dropped).
 [[nodiscard]] std::vector<std::string> coveredIds(std::string_view covers);
 

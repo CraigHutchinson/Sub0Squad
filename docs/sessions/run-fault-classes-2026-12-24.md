@@ -234,3 +234,26 @@ the card author is told what the kit supplies since `fix/run-classes-2`. 8 (a re
 twice) now stops at the second (K11); 10 (a shot not attached) is K12.
 
 **Minor.** A repair line counted only the validation checks as "total tests"; it names both runs.
+
+## 9. calc-haiku-10 and calc-haiku-full-2 (branch `fix/run-classes-4`)
+
+**Why calc-haiku-10 failed.** The product was sound. The visual review of round 1 failed it with two `major` findings that say in their own words there is
+no defect, one because it took `drive.png` (the page after the whole drive) for the first state. The repair engineer had no way to say so. Rounds 2 and 3
+and the final review passed, but round 1's count was never cleared. Then the subscription's 5-hour limit ended the calls of the retry.
+
+**K13. A spent limit taken for an engine that is down, and a lost call for a judgement.** Interventions 251. The sweep found a dozen places where a role
+goes on without a call it lost; they are not patched one by one, because a role's code cannot be trusted to notice: the job itself is bound. **Case
+against:** a job stopped late throws away its own conclusions, but its replies are kept and given again. **Not fixed:** the run waits for `project resume`;
+the reset time in the message is not read. A call lost for another reason (a timeout) is still each role's to handle: the visual review then says
+`NOT REVIEWED`, the plan decision and polishes are skipped.
+
+**K14. A role that cannot say "nothing to do" or "the finding is wrong".** Interventions 252 to 254. The rule: what was run is a fact; what a model judged
+can be disputed once, with a reason, to the judge that said it, whose second verdict stands. **Swept, already able:** workers (`CONCERN: wrong` naming a
+review finding goes to the arbitrator), arbitration, the check judge, the design polish, contract requests. **Swept, not fixed:** the rewritten card
+(rearchitect) has no form for keeping it; a worker cannot dispute a failed gate by finding; a designer division has no "do not divide".
+
+**K15. Names the harness owns, given by an author.** Intervention 255: a prompt rule had not held, so the names are now set by code.
+
+**The other reports.** 1, 8, 9: K14. 2, 3, 6: K15. 11 (the visual review's prompt named a Design Vision it was not given): the prompt says "where the
+project has them". 4 and 10 (errata are appended while the line they correct stays) and 5 (`openPage()`'s signature: a card author is shown the index of
+the supplied files, not their signatures) and 7 (a finding about a `src` the contract does not have; a revision can now dispute it) stand.
