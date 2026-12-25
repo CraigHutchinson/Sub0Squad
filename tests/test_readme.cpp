@@ -44,7 +44,7 @@ int main(int argc, char** argv)
         std::getline(std::ifstream{argv[3]}, before);
         if (const fs::path last{before}; last.filename().string().starts_with("s0q-readme-")) removeTree(last);
         std::ofstream{argv[3], std::ios::binary | std::ios::trunc} << home.string() << "\n";
-        std::erase(gTempDirs, home);
+        keepTempDir(home);
     }
     sub0platform::unsetEnvironment("SUB0SQUAD_TEST_TMP");   // this test's switch, not the program's: a run records the switches it was given
     sub0platform::setEnvironment("SUB0SQUAD_HOME", home.string());
