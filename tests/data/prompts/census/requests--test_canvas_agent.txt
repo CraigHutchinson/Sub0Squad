@@ -270,7 +270,7 @@ As the tester, you owe each fact of the contract a test or a CONCERN (missing: s
 === CONCERN: <kind> ===
 <what, where, why, your proposal>
 === END CONCERN ===
-Kinds: wrong (false or impossible), contradictory (statements disagree), underspecified (not stated), missing (nobody owns it), too-big (name the part to split off), better-idea (a better way). It goes to whoever owns what you name, and may change the card or the tests before a later pass. It is not answered during this one: still do all you can do correctly.
+Kinds: wrong (false or impossible), contradictory (statements disagree), underspecified (not stated), missing (nobody owns it), too-big (name the part to split off), better-idea (a better way). It goes to whoever builds on this pass and, when the pass fails, to whoever owns what you name; it may change the card or the tests before a later pass. It is not answered during this one: still do all you can do correctly.
 Write tests for the contract; do not write the implementation. Test what the code does when it runs, never the wording of its source.
 
 === MESSAGE system ===
@@ -321,7 +321,7 @@ Check before you write: each value you read has a source, names and units agree,
 === CONCERN: <kind> ===
 <what, where, why, your proposal>
 === END CONCERN ===
-Kinds: wrong (false or impossible), contradictory (statements disagree), underspecified (not stated), missing (nobody owns it), too-big (name the part to split off), better-idea (a better way). It goes to whoever owns what you name, and may change the card or the tests before a later pass. It is not answered during this one: still do all you can do correctly.
+Kinds: wrong (false or impossible), contradictory (statements disagree), underspecified (not stated), missing (nobody owns it), too-big (name the part to split off), better-idea (a better way). It goes to whoever builds on this pass and, when the pass fails, to whoever owns what you name; it may change the card or the tests before a later pass. It is not answered during this one: still do all you can do correctly.
 Implement the contract so that the provided tests pass.
 
 === MESSAGE system ===
@@ -363,7 +363,7 @@ Check before you write: each value you read has a source, names and units agree,
 === CONCERN: <kind> ===
 <what, where, why, your proposal>
 === END CONCERN ===
-Kinds: wrong (false or impossible), contradictory (statements disagree), underspecified (not stated), missing (nobody owns it), too-big (name the part to split off), better-idea (a better way). It goes to whoever owns what you name, and may change the card or the tests before a later pass. It is not answered during this one: still do all you can do correctly.
+Kinds: wrong (false or impossible), contradictory (statements disagree), underspecified (not stated), missing (nobody owns it), too-big (name the part to split off), better-idea (a better way). It goes to whoever builds on this pass and, when the pass fails, to whoever owns what you name; it may change the card or the tests before a later pass. It is not answered during this one: still do all you can do correctly.
 Implement the contract so that the provided tests pass.
 
 === MESSAGE user ===
@@ -1072,9 +1072,6 @@ The lines you asked to read:
 <view>
 (no outliner for this file: no code targets)
 @plan/  4 files
-=== @plan/dev-app.md worktree ===
-<view>
-... 3 files: dev-engine.md .. test-engine.md (@plan/)
 calc/  3 files
 === calc/__init__.py worktree ===
 (empty file)
@@ -1503,8 +1500,7 @@ The lines you asked to read:
 <view>
 === @plan/test-app.md worktree ===
 <view>
-=== @plan/test-engine.md worktree ===
-<view>
+@plan/test-engine.md
 calc/  3 files
 === calc/__init__.py worktree ===
 (empty file)
@@ -1633,6 +1629,156 @@ Next: repair only what these failures name; the rest passes.
 You already have every line you asked for, so this read cost a turn: reply with an edit (=== EDIT: ... ===) or a file.
 The lines you asked to read:
 You read all of these lines before (turn 1) and they have not changed since: the canvas view keeps them open from now on while it has room. Do not read them again; write the edit.
+=== calc/engine.py lines 36-52 ===
+<view>
+
+
+=== CANVAS: calc/engine.py (revision 1, 154 lines) ===
+<view>
+(folded regions hide their lines: ask for them with  === READ: <path> LINES a-b ===  or  === READ: <path> SYMBOL name ===  )
+=== END CANVAS ===
+=== PROJECT (read only; READ any of it) ===
+./  11 files
+@gate/  1 file
+=== @gate/dev-engine.txt worktree ===
+<view>
+(no outliner for this file: no code targets)
+@plan/  4 files
+=== @plan/dev-app.md worktree ===
+<view>
+=== @plan/dev-engine.md worktree ===
+<view>
+=== @plan/test-app.md worktree ===
+<view>
+=== @plan/test-engine.md worktree ===
+<view>
+calc/  3 files
+=== calc/__init__.py worktree ===
+(empty file)
+=== calc/__main__.py worktree ===
+<view>
+tests/  3 files
+tests/helpers/  2 files
+=== tests/helpers/cli.py worktree ===
+<view>
+=== tests/helpers/tap.py worktree ===
+<view>
+=== tests/eval_test.py worktree ===
+<view>
+=== END PROJECT ===
+Reply with the transaction that fixes EVERYTHING listed above (every failing test, every error, one edit each), its form picked once by the rules above: a few lines wrong, SEARCH/REPLACE; a function wrong or missing, SYMBOL (as many as it takes; FILE only for a file that is new or a stub).
+The edit reply has a 3000-token budget. Use normal formatting and short comments for non-obvious constraints. Keep each rule in one place and preserve every check the contract requires. A longer file can be written in steps (its first part, then the remaining functions as SYMBOL edits).
+
+=== MESSAGE user ===
+Task: Implement the engine so the provided tests pass
+Files to write: calc/engine.py
+
+Context: Replace the stub calc/engine.py with a real implementation; the tests below are the specification.
+
+Contract:
+Implement evaluate(expr, degrees=False) -> float in calc/engine.py (a plain module-level function). Operators: + - * / % ^ (right associative; binds tighter than unary minus, so -2^2 is -4), postfix ! (factorial), parentheses, unary + and -. Numbers: 12, 1.5, .5, 1.5e2. Constants: pi e tau. One-argument functions: sin cos tan asin acos atan sinh cosh tanh ln log (base 10) log2 sqrt cbrt abs exp floor ceil round fact. Two-argument functions: pow min max. degrees=true makes sin cos tan take degrees and asin acos atan return degrees. Raise ValueError with a clear message on any invalid input (Invalid input raises the error: division or modulo by zero, unknown names or functions, wrong argument count, sqrt of a negative, unbalanced parentheses, a trailing operator, unexpected characters.)
+
+Acceptance:
+- every test in tests/eval_test.py passes
+- Python 3, standard library only
+
+Provided file tests/eval_test.py:
+=== FILE: tests/eval_test.py ===
+import unittest
+
+from calc.engine import evaluate
+
+
+class EvalTests(unittest.TestCase):
+    def near(self, expr, want, degrees=False):
+        self.assertAlmostEqual(evaluate(expr, degrees), want, places=9)
+
+    def test_addition_and_subtraction(self):
+        self.near("1+2", 3)
+        self.near("10-4-3", 3)
+
+    def test_multiplication_and_division(self):
+        self.near("6*7", 42)
+        self.near("7/2", 3.5)
+
+    def test_precedence(self):
+        self.near("2+3*4", 14)
+        self.near("(2+3)*4", 20)
+
+    def test_power_is_right_associative(self):
+        self.near("2^3^2", 512)
+
+    def test_unary_minus_binds_looser_than_power(self):
+        self.near("-2^2", -4)
+        self.near("2^-1", 0.5)
+
+    def test_modulo(self):
+        self.near("10%3", 1)
+
+    def test_factorial(self):
+        self.near("5!", 120)
+        self.near("0!", 1)
+
+    def test_decimals(self):
+        self.near("1.5+.5", 2)
+        self.near("1.5e2", 150)
+
+    def test_constants(self):
+        self.near("pi", 3.14159265358979)
+        self.near("e", 2.71828182845905)
+        self.near("tau", 6.28318530717959)
+
+    def test_radians(self):
+        self.near("sin(0)", 0)
+        self.near("cos(pi)", -1)
+
+    def test_degrees(self):
+        self.near("sin(90)", 1, True)
+        self.near("asin(1)", 90, True)
+
+    def test_logarithms(self):
+        self.near("ln(e)", 1)
+        self.near("log(1000)", 3)
+        self.near("log2(8)", 3)
+
+    def test_roots_and_rounding(self):
+        self.near("sqrt(16)", 4)
+        self.near("cbrt(27)", 3)
+        self.near("floor(2.7)", 2)
+        self.near("round(2.5)", 3)
+
+    def test_two_argument_functions(self):
+        self.near("pow(2,10)", 1024)
+        self.near("min(3,4)", 3)
+        self.near("max(3,4)", 4)
+
+    def test_division_by_zero_raises(self):
+        with self.assertRaises(ValueError):
+            evaluate("1/0")
+        with self.assertRaises(ValueError):
+            evaluate("1%0")
+
+    def test_invalid_input_raises(self):
+        for bad in ["foo", "sqrt(-1)", "(1+2", "1+", "2 $ 3", "sin(1,2)"]:
+            with self.assertRaises(ValueError, msg=bad):
+                evaluate(bad)
+
+=== END FILE ===
+
+Notes:
+- A small recursive descent parser works well: expression -> term -> unary -> postfix -> primary
+- Output only calc/engine.py
+
+Repair evidence from before the read:
+These files are your best earlier draft. It failed:
+GATE FAIL: 1 of 16 tests failed
+FAIL 9 - EvalTests.test_modulo: AssertionError: 3.3333333333333335 != 1 within 9 places (2.3333333333333335 difference)
+  the test expected 1 but the code gave 3.3333333333333335 (eval_test.py:8)
+Next: repair only what these failures name; the rest passes.
+
+
+You already have every line you asked for: do not read them again, reply with your edit.
+The lines you asked to read:
 === calc/engine.py lines 36-52 ===
 <view>
 
@@ -1774,138 +1920,7 @@ The lines you asked to read:
 @gate/  1 file
 @plan/  4 files
 calc/  3 files
-=== calc/__init__.py worktree ===
-(empty file)
-calc/__main__.py
-tests/  3 files
-=== END PROJECT ===
-Reply with the transaction that fixes EVERYTHING listed above (every failing test, every error, one edit each), its form picked once by the rules above: a few lines wrong, SEARCH/REPLACE; a function wrong or missing, SYMBOL (as many as it takes; FILE only for a file that is new or a stub).
-The edit reply has a 3000-token budget. Use normal formatting and short comments for non-obvious constraints. Keep each rule in one place and preserve every check the contract requires. A longer file can be written in steps (its first part, then the remaining functions as SYMBOL edits).
-
-=== MESSAGE user ===
-Task: Implement the engine so the provided tests pass
-Files to write: calc/engine.py
-
-Context: Replace the stub calc/engine.py with a real implementation; the tests below are the specification.
-
-Contract:
-Implement evaluate(expr, degrees=False) -> float in calc/engine.py (a plain module-level function). Operators: + - * / % ^ (right associative; binds tighter than unary minus, so -2^2 is -4), postfix ! (factorial), parentheses, unary + and -. Numbers: 12, 1.5, .5, 1.5e2. Constants: pi e tau. One-argument functions: sin cos tan asin acos atan sinh cosh tanh ln log (base 10) log2 sqrt cbrt abs exp floor ceil round fact. Two-argument functions: pow min max. degrees=true makes sin cos tan take degrees and asin acos atan return degrees. Raise ValueError with a clear message on any invalid input (Invalid input raises the error: division or modulo by zero, unknown names or functions, wrong argument count, sqrt of a negative, unbalanced parentheses, a trailing operator, unexpected characters.)
-
-Acceptance:
-- every test in tests/eval_test.py passes
-- Python 3, standard library only
-
-Provided file tests/eval_test.py:
-=== FILE: tests/eval_test.py ===
-import unittest
-
-from calc.engine import evaluate
-
-
-class EvalTests(unittest.TestCase):
-    def near(self, expr, want, degrees=False):
-        self.assertAlmostEqual(evaluate(expr, degrees), want, places=9)
-
-    def test_addition_and_subtraction(self):
-        self.near("1+2", 3)
-        self.near("10-4-3", 3)
-
-    def test_multiplication_and_division(self):
-        self.near("6*7", 42)
-        self.near("7/2", 3.5)
-
-    def test_precedence(self):
-        self.near("2+3*4", 14)
-        self.near("(2+3)*4", 20)
-
-    def test_power_is_right_associative(self):
-        self.near("2^3^2", 512)
-
-    def test_unary_minus_binds_looser_than_power(self):
-        self.near("-2^2", -4)
-        self.near("2^-1", 0.5)
-
-    def test_modulo(self):
-        self.near("10%3", 1)
-
-    def test_factorial(self):
-        self.near("5!", 120)
-        self.near("0!", 1)
-
-    def test_decimals(self):
-        self.near("1.5+.5", 2)
-        self.near("1.5e2", 150)
-
-    def test_constants(self):
-        self.near("pi", 3.14159265358979)
-        self.near("e", 2.71828182845905)
-        self.near("tau", 6.28318530717959)
-
-    def test_radians(self):
-        self.near("sin(0)", 0)
-        self.near("cos(pi)", -1)
-
-    def test_degrees(self):
-        self.near("sin(90)", 1, True)
-        self.near("asin(1)", 90, True)
-
-    def test_logarithms(self):
-        self.near("ln(e)", 1)
-        self.near("log(1000)", 3)
-        self.near("log2(8)", 3)
-
-    def test_roots_and_rounding(self):
-        self.near("sqrt(16)", 4)
-        self.near("cbrt(27)", 3)
-        self.near("floor(2.7)", 2)
-        self.near("round(2.5)", 3)
-
-    def test_two_argument_functions(self):
-        self.near("pow(2,10)", 1024)
-        self.near("min(3,4)", 3)
-        self.near("max(3,4)", 4)
-
-    def test_division_by_zero_raises(self):
-        with self.assertRaises(ValueError):
-            evaluate("1/0")
-        with self.assertRaises(ValueError):
-            evaluate("1%0")
-
-    def test_invalid_input_raises(self):
-        for bad in ["foo", "sqrt(-1)", "(1+2", "1+", "2 $ 3", "sin(1,2)"]:
-            with self.assertRaises(ValueError, msg=bad):
-                evaluate(bad)
-
-=== END FILE ===
-
-Notes:
-- A small recursive descent parser works well: expression -> term -> unary -> postfix -> primary
-- Output only calc/engine.py
-
-Repair evidence from before the read:
-These files are your best earlier draft. It failed:
-GATE FAIL: 1 of 16 tests failed
-FAIL 9 - EvalTests.test_modulo: AssertionError: 3.3333333333333335 != 1 within 9 places (2.3333333333333335 difference)
-  the test expected 1 but the code gave 3.3333333333333335 (eval_test.py:8)
-Next: repair only what these failures name; the rest passes.
-
-
-You already have every line you asked for: do not read them again, reply with your edit.
-The lines you asked to read:
-=== calc/engine.py lines 36-52 ===
-<view>
-
-
-=== CANVAS: calc/engine.py (revision 1, 154 lines) ===
-<view>
-=== END CANVAS ===
-=== PROJECT (read only; READ any of it) ===
-./  11 files
-@gate/  1 file
-@plan/  4 files
-calc/  3 files
-=== calc/__init__.py worktree ===
-(empty file)
+calc/__init__.py
 calc/__main__.py
 tests/  3 files
 === END PROJECT ===
@@ -2187,8 +2202,7 @@ Likely in calc/engine.py, term(), now at lines 36-52:
 <view>
 === @plan/test-app.md worktree ===
 <view>
-=== @plan/test-engine.md worktree ===
-<view>
+@plan/test-engine.md
 calc/  3 files
 === calc/__init__.py worktree ===
 (empty file)
@@ -2331,8 +2345,7 @@ The lines you asked to read:
 @gate/  1 file
 @plan/  4 files
 calc/  3 files
-=== calc/__init__.py worktree ===
-(empty file)
+calc/__init__.py
 calc/__main__.py
 tests/  3 files
 === END PROJECT ===
@@ -2866,8 +2879,7 @@ Next: repair only what these failures name; the rest passes.
 calc/  3 files
 === calc/__init__.py worktree ===
 (empty file)
-=== calc/__main__.py worktree ===
-<view>
+calc/__main__.py
 tests/  3 files
 === END PROJECT ===
 Reply with the transaction that fixes EVERYTHING listed above (every failing test, every error, one edit each), its form picked once by the rules above: a few lines wrong, SEARCH/REPLACE; a function wrong or missing, SYMBOL (as many as it takes; FILE only for a file that is new or a stub).
@@ -3546,9 +3558,6 @@ Next: repair only what these failures name; the rest passes.
 === PROJECT (read only; READ any of it) ===
 ./  11 files
 @gate/  1 file
-=== @gate/dev-engine.txt worktree ===
-<view>
-(no outliner for this file: no code targets)
 @plan/  4 files
 calc/  3 files
 === calc/__init__.py worktree ===
@@ -3678,9 +3687,6 @@ Next: repair only what these failures name; the rest passes.
 === PROJECT (read only; READ any of it) ===
 ./  11 files
 @gate/  1 file
-=== @gate/dev-engine.txt worktree ===
-<view>
-(no outliner for this file: no code targets)
 @plan/  4 files
 calc/  3 files
 === calc/__init__.py worktree ===
@@ -3809,9 +3815,6 @@ Next: repair only what these failures name; the rest passes.
 === PROJECT (read only; READ any of it) ===
 ./  11 files
 @gate/  1 file
-=== @gate/dev-engine.txt worktree ===
-<view>
-(no outliner for this file: no code targets)
 @plan/  4 files
 calc/  3 files
 === calc/__init__.py worktree ===
@@ -3941,9 +3944,6 @@ Next: repair only what these failures name; the rest passes.
 === PROJECT (read only; READ any of it) ===
 ./  11 files
 @gate/  1 file
-=== @gate/dev-engine.txt worktree ===
-<view>
-(no outliner for this file: no code targets)
 @plan/  4 files
 calc/  3 files
 === calc/__init__.py worktree ===
@@ -4073,9 +4073,6 @@ Next: repair only what these failures name; the rest passes.
 === PROJECT (read only; READ any of it) ===
 ./  11 files
 @gate/  1 file
-=== @gate/dev-engine.txt worktree ===
-<view>
-(no outliner for this file: no code targets)
 @plan/  4 files
 calc/  3 files
 === calc/__init__.py worktree ===
@@ -4205,9 +4202,6 @@ Next: repair only what these failures name; the rest passes.
 === PROJECT (read only; READ any of it) ===
 ./  11 files
 @gate/  1 file
-=== @gate/dev-engine.txt worktree ===
-<view>
-(no outliner for this file: no code targets)
 @plan/  4 files
 calc/  3 files
 === calc/__init__.py worktree ===
@@ -4340,9 +4334,6 @@ Next: repair only what these failures name; the rest passes.
 === PROJECT (read only; READ any of it) ===
 ./  11 files
 @gate/  1 file
-=== @gate/dev-engine.txt worktree ===
-<view>
-(no outliner for this file: no code targets)
 @plan/  4 files
 calc/  3 files
 === calc/__init__.py worktree ===
@@ -7210,9 +7201,6 @@ Your reply was stopped: FILE would replace calc/engine.py, which exists and is n
 === PROJECT (read only; READ any of it) ===
 ./  11 files
 @gate/  1 file
-=== @gate/dev-engine.txt worktree ===
-<view>
-(no outliner for this file: no code targets)
 @plan/  4 files
 calc/  3 files
 === calc/__init__.py worktree ===
@@ -7465,8 +7453,7 @@ RESTRUCTURE ALLOWED: 2 replies in a row were stopped for growing into a rewrite,
 calc/  3 files
 === calc/__init__.py worktree ===
 (empty file)
-=== calc/__main__.py worktree ===
-<view>
+calc/__main__.py
 tests/  3 files
 === END PROJECT ===
 Reply with the transaction that fixes EVERYTHING listed above (every failing test, every error, one edit each), its form picked once by the rules above: a few functions wrong, edit just them; the approach wrong, the complete new file (in steps when it is long).
@@ -8082,14 +8069,16 @@ The files are as shown below. Reply with a corrected transaction.
 === PROJECT (read only; READ any of it) ===
 ./  11 files
 @gate/  1 file
+=== @gate/dev-engine.txt worktree ===
+<view>
+(no outliner for this file: no code targets)
 @plan/  4 files
 calc/  3 files
-calc/__init__.py
-calc/__main__.py
-tests/  3 files
-tests/helpers/  2 files
-=== tests/eval_test.py worktree ===
+=== calc/__init__.py worktree ===
+(empty file)
+=== calc/__main__.py worktree ===
 <view>
+tests/  3 files
 === END PROJECT ===
 Reply with the transaction that fixes EVERYTHING listed above (every failing test, every error, one edit each), its form picked once by the rules above: a few lines wrong, SEARCH/REPLACE; a function wrong or missing, SYMBOL (as many as it takes; FILE only for a file that is new or a stub).
 The edit reply has a 3000-token budget. Use normal formatting and short comments for non-obvious constraints. Keep each rule in one place and preserve every check the contract requires. A longer file can be written in steps (its first part, then the remaining functions as SYMBOL edits).
@@ -8210,14 +8199,16 @@ The files are as shown below. Reply with a corrected transaction.
 === PROJECT (read only; READ any of it) ===
 ./  11 files
 @gate/  1 file
+=== @gate/dev-engine.txt worktree ===
+<view>
+(no outliner for this file: no code targets)
 @plan/  4 files
 calc/  3 files
-calc/__init__.py
-calc/__main__.py
-tests/  3 files
-tests/helpers/  2 files
-=== tests/eval_test.py worktree ===
+=== calc/__init__.py worktree ===
+(empty file)
+=== calc/__main__.py worktree ===
 <view>
+tests/  3 files
 === END PROJECT ===
 Reply with the transaction that fixes EVERYTHING listed above (every failing test, every error, one edit each), its form picked once by the rules above: a few lines wrong, SEARCH/REPLACE; a function wrong or missing, SYMBOL (as many as it takes; FILE only for a file that is new or a stub).
 The edit reply has a 3000-token budget. Use normal formatting and short comments for non-obvious constraints. Keep each rule in one place and preserve every check the contract requires. A longer file can be written in steps (its first part, then the remaining functions as SYMBOL edits).
@@ -8365,7 +8356,77 @@ Acceptance:
 Notes:
 - Output only tests/eval_test.py
 
-No file exists yet. Write every file whole: === FILE: <path> === ... === END FILE ===
+Repair evidence from before the read:
+These files are your best earlier draft. It failed:
+GATE PASS: test-engine attempt 1 (16 tests, 16 failing against stubs where expected)
+
+
+Now reply with your edit.
+The lines you asked to read:
+=== calc/engine.py: read only, the project's starting file ===
+<view>
+
+=== calc/nothing.py: no such file in the project ===
+The project's files: tests/eval_test.py, @gate/test-engine.txt, @plan/dev-app.md, @plan/dev-engine.md, @plan/test-app.md, @plan/test-engine.md, calc/__init__.py, calc/__main__.py, calc/engine.py, tests/helpers/cli.py, tests/helpers/tap.py
+
+
+=== CANVAS: tests/eval_test.py (revision 1, 78 lines) ===
+<view>
+=== END CANVAS ===
+=== PROJECT (read only; READ any of it) ===
+./  11 files
+@gate/  1 file
+@plan/  4 files
+calc/  3 files
+calc/__init__.py
+calc/__main__.py
+=== calc/engine.py worktree ===
+<view>
+tests/  3 files
+tests/helpers/  2 files
+=== END PROJECT ===
+Reply with the transaction that fixes EVERYTHING listed above (every failing test, every error, one edit each), its form picked once by the rules above: a few lines wrong, SEARCH/REPLACE; a function wrong or missing, SYMBOL (as many as it takes; FILE only for a file that is new or a stub).
+The edit reply has a 3000-token budget. Use normal formatting and short comments for non-obvious constraints. Keep each rule in one place and preserve every check the contract requires. A longer file can be written in steps (its first part, then the remaining functions as SYMBOL edits).
+
+=== MESSAGE user ===
+Task: Write tests for the calculator engine before it exists
+Files to write: tests/eval_test.py
+
+Context: A developer will implement the engine against your tests, so they must be correct and specific.
+
+Contract:
+The engine: evaluate(expr, degrees=False) -> float in calc/engine.py (a plain module-level function). Operators: + - * / % ^ (right associative; binds tighter than unary minus, so -2^2 is -4), postfix ! (factorial), parentheses, unary + and -. Numbers: 12, 1.5, .5, 1.5e2. Constants: pi e tau. One-argument functions: sin cos tan asin acos atan sinh cosh tanh ln log (base 10) log2 sqrt cbrt abs exp floor ceil round fact. Two-argument functions: pow min max. degrees=true makes sin cos tan take degrees and asin acos atan return degrees. Invalid input raises the error: division or modulo by zero, unknown names or functions, wrong argument count, sqrt of a negative, unbalanced parentheses, a trailing operator, unexpected characters. Here invalid input raises ValueError.
+
+Acceptance:
+- a unittest file: imports `from calc.engine import evaluate` (engine tests), defines unittest.TestCase subclasses, no main and no unittest.main()
+- at least 10 test cases: operators, precedence, ^ associativity, factorial, decimals, constants, radians and degrees, logs, two-argument functions, error cases
+- floating point results are compared with a tolerance of 1e-9, never with exact equality
+- tests do not depend on each other
+
+Notes:
+- Output only tests/eval_test.py
+
+These files are your best earlier draft. It failed:
+GATE PASS: test-engine attempt 1 (16 tests, 16 failing against stubs where expected)
+
+
+=== CANVAS: tests/eval_test.py (revision 1, 78 lines) ===
+<view>
+=== END CANVAS ===
+=== PROJECT (read only; READ any of it) ===
+./  11 files
+@gate/  1 file
+@plan/  4 files
+calc/  3 files
+calc/__init__.py
+calc/__main__.py
+=== calc/engine.py worktree ===
+<view>
+tests/  3 files
+tests/helpers/  2 files
+=== END PROJECT ===
+Reply with the transaction that fixes EVERYTHING listed above (every failing test, every error, one edit each), its form picked once by the rules above: a few lines wrong, SEARCH/REPLACE; a function wrong or missing, SYMBOL (as many as it takes; FILE only for a file that is new or a stub).
+The edit reply has a 3000-token budget. Use normal formatting and short comments for non-obvious constraints. Keep each rule in one place and preserve every check the contract requires. A longer file can be written in steps (its first part, then the remaining functions as SYMBOL edits).
 
 On a plan turn, follow the plan-only instruction instead of the transaction format.
 Think about the root cause, the next useful edit and the check it should satisfy. Aim for about 150 words for the current step. Use more detail when the next edit needs it. Note unresolved evidence, dependencies and work that can be planned separately later. This turn, reply with your plan only between === PLAN === and === END PLAN ===. You write the transaction in the next turn.
@@ -8387,17 +8448,69 @@ Acceptance:
 Notes:
 - Output only tests/eval_test.py
 
-Now reply with your edit.
-The lines you asked to read:
-=== calc/engine.py: read only, the project's starting file ===
+Your reply was stopped: FILE would replace tests/eval_test.py, which exists and is not a stub. Improve it with edits instead: SYMBOL for a whole function (replaced, or added when it is new), SEARCH/REPLACE for a few lines; a new design goes in function by function. The harness allows a restructure once edits stop making progress.
+
+=== CANVAS: tests/eval_test.py (revision 1, 78 lines) ===
 <view>
+=== END CANVAS ===
+=== PROJECT (read only; READ any of it) ===
+./  11 files
+@gate/  1 file
+@plan/  4 files
+calc/  3 files
+calc/__init__.py
+calc/__main__.py
+=== calc/engine.py worktree ===
+<view>
+tests/  3 files
+tests/helpers/  2 files
+=== END PROJECT ===
+Reply with the transaction that fixes EVERYTHING listed above (every failing test, every error, one edit each), its form picked once by the rules above: a few lines wrong, SEARCH/REPLACE; a function wrong or missing, SYMBOL (as many as it takes; FILE only for a file that is new or a stub).
+The edit reply has a 3000-token budget. Use normal formatting and short comments for non-obvious constraints. Keep each rule in one place and preserve every check the contract requires. A longer file can be written in steps (its first part, then the remaining functions as SYMBOL edits).
 
-=== calc/nothing.py: no such file in the project ===
-The project's files: @gate/test-engine.txt, @plan/dev-app.md, @plan/dev-engine.md, @plan/test-app.md, @plan/test-engine.md, calc/__init__.py, calc/__main__.py, calc/engine.py, tests/eval_test.py, tests/helpers/cli.py, tests/helpers/tap.py
+On a plan turn, follow the plan-only instruction instead of the transaction format.
+Think about the root cause, the next useful edit and the check it should satisfy. Aim for about 150 words for the current step. Use more detail when the next edit needs it. Note unresolved evidence, dependencies and work that can be planned separately later. This turn, reply with your plan only between === PLAN === and === END PLAN ===. You write the transaction in the next turn.
+=== MESSAGE user ===
+Task: Write tests for the calculator engine before it exists
+Files to write: tests/eval_test.py
 
+Context: A developer will implement the engine against your tests, so they must be correct and specific.
 
-No file exists yet. Write every file whole: === FILE: <path> === ... === END FILE ===
+Contract:
+The engine: evaluate(expr, degrees=False) -> float in calc/engine.py (a plain module-level function). Operators: + - * / % ^ (right associative; binds tighter than unary minus, so -2^2 is -4), postfix ! (factorial), parentheses, unary + and -. Numbers: 12, 1.5, .5, 1.5e2. Constants: pi e tau. One-argument functions: sin cos tan asin acos atan sinh cosh tanh ln log (base 10) log2 sqrt cbrt abs exp floor ceil round fact. Two-argument functions: pow min max. degrees=true makes sin cos tan take degrees and asin acos atan return degrees. Invalid input raises the error: division or modulo by zero, unknown names or functions, wrong argument count, sqrt of a negative, unbalanced parentheses, a trailing operator, unexpected characters. Here invalid input raises ValueError.
 
+Acceptance:
+- a unittest file: imports `from calc.engine import evaluate` (engine tests), defines unittest.TestCase subclasses, no main and no unittest.main()
+- at least 10 test cases: operators, precedence, ^ associativity, factorial, decimals, constants, radians and degrees, logs, two-argument functions, error cases
+- floating point results are compared with a tolerance of 1e-9, never with exact equality
+- tests do not depend on each other
+
+Notes:
+- Output only tests/eval_test.py
+
+Your reply was stopped: FILE would replace tests/eval_test.py, which exists and is not a stub. Improve it with edits instead: SYMBOL for a whole function (replaced, or added when it is new), SEARCH/REPLACE for a few lines; a new design goes in function by function. The harness allows a restructure once edits stop making progress.
+RESTRUCTURE ALLOWED: 2 replies in a row were stopped for growing into a rewrite, so the approach itself may be wrong (its structure, its grammar, how data flows through it). You may now replace a file whole: FILE, the complete new file, written in steps when it is long (FILE with its first part, then one SYMBOL edit for each function still to add). Edits remain allowed.
+
+=== CANVAS: tests/eval_test.py (revision 1, 78 lines) ===
+<view>
+=== END CANVAS ===
+=== PROJECT (read only; READ any of it) ===
+./  11 files
+@gate/  1 file
+@plan/  4 files
+calc/  3 files
+calc/__init__.py
+calc/__main__.py
+=== calc/engine.py worktree ===
+<view>
+tests/  3 files
+tests/helpers/  2 files
+=== END PROJECT ===
+Reply with the transaction that fixes EVERYTHING listed above (every failing test, every error, one edit each), its form picked once by the rules above: a few functions wrong, edit just them; the approach wrong, the complete new file (in steps when it is long).
+The edit reply has a 3000-token budget. Use normal formatting and short comments for non-obvious constraints. Keep each rule in one place and preserve every check the contract requires. A longer file can be written in steps (its first part, then the remaining functions as SYMBOL edits).
+
+On a plan turn, follow the plan-only instruction instead of the transaction format.
+Think about the root cause, the next useful edit and the check it should satisfy. Aim for about 150 words for the current step. Use more detail when the next edit needs it. Note unresolved evidence, dependencies and work that can be planned separately later. This turn, reply with your plan only between === PLAN === and === END PLAN ===. You write the transaction in the next turn.
 === MESSAGE user ===
 Your reply was cut off at the token limit. It ended with these complete lines:
 ```

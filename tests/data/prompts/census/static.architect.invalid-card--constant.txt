@@ -1,0 +1,1 @@
+the rewritten card is not valid: it must be one JSON object with "context" and a non-empty "contract" as text, "acceptance" and "notes" as lists of text

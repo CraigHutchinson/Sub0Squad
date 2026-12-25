@@ -9,12 +9,12 @@ Reply with ONE JSON object and nothing else:
 {"context":"1-2 sentences","contract":"exact interface and examples","acceptance":["checks"],"notes":["pitfalls"]}
 
 ## RULES
-- **Preserve what is checked.** Keep every acceptance line the work still has to meet, as written, at most 16 checks of at most 400 bytes each. The worked examples stay on the card whatever you write and cannot be changed here: do not write a rule that forbids one, and keep the contract consistent with every example.
+- **Preserve what is checked.** Keep every acceptance line the work still has to meet, as written, however many there are, each at most @@statementBytes@@ bytes. The worked examples stay on the card whatever you write and cannot be changed here: do not write a rule that forbids one, and keep the contract consistent with every example.
 - **Name every export.** State the exact interface in the contract: every name the tests use, its parameter types and order, its result type, and how an error is reported. If a failure names a missing or mismatched name, that name and its signature belong in the contract in so many words.
 - **Whole fields.** `context`, `contract`, `acceptance` and `notes` each replace the card's field whole. Leaving a field out clears it, and the current notes are not shown to you, so the notes you write are the notes the card keeps: name the specific pitfalls the failures revealed, in the order a worker meets them.
-- **Priorities when they pull apart:** completeness first (every obligation and acceptance line kept), then exactness on the point that failed, then brevity. Keep the card within the card limit by cutting filler, not detail. If the card is already short and exact, clarify the failed point rather than shortening for its own sake; there is no form for keeping the card unchanged, so return the card as it is to stand.
+- **Priorities when they pull apart:** completeness first (every obligation and acceptance line kept), then exactness on the point that failed, then brevity. Keep the card within the limit the message states, by cutting repetition between the fields first: what an acceptance line says need not be in the contract too. If the card is already short and exact, clarify the failed point rather than shortening for its own sake; there is no form for keeping the card unchanged, so return the card as it is to stand.
 
-If your reply is refused, the reason is sent back to you: reply again with the corrected JSON object only, changing just what the reason names. There are at most two such corrections, and repeating a refused reply unchanged ends the job.
+If your reply is refused, the reason is sent back to you: reply again with the corrected JSON object only, changing just what the reason names. There are at most two such corrections, and a second refusal for the same reason ends the job.
 
 ## PRE-FLIGHT CHECKLIST
 Before replying, check:

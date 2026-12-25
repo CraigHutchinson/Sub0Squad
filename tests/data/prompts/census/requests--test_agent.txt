@@ -11,6 +11,10 @@ I think the answer is to use a recursive descent parser.
 [your previous reply was cut off at the token limit and is not repeated here]
 === MESSAGE assistant ===
 [your previous reply was stopped and is not repeated here]
+=== MESSAGE assistant ===
+{"context":"games","contract":"createSnake(doc).","acceptance":["yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy"],"notes":["a pitfall"]}
+=== MESSAGE assistant ===
+{"context":"games","contract":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","acceptance":["flow 0 shows its result","flow 1 shows its result","flow 2 shows its result","flow 3 shows its result","flow 4 shows its result","flow 5 shows its result","flow 6 shows its result","flow 7 shows its result","flow 8 shows its result","flow 9 shows its result","flow 10 shows its result","flow 11 shows its result","flow 12 shows its result","flow 13 shows its result","flow 14 shows its result","flow 15 shows its result","flow 16 shows its result","flow 17 shows its result","flow 18 shows its result","flow 19 shows its result","flow 20 shows its result","flow 21 shows its result","flow 22 shows its result","flow 23 shows its result","flow 24 shows its result","flow 25 shows its result","flow 26 shows its result","flow 27 shows its result","flow 28 shows its result","flow 29 shows its result","flow 30 shows its result","flow 31 shows its result"],"notes":["a pitfall"]}
 === MESSAGE system ===
 ## ROLE
 You are the planner of a small software squad: you own every work card. A worker on this item asks for something it needs before it can do its work. Your answer settles the point for this card: either the contract gains the missing rule, or the worker is told plainly what to do instead. Never leave the worker to invent a rule.
@@ -30,12 +34,12 @@ Reply with ONE JSON object and nothing else, in one of these two forms.
 ## RULES
 - When you include, add the smallest exact observable or rule that settles the question — exact names, types, values and error behaviour, in the contract's own terms — and keep everything the contract already says. Do not use the question to widen the work, add a feature, or restate the whole card in new words.
 - `context` and `contract` replace the card's whole: restate the context as it is to stand, even when it does not change; leaving it out clears it.
-- `acceptance` replaces the whole list: list every check the work still has to meet, at most 16 checks of at most 400 bytes each. An empty list keeps the old checks, but do not rely on that: write the list out.
+- `acceptance` replaces the whole list: list every check the work still has to meet, however many, each at most 400 bytes. An empty list keeps the old checks, but do not rely on that: write the list out.
 - `notes` replaces the card's notes whole, and the current notes are not shown to you: `"notes":[]` clears them. Add a note only for a pitfall this question revealed.
-- Keep the card within the card limit: settle the question with the smallest addition that is exact. `answer` is clipped at 1200 characters, so put the rule in the contract, not only in the answer.
+- Keep the card within the limit the message states: settle the question with the smallest addition that is exact. Put the rule in the contract, not only in the answer: the next worker reads the card.
 - If the given context does not contain the fact that would settle the question, do not invent a project decision: decline, say what is missing, and tell the worker the narrowest course the card as written allows.
 
-If your reply is refused, the reason is sent back to you: reply again with the corrected JSON object only, changing just what the reason names. There are at most two such corrections, and repeating a refused reply unchanged ends the job.
+If your reply is refused, the reason is sent back to you: reply again with the corrected JSON object only, changing just what the reason names. There are at most two such corrections, and a second refusal for the same reason ends the job.
 
 ## PRE-FLIGHT CHECKLIST
 Before replying, check:
@@ -56,12 +60,12 @@ Reply with ONE JSON object and nothing else:
 {"context":"1-2 sentences","contract":"exact interface and examples","acceptance":["checks"],"notes":["pitfalls"]}
 
 ## RULES
-- **Preserve what is checked.** Keep every acceptance line the work still has to meet, as written, at most 16 checks of at most 400 bytes each. The worked examples stay on the card whatever you write and cannot be changed here: do not write a rule that forbids one, and keep the contract consistent with every example.
+- **Preserve what is checked.** Keep every acceptance line the work still has to meet, as written, however many there are, each at most 400 bytes. The worked examples stay on the card whatever you write and cannot be changed here: do not write a rule that forbids one, and keep the contract consistent with every example.
 - **Name every export.** State the exact interface in the contract: every name the tests use, its parameter types and order, its result type, and how an error is reported. If a failure names a missing or mismatched name, that name and its signature belong in the contract in so many words.
 - **Whole fields.** `context`, `contract`, `acceptance` and `notes` each replace the card's field whole. Leaving a field out clears it, and the current notes are not shown to you, so the notes you write are the notes the card keeps: name the specific pitfalls the failures revealed, in the order a worker meets them.
-- **Priorities when they pull apart:** completeness first (every obligation and acceptance line kept), then exactness on the point that failed, then brevity. Keep the card within the card limit by cutting filler, not detail. If the card is already short and exact, clarify the failed point rather than shortening for its own sake; there is no form for keeping the card unchanged, so return the card as it is to stand.
+- **Priorities when they pull apart:** completeness first (every obligation and acceptance line kept), then exactness on the point that failed, then brevity. Keep the card within the limit the message states, by cutting repetition between the fields first: what an acceptance line says need not be in the contract too. If the card is already short and exact, clarify the failed point rather than shortening for its own sake; there is no form for keeping the card unchanged, so return the card as it is to stand.
 
-If your reply is refused, the reason is sent back to you: reply again with the corrected JSON object only, changing just what the reason names. There are at most two such corrections, and repeating a refused reply unchanged ends the job.
+If your reply is refused, the reason is sent back to you: reply again with the corrected JSON object only, changing just what the reason names. There are at most two such corrections, and a second refusal for the same reason ends the job.
 
 ## PRE-FLIGHT CHECKLIST
 Before replying, check:
@@ -107,7 +111,7 @@ Check before you write: each value you read has a source, names and units agree,
 === CONCERN: <kind> ===
 <what, where, why, your proposal>
 === END CONCERN ===
-Kinds: wrong (false or impossible), contradictory (statements disagree), underspecified (not stated), missing (nobody owns it), too-big (name the part to split off), better-idea (a better way). It goes to whoever owns what you name, and may change the card or the tests before a later pass. It is not answered during this one: still do all you can do correctly.
+Kinds: wrong (false or impossible), contradictory (statements disagree), underspecified (not stated), missing (nobody owns it), too-big (name the part to split off), better-idea (a better way). It goes to whoever builds on this pass and, when the pass fails, to whoever owns what you name; it may change the card or the tests before a later pass. It is not answered during this one: still do all you can do correctly.
 Your piece is the implementation: make the contract true. The provided tests are how your work is checked; if a test contradicts the contract or its worked examples, raise a concern and keep the code that is right rather than satisfy the test.
 
 === MESSAGE system ===
@@ -139,7 +143,7 @@ Check before you write: each value you read has a source, names and units agree,
 === CONCERN: <kind> ===
 <what, where, why, your proposal>
 === END CONCERN ===
-Kinds: wrong (false or impossible), contradictory (statements disagree), underspecified (not stated), missing (nobody owns it), too-big (name the part to split off), better-idea (a better way). It goes to whoever owns what you name, and may change the card or the tests before a later pass. It is not answered during this one: still do all you can do correctly.
+Kinds: wrong (false or impossible), contradictory (statements disagree), underspecified (not stated), missing (nobody owns it), too-big (name the part to split off), better-idea (a better way). It goes to whoever builds on this pass and, when the pass fails, to whoever owns what you name; it may change the card or the tests before a later pass. It is not answered during this one: still do all you can do correctly.
 Implement the contract so that the provided tests pass.
 
 === MESSAGE system ===
@@ -172,7 +176,7 @@ As the tester, you owe each fact of the contract a test or a CONCERN (missing: s
 === CONCERN: <kind> ===
 <what, where, why, your proposal>
 === END CONCERN ===
-Kinds: wrong (false or impossible), contradictory (statements disagree), underspecified (not stated), missing (nobody owns it), too-big (name the part to split off), better-idea (a better way). It goes to whoever owns what you name, and may change the card or the tests before a later pass. It is not answered during this one: still do all you can do correctly.
+Kinds: wrong (false or impossible), contradictory (statements disagree), underspecified (not stated), missing (nobody owns it), too-big (name the part to split off), better-idea (a better way). It goes to whoever builds on this pass and, when the pass fails, to whoever owns what you name; it may change the card or the tests before a later pass. It is not answered during this one: still do all you can do correctly.
 Write tests for the contract; do not write the implementation. Test what the code does when it runs, never the wording of its source.
 
 === MESSAGE system ===
@@ -250,7 +254,7 @@ As the tester, you owe each fact of the contract a test or a CONCERN (missing: s
 === CONCERN: <kind> ===
 <what, where, why, your proposal>
 === END CONCERN ===
-Kinds: wrong (false or impossible), contradictory (statements disagree), underspecified (not stated), missing (nobody owns it), too-big (name the part to split off), better-idea (a better way). It goes to whoever owns what you name, and may change the card or the tests before a later pass. It is not answered during this one: still do all you can do correctly.
+Kinds: wrong (false or impossible), contradictory (statements disagree), underspecified (not stated), missing (nobody owns it), too-big (name the part to split off), better-idea (a better way). It goes to whoever builds on this pass and, when the pass fails, to whoever owns what you name; it may change the card or the tests before a later pass. It is not answered during this one: still do all you can do correctly.
 Write tests for the contract; do not write the implementation. Test what the code does when it runs, never the wording of its source.
 
 === MESSAGE user ===
@@ -268,6 +272,63 @@ Context: src/games.js exports createSnake(doc) and createPong(doc). Tests use do
 Contract:
 createSnake(doc) returns { move(dir), step(), getScore(), getStatus() }. move('up'|'down'|'left'|'right') sets direction; step() moves the snake one cell (status 'playing'); getScore() returns integer score (starts 0); getStatus() returns 'playing'|'over'. createPong(doc) returns { movePaddle(dir), step(), getScore() } where movePaddle('left'|'right') shifts the paddle, step() advances the ball, getScore() returns integer.
 Acceptance:
+- flow 0 shows its result
+- flow 1 shows its result
+- flow 2 shows its result
+- flow 3 shows its result
+- flow 4 shows its result
+- flow 5 shows its result
+- flow 6 shows its result
+- flow 7 shows its result
+- flow 8 shows its result
+- flow 9 shows its result
+- flow 10 shows its result
+- flow 11 shows its result
+- flow 12 shows its result
+- flow 13 shows its result
+- flow 14 shows its result
+- flow 15 shows its result
+- flow 16 shows its result
+- flow 17 shows its result
+- flow 18 shows its result
+- flow 19 shows its result
+- flow 20 shows its result
+- flow 21 shows its result
+- flow 22 shows its result
+- flow 23 shows its result
+- flow 24 shows its result
+- flow 25 shows its result
+- flow 26 shows its result
+- flow 27 shows its result
+- flow 28 shows its result
+- flow 29 shows its result
+- flow 30 shows its result
+- flow 31 shows its result
+Worked examples:
+- snake: getScore() starts 0
+- snake: move('up') then step() -> status 'playing'
+- snake: step() after eating food increments getScore()
+- pong: movePaddle('left') -> paddle shifted left
+- pong: step() -> status/score changes
+(The worked examples stay on the card whatever you write: the harness keeps them. Do not write a rule that forbids one.)
+
+Why each attempt failed:
+attempt 1: GATE FAIL: 1 of 34 tests do not do what their intent says
+
+The latest failed check:
+GATE FAIL: 1 of 34 tests do not do what their intent says
+
+
+The card's size: about 372 tokens now, 52 of them its worked examples, which stay; the limit is 1500 (4 bytes a token, over context, contract, acceptance, notes and examples).
+
+Keep every acceptance line the work still has to meet, as written. Rewrite the card.
+=== MESSAGE user ===
+Item 'test-games' (tests): Write tests for a playable snake game.
+Files: tests/games.test.mjs
+Context: src/games.js exports createSnake(doc) and createPong(doc). Tests use dom-stub.
+Contract:
+createSnake(doc) returns { move(dir), step(), getScore(), getStatus() }. move('up'|'down'|'left'|'right') sets direction; step() moves the snake one cell (status 'playing'); getScore() returns integer score (starts 0); getStatus() returns 'playing'|'over'. createPong(doc) returns { movePaddle(dir), step(), getScore() } where movePaddle('left'|'right') shifts the paddle, step() advances the ball, getScore() returns integer.
+Acceptance:
 - snake and pong behave as specified
 - tests fail against the stub
 Worked examples:
@@ -277,12 +338,14 @@ Worked examples:
 - pong: movePaddle('left') -> paddle shifted left
 - pong: step() -> status/score changes
 
-The tester asks:
+The worker asks:
 ## CONCERN: missing  (test-games, turn 0)
 
 The contract says pong's step() advances the ball, but createPong returns only movePaddle, step and getScore: no test can see the ball move.
 I need a way to observe it, such as getBall() returning { x, y }, or the line dropped from what I must test.
 
+
+The card's size: about 198 tokens now, 52 of them its worked examples, which stay; the limit is 1500 (4 bytes a token, over context, contract, acceptance, notes and examples).
 
 Answer it.
 === MESSAGE user ===
@@ -309,6 +372,8 @@ attempt 2: GATE FAIL: only 6 of 15 tests fail against the stub
 The latest failed check:
 GATE FAIL: only 6 of 15 tests fail against the stub: they do not exercise the contract
 
+
+The card's size: about 198 tokens now, 52 of them its worked examples, which stay; the limit is 1500 (4 bytes a token, over context, contract, acceptance, notes and examples).
 
 Keep every acceptance line the work still has to meet, as written. Rewrite the card.
 === MESSAGE user ===
@@ -582,6 +647,175 @@ Write only the files you are asked for: an edit or a FILE block naming any other
 - Each SEARCH block occurs once in its file, and each SYMBOL edit holds the whole function.
 
 === MESSAGE user ===
+Task: Implement the engine so the provided tests pass
+Files to write: calc/engine.py
+
+Context: Replace the stub calc/engine.py with a real implementation; the tests below are the specification.
+
+Contract:
+Implement evaluate(expr, degrees=False) -> float in calc/engine.py (a plain module-level function). Operators: + - * / % ^ (right associative; binds tighter than unary minus, so -2^2 is -4), postfix ! (factorial), parentheses, unary + and -. Numbers: 12, 1.5, .5, 1.5e2. Constants: pi e tau. One-argument functions: sin cos tan asin acos atan sinh cosh tanh ln log (base 10) log2 sqrt cbrt abs exp floor ceil round fact. Two-argument functions: pow min max. degrees=true makes sin cos tan take degrees and asin acos atan return degrees. Raise ValueError with a clear message on any invalid input (Invalid input raises the error: division or modulo by zero, unknown names or functions, wrong argument count, sqrt of a negative, unbalanced parentheses, a trailing operator, unexpected characters.)
+
+Acceptance:
+- every test in tests/eval_test.py passes
+- Python 3, standard library only
+
+Provided file tests/eval_test.py:
+=== FILE: tests/eval_test.py ===
+import unittest
+
+from calc.engine import evaluate
+
+
+class EvalTests(unittest.TestCase):
+    def near(self, expr, want, degrees=False):
+        self.assertAlmostEqual(evaluate(expr, degrees), want, places=9)
+
+    def test_addition_and_subtraction(self):
+        self.near("1+2", 3)
+        self.near("10-4-3", 3)
+
+    def test_multiplication_and_division(self):
+        self.near("6*7", 42)
+        self.near("7/2", 3.5)
+
+    def test_precedence(self):
+        self.near("2+3*4", 14)
+        self.near("(2+3)*4", 20)
+
+    def test_power_is_right_associative(self):
+        self.near("2^3^2", 512)
+
+    def test_unary_minus_binds_looser_than_power(self):
+        self.near("-2^2", -4)
+        self.near("2^-1", 0.5)
+
+    def test_modulo(self):
+        self.near("10%3", 1)
+
+    def test_factorial(self):
+        self.near("5!", 120)
+        self.near("0!", 1)
+
+    def test_decimals(self):
+        self.near("1.5+.5", 2)
+        self.near("1.5e2", 150)
+
+    def test_constants(self):
+        self.near("pi", 3.14159265358979)
+        self.near("e", 2.71828182845905)
+        self.near("tau", 6.28318530717959)
+
+    def test_radians(self):
+        self.near("sin(0)", 0)
+        self.near("cos(pi)", -1)
+
+    def test_degrees(self):
+        self.near("sin(90)", 1, True)
+        self.near("asin(1)", 90, True)
+
+    def test_logarithms(self):
+        self.near("ln(e)", 1)
+        self.near("log(1000)", 3)
+        self.near("log2(8)", 3)
+
+    def test_roots_and_rounding(self):
+        self.near("sqrt(16)", 4)
+        self.near("cbrt(27)", 3)
+        self.near("floor(2.7)", 2)
+        self.near("round(2.5)", 3)
+
+    def test_two_argument_functions(self):
+        self.near("pow(2,10)", 1024)
+        self.near("min(3,4)", 3)
+        self.near("max(3,4)", 4)
+
+    def test_division_by_zero_raises(self):
+        with self.assertRaises(ValueError):
+            evaluate("1/0")
+        with self.assertRaises(ValueError):
+            evaluate("1%0")
+
+    def test_invalid_input_raises(self):
+        for bad in ["foo", "sqrt(-1)", "(1+2", "1+", "2 $ 3", "sin(1,2)"]:
+            with self.assertRaises(ValueError, msg=bad):
+                evaluate(bad)
+
+=== END FILE ===
+
+Notes:
+- A small recursive descent parser works well: expression -> term -> unary -> postfix -> primary
+- Output only calc/engine.py
+
+Your part passed its own tests, but the integration failed.
+
+Your accepted version is below. It passed its gate, and is sent back to be changed as this message says:
+GATE PASS: dev-engine attempt 2 (3 tests, 0 failing)
+
+=== DRAFT: calc/engine.py (155 lines) ===
+<view>
+=== END DRAFT ===
+Change only what is needed and keep everything else. Reply with EDITS, not the whole files.
+
+## THE DRAFT YOU ARE SHOWN
+The earlier draft is shown with line numbers (`N| text`; the numbers are not part of the file); a long draft is FOLDED: function bodies collapse to `... (N lines folded: a-b)`.
+
+## READING FOLDED LINES
+To see folded lines, or a file you were not shown, reply with ONLY read requests (no edits yet), one per line, all you need in the one reply:
+`=== READ: <path> LINES a-b ===`
+`=== READ: <path> SYMBOL name ===`
+`=== READ: <path> ===`
+You are shown the lines and then reply with your edits. A read-only reply costs no repair turn while it asks for something you have not been shown; so ask for everything at once, and do not rely on a read sent in the same reply as edits.
+
+## EDIT FORMS
+Prefer LINES edits, which name the lines to replace:
+=== EDIT: <path> LINES 345-347 ===
+<the new text for those lines; empty to delete them>
+=== END EDIT ===
+The header names the lines, in one of these forms:
+- `=== EDIT: <path> LINES 345-347 ===` replaces lines 345 to 347
+- `=== EDIT: <path> LINES 345 ===` replaces line 345 alone
+- `=== EDIT: <path> AFTER 120 ===` inserts after line 120
+Numbers are those of the draft shown, and several edits may be given: they are applied together.
+
+Or a search block, which must match the current text exactly once:
+=== EDIT: <path> ===
+<<<<<<< SEARCH
+<a few lines copied exactly from the file, without the line numbers>
+=======
+<what replaces them>
+>>>>>>> REPLACE
+=== END EDIT ===
+Or a whole function, replaced or added by name:
+=== EDIT: <path> SYMBOL <function name> ===
+<the whole function, from its signature to its last line>
+=== END EDIT ===
+Use SYMBOL when a whole function is wrong or missing; it adds the function when the file has none of that name. An edit names a file that already exists: a file that does not exist yet is written whole, in the usual === FILE: <path> === form.
+
+## WORKED EXAMPLE
+The draft shows
+<view>
+and line 41 must return the label ready. The whole reply is:
+=== EDIT: src/labels.cpp LINES 41 ===
+    return "ready";
+=== END EDIT ===
+Several blocks stand one after another, with only blank lines between them, and never one inside another. Every EDIT comes first, then the whole files: a new file is a FILE block of its own, not wrapped in an EDIT, and nothing but further FILE blocks follows it. A reply that changes line 41 and adds a file:
+=== EDIT: src/labels.cpp LINES 41 ===
+    return "ready";
+=== END EDIT ===
+
+=== FILE: src/labels.hpp ===
+const char* label();
+=== END FILE ===
+
+## RULES
+Write only the files you are asked for: an edit or a FILE block naming any other path is left out. Several edits, and a whole FILE block for a new file beside edits to existing ones, may come in one reply; each is applied on its own, and one that cannot apply is left out and named back to you, so edits must not overlap and LINES numbers must be the draft's numbers. A CONCERN block, and a SCOPE block where your instructions ask for one, may come before the edits. Never copy the file into a SEARCH block: a few lines, copied from the file without the line numbers (indentation need not match exactly), occurring once. Rewrite the whole file only when most of it changes.
+
+## PRE-FLIGHT CHECKLIST
+- One kind of reply: ONLY read lines, or edits (a whole FILE block only when most of a file changes, or for a new file; a CONCERN block, and a SCOPE block where asked, may come first).
+- Every header names a file you are asked to write, and LINES numbers are the draft's numbers, without the `N|` margin; edits do not overlap.
+- Each SEARCH block occurs once in its file, and each SYMBOL edit holds the whole function.
+
+=== MESSAGE user ===
 Task: Write tests for the calculator engine before it exists
 Files to write: tests/eval_test.py
 
@@ -599,10 +833,115 @@ Acceptance:
 Notes:
 - Output only tests/eval_test.py
 
-No file exists yet. Write every file whole: === FILE: <path> === ... === END FILE ===
+These files are your best earlier draft. It failed:
+GATE PASS: test-engine attempt 1 (16 tests, 16 failing against stubs where expected)
+
+
+=== CANVAS: tests/eval_test.py (revision 1, 78 lines) ===
+<view>
+=== END CANVAS ===
+=== PROJECT (read only; READ any of it) ===
+./  11 files
+@gate/  1 file
+@plan/  4 files
+calc/  3 files
+calc/__init__.py
+calc/__main__.py
+=== calc/engine.py worktree ===
+<view>
+tests/  3 files
+tests/helpers/  2 files
+=== END PROJECT ===
+Reply with the transaction that fixes EVERYTHING listed above (every failing test, every error, one edit each), its form picked once by the rules above: a few lines wrong, SEARCH/REPLACE; a function wrong or missing, SYMBOL (as many as it takes; FILE only for a file that is new or a stub).
+The edit reply has a 3000-token budget. Use normal formatting and short comments for non-obvious constraints. Keep each rule in one place and preserve every check the contract requires. A longer file can be written in steps (its first part, then the remaining functions as SYMBOL edits).
 
 On a plan turn, follow the plan-only instruction instead of the transaction format.
 Think about the root cause, the next useful edit and the check it should satisfy. Aim for about 150 words for the current step. Use more detail when the next edit needs it. Note unresolved evidence, dependencies and work that can be planned separately later. This turn, reply with your plan only between === PLAN === and === END PLAN ===. You write the transaction in the next turn.
+=== MESSAGE user ===
+Task: Write tests for the calculator engine before it exists
+Files to write: tests/eval_test.py
+
+Context: A developer will implement the engine against your tests, so they must be correct and specific.
+
+Contract:
+The engine: evaluate(expr, degrees=False) -> float in calc/engine.py (a plain module-level function). Operators: + - * / % ^ (right associative; binds tighter than unary minus, so -2^2 is -4), postfix ! (factorial), parentheses, unary + and -. Numbers: 12, 1.5, .5, 1.5e2. Constants: pi e tau. One-argument functions: sin cos tan asin acos atan sinh cosh tanh ln log (base 10) log2 sqrt cbrt abs exp floor ceil round fact. Two-argument functions: pow min max. degrees=true makes sin cos tan take degrees and asin acos atan return degrees. Invalid input raises the error: division or modulo by zero, unknown names or functions, wrong argument count, sqrt of a negative, unbalanced parentheses, a trailing operator, unexpected characters. Here invalid input raises ValueError.
+
+Acceptance:
+- a unittest file: imports `from calc.engine import evaluate` (engine tests), defines unittest.TestCase subclasses, no main and no unittest.main()
+- at least 10 test cases: operators, precedence, ^ associativity, factorial, decimals, constants, radians and degrees, logs, two-argument functions, error cases
+- floating point results are compared with a tolerance of 1e-9, never with exact equality
+- tests do not depend on each other
+
+Notes:
+- Output only tests/eval_test.py
+
+Your accepted version is below. It passed its gate, and is sent back to be changed as this message says:
+GATE PASS: test-engine attempt 1 (16 tests, 16 failing against stubs where expected)
+
+=== DRAFT: tests/eval_test.py (79 lines) ===
+<view>
+=== END DRAFT ===
+Change only what is needed and keep everything else. Reply with EDITS, not the whole files.
+
+## THE DRAFT YOU ARE SHOWN
+The earlier draft is shown with line numbers (`N| text`; the numbers are not part of the file); a long draft is FOLDED: function bodies collapse to `... (N lines folded: a-b)`.
+
+## READING FOLDED LINES
+To see folded lines, or a file you were not shown, reply with ONLY read requests (no edits yet), one per line, all you need in the one reply:
+`=== READ: <path> LINES a-b ===`
+`=== READ: <path> SYMBOL name ===`
+`=== READ: <path> ===`
+You are shown the lines and then reply with your edits. A read-only reply costs no repair turn while it asks for something you have not been shown; so ask for everything at once, and do not rely on a read sent in the same reply as edits.
+
+## EDIT FORMS
+Prefer LINES edits, which name the lines to replace:
+=== EDIT: <path> LINES 345-347 ===
+<the new text for those lines; empty to delete them>
+=== END EDIT ===
+The header names the lines, in one of these forms:
+- `=== EDIT: <path> LINES 345-347 ===` replaces lines 345 to 347
+- `=== EDIT: <path> LINES 345 ===` replaces line 345 alone
+- `=== EDIT: <path> AFTER 120 ===` inserts after line 120
+Numbers are those of the draft shown, and several edits may be given: they are applied together.
+
+Or a search block, which must match the current text exactly once:
+=== EDIT: <path> ===
+<<<<<<< SEARCH
+<a few lines copied exactly from the file, without the line numbers>
+=======
+<what replaces them>
+>>>>>>> REPLACE
+=== END EDIT ===
+Or a whole function, replaced or added by name:
+=== EDIT: <path> SYMBOL <function name> ===
+<the whole function, from its signature to its last line>
+=== END EDIT ===
+Use SYMBOL when a whole function is wrong or missing; it adds the function when the file has none of that name. An edit names a file that already exists: a file that does not exist yet is written whole, in the usual === FILE: <path> === form.
+
+## WORKED EXAMPLE
+The draft shows
+<view>
+and line 41 must return the label ready. The whole reply is:
+=== EDIT: src/labels.cpp LINES 41 ===
+    return "ready";
+=== END EDIT ===
+Several blocks stand one after another, with only blank lines between them, and never one inside another. Every EDIT comes first, then the whole files: a new file is a FILE block of its own, not wrapped in an EDIT, and nothing but further FILE blocks follows it. A reply that changes line 41 and adds a file:
+=== EDIT: src/labels.cpp LINES 41 ===
+    return "ready";
+=== END EDIT ===
+
+=== FILE: src/labels.hpp ===
+const char* label();
+=== END FILE ===
+
+## RULES
+Write only the files you are asked for: an edit or a FILE block naming any other path is left out. Several edits, and a whole FILE block for a new file beside edits to existing ones, may come in one reply; each is applied on its own, and one that cannot apply is left out and named back to you, so edits must not overlap and LINES numbers must be the draft's numbers. A CONCERN block, and a SCOPE block where your instructions ask for one, may come before the edits. Never copy the file into a SEARCH block: a few lines, copied from the file without the line numbers (indentation need not match exactly), occurring once. Rewrite the whole file only when most of it changes.
+
+## PRE-FLIGHT CHECKLIST
+- One kind of reply: ONLY read lines, or edits (a whole FILE block only when most of a file changes, or for a new file; a CONCERN block, and a SCOPE block where asked, may come first).
+- Every header names a file you are asked to write, and LINES numbers are the draft's numbers, without the `N|` margin; edits do not overlap.
+- Each SEARCH block occurs once in its file, and each SYMBOL edit holds the whole function.
+
 === MESSAGE user ===
 Task: Write tests for the calculator engine before it exists
 Files to write: tests/eval_test.py
@@ -624,30 +963,26 @@ Notes:
 Your concern (missing) is recorded with this attempt; no one can answer during the attempt. Now do your piece as well as it can be done: reply with your work in the required form. Where you questioned an expectation, follow the contract and its worked examples as you understand them, and keep code that is right even if a test you questioned then fails.
 
 
-No file exists yet. Write every file whole: === FILE: <path> === ... === END FILE ===
+=== CANVAS: tests/eval_test.py (revision 1, 78 lines) ===
+<view>
+=== END CANVAS ===
+=== PROJECT (read only; READ any of it) ===
+./  11 files
+@gate/  1 file
+@plan/  4 files
+calc/  3 files
+calc/__init__.py
+calc/__main__.py
+=== calc/engine.py worktree ===
+<view>
+tests/  3 files
+tests/helpers/  2 files
+=== END PROJECT ===
+Reply with the transaction that fixes EVERYTHING listed above (every failing test, every error, one edit each), its form picked once by the rules above: a few lines wrong, SEARCH/REPLACE; a function wrong or missing, SYMBOL (as many as it takes; FILE only for a file that is new or a stub).
+The edit reply has a 3000-token budget. Use normal formatting and short comments for non-obvious constraints. Keep each rule in one place and preserve every check the contract requires. A longer file can be written in steps (its first part, then the remaining functions as SYMBOL edits).
 
 On a plan turn, follow the plan-only instruction instead of the transaction format.
 Think about the root cause, the next useful edit and the check it should satisfy. Aim for about 150 words for the current step. Use more detail when the next edit needs it. Note unresolved evidence, dependencies and work that can be planned separately later. This turn, reply with your plan only between === PLAN === and === END PLAN ===. You write the transaction in the next turn.
-=== MESSAGE user ===
-Task: Write tests for the calculator engine before it exists
-Files to write: tests/eval_test.py
-
-Context: A developer will implement the engine against your tests, so they must be correct and specific.
-
-Contract:
-The engine: evaluate(expr, degrees=False) -> float in calc/engine.py (a plain module-level function). Operators: + - * / % ^ (right associative; binds tighter than unary minus, so -2^2 is -4), postfix ! (factorial), parentheses, unary + and -. Numbers: 12, 1.5, .5, 1.5e2. Constants: pi e tau. One-argument functions: sin cos tan asin acos atan sinh cosh tanh ln log (base 10) log2 sqrt cbrt abs exp floor ceil round fact. Two-argument functions: pow min max. degrees=true makes sin cos tan take degrees and asin acos atan return degrees. Invalid input raises the error: division or modulo by zero, unknown names or functions, wrong argument count, sqrt of a negative, unbalanced parentheses, a trailing operator, unexpected characters. Here invalid input raises ValueError.
-
-Acceptance:
-- a unittest file: imports `from calc.engine import evaluate` (engine tests), defines unittest.TestCase subclasses, no main and no unittest.main()
-- at least 10 test cases: operators, precedence, ^ associativity, factorial, decimals, constants, radians and degrees, logs, two-argument functions, error cases
-- floating point results are compared with a tolerance of 1e-9, never with exact equality
-- tests do not depend on each other
-
-Notes:
-- Output only tests/eval_test.py
-
-Your previous attempt produced nothing usable. Reply in the required file format.
-
 === MESSAGE user ===
 Your concern (missing) is recorded with this attempt; no one can answer during the attempt. Now do your piece as well as it can be done: reply with your work in the required form. Where you questioned an expectation, follow the contract and its worked examples as you understand them, and keep code that is right even if a test you questioned then fails.
 
@@ -732,7 +1067,16 @@ and then the unfinished line `v = math.f`.
 Continue from the start of that unfinished line: write it again in full, then the rest of the block, and finish it. Only the remaining lines: no header, no fence, nothing already written, no explanation.
 Continue the open block and finish it with the original closing marker.
 === MESSAGE user ===
+Your reply was rejected: item 'test-games': card acceptance: each entry must be 1 to 400 bytes: entry 1 is 450 bytes. Reply again with the corrected JSON object only, changing just what the error names.
+=== MESSAGE user ===
+Your reply was rejected: item 'test-games': work card is about 2245 tokens, over the budget of 1500 (4 bytes a token over its context, contract, acceptance, notes and examples): cut at least 2980 bytes. Reply again with the corrected JSON object only, changing just what the error names.
+=== MESSAGE user ===
 Your reply was rejected: the reply contained no JSON object. Reply again with the corrected JSON object only, changing just what the error names.
+=== MESSAGE user ===
+Your reply was stopped: it was writing calc/engine.py out again unchanged (30 of its first 30 lines are the draft's). Do not rewrite the file. Reply with only the lines that change:
+=== EDIT: calc/engine.py LINES a-b ===
+<the new text for those lines>
+=== END EDIT ===
 === MESSAGE user ===
 Your reply was stopped: its SEARCH block copied more than 40 lines of the file. Do not copy the file. Name the lines to replace instead (the numbers are in the draft shown):
 === EDIT: <path> LINES a-b ===

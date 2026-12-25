@@ -1,6 +1,6 @@
 # Run faults as classes: collation, sweep and fixes (2026-12-24)
 
-Status: done for this pass (2026-12-24). Branches `fix/run-classes`, then `fix/run-classes-2` for calc-haiku-8 (section 6) and `fix/run-classes-3` for calc-haiku-full-1 (sections 7 and 8), `-4` (section 9) and `-5` (section 10). It follows the [resilience study](harness-resilience-2026-12-24.md) and the
+Status: done for this pass (2026-12-24). Branches `fix/run-classes`, then `fix/run-classes-2` for calc-haiku-8 (section 6) and `fix/run-classes-3` for calc-haiku-full-1 (sections 7 and 8), `-4` (section 9), `-5` (section 10) and `-6` (section 11). It follows the [resilience study](harness-resilience-2026-12-24.md) and the
 [canvas file-path audit](canvas-file-path-audit-2026-12-24.md), and covers the faults that the real runs `calc-14` to `calc-21` and `calc-haiku-1` to
 `calc-haiku-7` showed (under `out/proving/e2e/`), the [interventions](../proving/interventions.md) rows 175 to 231 and the harness-diagnostics reports
 of `calc-haiku-6` (28) and `calc-haiku-7` (7). Each fault had been patched where it appeared. This pass asks what class each belongs to, sweeps the
@@ -313,3 +313,48 @@ other bound: the visual review has 180 s, about 36,000 tokens at the bridge's me
 **The other reports of calc-haiku-11.** 4, 6: the design's `Check:` line asked an entry module for a test of the page, which another item writes: a check is
 not matched to the item that can run it (open; the plan checks are the place). 5: `openPage`'s path, answered by the signatures. 7: the plan's `scaffold` is
 empty in the polished plan the reviewer is shown while the stubs are listed under another heading (open). 3, 8, 9: K18.
+
+## 11. calc-haiku-full-4 and calc-haiku-12 (branch `fix/run-classes-6`)
+
+**Why calc-haiku-full-4 failed.** Not the bare `'#...'` alone. The developer said at attempt 3 which two tests were wrong, and the planner had said how to mend
+them. The tests went back twice. Each time their author mended both, and the pass was refused for another test: one with no intent comment, which the gate
+held to `preserve` because it had passed on the stub once, after the reviewer had asked for it to fail there. The node had no attempt left for a
+repair, so the disputed tests were restored, and `dev-app-main` failed on them until its twelfth attempt. The helper that refused a fragment began it; the
+gate and the budget made it fatal.
+
+**Why calc-haiku-12 took three passes for one test node.** Every review accepted the work and added one finding: the harness named no passing test to cite. A
+finding traced to the contract is taken now, so each cost a pass, and none could answer it.
+
+| Class | What it is here | Fix | Rows |
+|---|---|---|---|
+| **K19** | The harness holds an author to a statement it never made | An unstated intent is what the test does; a refusal quotes only what is written | 268 |
+| **K20** | A re-opened node inherits a spent budget | One brief, one budget | 269 |
+| K6 | The answer goes to the one who cannot act; the accepted draft is not shown to the one who must change it | The dispute carries the planner's answers; the accepted version is shown | 270, 271 |
+| **K21** | A role is asked to cite, find or trust what it is shown only as a count or an empty field | The names, in every such text found | 272, 273 |
+| **K22** | A limit stated apart from its check, or a refusal without its figures | The check the daemon makes, made where the reply can be corrected; the prompts' limits from the code | 274 |
+| K1 | A helper's argument that its signature does not explain, and an error that does not name it | Accepted as a person would write it, or refused in the test's terms | 275 |
+| K2 | One fact, two texts | Stated once | 276 |
+| **K23** | A concern on an accepted pass reaches nobody | The next one who works to the same contract is asked to weigh it | 277 |
+| Scope | "Relevant" had no bound | The request's own words, and one step from what it asks for | 278 |
+
+**Case against.** K19: a test that is broken by its author and no longer passes on the stub is now taken as new; its code must still pass it, and `preserve` can be
+written. K20: a re-opened node may spend a full ladder again; the number of disputes is bounded by the attempts of the node that raises them. K21: a review
+that cites a test which fails proves that a test exists, not that it is right; that is the reviewer's judgement, as before. K23: a wrong concern is one more
+paragraph for the developer. Showing concerns to the node's reviewer was weighed and not done: a review judges without the author's words, and a fault of the
+contract is not the test author's to mend. Scope: a rule in words, not proved; a request that is large in itself (Lylat Wars) is not narrowed by it, since what it
+asks for is large.
+
+**The other reports.** calc-haiku-full-4: 5 to 9 are gaps between cards written apart (ids, forms, a bound): the plan review's to find, and it did find most. 11
+(a check about `index.html` in another item's card) is the open item of section 10. 13 and 14 (a test against the contract; a finding for a file the author may not
+edit) were settled by the dispute. 12: a tester's card does not say that the module it is given is a stub. calc-haiku-12: 4, a reviewer of code is not
+shown the test file.
+
+**Swept, not fixed.**
+
+- K19: any `word(` in a contract's prose counts as a function it promises (`contractNames`), and a stub is refused for lacking it; a conditional sentence is read as
+  unconditional against a worked example (`contradictedExample`). Both are K4's one reader of source text.
+- K20: `reviseTests` is offered once a contract, the strategies and the send-back once an item: they bound the run. Adaptive repair is off for a node that once passed.
+- K21: the gate's lists stop at twelve findings and six failures and say how many more; `failures.txt` holds all.
+- K22: "at most 6" and "at most 20" findings in the plan prompts are advice the reader does not enforce.
+- K23: a concern raised by the author of accepted code, and a developer's third request, still only reach the inbox and the register.
+- K1: a page value that is not JSON comes back empty; `CHECK_EQ` needs a printable type and says so only by a compiler error.
