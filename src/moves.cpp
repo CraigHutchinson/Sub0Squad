@@ -55,6 +55,9 @@ bool guardBudgetSpent(const DecisionContext& c, Decision& d)
 bool guardThinkIfStuck(const DecisionContext& c, Decision& d)
 {
     if (!c.stuckNearPass || c.thinkTried) return false;
+    // The author kept its code and said which test is wrong and why: it has thought, and only the tests' owner can answer (calc-haiku-11: a helper no
+    // implementation could satisfy cost another attempt, which said the same again).
+    if (c.concernDisputesTests && c.hasTestDep && !c.reviseTried) return false;
     // Before anything else on the ladder: the repair left the same files, so a plain retry repeats it; and nearly all tests pass, so the tests and the card
     // are the least likely cause. Thinking is the cheapest change of approach that keeps both.
     d.action = Action::think;

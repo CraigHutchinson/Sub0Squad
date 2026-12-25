@@ -3,7 +3,7 @@
 **Rule:** every manual fix is a missing self-mending rule—unfinished until it has (a) a regression fixture, (b) a detector, and (c) a mending action.
 Classes: **H** harness · **P** plan/architect · **M** model weakness · **C** contract/test · **I** infra/host · **O** operation.
 
-**Next new row number: `266`.**
+**Next new row number: `267`.**
 Resolved historical rows (1–106, pre-consolidation) are preserved verbatim in [../archive.md](../archive.md) (commit `9902b38`). Only **built self-mending tables** and **open / unverified rows** stay here.
 
 ## Built Self-Mending Data
@@ -198,6 +198,7 @@ Resolved historical rows (1–106, pre-consolidation) are preserved verbatim in 
 | 260 | H | Sweep of 259: a completion that ended with no finish reason (a dropped stream, a 200 with no choices) was an ordinary answer, and a cut-off division, brief, vision or review was taken as whole. | The engine client refuses a reply without its finish reason and asks a hosted engine again; `wholeReply` makes a cut-off an error for the roles that need all of it, and the division is told it was cut. | `test_stream`, `test_planner`, `test_reviewer`. |
 | 261 | H | "cut-off: reviewer" twice in calc-haiku-11: 10,000 tokens each, all reasoning, against a limit of 2,500 set for the review's own length. | `replyBudget` is the one owner of a role's limit (window, engine, run); the reviewer's, visual reviewer's, architect's and designer's figures are its `least`. | `test_stream`, `test_reviewer`. |
 | 265 | H | A journey typing `1e999` into a number input could not pass on any product: the drive sets values by script, which Chrome empties (calc-haiku-11, a round unresolved after six repairs). | The drive presses the keys when the script's value did not stay, and takes a number input's bad input as typed. Letters still fail. | `test_runner_node`. |
+| 266 | H | A developer whose code was right said which test was wrong at attempt 2; "think first" came before "tests disputed", and attempt 3 said it again (calc-haiku-11, four attempts). | The think rung waits while the tests are disputed and not yet sent back. | `test_policy`. |
 
 ## Unbuilt Self-Mending Infrastructure
 

@@ -147,7 +147,13 @@ int main()
         CHECK(decide(c).action == Action::think);
         c.repeatedFailure = true;   // even the "tests suspect" signal does not send the tests back before thinking
         CHECK(decide(c).action == Action::think);
-        c.repeatedFailure = false; c.localAttempts = 3; c.thinkTried = true;   // thought once: the near-pass allowance, then the ordinary ladder
+        c.repeatedFailure = false;
+        c.concernDisputesTests = true;   // its author said which test is wrong and why (calc-haiku-11): that goes to the tests' owner at once, and thinking stays for after
+        CHECK(decide(c).action == Action::reviseTests);
+        c.reviseTried = true;
+        CHECK(decide(c).action == Action::think);
+        c.concernDisputesTests = c.reviseTried = false;
+        c.localAttempts = 3; c.thinkTried = true;   // thought once: the near-pass allowance, then the ordinary ladder
         CHECK(decide(c).action == Action::retry);
         c.localAttempts = 4;
         CHECK(decide(c).action == Action::reviseTests);
