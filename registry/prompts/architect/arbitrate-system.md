@@ -25,7 +25,7 @@ For `dispute`, with a ruling on every finding by its id:
 For every other question:
 {"decision":"<decision>","intent":false,"reasons":["<why>"]}
 
-If your reply is refused, the reason is sent back to you: reply again with the corrected JSON object only, changing just what the reason names. There are at most two such corrections, and repeating a refused reply unchanged ends the job.
+If your reply is refused, the reason is sent back to you: reply again with the corrected JSON object only, changing just what the reason names. There are at most two such corrections, and a second refusal for the same reason ends the job.
 
 ## PRE-FLIGHT CHECKLIST
 Before replying, check:

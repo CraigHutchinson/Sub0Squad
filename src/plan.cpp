@@ -333,9 +333,12 @@ namespace {
 std::expected<void, std::string> validateContracts(const Plan& plan)
 {
     const auto listProblem = [](const std::string& where, const std::vector<std::string>& list) -> std::string {
-        if (list.size() > 128) return where + " has more than 128 entries";
-        for (const auto& c : list) if (c.empty() || c.size() > 400) return where + ": each entry must be 1 to 400 bytes";
-        return {};
+        if (list.size() > Plan::kMaxStatements) return std::format("{} has {} entries, over the limit of {}", where, list.size(), Plan::kMaxStatements);
+        std::string wrong;   // every one at once
+        for (std::size_t i = 0; i < list.size(); ++i)
+            if (list[i].empty() || list[i].size() > Plan::kStatementBytes)
+                wrong += std::format("{}entry {} is {} bytes", wrong.empty() ? "" : ", ", i + 1, list[i].size());
+        return wrong.empty() ? std::string{} : std::format("{}: each entry must be 1 to {} bytes: {}", where, Plan::kStatementBytes, wrong);
     };
     if (auto p = listProblem("the plan's acceptance", plan.acceptance); !p.empty()) return std::unexpected(p);
     if (auto p = listProblem("the plan's constraints", plan.constraints); !p.empty()) return std::unexpected(p);
@@ -386,7 +389,8 @@ std::expected<void, std::string> Plan::validate(int cardBudgetTokens) const
         if (it.complexity < 1 || it.complexity > 5) return std::unexpected("item '" + it.id + "': complexity must be 1..5");
         // a node with no files is a coordinator: it writes nothing, waits for its parts and runs its own level's tests over them (the V's ascent)
         if (it.card.estimatedTokens() > cardBudgetTokens)
-            return std::unexpected("item '" + it.id + "': work card is about " + std::to_string(it.card.estimatedTokens()) + " tokens, over the budget of " + std::to_string(cardBudgetTokens));
+            return std::unexpected("item '" + it.id + "': work card is about " + std::to_string(it.card.estimatedTokens()) + " tokens, over the budget of " + std::to_string(cardBudgetTokens) +
+                                   " (4 bytes a token over its context, contract, acceptance, notes and examples): cut at least " + std::to_string((it.card.estimatedTokens() - cardBudgetTokens) * 4) + " bytes");
         if (it.gate.tests.empty()) return std::unexpected("item '" + it.id + "': a " + plan.kitOf(it) + " gate needs test files");
         for (const auto& t : it.gate.tests) if (!validPath(t)) return std::unexpected("item '" + it.id + "': bad gate test path '" + t + "'");
         for (const auto& t : it.card.include) if (!validPath(t)) return std::unexpected("item '" + it.id + "': bad include path '" + t + "'");

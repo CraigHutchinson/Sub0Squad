@@ -297,11 +297,11 @@ int main()
     // Their files were recorded from the text those builders held in code (git history of src/architect.cpp, designer.cpp, reviewer.cpp).
     census("architect.decompose-system", "marked", renderPrompt("architect/decompose-system", {{"kit", "@@kit@@"}, {"testSuffix", "@@testSuffix@@"}, {"kitText", "@@kitText@@"}, {"cardBudget", "@@cardBudget@@"}}));
     census("architect.flexible-decompose-system", "marked", renderPrompt("architect/flexible-decompose-system", {{"kit", "@@kit@@"}, {"testSuffix", "@@testSuffix@@"}, {"kitText", "@@kitText@@"}, {"cardBudget", "@@cardBudget@@"}}));
-    census("architect.rearchitect-system", "constant", renderPrompt("architect/rearchitect-system"));
-    census("architect.answer-system", "constant", renderPrompt("architect/answer-system"));
+    census("architect.rearchitect-system", "constant", renderPrompt("architect/rearchitect-system", {{"statementBytes", "@@statementBytes@@"}}));
+    census("architect.answer-system", "constant", renderPrompt("architect/answer-system", {{"statementBytes", "@@statementBytes@@"}}));
     census("architect.repair-review-system", "constant", renderPrompt("architect/repair-review-system"));
-    census("architect.revise-system", "marked", renderPrompt("architect/revise-system", {{"fields", std::vector<std::string>{"@@fields@@"}}}));
-    census("architect.revise-system", "two-fields", renderPrompt("architect/revise-system", {{"fields", std::vector<std::string>{"card.contract", "card.acceptance"}}}));
+    census("architect.revise-system", "marked", renderPrompt("architect/revise-system", {{"fields", std::vector<std::string>{"@@fields@@"}}, {"statementBytes", "@@statementBytes@@"}, {"cardBudget", "@@cardBudget@@"}}));
+    census("architect.revise-system", "two-fields", renderPrompt("architect/revise-system", {{"fields", std::vector<std::string>{"card.contract", "card.acceptance"}}, {"statementBytes", "400"}, {"cardBudget", "1500"}}));
     census("architect.arbitrate-system", "constant", renderPrompt("architect/arbitrate-system"));
     census("architect.rejected-retry", "marked", renderPrompt("architect/rejected-retry", {{"error", "@@error@@"}}));
     census("reviewer.rejected-retry", "marked", renderPrompt("reviewer/rejected-retry", {{"error", "@@error@@"}}));

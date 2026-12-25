@@ -74,10 +74,10 @@ template <class F> void elements(Value v, const std::string& where, std::size_t 
         fn(e.value(), where + "[" + std::to_string(n - 1) + "]");
     }
 }
-std::vector<std::string> texts(Value v, const std::string& where)
+std::vector<std::string> texts(Value v, const std::string& where, std::size_t most = kMaxList)
 {
     std::vector<std::string> out;
-    elements(v, where, kMaxList, [&](Value e, const std::string& at) { out.push_back(text(e, at)); });
+    elements(v, where, most, [&](Value e, const std::string& at) { out.push_back(text(e, at)); });
     return out;
 }
 std::string joined(const std::vector<std::string>& list)
@@ -307,7 +307,7 @@ std::map<std::string, FieldChange> readChanges(Value v, const std::string& where
         const std::string_view kind = revisableKind(path);
         if (kind.empty()) bad(where, "'" + std::string{path} + "' is not a field a revision may change (" + joined(revisablePaths()) + ")");
         FieldChange c;
-        if (kind == "list") { c.list = true; c.values = texts(cv, ca); }
+        if (kind == "list") { c.list = true; c.values = texts(cv, ca, Plan::kMaxStatements); }   // as long as the plan's own list: a shorter one lost the revision of a longer card
         else if (kind == "number") c.values.push_back(std::to_string(whole(cv, ca, 0, 1000)));
         // A card's own words are as long as the work needs (a planned contract is often past 1,000 bytes, and a revision held to that could never
         // be accepted: calc-17). The reply's token limit bounds them.

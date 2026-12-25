@@ -181,7 +181,7 @@ std::string arbitrationEvidence(const fs::path& dir, const std::string& itemId, 
 
 /// A rewritten card as the contract revision it is: `pass-N/contract.json` (`contract-1`) naming the card's context, contract, acceptance and notes. The daemon applies it
 /// with `revisedItem` when the job ends (`reviseContract`), so a card changes in the one way a contract changes and the revision is journalled.
-bool writeCardRevision(const fs::path& dir, const std::string& itemId, int attempt, const WorkCard& card, const std::string& answer)
+ContractChange cardRevision(const std::string& itemId, int attempt, const WorkCard& card, const std::string& answer)
 {
     ContractChange change;
     change.node = itemId;
@@ -192,7 +192,24 @@ bool writeCardRevision(const fs::path& dir, const std::string& itemId, int attem
     change.changes["card.contract"] = FieldChange{{card.contract}, false};
     change.changes["card.acceptance"] = FieldChange{card.acceptance, true};
     change.changes["card.notes"] = FieldChange{card.notes, true};
-    return writeFile(passDirectory(dir, itemId, attempt) / "contract.json", toJson(change));
+    return change;
+}
+
+/// "" or why the daemon would not take `change`: read back as it will read it, applied and validated as it will. A card is refused here, with the reason, or
+/// it stands: a revision accepted here and dropped there left the old card in force and nobody told.
+std::string cardProblem(const Plan& plan, const fs::path& dir, const ContractChange& change)
+{
+    const auto read = contractChangeFromJson(toJson(change));
+    if (!read) return read.error();
+    return revisionProblem(plan, dir, change.node, read->changes);
+}
+
+/// What a role that rewrites a card is told of its size: the card must hold all it held and what failed, in the room there is.
+std::string cardRoom(const WorkCard& card)
+{
+    std::size_t examples = 0;
+    for (const auto& e : card.examples) examples += e.size();
+    return "\n" + renderPrompt("architect/card-room", {{"tokens", std::to_string(card.estimatedTokens())}, {"examples", std::to_string(examples / 4)}, {"limit", std::to_string(Plan::kCardBudgetTokens)}}) + "\n";
 }
 
 std::string joined(const std::vector<std::string>& lines)
@@ -258,7 +275,7 @@ int runMockArchitect(const std::vector<std::string>& args)
         WorkCard c = it.card;
         const std::string failure = latestFailure(dir, itemId, attempt);
         c.notes.push_back("Rewritten after failed attempts" + std::string{failure.empty() ? "" : ": " + fitText(failure, 300)});
-        if (!writeCardRevision(dir, itemId, attempt, c, "(mock architect) the card is rewritten")) return 1;
+        if (!writeFile(passDirectory(dir, itemId, attempt) / "contract.json", toJson(cardRevision(itemId, attempt, c, "(mock architect) the card is rewritten")))) return 1;
         events::progress(1, 1, "rewritten");
         std::println("rewrote the card of '{}'", itemId);
         return 0;
@@ -412,19 +429,19 @@ static int llmArchitect(const std::vector<std::string>& args)
         }
         user += "\nDivide this item.";
     } else if (mode == "rearchitect") {
-        system = renderPrompt("architect/rearchitect-system");
+        system = renderPrompt("architect/rearchitect-system", {{"statementBytes", std::to_string(Plan::kStatementBytes)}});
         const std::string history = failureHistory(dir, itemId, attempt);
         user = cardText(it) + examplesText(it.card) + (it.card.examples.empty() ? "" : "(The worked examples stay on the card whatever you write: the harness keeps them. Do not write a rule that forbids one.)\n") +
                (history.empty() ? "" : "\nWhy each attempt failed:\n" + history) + (failure.empty() ? "" : "\nThe latest failed check:\n" + failure + "\n") +
-               builtText + "\nKeep every acceptance line the work still has to meet, as written. Rewrite the card.";
+               builtText + cardRoom(it.card) + "\nKeep every acceptance line the work still has to meet, as written. Rewrite the card.";
     } else if (mode == "answer") {
-        system = renderPrompt("architect/answer-system");
+        system = renderPrompt("architect/answer-system", {{"statementBytes", std::to_string(Plan::kStatementBytes)}});
         const WorkItem& shown = it;   // an earlier answer already revised the contract: the plan holds it
         const std::string asked = readArtefact(dir, artefact::concerns, {itemId, attempt - 1});
         if (asked.empty()) { std::println(stderr, "llm-architect: attempt {} of '{}' asked nothing", attempt - 1, itemId); return 1; }
-        user = cardText(shown) + examplesText(it.card) + "\nThe tester asks:\n" + fitText(asked, windowRoom(engine->contextTokens, 4)) + (failure.empty() ? "" : "\nIts latest failed check:\n" + failure + "\n") + "\nAnswer it.";
+        user = cardText(shown) + examplesText(it.card) + "\nThe worker asks:\n" + fitText(asked, windowRoom(engine->contextTokens, 4)) + (failure.empty() ? "" : "\nIts latest failed check:\n" + failure + "\n") + cardRoom(it.card) + "\nAnswer it.";
     } else if (mode == "revise") {
-        system = renderPrompt("architect/revise-system", {{"fields", revisablePaths()}});
+        system = renderPrompt("architect/revise-system", {{"fields", revisablePaths()}, {"statementBytes", std::to_string(Plan::kStatementBytes)}, {"cardBudget", std::to_string(Plan::kCardBudgetTokens)}});
         const std::string asked = requestText(args, dir, itemId, attempt);
         if (asked.empty()) { std::println(stderr, "llm-architect: pass {} of '{}' asked nothing", attempt, itemId); return 1; }
         std::string constraints;
@@ -528,15 +545,17 @@ static int llmArchitect(const std::vector<std::string>& args)
             } catch (const simdjson::simdjson_error&) { decision.clear(); }
             WorkCard card;
             const bool include = decision == "included";
+            const bool parsed = include && parseCard(json, card);
+            if (parsed && card.acceptance.empty()) card.acceptance = it.card.acceptance;
+            const ContractChange change = cardRevision(itemId, attempt, card, fitText(answer, 1900));
             if (!include && decision != "declined") error = "\"decision\" must be \"included\" or \"declined\"";
             else if (answer.empty()) error = "\"answer\" is missing: tell the tester what was decided and why";
-            else if (include && !parseCard(json, card)) error = "to include, the reply needs the whole new \"contract\"";
-            else if (include && card.estimatedTokens() > Plan::kCardBudgetTokens) error = "the new card is over the token budget";
+            else if (include && !parsed) error = "to include, the reply needs the whole new \"contract\"";
+            else if (const std::string problem = include ? cardProblem(*plan, dir, change) : std::string{}; !problem.empty()) error = problem;
             else {
                 std::string reply = answer;
                 if (include) {
-                    if (card.acceptance.empty()) card.acceptance = it.card.acceptance;
-                    if (!writeCardRevision(dir, itemId, attempt, card, reply)) return 1;
+                    if (!writeFile(attemptDir / "contract.json", toJson(change))) return 1;
                     reply += "\nThe contract is now:\n" + card.contract;
                 }
                 calls.verdict(call, "accepted: the request is " + decision);
@@ -573,8 +592,10 @@ static int llmArchitect(const std::vector<std::string>& args)
             }
         } else {
             WorkCard card;
-            if (!parseCard(json, card)) error = "the rewritten card is not valid";
-            else if (card.estimatedTokens() > Plan::kCardBudgetTokens) error = "the rewritten card is over the token budget";
+            const bool parsed = parseCard(json, card);
+            const ContractChange change = cardRevision(itemId, attempt, card, "the card was rewritten after failed attempts");
+            if (!parsed) error = renderPrompt("architect/invalid-card");
+            else if (const std::string problem = cardProblem(*plan, dir, change); !problem.empty()) error = problem;
             else if (const std::string wrong = wrongIn(card); !wrong.empty()) error = renderPrompt("architect/wrong-import", {{"problems", wrong}});
             else if (const std::string against = contradictedExample(card.contract + "\n" + joined(card.acceptance) + joined(card.notes), it.card.examples); !against.empty()) error = against;
             else {
@@ -590,7 +611,7 @@ static int llmArchitect(const std::vector<std::string>& args)
                     std::print("{}", report);
                 }
                 calls.verdict(call, "accepted: the card was rewritten");
-                if (!writeCardRevision(dir, itemId, attempt, card, "the card was rewritten after failed attempts")) return 1;
+                if (!writeFile(attemptDir / "contract.json", toJson(change))) return 1;
                 events::progress(kTurns, kTurns, "rewritten");
                 std::println("rewrote the card of '{}' (about {} tokens)", itemId, card.estimatedTokens());
                 return 0;

@@ -2,6 +2,7 @@
 // judges what the agent wrote. This pins the reply forms the agent has always accepted (a whole file, a LINES edit against a numbered draft, a read request
 // answered in the same conversation, a file cut off at the token limit and continued), so the forms keep working while the loop is rebuilt.
 #include "agent_bench.hpp"
+#include "sub0squad/review.hpp"
 #include "recorded.hpp"
 #include "kit_run.hpp"
 #include "sub0squad/gate_records.hpp"
@@ -312,6 +313,37 @@ int main()
         CHECK(changes.find("snake and pong behave as specified") == std::string::npos);   // kept
         CHECK(recallLastConversation(d, "test-games", 200000).find("does not keep") != std::string::npos);
         CHECK(coverageOf(d).unaccounted.empty());
+    }
+    {   // A card of thirty-two acceptance lines at its size limit (calc-haiku-full-4) can be rewritten: the lines are not held to a shorter list than the
+        // plan's, the role is told the room it has, and a refusal gives the numbers it needs. What is accepted here is what the daemon reads back.
+        const fs::path d = makeTempDir("rewrite-full-card");
+        adoptKits(d);
+        auto plan = Plan::fromJson(slurp(fs::path{SUB0SQUAD_TEST_DATA} / "games-pushback" / "plan.json"));
+        CHECK(plan.has_value());
+        std::string lines;
+        for (auto& item : plan->items)
+            if (item.id == "test-games") {
+                item.card.acceptance.clear();
+                for (int i = 0; i < 32; ++i) item.card.acceptance.push_back("flow " + std::to_string(i) + " shows its result");
+                for (const auto& line : item.card.acceptance) lines += (lines.empty() ? "\"" : ",\"") + line + "\"";
+            }
+        recorded::put(d / "plan.json", plan->toJson());
+        recorded::put(d / "nodes" / "test-games" / "pass-1" / "gate.txt", "GATE FAIL: 1 of 34 tests do not do what their intent says\n");
+        const auto card = [&](const std::string& contract, const std::string& acceptance) {
+            return "{\"context\":\"games\",\"contract\":\"" + contract + "\",\"acceptance\":[" + acceptance + "],\"notes\":[\"a pitfall\"]}";
+        };
+        fake::Engine engine({{card(std::string(8000, 'x'), lines)}, {card("createSnake(doc).", "\"" + std::string(450, 'y') + "\"")}, {card("createSnake(doc) and createPong(doc).", lines)}});
+        CHECK_EQ(runLlmArchitect({"--mode", "rearchitect", "--workflow-dir", d.string(), "--item", "test-games", "--attempt", "2", "--engine", engine.profile(), "--timeout", "30"}), 0);
+        const auto rq = engine.requests();
+        CHECK_EQ(rq.size(), static_cast<std::size_t>(3));
+        if (rq.size() == 3) {
+            CHECK(rq[0].last().contains("The card's size: about ") && rq[0].last().contains("the limit is 1500"));
+            CHECK(rq[0].all().contains("however many there are, each at most 400 bytes"));
+            CHECK(rq[1].last().contains(" tokens, over the budget of 1500") && rq[1].last().contains("cut at least "));
+            CHECK(rq[2].last().contains("each entry must be 1 to 400 bytes: entry 1 is 450 bytes"));
+        }
+        const auto change = contractChangeFromJson(slurp(d / "nodes" / "test-games" / "pass-2" / "contract.json"));
+        CHECK(change.has_value() && change->changes.at("card.acceptance").values.size() == 32);
     }
     {   // An unknown stance is a usage error, before any engine call.
         const fs::path d = workflow("agent-stance-unknown");

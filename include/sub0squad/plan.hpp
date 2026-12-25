@@ -93,6 +93,8 @@ struct PlanLimitation
 struct Plan
 {
     static constexpr int kCardBudgetTokens = 1500;  ///< the size a work card is refused over: what the check enforces and what the planner is told
+    static constexpr std::size_t kMaxStatements = 128;   ///< the most acceptance statements (or constraints) a list holds
+    static constexpr std::size_t kStatementBytes = 400;  ///< the longest one, in bytes
     std::string task;
     std::string kit;                   ///< the root kit ("web/app@1")
     std::string project;               ///< project name

@@ -7,16 +7,18 @@ Call sites are by file, not line. This index is not embedded in the binary. The 
 | Prompt | Purpose | Remit | Rendered by | Included by | Variables |
 |---|---|---|---|---|---|
 | `architect/accepted-modules` | List the modules already written so a card imports them exactly | states facts; sets no rules | `architect.cpp` | - | `imports` |
-| `architect/answer-system` | Answer a worker's request for something its card lacks | settles one card; does not redesign | `architect.cpp`; census | - | none |
+| `architect/answer-system` | Answer a worker's request for something its card lacks | settles one card; does not redesign | `architect.cpp`; census | - | `statementBytes` |
 | `architect/arbitrate-system` | Settle a dispute a reviewer, author or loop rule cannot | decides from the evidence given; does not write code | `architect.cpp`; census | - | none |
+| `architect/card-room` | Tell a role that rewrites a card how big the card is and what it may be | the numbers only | `architect.cpp` | - | `tokens`, `examples`, `limit` |
 | `architect/decompose-system` | Divide a failing node into 2 to 4 test-first parts | parts, files, deps and cards; not the parent contract | `architect.cpp`; census | - | `kit`, `kitText`, `testSuffix`, `cardBudget` (via `common/plan-item-rules`) |
 | `architect/division-no-stub` | Repair turn: the division lacks stubs for new source files | names the problems only | `architect.cpp` | - | `problems` |
 | `architect/flexible-decompose-system` | Divide a node at responsibility boundaries with a free part count | as decompose-system, without the test-first pairing | `architect.cpp`; census | - | `kit`, `kitText`, `testSuffix`, `cardBudget` (via partials) |
-| `architect/rearchitect-system` | Rewrite a work card a small model keeps failing | the card and its examples; not the obligations | `architect.cpp`; census | - | none |
+| `architect/invalid-card` | Repair turn: a rewritten card that cannot be read, and the shape it must have | format only | `architect.cpp` | - | none |
+| `architect/rearchitect-system` | Rewrite a work card a small model keeps failing | the card and its examples; not the obligations | `architect.cpp`; census | - | `statementBytes` |
 | `architect/referee-system` | Work out an expected test value from the contract | one value per case; no code, no opinion | `architect.cpp` | - | none |
 | `architect/rejected-retry` | Re-prompt after an unreadable reply | quotes the error; changes nothing else | `architect.cpp`; census | - | `error` |
 | `architect/repair-review-system` | Choose one action for repeated failed passes | proposes among offered actions only | `architect.cpp`; census | - | none |
-| `architect/revise-system` | Rule on a node's request to change its contract | the parent contract; accept, reject or amend | `architect.cpp`; census | - | `fields` (list, joined with `, `) |
+| `architect/revise-system` | Rule on a node's request to change its contract | the parent contract; accept, reject or amend | `architect.cpp`; census | - | `fields` (list, joined with `, `), `statementBytes`, `cardBudget` |
 | `architect/wrong-import` | Repair turn: cards import names the modules do not export | names the problems only | `architect.cpp` | - | `problems` |
 | `common/flexible-plan-item-form` | JSON shape of one plan item (flexible division) | format only; rules live in the matching rules file | - | `architect/flexible-decompose-system` | none (partial) |
 | `common/flexible-plan-item-rules` | Field rules for that shape | ids, files, deps, gate | - | `architect/flexible-decompose-system` | `cardBudget` (partial) |

@@ -1,0 +1,1 @@
+The card's size: about {{tokens}} tokens now, {{examples}} of them its worked examples, which stay; the limit is {{limit}} (4 bytes a token, over context, contract, acceptance, notes and examples).
