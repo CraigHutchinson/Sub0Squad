@@ -4,6 +4,7 @@
 #include <fstream>
 #include "e2e.hpp"
 #include "fake_engine.hpp"
+#include "recorded.hpp"
 #include "sub0platform/file.hpp"
 #include "sub0squad/base_product.hpp"
 #include "sub0squad/design.hpp"
@@ -151,9 +152,9 @@ int main(int, char** argv)
         f.id = "f1"; f.question = Question::evidence; f.trace = "a2"; f.text = "add a test that the module reads no page"; f.anchor = "src/parse.js:1"; f.value = 2;
         f.fingerprint = fingerprintOf(f.text, f.anchor);
         review.findings = {f};
-        { std::ofstream o(dir / "plan.json", std::ios::binary); o << plan.toJson(); }
-        { std::ofstream o(dir / "nodes" / "dev-parse" / "pass-1" / "review.json", std::ios::binary); o << toJson(review); }
-        for (const char* node : {"dev-parse", "test-parse"}) std::ofstream(dir / "nodes" / node / "accepted.json") << "{}";
+        recorded::put(dir / "plan.json", plan.toJson());
+        recorded::put(dir / "nodes" / "dev-parse" / "pass-1" / "review.json", toJson(review));
+        for (const char* node : {"dev-parse", "test-parse"}) recorded::put(dir / "nodes" / node / "accepted.json", "{}");
         const auto found = registeredFindings(dir);
         CHECK(found.size() == 1 && found.front().node == "test-parse" && found.front().from == "dev-parse");
         const Enhancement round = nextRound({}, found, 1, 1);
@@ -161,9 +162,8 @@ int main(int, char** argv)
         CHECK(withEnhancementSection("", round).contains("test-parse (value 2, raised on dev-parse)"));
         { const Enhancement back = Enhancement::fromJson(round.toJson()); CHECK_EQ(back.registered.front().from, std::string("dev-parse")); }
         // a concern raised on an accepted node reaches the node whose file it names (and the report), raised twice or not; one naming none stays with its node
-        const std::filesystem::path pass2 = dir / "nodes" / "dev-parse" / "pass-2";
-        CHECK(recordConcerns(pass2, "dev-parse", 1, {{"missing", "the guard belongs in tests/parse.test.mjs, which I may not edit"}}));
-        CHECK(recordConcerns(pass2, "dev-parse", 2, {{"missing", "the guard belongs in tests/parse.test.mjs, which I may not edit"}, {"better-idea", "trim once, at the edge"}}));
+        CHECK(recordConcerns(dir, "dev-parse", 2, "dev-parse", 1, {{"missing", "the guard belongs in tests/parse.test.mjs, which I may not edit"}}));
+        CHECK(recordConcerns(dir, "dev-parse", 2, "dev-parse", 2, {{"missing", "the guard belongs in tests/parse.test.mjs, which I may not edit"}, {"better-idea", "trim once, at the edge"}}));
         const auto withConcerns = registeredFindings(dir);
         CHECK_EQ(withConcerns.size(), std::size_t{3});
         const auto concernFor = [&](const std::string& node) {
@@ -205,7 +205,7 @@ int main(int, char** argv)
         finding.value = 2;
         finding.proposed = sub0squad::Disposition::registered;
         review.findings.push_back(finding);
-        { std::ofstream f(dir / "nodes" / "dev-engine" / "review.json", std::ios::binary); f << sub0squad::toJson(review); }
+        recorded::put(dir / "nodes" / "dev-engine" / "pass-1" / "review.json", sub0squad::toJson(review));
         CHECK_EQ(sq.cli({"project", "resume", wf}, true).exitCode, 0);
         CHECK(waitWorkflow(sq, wf, "succeeded", 240000));
         const sub0squad::Enhancement record = sub0squad::Enhancement::fromJson(slurp(dir / "enhancement.json"));

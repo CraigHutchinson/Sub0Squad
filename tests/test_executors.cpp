@@ -313,7 +313,7 @@ int main(int, char** argv)
             std::string record;
             for (const auto& entry : fs::recursive_directory_iterator(dir / "store"))
                 if (entry.is_regular_file() && entry.path().parent_path().filename() != ".bodies") record += sub0platform::readFileText(entry.path());
-            CHECK(has(record, "validation-report") && has(record, "code/calc/engine.py"));
+            CHECK(has(record, "validation-report"));
         }
         CHECK_EQ(runIntegrate(dir, std::chrono::seconds(120)), 0);
         CHECK(has(sub0platform::readFileText(dir / "product/calc/engine.py"), "VALIDATED"));

@@ -11,6 +11,7 @@
 // outline of an `.html` page as C++, so no `@@` outline of a page can pass the skeleton check (`htmlSkeletonParses`). The section phase on the page is run by
 // resuming an attempt whose canvas holds the skeleton the library would give a `.js` file with the same text: what a mended library would give the page.
 #include "page_syntax.hpp"
+#include "recorded.hpp"
 #include "agent_bench.hpp"
 #include "kit_run.hpp"
 #include "sub0squad/run_record.hpp"
@@ -240,12 +241,12 @@ SectionRun runSections(const char* tag, bool withRunTest, const std::function<st
     fork.sectionReply = sectionReply;
     const fs::path d = makeTempDir(tag);
     adoptKits(d);
-    bench::put(d / "plan.json", pagePlan(1, withRunTest));
+    recorded::put(d / "plan.json", pagePlan(1, withRunTest));
     for (const char* t : {kTests, kRunTests}) {
         if (std::string{t} == kRunTests && !withRunTest) continue;
         const std::string id = std::string{t} == kTests ? "test-page" : "test-run";
         bench::put(d / "nodes" / id / "accepted" / t, data(std::string{t} == kTests ? "page.test.mjs" : "page-run.test.mjs"));
-        bench::put(d / "nodes" / id / "accepted.json", "{\"item\":\"" + id + "\",\"attempt\":1}");
+        recorded::put(d / "nodes" / id / "accepted.json", "{\"item\":\"" + id + "\",\"attempt\":1}");
     }
     const Expanded stub = expandedPage(fork.outline, "outline.js");
     CHECK_EQ(stub.parseError, std::string{});

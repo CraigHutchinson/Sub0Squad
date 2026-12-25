@@ -451,7 +451,7 @@ ForkResult runCanvasFork(const ForkOptions& o)
     ForkResult res;
     res.offMachine = o.engine.leavesMachine();
     const auto t0 = Clock::now();
-    auto plan = Plan::fromJson(slurp(o.dir / "plan.json"));
+    auto plan = Plan::fromJson(readArtefact(o.dir, artefact::plan, {}));
     if (!plan || !plan->find(o.itemId)) { res.exitCode = 2; res.failure = "skeleton"; res.error = "cannot load the plan or the item"; return res; }
     WorkItem item = *plan->find(o.itemId);
     const ItemChecks checks{o.dir, *plan, o.itemId};
@@ -508,7 +508,7 @@ ForkResult runCanvasFork(const ForkOptions& o)
         fs::create_directories(out, ec);
         for (const auto& [path, text] : canvas.files()) (void)writeFile(out / path, text);
         const int rc = checks.gate(o.attempt);
-        gateText = slurp(attemptDir / "gate.txt");
+        gateText = readArtefact(o.dir, artefact::gateText, {o.itemId, o.attempt});
         return rc == 0;
     };
     // The best state the tests have judged in this attempt (catalogue row 70): a round that leaves the file worse, or not compiling, is undone, and an
@@ -629,7 +629,7 @@ ForkResult runCanvasFork(const ForkOptions& o)
             for (const auto& fn : restored) { const std::string first = fn.substr(0, fn.find('\n')); if (!first.empty() && first[0] != ' ' && first[0] != '\t') prototypes += trimmed(first) + ";\n"; }
             if (!prototypes.empty()) restored.insert(restored.begin(), prototypes);
         }
-        const std::string brief = "This function was MISSING from the file: the harness added its declaration. The build failed without it:\n" + firstErrorLine(slurp(before / "gate.txt"));
+        const std::string brief = "This function was MISSING from the file: the harness added its declaration. The build failed without it:\n" + firstErrorLine(readArtefact(o.dir, artefact::gateText, {o.itemId, o.attempt - 1}));
         if (!addSection(path, name, signature, scope, brief, restored, member)) { res.error = "mend add-section: the canvas refused the new section"; return finish(2, "skeleton"); }
         ensureMembers("This member function is DECLARED by its class in the file and nothing defined it, so the build failed. The harness added its definition as a stub.");   // one mend covers every such member
         std::println("mend add-section: `{}` in {}; {} earlier section(s) kept", name, path, res.sections.size() - 1);
@@ -890,7 +890,7 @@ ForkResult runCanvasFork(const ForkOptions& o)
             if (!concerns.empty()) {
                 std::lock_guard<std::mutex> l(mu);
                 s.concerns += static_cast<int>(concerns.size());
-                (void)recordConcerns(attemptDir, s.name, tryNo, concerns);
+                (void)recordConcerns(o.dir, o.itemId, o.attempt, s.name, tryNo, concerns);
                 recordVerdictInStore(secStore.get(), storeDir, o.itemId, s.name, o.attempt, s.calls - 1, std::to_string(concerns.size()) + " concern(s) recorded in concerns.md");
             }
             CanvasReply cr = parseCanvasReply(r->content);
@@ -1264,7 +1264,7 @@ static int llmFork(const std::vector<std::string>& args)
     o.engine = *profile;
     // The manager's `think` strategy for this item (strategy.json, written by the daemon): reasoning on and room for it. Without this a fork after the
     // strategy was the same fork again (catalogue row 73).
-    if (slurp(WorkflowLayout{o.dir}.nodeDir(o.itemId) / "strategy.json").find("\"think\":true") != std::string::npos) {
+    if (readArtefact(o.dir, artefact::strategy, {o.itemId}).find("\"think\":true") != std::string::npos) {
         o.engine.thinking = true;
         o.maxTokens = std::max(o.maxTokens, kThinkingMaxTokens);
         o.timeoutSec = std::max(o.timeoutSec, 3600);

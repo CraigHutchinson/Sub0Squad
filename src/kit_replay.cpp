@@ -1,5 +1,6 @@
 #include "sub0squad/kit_replay.hpp"
 #include "sub0squad/paths.hpp"
+#include "sub0squad/run_artefacts.hpp"
 #include "file_util.hpp"
 
 #include "report_json.hpp"
@@ -193,12 +194,13 @@ using Suite = std::map<std::string, std::string>;
 /// Whether some developer attempt that passed its gate ran exactly this suite.
 [[nodiscard]] bool acceptedAgainst(const fs::path& workflow, const Plan& plan, const Suite& suite)
 {
+    const RunArtefacts record = RunArtefacts::load(workflow);
     for (const WorkItem& dev : plan.items) {
         if (workOf(dev) == Work::tests || std::ranges::none_of(dev.gate.tests, [&](const std::string& t) { return suite.contains(t); })) continue;
         const fs::path itemDir = WorkflowLayout{workflow}.nodeDir(dev.id);
         for (const int attempt : attemptsOf(itemDir)) {
             const fs::path dir = itemDir / WorkflowLayout::passDirName(attempt);
-            if (!files::slurp(dir / "gate.txt").starts_with("GATE PASS")) continue;
+            if (!record.text(artefact::gateText, {dev.id, attempt}).starts_with("GATE PASS")) continue;
             const bool same = std::ranges::all_of(dev.gate.tests, [&](const std::string& t) {
                 const auto it = suite.find(t);
                 return it == suite.end() || files::slurp(dir / "ws" / t) == it->second;
@@ -216,10 +218,11 @@ void replayItem(const fs::path& workflow, const Plan& plan, const WorkItem& item
     const IRunner* runner = kit ? findRunner(kit->runner) : nullptr;
     const fs::path itemDir = WorkflowLayout{workflow}.nodeDir(item.id);
     const std::vector<int> attempts = attemptsOf(itemDir);
+    const RunArtefacts record = RunArtefacts::load(workflow, item.id);
     std::map<int, std::vector<std::string>> failing;   // per attempt, for the one that follows it
     for (const int attempt : attempts) {
         const fs::path dir = itemDir / WorkflowLayout::passDirName(attempt);
-        const std::string gate = files::slurp(dir / "gate.txt");
+        const std::string gate = record.text(artefact::gateText, {item.id, attempt});
         if (gate.empty()) {
             ++report.ungated;
             continue;
@@ -287,7 +290,7 @@ ReplayReport replayRuns(const ReplayOptions& options)
     for (const fs::path& given : options.dirs) {
         const fs::path top = fs::path(given).lexically_normal();
         for (const fs::path& workflow : workflowsUnder(top)) {
-            const auto plan = Plan::fromJson(files::slurp(workflow / "plan.json"));
+            const auto plan = Plan::fromJson(readArtefact(workflow, artefact::plan, {}));
             if (!plan) continue;
             ++report.workflows;
             const std::string under = workflow.lexically_relative(top).generic_string();

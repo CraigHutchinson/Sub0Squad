@@ -2,6 +2,7 @@
 // itself. No model call is made: the fake engine answers from scripted replies. What is pinned: off, nothing a call sends or reads changes; on, the
 // paragraph reaches every call's system message, the reports are taken out before any reader parses the reply (strict JSON, review lines, file blocks),
 // they are recorded and grouped for a person, and a report is data only: it never reaches a model again, never becomes a concern and never changes a verdict.
+#include "recorded.hpp"
 #include "agent_bench.hpp"
 #include "model_calls.hpp"
 #include "sub0squad/harness_diagnostics.hpp"
@@ -179,7 +180,7 @@ int main()
     setDiagnostics(true);
     {   // a strict-JSON role (the architect's revision): the reports are taken out before the JSON is read, and the decision is what the JSON says
         const fs::path d = workflow("diag-architect");
-        put(passDir(d, 2) / "concerns.md", "## CONCERN: contradictory  (dev-engine, turn 0)\n\nThe contract asks for no network and for a download.\n\n");
+        recorded::put(passDir(d, 2) / "concerns.md", "## CONCERN: contradictory  (dev-engine, turn 0)\n\nThe contract asks for no network and for a download.\n\n");
         const std::string revise = "{\"decision\":\"revised\",\"answer\":\"The download is dropped.\",\"changes\":{\"card.contract\":\"evaluate(text) returns a float; no network.\"}}";
         fake::Engine engine({{block("contradictory: card.acceptance - asks for a download and for no network\n") + revise}});
         CHECK_EQ(runLlmArchitect({"--mode", "revise", "--workflow-dir", d.string(), "--item", kItem, "--attempt", "2", "--engine", engine.profile(), "--timeout", "30"}), 0);

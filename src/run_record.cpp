@@ -119,6 +119,17 @@ std::expected<void, std::string> amendAccepted(const fs::path& dir, std::string_
     return accept(dir, node, texts, by);
 }
 
+std::expected<void, std::string> restoreAccepted(const fs::path& dir, std::string_view node, const fs::path& keptList, const std::string& by)
+{
+    ProjectTexts texts;
+    for (const auto& [path, id] : readList(keptList)) {
+        auto text = readBody(dir / "store", id);
+        if (!text) return std::unexpected("the text of '" + path + "' it names is not in the run's store");
+        texts.emplace(path, std::move(*text));
+    }
+    return accept(dir, node, texts, by);
+}
+
 void withdrawAccepted(const fs::path& dir, std::string_view node)
 {
     std::error_code ec;

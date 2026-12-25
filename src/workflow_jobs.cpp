@@ -1,5 +1,6 @@
 #include "job_args.hpp"
 #include "sub0squad/run_record.hpp"
+#include "sub0squad/run_artefacts.hpp"
 #include "sub0squad/plan_checks.hpp"
 #include "sub0squad/referee.hpp"
 #include "sub0squad/workflow_jobs.hpp"
@@ -898,7 +899,7 @@ Held ruleOnTrial(const WorkflowRecord& wf, const WorkflowSettings& st, const Nod
         rq.request.detail = std::format("The worker of '{}' disputes rule {}, and the rule refused its changed work for the same thing in attempts {} and {}:\n{}\n"
                                         "Judge the rule. If it misread the file, repair it and answer retry: attempt {} is judged again, and attempts {} are charged to "
                                         "no one. If it is right, answer uphold: the refusal stands, every attempt stays charged and the ladder goes on.",
-                                        v.item->id, rule, earlier, n, sub0platform::readFileText(WorkflowLayout{std::filesystem::path{wf.spec.sandboxDir}}.passDir(v.item->id, n) / "gate.txt"),
+                                        v.item->id, rule, earlier, n, readArtefact(wf.spec.sandboxDir, artefact::gateText, {v.item->id, n}),
                                         n, earlier);
         rq.request.options = {"retry", "uphold", "stop the workflow"};
         out.push_back(std::move(rq));
@@ -1101,7 +1102,7 @@ bool refereed(const WorkflowRecord& wf, const WorkflowSettings& st, const NodeRu
     if (v.referee && static_cast<int>(v.referee->spec.attempt) == n) {
         if (asksAgain(st, *v.referee)) { out.push_back(start(architectJob(wf, st, *v.item, n, "referee", rules.wall))); return true; }
         if (std::filesystem::exists(layout.passDir(v.item->id, n) / "referee-applied")) return false;
-        if (setAsideIn(sub0platform::readFileText(layout.passDir(v.item->id, n) / "referee.json")).empty()) return false;
+        if (setAsideIn(readArtefact(layout.dir, artefact::referee, {v.item->id, n})).empty()) return false;
         for (const auto& dep : v.item->deps)
             if (const WorkItem* tests = wf.plan->find(dep); tests && workOf(*tests) == Work::tests) {
                 WorkflowAction a; a.kind = WorkflowAction::Kind::setAside; a.item = tests->id; a.fromItem = v.item->id; a.attempt = n; out.push_back(std::move(a));
@@ -1113,9 +1114,9 @@ bool refereed(const WorkflowRecord& wf, const WorkflowSettings& st, const NodeRu
     if (v.referees >= kMostReferees || n < 2 || wf.spec.agent != "llm" || !chatEngine(wf, st, "architect") || !writesCode(workOf(*v.item))) return false;
     for (const auto& dep : v.item->deps)
         if (const WorkItem* tests = wf.plan->find(dep); tests && workOf(*tests) == Work::tests) {
-            const auto values = disputedValues(sub0platform::readFileText(layout.passDir(v.item->id, n) / "verdict.json"), tests->files);
+            const auto values = disputedValues(readArtefact(layout.dir, artefact::verdict, {v.item->id, n}), tests->files);
             if (v.referee) {   // asked before: only a failure it has not been asked about is worth another call
-                const auto asked = disputedValues(sub0platform::readFileText(layout.passDir(v.item->id, static_cast<int>(v.referee->spec.attempt)) / "verdict.json"), tests->files);
+                const auto asked = disputedValues(readArtefact(layout.dir, artefact::verdict, {v.item->id, static_cast<int>(v.referee->spec.attempt)}), tests->files);
                 if (std::ranges::all_of(values, [&](const DisputedValue& d) { return std::ranges::any_of(asked, [&](const DisputedValue& a) { return a.name == d.name; }); })) return false;
             }
             const bool hideable = std::ranges::any_of(values, [&](const DisputedValue& d) { return onlyRounding(d) || !blindCase(acceptedText(layout.dir, dep, d.file).value_or(std::string{}), d).empty(); });
@@ -1329,7 +1330,7 @@ void advanceLeaf(const NodeCtx& nc, const NodeView& v, std::vector<WorkflowActio
             if (refereed(wf, st, rules, v, n, out)) return;
             {
                 const auto kit = kitOfItem(wf.spec.sandboxDir, plan, v.item->id);
-                ctx.mostlyPasses = mostlyPassing(sub0platform::readFileText(WorkflowLayout{std::filesystem::path{wf.spec.sandboxDir}}.passDir(v.item->id, n) / "verdict.json"),
+                ctx.mostlyPasses = mostlyPassing(readArtefact(wf.spec.sandboxDir, artefact::verdict, {v.item->id, n}),
                                                  kit ? kit->judge : JudgeRules{});
             }
             ctx.splittable = v.item->files.size() > 1 || v.item->complexity >= 2;
@@ -1341,7 +1342,7 @@ void advanceLeaf(const NodeCtx& nc, const NodeView& v, std::vector<WorkflowActio
             // a test contradicting the contract looped on repairs). `tests-repeat` then sends the tests back to the tester.
             if (n >= 3 && !ctx.repeatedFailure) {
                 const auto firstFail = [&](int k) {
-                    const std::string text = sub0platform::readFileText(WorkflowLayout{std::filesystem::path{wf.spec.sandboxDir}}.passDir(v.item->id, k) / "gate.txt");
+                    const std::string text = readArtefact(wf.spec.sandboxDir, artefact::gateText, {v.item->id, k});
                     const auto at = text.find("\nFAIL ");
                     return at == std::string::npos ? std::string{} : text.substr(at + 1, text.find('\n', at + 1) - at - 1);
                 };
@@ -1482,7 +1483,7 @@ void advanceLeaf(const NodeCtx& nc, const NodeView& v, std::vector<WorkflowActio
             // Nothing left to try on code that nearly passes: a process that says so takes it, with the tests it fails declared as gaps, rather than losing the run.
             if (dec.action == Action::fail && !restore && !strategy && !defer && ctx.mostlyPasses && writesCode(workOf(*v.item)) && std::ranges::find(rules.moves, Move::acceptNearPass) != rules.moves.end()) {
                 const std::filesystem::path sandbox{wf.spec.sandboxDir};
-                const auto failing = failingTestsIn(sub0platform::readFileText(WorkflowLayout{sandbox}.passDir(v.item->id, n) / "verdict.json"));
+                const auto failing = failingTestsIn(readArtefact(sandbox, artefact::verdict, {v.item->id, n}));
                 for (const auto& dep : v.item->deps)
                     if (const WorkItem* tests = plan.find(dep); tests && workOf(*tests) == Work::tests) {
                         std::vector<std::string> sources, names;

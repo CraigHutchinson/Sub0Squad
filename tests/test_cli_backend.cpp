@@ -1,4 +1,5 @@
 #include "check.hpp"
+#include "recorded.hpp"
 #include "sub0platform/file.hpp"
 #include "sub0platform/proc.hpp"
 #include "sub0platform/process.hpp"
@@ -381,12 +382,12 @@ int main(int argc, char** argv)
         }
 
         // What was said about the node reaches a hosted worker: the dispute once, the owner's requirement on the card.
-        CHECK(sub0platform::writeFile(wfDir / "plan.json", R"({"schema":"plan-4","task":"t","kit":"web/app@1","project":"p","reasons":["r"],"scaffold":[],)"
+        recorded::put(wfDir / "plan.json", R"({"schema":"plan-4","task":"t","kit":"web/app@1","project":"p","reasons":["r"],"scaffold":[],)"
                   R"("items":[{"id":"core","title":"t","goal":"g","complexity":1,"card":{"context":"c","contract":"k","acceptance":["a"]},)"
-                  R"("gate":{"tests":["tests/a.test.mjs"],"minTests":1},"files":["src/a.js"],"deps":[],"rev":1}]})").has_value());
+                  R"("gate":{"tests":["tests/a.test.mjs"],"minTests":1},"files":["src/a.js"],"deps":[],"rev":1}]})");
         fs::create_directories(wfDir / "nodes" / "core");
-        CHECK(sub0platform::writeFile(wfDir / "nodes" / "core" / "dispute.txt", "DISPUTED-LINE").has_value());
-        CHECK(sub0platform::writeFile(wfDir / "nodes" / "core" / "owner-requirements.txt", "OWNER-LINE").has_value());
+        recorded::put(wfDir / "nodes" / "core" / "dispute.txt", "DISPUTED-LINE");
+        recorded::put(wfDir / "nodes" / "core" / "owner-requirements.txt", "OWNER-LINE");
 
         {
             sub0platform::ProcessSpec sp;
@@ -424,9 +425,9 @@ int main(int argc, char** argv)
             for (int i = 0; i < 700; ++i) large += "export function f" + std::to_string(i) + "(x) {\n    return x + " + std::to_string(i) + ";\n}\n";
             std::string escaped;
             for (const char c : large) escaped += c == '\n' ? std::string{"\\n"} : std::string{c};
-            CHECK(sub0platform::writeFile(wfDir / "plan.json", R"({"schema":"plan-4","task":"t","kit":"web/app@1","project":"p","reasons":["r"],"scaffold":[{"path":"src/big.js","content":")" + escaped + R"("}],)"
+            recorded::put(wfDir / "plan.json", R"({"schema":"plan-4","task":"t","kit":"web/app@1","project":"p","reasons":["r"],"scaffold":[{"path":"src/big.js","content":")" + escaped + R"("}],)"
                       R"("items":[{"id":"core","title":"t","goal":"g","complexity":1,"card":{"context":"c","contract":"k","acceptance":["a"],"include":["src/big.js"]},)"
-                      R"("gate":{"tests":["tests/a.test.mjs"],"minTests":1},"files":["src/a.js"],"deps":[],"rev":1}]})").has_value());
+                      R"("gate":{"tests":["tests/a.test.mjs"],"minTests":1},"files":["src/a.js"],"deps":[],"rev":1}]})");
             const fs::path claude = wfDir / "claude.py", got = wfDir / "claude-saw.txt";
             CHECK(sub0platform::writeFile(claude, "#!" + pythonExe.string() + "\nimport os, sys, json\nif '--version' in sys.argv: print('1.0'); sys.exit(0)\n"
                       "prompt = sys.stdin.read()\nopen(r'" + got.string() + "', 'w').write(str(os.path.exists('src/big.js')) + '\\n' + prompt)\n"
@@ -466,7 +467,7 @@ int main(int argc, char** argv)
         }
 
         {   // A node redone though its last pass passed its check (a review, an enhancement) is not told that the pass failed.
-            CHECK(sub0platform::writeFile(wfDir / "nodes" / "core" / "pass-3" / "gate.txt", "GATE PASS: core attempt 3\n").has_value());
+            recorded::put(wfDir / "nodes" / "core" / "pass-3" / "gate.txt", "GATE PASS: core attempt 3\n");
             sub0platform::ProcessSpec sp;
             sp.argv = {exe, "cli-agent", "--backend", "adapter", "--adapter-cmd", pythonExe.string(), "--adapter-cmd", mockScript.string(), "--workflow-dir", wfDir.string(),
                        "--item", "core", "--attempt", "4", "--model", "ok", "--prompt", "Implement add()"};
@@ -480,11 +481,11 @@ int main(int argc, char** argv)
 
         {   // The hosted worker's prompt says each thing once: Squad's command line builds the card, its files and the last failure, and the adapter adds only
             // what that text does not hold.
-            CHECK(sub0platform::writeFile(wfDir / "plan.json", R"({"schema":"plan-4","task":"t","kit":"web/app@1","project":"p","reasons":["r"],"scaffold":[],)"
+            recorded::put(wfDir / "plan.json", R"({"schema":"plan-4","task":"t","kit":"web/app@1","project":"p","reasons":["r"],"scaffold":[],)"
                       R"("given":[{"path":"tests/a.test.mjs","content":"// GIVEN-TEST-ONCE\n"}],)"
                       R"("items":[{"id":"core","title":"t","goal":"g","complexity":1,"card":{"context":"CONTEXT-ONCE","contract":"CONTRACT-ONCE","acceptance":["ACCEPT-ONCE"],)"
-                      R"("notes":["NOTE-ONCE"],"include":["tests/a.test.mjs"]},"gate":{"tests":["tests/a.test.mjs"],"minTests":1},"files":["src/a.js"],"deps":[],"rev":1}]})").has_value());
-            CHECK(sub0platform::writeFile(wfDir / "nodes" / "core" / "pass-4" / "gate.txt", "GATE FAIL: FAILURE-ONCE\n").has_value());
+                      R"("notes":["NOTE-ONCE"],"include":["tests/a.test.mjs"]},"gate":{"tests":["tests/a.test.mjs"],"minTests":1},"files":["src/a.js"],"deps":[],"rev":1}]})");
+            recorded::put(wfDir / "nodes" / "core" / "pass-4" / "gate.txt", "GATE FAIL: FAILURE-ONCE\n");
             CHECK(snapshotKits(builtinKits(), wfDir).has_value());   // the kit's brief, which every worker of the kit is told
             const fs::path wrapper = wfDir / "once_adapter.py";
             CHECK(sub0platform::writeFile(wrapper, "import sys\nsys.path.insert(0, sys.argv.pop(1))\nimport squad_adapter as adapter\n"

@@ -4,6 +4,7 @@
 #include "sub0squad/plan.hpp"
 #include "sub0squad/prompts.hpp"
 #include "sub0squad/review.hpp"
+#include "sub0squad/run_artefacts.hpp"
 #include "sub0squad/stance.hpp"
 
 #include "file_util.hpp"
@@ -100,13 +101,12 @@ std::vector<RegisteredFinding> registeredFindings(const fs::path& sandbox)
 {
     std::vector<RegisteredFinding> out;
     std::set<std::string> seen;
-    const auto plan = Plan::fromJson(files::slurp(sandbox / "plan.json"));
-    std::error_code ec;
-    for (fs::recursive_directory_iterator it(sandbox / "nodes", ec), end; !ec && it != end; it.increment(ec)) {
-        if (it->path().filename() != "review.json") continue;
-        const auto review = reviewFromJson(files::slurp(it->path()));
+    const auto plan = Plan::fromJson(readArtefact(sandbox, artefact::plan, {}));
+    const RunArtefacts record = RunArtefacts::load(sandbox);
+    for (const ArtefactRevision& held : record.everything(artefact::review)) {
+        const auto review = reviewFromJson(held.text);
         if (!review) continue;
-        if (!fs::exists(sandbox / "nodes" / review->node / "accepted.json", ec)) continue;
+        if (!record.latest(artefact::acceptance, {review->node})) continue;
         const WorkItem* item = plan ? plan->find(review->node) : nullptr;
         for (const Finding& f : review->findings) {
             // A finding that needs another's files is that owner's to act on, whatever was proposed: it never re-opens the node it was found on.
@@ -118,11 +118,10 @@ std::vector<RegisteredFinding> registeredFindings(const fs::path& sandbox)
         }
     }
     // What workers raised on accepted nodes: a concern answered only on a revise or an arbitration would otherwise reach nobody once its node is accepted.
-    for (fs::recursive_directory_iterator it(sandbox / "nodes", ec), end; !ec && it != end; it.increment(ec)) {
-        if (it->path().filename() != "concerns.md") continue;
-        const std::string raiser = fs::relative(it->path(), sandbox / "nodes", ec).begin()->string();
-        if (!fs::exists(sandbox / "nodes" / raiser / "accepted.json", ec)) continue;
-        for (const Concern& c : recordedConcerns(files::slurp(it->path()))) {
+    for (const ArtefactRevision& held : record.everything(artefact::concerns)) {
+        const std::string& raiser = held.place.node;
+        if (!record.latest(artefact::acceptance, {raiser})) continue;
+        for (const Concern& c : recordedConcerns(held.text)) {
             const std::string node = concernOwner(plan ? &*plan : nullptr, raiser, c.text);
             const std::string key = node + "|concern-" + fingerprintOf(c.text, "");
             const std::string text = "a worker's concern (" + (c.kind.empty() ? std::string{"no kind"} : c.kind) + "): " + fitText(c.text, kConcernRoom);

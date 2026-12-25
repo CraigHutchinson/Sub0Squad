@@ -1,5 +1,6 @@
 #include "job_args.hpp"
 #include "sub0squad/supplied.hpp"
+#include "sub0squad/run_artefacts.hpp"
 #include "sub0squad/validator.hpp"
 
 #include "sub0squad/canvas.hpp"
@@ -627,7 +628,7 @@ static int llmValidator(const std::vector<std::string>& args)
         return 1;
     }
 
-    const std::string planText = files::slurp(dir / "plan.json");
+    const std::string planText = readArtefact(dir, artefact::plan, {});
     const auto plan = Plan::fromJson(planText);
     if (!plan) {
         std::println(stderr, "llm-validate: cannot load plan.json: {}", plan.error());
@@ -1310,11 +1311,9 @@ static int llmValidator(const std::vector<std::string>& args)
     }
     reportMd << obligationTable(obligations, leaves);
     // The store takes a JSON object: the text goes to the run's bodies and the item names it. A refusal is said, never dropped.
-    const auto publish = [&](const char* layer, sub0canvas::ItemInput& in, std::string_view kind, std::string_view path, const std::string& text,
-                             const std::string& view) {
+    const auto publish = [&](const char* layer, sub0canvas::ItemInput& in, std::string_view kind, std::string_view path, const std::string& text) {
         json::Writer w;
         w.beginObject().kv("kind", kind).kv("path", path).kv("bodyId", storeBody(storeDir, text)).kv("bytes", static_cast<std::int64_t>(text.size()));
-        if (!view.empty()) w.kv("view", view);
         w.endObject();
         in.data = w.take();
         if (const auto put = runStore->putItem(layer, "validator", in); !put)
@@ -1327,14 +1326,7 @@ static int llmValidator(const std::vector<std::string>& args)
     if (runStore) {
         sub0canvas::ItemInput vr;
         vr.item = {"planning", 0, "validation-report", "Post-build integration, drive & visual validation report", "validation-report.md", {}, "planning/validation-report"};
-        publish("planning", vr, "validation-report", "validation-report.md", reportMd.str(), "");
-        // Publish assembled/repaired product source files onto the Canvas `code` layer so the Portal and bundle reflect live source state.
-        for (const auto& [rel, body] : readProductSources(project, kit.testSuffix)) {
-            const auto lines = static_cast<std::size_t>(std::count(body.begin(), body.end(), '\n')) + (body.empty() ? 0 : 1);
-            sub0canvas::ItemInput ci;
-            ci.item = {"code", 0, rel, std::format("{} ({} lines, {} bytes)", rel, lines, body.size()), "product/" + rel, {}, "code/" + rel};
-            publish("code", ci, "source", rel, body, agent::fileView(rel, body, "", 1600));   // `view` is what the portal shows of it: its shape
-        }
+        publish("planning", vr, "validation-report", "validation-report.md", reportMd.str());
     }
 
     if (noBrowser) {

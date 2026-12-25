@@ -38,7 +38,7 @@ namespace {
 
 std::optional<Plan> loadPlan(const fs::path& dir, std::string& error)
 {
-    auto plan = Plan::fromJson(sub0platform::readFileText(dir / "plan.json"));
+    auto plan = Plan::fromJson(readArtefact(dir, artefact::plan, {}));
     if (!plan) { error = "cannot load plan.json: " + plan.error(); return std::nullopt; }
     return std::move(*plan);
 }
@@ -231,8 +231,8 @@ int runMockAgent(const std::vector<std::string>& args)
     if (const auto* concerns = script->concern(itemId, attempt)) {   // the scripted author objects as a model does: recorded with the pass, and the job's result
         std::vector<Concern> raised;
         for (const auto& c : *concerns) raised.push_back({c.kind, c.text});
-        std::filesystem::remove(attemptDir / "concerns.md", ec);
-        (void)recordConcerns(attemptDir, itemId, 0, raised);
+        (void)withdrawArtefact(dir, artefact::concerns, {itemId, attempt}, "worker", "the pass is run again");
+        (void)recordConcerns(dir, itemId, attempt, itemId, 0, raised);
         publishConcerns(raised);
     }
     if (scopeMode != "off") {   // asked for once per contract revision: this author reads each statement as it is written

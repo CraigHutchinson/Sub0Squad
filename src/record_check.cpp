@@ -49,11 +49,14 @@ std::map<std::string, std::string> acceptanceTexts(const std::string& json)
 
 void checkAccepted(const fs::path& dir, const std::string& node, std::vector<RecordFault>& out)
 {
-    const fs::path marker = WorkflowLayout{dir}.nodeDir(node) / "accepted.json";
+    const RunArtefacts record = RunArtefacts::load(dir, node);
+    const auto acceptance = record.latest(artefact::acceptance, {node});
+    const std::string marker = artefactPath(artefact::acceptance, {node});
     const std::string rel = WorkflowLayout::nodeRelPrefix(node);
     std::error_code ec;
-    const bool marked = fs::exists(marker, ec), listed = fs::exists(acceptedList(dir, node), ec);
-    if (marked != listed) out.push_back({rel + (marked ? "accepted.json" : "accepted.files"), marked ? "an acceptance with no accepted files" : "accepted files with no acceptance"});
+    const bool marked = acceptance.has_value(), listed = fs::exists(acceptedList(dir, node), ec);
+    const bool taken = !marked && !record.history(artefact::acceptance, {node}).empty();   // begun again: what it had accepted stands till the next
+    if (marked != listed && !taken) out.push_back({marked ? marker : rel + "accepted.files", marked ? "an acceptance with no accepted files" : "accepted files with no acceptance"});
     if (!listed) return;
     std::map<std::string, std::vector<std::string>> logged;   // per path, the texts it was left at, in order
     const fs::path segment = RunStoreWriter::segmentPath(dir / "store", "accept-" + node);
@@ -66,8 +69,8 @@ void checkAccepted(const fs::path& dir, const std::string& node, std::vector<Rec
         if (chain.empty() || chain.back() != sub0canvas::contentId(text)) out.push_back({rel + "accepted.files", "the accepted '" + path + "' is not the text its edit log ends in"});
     }
     if (marked)
-        for (const auto& [path, id] : acceptanceTexts(files::slurp(marker)))
-            if (std::ranges::find(logged[path], id) == logged[path].end()) out.push_back({rel + "accepted.json", "the acceptance names a text of '" + path + "' that was never accepted"});
+        for (const auto& [path, id] : acceptanceTexts(acceptance->text))
+            if (std::ranges::find(logged[path], id) == logged[path].end()) out.push_back({marker, "the acceptance names a text of '" + path + "' that was never accepted"});
 }
 
 }  // namespace
@@ -109,7 +112,7 @@ std::vector<RecordFault> checkRecord(const fs::path& dir)
         if (node.empty()) continue;   // the root node's result is the product, not an accepted list
         checkAccepted(dir, node, out);
         for (const int pass : passes) {
-            const std::string text = files::slurp(at / WorkflowLayout::passDirName(pass) / "concerns.md");
+            const std::string text = record.text(artefact::concerns, {node, pass});
             const std::size_t raised = recordedConcerns(text).size();
             for (std::size_t i = 0; i < raised; ++i)
                 if (!concerns.contains(std::format("concern:{}:{}:{}", node, WorkflowLayout::passDirName(pass), i))) {

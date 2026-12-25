@@ -22,6 +22,7 @@
 #include "sub0canvas/event.hpp"
 #include "sub0canvas/store.hpp"
 #include "sub0squad/run_store.hpp"
+#include "sub0squad/run_artefacts.hpp"
 #include "sub0squad/node.hpp"
 #include "sub0canvas/turn_control.hpp"
 
@@ -364,9 +365,8 @@ int runCanvasAttempt(const AttemptContext& a)
         return true;
     };
     const auto selfCheck = [&] {   // the item's gate over out/, not published; afterwards gate.txt (and lastGate) describe out/
-        fs::remove(attemptDir / "failures.txt", ec);   // written by a gate whose tests fail: never one of an earlier check
         const int rc = checks.gate(a.attempt);
-        lastGate = slurp(attemptDir / "gate.txt");
+        lastGate = readArtefact(a.dir, artefact::gateText, {a.itemId, a.attempt});
         return rc;
     };
     const auto markBest = [&](int failing, bool seed) {
@@ -417,7 +417,7 @@ int runCanvasAttempt(const AttemptContext& a)
         if (!issueLayer) return text;   // whole: the composer fits it to the window
         blockIndex.setTurn(calls);
         for (const auto& [path, textNow] : canvas.files()) blockIndex.update(path, textNow);
-        const std::string all = tests ? slurp(attemptDir / "failures.txt") : std::string{};
+        const std::string all = tests ? readArtefact(a.dir, artefact::failures, {a.itemId, a.attempt}) : std::string{};
         std::map<std::string, std::string> testSources;   // the item's tests as the gate ran them: a test is localised from its own function's expressions
         for (const auto& t : a.item->gate.tests) if (const std::string src = slurp(attemptDir / "ws" / t); !src.empty()) testSources[t] = src;
         issues = parseIssues(all.empty() ? text : all, blockIndex, testSources);
@@ -905,7 +905,7 @@ int runCanvasAttempt(const AttemptContext& a)
         // Concerns (stance.hpp) come out before the transaction is read: recorded, never applied, never counted as stray text.
         if (const auto concerns = takeConcerns(text); !concerns.empty()) {
             concernCount += static_cast<int>(concerns.size());
-            (void)recordConcerns(attemptDir, a.itemId, call, concerns);
+            (void)recordConcerns(a.dir, a.itemId, a.attempt, a.itemId, call, concerns);
             raised.insert(raised.end(), concerns.begin(), concerns.end());
             publishConcerns(raised);
             recordVerdictInStore(runStore, storeDir, a.itemId, "", a.attempt, call, std::to_string(concerns.size()) + " concern(s) recorded in concerns.md");

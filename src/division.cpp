@@ -1,4 +1,5 @@
 #include "sub0squad/run_record.hpp"
+#include "sub0squad/run_artefacts.hpp"
 #include "sub0squad/division.hpp"
 #include "sub0squad/node.hpp"
 #include "sub0squad/kit_snapshot.hpp"
@@ -98,7 +99,7 @@ Pins acceptedTests(const WorkItem& owner, const KitManifest& kit, const Workflow
     int attempt = 0;
     Pins recorded;
     try {
-        json::withObject(sub0platform::readFileText(layout.nodeDir(owner.id) / "accepted.json"), [&](simdjson::ondemand::object& object) {
+        json::withObject(readArtefact(layout.dir, artefact::acceptance, {owner.id}), [&](simdjson::ondemand::object& object) {
             for (auto f : object) {
                 const auto key = json::keyOf(f);
                 if (key == "item") item = json::toString(f.value());

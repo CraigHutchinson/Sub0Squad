@@ -1,5 +1,6 @@
 // The stance of a worker's system block and the CONCERN channel (include/sub0squad/stance.hpp, docs/tooling/prompts.md).
 #include "sub0squad/stance.hpp"
+#include "sub0squad/run_artefacts.hpp"
 #include "sub0squad/node.hpp"
 #include "sub0squad/prompts.hpp"
 #include "json_util.hpp"
@@ -11,6 +12,7 @@
 #include <format>
 #include <set>
 #include <fstream>
+#include <print>
 
 namespace sub0squad {
 
@@ -106,14 +108,14 @@ std::vector<Concern> takeConcernsOf(std::string& reply, std::string_view onlyKin
     return found;
 }
 
-bool recordConcerns(const std::filesystem::path& attemptDir, std::string_view who, int turn, const std::vector<Concern>& concerns)
+bool recordConcerns(const std::filesystem::path& workflowDir, const std::string& node, int pass, std::string_view who, int turn, const std::vector<Concern>& concerns)
 {
     if (concerns.empty()) return true;
-    std::error_code ec;
-    std::filesystem::create_directories(attemptDir, ec);
     std::string text;
     for (const auto& c : concerns) text += std::format("## CONCERN: {}  ({}, turn {})\n\n{}\n\n", c.kind.empty() ? "(no kind)" : c.kind, who, turn, c.text);
-    return sub0platform::appendToFile(attemptDir / "concerns.md", text).has_value();
+    const auto added = appendArtefact(workflowDir, artefact::concerns, {node, pass}, text, "worker");
+    if (!added) std::println(stderr, "worker: {}", added.error());
+    return added.has_value();
 }
 
 namespace {

@@ -2,6 +2,7 @@
 // plan validator, the mechanical plan checks, the harness's scaffold compile check and the real C++ gate judge the result. The fixture is a project the
 // harness has never heard of (a word counter): the plan carries its own interface and stubs, so nothing calculator-shaped is in the workspace.
 #include "sub0squad/plan_scaffold.hpp"
+#include "recorded.hpp"
 #include "kit_run.hpp"
 #include "check.hpp"
 #include "fake_engine.hpp"
@@ -121,7 +122,7 @@ int main()
         }
         const fs::path d = makeTempDir("architect-golden");
         CHECK(snapshotKits(builtinKits(), d).has_value());
-        put(d / "plan.json", good);
+        recorded::put(d / "plan.json", good);
         fake::Engine engine({{"no"}, {"no"}, {"no"}});
         CHECK_EQ(runLlmArchitect({"--mode", "decompose", "--workflow-dir", d.string(), "--item", "dev-wc", "--attempt", "1", "--engine", engine.profile(), "--timeout", "30"}), 3);
         const auto rq = engine.requests();
@@ -137,13 +138,13 @@ int main()
         WorkItem a; a.id = "author"; a.files = {"src/part.js", "src/helper.js"}; a.deps = {"tester"}; a.gate.tests = t.files;
         a.card.contract = "Keep both module interfaces";
         plan.items = {t, a};
-        put(d / "plan.json", plan.toJson());
+        recorded::put(d / "plan.json", plan.toJson());
         const fs::path node = d / "nodes/author";
-        put(node / "pass-1/gate.txt", "GATE FAIL: 1 of 5 tests failed\n");
+        recorded::put(node / "pass-1/gate.txt", "GATE FAIL: 1 of 5 tests failed\n");
         put(node / "pass-1/out/src/part.js", std::string(4000, 'x') + "best draft tail");
         put(node / "pass-1/out/src/helper.js", "best helper");
         put(node / "pass-1/ws/tests/part.test.mjs", "previous test revision");
-        put(node / "pass-2/gate.txt", "GATE FAIL: 3 of 5 tests failed\n");
+        recorded::put(node / "pass-2/gate.txt", "GATE FAIL: 3 of 5 tests failed\n");
         put(node / "pass-2/out/src/part.js", "incomplete latest draft");
         put(node / "pass-2/ws/tests/part.test.mjs", "actual gate test");
         put(d / "nodes/tester/accepted/tests/part.test.mjs", "stale accepted test");
@@ -172,7 +173,7 @@ int main()
         parent.card.contract = "Each module exports its named operation; the whole project composes both.";
         parent.card.acceptance = {"The whole-project gate passes"};
         base.items = {t, parent};
-        put(d / "plan.json", base.toJson());
+        recorded::put(d / "plan.json", base.toJson());
         Plan fragment; fragment.task = base.task; fragment.kit = base.kit;
         WorkItem a; a.id = "a"; a.files = {"src/a.js", "tests/a.test.mjs"}; a.gate = gate("tests/a.test.mjs");
         WorkItem b; b.id = "b"; b.files = {"src/b.js", "tests/b.test.mjs"}; b.gate = gate("tests/b.test.mjs");
@@ -197,7 +198,7 @@ int main()
         const std::string hostedFlag = ",offmachine=1";
         const fs::path revised = makeTempDir("architect-hosted-revise");
         CHECK(snapshotKits(builtinKits(), revised).has_value());
-        put(revised / "plan.json", slurp(fs::path{SUB0SQUAD_SOURCE_DIR} / "tests" / "data" / "games-pushback" / "plan.json"));
+        recorded::put(revised / "plan.json", slurp(fs::path{SUB0SQUAD_SOURCE_DIR} / "tests" / "data" / "games-pushback" / "plan.json"));
         fake::Engine parent({{"{\"decision\":\"declined\",\"answer\":\"Test only getScore(): the ball is not part of the interface.\"}"}});
         CHECK(EngineProfile::parse(parent.profile() + hostedFlag)->leavesMachine());
         CHECK_EQ(runLlmArchitect({"--mode", "revise", "--workflow-dir", revised.string(), "--item", "dev-games", "--attempt", "1", "--request", "getBall() is missing from the interface",
@@ -217,7 +218,7 @@ int main()
         fragment.items = {ft, fe, ff};
         const fs::path divided = makeTempDir("architect-hosted-decompose");
         CHECK(snapshotKits(builtinKits(), divided).has_value());
-        put(divided / "plan.json", base.toJson());
+        recorded::put(divided / "plan.json", base.toJson());
         fake::Engine divider({{fragment.toJson()}});
         CHECK_EQ(runLlmArchitect({"--mode", "decompose", "--workflow-dir", divided.string(), "--item", "eng", "--attempt", "1", "--engine", divider.profile() + hostedFlag, "--timeout", "30"}), 0);
         CHECK(slurp(divided / "nodes" / "eng" / "pass-1" / "fragment.json").find("\"d-f\"") != std::string::npos);
@@ -921,13 +922,13 @@ Split: write
     }
     {   // A supplied plan is not re-planned (the engine is never called) but goes through the same mends and checks.
         const fs::path d = makeTempDir("planner-supplied");
-        put(d / "plan.json", good);
+        recorded::put(d / "plan.json", good);
         put(d / "plan.supplied", "1\n");
         fake::Engine engine({{"never used"}});
         CHECK_EQ(runLlmPlanner(plannerArgs(d, engine)), 0);
         CHECK_EQ(engine.requestCount(), static_cast<std::size_t>(0));
         CHECK(Plan::fromJson(slurp(d / "plan.json")).has_value() && slurp(d / "planner.json").find("\"supplied\":true") != std::string::npos);
-        put(d / "plan.json", "{\"schema\":\"plan-4\"}");
+        recorded::put(d / "plan.json", "{\"schema\":\"plan-4\"}");
         CHECK_EQ(runLlmPlanner(plannerArgs(d, engine)), 1);   // a supplied plan that is not a plan is refused
     }
     {   // Prose first (docs/proving/experiments.md): the lead's prose is kept on disk and given to the formatter, which turns it into the plan.
@@ -1008,7 +1009,7 @@ Split: write
     {   // The plan's own scaffold drives the real gate: the tester's tests fail against the plan's stub (as a tester's must), the developer's file passes them,
         // and the calculator-shaped stubs of the kit's fixture are not in the workspace (no src/calc.cpp, no include/calc).
         const fs::path d = makeTempDir("planner-gate");
-        put(d / "plan.json", good);
+        recorded::put(d / "plan.json", good);
         adoptKits(d);
         put(d / "nodes" / "test-wc" / "pass-1" / "out" / "tests" / "wc.test.cpp", data("planner-wordcount.test.cpp"));
         CHECK_EQ(kitGateCode({"--workflow-dir", d.string(), "--item", "test-wc", "--attempt", "1"}), 0);

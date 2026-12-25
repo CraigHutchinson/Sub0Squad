@@ -1,4 +1,5 @@
 #include "sub0squad/recall.hpp"
+#include "sub0squad/run_artefacts.hpp"
 #include "sub0squad/paths.hpp"
 
 #include "json_util.hpp"
@@ -34,7 +35,6 @@ std::vector<std::string> words(const std::string& q)
 const char* kindOf(const std::string& name)
 {
     if (name == "conversation.md") return "conversation";
-    if (name == "gate.txt") return "gate";
     if (name == "prompt.txt") return "prompt";
     if (name.rfind("reply", 0) == 0) return "reply";
     if (name.rfind("briefing-", 0) == 0) return "briefing";
@@ -133,6 +133,11 @@ std::vector<RecallHit> recallSearch(const fs::path& sandbox, const std::string& 
             std::istringstream ss(body);
             scoreLines(ss, hitPath, hitKind, ws, need, hits);
         }
+    }
+    for (const ArtefactRevision& held : RunArtefacts::load(sandbox).everything(artefact::gateText)) {
+        if (!item.empty() && !held.key.starts_with(std::format("{}/{}/", artefact::gateText.layer, item))) continue;
+        std::istringstream in(held.text);
+        scoreLines(in, "store/" + held.key, "gate", ws, need, hits);
     }
     std::vector<fs::path> files;
     for (fs::recursive_directory_iterator it(sandbox, fs::directory_options::skip_permission_denied, ec), end; it != end; it.increment(ec)) {

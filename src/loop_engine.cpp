@@ -1,5 +1,6 @@
 #include "job_args.hpp"
 #include "sub0squad/prompts.hpp"
+#include "sub0squad/run_artefacts.hpp"
 #include "sub0squad/loop_engine.hpp"
 #include "sub0squad/paths.hpp"
 
@@ -455,7 +456,7 @@ std::vector<std::pair<std::string, std::string>> overturnedBy(const WorkflowReco
     std::vector<std::pair<std::string, std::string>> out;
     if (job.state != JobState::succeeded) return out;
     const auto said = arbitrationOf(job);
-    const auto file = arbitrationFromJson(readText(passDir(wf, node, pass) / "arbitration.json"));
+    const auto file = arbitrationFromJson(readArtefact(wf.spec.sandboxDir, artefact::arbitration, {node, pass}));
     for (const auto& [id, fp] : passFactsOf(dispute).disputed) {
         std::string verdict = said ? said->decision : std::string{};
         if (file) if (const auto at = file->findings.find(id); at != file->findings.end()) verdict = at->second;
@@ -618,7 +619,7 @@ void sendBack(const PassCtx& c, const NodeView& v)
     const std::string& id = item.id;
     const int pass = v.maxAttempt;
     const std::string failure = v.latest ? std::string{toString(v.latest->state)} + (v.latest->note.empty() ? "" : ": " + v.latest->note) : std::string{};
-    const std::string gate = readText(passDir(wf, id, pass) / "gate.txt");
+    const std::string gate = readArtefact(wf.spec.sandboxDir, artefact::gateText, {id, pass});
     std::string rid;
     const Ask asked = askParentFlow(c, item, pass, "failed",
         "Every attempt at this item failed. Its last check: " + failure + (gate.empty() ? "" : "\n" + fitText(gate, 3000)) +
@@ -858,11 +859,11 @@ std::string critiqueAndDecide(const PassCtx& c, const LoopNode& node)
             }
             if (reviewJobRecord && reviewJobRecord->state == JobState::succeeded) {
                 const auto said = reviewOf(*reviewJobRecord);
-                if (auto parsed = reviewFromJson(readText(passDir(wf, id, pass) / "review.json"))) review = std::move(*parsed);
+                if (auto parsed = reviewFromJson(readArtefact(wf.spec.sandboxDir, artefact::review, {id, pass}))) review = std::move(*parsed);
                 else if (said) { review.verdict = said->verdict; review.independence = said->independence.empty() ? independence : said->independence; }
                 if (said) summaryNow = said->now;
                 if (panel && secondJobRecord && secondJobRecord->state == JobState::succeeded)
-                    if (auto parsed = reviewFromJson(readText(passDir(wf, id, pass) / "review-2.json"))) { secondReview = std::move(*parsed); haveSecond = true; }
+                    if (auto parsed = reviewFromJson(readArtefact(wf.spec.sandboxDir, artefact::secondReview, {id, pass}))) { secondReview = std::move(*parsed); haveSecond = true; }
             }
         }
     }
@@ -954,7 +955,7 @@ std::string critiqueAndDecide(const PassCtx& c, const LoopNode& node)
     in.reviewFailed = reviewFailed;
     in.authorActor = authorActor;
     in.review = review;
-    if (const auto verdict = in.statements.empty() ? std::expected<Verdict, std::string>{std::unexpected(std::string{})} : verdictFromJson(readText(passDir(wf, id, pass) / "verdict.json"))) {   // only a node with statements has evidence to read
+    if (const auto verdict = in.statements.empty() ? std::expected<Verdict, std::string>{std::unexpected(std::string{})} : verdictFromJson(readArtefact(wf.spec.sandboxDir, artefact::verdict, {id, pass}))) {   // only a node with statements has evidence to read
         for (const auto& s : verdict->statements) if (!s.tests.empty()) in.coveredByTests.push_back(s.id);
         in.passingTests = verdict->passing;
     }

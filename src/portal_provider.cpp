@@ -6,6 +6,7 @@
 #include "sub0canvas/presence.hpp"
 #include "sub0canvas/query.hpp"
 #include "sub0squad/run_record.hpp"
+#include "sub0squad/run_artefacts.hpp"
 #include "sub0squad/portal.hpp"
 #include "sub0squad/paths.hpp"
 #include "sub0squad/referee.hpp"
@@ -1251,7 +1252,7 @@ struct PlanNodeMeta
 PlanNodeMeta readPlanNodeMeta(const fs::path& sandbox, std::string_view nodeId)
 {
     PlanNodeMeta meta;
-    const std::string planText = readSandboxFile(sandbox, "plan.json");
+    const std::string planText = readArtefact(sandbox, artefact::plan, {});
     if (planText.empty()) return meta;
     std::string rootKit, rootTask, rootProject;
     std::vector<std::string> rootAcceptance;
@@ -1410,10 +1411,12 @@ std::string nodeDetailReply(const RpcRequest& req, const std::vector<WorkflowSou
         .key("acceptance").beginArray();
     for (const auto& a : meta.acceptance) w.str(a);
     w.endArray().endObject().key("passes").beginArray();
+    const RunArtefacts record = RunArtefacts::load(ws->sandbox, nodeArg);
     for (const auto& [attempt, pDir] : passDirs) {
-        const std::string gateText = excerptUtf8(readSandboxFile(pDir, "gate.txt"), 4096);
+        const ArtefactPlace at{std::string{nodeArg}, attempt};
+        const std::string gateText = excerptUtf8(record.text(artefact::gateText, at), 4096);
         const std::string failureText = readSandboxFile(pDir, "failure.json");
-        const std::string verdictText = readSandboxFile(pDir, "verdict.json");
+        const std::string verdictText = record.text(artefact::verdict, at);
         const std::string gapText = readSandboxFile(pDir, "gaps.json");
         w.beginObject().kv("attempt", attempt).kv("gate", gateText);
         if (isValidJson(failureText)) w.kvRaw("failure", failureText);

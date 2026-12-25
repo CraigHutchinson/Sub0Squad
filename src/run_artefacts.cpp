@@ -11,6 +11,7 @@
 #include <cstdlib>
 #include <format>
 #include <functional>
+#include <mutex>
 #include <set>
 
 namespace sub0squad {
@@ -47,6 +48,7 @@ std::string artefactBase(const ArtefactKind& kind, const ArtefactPlace& place)
 struct Said
 {
     std::string bodyId;
+    ArtefactPlace place;
     bool withdrawn = false;
 };
 
@@ -59,6 +61,8 @@ Said saidBy(const sub0canvas::StoredItem& item)
             for (auto field : obj) {
                 const std::string_view key = json::keyOf(field);
                 if (key == "bodyId") out.bodyId = json::toString(field.value());
+                else if (key == "node") out.place.node = json::toString(field.value());
+                else if (key == "pass") out.place.pass = static_cast<int>(field.value().get_int64());
                 else if (key == "withdrawn") out.withdrawn = field.value().get_bool();
             }
         });
@@ -183,6 +187,8 @@ std::string artefactPath(const ArtefactKind& kind, const ArtefactPlace& place)
 std::expected<std::string, std::string> publishRevision(const fs::path& dir, const ArtefactKind& kind, const ArtefactPlace& place, std::string_view text,
                                                        const std::string& actor, const std::string& derivedFrom, bool withdrawn)
 {
+    static std::mutex publishing;   // a segment has one writer at a time, also among the threads of one job
+    std::lock_guard lock{publishing};
     const fs::path storeDir = dir / "store";
     // Only what is recorded is a prior revision: an older run's files are in the record by now, and this artefact's own copy is not one.
     const auto prior = recordSegments(storeDir).empty() ? std::nullopt : RunArtefacts::load(dir, place.node).last(kind, place);
@@ -219,6 +225,13 @@ std::expected<std::string, std::string> writeArtefact(const fs::path& dir, const
     if (const auto written = sub0platform::writeFile(copy, text); !written)
         return std::unexpected("cannot write '" + copy.generic_string() + "': " + written.error().what());
     return publishRevision(dir, kind, place, text, actor, derivedFrom, false);
+}
+
+std::expected<std::string, std::string> appendArtefact(const fs::path& dir, const ArtefactKind& kind, const ArtefactPlace& place, std::string_view text, const std::string& actor)
+{
+    static std::mutex adding;   // what is read is what is added to
+    std::lock_guard lock{adding};
+    return writeArtefact(dir, kind, place, readArtefact(dir, kind, place) + std::string{text}, actor);
 }
 
 std::expected<void, std::string> withdrawArtefact(const fs::path& dir, const ArtefactKind& kind, const ArtefactPlace& place, const std::string& actor, const std::string& reason)
@@ -275,7 +288,7 @@ RunArtefacts RunArtefacts::load(const fs::path& dir, std::string_view node)
 ArtefactRevision RunArtefacts::revisionOfItem(const sub0canvas::StoredItem& item, int revision) const
 {
     const Said said = saidBy(item);
-    ArtefactRevision out{item.item.key, {}, revision, item.updated.writer.writer, said.withdrawn};
+    ArtefactRevision out{item.item.key, {}, revision, item.updated.writer.writer, said.place, said.withdrawn};
     if (const auto held = unstored_.find(said.bodyId); held != unstored_.end()) out.text = held->second;
     else if (auto text = said.withdrawn ? std::nullopt : readBody(storeDir_, said.bodyId)) out.text = std::move(*text);
     return out;
@@ -290,6 +303,22 @@ std::vector<ArtefactRevision> RunArtefacts::history(const ArtefactKind& kind, co
         if (!item) return out;
         out.push_back(revisionOfItem(*item, n));
     }
+}
+
+std::vector<ArtefactRevision> RunArtefacts::everything(const ArtefactKind& kind) const
+{
+    sub0canvas::Query q;
+    q.layers.insert(std::string{kind.layer});
+    q.kinds.insert(std::string{kind.kind});
+    q.hiddenTagPrefixes.clear();
+    std::vector<ArtefactRevision> out;
+    for (const auto* item : loaded_.store.items(q)) {
+        const std::size_t at = item->item.key.rfind("@r");
+        ArtefactRevision found = revisionOfItem(*item, at == std::string::npos ? 0 : std::atoi(item->item.key.c_str() + at + 2));
+        if (!found.withdrawn) out.push_back(std::move(found));
+    }
+    std::ranges::sort(out, {}, &ArtefactRevision::key);
+    return out;
 }
 
 std::optional<ArtefactRevision> RunArtefacts::last(const ArtefactKind& kind, const ArtefactPlace& place) const

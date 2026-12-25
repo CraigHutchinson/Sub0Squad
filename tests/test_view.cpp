@@ -2,6 +2,7 @@
 // a small project whole and folds a large one from the focus outwards, reads remembered across a role's passes, one answer to every READ, and sections that
 // give way in order and say what they were whole.
 #include "check.hpp"
+#include "recorded.hpp"
 #include "fake_engine.hpp"
 #include "sub0squad/composer.hpp"
 #include "sub0squad/referee.hpp"
@@ -141,15 +142,15 @@ int main()
         CHECK(!agent::projectFiles({}, plan, dir, "dev-a").contains("@decisions/plan.md"));
         CHECK(sub0platform::writeFile(dir / "design-brief.md", "# Brief\nshape\n## Decisions (binding)\n- names are lower case\n## Errata\nnone\n").has_value());
         CHECK(accept(dir, "dev-b", {{"dev-b.py", "def secret(x):\n    return x * 41\n"}}, "dev-b").has_value());
-        CHECK(sub0platform::writeFile(dir / "nodes/dev-a/pass-1/referee.json", setAsideJson({{"tests/t.py", "exact timing"}})).has_value());
-        CHECK(sub0platform::writeFile(dir / "nodes/dev-a/pass-1/gate.txt", "GATE FAIL\n").has_value());
+        recorded::put(dir / "nodes/dev-a/pass-1/referee.json", setAsideJson({{"tests/t.py", "exact timing"}}));
+        recorded::put(dir / "nodes/dev-a/pass-1/gate.txt", "GATE FAIL\n");
         Review earlier;
         earlier.node = "dev-a";
         earlier.reviewer = "reviewer:x";
         earlier.artefact = "x";
         earlier.verdict = "revise";
         earlier.findings.push_back({"F1", "the sum is wrong", "dev-a.py:1", "a1", "", Question::wrong});
-        CHECK(sub0platform::writeFile(dir / "nodes/dev-a/pass-1/review.json", toJson(earlier)).has_value());
+        recorded::put(dir / "nodes/dev-a/pass-1/review.json", toJson(earlier));
         const auto project = agent::projectFiles({}, plan, dir, "dev-a");
         CHECK(project.at("@decisions/plan.md").text.find("names are lower case") != std::string::npos && project.at("@decisions/plan.md").text.find("none") == std::string::npos);
         CHECK(project.at("@decisions/dev-a.md").text.find("`exact timing` of tests/t.py is set aside") != std::string::npos);

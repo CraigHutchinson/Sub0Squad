@@ -4,6 +4,7 @@
 // reason for sequential, forks shed under memory pressure), ownership (an edit outside the section is refused and the holder named), the precheck as the
 // commit gate, the integration round, and that no edit is lost in the merge.
 #include "agent_bench.hpp"
+#include "recorded.hpp"
 #include "sub0squad/run_record.hpp"
 #include "sub0squad/runner.hpp"
 #include "sub0squad/fixtures.hpp"
@@ -208,7 +209,7 @@ int main()
     {   // Under the manager's `think` strategy the skeleton call has room to reason: the reasoning counts against max_tokens, and the 35B run of
         // 2026-11-17 spent the text-only 1,500 on it twice (finish `length`, no skeleton). The job reports what it spent (`tokens.in`/`tokens.out`).
         const fs::path d = workflow("fork-think-skeleton");
-        put(d / "nodes" / kItem / "strategy.json","{\"think\":true,\"engine\":false,\"latest\":\"think\"}\n");
+        recorded::put(d / "nodes" / kItem / "strategy.json","{\"think\":true,\"engine\":false,\"latest\":\"think\"}\n");
         fake::Engine engine([&](const fake::Request& rq, int) { return primerOr(rq, [&](const std::string& name) { return fake::Reply{edit(name, fn[name])}; }); });
         CHECK_EQ(runLlmFork(forkArgs(d, engine)), 0);
         const auto rq = engine.requests();

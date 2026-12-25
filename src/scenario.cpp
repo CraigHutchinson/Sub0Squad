@@ -135,7 +135,7 @@ bool makeFixture(const PlatformDef& pd, const Def& def, const fs::path& dir, Fix
             reference[f] = text;
         }
         if (auto held = accept(dir, it->id, reference, "scenario"); !held) { err = held.error(); return false; }
-        writeFile(WorkflowLayout{dir}.nodeDir(it->id) / "accepted.json", "{\"item\":\"" + it->id + "\",\"attempt\":1}");
+        if (const auto done = writeArtefact(dir, artefact::acceptance, {it->id}, "{\"item\":\"" + it->id + "\",\"attempt\":1}", "scenario"); !done) { err = done.error(); return false; }
     }
     return true;
 }
@@ -146,7 +146,7 @@ bool gatePasses(const Fixture& fx, const std::string& item, int attempt)
     const ProcResult c = run({exePath(), "kit-gate", "--workflow-dir", fx.dir.string(), "--item", item, "--attempt", std::to_string(attempt), "--no-publish", "1"}, fx.dir, 300);
     fx.lastGateOutput = c.output;
     if (fx.record) {
-        const auto verdict = verdictFromJson(slurp(WorkflowLayout{fx.dir}.passDir(item, attempt) / "verdict.json"));
+        const auto verdict = verdictFromJson(readArtefact(fx.dir, artefact::verdict, {item, attempt}));
         const std::string said = !verdict ? "no verdict" : verdict->outcome == Outcome::pass ? "pass" : std::string{toString(verdict->cls)};
         fx.record->push_back(fx.name + " " + item + " " + std::to_string(attempt) + " " + said);
     }

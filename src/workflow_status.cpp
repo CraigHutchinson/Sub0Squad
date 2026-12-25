@@ -1,4 +1,5 @@
 #include "sub0squad/workflow_status.hpp"
+#include "sub0squad/run_artefacts.hpp"
 #include "sub0squad/paths.hpp"
 
 #include "json_util.hpp"
@@ -68,9 +69,9 @@ std::string forkSummaryJson(const std::filesystem::path& attemptDir)
 
 /// What an accepted item's `accepted.json` says about what checked it (GW26 item 8: no one could tell how much accepted work had no test behind it): the gate
 /// kind, how many tests ran, and any tests set aside by that accepted attempt. "" when the item has no such record.
-std::string checkedByJson(const std::filesystem::path& itemDir)
+std::string checkedByJson(const std::filesystem::path& workflowDir, const std::string& item)
 {
-    const std::string text = fileText(itemDir / "accepted.json");
+    const std::string text = readArtefact(workflowDir, artefact::acceptance, {item});
     if (text.empty()) return {};
     std::string gate;
     std::int64_t tests = 0;
@@ -89,7 +90,7 @@ std::string checkedByJson(const std::filesystem::path& itemDir)
     json::Writer w;
     w.beginObject().kv("gate", gate).kv("tests", tests);
     if (attempt > 0) {
-        const auto gaps = setAsideIn(fileText(itemDir / ("pass-" + std::to_string(attempt)) / "gaps.json"));
+        const auto gaps = setAsideIn(fileText(WorkflowLayout{workflowDir}.passDir(item, static_cast<int>(attempt)) / "gaps.json"));
         if (!gaps.empty()) {
             w.kv("gapCount", static_cast<std::int64_t>(gaps.size())).key("setAside").beginArray();
             for (const auto& [file, name] : gaps) w.beginObject().kv("file", file).kv("name", name).endObject();
@@ -302,7 +303,7 @@ std::string workflowStatusJson(const WorkflowStore& workflows, const JobStore& j
             else w.null();
             if (compact) {
                 if (it.status == "accepted")
-                    if (const std::string by = checkedByJson(WorkflowLayout{std::filesystem::path{wf.spec.sandboxDir}}.nodeDir(it.id)); !by.empty()) w.key("checkedBy").raw(by);
+                    if (const std::string by = checkedByJson(wf.spec.sandboxDir, it.id); !by.empty()) w.key("checkedBy").raw(by);
                 w.endObject();
                 continue;
             }
@@ -327,7 +328,7 @@ std::string workflowStatusJson(const WorkflowStore& workflows, const JobStore& j
                 w.kv("concerns", concerns);
             }
             if (it.status == "accepted")
-                if (const std::string by = checkedByJson(WorkflowLayout{std::filesystem::path{wf.spec.sandboxDir}}.nodeDir(it.id)); !by.empty()) w.key("checkedBy").raw(by);
+                if (const std::string by = checkedByJson(wf.spec.sandboxDir, it.id); !by.empty()) w.key("checkedBy").raw(by);
             w.key("deps").beginArray();
             if (pi) for (const auto& d : pi->deps) w.str(d);
             w.endArray().endObject();

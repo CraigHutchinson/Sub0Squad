@@ -7,6 +7,7 @@
 // The retired-engine guard (docs/architecture/loop-core.md step 9) is the same kind of list for the words of the old engine: `src/` and `include/` name none of them. A
 // node's work is derived from its files (`workOf`, node.hpp), the ladder is `chooseMove` over a process's moves, and a card changes only by a contract revision.
 #include "check.hpp"
+#include "sub0squad/run_artefacts.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -108,6 +109,29 @@ int main()
                     for (std::size_t at = text.find(flag); at != std::string::npos; at = text.find(flag, at)) text.erase(at, flag.size());
                 for (const auto& [literal, instead] : layout)
                     if (occurrences(text, literal) > 0) { std::fprintf(stderr, "layout: %s spells the path literal %s: use %s (paths.hpp)\n", fs::relative(e.path(), root).generic_string().c_str(), literal.c_str(), instead.c_str()); CHECK(false); }
+            }
+    }
+    {   // the record guard (docs/sessions/canvas-file-path-audit-2026-12-24.md): what roles hand each other is read and written through run_artefacts.hpp; its files are
+        // working copies, so a path to one is spelled in that table alone. A reader left on a file is how the layout and its readers drifted apart.
+        struct Allowed { const char *file, *name, *why; };
+        const std::vector<Allowed> allowed = {
+            {"src/paths.cpp", "plan.json", "tells a workflow's directory from another"},
+            {"src/kit_replay.cpp", "plan.json", "tells a workflow's directory from another"},
+            {"src/blocks.cpp", "plan.json", "names the plan the mock planner records"},
+            {"src/daemon_workflow.cpp", "plan.json", "a plan the owner hands over with --start-from, recorded there"},
+            {"src/planner.cpp", "plan.json", "a plan the owner supplied, recorded there"},
+            {"src/portal_work.cpp", "verdict.json", "a proving tool's own verdict, not a gate's"}};
+        for (const char* dir : {"src", "include"})
+            for (const auto& e : fs::recursive_directory_iterator(root / dir)) {
+                const std::string rel = fs::relative(e.path(), root).generic_string();
+                if (!e.is_regular_file() || rel == "include/sub0squad/run_artefacts.hpp") continue;
+                const std::string text = slurp(e.path());
+                for (const auto& kind : sub0squad::artefact::all) {
+                    const std::string name{kind.file};
+                    if (occurrences(text, "/ \"" + name + "\"") == 0 || std::ranges::any_of(allowed, [&](const Allowed& a) { return rel == a.file && name == a.name; })) continue;
+                    std::fprintf(stderr, "record: %s spells the path of %s: use readArtefact / writeArtefact (run_artefacts.hpp)\n", rel.c_str(), name.c_str());
+                    CHECK(false);
+                }
             }
     }
     return finish();

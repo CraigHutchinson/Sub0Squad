@@ -1,4 +1,5 @@
 #include "sub0squad/orchestration_layer.hpp"
+#include "sub0squad/run_artefacts.hpp"
 #include "sub0squad/paths.hpp"
 #include "sub0squad/node.hpp"
 
@@ -205,19 +206,16 @@ std::vector<sub0canvas::ItemInput> concernItemInputs(const WorkflowRecord& wf)
         out.push_back(std::move(ii));
     };
 
+    const RunArtefacts record = RunArtefacts::load(root);
+    std::vector<std::string> nodes;
     std::error_code ec;
-    std::vector<fs::path> files;
-    for (const auto& itemDir : fs::directory_iterator(WorkflowLayout{root}.nodesDir(), ec)) {
-        if (!itemDir.is_directory(ec)) continue;
-        for (const auto& attemptDir : fs::directory_iterator(itemDir.path(), ec))
-            if (WorkflowLayout::isPassDirName(attemptDir.path().filename().string()) && fs::is_regular_file(attemptDir.path() / "concerns.md", ec))
-                files.push_back(attemptDir.path() / "concerns.md");
-    }
-    std::ranges::sort(files);
-    for (const auto& file : files) {
-        const std::string attempt = file.parent_path().filename().string();
-        const std::string itemId = file.parent_path().parent_path().filename().string();
-        const std::string text = slurpFile(file);
+    for (const auto& itemDir : fs::directory_iterator(WorkflowLayout{root}.nodesDir(), ec))
+        if (itemDir.is_directory(ec)) nodes.push_back(itemDir.path().filename().string());
+    std::ranges::sort(nodes);
+    for (const std::string& itemId : nodes)
+    for (const int pass : record.passes(artefact::concerns, itemId)) {
+        const std::string attempt = WorkflowLayout::passDirName(pass);
+        const std::string text = record.text(artefact::concerns, {itemId, pass});
         // Each concern is `## CONCERN: <kind>  (<who>, turn <n>)` then its body (recordConcerns, stance.cpp).
         std::size_t pos = 0, index = 0;
         while ((pos = text.find("## CONCERN: ", pos)) != std::string::npos) {

@@ -66,10 +66,7 @@ void Daemon::Impl::executeWorkflowAction(const std::string& wfId, const Workflow
         case WorkflowAction::Kind::loadPlan: {
             const WorkflowRecord* wf = wfStore.find(wfId);
             if (!wf) break;
-            std::ifstream in(std::filesystem::path{wf->spec.sandboxDir} / "plan.json");
-            std::stringstream ss;
-            ss << in.rdbuf();
-            auto plan = Plan::fromJson(ss.str());
+            auto plan = Plan::fromJson(readArtefact(wf->spec.sandboxDir, artefact::plan, {}));
             if (plan) {
                 if (const auto ok = validateAgainstSnapshot(*plan, wf->spec.sandboxDir); !ok) plan = std::unexpected(ok.error());
             }
@@ -185,7 +182,7 @@ void Daemon::Impl::executeWorkflowAction(const std::string& wfId, const Workflow
             const WorkflowLayout layout{std::filesystem::path{wf->spec.sandboxDir}};
             const std::filesystem::path pass = layout.passDir(a.fromItem, a.attempt);
             // "failing": every test the pass's verdict names, when a near pass is taken with gaps; else the ones the blind check settled.
-            const auto aside = a.note == "failing" ? failingTestsIn(sub0platform::readFileText(pass / "verdict.json")) : setAsideIn(sub0platform::readFileText(pass / "referee.json"));
+            const auto aside = a.note == "failing" ? failingTestsIn(readArtefact(layout.dir, artefact::verdict, {a.fromItem, a.attempt})) : setAsideIn(readArtefact(layout.dir, artefact::referee, {a.fromItem, a.attempt}));
             if (a.note == "failing") (void)sub0platform::writeFile(pass / "gaps.json", setAsideJson(aside));
             for (const auto& [file, name] : aside) {
                 const std::filesystem::path sandbox{wf->spec.sandboxDir};
@@ -205,7 +202,7 @@ void Daemon::Impl::executeWorkflowAction(const std::string& wfId, const Workflow
             std::string failures;
             int from = 0;
             for (int n = static_cast<int>(a.attempt); n >= 1 && failures.empty(); --n) {
-                std::string gate = sub0platform::readFileText(WorkflowLayout{sandbox}.passDir(a.fromItem, n) / "gate.txt");
+                std::string gate = readArtefact(sandbox, artefact::gateText, {a.fromItem, n});
                 if (gate.find(" tests failed") != std::string::npos) { failures = std::move(gate); from = n; }
             }
             const std::string quoted = failures.empty() ? std::string{"(no attempt of '" + a.fromItem + "' reached the tests: there are no failing tests to quote)\n"}
@@ -217,21 +214,16 @@ void Daemon::Impl::executeWorkflowAction(const std::string& wfId, const Workflow
             // (calc-12: the cause, the test's own helper, was diagnosed two passes before the send-back and never reached the tester).
             std::string cause = a.note;
             for (int n = static_cast<int>(a.attempt); n >= 1 && cause.empty(); --n)
-                cause = sub0platform::readFileText(WorkflowLayout{sandbox}.passDir(a.fromItem, n) / "repair-guidance.txt");
+                cause = readArtefact(sandbox, artefact::repairGuidance, {a.fromItem, n});
             const std::string diag = cause.empty() ? std::string{} : "A reviewer of the failing item concluded this (check it, it may be wrong):\n" + cause + "\n";
             // What the developer said about these tests while it tried (calc-haiku-1: "the test needs serveStatic, which serve.mjs does not export"): a sound
             // objection reaches the tests' author, not only the record of an attempt.
             std::vector<std::string> named{a.item};
-            {
-                std::ifstream planIn(sandbox / "plan.json");
-                std::stringstream planText;
-                planText << planIn.rdbuf();
-                if (const auto plan = Plan::fromJson(planText.str()))
-                    if (const WorkItem* tester = plan->find(a.item)) named.insert(named.end(), tester->files.begin(), tester->files.end());
-            }
+            if (wf->plan)
+                if (const WorkItem* tester = wf->plan->find(a.item)) named.insert(named.end(), tester->files.begin(), tester->files.end());
             std::string objected;
             for (int n = 1; n <= static_cast<int>(a.attempt); ++n)
-                objected += sub0platform::readFileText(WorkflowLayout{sandbox}.passDir(a.fromItem, n) / "concerns.md");
+                objected += readArtefact(sandbox, artefact::concerns, {a.fromItem, n});
             objected = concernsNaming(objected, named);
             const std::string said = objected.empty() ? std::string{} : "The developer of '" + a.fromItem + "' said this about your tests (check it, it may be wrong):\n" + objected;
             const std::string leftover = quoted.find("run on its own this test PASSES") == std::string::npos ? std::string{}
@@ -263,10 +255,7 @@ void Daemon::Impl::executeWorkflowAction(const std::string& wfId, const Workflow
             const WorkflowRecord* wf = wfStore.find(wfId);
             if (!wf || !wf->plan) break;
             const std::filesystem::path sandbox{wf->spec.sandboxDir};
-            std::ifstream in(WorkflowLayout{sandbox}.passDir(a.item, a.attempt) / "gate.txt");
-            std::stringstream ss;
-            ss << in.rdbuf();
-            const std::string failure = ss.str();
+            const std::string failure = readArtefact(sandbox, artefact::gateText, {a.item, a.attempt});
             const WorkItem* pick = nullptr;
             int bestScore = -1000000;
             std::string lowFail = failure;
@@ -599,6 +588,8 @@ std::string Daemon::Impl::doWorkflowSubmit(const std::string& specJson)
         if (std::filesystem::is_regular_file(existingPlan, ec)) {
             if (auto plan = Plan::fromJson(sub0platform::readFileText(existingPlan))) {
                 if (validateAgainstSnapshot(*plan, spec->sandboxDir)) {
+                    // The file is what the owner hands over here, edited or not: it becomes the run's recorded plan.
+                    if (const std::string refused = writePlanRefusal(spec->sandboxDir, *plan); !refused.empty()) return errorReply(refused);
                     record("workflowPlanned", wfbody::planned(id, *plan));
                     preloadedPlan = true;
                     logf("workflow %s preloaded existing plan.json for --start-from %s", id.c_str(), spec->startFrom.c_str());
@@ -840,7 +831,6 @@ std::string Daemon::Impl::doWorkflowRetry(const std::string& id, const std::stri
     for (const auto& n : resetSet) {
         if (isRootNode(n)) continue;   // a root step keeps no node directory: its jobs are hidden by the watermark
         const auto nd = layout.nodeDir(n);
-        std::filesystem::remove(nd / "accepted.json", ec);
         if (std::filesystem::is_directory(nd, ec)) {
             int archIdx = 1;
             while (std::filesystem::exists(nd / ("prior-retry-" + std::to_string(archIdx)), ec)) ++archIdx;

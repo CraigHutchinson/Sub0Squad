@@ -55,7 +55,7 @@ static int llmAgent(const std::vector<std::string>& args)
     const std::string stance = jobArg(args, "stance", "baseline");        // baseline | specialist (who the worker is told it is: stance.hpp, docs/proving/experiments.md E1)
     if (!isKnownStance(stance)) { std::println(stderr, "llm-agent: --stance must be baseline or specialist"); return 64; }
     bool strategyThink = false;  // the manager's strategy for this item (written by the daemon): reasoning on and a bigger budget
-    { std::ifstream sf(WorkflowLayout{fs::path(jobArg(args, "workflow-dir"))}.nodeDir(jobArg(args, "item")) / "strategy.json"); std::stringstream sss; sss << sf.rdbuf(); strategyThink = sss.str().find("\"think\":true") != std::string::npos; }
+    strategyThink = readArtefact(jobArg(args, "workflow-dir"), artefact::strategy, {jobArg(args, "item")}).find("\"think\":true") != std::string::npos;
     const auto began = std::chrono::steady_clock::now();
 
     if (tier == "frontier-stub") {  // no frontier provider exists: the stub tier is the reference implementation, recorded as a stub
@@ -70,7 +70,7 @@ static int llmAgent(const std::vector<std::string>& args)
         timeoutSec = std::max(timeoutSec, 3600);
         std::println("manager strategy: thinking on, {} token budget", maxTokens);
     }
-    auto plan = Plan::fromJson(slurp(dir / "plan.json"));
+    auto plan = Plan::fromJson(readArtefact(dir, artefact::plan, {}));
     if (!plan) { std::println(stderr, "llm-agent: {}", plan.error()); return 1; }
     WorkItem effective;
     if (const WorkItem* found = plan->find(itemId)) effective = *found;
@@ -96,7 +96,7 @@ static int llmAgent(const std::vector<std::string>& args)
             const fs::path d = WorkflowLayout{dir}.passDir(owner, k);
             const std::string t = slurp(d / "out" / file);
             if (t.empty()) continue;
-            const std::string g = slurp(d / "gate.txt");
+            const std::string g = readArtefact(dir, artefact::gateText, {owner, k});
             if (g.rfind("GATE PASS", 0) == 0) continue;
             // A draft that did not build ranks below every draft the tests judged (wrong-approach: attempts 6 and 7 once restarted from attempt 1's
             // non-compiling draft because its compiler error said "binding reference of type").
@@ -258,7 +258,7 @@ static int llmAgent(const std::vector<std::string>& args)
         // Concerns (stance.hpp) come out before the reply is read as files or edits: recorded, never applied, never counted as stray prose.
         if (const auto concerns = takeConcerns(reply->content); !concerns.empty()) {
             concernCount += static_cast<int>(concerns.size());
-            (void)recordConcerns(attemptDir, itemId, turn, concerns);
+            (void)recordConcerns(dir, itemId, attempt, itemId, turn, concerns);
             raised.insert(raised.end(), concerns.begin(), concerns.end());
             publishConcerns(raised);
             recordVerdictInStore(runStore, storeDir, itemId, "", attempt, turn, std::to_string(concerns.size()) + " concern(s) recorded in concerns.md");
@@ -372,7 +372,7 @@ static int llmAgent(const std::vector<std::string>& args)
         currentFiles = files;
         if (!checks.canGate()) break;
         const int rc = checks.gate(attempt);
-        lastGate = slurp(attemptDir / "gate.txt");
+        lastGate = readArtefact(dir, artefact::gateText, {itemId, attempt});
         recordVerdictInStore(runStore, storeDir, itemId, "", attempt, turn, rc == 0 ? "self-check passed: the item's tests pass" : lastGate);
         events::note(rc == 0 ? "self-check passed" : "self-check failed");
         if (rc == 0) { verified = true; break; }

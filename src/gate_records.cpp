@@ -1,4 +1,5 @@
 #include "sub0squad/gate_records.hpp"
+#include "sub0squad/run_artefacts.hpp"
 #include "sub0canvas/canvas.hpp"
 #include "sub0squad/paths.hpp"
 #include "sub0squad/run_record.hpp"
@@ -27,7 +28,7 @@ namespace {
 /// Who built an accepted item (see provenanceMarkdown); "" when it is not accepted.
 std::string builtBy(const fs::path& dir, const std::string& itemId)
 {
-    const std::string accepted = slurp(WorkflowLayout{dir}.nodeDir(itemId) / "accepted.json");
+    const std::string accepted = readArtefact(dir, artefact::acceptance, {itemId});
     if (accepted.empty()) return {};
     const auto at = accepted.find("\"attempt\":");
     const int attempt = at == std::string::npos ? 0 : std::atoi(accepted.c_str() + at + 10);
@@ -41,7 +42,7 @@ std::string builtBy(const fs::path& dir, const std::string& itemId)
 /// True when the accepted attempt's agent sent its prompts off this machine (agent.json `offMachine`, GW8). A fork attempt says so in fork.json.
 bool builtOffMachine(const fs::path& dir, const std::string& itemId)
 {
-    const std::string accepted = slurp(WorkflowLayout{dir}.nodeDir(itemId) / "accepted.json");
+    const std::string accepted = readArtefact(dir, artefact::acceptance, {itemId});
     const auto at = accepted.find("\"attempt\":");
     if (at == std::string::npos) return false;
     const fs::path attempt = WorkflowLayout{dir}.passDir(itemId, std::atoi(accepted.c_str() + at + 10));
@@ -57,7 +58,7 @@ std::string provenanceMarkdown(const Plan& plan, const fs::path& dir)
     for (const auto& it : plan.items) {
         const std::string by = builtBy(dir, it.id);
         if (builtOffMachine(dir, it.id)) ++offMachine;
-        const std::string accepted = slurp(WorkflowLayout{dir}.nodeDir(it.id) / "accepted.json");
+        const std::string accepted = readArtefact(dir, artefact::acceptance, {it.id});
         const auto at = accepted.find("\"attempt\":");
         const auto ranAt = accepted.find("\"tests\":"), failAt = accepted.find("\"failing\":");
         const std::string checked = ranAt == std::string::npos ? std::string{"-"} :
@@ -309,7 +310,7 @@ std::expected<void, std::string> publishAccepted(const Plan& plan, const WorkIte
         }
     }
     aw.endArray().endObject();
-    writeFile(WorkflowLayout{dir}.nodeDir(item.id) / "accepted.json", aw.take());
+    if (const auto recorded = writeArtefact(dir, artefact::acceptance, {item.id}, aw.take(), "gate"); !recorded) return std::unexpected(recorded.error());
     return {};
 }
 

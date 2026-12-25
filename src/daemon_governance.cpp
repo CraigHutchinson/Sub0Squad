@@ -30,7 +30,7 @@ void Daemon::Impl::applyGuidance(const WorkflowRecord& wf, const std::vector<std
             const std::string before = readArtefact(sandbox, artefact::ownerRequirements, {id});
             if (before.find(text) == std::string::npos) handOver(sandbox, artefact::ownerRequirements, {id}, before + text + "\n");
         }
-        if (voidAccepted && std::filesystem::exists(WorkflowLayout{sandbox}.nodeDir(id) / "accepted.json")) {
+        if (voidAccepted && !readArtefact(sandbox, artefact::acceptance, {id}).empty()) {
             int attempt = 1;
             for (const auto& j : store.jobs()) if (j.spec.workflow == wf.id && j.spec.item == id) attempt = std::max<int>(attempt, static_cast<int>(j.spec.attempt));
             json::Writer w;
@@ -54,10 +54,7 @@ void Daemon::Impl::firstResponder(const std::string& wfId, const std::string& ri
     const std::filesystem::path sandbox{wf->spec.sandboxDir};
     OverseerInput in;
     for (int k = std::max(1, req->attempt - 3); k <= req->attempt; ++k) {
-        std::ifstream f(WorkflowLayout{sandbox}.passDir(item, k) / "gate.txt");
-        std::stringstream ss;
-        ss << f.rdbuf();
-        if (!ss.str().empty()) in.gates.push_back(ss.str());
+        if (std::string gate = readArtefact(sandbox, artefact::gateText, {item, k}); !gate.empty()) in.gates.push_back(std::move(gate));
     }
     const JobRecord* lastAgent = nullptr;
     for (const auto& j : store.jobs()) if (j.spec.workflow == wfId && j.spec.item == item && j.spec.role == "agent" && (!lastAgent || j.spec.attempt >= lastAgent->spec.attempt)) lastAgent = &j;

@@ -123,7 +123,7 @@ std::string buildCard(const fs::path& dir, const Plan& plan, const WorkItem& ite
         }
     }
     if (!item->card.notes.empty()) { card << "\nNotes:\n"; for (const auto& x : item->card.notes) card << "- " << x << "\n"; }
-    if (const std::string said = slurp(WorkflowLayout{dir}.nodeDir(itemId) / "owner-requirements.txt"); !said.empty())
+    if (const std::string said = readArtefact(dir, artefact::ownerRequirements, {itemId}); !said.empty())
         card << "\nThe owner requires, over the contract above:\n" << said;
     return card.str();
 }
@@ -302,7 +302,7 @@ std::string takeDispute(const fs::path& dir, const std::string& itemId, int atte
 
 std::string reviewFindingsFor(const fs::path& dir, const std::string& itemId, int attempt)
 {
-    const std::string guidance = slurp(WorkflowLayout{dir}.passDir(itemId, attempt - 1) / "repair-guidance.txt");
+    const std::string guidance = readArtefact(dir, artefact::repairGuidance, {itemId, attempt - 1});
     std::string feedback = guidance.empty() ? std::string{} : "Adaptive repair review guidance:\n" + guidance;
     if (const auto latest = latestFindings(dir, itemId, attempt))
         if (const std::string findings = findingsGuidance(latest->first); !findings.empty()) feedback += (feedback.empty() ? "" : "\n") + findings;
@@ -311,9 +311,10 @@ std::string reviewFindingsFor(const fs::path& dir, const std::string& itemId, in
 
 std::optional<std::pair<Review, std::map<std::string, std::string>>> latestFindings(const fs::path& dir, const std::string& itemId, int attempt)
 {
+    const RunArtefacts record = RunArtefacts::load(dir, itemId);
     for (int n = attempt - 1; n >= 1; --n) {
         const fs::path pass = WorkflowLayout{dir}.passDir(itemId, n);
-        const std::string text = slurp(pass / "review.json");
+        const std::string text = record.text(artefact::review, {itemId, n});
         if (text.empty()) continue;
         auto review = reviewFromJson(text);
         if (!review) return std::nullopt;

@@ -46,9 +46,11 @@ inline constexpr ArtefactKind gateText{"gate", "gate-text", "gate.txt"};        
 inline constexpr ArtefactKind verdict{"gate", "verdict", "verdict.json"};
 inline constexpr ArtefactKind failures{"gate", "failures", "failures.txt"};       ///< every failing test, where some failed
 inline constexpr ArtefactKind refusals{"gate", "refusals", "refusals.json"};      ///< the refusing rules, of a tester's pass
+inline constexpr ArtefactKind acceptance{"gate", "acceptance", "accepted.json", ArtefactScope::node};   ///< which pass was accepted, by what gate and with what tests
 // Who objected to what, and what was ruled.
 inline constexpr ArtefactKind review{"review", "review", "review.json"};
 inline constexpr ArtefactKind secondReview{"review", "review-2", "review-2.json"};
+inline constexpr ArtefactKind concerns{"review", "concerns", "concerns.md"};       ///< what the pass's workers objected to, each as it was raised (stance.hpp)
 inline constexpr ArtefactKind arbitration{"review", "arbitration", "arbitration.json"};
 inline constexpr ArtefactKind referee{"review", "referee", "referee.json"};
 // What a worker is handed beside its card.
@@ -58,7 +60,7 @@ inline constexpr ArtefactKind repairGuidance{"guidance", "repair-guidance", "rep
 inline constexpr ArtefactKind strategy{"guidance", "strategy", "strategy.json", ArtefactScope::node, true};
 inline constexpr ArtefactKind ownerRequirements{"guidance", "owner-requirements", "owner-requirements.txt", ArtefactScope::node, true};
 /// The table, for code that goes over every kind (the record check, a run recorded before the record).
-inline constexpr ArtefactKind all[] = {plan, gateText, verdict, failures, refusals, review, secondReview, arbitration, referee, dispute, disputeGiven, repairGuidance, strategy,
+inline constexpr ArtefactKind all[] = {plan, gateText, verdict, failures, refusals, acceptance, review, secondReview, concerns, arbitration, referee, dispute, disputeGiven, repairGuidance, strategy,
                                        ownerRequirements};
 }  // namespace artefact
 
@@ -83,6 +85,7 @@ struct ArtefactRevision
     std::string key, text;
     int revision = 0;
     std::string writer;   ///< who put it (the event's writer name)
+    ArtefactPlace place;
     bool withdrawn = false;   ///< not a text: from here on the artefact is no longer in force
 };
 
@@ -95,6 +98,9 @@ struct ArtefactRevision
 [[nodiscard]] std::expected<std::string, std::string> writeArtefact(const std::filesystem::path& workflowDir, const ArtefactKind& kind, const ArtefactPlace& place,
                                                                    std::string_view text, const std::string& actor, const std::string& derivedFrom = {});
 
+/// Adds `text` to the end of an artefact: a revision that holds all said before it. Threads of one job may add to the same one.
+[[nodiscard]] std::expected<std::string, std::string> appendArtefact(const std::filesystem::path& workflowDir, const ArtefactKind& kind, const ArtefactPlace& place,
+                                                                    std::string_view text, const std::string& actor);
 /// Takes an artefact back (a stale verdict before the pass is judged again, a dispute once a pass was given it): the next revision says it is withdrawn and
 /// why, its state `dropped`, the working copy goes, and `latest` finds none. What it said stays in its history. Nothing to take back is no error.
 std::expected<void, std::string> withdrawArtefact(const std::filesystem::path& workflowDir, const ArtefactKind& kind, const ArtefactPlace& place, const std::string& actor,
@@ -122,6 +128,8 @@ public:
     [[nodiscard]] std::string text(const ArtefactKind& kind, const ArtefactPlace& place) const;
     /// Every revision of an artefact, oldest first.
     [[nodiscard]] std::vector<ArtefactRevision> history(const ArtefactKind& kind, const ArtefactPlace& place) const;
+    /// Every text of `kind` the run has held, of any node or pass, in the order of their keys: also what was since revised or taken back, so nothing raised is lost.
+    [[nodiscard]] std::vector<ArtefactRevision> everything(const ArtefactKind& kind) const;
     /// The passes of `node` that hold an artefact of `kind`, in order.
     [[nodiscard]] std::vector<int> passes(const ArtefactKind& kind, std::string_view node) const;
     /// The store the record was read into, for a query of its own (`project items`).

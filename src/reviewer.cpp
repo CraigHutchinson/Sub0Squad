@@ -102,12 +102,12 @@ std::string reviewPrompt(const fs::path& dir, const Plan& plan, const WorkItem& 
     if (!ids.empty()) { o << "\nStatements it must meet:\n"; for (std::size_t i = 0; i < ids.size(); ++i) o << "- " << ids[i] << ": " << item.card.acceptance[i] << "\n"; }
     if (!item.card.examples.empty()) { o << "\nWorked examples:\n"; for (const auto& e : item.card.examples) o << "- " << e << "\n"; }
 
-    const std::string gate = slurp(passDir / "gate.txt");
+    const std::string gate = readArtefact(dir, artefact::gateText, {item.id, pass});
     bool folded = false;
     o << "\n# The files of this pass\n" << filesShown(dir, plan, item, passDir / "out", room, gate, folded);
 
     o << "\n# What the harness found\n" << fitText(gate, room / 4) << "\n";
-    if (const auto verdict = verdictFromJson(slurp(passDir / "verdict.json"))) {
+    if (const auto verdict = verdictFromJson(readArtefact(dir, artefact::verdict, {item.id, pass}))) {
         o << "The harness ran " << verdict->tests << " test(s); " << verdict->failed << " failed.\n";
         if (!verdict->passing.empty()) {
             o << "Passing tests (the only evidence that a statement is met):\n";
@@ -242,7 +242,7 @@ static int llmReviewer(const std::vector<std::string>& args)
     }
     auto engine = EngineProfile::parse(jobArg(args, "engine"));
     if (!engine) { std::println(stderr, "llm-reviewer: {}", engine.error()); return 64; }
-    auto plan = Plan::fromJson(slurp(dir / "plan.json"));
+    auto plan = Plan::fromJson(readArtefact(dir, artefact::plan, {}));
     if (!plan || !plan->find(itemId)) { std::println(stderr, "llm-reviewer: cannot load the plan or item"); return 1; }
     const WorkItem& item = *plan->find(itemId);
     const fs::path passDir = passDirectory(dir, itemId, attempt);

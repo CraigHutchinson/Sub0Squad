@@ -2,6 +2,7 @@
 // judges what the agent wrote. This pins the reply forms the agent has always accepted (a whole file, a LINES edit against a numbered draft, a read request
 // answered in the same conversation, a file cut off at the token limit and continued), so the forms keep working while the loop is rebuilt.
 #include "agent_bench.hpp"
+#include "recorded.hpp"
 #include "kit_run.hpp"
 #include "sub0squad/gate_records.hpp"
 #include "sub0squad/runner.hpp"
@@ -248,9 +249,9 @@ int main()
         const auto ask = [&](const char* tag, const std::string& modelReply, std::string& prompt, std::string& result, std::string& card) {
             const fs::path d = makeTempDir(tag), runDir = d / "run";
             adoptKits(d);
-            put(d / "plan.json", slurp(fixture / "plan.json"));
+            recorded::put(d / "plan.json", slurp(fixture / "plan.json"));
             std::string text = slurp(fixture / "request.txt");
-            CHECK(recordConcerns(d / "nodes" / "test-games" / "pass-1", "test-games", 0, takeConcerns(text)));
+            CHECK(recordConcerns(d, "test-games", 1, "test-games", 0, takeConcerns(text)));
             fs::create_directories(runDir);
             setRunDir(runDir.string());
             fake::Engine engine({{modelReply}});
@@ -281,10 +282,10 @@ int main()
         // card does not keep are reported.
         const fs::path d = makeTempDir("rewrite-evidence");
         adoptKits(d);
-        put(d / "plan.json", slurp(fs::path{SUB0SQUAD_TEST_DATA} / "games-pushback" / "plan.json"));
+        recorded::put(d / "plan.json", slurp(fs::path{SUB0SQUAD_TEST_DATA} / "games-pushback" / "plan.json"));
         recordAttemptFailure(d / "nodes" / "test-games" / "pass-1", "agent", FailureClass::formatError, "no reply was kept: 6 call(s), 0 transaction(s) refused; last finish stop");
         recordAttemptFailure(d / "nodes" / "test-games" / "pass-2", "gate", FailureClass::testFailure, "GATE FAIL: only 6 of 15 tests fail against the stub");
-        put(d / "nodes" / "test-games" / "pass-2" / "gate.txt", "GATE FAIL: only 6 of 15 tests fail against the stub: they do not exercise the contract\n");
+        recorded::put(d / "nodes" / "test-games" / "pass-2" / "gate.txt", "GATE FAIL: only 6 of 15 tests fail against the stub: they do not exercise the contract\n");
         fake::Engine engine({{"{\"context\":\"games\",\"contract\":\"createSnake(doc) and createPong(doc).\",\"acceptance\":[\"snake and pong behave as specified\"],\"notes\":[\"Do not test food.\"]}"}});
         CHECK_EQ(runLlmArchitect({"--mode", "rearchitect", "--workflow-dir", d.string(), "--item", "test-games", "--attempt", "3", "--engine", engine.profile(), "--timeout", "30"}), 0);
         const auto rq = engine.requests();

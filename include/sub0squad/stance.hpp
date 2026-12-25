@@ -59,8 +59,9 @@ struct Concern
 /// reads that kind. An empty `onlyKind` takes every block. The developer option of harness_diagnostics.hpp takes its `harness` blocks this way, at the call.
 [[nodiscard]] std::vector<Concern> takeConcernsOf(std::string& reply, std::string_view onlyKind);
 
-/// Appends `concerns` to `concerns.md` in `attemptDir` (who raised them and on which turn). Returns false when the file cannot be written.
-bool recordConcerns(const std::filesystem::path& attemptDir, std::string_view who, int turn, const std::vector<Concern>& concerns);
+/// Adds `concerns` to those of the node's pass on the run's record (`artefact::concerns`; `concerns.md` is its working copy): who raised them and on which
+/// turn. Returns false when they could not be recorded.
+bool recordConcerns(const std::filesystem::path& workflowDir, const std::string& node, int pass, std::string_view who, int turn, const std::vector<Concern>& concerns);
 
 /// The concerns recorded in `concernsMd` (recordConcerns's text), in the order raised, each kind and text once: one raised again in the same words is left out.
 [[nodiscard]] std::vector<Concern> recordedConcerns(std::string_view concernsMd);

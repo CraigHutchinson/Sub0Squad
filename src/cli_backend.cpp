@@ -1,4 +1,5 @@
 #include "sub0squad/gate_records.hpp"
+#include "sub0squad/run_artefacts.hpp"
 #include "sub0squad/prompts.hpp"
 #include "sub0squad/cli_backend.hpp"
 #include "sub0squad/failure_class.hpp"
@@ -747,7 +748,7 @@ int runCliAgent(const std::vector<std::string>& args)
     std::map<std::string, std::string> provided;   // path to text of the files shown folded
     // The worker gets what the built-in agent's workers get: its card, the files it edits as they are now, why the pass before failed, and the project type.
     if (!workflowDir.empty())
-        if (const auto plan = Plan::fromJson(sub0platform::readFileText(fs::path{workflowDir} / "plan.json")))
+        if (const auto plan = Plan::fromJson(readArtefact(workflowDir, artefact::plan, {})))
             if (const WorkItem* work = plan->find(item)) {
                 const ItemChecks checks{workflowDir, *plan, item};
                 long testCount = 0;
@@ -767,7 +768,7 @@ int runCliAgent(const std::vector<std::string>& args)
                         task.promptText += "\nThe current content of " + file + " (reply with the whole file, changed as the contract says):\n=== FILE: " + file + " ===\n" +
                                            now->second.text + "\n=== END FILE ===\n";
                 if (attempt > 1 && !attemptDir.empty())
-                    if (const std::string why = sub0platform::readFileText(WorkflowLayout{fs::path{workflowDir}}.passDir(item, attempt - 1) / "gate.txt"); !why.empty() && !why.starts_with("GATE PASS"))   // redone for a review or an enhancement: nothing failed
+                    if (const std::string why = readArtefact(workflowDir, artefact::gateText, {item, attempt - 1}); !why.empty() && !why.starts_with("GATE PASS"))   // redone for a review or an enhancement: nothing failed
                         task.promptText += "\nYour last attempt failed its check:\n" + fitText(why, 12000) + "\n";
                 if (!provided.empty()) {
                     task.promptText += "\n\nProvided files shown folded above are whole in your workspace: open what is hidden with the canvas server (canvas_zoom, canvas_grep):";
@@ -801,7 +802,7 @@ int runCliAgent(const std::vector<std::string>& args)
         if (const std::vector<HarnessReport> reports = takeHarnessConcerns(outcome.concerns); !reports.empty() && !workflowDir.empty())
             (void)publishHarnessReports(fs::path{workflowDir}, "cli-" + item + "-a" + std::to_string(attempt), {"agent", item, engineName}, reports);
     if (!attemptDir.empty() && !outcome.concerns.empty()) {
-        (void)recordConcerns(attemptDir, item, 1, outcome.concerns);
+        (void)recordConcerns(workflowDir, item, attempt, item, 1, outcome.concerns);
         publishConcerns(outcome.concerns);
     }
     // What the provider said it used: the daemon's ledger reads these, as it does a completion job's (none said: the record stays at 0).

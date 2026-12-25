@@ -3,6 +3,7 @@
 
 #include "json_util.hpp"
 #include "sub0squad/paths.hpp"
+#include "sub0squad/run_artefacts.hpp"
 #include "sub0squad/plan.hpp"
 #include "sub0squad/record_check.hpp"
 #include "sub0squad/run_record.hpp"
@@ -134,11 +135,11 @@ int cmdBundle(const RuntimePaths& paths, int argc, char** argv)
                 out << "\n";
             }
         }
-        appendFile("Plan (`plan.json`)", wfDir / "plan.json", "json");
+        appendText("Plan (`plan.json`)", readArtefact(wfDir, artefact::plan, {}), "json");
     }
 
     if (wantNode) {
-        const std::string planText = slurpFile((wfDir / "plan.json").string());
+        const std::string planText = readArtefact(wfDir, artefact::plan, {});
         if (auto p = Plan::fromJson(planText)) {
             for (const auto& item : p->items) {
                 if (item.id != nodeId) continue;

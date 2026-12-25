@@ -2,6 +2,8 @@
 // verdict: plan-4 and its checks; every step of the flow on a real Python workspace; deadlines; leftovers; reuse; a gate that cannot judge. argv[1] is the
 // program (the `kit-gate` job is run as the daemon runs it).
 #include "sub0platform/file.hpp"
+#include "recorded.hpp"
+#include "sub0squad/record_check.hpp"
 #include "sub0squad/run_record.hpp"
 #include "sub0squad/gate_records.hpp"
 #include "workflow_sim.hpp"
@@ -56,7 +58,7 @@ fs::path workflow(const fs::path& base, const char* name, const Plan& plan)
     fs::create_directories(dir);
     const auto taken = snapshotKits(builtinKits(), dir);
     CHECK(taken.has_value());
-    put(dir / "plan.json", plan.toJson());
+    recorded::put(dir / "plan.json", plan.toJson());
     return dir;
 }
 
@@ -210,7 +212,7 @@ void flow(const fs::path& base, const fs::path& exe)
 
     // a self-check publishes nothing
     withdrawAccepted(dir, "dev-engine");
-    fs::remove(dir / "nodes/dev-engine/accepted.json");
+    CHECK(withdrawArtefact(dir, artefact::acceptance, {"dev-engine"}, "test", "to be accepted again").has_value());
     writeAttempt(dir, "dev-engine", 6, fixture, plan);
     CHECK(gate(dir, "dev-engine", 6, false).verdict.outcome == Outcome::pass);
     CHECK(!fs::exists(dir / "nodes/dev-engine/accepted.json"));
@@ -281,6 +283,7 @@ void flow(const fs::path& base, const fs::path& exe)
     CHECK(amendAccepted(dir, "dev-app", broken, "raise SystemExit('the improved version is broken')\n", "test").has_value());
     CHECK_EQ(runIntegrate(dir, std::chrono::seconds(120)), 0);
     CHECK(acceptedText(dir, "dev-app", broken) == sound && !fs::exists(dir / "enhancement-base"));
+    CHECK(std::ranges::none_of(checkRecord(dir), [](const RecordFault& f) { return f.path.contains("nodes/dev-app"); }));   // and its log says so
     // a file that cannot be written into the product fails the integration: it is never delivered without it
     const ProjectTexts engineTests = acceptedTexts(dir, "test-engine");
     CHECK(amendAccepted(dir, "test-engine", "calc/engine.py/x", "a folder where the product has a file\n", "test").has_value());
@@ -534,7 +537,7 @@ void dataOnly(const fs::path& base)
     const fs::path dir = base / "data-only";
     fs::create_directories(dir);
     CHECK(snapshotKits(*kits, dir).has_value());
-    put(dir / "plan.json", plan->toJson());
+    recorded::put(dir / "plan.json", plan->toJson());
     put(dir / "nodes/test-double/pass-1/out/tests/double.test.mjs",
         "import test from 'node:test';\nimport assert from 'node:assert/strict';\nimport { double } from '../src/double.js';\n"
         "test('one', () => assert.equal(double(1), 2));\ntest('two', () => assert.equal(double(2), 4));\ntest('zero', () => assert.equal(double(0), 0));\n");
@@ -650,7 +653,7 @@ void flexibleDivisionGate(const fs::path& base)
     CHECK(!merge(delegated).has_value());
     delegated.items[1].deps = {"triple-tests"};
     CHECK(merge(delegated).has_value());
-    put(dir / "plan.json", merged->toJson());
+    recorded::put(dir / "plan.json", merged->toJson());
     put(dir / "nodes/engine.double/pass-1/out/calc/double.py", "def double(n):\n    return n * 2\n");
     put(dir / "nodes/engine.triple/pass-1/out/calc/triple.py", "def triple(n):\n    return n * 3\n");
     put(dir / "nodes/engine.triple/pass-1/out/tests/triple_test.py", tripleTest);
@@ -703,7 +706,7 @@ void unsuppliedGate(const fs::path& base)
     // The refusal stands, and the verdict names the rule and the earlier attempts of the run, to be voided only if the owner finds the rule wrong.
     const std::string dispute = "## CONCERN: wrong  (spec, turn 1)\n\nWhere: the gate's rule supplied-uses.\nWhy: it misreads my import.\n";
     put(dir / "nodes/spec/pass-4/out/tests/app_test.py", more + "\n    def test_doubles_one(self):\n        self.assertEqual(run_app('1'), ('2\\n', 0))\n");
-    put(dir / "nodes/spec/pass-4/concerns.md", dispute);
+    recorded::put(dir / "nodes/spec/pass-4/concerns.md", dispute);
     const GateOutcome suspect = runGate(GateRequest{.workflowDir = dir, .itemId = "spec", .attempt = 4, .publish = true});
     CHECK(suspect.verdict.outcome == Outcome::fail && suspect.verdict.cls == FailureClass::intentMismatch);
     CHECK(suspect.verdict.onTrial == (RuleOnTrial{"supplied-uses", {2, 3}}));   // attempt 2 resent attempt 1's file: the run of changed work starts there
@@ -714,7 +717,7 @@ void unsuppliedGate(const fs::path& base)
     if (!suspect.verdict.onTrial) std::fprintf(stderr, "%s\n", suspect.verdict.forWorker.c_str());
     // A dispute alone puts nothing on trial: a refusal for something else is a new refusal, however the worker argues.
     put(dir / "nodes/spec/pass-5/out/tests/app_test.py", "import unittest\n\nfrom helpers.cli import run, runner\n");
-    put(dir / "nodes/spec/pass-5/concerns.md", dispute);
+    recorded::put(dir / "nodes/spec/pass-5/concerns.md", dispute);
     const GateOutcome other = runGate(GateRequest{.workflowDir = dir, .itemId = "spec", .attempt = 5, .publish = true});
     CHECK(other.verdict.cls == FailureClass::intentMismatch && !other.verdict.onTrial);
 }
@@ -787,7 +790,7 @@ void suspectEngine(const fs::path& base)
         CHECK(s.job(second) && s.job(second)->spec.role == "agent" && s.job(second)->spec.attempt == 2u);
         s.finishJob(second, JobState::succeeded);
         const std::string gate = only(s.run(s.step()));
-        put(sandbox / "nodes/a/pass-2/gate.txt", "GATE FAIL: tests/app_test.py relies on `run_app`\n  line 3: x\n  (rule supplied-uses)\n");
+        recorded::put(sandbox / "nodes/a/pass-2/gate.txt", "GATE FAIL: tests/app_test.py relies on `run_app`\n  line 3: x\n  (rule supplied-uses)\n");
         s.finishJob(gate, JobState::failed, onTrial("1"));
         CHECK(s.run(s.step()).empty());   // no second gate run, no decision: asked at once
         CHECK(s.run(s.step()).empty());   // and held until answered

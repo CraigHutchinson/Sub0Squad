@@ -63,7 +63,7 @@ ReplayOptions::AcceptedOverride parseAcceptedOverride(const std::string& value)
 
 int runReplay(const ReplayOptions& o)
 {
-    auto plan = Plan::fromJson(sub0platform::readFileText(o.sandbox / "plan.json"));
+    auto plan = Plan::fromJson(readArtefact(o.sandbox, artefact::plan, {}));
     if (!plan) { std::println(stderr, "replay: cannot read the workflow's plan: {}", plan.error()); return 2; }
     const WorkItem* node = plan->find(o.node);
     if (!node) { std::println(stderr, "replay: the plan has no node '{}'", o.node); return 2; }
@@ -91,13 +91,9 @@ int runReplay(const ReplayOptions& o)
         for (const auto& ov : o.accepted) {   // the case under test: a dependency's accepted file replaced (validated above)
             (void)amendAccepted(v.dir, ov.item, ov.file, sub0platform::readFileText(ov.from), "replay");
         }
-        for (const auto& e : fs::directory_iterator(WorkflowLayout{o.sandbox}.nodeDir(o.node), ec)) {   // earlier failures: a division is asked with them in view
-            const std::string n = e.path().filename().string();
-            if (WorkflowLayout::isPassDirName(n) && fs::exists(e.path() / "gate.txt", ec)) {
-                fs::create_directories(WorkflowLayout{v.dir}.nodeDir(o.node) / n, ec);
-                fs::copy_file(e.path() / "gate.txt", WorkflowLayout{v.dir}.nodeDir(o.node) / n / "gate.txt", fs::copy_options::overwrite_existing, ec);
-            }
-        }
+        const RunArtefacts record = RunArtefacts::load(o.sandbox, o.node);
+        for (const int pass : record.passes(artefact::gateText, o.node))   // earlier failures: a division is asked with them in view
+            (void)writeArtefact(v.dir, artefact::gateText, {o.node, pass}, record.text(artefact::gateText, {o.node, pass}), "replay");
         std::vector<std::string> argv{o.exe.string()};
         const std::string profile = withSeed(o.engineProfile, seed, o.think);
         if (o.fork) argv.insert(argv.end(), {"llm-fork", "--workflow-dir", v.dir.string(), "--item", o.node, "--attempt", "1", "--engine", profile, "--max-tokens", std::to_string(o.maxTokens), "--timeout", "3600", "--repair-turns", std::to_string(o.repairTurns)});
@@ -147,7 +143,7 @@ int runReplay(const ReplayOptions& o)
             const auto d = log.find("DECLINED:");
             note = ok ? "a valid division was proposed" : d != std::string::npos ? log.substr(d, log.find('\n', d) - d).substr(0, 140) : "no division";
         } else {
-            const std::string gate = sub0platform::readFileText(attempt / "gate.txt");
+            const std::string gate = readArtefact(v.dir, artefact::gateText, {o.node, 1});
             const bool ok = gate.starts_with("GATE PASS");
             result = ok ? "PASS" : (v.exitCode == 0 || v.exitCode == 3 || v.exitCode == 5 || v.exitCode == 7 ? "FAIL" : "ERROR");
             note = ok ? "" : gate.substr(0, gate.find('\n')).substr(0, 140);
@@ -155,10 +151,10 @@ int runReplay(const ReplayOptions& o)
         }
         if (result == "PASS") ++passed;
         int concerns = 0;   // CONCERN blocks the worker raised (stance.hpp): recorded one heading each in concerns.md
-        const std::string raised = sub0platform::readFileText(attempt / "concerns.md");
+        const std::string raised = readArtefact(v.dir, artefact::concerns, {o.node, o.decompose ? 9 : 1});
         for (std::size_t at = raised.find("## CONCERN:"); at != std::string::npos; at = raised.find("## CONCERN:", at + 1)) ++concerns;
         std::println("{:<6} {:<8} {:5} {:12} {:7.0f} {:8}  {}", v.seed, result, turns, completion, v.seconds, concerns, note);
-        if (concerns > 0) std::println("       concerns: {}", (attempt / "concerns.md").string());
+        if (concerns > 0) std::println("       concerns: {}", (v.dir / artefactPath(artefact::concerns, {o.node, o.decompose ? 9 : 1})).string());
         std::println("       trace: {}", (fs::exists(v.dir / "store", ec) ? v.dir / "store" : attempt / "conversation.md").string());
     }
     std::println("{} of {} variant(s) passed", passed, vs.size());

@@ -5,6 +5,7 @@
 #include "sub0squad/record_check.hpp"
 #include "sub0squad/run_artefacts.hpp"
 #include "sub0squad/run_record.hpp"
+#include "sub0squad/stance.hpp"
 #include "sub0canvas/content_id.hpp"
 #include "sub0platform/file.hpp"
 
@@ -27,7 +28,8 @@ int main()
 
     CHECK(writeArtefact(run, artefact::plan, {}, "{}", "planner").has_value());
     CHECK(accept(run, "app", {{"a.js", "one\n"}}, "app").has_value());
-    put(layout.nodeDir("app") / "accepted.json", marker("one\n"));
+    const auto accepting = [&](const std::string& text) { CHECK(writeArtefact(run, artefact::acceptance, {"app"}, marker(text), "gate").has_value()); };
+    accepting("one\n");
     CHECK(checkRecord(run).empty());
     CHECK(amendAccepted(run, "app", "a.js", "two\n", "validator").has_value());   // a later repair: the log says who made it
     CHECK(checkRecord(run).empty());
@@ -37,16 +39,19 @@ int main()
     CHECK(writeArtefact(run, artefact::plan, {}, "{\"edited\":1}", "daemon").has_value());
     CHECK(checkRecord(run).empty());
 
-    put(layout.nodeDir("app") / "accepted.json", marker("never\n"));
+    accepting("never\n");
     CHECK(names("nodes/app/accepted.json", "never accepted"));
-    fs::remove(layout.nodeDir("app") / "accepted.json");
-    CHECK(names("nodes/app/accepted.files", "no acceptance"));
-    put(layout.nodeDir("app") / "accepted.json", marker("one\n"));
+    CHECK(withdrawArtefact(run, artefact::acceptance, {"app"}, "daemon", "the node is retried").has_value());   // begun again: its accepted files stand till the next
+    CHECK(checkRecord(run).empty());
+    CHECK(accept(run, "stray", {{"b.js", "b\n"}}, "stray").has_value());
+    CHECK(names("nodes/stray/accepted.files", "no acceptance"));
+    fs::remove_all(layout.nodeDir("stray"));
+    accepting("one\n");
     put(acceptedList(run, "app"), storeBody(run / "store", "three\n") + "\ta.js\n");
     CHECK(names("nodes/app/accepted.files", "edit log"));
     CHECK(accept(run, "app", {{"a.js", "one\n"}}, "app").has_value());
 
-    put(layout.passDir("app", 1) / "concerns.md", "## CONCERN: wrong  (app, turn 1)\nthe interface has no reset\n");
+    CHECK(recordConcerns(run, "app", 1, "app", 1, {{"wrong", "the interface has no reset"}}));   // the layer is made of them by the daemon, which has not seen this one
     CHECK(names("nodes/app/pass-1/concerns.md", "concerns layer"));
 
     const auto faults = checkRecord(run);

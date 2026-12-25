@@ -89,7 +89,7 @@ struct Loaded
 {
     registerBuiltinRunners();
     auto loaded = std::make_unique<Loaded>();
-    auto plan = Plan::fromJson(slurp(dir / "plan.json"));
+    auto plan = Plan::fromJson(readArtefact(dir, artefact::plan, {}));
     if (!plan) return std::unexpected("cannot load the plan: " + plan.error());
     loaded->plan = std::move(*plan);
     if (!itemId.empty()) {
@@ -225,7 +225,7 @@ void conclude(const GateRequest& req, const Loaded* l, const GateObservation& se
         if (out.mend) writeFile(mendFile, "{\"mend\":" + out.mend->toJson() + "}\n");
     }
 
-    out.verdictFile = attemptDir / "verdict.json";
+    out.verdictFile = req.workflowDir / artefactPath(artefact::verdict, {req.itemId, req.attempt});
     {
         json::Writer w;
         w.beginObject().kv("item", req.itemId).kv("attempt", req.attempt);
@@ -360,7 +360,7 @@ void stubPromisedNames(const KitManifest& kit, const Plan& plan, const WorkItem&
 {
     for (int earlier = attempt - 1; earlier >= 1; --earlier) {
         const fs::path dir = attemptDirOf(workflowDir, item, earlier);
-        const auto verdict = verdictFromJson(slurp(dir / "verdict.json"));
+        const auto verdict = verdictFromJson(readArtefact(workflowDir, artefact::verdict, {item, earlier}));
         if (!verdict || verdict->outcome != Outcome::pass) continue;
         std::vector<std::string> names;
         if (const auto before = readSeen(dir / "observation.json"); before && before->run)
@@ -496,14 +496,14 @@ void gate(const GateRequest& req, GateOutcome& out, std::unique_ptr<Loaded>& l, 
             for (auto& r : unsuppliedUses(l->kit, file, source)) refused.refusals.push_back(std::move(r));
         }
         refused.filesId = sub0canvas::contentId(files);
-        const std::string concerns = slurp(attemptDir / "concerns.md");
+        const std::string concerns = readArtefact(req.workflowDir, artefact::concerns, {req.itemId, req.attempt});
         for (const Refusal& r : refused.refusals)
             if (std::ranges::find(refused.disputed, r.rule) == refused.disputed.end() && disputes(concerns, r.rule)) refused.disputed.push_back(r.rule);
         leave(req, artefact::refusals, toJson(refused));
         if (!refused.refusals.empty()) {
             std::vector<RefusedPass> before;
             for (int k = 1; k < req.attempt; ++k)
-                if (auto pass = refusedPassFromJson(slurp(attemptDirOf(req.workflowDir, req.itemId, k) / "refusals.json"))) before.push_back(std::move(*pass));
+                if (auto pass = refusedPassFromJson(readArtefact(req.workflowDir, artefact::refusals, {req.itemId, k}))) before.push_back(std::move(*pass));
             const auto suspect = suspectRefusal(refused, before);
             if (suspect) seen.onTrial = RuleOnTrial{suspect->refusal.rule, {suspect->attempts.begin(), suspect->attempts.end() - 1}};
             std::string why;
@@ -927,8 +927,8 @@ int runIntegrate(const std::filesystem::path& workflowDir, std::chrono::millisec
     if (!done.ok && fs::exists(base, ec)) {
         // An improvement never costs a working product: put back what each redone item had accepted and integrate that.
         for (fs::directory_iterator it(base, ec), end; !ec && it != end; it.increment(ec)) {
-            fs::copy_file(it->path(), acceptedList(workflowDir, it->path().filename().string()), fs::copy_options::overwrite_existing, ec);
-            if (ec) return fail("the enhancement could not be taken back (what had passed is listed under enhancement-base): " + ec.message());
+            if (const auto restored = restoreAccepted(workflowDir, it->path().filename().string(), it->path(), "enhancement rolled back"); !restored)
+                return fail("the enhancement could not be taken back (what had passed is listed under enhancement-base): " + restored.error());
         }
         fs::remove_all(base, ec);
         noteEnhancementRolledBack(workflowDir);

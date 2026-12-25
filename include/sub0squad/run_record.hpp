@@ -42,6 +42,10 @@ void withdrawAccepted(const std::filesystem::path& workflowDir, std::string_view
 /// The file that lists what `node` has accepted: what an enhancement keeps a copy of so that it can be taken back.
 [[nodiscard]] std::filesystem::path acceptedList(const std::filesystem::path& workflowDir, std::string_view node);
 
+/// `node` has again accepted what `keptList`, a copy of its list, names: a change like any other, logged as made `by`.
+[[nodiscard]] std::expected<void, std::string> restoreAccepted(const std::filesystem::path& workflowDir, std::string_view node, const std::filesystem::path& keptList,
+                                                               const std::string& by);
+
 /// The log of one attempt's canvas.
 class AttemptLog
 {

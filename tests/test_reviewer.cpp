@@ -2,6 +2,7 @@
 // script, and the model-driven reviewer and architect modes against the fake engine. No model call is made anywhere: the fake engine answers from recorded replies.
 // The reviewer's prompt is asserted BY CONTENT to hold the contract, the files and the harness's evidence and nothing the author said.
 #include "agent_bench.hpp"
+#include "recorded.hpp"
 #include "kit_run.hpp"
 #include "sub0squad/briefing.hpp"
 #include "sub0squad/coverage.hpp"
@@ -313,9 +314,9 @@ int main()
         const std::string earlier = "# best-draft-marker\ndef evaluate(expr, degrees=False):\n    return 0\n";
         const std::string later = "# worse-draft-marker\ndef evaluate(expr, degrees=False):\n    raise ValueError(expr)\n";
         put(passDir(d, 1) / "out" / kFile, earlier);
-        put(passDir(d, 1) / "gate.txt", "GATE FAIL: 1 of 16 tests failed\nfirst gate evidence\n");
+        recorded::put(passDir(d, 1) / "gate.txt", "GATE FAIL: 1 of 16 tests failed\nfirst gate evidence\n");
         put(passDir(d, 2) / "out" / kFile, later);
-        put(passDir(d, 2) / "gate.txt", "GATE FAIL: 3 of 16 tests failed\nsecond gate evidence\n");
+        recorded::put(passDir(d, 2) / "gate.txt", "GATE FAIL: 3 of 16 tests failed\nsecond gate evidence\n");
         std::string result;
         CHECK_EQ(asJob(d, result, [&] { return runMockArchitect(mock(d, 2, {"--mode", "repair-review", "--options", "retry"})); }), 0);
         CHECK(has(result, "\"item\":\"dev-engine\"") && has(result, "\"action\":\"retry\"") && has(result, "\"evidence\""));
@@ -333,13 +334,13 @@ int main()
         }
         CHECK_EQ(slurp(passDir(d, 1) / "out" / kFile), earlier);
         CHECK_EQ(slurp(passDir(d, 2) / "out" / kFile), later);
-        put(passDir(d, 2) / "repair-guidance.txt", guidance);   // the validated decision's guidance, as the daemon writes it
+        recorded::put(passDir(d, 2) / "repair-guidance.txt", guidance);   // the validated decision's guidance, as the daemon writes it
         Review prior;
         prior.node = kItem; prior.pass = 1; prior.reviewer = "reviewer:fake"; prior.verdict = "revise";
         Finding finding;
         finding.id = "f1"; finding.trace = "contract"; finding.text = "Independent review finding: preserve error handling.";
         prior.findings.push_back(finding);
-        put(passDir(d, 1) / "review.json", toJson(prior));
+        recorded::put(passDir(d, 1) / "review.json", toJson(prior));
         {
             fake::Engine author({{fileBlock(ref)}});
             CHECK_EQ(asJob(d, result, [&] { return runLlmAgent(agentArgs(d, author, 3, 1)); }), 0);
@@ -463,7 +464,7 @@ int main()
         CHECK_EQ(runMockAgent(mock(d, 1, {"--delay-ms", "0"})), 0);
         CHECK_EQ(kitGateCode({"--workflow-dir", d.string(), "--item", kItem, "--attempt", "1", "--no-publish", "1"}), 0);
         const std::string secret = "AUTHOR-REPLY-MARKER-7731";
-        for (const char* name : {"conversation.md", "reply.txt", "concerns.md", "notes.txt"}) put(passDir(d, 1) / name, secret + " " + name);
+        for (const char* name : {"conversation.md", "reply.txt", "concerns.md", "notes.txt"}) recorded::put(passDir(d, 1) / name, secret + " " + name);
         put(passDir(d, 1) / "calls.ndjson", "{\"reply\":\"" + secret + "\"}\n");
         put(d / "store" / "author-conversation.txt", secret);
         const auto plan = Plan::fromJson(slurp(d / "plan.json"));
@@ -607,7 +608,7 @@ int main()
         review.verdict = "revise";
         review.findings.push_back({"f1", "the division is not a modulo", "calc/engine.py:12", "a1", fingerprintOf("x", ""), Question::wrong, 3, 'S', Disposition::now});
         review.findings.push_back({"f2", "a history of results is welcome", "", "extra", fingerprintOf("y", ""), Question::more, 1, 'M', Disposition::registered});
-        put(passDir(d, 1) / "review.json", toJson(review));
+        recorded::put(passDir(d, 1) / "review.json", toJson(review));
         const std::string scopeBlock = "=== SCOPE ===\na1: the engine's tests all pass\nassume: Python 3\n=== END SCOPE ===\n";
         const int bugLine = lineOf(bad, "v = v / d");
         const std::string edit = std::string{"=== EDIT: "} + kFile + " LINES " + std::to_string(bugLine) + " ===\n" + lines(ref)[static_cast<std::size_t>(bugLine) - 1] + "\n=== END EDIT ===\n";
@@ -635,7 +636,7 @@ int main()
     }
     {   // The model-driven architect: a revision of a contract, an arbitration of a node and of the root.
         const fs::path d = workflow("llm-architect-roles");
-        put(passDir(d, 2) / "concerns.md", "## CONCERN: contradictory  (dev-engine, turn 0)\n\nThe contract asks for no network and for a download.\n\n");
+        recorded::put(passDir(d, 2) / "concerns.md", "## CONCERN: contradictory  (dev-engine, turn 0)\n\nThe contract asks for no network and for a download.\n\n");
         const std::string revise = "{\"decision\":\"revised\",\"answer\":\"The download is dropped.\",\"changes\":{\"card.contract\":\"evaluate(text) returns a float; no network.\",\"card.acceptance\":[\"every test passes\",\"no network\"]}}";
         std::string result;
         {
@@ -664,7 +665,7 @@ int main()
             CHECK_EQ(engine.requestCount(), static_cast<std::size_t>(0));
         }
         {   // arbitration: the evidence is the reviews and the author's concerns; the reply is the decision
-            put(passDir(d, 2) / "review.json", toJson([&] { Review r; r.node = kItem; r.pass = 2; r.verdict = "revise"; r.reviewer = "reviewer:x";
+            recorded::put(passDir(d, 2) / "review.json", toJson([&] { Review r; r.node = kItem; r.pass = 2; r.verdict = "revise"; r.reviewer = "reviewer:x";
                                                            r.findings.push_back({"f1", "scene is blank", "", "a1", "fp", Question::wrong, 3, 'S', Disposition::now}); return r; }()));
             fake::Engine engine({{"Decision: {\"decision\":\"overturn\",\"intent\":true,\"reasons\":[\"the scene is not blank\"],\"findings\":{\"f1\":\"overturn\"}}"}});
             CHECK_EQ(asJob(d, result, [&] { return runLlmArchitect({"--mode", "arbitrate", "--question", "dispute", "--workflow-dir", d.string(), "--item", kItem, "--attempt", "2", "--engine", engine.profile(), "--timeout", "30"}); }), 0);

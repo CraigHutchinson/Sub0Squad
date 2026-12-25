@@ -1,6 +1,7 @@
 #include "view.hpp"
 #include "agent_impl.hpp"
 #include "sub0squad/gate_records.hpp"
+#include "sub0squad/run_artefacts.hpp"
 #include "sub0squad/base_product.hpp"
 #include "sub0squad/paths.hpp"
 #include "sub0squad/review.hpp"
@@ -101,22 +102,23 @@ std::map<std::string, ProjectFile> projectFiles(const std::map<std::string, std:
     }
     if (const WorkItem* mine = plan.find(forItem)) {
         const WorkflowLayout layout{dir};
+        const RunArtefacts record = RunArtefacts::load(dir, mine->id);
         std::string decided;
         for (int pass = 1; fs::is_directory(layout.passDir(mine->id, pass)); ++pass) {
-            const fs::path at = layout.passDir(mine->id, pass);
-            if (const auto ruling = arbitrationFromJson(slurp(at / "arbitration.json"))) {
+            const ArtefactPlace at{mine->id, pass};
+            if (const auto ruling = arbitrationFromJson(record.text(artefact::arbitration, at))) {
                 decided += "pass " + std::to_string(pass) + ": " + ruling->decision;
                 for (const auto& reason : ruling->reasons) decided += "\n- " + reason;
                 decided += "\n";
             }
-            for (const auto& [file, name] : setAsideIn(slurp(at / "referee.json")))
+            for (const auto& [file, name] : setAsideIn(record.text(artefact::referee, at)))
                 decided += "pass " + std::to_string(pass) + ": the test `" + name + "` of " + file + " is set aside\n";
         }
         if (!decided.empty()) files["@decisions/" + mine->id + ".md"] = {decided, "what was arbitrated for " + mine->id};
-        for (int pass = 1; !slurp(layout.passDir(mine->id, pass) / "gate.txt").empty(); ++pass) {
-            const fs::path at = layout.passDir(mine->id, pass);
-            files["@gate/" + mine->id + ".txt"] = {slurp(at / "gate.txt"), "what the harness found at pass " + std::to_string(pass)};
-            if (const auto review = reviewFromJson(slurp(at / "review.json")))
+        for (const int pass : record.passes(artefact::gateText, mine->id)) {
+            const ArtefactPlace at{mine->id, pass};
+            files["@gate/" + mine->id + ".txt"] = {record.text(artefact::gateText, at), "what the harness found at pass " + std::to_string(pass)};
+            if (const auto review = reviewFromJson(record.text(artefact::review, at)))
                 files["@findings/" + mine->id + ".md"] = {findingsGuidance(*review), "the reviewer's findings on pass " + std::to_string(pass)};
         }
     }

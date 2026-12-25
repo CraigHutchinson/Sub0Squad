@@ -4,6 +4,7 @@
 #include "job_args.hpp"
 #include "json_util.hpp"
 #include "sub0squad/kit_gate.hpp"
+#include "sub0squad/run_artefacts.hpp"
 #include "sub0squad/paths.hpp"
 #include "sub0squad/verdict.hpp"
 #include "sub0squad/sandbox.hpp"
@@ -59,7 +60,7 @@ int runOptimizeJob(const std::vector<std::string>& args)
             if (rc == 0) {
                 const int g = runKitGate({"--workflow-dir", dir.string(), "--item", item, "--attempt", std::to_string(attempt), "--no-publish", "1"});
                 row.passed = g == 0;
-                const std::string gate = sub0platform::readFileText(WorkflowLayout{dir}.passDir(item, attempt) / "gate.txt");
+                const std::string gate = readArtefact(dir, artefact::gateText, {item, attempt});
                 if (const auto [failed, total] = gateTestCounts(gate); failed >= 0) { row.failing = failed; row.tests = total; }
                 else if (row.passed) { row.failing = 0; }
             }

@@ -51,7 +51,7 @@ using files::writeFile;
 std::string latestFailure(const fs::path& dir, const std::string& item, int beforeAttempt)
 {
     for (int n = beforeAttempt - 1; n >= 1; --n) {
-        const std::string g = slurp(WorkflowLayout{dir}.passDir(item, n) / "gate.txt");
+        const std::string g = readArtefact(dir, artefact::gateText, {item, n});
         if (!g.empty() && g.rfind("GATE PASS", 0) != 0) return g;
     }
     return {};
@@ -70,7 +70,7 @@ std::string failureHistory(const fs::path& dir, const std::string& item, int bef
             } catch (const simdjson::simdjson_error&) { why.clear(); }
         }
         if (why.empty()) {
-            const std::string gate = slurp(attempt / "gate.txt");
+            const std::string gate = readArtefact(dir, artefact::gateText, {item, n});
             if (gate.rfind("GATE FAIL", 0) == 0) why = gate.substr(0, gate.find('\n'));
         }
         if (why.size() > 300) { std::size_t k = 300; while (k > 0 && (static_cast<unsigned char>(why[k]) & 0xC0) == 0x80) --k; why.resize(k); }
@@ -161,19 +161,20 @@ std::string revisionProblem(const Plan& plan, const fs::path& dir, const std::st
 std::string requestText(const std::vector<std::string>& args, const fs::path& dir, const std::string& itemId, int pass)
 {
     if (const std::string given = jobArg(args, "request"); !given.empty()) return given;
-    return slurp(passDirectory(dir, itemId, pass) / "concerns.md");
+    return readArtefact(dir, artefact::concerns, {itemId, pass});
 }
 
 /// The evidence an arbitrator reads about a pass: both reviews as written, the author's concerns (which are evidence, not conversation), the gate's text and why the
 /// earlier passes failed.
 std::string arbitrationEvidence(const fs::path& dir, const std::string& itemId, int pass, std::size_t room)
 {
-    const fs::path passDir = passDirectory(dir, itemId, pass);
     std::string out;
-    for (const char* name : {"review.json", "review-2.json"})
-        if (const std::string text = slurp(passDir / name); !text.empty()) out += std::string{"The review "} + name + ":\n" + fitText(text, room) + "\n";
-    if (const std::string concerns = slurp(passDir / "concerns.md"); !concerns.empty()) out += "What the author objected to:\n" + fitText(concerns, room) + "\n";
-    if (const std::string gate = slurp(passDir / "gate.txt"); !gate.empty()) out += "The harness's text for this pass:\n" + fitText(gate, room) + "\n";
+    const RunArtefacts record = RunArtefacts::load(dir, itemId);
+    const ArtefactPlace here{itemId, pass};
+    for (const ArtefactKind& kind : {artefact::review, artefact::secondReview})
+        if (const std::string text = record.text(kind, here); !text.empty()) out += "The review " + std::string{kind.file} + ":\n" + fitText(text, room) + "\n";
+    if (const std::string concerns = record.text(artefact::concerns, here); !concerns.empty()) out += "What the author objected to:\n" + fitText(concerns, room) + "\n";
+    if (const std::string gate = record.text(artefact::gateText, here); !gate.empty()) out += "The harness's text for this pass:\n" + fitText(gate, room) + "\n";
     if (const std::string history = failureHistory(dir, itemId, pass); !history.empty()) out += "Why earlier passes failed:\n" + history;
     return out;
 }
@@ -209,7 +210,7 @@ int runMockArchitect(const std::vector<std::string>& args)
     const fs::path dir = jobArg(args, "workflow-dir");
     const int attempt = std::atoi(jobArg(args, "attempt", "1").c_str());
     if (mode == "arbitrate") return runMockArbitrator(args);   // one scripted arbitrator, whoever the job is run as
-    auto plan = Plan::fromJson(slurp(dir / "plan.json"));
+    auto plan = Plan::fromJson(readArtefact(dir, artefact::plan, {}));
     if (!plan || !plan->find(itemId)) { std::println(stderr, "mock-architect: cannot load the plan or item"); return 1; }
     const WorkItem& it = *plan->find(itemId);
     events::progress(0, 1, mode);
@@ -278,7 +279,7 @@ static int llmArchitect(const std::vector<std::string>& args)
     auto engine = EngineProfile::parse(jobArg(args, "engine"));
     if (!engine) { std::println(stderr, "llm-architect: {}", engine.error()); return 64; }
     if (engine->isCli()) { std::println(stderr, "llm-architect: engine '{}' is a command-line worker: route the architect to a completion engine", engine->name); return 64; }
-    auto plan = Plan::fromJson(slurp(dir / "plan.json"));
+    auto plan = Plan::fromJson(readArtefact(dir, artefact::plan, {}));
     const bool ofRoot = mode == "arbitrate" && itemId.empty();   // the root has no item, no kit and no card
     if (!plan || (!ofRoot && !plan->find(itemId))) { std::println(stderr, "llm-architect: cannot load the plan or item"); return 1; }
     const WorkItem noItem;
@@ -291,7 +292,7 @@ static int llmArchitect(const std::vector<std::string>& args)
     };
     const std::string failure = fitText(latestFailure(dir, itemId, attempt), windowRoom(engine->contextTokens, 8));
     const std::string repairGuidance = (mode == "decompose" || mode == "rearchitect")
-        ? slurp(WorkflowLayout{dir}.passDir(itemId, attempt - 1) / "repair-guidance.txt") : std::string{};
+        ? readArtefact(dir, artefact::repairGuidance, {itemId, attempt - 1}) : std::string{};
     std::expected<KitManifest, std::string> kit = std::unexpected(std::string{"the root has no kit of its own"});
     if (!ofRoot) kit = kitOfItem(dir, *plan, itemId);   // from the workflow's snapshot
     if (!ofRoot && !kit) { std::println(stderr, "llm-architect: {}", kit.error()); return 1; }
@@ -330,7 +331,7 @@ static int llmArchitect(const std::vector<std::string>& args)
             }
         };
         const auto current = layout.passDir(itemId, attempt);
-        appendEvidence("Latest gate pass " + std::to_string(attempt), slurp(current / "gate.txt"));
+        appendEvidence("Latest gate pass " + std::to_string(attempt), readArtefact(dir, artefact::gateText, {itemId, attempt}));
         // The exact tests the gate ran are causal inputs, not guesses from the work card.
         const auto workspaceFile = [&](const std::string& file) {
             if (const auto observed = slurp(current / "ws" / file); !observed.empty()) return observed;
@@ -353,13 +354,13 @@ static int llmArchitect(const std::vector<std::string>& args)
             const auto base = layout.passDir(itemId, pass);
             if (it.files.empty() || !std::ranges::all_of(it.files, [&](const auto& file) { return !slurp(base / "out" / file).empty(); })) continue;
             latestDraft = pass;
-            const int count = gateTestCounts(slurp(base / "gate.txt")).first;
+            const int count = gateTestCounts(readArtefact(dir, artefact::gateText, {itemId, pass})).first;
             if (count >= 0 && count <= bestFailed) { bestPass = pass; bestFailed = count; }
         }
         const int selected = bestPass ? bestPass : latestDraft;
         if (selected > 0) {
             if (selected != attempt)
-                appendEvidence("Gate for selected draft pass " + std::to_string(selected), slurp(layout.passDir(itemId, selected) / "gate.txt"));
+                appendEvidence("Gate for selected draft pass " + std::to_string(selected), readArtefact(dir, artefact::gateText, {itemId, selected}));
             for (const auto& file : it.files) {
                 appendEvidence(std::string{bestPass ? "Best judged draft pass " : "Latest coherent draft pass "} + std::to_string(selected) + " (" + file + ")",
                                slurp(layout.passDir(itemId, selected) / "out" / file));
@@ -382,7 +383,7 @@ static int llmArchitect(const std::vector<std::string>& args)
             if (const WorkItem* tests = plan->find(dep); tests && workOf(*tests) == Work::tests) { testFiles = tests->files; testsFrom = dep; break; }
         std::string cases;
         std::vector<std::pair<std::string, std::string>> rounded;
-        for (auto& v : disputedValues(slurp(WorkflowLayout{dir}.passDir(itemId, attempt) / "verdict.json"), testFiles)) {
+        for (auto& v : disputedValues(readArtefact(dir, artefact::verdict, {itemId, attempt}), testFiles)) {
             if (onlyRounding(v)) { rounded.emplace_back(v.file, v.name); continue; }
             const std::string blind = blindCase(acceptedText(dir, testsFrom, v.file).value_or(std::string{}), v);
             if (blind.empty()) continue;
@@ -419,7 +420,7 @@ static int llmArchitect(const std::vector<std::string>& args)
     } else if (mode == "answer") {
         system = renderPrompt("architect/answer-system");
         const WorkItem& shown = it;   // an earlier answer already revised the contract: the plan holds it
-        const std::string asked = slurp(WorkflowLayout{dir}.passDir(itemId, attempt - 1) / "concerns.md");
+        const std::string asked = readArtefact(dir, artefact::concerns, {itemId, attempt - 1});
         if (asked.empty()) { std::println(stderr, "llm-architect: attempt {} of '{}' asked nothing", attempt - 1, itemId); return 1; }
         user = cardText(shown) + examplesText(it.card) + "\nThe tester asks:\n" + fitText(asked, windowRoom(engine->contextTokens, 4)) + (failure.empty() ? "" : "\nIts latest failed check:\n" + failure + "\n") + "\nAnswer it.";
     } else if (mode == "revise") {
