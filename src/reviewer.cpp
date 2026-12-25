@@ -36,7 +36,6 @@ namespace {
 
 using files::slurp;
 
-constexpr std::size_t kMaxPassing = 60;
 constexpr int kMaxReadReplies = 8;   ///< a runaway guard: each reply of reads must show lines not shown before
 
 /// The lines of `now` that `before` does not hold, as `path:line` focus references: what a change view keeps open.
@@ -111,7 +110,13 @@ std::string reviewPrompt(const fs::path& dir, const Plan& plan, const WorkItem& 
         o << "The harness ran " << verdict->tests << " test(s); " << verdict->failed << " failed.\n";
         if (!verdict->passing.empty()) {
             o << "Passing tests (the only evidence that a statement is met):\n";
-            for (std::size_t i = 0; i < verdict->passing.size() && i < kMaxPassing; ++i) o << "- " << verdict->passing[i] << "\n";
+            for (const auto& name : verdict->passing) o << "- " << name << "\n";
+        }
+        if (!verdict->failsBefore.empty() || !verdict->passesBefore.empty()) {
+            o << "Its tests, run before the code exists:\n";
+            for (const auto& name : verdict->failsBefore) o << "- " << name << ": fails there, as a new test must\n";
+            for (const auto& name : verdict->passesBefore)
+                o << "- " << name << (std::ranges::find(verdict->unproven, name) != verdict->unproven.end() ? ": passes there with no stated reason (unproven)\n" : ": passes there, as it says it should\n");
         }
         for (const auto& s : verdict->statements) {
             o << "Covered by passing tests: " << s.id << " by";

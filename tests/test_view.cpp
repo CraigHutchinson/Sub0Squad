@@ -186,10 +186,8 @@ int main()
         plan.items.emplace_back();
         plan.items.back().id = "dev-big";
         plan.items.back().files = {"big.py"};
-        Plan cardsOnly = plan;
-        cardsOnly.base.clear();
         const std::string none;
-        const planning::ReviewRequest ask{.request = "grow it", .plan = plan, .designDoc = none, .designBrief = none, .candidate = cardsOnly, .scaffoldList = none};
+        const planning::ReviewRequest ask{.request = "grow it", .plan = plan, .designDoc = none, .designBrief = none};
         const auto sent = [&](std::size_t budget) {
             const auto composed = compose(planning::planReviewSections(ask, scale), budget, [&](std::string_view t) { return scale.tokens(t); });
             std::string out;
@@ -201,6 +199,10 @@ int main()
         CHECK(folded.size() < whole.size() / 3);
         CHECK(folded.find("their siblings, folded") != std::string::npos && folded.find("sibling.py") != std::string::npos);
         CHECK(folded.find("def grow(x):") != std::string::npos && folded.find("step 299 of grow") == std::string::npos);
+        // A stub is named where the plan names it, and says its text is left out: never an empty list beside the files (calc-haiku-12).
+        plan.scaffold = {{"src/x.js", "export function hidden() {}\n"}};
+        const std::string judged = sent(1000000);
+        CHECK(!judged.contains("\"scaffold\": []") && !judged.contains("\"scaffold\":[]") && judged.contains("src/x.js") && judged.contains("its text is not shown here") && !judged.contains("hidden()"));
         // The review judges calls the cards make on the supplied files: it is shown what they provide, read from their code, never their names alone
         // (calc-haiku-6: "I was not shown the helper or server contents").
         Plan web;

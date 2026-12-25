@@ -272,13 +272,8 @@ int planAsDocument(PlanningRun& run)
                 if (problems.empty() && planReviewEnabled && planReviewsDone < maxPlanReviews) {
                     EngineProfile reviewEngine = reviewEngineBase;
                     reviewEngine.thinking = true;
-                    Plan bareForReview = *plan;
-                    std::string scaffoldList;
-                    for (const auto& f : bareForReview.scaffold) scaffoldList += "- " + f.path + "\n";
-                    bareForReview.scaffold.clear();
-                    bareForReview.base.clear();
                     const std::string revUser = planReviewRequest({.request = request, .plan = *plan, .designDoc = designDocText, .designBrief = designBriefText,
-                                                                    .candidate = bareForReview, .scaffoldList = scaffoldList, .briefLast = false, .priorOpen = nullptr},
+                                                                    .briefLast = false, .priorOpen = nullptr},
                                                                   reviewEngine, renderPrompt("reviewer/plan-review-system"), dir, planReviewsDone + 1,
                                                                   "\nAudit this plan before workers start.");
                     const std::vector<ChatMessage> revMsgs{{"system", renderPrompt("reviewer/plan-review-system")}, {"user", revUser}};

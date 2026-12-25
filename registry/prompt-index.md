@@ -21,6 +21,7 @@ Call sites are by file, not line. This index is not embedded in the binary. The 
 | `common/flexible-plan-item-form` | JSON shape of one plan item (flexible division) | format only; rules live in the matching rules file | - | `architect/flexible-decompose-system` | none (partial) |
 | `common/flexible-plan-item-rules` | Field rules for that shape | ids, files, deps, gate | - | `architect/flexible-decompose-system` | `cardBudget` (partial) |
 | `common/gap-polish-framework` | Shared quality checklist: gaps, observable verification, polish | shared by reviewer, polish and specialist workers; must stay Kit-neutral | - | `reviewer/system`, `reviewer/plan-polish-system`, `stance/specialist-piece` | none (partial) |
+| `reviewer/stub-left-out` | Stands for a stub's text in the plan a reviewer is shown | says what is left out | `planner_review.cpp` | - | none |
 | `common/plan-item-form` | JSON shape of one plan item (test-first) | format only | - | `architect/decompose-system`, `planner/system`, `planner/module-card-system`, `triage/needs-plan` | none (partial) |
 | `common/plan-item-rules` | Field rules for that shape | ids, files, deps, gate, card size | - | `architect/decompose-system`, `planner/system`, `triage/needs-plan` | `cardBudget` (partial) |
 | `designer/frame-system` | Think through subsystems and conventions before any module tree | design facts; writes no cards or code | `designer.cpp` | - | none |

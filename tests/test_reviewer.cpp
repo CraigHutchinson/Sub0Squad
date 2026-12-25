@@ -538,6 +538,24 @@ int main()
             CHECK(rq.size() == 2 && has(rq[1].last(), "needs a finding proposed now"));
             CHECK(!fs::exists(passDir(d, 1) / "review.json"));
         }
+        {   // a node that writes tests has no passing test to cite: its suite is named, by how each test came out before the code (calc-haiku-12: three passes of
+            // one node, each for a review that could cite nothing), and what the reviewer cites is evidence the floor takes
+            const std::string kept = slurp(passDir(d, 1) / "verdict.json");
+            Verdict suite;
+            suite.outcome = Outcome::pass;
+            suite.tests = 3; suite.failed = 1;
+            suite.failsBefore = {"shows a sum"};
+            suite.passesBefore = {"starts empty", "makes no request"};
+            suite.unproven = {"makes no request"};
+            recorded::put(passDir(d, 1) / "verdict.json", toJson(suite));
+            fake::Engine engine({{good}});
+            CHECK_EQ(runLlmReviewer(mock(d, 1, {"--engine", engine.profile(), "--timeout", "30"})), 0);
+            const auto rq = engine.requests();
+            CHECK(!rq.empty() && has(rq[0].last(), "- shows a sum: fails there, as a new test must\n") && has(rq[0].last(), "- starts empty: passes there, as it says it should\n") &&
+                  has(rq[0].last(), "- makes no request: passes there with no stated reason (unproven)\n"));
+            recorded::put(passDir(d, 1) / "verdict.json", kept);
+            fs::remove(passDir(d, 1) / "review.json");
+        }
         {   // what a review left out is named whole; its limit leaves room to reason; and one cut off is no review, however well it starts
             fake::Engine none({{"VERDICT: accept\n"}, {good}});
             CHECK_EQ(runLlmReviewer(mock(d, 1, {"--engine", none.profile(32768), "--timeout", "30"})), 0);

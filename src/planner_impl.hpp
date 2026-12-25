@@ -142,12 +142,13 @@ struct ReviewRequest
     const Plan& plan;                ///< the plan reviewed: what exists and what it changes
     const std::string& designDoc;
     const std::string& designBrief;
-    const Plan& candidate;           ///< the cards alone (no scaffold, no base)
-    const std::string& scaffoldList;
     bool briefLast = false;
     const std::vector<PlanFinding>* priorOpen = nullptr;
     std::string disputes{};          ///< ModuleSet::disputes
 };
+/// The plan as every role that judges it is shown it: one text, so no field is emptied and then listed elsewhere (calc-haiku-12: `scaffold: []` beside five
+/// stub files). A stub is named with its text left out, and says so.
+[[nodiscard]] std::string planForJudges(Plan plan);
 /// The request as the composer's sections (composer.hpp): every part whole, except the existing source, which gives way to one view of the existing project
 /// (the modules the plan changes opened as far as the room goes, their siblings folded to what they declare) when the whole does not fit the reader.
 [[nodiscard]] std::vector<Section> planReviewSections(const ReviewRequest& ask, const agent::TokenScale& scale);

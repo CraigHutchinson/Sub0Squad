@@ -96,6 +96,9 @@ struct Verdict
     std::vector<StatementEvidence> statements;
     std::vector<std::string> passing;
     std::vector<std::string> unproven;   ///< `new` tests that pass before the change: accepted, and on record as proving nothing
+    /// A tester's accepted suite by name, as each test came out on the stubs: failing (as a new test must) or passing (a guard, a kept test or an unproven one).
+    /// What a review of the tests cites; never evidence that a statement is met by code.
+    std::vector<std::string> failsBefore, passesBefore;
     std::optional<RuleOnTrial> onTrial;  ///< the rule its refusal puts on trial (GateObservation::onTrial): the refusal stands until the owner judges the rule
 };
 

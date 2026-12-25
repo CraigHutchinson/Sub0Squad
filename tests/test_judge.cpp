@@ -390,7 +390,7 @@ void everyRow()
         EXPECT_PASS(partly);
         CHECK_EQ(partly.unproven.size(), 4u);
         CHECK_EQ(partly.unproven[0], std::string{"t7"});
-        CHECK_EQ(partly.forWorker, std::string{"GATE PASS: item attempt 1 (10 tests, 6 failing against stubs where expected, 4 unproven: they pass before the change)\n"});
+        CHECK_EQ(partly.forWorker, std::string{"GATE PASS: item attempt 1 (10 tests, 6 failing against stubs where expected, 4 unproven: they pass before the change)\nUnproven:\n- t7\n- t8\n- t9\n- t10\n"});
         // fewer fail there than the node's minimum: refused, naming the ones that prove nothing
         const Verdict refused = judged(seenAs(Role::tests, report(10, 2), 3));
         EXPECT_CLASS(refused, intentMismatch);
@@ -910,6 +910,11 @@ void statementsAreEvidenced()
     tester.run = suiteOf({{"t1", false}, {"t2", true}, {"t3", false}, {"t4", false}});
     const Verdict stub = judged(tester, JudgeRules{});
     CHECK(stub.statements.empty() && stub.passing.empty());
+    // its suite is named by how each test came out there, for whoever reviews it (calc-haiku-12: three reviews could cite nothing), and survives the file
+    CHECK((stub.failsBefore == std::vector<std::string>{"t1", "t3", "t4"} && stub.passesBefore == std::vector<std::string>{"t2"}));
+    const auto kept = verdictFromJson(toJson(stub));
+    CHECK(kept.has_value() && kept->failsBefore == stub.failsBefore && kept->passesBefore == stub.passesBefore && kept->unproven == stub.unproven);
+    CHECK(v.failsBefore.empty() && v.passesBefore.empty());
     GateObservation none = seen;
     none.statementIds.clear();
     const Verdict plain = judged(none, JudgeRules{});

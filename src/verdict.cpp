@@ -676,9 +676,15 @@ std::string kitBrief(const KitManifest& kit) { return onNextLine(kit.brief, desc
 namespace {
 
 /// The statements a passing test covers, and every test that passed: what the acceptance floor reads from a verdict. Not for a tester's stub run, where a passing
-/// test is a guard, not evidence: the node that consumes its tests is judged on them.
+/// test is a guard, not evidence: the node that consumes its tests is judged on them. A tester's accepted suite is named instead, by how each test came out there.
 void addEvidence(Verdict& v, const GateObservation& seen)
 {
+    if (seen.role == Role::tests && seen.run && seen.precheck.empty() && v.outcome == Outcome::pass)
+        for (const auto* t : seen.run->leaves()) {
+            if (!owns(seen, *t)) continue;
+            if (t->outcome == TestOutcome::failed) v.failsBefore.push_back(t->name);
+            else if (t->outcome == TestOutcome::passed) v.passesBefore.push_back(t->name);
+        }
     if (seen.statementIds.empty() || !seen.run || seen.role == Role::tests || !seen.precheck.empty()) return;
     for (const auto* t : seen.run->leaves())
         if (t->outcome == TestOutcome::passed) v.passing.push_back(t->name);
@@ -775,6 +781,10 @@ Verdict judgeObserved(const GateObservation& seen, const JudgeRules& rules)
         v.findings.clear();
         const std::string idle = v.unproven.empty() ? std::string{} : std::format(", {} unproven: they pass before the change", v.unproven.size());
         v.forWorker = std::format("GATE PASS: {} attempt {} ({} tests, {} failing against stubs where expected{})\n", seen.item, seen.attempt, v.tests, v.failed, idle);
+        if (!v.unproven.empty()) {   // named, every one: a count sent a tester looking for the test it was told to change (calc-haiku-full-4)
+            v.forWorker += "Unproven:\n";
+            for (const auto& name : v.unproven) v.forWorker += "- " + name + "\n";
+        }
         return v;
     }
 
@@ -819,9 +829,10 @@ std::string toJson(const Verdict& verdict)
         for (const auto& t : verdict.passing) w.str(t);
         w.endArray();
     }
-    if (!verdict.unproven.empty()) {
-        w.key("unproven").beginArray();
-        for (const auto& t : verdict.unproven) w.str(t);
+    for (const auto& [name, tests] : {std::pair{"unproven", &verdict.unproven}, {"failsBefore", &verdict.failsBefore}, {"passesBefore", &verdict.passesBefore}}) {
+        if (tests->empty()) continue;
+        w.key(name).beginArray();
+        for (const auto& t : *tests) w.str(t);
         w.endArray();
     }
     if (verdict.onTrial) w.kvRaw("onTrial", toJson(*verdict.onTrial));
@@ -847,6 +858,8 @@ std::expected<Verdict, std::string> verdictFromJson(std::string_view text)
                 else if (key == "findings") { for (auto entry : f.value().get_array()) v.findings.push_back(json::readDiagnostic(entry.get_object())); }
                 else if (key == "passing") { for (auto entry : f.value().get_array()) v.passing.push_back(json::toString(entry.value())); }
                 else if (key == "unproven") { for (auto entry : f.value().get_array()) v.unproven.push_back(json::toString(entry.value())); }
+                else if (key == "failsBefore") { for (auto entry : f.value().get_array()) v.failsBefore.push_back(json::toString(entry.value())); }
+                else if (key == "passesBefore") { for (auto entry : f.value().get_array()) v.passesBefore.push_back(json::toString(entry.value())); }
                 else if (key == "onTrial") { std::string_view raw = f.value().raw_json(); v.onTrial = ruleOnTrialFromJson(raw); }
                 else if (key == "statements") {
                     for (auto entry : f.value().get_array()) {

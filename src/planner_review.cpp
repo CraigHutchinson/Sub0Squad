@@ -19,6 +19,13 @@ namespace sub0squad::planning {
 namespace fs = std::filesystem;
 using files::writeFile;
 
+std::string planForJudges(Plan plan)
+{
+    plan.base.clear();   // shown on its own, as what exists
+    for (PlanFile& file : plan.scaffold) file.content = renderPrompt("reviewer/stub-left-out");
+    return layoutJson(plan.toJson());
+}
+
 std::vector<Section> planReviewSections(const ReviewRequest& ask, const agent::TokenScale& scale)
 {
     const std::string design = ask.designDoc.empty() ? std::string{} : "\n# Module Design (design.md)\n" + ask.designDoc + "\n";
@@ -49,8 +56,7 @@ std::vector<Section> planReviewSections(const ReviewRequest& ask, const agent::T
         {"request", "# Request\n" + ask.request + "\n", 9},
         {"existing", existingSection(plan), 9},
         {"design", ask.briefLast ? design + brief : brief + design, 9},   // each path's order as its prompts were measured
-        {"plan", "\n# Candidate Plan (plan-4)\n" + layoutJson(ask.candidate.toJson()) + "\n", 9},   // whole every round: a trace follows calls across cards
-        {"scaffold", ask.scaffoldList.empty() ? std::string{} : "\n# Scaffold Files\n" + ask.scaffoldList, 9},
+        {"plan", "\n# Candidate Plan (plan-4)\n" + planForJudges(plan) + "\n", 9},   // whole every round: a trace follows calls across cards
         {"sources", changedSources(plan), 1, 0, view},
         {"prior", prior, 9},
     };
@@ -113,15 +119,10 @@ bool reviewModulePlan(PlanningRun& run, ModuleSet& modules, PlanPublisher& publi
     };
     std::set<std::string> openIssueKeys;
     bool unresolvedBlocking = false;
-    // What a reviewer reads about a plan: the cards alone, the scaffold's paths, and what was open before.
+    // What a reviewer reads about a plan: the plan as its judges are shown it, and what was open before.
     const auto reviewOf = [&](const Plan& plan, const std::vector<PlanFinding>* priorOpen, int round) {
-        Plan bare = plan;
-        std::string scList;
-        for (const auto& f : bare.scaffold) scList += "- " + f.path + "\n";
-        bare.scaffold.clear();
-        bare.base.clear();
         return planReviewRequest({.request = request, .plan = plan, .designDoc = designDocText, .designBrief = designBriefText,
-                                  .candidate = bare, .scaffoldList = scList, .briefLast = true, .priorOpen = priorOpen, .disputes = modules.disputes()},
+                                  .briefLast = true, .priorOpen = priorOpen, .disputes = modules.disputes()},
                                  reviewEngineBase, renderPrompt("reviewer/plan-review-system"), dir, round);
     };
     if (planReviewEnabled) {
@@ -343,13 +344,10 @@ bool reviewModulePlan(PlanningRun& run, ModuleSet& modules, PlanPublisher& publi
             bool polishedCards = false;
             std::string prevPolSig;
             for (int pr = 1; pr <= planPolishRounds; ++pr) {
-                Plan bare = finalPlan;
-                bare.scaffold.clear();
-                bare.base.clear();
                 std::string polUser = "# Request\n" + request + "\n";
                 polUser += existingSection(finalPlan);
                 if (!designBriefText.empty()) polUser += "\n# Design Brief\n" + designBriefText + "\n";
-                polUser += "\n# Accepted Plan (plan-4)\n" + layoutJson(bare.toJson()) + "\n";
+                polUser += "\n# Accepted Plan (plan-4)\n" + planForJudges(finalPlan) + "\n";
                 const std::vector<ChatMessage> polMsgs{{"system", renderPrompt("reviewer/plan-polish-system", {{"scope", scope.wording}})}, {"user", polUser}};
                 const ReplyBudget pb = replyBudget(reviewEngine, polMsgs, maxTokensArg);
                 ++totalCalls;

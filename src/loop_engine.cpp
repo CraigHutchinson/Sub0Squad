@@ -958,6 +958,8 @@ std::string critiqueAndDecide(const PassCtx& c, const LoopNode& node)
     if (const auto verdict = in.statements.empty() ? std::expected<Verdict, std::string>{std::unexpected(std::string{})} : verdictFromJson(readArtefact(wf.spec.sandboxDir, artefact::verdict, {id, pass}))) {   // only a node with statements has evidence to read
         for (const auto& s : verdict->statements) if (!s.tests.empty()) in.coveredByTests.push_back(s.id);
         in.passingTests = verdict->passing;
+        // A tests node's statements are met by tests that check them, not by tests that pass: what a review may cite is its suite.
+        for (const auto* names : {&verdict->failsBefore, &verdict->passesBefore}) in.passingTests.insert(in.passingTests.end(), names->begin(), names->end());
     }
     for (const JobRecord* j : c.mine.of(id))
         if (j->spec.attempt == pass && (j->spec.role == "gate" || j->spec.role == "regate")) in.harnessArtefacts.push_back(j->id);
