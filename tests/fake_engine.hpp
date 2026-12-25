@@ -38,6 +38,7 @@ struct Reply
 struct Request
 {
     std::vector<std::pair<std::string, std::string>> messages;   ///< role, content
+    int images = 0;        ///< pictures sent with the messages
     long maxTokens = 0;
     bool stream = false;
     long idSlot = -1;      ///< the `id_slot` the request pinned itself to (-1: none, the server chooses)
@@ -171,7 +172,19 @@ private:
         try {
             simdjson::dom::parser parser;
             simdjson::dom::element doc = parser.parse(req.substr(headEnd + 4));
-            for (auto m : doc["messages"].get_array()) r.messages.emplace_back(std::string(m["role"].get_string().value()), std::string(m["content"].get_string().value()));
+            for (auto m : doc["messages"].get_array()) {
+                const std::string role(m["role"].get_string().value());
+                auto content = m["content"];
+                std::string text;
+                if (content.is_array()) {   // a message with pictures: its text parts, and how many pictures came with it
+                    for (auto part : content.get_array()) {
+                        if (std::string_view kind = part["type"].get_string().value(); kind == "text") text += std::string(part["text"].get_string().value());
+                        else ++r.images;
+                    }
+                } else
+                    text = std::string(content.get_string().value());
+                r.messages.emplace_back(role, std::move(text));
+            }
             if (auto mt = doc["max_tokens"].get_int64(); !mt.error()) r.maxTokens = mt.value();
             if (auto st = doc["stream"].get_bool(); !st.error()) r.stream = st.value();
             if (auto sl = doc["id_slot"].get_int64(); !sl.error()) r.idSlot = sl.value();

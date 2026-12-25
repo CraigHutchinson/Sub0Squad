@@ -35,6 +35,10 @@ struct RepairEdits
 /// The drive's screenshots in `project` for the visual review, as (file name, data URI): `drive.png` first, then every `drive-*.png` by name, all of them.
 [[nodiscard]] std::vector<std::pair<std::string, std::string>> collectDriveImages(const std::filesystem::path& project);
 
+/// When in the drive the screenshot `file` was taken, for whoever judges it: a final state read as the first one was reported as a blank page missing
+/// (calc-haiku-10).
+[[nodiscard]] std::string shotMoment(std::string_view file);
+
 /// What a run did with the test file `file`, in a few words: how many of its tests passed or failed, that it did not load, or that it did not run.
 [[nodiscard]] std::string testFileReading(const RunReport& run, const std::string& file);
 

@@ -17,7 +17,8 @@ To see what is folded, or any project file, reply with ONLY read requests, `=== 
 {{> validator/journey-steps}}
 
 ## OUTPUT FORMAT
-Reply with **ONLY** edit/file blocks (no prose outside the blocks, no markdown fences).
+If no test or drive check fails and the visual findings name no real defect, reply with ONLY: `NOTHING TO REPAIR: <why each finding is no defect>`. The reviewer then judges again with your reason.
+Otherwise reply with **ONLY** edit/file blocks (no prose outside the blocks, no markdown fences).
 - **Prefer surgical `=== EDIT: <path> ===` patches** for existing files using Sub0Canvas's canonical `SEARCH`/`REPLACE` format (keeps output compact, fast, and avoids truncation):
 {{> forms/search-replace}}
 - To replace or add one whole function:

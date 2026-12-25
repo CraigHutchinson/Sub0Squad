@@ -54,6 +54,8 @@ Call sites are by file, not line. This index is not embedded in the binary. The 
 | `validator/check-system` | Judge failing validation checks against the brief | sys tests and journeys only | `validator.cpp` | - | none (includes `search-replace-syntax`) |
 | `validator/journey-steps` | The journey step and expectation shapes the drive runs | format only | partial | `validator/test-audit-system`, `validator/check-system`, `validator/repair-system` | none |
 | `validator/repair-system` | Repair integration defects in the merged product | product code; never the L1 tests | `validator.cpp` | - | none (includes `worker/canvas/fold-description`, `search-replace-syntax`, `worker/file-syntax`) |
+| `validator/repair-facts-stand` | Answer to a repair that changed nothing while tests or drive checks fail | the next repair turn's note | `validator.cpp` | - | none |
+| `validator/repair-findings-stand` | Answer to a repair that changed nothing when the visual review, asked again, keeps its findings | the next repair turn's note | `validator.cpp` | - | none |
 | `validator/test-audit-system` | Author integration and system tests for the merged product | tests and journeys; fixes nothing | `validator.cpp` | - | none |
 | `validator/visual-review-system` | Judge screenshots of the driven product | visual and UX findings only | `validator.cpp` | - | none |
 | `worker/after-read` | What follows the lines a read asked for: edit now, or that the read showed nothing new | - | `canvas_agent.cpp`, `llm_agent.cpp` | - | `fresh`, `costs`, `repeat` |

@@ -274,6 +274,13 @@ std::vector<std::pair<std::string, std::string>> collectDriveImages(const fs::pa
     return out;
 }
 
+std::string shotMoment(std::string_view file)
+{
+    if (file == "drive.png") return "the page as the whole drive left it, after its last step (not its first state)";
+    if (file.starts_with("drive-") && file.ends_with(".png")) return "journey or step `" + std::string{file.substr(6, file.size() - 10)} + "`, when it ended";
+    return "a screenshot";
+}
+
 std::string testFileReading(const RunReport& run, const std::string& file)
 {
     if (std::ranges::any_of(run.loadErrors, [&](const Diagnostic& d) { return d.file == file; })) return file + ": did not load";
@@ -733,7 +740,8 @@ static int llmValidator(const std::vector<std::string>& args)
         return done;
     };
 
-    const auto runVisualReview = [&](const std::string& tag) -> VisualReviewOutcome {
+    // `disputed`: the findings of an earlier review, with why the repair engineer found nothing to repair in them; the reviewer judges again knowing both.
+    const auto runVisualReview = [&](const std::string& tag, const std::string& disputed = {}) -> VisualReviewOutcome {
         VisualReviewOutcome out;
         const auto imgs = collectDriveImages(project);
         if (imgs.empty()) return out;
@@ -751,9 +759,10 @@ static int llmValidator(const std::vector<std::string>& args)
         vu << "# Attached Screenshots (in order)\n";
         std::vector<std::string> uris;
         for (const auto& [fn, uri] : imgs) {
-            vu << "- " << fn << "\n";
+            vu << "- " << fn << ": " << shotMoment(fn) << "\n";
             uris.push_back(uri);
         }
+        if (!disputed.empty()) vu << "\n" << disputed;
         ++calls;
         const std::vector<ChatMessage> msgs{
             {"system", renderPrompt("validator/visual-review-system")},
@@ -841,6 +850,7 @@ static int llmValidator(const std::vector<std::string>& args)
         if (hasExistingSys && hasExistingChecks) {
             const auto preDefects = driveStrict ? checkDriveDefects(driveText) : std::vector<std::string>{};
             const VisualReviewOutcome preVis = runVisualReview(std::format("r{}-pre", round));
+            if (agent::providerStopped()) return 2;   // nothing more is judged: the job runs again when the provider answers (providerBound)
             if (!preDefects.empty() || !preVis.passed) skipAuditThisRound = true;
         }
 
@@ -850,7 +860,7 @@ static int llmValidator(const std::vector<std::string>& args)
         if (!skipAuditThisRound) {
             const agent::TokenScale measured = tokenScaleOf(sources);
             std::expected<ChatResult, std::string> auditReply = std::unexpected(std::string{"not run"});
-            for (int netTry = 0; netTry < 3; ++netTry) {
+            for (int netTry = 0; netTry < 3 && !agent::providerStopped(); ++netTry) {
                 if (netTry > 0) std::this_thread::sleep_for(seconds{3 * netTry});
                 const auto sourcesAt = [&](std::size_t room) { return "# Assembled Product Sources\n" + productSources(sources, driveText, room, measured.charsPerToken); };
                 const auto documentAt = [&](const std::string& whole) { return [&whole, &measured](std::size_t room) { return fitText(whole, measured.chars(room)) + "\n\n"; }; };
@@ -949,14 +959,19 @@ static int llmValidator(const std::vector<std::string>& args)
         }
         const bool testsPassedInitial = clean(rep);
         VisualReviewOutcome visInit = runVisualReview(std::format("r{}-init", round));
+        if (agent::providerStopped()) return 2;
         const bool passedInitial = testsPassedInitial && initDriveDefects.empty() && visInit.passed;
+        // The whole product was judged again and passed: what an earlier round left unresolved no longer stands (calc-haiku-10: a run whose last two rounds and
+        // final review passed failed on a finding of round 1). An unreviewed product clears nothing.
+        if (passedInitial && visInit.notRun.empty()) unresolvedCount = 0;
+        const std::string visWord = visInit.ran ? (visInit.passed ? "PASS" : "FAIL") : visInit.notRun.empty() ? "no screenshots" : "NOT REVIEWED";
 
         if (convergedAudit && passedInitial) {
-            reportMd << "## Round " << round << "\n- Status: **CONVERGED** (tests, scriptable UI checks, and visual review all PASS).\n\n";
+            reportMd << "## Round " << round << "\n- Status: **CONVERGED** (tests and scriptable UI checks PASS; visual review: " << visWord << ").\n\n";
             break;
         }
         if (roundNewTests.empty() && !updatedProjectChecks && passedInitial) {
-            reportMd << "## Round " << round << "\n- Status: No new `sys-*` tests or `project-checks.json` authored (all checks PASS).\n\n";
+            reportMd << "## Round " << round << "\n- Status: No new `sys-*` tests or `project-checks.json` authored (tests and drive PASS; visual review: " << visWord << ").\n\n";
             continue;
         }
         reportMd << "## Round " << round << "\n";
@@ -974,7 +989,7 @@ static int llmValidator(const std::vector<std::string>& args)
         }
         reportMd << "- Initial run: " << (testsPassedInitial ? "PASS" : "FAIL") << " (" << rep.leafCount() << " tests, " << rep.leafFailed() << " failed)";
         if (!initDriveDefects.empty()) reportMd << "; drive defects: " << initDriveDefects.size();
-        if (visInit.ran) reportMd << "; visual review: " << (visInit.passed ? "PASS" : "FAIL");
+        if (visInit.ran || !visInit.notRun.empty()) reportMd << "; visual review: " << visWord;
         reportMd << "\n";
         if (visInit.ran && !visInit.findings.empty()) reportMd << visInit.findings;
 
@@ -1010,6 +1025,9 @@ static int llmValidator(const std::vector<std::string>& args)
         auto bestSources = preRoundSources;
         const int initialFailed = rep.leafFailed() + static_cast<int>(rep.loadErrors.size() + rep.buildErrors.size() + initDriveDefects.size()) + visInit.severityScore;
         int bestFailed = initialFailed;
+        // What stands open: `factsOpen`, a failed test or drive check, which was run and is no opinion; `openVis`, a reviewer's findings, which can be wrong.
+        bool factsOpen = !testsPassedInitial || !initDriveDefects.empty(), visualDisputed = false;
+        VisualReviewOutcome openVis = visInit;
         std::vector<std::string> zoomedReads;   // whole answers, oldest first
         std::set<std::string> seenReads;
         int readRounds = 0;
@@ -1019,10 +1037,11 @@ static int llmValidator(const std::vector<std::string>& args)
             const std::string focus = driveText + "\n" + lastSummary + "\n" + extraNote;
             const auto curImgs = collectDriveImages(project);
             std::vector<std::string> repImageUris;
-            if (!curImgs.empty()) repImageUris.push_back(curImgs.front().second);   // attach primary drive.png so repair engineer sees current visual state
+            for (const auto& [name, uri] : curImgs)   // the page as it stands, and each shot a finding names: a finding is judged from the shot it is about
+                if (repImageUris.empty() || lastSummary.contains(name)) repImageUris.push_back(uri);
             std::expected<ChatResult, std::string> repReply = std::unexpected(std::string{"not run"});
             const agent::TokenScale measured = tokenScaleOf(curSources);
-            for (int netTry = 0; netTry < 3; ++netTry) {
+            for (int netTry = 0; netTry < 3 && !agent::providerStopped(); ++netTry) {
                 if (netTry > 0) std::this_thread::sleep_for(seconds{3 * netTry});
                 // Cache-friendly layout: stable prefix FIRST (request, brief, the sources by path, the test files), volatile diagnostics LAST (project checks,
                 // drive report, failing tests, reads, attempt note) so the prompt cache hits across retries.
@@ -1089,10 +1108,33 @@ static int llmValidator(const std::vector<std::string>& args)
                     --attempt;
                     continue;
                 }
-                extraNote = "Reply contained no === EDIT: ... === or === FILE: ... === blocks, and nothing it asked to read is new: reply with edits now.";
+                // No edit is the engineer's answer that nothing is to be repaired. A reviewer's finding can be wrong, so the review is asked once more with the
+                // reason, and its new verdict stands; what was run is not argued with (calc-haiku-10: "no repair is needed" six times, each refused as no edit).
+                if (!factsOpen && openVis.ran && !openVis.passed && !visualDisputed) {
+                    visualDisputed = true;
+                    const VisualReviewOutcome again = runVisualReview(std::format("r{}-a{}", round, attempt), "# Findings In Dispute\n" + openVis.findings +
+                                                                      "\n# Why The Repair Engineer Found Nothing To Repair\n" + fitText(repReply->content, documentRoom) + "\n");
+                    if (agent::providerStopped()) break;
+                    if (again.ran && again.passed) {
+                        fixed = true;
+                        unresolvedCount = 0;
+                        reportMd << "- Nothing to repair (attempt " << attempt << "): the visual review, given the engineer's reason, withdrew its findings.\n\n";
+                        if (runStore) (void)runStore->setState(issueKey, sub0canvas::ItemState::verified, "validator", "the visual review withdrew its findings");
+                        break;
+                    }
+                    if (again.ran) {
+                        openVis = again;
+                        lastSummary = formatFailureSummary(rep) + "\nVisual review findings:\n" + again.findings;
+                    }
+                }
+                extraNote = renderPrompt(factsOpen ? "validator/repair-facts-stand" : "validator/repair-findings-stand");
+                const agent::ModelCall asked{std::format("call/validator/repair/r{}-a{}", round, attempt), std::format("validator repair r{} a{}", round, attempt), "validator",
+                                             std::format("repair-r{}", round), "validator", attempt, calls};
+                if (model.refused(asked, "repair-without-edits", extraNote, repReply->content) >= 2) break;   // answered the same way twice running
                 continue;
             }
 
+            model.accepted({"", "", "validator", std::format("repair-r{}", round), "validator", attempt, calls});
             // Snapshot modified files so we can roll back cleanly on L1 regression or patch mismatch.
             std::map<std::string, std::optional<std::string>> snapshot;
             std::vector<PlanFile> acceptedEdits;
@@ -1162,6 +1204,8 @@ static int llmValidator(const std::vector<std::string>& args)
                 (void)refreshDrive();
                 curDriveDefects = driveStrict ? checkDriveDefects(driveText) : std::vector<std::string>{};
                 if (curDriveDefects.empty() || testsClean) curVis = runVisualReview(std::format("r{}-a{}", round, attempt));
+                if (agent::providerStopped()) break;
+                if (!curVis.ran && !openVis.passed) curVis = openVis;   // nobody looked again: what was found still stands
                 if (!curDriveDefects.empty()) {
                     lastSummary += "\nDrive defects:\n";
                     for (const auto& dd : curDriveDefects) lastSummary += "- " + dd + "\n";
@@ -1170,6 +1214,8 @@ static int llmValidator(const std::vector<std::string>& args)
                     lastSummary += "\nVisual review findings:\n" + curVis.findings;
                 }
             }
+            factsOpen = !testsClean || !curDriveDefects.empty();
+            openVis = curVis;
             const int curFailed = fullRep.leafFailed() + static_cast<int>(fullRep.loadErrors.size() + fullRep.buildErrors.size() + curDriveDefects.size()) + curVis.severityScore;
             if (fullRep.leafCount() > 0 && fullRep.loadErrors.empty() && fullRep.buildErrors.empty() && curFailed < bestFailed) {
                 bestFailed = curFailed;
@@ -1189,6 +1235,10 @@ static int llmValidator(const std::vector<std::string>& args)
             }
         }
 
+        if (agent::providerStopped()) {   // an edit nobody judged is not kept
+            for (const auto& [path, body] : bestSources) files::writeFile(project / path, body);
+            return 2;
+        }
         if (!fixed) {
             for (const auto& [path, body] : bestSources) files::writeFile(project / path, body);
             ++unresolvedCount;
@@ -1234,6 +1284,7 @@ static int llmValidator(const std::vector<std::string>& args)
     }
 
     const VisualReviewOutcome finalVis = runVisualReview("final");
+    if (agent::providerStopped()) return 2;   // before the report, the store and any roll back of an enhancement
     if (!finalVis.notRun.empty()) reportMd << "## Final Visual Review\n- **NOT REVIEWED**: nobody looked at the screenshots (" << finalVis.notRun << ")\n\n";
     if (finalVis.ran) {
         reportMd << "## Final Visual Review\n- **" << (finalVis.passed ? "PASS" : "FAIL") << "**\n";

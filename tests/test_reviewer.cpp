@@ -184,6 +184,69 @@ int main()
         CHECK(slurp(d / "validator" / "compose.ndjson").contains("\"view\""));
         removeTree(d);
     }
+    {   // the visual review's findings, the engineer's answer that nothing is to be repaired, and a provider that stops answering
+        const fs::path d = workflow("validator-nothing");
+        failedAttempt(d, 1, defective());
+        const fs::path product = d / "product";
+        fs::remove_all(product);
+        fs::copy(attemptDir(d, 1) / "ws", product, fs::copy_options::recursive);
+        std::string sound = slurp(product / kFile);
+        sound.replace(sound.find("v = v / d"), 9, "v = v % d");
+        std::ofstream(product / kFile, std::ios::binary) << sound;
+        for (const char* shot : {"drive.png", "drive-empty.png", "drive-sum.png"}) std::ofstream(product / shot, std::ios::binary) << "\x89PNG" << shot;
+        const std::string finding = "VISUAL_VERDICT: fail\nVISUAL_FINDING | major | drive-empty.png | the message is shown, which is fine\n";
+        const std::string limit = "engine_unavailable: claude reported an error: success You've hit your 5-hour limit \u00b7 resets 12:30am (Europe/London)";
+        const auto validate = [&](const std::string& profile, const char* rounds) {
+            return sub0squad::runLlmValidator({"--workflow-dir", d.string(), "--request", "Write a calculator", "--engine", profile + ",ctx=65536", "--validation-rounds", rounds, "--repair-attempts", "6"});
+        };
+        {   // the review is asked again with the reason, and withdraws: nothing is unresolved (calc-haiku-10: "no repair is needed" was refused six times)
+            int reviews = 0, repairs = 0, shown = 0;
+            std::string again;
+            fake::Engine engine([&](const fake::Request& r, int) -> fake::Reply {
+                const std::string all = r.all();
+                if (all.contains("VISUAL & UX REVIEWER")) { if (++reviews == 1) return {finding}; if (reviews == 2) again = all; return {"VISUAL_VERDICT: pass\n"}; }
+                if (!all.contains("REPAIR ENGINEER")) return {"CONVERGED\n"};
+                ++repairs;
+                shown = r.images;
+                return {"NOTHING TO REPAIR: the message is what the brief asks for\n"};
+            });
+            CHECK_EQ(validate(engine.profile(), "1"), 0);
+            CHECK_EQ(repairs, 1);
+            CHECK_EQ(shown, 2);   // the page as it stands and the shot the finding names, not the third
+            CHECK(again.contains("# Findings In Dispute") && again.contains("the message is what the brief asks for") && again.contains("not its first state"));
+            CHECK(slurp(d / "validation-report.md").contains("withdrew its findings"));
+        }
+        {   // a review that stands by its findings: the engineer is told so, and a second answer without an edit ends the round; a later clean round clears it
+            int reviews = 0, repairs = 0;
+            fake::Engine engine([&](const fake::Request& r, int) -> fake::Reply {
+                const std::string all = r.all();
+                if (all.contains("VISUAL & UX REVIEWER")) return {++reviews <= 2 ? finding : "VISUAL_VERDICT: pass\n"};
+                if (!all.contains("REPAIR ENGINEER")) return {"CONVERGED\n"};
+                ++repairs;
+                return {"No repair is needed.\n"};
+            });
+            CHECK_EQ(validate(engine.profile(), "2"), 0);
+            CHECK_EQ(repairs, 2);
+            const std::string report = slurp(d / "validation-report.md");
+            CHECK(report.contains("**UNRESOLVED**") && report.contains("## Final Visual Review\n- **PASS**"));
+        }
+        {   // a spent limit is no judgement: nothing is asked after it, no report is written over, and the job ends stopped, with its class (HTTP 502 it was)
+            const fs::path runDir = d / "job";
+            fs::create_directories(runDir);
+            sub0platform::setEnvironment("SUB0SQUAD_RUN_DIR", runDir.string());
+            int calls = 0;
+            fake::Engine engine([&](const fake::Request&, int) -> fake::Reply { return ++calls == 1 ? fake::Reply{"CONVERGED\n"} : fake::Reply{.content = limit, .status = 502}; });
+            const std::string before = slurp(d / "validation-report.md");
+            CHECK_EQ(validate(engine.profile(), "3"), 2);
+            CHECK_EQ(calls, 2);
+            CHECK(slurp(runDir / "result.json").contains("\"failureClass\":\"quota_exhausted\""));
+            CHECK_EQ(slurp(d / "validation-report.md"), before);
+            sub0platform::setEnvironment("SUB0SQUAD_RUN_DIR", "");
+            fake::Engine well([&](const fake::Request& r, int) -> fake::Reply { return {r.all().contains("VISUAL & UX REVIEWER") ? "VISUAL_VERDICT: pass\n" : "CONVERGED\n"}; });
+            CHECK_EQ(validate(well.profile(), "1"), 0);   // the stop is that job's, not the next one's
+        }
+        removeTree(d);
+    }
     {   // a validation check that expects the wrong thing is corrected; one that is emptied is refused
         const std::map<std::string, std::string> files{{"tests/sys-e2e-r1.test.mjs", "test('a', () => { assert.equal(x, 32); });\n"}};
         const auto corrected = sub0squad::applyRepairReply("=== FILE: tests/sys-e2e-r1.test.mjs ===\ntest('a', () => { assert.equal(x, 12); });\n=== END FILE ===\n", files, {});
