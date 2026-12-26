@@ -1,6 +1,6 @@
 # Gemini (`agy`) Endpoint Review & Ladder Runs (2026-12-26)
 
-Status: rung 1 proven across Hydrogen (`asked` and `ambitious`), Helium, and Neon (2026-12-26). Backlog: [../core/backlog.md](../core/backlog.md). Companion: [claude-endpoint-review-2026-12-24.md](claude-endpoint-review-2026-12-24.md).
+Status: rung 1 proven across Hydrogen (`asked` and `ambitious`, including prompt-cache & preamble fix), Helium, and Neon (2026-12-26). Backlog: [../core/backlog.md](../core/backlog.md). Companion: [claude-endpoint-review-2026-12-24.md](claude-endpoint-review-2026-12-24.md).
 
 This session integrates Gemini models through the installed Antigravity CLI (`agy` 1.5.29) alongside the existing Claude and Qwen bridges, verifies zero-model integration and safety guards, probes the live bridge, resolves two harness defects found on smaller runs first, and proves the tiny calculator across `gemini-4-hydrogen-low` (`asked` + `ambitious`), `gemini-helium-low`, and `gemini-4-neon-medium`.
 
@@ -92,8 +92,61 @@ All runs used `docs/proving/element-runs/request-calculator-tiny.txt`. Every Gem
 ### Open follow-ups
 
 1. **`project wait` when `Action::pause` raises a blocking request with 0 active jobs:** When `test-app-arithmetic` paused via `Action::pause`, `w-000001` stayed `state == running` with `0 active` jobs while waiting on blocking request `r-1`, so `project wait` without `--timeout` waited indefinitely. Always pass `--timeout` or inspect `request list` — worth fixing `workflowTerminal` or `Action::pause` to transition/report cleanly.
-2. **`agy` per-call preamble (~13.5k tokens):** Every fresh `agy` process sends ~13.5k tokens of built-in tool/system preamble, inflating notional list USD and 5-hour quota burn. Reusing a warmed `--input-format stream-json` process for chat roles is a future optimisation option.
+2. **Cross-call prefix caching in `agy` vs direct Gemini API:** See the prompt-caching section below. Under `agy`, separate `[system, user]` calls sharing 10–37 KB prefixes cannot share Gemini's implicit cache across processes without leaking history. Only a direct Gemini Developer API backend (with an owner-supplied API key, 0 preamble overhead, and clean token-0 prefix matching) would unlock cross-call caching matching Qwen/Claude.
 3. **Not yet tested on Gemini:** multi-rung `ladder-1` live escalation (`hydrogen -> helium -> neon`), `gemini-4-carbon`, and rung 2 (Lylat Wars).
+
+## Prompt-cache & preamble investigation and fix (2026-12-26)
+
+### Root cause comparison (Qwen vs Claude vs Gemini/`agy`)
+
+| Backend | How implicit/prefix caching works | Cross-call cache hit (shared `[system, user]` prefix) | Preamble overhead / call |
+|---|---|---|---|
+| **Qwen** (`llama-server` on `8095`) | Direct HTTP, clean KV prefix reuse from token 0 | Works automatically (~43% chat / ~24% worker cache read) | ~0 tokens |
+| **Claude** (`claude -p` on `8193`) | `claude_bridge.py` `Prefixes` moves shared prefix lines into `--system-prompt-file`, which the CLI marks for caching | Works (~29% chat / ~28% worker / ~47% visual reviewer) | ~250 tokens |
+| **Gemini** (`agy` 1.5.29 on `8195`, before fix) | Per-conversation cache affinity only (`conversation_id` metadata injected per process) | **0%** across separate `agy` processes (82/82 single-turn calls returned `cacheRead = 0`, even with fixed `cwd` and identical >5.5k–21k prefixes) | **~13,568 tokens** (built-in tool declarations) |
+
+Probing also established two positive levers inside `agy` 1.5.29:
+
+1. **Minimal workspace-local custom agents** (`.agents/agents/squad-text.md` with `tools: []`, `skills: []`, `commandExecutionPolicy: off`; `.agents/agents/squad-vision.md` with `tools: [read_file]`, `skills: []`) cut the text preamble from **13,568 → 3,093 tokens (-77%)** and the vision preamble from **13,568 → 5,525 tokens (-59%)**, while keeping `read_file` working cleanly on attached PNGs (`errs=[]`).
+2. **Intra-conversation resume (`--conversation <id>`)** hits Gemini's implicit cache at **65%–90%** (`4,248 / 6,546` in the live bridge micro-probe; `7,570 / 9,762` = **77.5%** on a real planner retry turn in `calc-gemini-hydrogen-3`). Because `agy` reports **cumulative** `result.usage` (`input_tokens`, `cache_read_tokens`, `output_tokens`, `thinking_tokens`, `num_turns`) across resumed turns, per-turn billing must subtract the previous cumulative totals.
+
+### Fix implemented
+
+- [gemini_cli.py](../../validation/engines/gemini_cli.py):
+  - `write_agent()` writes `squad-text.md` (`tools: []`, `skills: []`) or `squad-vision.md` (`tools: [read_file]`, `skills: []`) into the isolated `cwd/.agents/agents/`, placing the system prompt inside the agent file body. Existing `settings_for()` deny lists remain as defence-in-depth.
+  - `delta_usage()` converts `agy`'s cumulative totals to per-turn deltas (with error-path subtraction and a defensive fallback if counters decrease).
+  - `Session` owns one isolated `cwd`, custom agent, monotonically numbered images across turns, and `conversation_id`, cleaning the transient saved conversation on `close()`. `call()` delegates to `Session`.
+- [gemini_bridge.py](../../validation/engines/gemini_bridge.py):
+  - `SessionPool` (`--session-ttl` default `240` s, `--max-sessions` default `16`) reuses idle sessions **only** for exact multi-turn transcript extensions (user follow-up or assistant-last continuation), keyed by `(slug, has_images, transcript_digest)` with per-image SHA-256 digests so distinct screenshots never collide. Unrelated single-turn calls never share a conversation.
+  - Dead/evicted pooled conversations that fail with zero usage transparently retry on a fresh session; `SIGTERM` and shutdown drain and clean every pooled conversation.
+  - `calls.jsonl` records `reused: true|false` per call.
+- [test_gemini_bridge.py](../../validation/engines/test_gemini_bridge.py): expanded from 19 to **28 zero-model tests** covering custom agent generation, cumulative-to-delta accounting, multi-turn chains, assistant continuations, unrelated-call isolation, image-hash isolation, dead-session fallback, resumed-turn error delta charging, TTL eviction, and `--session-ttl 0`.
+
+### Live bridge micro-probe (`gemini-4-hydrogen-low`, port `8195`)
+
+- Call 1 (`[sys 2 KB, u1 16 KB]`): `"OK"`, `prompt_tokens: 6,305` (down from ~18k), `cached_tokens: 0`, `reused: false`, notional `US$0.009683`.
+- Call 2 (`[sys, u1, a1, u2]`): `"QUARTZ"` (recalled Turn 1's codeword), `prompt_tokens: 6,546`, **`cached_tokens: 4,248` (64.9%)**, fresh input `2,298`, `reused: true`, notional `US$0.003908` (**-59.6%** vs Call 1).
+- Call 3 (`[sys, u_unrelated]`): `"ISOLATED"`, `prompt_tokens: 3,431`, `cached_tokens: 0`, `reused: false`, notional `US$0.005341`.
+- Teardown via `SIGTERM` removed all 3 probe conversations.
+
+### Before / after calculator results (`gemini-4-hydrogen-low`, `full-polish`)
+
+Both post-fix runs passed `project check-record w-000001` (`"the run's files and its record agree"`), produced `0` harness diagnostics, `0` blind failures, `0` errors, `0` tool denials, and left `0` saved `agy` conversations.
+
+| Run | Scope | Calls (`reused`) | Input tokens (fresh + cached) | Fresh uncached | Cache read | Single-call avg fresh | Vision avg (fresh + cached) | Notional USD | 5-hour quota used | Tests |
+|---|---|---|---|---|---|---|---|---|---|---|
+| `calc-gemini-hydrogen-2` *(before)* | `asked` | 19 (`0`) | 425,926 | 363,882 | 14.6% | 18,556 (15 calls) | 21,385 + 15,511 (4 calls) | US$0.7179 | ~13% | 13/13 |
+| `calc-gemini-hydrogen-3` *(after)* | `asked` | 20 (`1`) | **214,982 (-49.5%)** | **177,490 (-51.2%)** | **17.4%** *(reused: 77.5%)* | **8,126 (-56.2%)** | **13,349 + 7,480 (-43.5% total)** | **US$0.4400 (-38.7%)** | **~2%** *(98% left)* | 14/14 |
+| `calc-gemini-hydrogen-full-1` *(before)* | `ambitious` | 29 (`0`) | 685,459 | 615,005 | 10.3% | 20,084 (25 calls) | 28,226 + 17,613 (4 calls) | US$1.3571 | ~6% | 22/22 |
+| `calc-gemini-hydrogen-full-2` *(after)* | `ambitious` | 27 (`0`)\* | **308,458 (-55.0%)** | **273,785 (-55.5%)** | **11.2%** | **9,171 (-54.3%)** | **15,709 + 8,668 (-46.8% total)** | **US$0.7778 (-42.7%)** | **~4%** *(94% left)* | 15/15 |
+
+\*In `calc-gemini-hydrogen-full-2`, `dev-app-page` / `test-app-page` hit a genuine `reviseTests` + `retry` loop (`7` worker calls vs `4` in `full-1`) and still used fewer total worker input tokens (`71,029` vs `76,464`, **-46.9% per worker call**); the planner had no card-refusal multi-turn retries (`reused=0`).
+
+Quota (`agy usage`): after the 15:30 GMT reset, `calc-gemini-hydrogen-3` + `calc-gemini-hydrogen-full-2` combined consumed only **6% of the 5-hour limit** (94% remaining) and **2% of the weekly limit** (79% → 77% remaining).
+
+### Remaining trade-off: `agy` vs direct Gemini API
+
+Minimal custom agents eliminate ~10.4k/call of preamble bloat and `--conversation` pooling caches exact multi-turn extensions cleanly at ~65%–78% hit rates. However, Squad's planner/designer also issue many independent `[system, user]` calls sharing 10–37 KB prefixes; under `agy`, those cannot safely share a conversation without leaking prior replies across tasks. Matching Qwen's/Claude's cross-call prefix caching would require an optional direct Gemini Developer API backend (owner-provided `GEMINI_API_KEY`, not enabled without owner approval).
 
 ## Multi-rung `ladder-1` configuration (next proving step)
 

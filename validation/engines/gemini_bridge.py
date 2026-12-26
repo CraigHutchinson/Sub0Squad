@@ -15,11 +15,15 @@ go on from where it stopped. Gemini calls through `agy` report token counts rath
 """
 
 import argparse
+import collections
+import hashlib
 import json
 import re
 import shutil
+import signal
 import sys
 import threading
+import time
 from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 
@@ -32,9 +36,13 @@ LOOPBACK_HOSTS = ("127.0.0.1", "localhost")
 MAX_BODY = 8 * 1024 * 1024
 STATUS = {"quota_exhausted": 402, "rate_limited": 429, "auth_required": 401, "engine_timeout": 504}
 DATA_URI = re.compile(r"^data:(image/(?:png|jpeg|gif|webp));base64,([A-Za-z0-9+/=]+)$")
+CONTINUE_PROMPT = (
+    "Your last reply above is unfinished. Output only what comes next, starting exactly where it stops: "
+    "no repetition, no preamble, no fence."
+)
 
 
-def text_of(content, images):
+def text_of(content, images, image_hashes=None):
     """A message's text: a plain string, or the text parts of a list. Data-URI images are appended to `images`; anything else is refused."""
     if isinstance(content, str):
         return content
@@ -46,9 +54,18 @@ def text_of(content, images):
         found = DATA_URI.match(str((part.get("image_url") or {}).get("url", ""))) if part.get("type") == "image_url" else None
         if not found:
             raise ValueError("a message part that is neither text nor an image in a data URI")
-        images.append(found.groups())
-        texts.append(f"[image {len(images)}: image-{len(images)}{gemini_cli.MIME_EXT[found.group(1)]}]")
+        media_type, b64_data = found.groups()
+        images.append((media_type, b64_data))
+        if image_hashes is not None:
+            image_hashes.append(hashlib.sha256(b64_data.encode("ascii")).hexdigest()[:16])
+        texts.append(f"[image {len(images)}: image-{len(images)}{gemini_cli.MIME_EXT[media_type]}]")
     return "\n".join(texts)
+
+
+def transcript_digest(normalized_messages):
+    """Stable SHA-256 digest of a normalized message list (role, text, and per-message image hashes)."""
+    encoded = json.dumps(normalized_messages, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    return hashlib.sha256(encoded).hexdigest()
 
 
 def render(messages):
@@ -60,18 +77,116 @@ def render(messages):
         parts.append(m["content"] if index == 0 and m["role"] == "user" else
                      ("[your earlier reply]\n" if m["role"] == "assistant" else "[message to you]\n") + m["content"])
     if turns and turns[-1]["role"] == "assistant":
-        parts.append("[message to you]\nYour last reply above is unfinished. Output only what comes next, starting exactly where it stops: "
-                     "no repetition, no preamble, no fence.")
+        parts.append("[message to you]\n" + CONTINUE_PROMPT)
     return system, "\n\n".join(parts)
+
+
+class SessionPool:
+    """Pool of idle `gemini_cli.Session` objects keyed by `(slug, has_images, transcript_digest)`.
+
+    Sessions are checked out exclusively for exact multi-turn extensions only; unrelated calls never share a conversation.
+    """
+
+    def __init__(self, ttl=240, max_sessions=16):
+        self.ttl = max(0, int(ttl))
+        self.max_sessions = max(0, int(max_sessions))
+        self.lock = threading.Lock()
+        self.entries = collections.OrderedDict()
+
+    @property
+    def enabled(self):
+        return self.ttl > 0 and self.max_sessions > 0
+
+    def _collect_expired(self, now):
+        expired = []
+        for key in list(self.entries.keys()):
+            if now - self.entries[key].last_used > self.ttl:
+                expired.append(self.entries.pop(key))
+        return expired
+
+    def checkout(self, slug, norm_messages, trailing_images):
+        """Return `(session, delta_prompt, delta_images)` if `norm_messages` extends a pooled session, else `(None, None, None)`."""
+        if not self.enabled:
+            return None, None, None
+        now = time.monotonic()
+        candidate_keys = []
+        delta_prompt = None
+        delta_images = []
+        if len(norm_messages) >= 3 and norm_messages[-1]["role"] == "user":
+            parent_digest = transcript_digest(norm_messages[:-1])
+            if trailing_images:
+                candidate_keys = [(slug, True, parent_digest)]
+            else:
+                candidate_keys = [(slug, False, parent_digest), (slug, True, parent_digest)]
+            delta_prompt = norm_messages[-1]["content"]
+            delta_images = list(trailing_images)
+        elif len(norm_messages) >= 2 and norm_messages[-1]["role"] == "assistant" and not trailing_images:
+            parent_digest = transcript_digest(norm_messages)
+            candidate_keys = [(slug, False, parent_digest), (slug, True, parent_digest)]
+            delta_prompt = CONTINUE_PROMPT
+            delta_images = []
+        if not candidate_keys:
+            expired = []
+            with self.lock:
+                expired = self._collect_expired(now)
+            for session in expired:
+                session.close()
+            return None, None, None
+        chosen = None
+        with self.lock:
+            expired = self._collect_expired(now)
+            for key in candidate_keys:
+                if key in self.entries:
+                    chosen = self.entries.pop(key)
+                    break
+        for session in expired:
+            session.close()
+        if chosen is None:
+            return None, None, None
+        return chosen, delta_prompt, delta_images
+
+    def checkin(self, key, session):
+        """Store an idle session under `key`, evicting and closing expired or LRU entries outside the lock."""
+        if not self.enabled or not session.conversation_id:
+            session.close()
+            return
+        to_close = []
+        now = time.monotonic()
+        with self.lock:
+            to_close.extend(self._collect_expired(now))
+            if key in self.entries:
+                to_close.append(self.entries.pop(key))
+            self.entries[key] = session
+            self.entries.move_to_end(key)
+            while len(self.entries) > self.max_sessions:
+                _, evicted = self.entries.popitem(last=False)
+                to_close.append(evicted)
+        for old in to_close:
+            old.close()
+
+    def close(self):
+        """Drain and close every pooled session."""
+        with self.lock:
+            remaining = list(self.entries.values())
+            self.entries.clear()
+        for session in remaining:
+            session.close()
 
 
 class Bridge:
     def __init__(self, args, meter):
         self.args, self.meter = args, meter
         self.lock = threading.Lock()
+        self.pool = SessionPool(
+            ttl=getattr(args, "session_ttl", 240),
+            max_sessions=getattr(args, "max_sessions", 16),
+        )
         self.log = Path(args.log).resolve() if args.log else None
         if self.log:
             self.log.mkdir(parents=True, exist_ok=True)
+
+    def close(self):
+        self.pool.close()
 
     def effort_of(self, request):
         effort = request.get("reasoning_effort") or (request.get("chat_template_kwargs") or {}).get("reasoning_effort")
@@ -89,22 +204,58 @@ class Bridge:
         effort = self.effort_of(request)
         return gemini_cli.normalize_model(named, effort)
 
+    def _finish_session(self, slug, norm_messages, session, result):
+        if self.pool.enabled and session.conversation_id:
+            next_transcript = norm_messages + [{"role": "assistant", "content": result["text"], "images": []}]
+            self.pool.checkin((slug, session.has_images, transcript_digest(next_transcript)), session)
+        else:
+            session.close()
+
     def complete(self, request):
-        """One reply from `gemini_cli.call`. Raises `gemini_cli.GeminiError`; caller reserves and charges."""
-        images = []
-        messages = [{"role": str(m["role"]), "content": text_of(m.get("content"), images)} for m in request["messages"]]
+        """One reply via a pooled `gemini_cli.Session` on exact extensions, else a fresh session. Raises `gemini_cli.GeminiError`."""
+        all_images = []
+        plain_messages = []
+        norm_messages = []
+        last_images = []
+        for idx, m in enumerate(request["messages"]):
+            msg_images = []
+            msg_hashes = []
+            content = text_of(m.get("content"), msg_images, msg_hashes)
+            role = str(m["role"])
+            plain_messages.append({"role": role, "content": content})
+            norm_messages.append({"role": role, "content": content, "images": msg_hashes})
+            all_images.extend(msg_images)
+            if idx == len(request["messages"]) - 1:
+                last_images = msg_images
         base, effort, slug = self.model_of(request)
-        system, prompt = render(messages)
-        result = gemini_cli.call(
+        session, delta_prompt, delta_images = self.pool.checkout(slug, norm_messages, last_images)
+        if session is not None:
+            try:
+                result = session.send(delta_prompt, images=delta_images, timeout=self.args.timeout)
+            except gemini_cli.GeminiError as error:
+                session.close()
+                if error.kind == "engine_unavailable" and not any((error.usage or {}).values()):
+                    pass  # stale/evicted conversation; retry cleanly on a fresh session
+                else:
+                    raise
+            else:
+                self._finish_session(slug, norm_messages, session, result)
+                return dict(result, baseModel=base, systemChars=0, messageChars=len(delta_prompt)), effort
+        system, prompt = render(plain_messages)
+        session = gemini_cli.Session(
             self.args.cli,
             slug,
             system,
-            prompt,
-            images=images,
+            has_images=bool(all_images),
             effort=effort,
-            timeout=self.args.timeout,
             keep_conversation=self.args.keep_conversations,
         )
+        try:
+            result = session.send(prompt, images=all_images, timeout=self.args.timeout)
+        except Exception:
+            session.close()
+            raise
+        self._finish_session(slug, norm_messages, session, result)
         return dict(result, baseModel=base, systemChars=len(system), messageChars=len(prompt)), effort
 
     def note(self, record):
@@ -198,6 +349,7 @@ def handler_for(bridge):
                     seconds=result["seconds"],
                     turns=result["turns"],
                     denied=result["denied"],
+                    reused=bool(result.get("reused")),
                     systemChars=result["systemChars"],
                     messageChars=result["messageChars"],
                 )
@@ -236,11 +388,13 @@ def main(argv):
     parser.add_argument("--timeout", type=int, default=600, help="seconds one call may take")
     parser.add_argument("--log", help="directory for calls.jsonl (counts, cost and timing, no texts)")
     parser.add_argument("--cli", nargs="+", default=None, help="the command to run instead of `agy` (tests use a stand-in)")
+    parser.add_argument("--session-ttl", type=int, default=240, help="seconds to keep idle multi-turn agy sessions (0 disables pooling)")
+    parser.add_argument("--max-sessions", type=int, default=16, help="maximum idle multi-turn agy sessions kept in the pool")
     parser.add_argument("--keep-conversations", action="store_true", help="keep transient agy conversations instead of cleaning them")
     parser.add_argument("--ledger", type=Path, default=LEDGER, help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
-    if args.slots < 1 or not 1 <= args.port <= 65535:
-        parser.error("slots must be positive and port must be valid")
+    if args.slots < 1 or not 1 <= args.port <= 65535 or args.session_ttl < 0 or args.max_sessions < 0:
+        parser.error("slots must be positive, port valid, and session-ttl/max-sessions non-negative")
     budget = bridge_core.BridgeBudget(args.ledger, args.port)
     if (done := bridge_core.budget_command(parser, args, budget)) is not None:
         return done
@@ -265,13 +419,20 @@ def main(argv):
     with bridge_core.BridgeServer(("127.0.0.1", args.port), None, args.slots) as server:
         meter = bridge_core.Meter(args.ledger, args.cap, args.max_calls, args.slots, args.port)
         meter.budget.recover_interrupted()
-        server.RequestHandlerClass = handler_for(Bridge(args, meter))
+        bridge = Bridge(args, meter)
+        server.RequestHandlerClass = handler_for(bridge)
+        def _stop_on_sigterm(_signum, _frame):
+            raise KeyboardInterrupt
+        prev_sigterm = signal.signal(signal.SIGTERM, _stop_on_sigterm)
         print(f"gemini_bridge: {args.model} (effort {args.effort}) on http://127.0.0.1:{args.port}/v1; budget "
               + json.dumps(meter.report()["budget"]) + "; PROMPTS LEAVE THIS MACHINE", flush=True)
         try:
             server.serve_forever()
         except KeyboardInterrupt:
             pass
+        finally:
+            signal.signal(signal.SIGTERM, prev_sigterm)
+            bridge.close()
         print("gemini_bridge: " + json.dumps(meter.report()), flush=True)
     return 0
 

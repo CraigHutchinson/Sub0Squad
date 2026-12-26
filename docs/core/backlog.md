@@ -21,7 +21,7 @@ each hosted rung needs the owner's go-ahead and cap ([claude endpoint review](..
 
 | Rung | Product | qwen | Claude Haiku 5.5 | Claude Sonnet 5.6 | Gemini (`agy` 1.5.29) |
 |---|---|---|---|---|---|
-| 1 | The tiny calculator (`docs/proving/element-runs/request-calculator-tiny.txt`) | the gate (calc runs) | next: probe, then run (cap $5) | after Haiku (cap $40) | proven: `gemini-4-hydrogen-low` (`asked` + `ambitious`), `gemini-helium-low`, `gemini-4-neon-medium` ([review](../sessions/gemini-endpoint-review-2026-12-26.md)) |
+| 1 | The tiny calculator (`docs/proving/element-runs/request-calculator-tiny.txt`) | the gate (calc runs) | next: probe, then run (cap $5) | after Haiku (cap $40) | proven: `gemini-4-hydrogen-low` (`asked` + `ambitious`, incl. post-cache-fix `hydrogen-3`/`full-2`: -50–55% input, -39–43% notional USD), `gemini-helium-low`, `gemini-4-neon-medium` ([review](../sessions/gemini-endpoint-review-2026-12-26.md)) |
 | 2 | Lylat Wars | after rung 1 | after rung 1 | after rung 1 | after rung 1 |
 
 **Order of runs on a rung (owner, 2026-12-24).** Haiku-class runs, with `--harness-diagnostics`, until the diagnostics and the clean-run bar are quiet;

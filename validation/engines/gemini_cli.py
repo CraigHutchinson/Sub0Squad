@@ -6,14 +6,19 @@ Model and effort handling. `agy` rejects combining an effort-suffixed `--model` 
 module resolves `(model, effort)` to the exact `agy models` slug (`<base>-<effort>`) and never passes `--effort`.
 
 Tool containment and images. Calls run in an isolated temporary directory with `--input-format stream-json --output-format stream-json
---disable-slash-commands` and a session-only `--settings` JSON file (written outside the call's cwd) denying shell, write, URL, and MCP tools. When no
-images are attached, `read_file` is also denied (`toolPermission: "strict"`). Because `agy --input-format stream-json` accepts `text` content blocks only,
-attached data-URI images are decoded into `image-1.<ext>`, ... in the isolated cwd, `read_file` is permitted under `request-review` with
-`allowNonWorkspaceAccess: false`, and the prompt directs the model to inspect those files first.
+--disable-slash-commands`, a workspace-local minimal custom agent (`.agents/agents/squad-text.md` with `tools: []`, or `squad-vision.md` with
+`tools: [read_file]`, both `skills: []` and `commandExecutionPolicy: off`) to trim `agy`'s default ~13.5k-token tool preamble, and a session-only
+`--settings` JSON file (written outside the call's cwd) denying shell, write, URL, and MCP tools as defense-in-depth. When no images are attached,
+`read_file` is also denied (`toolPermission: "strict"`). Because `agy --input-format stream-json` accepts `text` content blocks only, attached data-URI
+images are decoded into `image-1.<ext>`, ... in the isolated cwd, `read_file` is permitted under `request-review` with `allowNonWorkspaceAccess: false`,
+and the prompt directs the model to inspect those files first.
 
-Usage accounting. In `agy`'s `result.usage`, `input_tokens` is fresh uncached input only, `cache_read_tokens` is cached input, and `output_tokens`
-already includes `thinking_tokens`. Gemini implicit caching has no separate cache-write surcharge (`cacheWrite = 0`). Each call's transient saved
-conversation is removed best-effort with `agy conversations clean --yes <conversation_id>` unless `keep_conversation=True`.
+Sessions and usage accounting. `Session` keeps one isolated `cwd`, custom agent, and `conversation_id` across exact multi-turn extensions via
+`--conversation <id>`, unlocking Gemini's intra-conversation implicit cache. In `agy`'s `result.usage`, `input_tokens` is fresh uncached input only,
+`cache_read_tokens` is cached input, and `output_tokens` already includes `thinking_tokens`. Across resumed turns `agy` reports cumulative totals, so
+`delta_usage` subtracts the previous turn's totals for per-turn billing. Gemini implicit caching has no separate cache-write surcharge
+(`cacheWrite = 0`). Each session's transient saved conversation is removed best-effort with `agy conversations clean --yes <conversation_id>` on
+`close()` unless `keep_conversation=True`.
 """
 import base64
 import binascii
@@ -26,6 +31,8 @@ from pathlib import Path
 
 import prices
 
+TEXT_AGENT = "squad-text"
+VISION_AGENT = "squad-vision"
 EFFORTS = ("low", "medium", "high", "xhigh", "max")
 MODEL_EFFORTS = {
     "gemini-4-hydrogen": ("low", "medium", "high", "xhigh"),
@@ -66,12 +73,16 @@ FAILURES = (
 )
 NO_TOOL_HEADER = (
     "[Execution constraint]\n"
-    "This is a single-turn text completion request. Do not call any tools; answer directly with text only.\n\n"
+    "Answer directly with text only. Do not call any tools.\n\n"
 )
 IMAGE_HEADER = (
     "[Execution constraint]\n"
-    "This is a single-turn completion with local image file(s) attached at these absolute paths: {names}. "
-    "Use read_file with those exact absolute path(s) first, then answer directly with text only. Do not call any other tool.\n\n"
+    "You have read_file to inspect attached local image files. Read every attached absolute path first, then answer directly with text only. "
+    "Do not call any other tool.\n\n"
+)
+IMAGE_FILES_HEADER = (
+    "[Attached local image files]\n"
+    "Read these exact absolute path(s) with read_file first, then answer with text only: {names}\n\n"
 )
 
 
@@ -133,9 +144,46 @@ def settings_for(has_images):
     }
 
 
-def command(cli, slug, settings_file, timeout):
+def write_agent(cwd, has_images, system):
+    """Write a minimal workspace-local custom agent into `cwd/.agents/agents/` and return its name."""
+    agents_dir = Path(cwd) / ".agents" / "agents"
+    agents_dir.mkdir(parents=True, exist_ok=True)
+    if has_images:
+        name = VISION_AGENT
+        frontmatter = (
+            "---\n"
+            f"name: {name}\n"
+            "description: Minimal visual inspection using read_file only.\n"
+            "mainAgent: true\n"
+            "commandExecutionPolicy: off\n"
+            "tools:\n"
+            "  - read_file\n"
+            "skills: []\n"
+            "---\n"
+        )
+        body = IMAGE_HEADER.rstrip()
+    else:
+        name = TEXT_AGENT
+        frontmatter = (
+            "---\n"
+            f"name: {name}\n"
+            "description: Minimal text completion without tools.\n"
+            "mainAgent: true\n"
+            "commandExecutionPolicy: off\n"
+            "tools: []\n"
+            "skills: []\n"
+            "---\n"
+        )
+        body = NO_TOOL_HEADER.rstrip()
+    if system:
+        body += "\n\n" + system
+    (agents_dir / f"{name}.md").write_text(frontmatter + body + "\n", encoding="utf-8")
+    return name
+
+
+def command(cli, slug, settings_file, timeout, *, agent_name=None, conversation_id=None):
     """Argument vector for one headless `agy` stream-json turn (no `--effort`, since `slug` already carries the effort suffix)."""
-    return [
+    argv = [
         *cli,
         "--input-format", "stream-json",
         "--output-format", "stream-json",
@@ -144,6 +192,11 @@ def command(cli, slug, settings_file, timeout):
         "--settings", str(settings_file),
         "--print-timeout", f"{max(1, int(timeout))}s",
     ]
+    if agent_name:
+        argv += ["--agent", agent_name]
+    if conversation_id:
+        argv += ["--conversation", conversation_id]
+    return argv
 
 
 def parse_stream(output):
@@ -220,93 +273,206 @@ def cleanup_conversation(cli, conversation_id):
         pass
 
 
+def delta_usage(cur_usage, cur_thinking, cur_turns, prev):
+    """Convert `agy`'s cumulative session totals into per-turn delta `(usage, thinking, turns, new_cumulative)`."""
+    cur_thinking = int(cur_thinking or 0)
+    cur_turns_int = int(cur_turns) if cur_turns is not None else None
+    cur_cum = {
+        "input": int(cur_usage.get("input") or 0),
+        "cacheWrite": 0,
+        "cacheRead": int(cur_usage.get("cacheRead") or 0),
+        "output": int(cur_usage.get("output") or 0),
+        "thinking": cur_thinking,
+        "turns": cur_turns_int,
+    }
+    if prev is None:
+        return (
+            {"input": cur_cum["input"], "cacheWrite": 0, "cacheRead": cur_cum["cacheRead"], "output": cur_cum["output"]},
+            cur_thinking,
+            cur_turns,
+            cur_cum,
+        )
+    if (cur_cum["input"] >= prev["input"] and cur_cum["cacheRead"] >= prev["cacheRead"]
+            and cur_cum["output"] >= prev["output"]):
+        d_usage = {
+            "input": max(0, cur_cum["input"] - prev["input"]),
+            "cacheWrite": 0,
+            "cacheRead": max(0, cur_cum["cacheRead"] - prev["cacheRead"]),
+            "output": max(0, cur_cum["output"] - prev["output"]),
+        }
+        d_thinking = max(0, cur_thinking - int(prev.get("thinking") or 0))
+        prev_turns = prev.get("turns")
+        d_turns = max(1, cur_turns_int - int(prev_turns)) if (cur_turns_int is not None and prev_turns is not None) else cur_turns
+        return d_usage, d_thinking, d_turns, cur_cum
+    # Defensive fallback if a future `agy` release emits per-turn rather than cumulative counters.
+    d_usage = {
+        "input": cur_cum["input"],
+        "cacheWrite": 0,
+        "cacheRead": cur_cum["cacheRead"],
+        "output": cur_cum["output"],
+    }
+    prev_turns = prev.get("turns")
+    new_cum = {
+        "input": prev["input"] + cur_cum["input"],
+        "cacheWrite": 0,
+        "cacheRead": prev["cacheRead"] + cur_cum["cacheRead"],
+        "output": prev["output"] + cur_cum["output"],
+        "thinking": int(prev.get("thinking") or 0) + cur_thinking,
+        "turns": (int(prev_turns) + cur_turns_int) if (cur_turns_int is not None and prev_turns is not None) else cur_turns_int,
+    }
+    return d_usage, cur_thinking, cur_turns, new_cum
+
+
+def build_turn_prompt(prompt, image_names):
+    """Build one stdin user turn payload (system instructions live in the custom agent file)."""
+    body = str(prompt or "")
+    if image_names:
+        header = IMAGE_FILES_HEADER.format(names=", ".join(image_names))
+        return header + (body or "Inspect the attached image(s).")
+    return body if body.strip() else "Continue."
+
+
 def build_prompt(system, prompt, image_names):
     """Combine system instructions, prompt text, and execution constraints into one stdin message."""
     header = IMAGE_HEADER.format(names=", ".join(image_names)) if image_names else NO_TOOL_HEADER
     sections = [header.rstrip()]
     if system:
         sections.append("[Role instructions]\n" + system)
-    if prompt:
-        sections.append("[Request]\n" + prompt)
+    turn = build_turn_prompt(prompt, image_names)
+    if turn:
+        sections.append("[Request]\n" + turn)
     return "\n\n".join(sections)
 
 
-def call(cli, model, system, prompt, *, images=(), effort=None, timeout=600, keep_conversation=False):
-    """One reply: a dict of `text`, `finish`, `stop`, `usage`, `thinkingTokens`, `costUsd`, `listUsd`, `seconds`, `turns`, `denied`,
-    `model`, `baseModel`, `effort`, `conversationId`. Raises GeminiError."""
-    base, chosen_effort, slug = normalize_model(model, effort)
-    began = time.monotonic()
-    conversation_id = ""
-    try:
-        with tempfile.TemporaryDirectory(prefix="s0q-gemini-") as work:
-            cwd = Path(work, "cwd")
-            cwd.mkdir()
-            settings_file = Path(work, "settings.json")
-            settings_file.write_text(json.dumps(settings_for(bool(images))), encoding="utf-8")
-            image_names = []
-            for idx, (media_type, b64_data) in enumerate(images, 1):
-                ext = MIME_EXT.get(media_type)
-                if not ext:
-                    raise GeminiError("engine_unavailable", f"unsupported image media type: {media_type}")
-                try:
-                    raw_bytes = base64.b64decode(b64_data, validate=True)
-                except (binascii.Error, ValueError) as error:
-                    raise GeminiError("engine_unavailable", f"invalid image base64: {error}") from None
-                name = f"image-{idx}{ext}"
-                path = cwd / name
-                path.write_bytes(raw_bytes)
-                image_names.append(str(path.resolve()))
-            combined = build_prompt(system, prompt, image_names)
-            payload = json.dumps({"event": "user", "message": {"content": combined}}) + "\n"
-            try:
-                done = subprocess.run(
-                    command(cli, slug, settings_file, timeout),
-                    input=payload,
-                    capture_output=True,
-                    text=True,
-                    encoding="utf-8",
-                    errors="replace",
-                    cwd=cwd,
-                    timeout=max(1, int(timeout)) + 15,
-                )
-            except subprocess.TimeoutExpired:
-                raise GeminiError("engine_timeout", f"no reply within {timeout} s") from None
-            except OSError as error:
-                raise GeminiError("engine_unavailable", str(error)) from None
+class Session:
+    """One isolated `agy` workspace, minimal custom agent, and resumable conversation."""
+
+    def __init__(self, cli, model, system, *, has_images=False, effort=None, keep_conversation=False):
+        self.base, self.effort, self.slug = normalize_model(model, effort)
+        self.cli = list(cli)
+        self.has_images = bool(has_images)
+        self.keep_conversation = bool(keep_conversation)
+        self.conversation_id = ""
+        self.cumulative = None
+        self.image_count = 0
+        self.last_used = time.monotonic()
+        self._closed = False
+        self._tempdir = tempfile.TemporaryDirectory(prefix="s0q-gemini-")
         try:
-            reply, text, conversation_id, denied, tool_errors = parse_stream(done.stdout)
+            work = Path(self._tempdir.name)
+            self.cwd = work / "cwd"
+            self.cwd.mkdir()
+            self.settings_file = work / "settings.json"
+            self.settings_file.write_text(json.dumps(settings_for(self.has_images)), encoding="utf-8")
+            self.agent_name = write_agent(self.cwd, self.has_images, system)
+        except Exception:
+            self._tempdir.cleanup()
+            raise
+
+    def send(self, prompt, *, images=(), timeout=600):
+        """Send one user turn on this session and return the standard result dict with delta usage."""
+        if self._closed:
+            raise GeminiError("engine_unavailable", "session is closed")
+        if images and not self.has_images:
+            raise GeminiError("engine_unavailable", "cannot attach images to a text-only session")
+        began = time.monotonic()
+        was_resumed = bool(self.conversation_id)
+        image_names = []
+        for media_type, b64_data in images:
+            ext = MIME_EXT.get(media_type)
+            if not ext:
+                raise GeminiError("engine_unavailable", f"unsupported image media type: {media_type}")
+            try:
+                raw_bytes = base64.b64decode(b64_data, validate=True)
+            except (binascii.Error, ValueError) as error:
+                raise GeminiError("engine_unavailable", f"invalid image base64: {error}") from None
+            self.image_count += 1
+            path = self.cwd / f"image-{self.image_count}{ext}"
+            path.write_bytes(raw_bytes)
+            image_names.append(str(path.resolve()))
+        turn_text = build_turn_prompt(prompt, image_names)
+        payload = json.dumps({"event": "user", "message": {"content": turn_text}}) + "\n"
+        try:
+            done = subprocess.run(
+                command(
+                    self.cli,
+                    self.slug,
+                    self.settings_file,
+                    timeout,
+                    agent_name=self.agent_name,
+                    conversation_id=self.conversation_id or None,
+                ),
+                input=payload,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                cwd=self.cwd,
+                timeout=max(1, int(timeout)) + 15,
+            )
+        except subprocess.TimeoutExpired:
+            raise GeminiError("engine_timeout", f"no reply within {timeout} s") from None
+        except OSError as error:
+            raise GeminiError("engine_unavailable", str(error)) from None
+        try:
+            reply, text, conv_id, denied, tool_errors = parse_stream(done.stdout)
         except ValueError:
             detail = f"agy exited {done.returncode}: {(done.stderr or done.stdout).strip()[:500]}"
             raise GeminiError(kind_of(detail), detail) from None
-        usage = usage_of(reply)
-        thinking_tokens = int((reply.get("usage") or {}).get("thinking_tokens") or 0)
+        if conv_id:
+            self.conversation_id = conv_id
+        raw_usage = usage_of(reply)
+        raw_thinking = int((reply.get("usage") or {}).get("thinking_tokens") or 0)
+        d_usage, d_thinking, d_turns, new_cum = delta_usage(raw_usage, raw_thinking, reply.get("num_turns"), self.cumulative)
         status = str(reply.get("status") or "").upper()
         if status != "SUCCESS" or done.returncode != 0:
+            self.cumulative = new_cum
             error_msg = str(reply.get("error") or done.stderr or f"agy exited {done.returncode}").strip()
             detail = f"agy reported {status or 'ERROR'}: {error_msg[:400]}"
-            raise GeminiError(kind_of(detail), detail, usage)
-        listed = prices.cost(base, usage) or 0.0
+            raise GeminiError(kind_of(detail), detail, d_usage)
+        self.cumulative = new_cum
+        self.last_used = time.monotonic()
+        listed = prices.cost(self.base, d_usage) or 0.0
         stop = str(reply.get("finished_reason") or reply.get("stop_reason") or "stop")
         return {
             "text": text,
             "finish": finish_of(reply),
             "stop": stop,
-            "usage": usage,
-            "thinkingTokens": thinking_tokens,
+            "usage": d_usage,
+            "thinkingTokens": d_thinking,
             "costUsd": 0.0,
             "listUsd": listed,
             "seconds": round(time.monotonic() - began, 2),
-            "turns": reply.get("num_turns"),
+            "turns": d_turns,
             "denied": denied,
             "toolErrors": tool_errors,
-            "model": slug,
-            "baseModel": base,
-            "effort": chosen_effort,
-            "conversationId": conversation_id,
+            "model": self.slug,
+            "baseModel": self.base,
+            "effort": self.effort,
+            "conversationId": self.conversation_id,
+            "reused": was_resumed,
         }
+
+    def close(self):
+        """Remove the transient `agy` conversation (unless kept) and delete the isolated temp directory."""
+        if self._closed:
+            return
+        self._closed = True
+        try:
+            if self.conversation_id and not self.keep_conversation:
+                cleanup_conversation(self.cli, self.conversation_id)
+        finally:
+            self._tempdir.cleanup()
+
+
+def call(cli, model, system, prompt, *, images=(), effort=None, timeout=600, keep_conversation=False):
+    """One reply: a dict of `text`, `finish`, `stop`, `usage`, `thinkingTokens`, `costUsd`, `listUsd`, `seconds`, `turns`, `denied`,
+    `model`, `baseModel`, `effort`, `conversationId`, `reused`. Raises GeminiError."""
+    session = Session(cli, model, system, has_images=bool(images), effort=effort, keep_conversation=keep_conversation)
+    try:
+        return session.send(prompt, images=images, timeout=timeout)
     finally:
-        if conversation_id and not keep_conversation:
-            cleanup_conversation(cli, conversation_id)
+        session.close()
 
 
 def charge_of(result):
