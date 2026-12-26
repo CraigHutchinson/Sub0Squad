@@ -41,7 +41,6 @@ def main():
     (kit / "files/src/game.js").write_text(bad)
     # The seed passes intentionally replay a known defect. Only pass 3 and later calls Qwen.
     shutil.copyfile(repo / "validation/antigravity_sandbox/squad_adapter.py", root / "squad_adapter.py")
-    shutil.copyfile(repo / "validation/run_record.py", root / "run_record.py")
     wrapper = root / "cloud-worker"
     wrapper.write_text("""#!/usr/bin/env -S python3 -E -s -B
 import json
@@ -107,7 +106,7 @@ sys.exit(squad_adapter.main(sys.argv[1:]))
             (root/"review-packet.txt").write_text(conversations[0])
             assert (node/"pass-2"/"repair-guidance.txt").is_file()
             packet=(node/"pass-3"/"prompt.txt").read_text()
-            assert "Validated adaptive repair guidance" in packet and "Best judged draft" in packet and "spectator players have their own fictional names" in packet
+            assert "Adaptive repair review guidance" in packet and "The current content of src/game.js, your draft" in packet and "spectator players have their own fictional names" in packet
             assert "GATE PASS" in (node/"pass-3"/"gate.txt").read_text()
             for name in ("src/engine.js","src/render.js","index.html"):
                 assert (workflow/"product"/name).read_bytes()==(fixture/name).read_bytes()

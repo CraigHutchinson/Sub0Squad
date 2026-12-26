@@ -84,68 +84,36 @@ static int llmAgent(const std::vector<std::string>& args)
     std::ostringstream card;
     card << buildCard(dir, *plan, *item, itemId, treatment, testCount, windowRoom(engine->contextTokens, 2));
     std::string feedback;
-    std::map<std::string, std::string> baselineFiles;  // the best earlier version a retry starts from: its edits apply to these
     const std::string disputeText = takeDispute(dir, itemId, attempt);   // guidance for this item (a disputed test, a send-down, the manager): consumed once
-    // Progress is never thrown away. Whatever this node's files looked like at their best is handed back, with the failure text, whether this is a retry, a redo after
-    // guidance, or the first attempt of a part whose parent already tried (the draft from before the division). An attempt cut off at the token limit or crashing on a
-    // syntax error still counts: it is the closest thing there is, and a fix to it is smaller than a rewrite. Edits then apply to these drafts.
-    auto bestDraft = [&](const std::string& owner, const std::string& file, GateVerdict& said) -> std::string {
-        const ItemVerdicts verdicts{dir, owner};
-        int best = 1 << 30;
-        std::string bestText;
-        for (int k = 1; k <= std::max(12, attempt); ++k) {
-            const std::string t = slurp(WorkflowLayout{dir}.passDir(owner, k) / "out" / file);
-            if (t.empty()) continue;
-            const GateVerdict v = verdicts.at(k);
-            // The version that passed is what a dispute or a review sends back to be changed; a repair of it that failed since comes after it.
-            if (v.passed()) { best = 1 << 30; bestText = t; said = v; continue; }
-            // A draft that did not build ranks below every draft the tests judged (wrong-approach: attempts 6 and 7 once restarted from attempt 1's
-            // non-compiling draft because its compiler error said "binding reference of type").
-            if (v.rank() <= best) { best = v.rank(); bestText = t; said = v; }   // the latest on a tie, and the latest of those that could not be run
+    // Whatever this node's files looked like at their best is handed back, with the failure text, whether this is a retry, a redo after guidance, or the first
+    // attempt of a part whose parent already tried. Edits then apply to these drafts.
+    EarlierDraft earlier = earlierDraft(dir, *item, itemId, attempt);
+    const std::map<std::string, std::string> baselineFiles = std::move(earlier.files);
+    GateVerdict draftVerdict = std::move(earlier.verdict);
+    const std::string origin = std::move(earlier.origin);
+    if (origin.empty()) {
+        const DraftStart start = startFrom(checks, dir, itemId, draftVerdict, baselineFiles, attempt, !disputeText.empty());
+        if (start.handsOn) {
+            pinAccepted(*plan, *item, attempt, dir);
+            handOn(dir, itemId, draftVerdict.pass, attempt);
+            return 0;
         }
-        return bestText;
-    };
-    GateVerdict draftVerdict;
-    std::string origin;
-    {
-        for (const auto& f : item->files) {
-            GateVerdict said;
-            std::string text = bestDraft(itemId, f, said);
-            if (text.empty()) {   // a part's first attempt: the drafts of the item it was divided from, and of that item's parents
-                for (std::string anc = itemId; text.empty() && anc.find('.') != std::string::npos;) {
-                    anc = anc.substr(0, anc.rfind('.'));
-                    text = bestDraft(anc, f, said);
-                    if (!text.empty()) origin = anc;
-                }
-            }
-            if (text.empty()) continue;
-            baselineFiles[f] = text;
-            if (draftVerdict.pass == 0) draftVerdict = said;
-        }
-        if (origin.empty()) {
-            const DraftStart start = startFrom(checks, dir, itemId, draftVerdict, baselineFiles, attempt, !disputeText.empty());
-            if (start.handsOn) {
-                pinAccepted(*plan, *item, attempt, dir);
-                handOn(dir, itemId, draftVerdict.pass, attempt);
-                return 0;
-            }
-            draftVerdict = start.verdict;
-        }
-        std::string drafts;
-        for (const auto& f : item->files) {
-            const auto at = baselineFiles.find(f);
-            if (at == baselineFiles.end()) continue;
-            const std::string& text = at->second;
-            drafts += "=== DRAFT: " + f + " (" + std::to_string(std::count(text.begin(), text.end(), '\n') + 1) + " lines) ===\n" +
-                      fileView(f, text, draftVerdict.current() ? draftVerdict.text : std::string{}, windowRoom(engine->contextTokens, 2)) + "=== END DRAFT ===\n";
-        }
-        if (!drafts.empty())
-            feedback = (draftVerdict.passed() ? renderPrompt("worker/accepted-draft") + "\n" :
-                        origin.empty() ? std::string{"Your best earlier draft is below. It failed:\n"} : "An earlier draft from before '" + origin + "' was divided is below (it may be incomplete or wrong: keep what is right, fix the rest). It failed:\n") +
-                       fitText(draftVerdict.told(), windowRoom(engine->contextTokens, 16)) + "\n" + drafts + "Change only what is needed and keep everything else. " + editSyntax() + "\n";
-        else if (attempt > 1) feedback = "Your previous attempt produced nothing usable. Reply in the required file format.\n";
-        if (!disputeText.empty()) feedback = disputeText + (feedback.empty() ? std::string{} : "\n" + feedback);
+        draftVerdict = start.verdict;
     }
+    std::string drafts;
+    for (const auto& f : item->files) {
+        const auto at = baselineFiles.find(f);
+        if (at == baselineFiles.end()) continue;
+        const std::string& text = at->second;
+        drafts += "=== DRAFT: " + f + " (" + std::to_string(std::count(text.begin(), text.end(), '\n') + 1) + " lines) ===\n" +
+                  fileView(f, text, draftVerdict.current() ? draftVerdict.text : std::string{}, windowRoom(engine->contextTokens, 2)) + "=== END DRAFT ===\n";
+    }
+    if (!drafts.empty())
+        feedback = (draftVerdict.passed() ? renderPrompt("worker/accepted-draft") + "\n" :
+                    origin.empty() ? std::string{"Your best earlier draft is below. It failed:\n"} : "An earlier draft from before '" + origin + "' was divided is below (it may be incomplete or wrong: keep what is right, fix the rest). It failed:\n") +
+                   fitText(draftVerdict.told(), windowRoom(engine->contextTokens, 16)) + "\n" + drafts + "Change only what is needed and keep everything else. " + editSyntax() + "\n";
+    else if (attempt > 1) feedback = "Your previous attempt produced nothing usable. Reply in the required file format.\n";
+    if (!disputeText.empty()) feedback = disputeText + (feedback.empty() ? std::string{} : "\n" + feedback);
     // A reviewer's findings of the last pass come after the gate's text (loop-core.md section 4.2); the scope block is asked for once per contract revision.
     const std::string findings = reviewFindingsFor(dir, itemId, attempt);
     if (!findings.empty()) feedback += (feedback.empty() ? "" : "\n") + findings;

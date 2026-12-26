@@ -102,8 +102,9 @@ def validate_agent_task(doc: Any) -> list[str]:
     timeout = doc.get("timeoutSec")
     if not _is_int(timeout) or timeout <= 0:
         errors.append("timeoutSec must be an integer > 0")
-    if "failure" in doc and not isinstance(doc["failure"], str):
-        errors.append("failure must be a string when present (why the attempt before failed, as promptText tells it)")
+    current = doc.get("currentFiles", {})
+    if not isinstance(current, dict) or not all(isinstance(text, str) for text in current.values()):
+        errors.append("currentFiles must map paths to text when present (the files to write as promptText shows them)")
     if "offMachine" in doc and not isinstance(doc["offMachine"], bool):
         errors.append("offMachine must be a boolean when present (true: the owner approved the prompt leaving the machine)")
     return errors

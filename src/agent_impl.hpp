@@ -43,6 +43,17 @@ bool writeFile(const std::filesystem::path& p, const std::string& text);
 /// The latest review before `attempt` that has findings, and the files it reviewed (that pass's `out/`); nullopt when none has.
 [[nodiscard]] std::optional<std::pair<Review, std::map<std::string, std::string>>> latestFindings(const std::filesystem::path& dir, const std::string& itemId, int attempt);
 
+/// The files of an item as its earlier passes left them at their best, and what the gate said of them.
+struct EarlierDraft
+{
+    std::map<std::string, std::string> files;   ///< path to text; empty when no pass left any
+    GateVerdict verdict;                        ///< its `pass` is 0 when the gate judged none of them
+    std::string origin;                         ///< the item they were drafted for when that is one `itemId` was divided from, else ""
+};
+/// Progress is never thrown away: for each file of `item`, the version that passed, else the one closest to passing, the latest of equals; for a part that has none
+/// yet, that of the item it was divided from. A draft cut off or not compiling still counts: a fix to it is smaller than a rewrite.
+[[nodiscard]] EarlierDraft earlierDraft(const std::filesystem::path& dir, const WorkItem& item, const std::string& itemId, int attempt);
+
 /// Where an attempt starts from an earlier draft: what the gate says of it under the tests as they are now (last_verdict.hpp), and whether that ends the attempt.
 struct DraftStart
 {

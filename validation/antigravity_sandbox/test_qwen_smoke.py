@@ -5,11 +5,13 @@ import hashlib
 import json
 from pathlib import Path
 import sqlite3
+import sys
 import tempfile
 import time
 import unittest
 from unittest.mock import Mock, patch
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import qwen_smoke as smoke
 import matrix_state as state
 
@@ -37,20 +39,20 @@ def record_accepted(workflow, owner, name, text):
 
 class Smoke(unittest.TestCase):
     def test_record_is_the_writers(self):
-        """The adapter reads the real writer's record of accepted work, and the hand-built record below is the same shape (row 197: a test that built the
-        folder itself passed while the writer wrote another)."""
-        import squad_adapter as adapter
+        """The tools read the real writer's record of accepted work, and a hand-built record is the same shape (row 197: a test that built the folder itself
+        passed while the writer wrote another)."""
+        import run_record
         workflow = GOLDEN / "sandbox"
         nodes = sorted(p.name for p in (workflow / "nodes").iterdir() if (p / "accepted.files").is_file())
         self.assertTrue(nodes)
         for node in nodes:
-            files = adapter.accepted_files(workflow, node)[node]
+            files = run_record.accepted(workflow, node)[node]
             lines = (workflow / "nodes" / node / "accepted.files").read_text().splitlines()
             self.assertEqual(sorted(files), sorted(line.split("\t", 1)[1] for line in lines))
             self.assertEqual(sorted(content_id(text.encode()) for text in files.values()), sorted(line.split("\t", 1)[0] for line in lines))
         with tempfile.TemporaryDirectory() as folder:
             mine = Path(folder)
-            name, text = next(iter(adapter.accepted_files(workflow, nodes[0])[nodes[0]].items()))
+            name, text = next(iter(run_record.accepted(workflow, nodes[0])[nodes[0]].items()))
             record_accepted(mine, nodes[0], name, text)
             self.assertEqual((mine / "nodes" / nodes[0] / "accepted.files").read_text(), (workflow / "nodes" / nodes[0] / "accepted.files").read_text())
 
@@ -313,225 +315,35 @@ class Smoke(unittest.TestCase):
                 server.shutdown()
                 thread.join()
 
-    def test_adapter_sends_one_card_and_writes_only_allowed_files(self):
+    def test_adapter_sends_squads_prompt_as_it_is_and_writes_only_allowed_files(self):
+        """The adapter once added its own view of the project from the plan: the scaffold's stub beside the draft Squad showed, both as current, and an
+        accepted file the gate does not use (calc-haiku-full-6)."""
         import squad_adapter as adapter
-        workflow = self.path.parent/"wf"
-        attempt = workflow/"nodes/dev-a/pass-1"
-        attempt.mkdir(parents=True)
-        (workflow/"plan.json").write_text(json.dumps(dict(task="an OS", scaffold=[dict(path="src/a.mjs", content="stub")],
+        workflow = self.path.parent / "wf"
+        attempt = workflow / "nodes/dev-a/pass-2"
+        (attempt.parent / "pass-1/out/src").mkdir(parents=True)
+        attempt.mkdir()
+        (attempt.parent / "pass-1/out/src/a.mjs").write_text("another draft")
+        (workflow / "plan.json").write_text(json.dumps(dict(task="an OS", scaffold=[dict(path="src/a.mjs", content="stub")],
             items=[dict(id="dev-a", files=["src/a.mjs"], card=dict(contract="export a", include=[]))])))
         seen = []
         def ask(model, prompt):
             seen.append(prompt)
-            return "=== FILE: src/a.mjs ===\n```js\nexport const a = 1;\n```\n=== END ===\n=== FILE: /etc/x ===\nno\n=== END ===\n", {}
-        out = adapter.run(dict(artifactsDir=str(attempt), workspaceDir=str(attempt/"out"), promptText="title", model="qwen4", offMachine=True), ask)
+            return "=== EDIT: src/a.mjs ===\n<<<<<<< SEARCH\nlet a = 0;\n=======\nlet a = 1;\n>>>>>>> REPLACE\n=== END EDIT ===\n=== FILE: /etc/x ===\nno\n=== END ===\n", {}
+        out = adapter.run(dict(artifactsDir=str(attempt), workspaceDir=str(attempt / "out"), promptText="all there is to say", model="qwen4", offMachine=True,
+                               allowedWritePaths=["src/a.mjs"], currentFiles={"src/a.mjs": "let a = 0;\r\nlet b = 0;\r\n"}), ask)
         self.assertEqual(out["status"], "ok")
-        self.assertEqual((attempt/"out/src/a.mjs").read_text(), "export const a = 1;\n")
+        self.assertEqual((attempt / "out/src/a.mjs").read_text(), "let a = 1;\nlet b = 0;\n")   # the edit applies to the file as Squad showed it
         self.assertEqual(out["nativeArtifacts"], ["src/a.mjs"])
-        self.assertIn("export a", seen[0])
-        self.assertIn("stub", seen[0])
-        self.assertEqual(len(seen), 1)
+        self.assertEqual(seen, ["all there is to say"])
 
     def test_worker_system_builds_the_card_and_never_widens_it(self):
         """The card carries the run's scope (the planner was told it); the shared worker text widening it made `asked` build past the request (calc-haiku-3)."""
         import squad_adapter as adapter
-        for system in (adapter.SYSTEM, adapter.SPECIALIST_SYSTEM):
-            self.assertIn("Build all the card asks", system)
-            self.assertIn("nothing it does not", system)
-            self.assertNotIn("full scope", system)
-            self.assertNotIn("polish", system)
-
-    def test_adapter_reads_only_declared_accepted_dependency_context(self):
-        import squad_adapter as adapter
-        workflow = self.path.parent / "wf"
-        attempt = workflow / "nodes" / "author" / "pass-1"
-        attempt.mkdir(parents=True)
-        dependency = "tests/contract.test.mjs"
-        unrelated = "src/unrelated.mjs"
-        draft = "src/main.mjs"
-        given = "tests/review.test.mjs"
-        kit_input = "tests/frozen.test.mjs"
-        items = [
-            dict(id="author", files=[draft], deps=["intermediate"],
-                 card=dict(include=[dependency, unrelated, given, kit_input])),
-            dict(id="intermediate", files=[], deps=["tester"]),
-            dict(id="tester", files=[dependency]),
-            dict(id="unrelated", files=[unrelated]),
-        ]
-        (workflow / "plan.json").write_text(json.dumps(dict(task="public fixture", kit="web/fixture@1", items=items, given=[dict(path=given, content="pinned review test")], scaffold=[
-            dict(path=dependency, content="neutral test stub"),
-            dict(path=draft, content="starter source"),
-        ])))
-        for owner, name, value in (("tester", dependency, "accepted failing test"),
-                                   ("unrelated", unrelated, "unrelated node contents")):
-            record_accepted(workflow, owner, name, value)
-        frozen = workflow / "kits" / "web" / "fixture@1" / "files" / kit_input
-        frozen.parent.mkdir(parents=True)
-        frozen.write_text("workflow-pinned kit test")
-        final = workflow / "product" / dependency
-        final.parent.mkdir(parents=True)
-        final.write_text("stale product test")
-        prompt, allowed, system = adapter.prompt_for(dict(artifactsDir=str(attempt), promptText="title"))
-        self.assertEqual(system, adapter.SYSTEM)
-        self.assertEqual(allowed, [draft])
-        self.assertIn("accepted failing test", prompt)
-        self.assertIn("starter source", prompt)
-        self.assertIn("pinned review test", prompt)
-        self.assertIn("workflow-pinned kit test", prompt)
-        self.assertNotIn("neutral test stub", prompt)
-        self.assertNotIn("stale product test", prompt)
-        self.assertNotIn("unrelated node contents", prompt)
-
-    def test_adapter_reads_pinned_specialist_format_and_given_gate(self):
-        import squad_adapter as adapter
-        workflow = self.path.parent / "mesh-workflow"
-        attempt = workflow / "nodes" / "author" / "pass-1"
-        attempt.mkdir(parents=True)
-        manifest = workflow / "kits" / "3d" / "mesh@1" / "kit.json"
-        manifest.parent.mkdir(parents=True)
-        manifest.write_text(json.dumps({"authorDiscipline": "modelling", "brief": "Declarative mesh recipe format", "facts": "GLB validation"}))
-        (workflow / "plan.json").write_text(json.dumps({"task": "mesh", "kit": "3d/mesh@1", "given": [
-            {"path": "tests/stack.mesh-test.json", "content": "pinned bounds"},
-            {"path": "tests/unrelated.mesh-test.json", "content": "unrelated contract"}], "items": [
-            {"id": "author", "files": ["src/asset.mesh.json"], "gate": {"tests": ["tests/stack.mesh-test.json"]}}]}))
-        prompt, allowed, system = adapter.prompt_for({"artifactsDir": str(attempt), "promptText": "title"})
-        self.assertEqual(allowed, ["src/asset.mesh.json"])
-        self.assertIn("Declarative mesh recipe format", prompt)
-        self.assertIn("GLB validation", prompt)
-        self.assertIn("pinned bounds", prompt)
-        self.assertNotIn("unrelated contract", prompt)
-        self.assertEqual(system, adapter.SPECIALIST_SYSTEM)
-
-    def test_adapter_exposes_gate_evidence_without_card_include(self):
-        import squad_adapter as adapter
-        workflow = self.path.parent / "evidence"
-        node = workflow / "nodes" / "author"
-        test_path = "tests/part.test.mjs"
-        record_accepted(workflow, "tester", test_path, "accepted causal test")
-        (workflow / "plan.json").write_text(json.dumps(dict(task="fixture", items=[
-            dict(id="tester", files=[test_path]),
-            dict(id="author", files=["src/part.js"], deps=["tester"], gate=dict(tests=[test_path]))
-        ])))
-        for label, failing in (("prior-retry-1/pass-2", ["A", "B"]), ("pass-1", ["B", "C"])):
-            attempt = node / label
-            attempt.mkdir(parents=True)
-            (attempt / "verdict.json").write_text(json.dumps(dict(outcome="fail", failed=2, tests=3, **{"class": "test_failure"})))
-            (attempt / "observation.json").write_text(json.dumps(dict(failingTests=failing)))
-        prompt, _, _ = adapter.prompt_for(dict(artifactsDir=str(node / "pass-2"), promptText="title"))
-        self.assertIn("accepted causal test", prompt)
-        self.assertIn("prior-retry-1/pass-2: fail, 2/3 failed", prompt)
-        self.assertIn("pass-1: fail, 2/3 failed", prompt)
-        self.assertIn("1 resolved, 1 newly failing; new failures: C", prompt)
-
-    def test_large_dependency_set_keeps_interfaces_and_causal_tests(self):
-        import squad_adapter as adapter
-        workflow = self.path.parent / "large-dependency-workflow"
-        attempt = workflow / "nodes" / "integration" / "pass-1"
-        attempt.mkdir(parents=True)
-        items = []
-        for i in range(30):
-            name = f"src/module{i}.js"
-            owner = f"module{i}"
-            items.append(dict(id=owner, files=[name], card=dict(contract=f"Module {i} public contract")))
-            record_accepted(workflow, owner, name, f"export function operation{i}() {{\n" + "// implementation detail\n" * 400 + "}\n")
-        test_name = "tests/integration.test.mjs"
-        items.append(dict(id="tests", files=[test_name]))
-        record_accepted(workflow, "tests", test_name, "complete causal integration test")
-        items.append(dict(id="integration", files=["src/main.js"], deps=[entry["id"] for entry in items], gate=dict(tests=[test_name])))
-        (workflow / "plan.json").write_text(json.dumps(dict(task="large public fixture", items=items)))
-        prompt, allowed, _ = adapter.prompt_for(dict(artifactsDir=str(attempt), promptText="integrate all modules"))
-        self.assertEqual(allowed, ["src/main.js"])
-        self.assertIn("Folded dependency interfaces", prompt)
-        self.assertIn("complete causal integration test", prompt)
-        self.assertIn("Dependency src/module29.js", prompt)
-        self.assertIn("Module 29 public contract", prompt)
-        self.assertIn("export function operation29()", prompt)
-        self.assertLess(len(prompt), adapter.PROMPT_BUDGET)
-
-    def test_adapter_keeps_the_draft_across_card_rewrite_and_leaves_the_verdict_to_squad(self):
-        import squad_adapter as adapter
-        workflow = self.path.parent / "wf"
-        node = workflow / "nodes" / "author"
-        earlier = node / "pass-1"
-        draft = earlier / "out" / "src" / "main.mjs"
-        draft.parent.mkdir(parents=True)
-        draft.write_text("export const nearWinner = 3;")
-        (earlier / "gate.txt").write_text("a best-of-three ends at two games")
-        (earlier / "out" / "other.txt").write_text("outside the editable scope")
-        rewrite = node / "pass-2"
-        rewrite.mkdir()
-        (rewrite / "contract.json").write_text("{}")
-        (workflow / "plan.json").write_text(json.dumps(dict(task="public fixture", items=[
-            dict(id="author", files=["src/main.mjs"], card=dict(contract="revised card"))
-        ])))
-        prompt, _, _ = adapter.prompt_for(dict(artifactsDir=str(node / "pass-3"), promptText="title"))
-        self.assertIn("revised card", prompt)
-        self.assertNotIn("a best-of-three ends at two games", prompt)
-        self.assertIn("export const nearWinner = 3;", prompt)
-        self.assertNotIn("outside the editable scope", prompt)
-
-    def test_adapter_compares_only_passes_the_same_tests_judged(self):
-        import squad_adapter as adapter
-        node = self.path.parent / "nodes" / "author"
-        path = "src/main.mjs"
-        for number, fails, tests in ((1, 1, "old"), (2, 4, "new"), (3, 5, "new")):
-            attempt = node / f"pass-{number}"
-            draft = attempt / "out" / path
-            draft.parent.mkdir(parents=True)
-            draft.write_text(f"draft {number}")
-            (attempt / "gate.txt").write_text(f"GATE FAIL: {fails} of 16 tests failed")
-            (attempt / "verdict.json").write_text(json.dumps(dict(outcome="fail", failed=fails, tests=16, testIds={"tests/a.test.mjs": tests})))
-            (attempt / "observation.json").write_text(json.dumps(dict(failingTests=[f"case {number}"])))
-        (node / "pass-3" / "repair-guidance.txt").write_text("repair the closest draft")
-        feedback = "\n".join(adapter.repair_context(node / "pass-4", [path]))
-        self.assertIn("Best judged draft pass-2", feedback)
-        self.assertNotIn("pass-1", feedback)
-        self.assertIn("pass-3: fail, 5/16 failed", feedback)
-        self.assertEqual(adapter.latest_drafts(node / "pass-4", [path]), {path: "draft 2"})
-
-    def test_retry_recovers_the_archived_edit_base(self):
-        import squad_adapter as adapter
-        node = self.path.parent / "nodes" / "author"
-        path = "src/main.mjs"
-        for retry, source in ((2, "old draft"), (10, "newest draft")):
-            prior = node / f"prior-retry-{retry}" / "pass-5"
-            draft = prior / "out" / path
-            draft.parent.mkdir(parents=True)
-            draft.write_text(source)
-            (prior / "gate.txt").write_text(f"diagnostic {retry}")
-        current = node / "pass-1"
-        feedback = "\n".join(adapter.repair_context(current, [path]))
-        self.assertNotIn("diagnostic", feedback)
-        self.assertIn("newest draft", feedback)
-        self.assertEqual(adapter.latest_drafts(current, [path]), {path: "newest draft"})
-
-    def test_adapter_gives_a_guided_repair_the_best_coherent_draft(self):
-        import squad_adapter as adapter
-        workflow = self.path.parent / "wf"
-        node = workflow / "nodes" / "author"
-        files = ["src/main.mjs", "src/helper.mjs"]
-        for number, fails, tag in ((1, 1, "best"), (2, 3, "worse")):
-            attempt = node / f"pass-{number}"
-            for path in files:
-                draft = attempt / "out" / path
-                draft.parent.mkdir(parents=True, exist_ok=True)
-                draft.write_text(f"{tag}: {path}")
-            (attempt / "gate.txt").write_text(f"GATE FAIL: {fails} of 16 tests failed")
-        (node / "pass-2" / "repair-guidance.txt").write_text("Preserve the best draft and fix one assertion.")
-        (node / "pass-1" / "repair-guidance.txt").write_text("stale guidance")
-        (node / "pass-1" / "out" / "outside.txt").write_text("unowned")
-        (workflow / "plan.json").write_text(json.dumps(dict(task="public fixture", items=[
-            dict(id="author", files=files, card=dict(contract="current card"))
-        ])))
-        prompt, allowed, _ = adapter.prompt_for(dict(artifactsDir=str(node / "pass-3"), promptText="title"))
-        self.assertEqual(allowed, files)
-        for path in files:
-            self.assertIn(f"Best judged draft pass-1 ({path})", prompt)
-            self.assertIn(f"best: {path}", prompt)
-        self.assertNotIn("worse:", prompt)
-        self.assertNotIn("guidance", prompt)
-        self.assertNotIn("unowned", prompt)
-        self.assertEqual(adapter.latest_drafts(node / "pass-3", files), {path: f"best: {path}" for path in files})
+        self.assertIn("Build all the card asks", adapter.SYSTEM)
+        self.assertIn("nothing it does not", adapter.SYSTEM)
+        for wrong in ("full scope", "polish", "node:test", "ES modules"):   # what a project type asks is its brief's to say
+            self.assertNotIn(wrong, adapter.SYSTEM)
 
     def test_a_fence_opened_and_never_closed_is_not_part_of_the_file(self):
         import squad_adapter as adapter

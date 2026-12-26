@@ -68,8 +68,8 @@ struct WorkerTask
 {
     std::string workspaceDir;
     std::string artifactsDir;
-    std::string promptText;
-    std::string failure;      ///< Why the attempt before failed, as `promptText` tells it: for an adapter that picks what else to show by it, never to be told again.
+    std::string promptText;   ///< All the worker is told of its work: an adapter adds only how its reply is to be written.
+    std::map<std::string, std::string> currentFiles;  ///< The files to write as `promptText` shows them, whole: what an edit in a reply applies to. Never to be shown again.
     std::string model;
     std::vector<std::string> allowedWritePaths;
     std::vector<std::string> readOnlyPaths;

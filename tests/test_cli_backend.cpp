@@ -6,6 +6,7 @@
 #include "sub0squad/cli_backend.hpp"
 #include "sub0squad/kit.hpp"
 #include "sub0squad/kit_snapshot.hpp"
+#include "sub0squad/run_record.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -127,7 +128,9 @@ int main(int argc, char** argv)
         t.model = "ok";
         t.allowedWritePaths = {"src/a.cpp"};
         t.timeoutSec = 45;
+        t.currentFiles = {{"src/a.cpp", "int a;\n"}};
         const auto tBack = WorkerTask::fromJson(t.toJson());
+        CHECK(tBack.has_value() && tBack->currentFiles == t.currentFiles);
         CHECK(tBack.has_value() && tBack->timeoutSec == 45 && tBack->model == "ok" && !tBack->offMachine && !t.toJson().contains("offMachine"));
         // The owner's approval for the prompt to leave the machine reaches the adapter, which refuses a hosted call without it.
         t.offMachine = true;
@@ -479,8 +482,7 @@ int main(int argc, char** argv)
             CHECK(!sent.empty() && sent.find("failed its check") == std::string::npos);
         }
 
-        {   // The hosted worker's prompt says each thing once: Squad's command line builds the card, its files and the last failure, and the adapter adds only
-            // what that text does not hold.
+        {   // The hosted worker's prompt says each thing once: Squad's command line builds the card, its files and the last failure, and the adapter sends it as it is.
             recorded::put(wfDir / "plan.json", R"({"schema":"plan-4","task":"t","kit":"web/app@1","project":"p","reasons":["r"],"scaffold":[],)"
                       R"("given":[{"path":"tests/a.test.mjs","content":"// GIVEN-TEST-ONCE\n"}],)"
                       R"("items":[{"id":"core","title":"t","goal":"g","complexity":1,"card":{"context":"CONTEXT-ONCE","contract":"CONTRACT-ONCE","acceptance":["ACCEPT-ONCE"],)"
@@ -509,6 +511,60 @@ int main(int argc, char** argv)
             // What every worker of the kit shares comes before what is this worker's own, so the provider's prompt cache keeps it (calc-haiku-3).
             const std::size_t brief = prompt.find("The project type:"), stance = prompt.find("You are the"), card = prompt.find("CONTRACT-ONCE");
             CHECK(brief != std::string::npos && stance != std::string::npos && card != std::string::npos && brief < stance && stance < card);
+        }
+
+        {   // One view of the project, the gate's: the draft the failure is about as the current file, never the stub beside it, what the item is built with as
+            // accepted, and nothing accepted that its gate does not use (calc-haiku-full-6).
+            const fs::path wf = wfDir / "one-view";
+            recorded::put(wf / "plan.json", R"({"schema":"plan-4","task":"THE-REQUEST","kit":"web/app@1","project":"p","reasons":["r"],)"
+                      R"("scaffold":[{"path":"src/a.js","content":"// STUB-A\n"},{"path":"src/lib.js","content":"// STUB-LIB\n"},{"path":"index.html","content":"STUB-PAGE"}],"items":[)"
+                      R"({"id":"lib","title":"t","goal":"g","complexity":1,"card":{"context":"c","contract":"k","acceptance":["a"]},"gate":{"tests":["tests/a.test.mjs"],"minTests":1},"files":["src/lib.js"],"deps":[],"rev":1},)"
+                      R"({"id":"page","title":"t","goal":"g","complexity":1,"card":{"context":"c","contract":"k","acceptance":["a"]},"gate":{"tests":["tests/a.test.mjs"],"minTests":1},"files":["index.html"],"deps":[],"rev":1},)"
+                      R"({"id":"core","title":"t","goal":"g","complexity":1,"card":{"context":"src/a.js and index.html","contract":"k","acceptance":["a"]},"gate":{"tests":["tests/a.test.mjs"],"minTests":1},"files":["src/a.js"],"deps":["lib"],"rev":1}]})");
+            CHECK(accept(wf, "lib", {{"src/lib.js", "export const lib = 'ACCEPTED-LIB';\n"}}, "lib").has_value());
+            CHECK(accept(wf, "page", {{"index.html", "ACCEPTED-PAGE"}}, "page").has_value());
+            CHECK(snapshotKits(builtinKits(), wf).has_value());
+            const auto sent = [&](const char* attempt) {
+                sub0platform::ProcessSpec sp;
+                sp.argv = {exe, "cli-agent", "--backend", "adapter", "--adapter-cmd", pythonExe.string(), "--adapter-cmd", mockScript.string(), "--workflow-dir", wf.string(),
+                           "--item", "core", "--attempt", attempt, "--model", "ok", "--prompt", "Implement a"};
+                sp.stderrTo = sub0platform::Piped{};
+                sp.newSession = true;
+                const auto cap = sub0platform::runCaptured(sp, {.timeout = std::chrono::seconds{15}});
+                CHECK(cap.has_value() && cap->status.exited() && cap->status.code == 0);
+                return WorkerTask::fromJson(sub0platform::readFileText(wf / "nodes" / "core" / (std::string{"pass-"} + attempt) / "task.json")).value_or(WorkerTask{});
+            };
+            const fs::path node = wf / "nodes" / "core";
+            const WorkerTask first = sent("1");
+            CHECK(first.promptText.contains("THE-REQUEST") && first.promptText.contains("ACCEPTED-LIB") && !first.promptText.contains("STUB-LIB"));
+            CHECK(!first.promptText.contains("ACCEPTED-PAGE") && !first.promptText.contains("STUB-PAGE"));
+            CHECK(first.currentFiles == (std::map<std::string, std::string>{{"src/a.js", "// STUB-A\n"}}) && first.promptText.contains("STUB-A"));
+            CHECK(first.allowedWritePaths == std::vector<std::string>{"src/a.js"});
+            // The best draft and why that one failed, not a later one that is further off; the latest of equals.
+            fs::remove_all(node / "pass-1");
+            const auto pass = [&](int n, const std::string& failed) {
+                recorded::put(node / ("pass-" + std::to_string(n)) / "out" / "src" / "a.js", "// DRAFT-" + std::to_string(n) + "\n");
+                recorded::put(node / ("pass-" + std::to_string(n)) / "gate.txt", "GATE FAIL: " + failed + " of 9 tests failed\nWHY-" + std::to_string(n) + "\n");
+            };
+            pass(1, "2");
+            pass(2, "5");
+            const WorkerTask third = sent("3");
+            CHECK(third.currentFiles == (std::map<std::string, std::string>{{"src/a.js", "// DRAFT-1\n"}}));
+            CHECK(third.promptText.contains("DRAFT-1") && third.promptText.contains("WHY-1") && third.promptText.contains("the best so far"));
+            CHECK(!third.promptText.contains("DRAFT-2") && !third.promptText.contains("WHY-2") && !third.promptText.contains("STUB-A"));
+            // Begun again: the passes start from 1, the work from where it stood.
+            fs::remove_all(node);
+            recorded::put(node / "prior-retry-2" / "pass-5" / "out" / "src" / "a.js", "// OLD-2\n");
+            recorded::put(node / "prior-retry-10" / "pass-5" / "out" / "src" / "a.js", "// OLD-10\n");
+            const WorkerTask again = sent("1");
+            CHECK(again.currentFiles == (std::map<std::string, std::string>{{"src/a.js", "// OLD-10\n"}}) && !again.promptText.contains("STUB-A"));
+            // More than the prompt has room for: every source keeps its declarations, folded, and the prompt stays within its room.
+            fs::remove_all(node);
+            std::string body = "export function longOne() {\n";
+            for (int i = 0; i < 9000; ++i) body += "    // implementation detail " + std::to_string(i) + "\n";
+            CHECK(accept(wf, "lib", {{"src/lib.js", body + "}\n"}}, "lib").has_value());
+            const WorkerTask large = sent("1");
+            CHECK(large.promptText.contains("function longOne") && large.promptText.contains("folded to its shape") && large.promptText.size() < 130000);
         }
 
         fs::remove_all(wfDir);

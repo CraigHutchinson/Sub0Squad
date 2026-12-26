@@ -100,7 +100,11 @@ std::string WorkerTask::toJson() const
         .kv("artifactsDir", artifactsDir)
         .kv("promptText", promptText)
         .kv("timeoutSec", timeoutSec);
-    if (!failure.empty()) w.kv("failure", failure);
+    if (!currentFiles.empty()) {
+        w.key("currentFiles").beginObject();
+        for (const auto& [path, text] : currentFiles) w.kv(path, text);
+        w.endObject();
+    }
     if (!model.empty()) w.kv("model", model);
     if (offMachine) w.kvBool("offMachine", true);
     writeStrArray(w, "allowedWritePaths", allowedWritePaths);
@@ -127,7 +131,13 @@ std::expected<WorkerTask, std::string> WorkerTask::fromJson(std::string_view tex
                 else if (key == "workspaceDir") out.workspaceDir = json::toString(val);
                 else if (key == "artifactsDir") out.artifactsDir = json::toString(val);
                 else if (key == "promptText") out.promptText = json::toString(val);
-                else if (key == "failure") out.failure = json::toString(val);
+                else if (key == "currentFiles") {
+                    auto files = val.get_object();
+                    for (auto file : files) {
+                        const std::string path{json::keyOf(file)};
+                        out.currentFiles[path] = json::toString(file.value());
+                    }
+                }
                 else if (key == "model") out.model = json::toString(val);
                 else if (key == "timeoutSec") out.timeoutSec = static_cast<int>(val.get_int64());
                 else if (key == "offMachine") out.offMachine = val.get_bool();

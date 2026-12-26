@@ -294,6 +294,40 @@ std::string takeDispute(const fs::path& dir, const std::string& itemId, int atte
     return waiting->text;
 }
 
+EarlierDraft earlierDraft(const fs::path& dir, const WorkItem& item, const std::string& itemId, int attempt)
+{
+    const auto best = [&](const std::string& owner, const std::string& file, GateVerdict& said) {
+        const ItemVerdicts verdicts{dir, owner};
+        int rank = 1 << 30;
+        std::string bestText;
+        for (int k = 1; k <= std::max(12, attempt); ++k) {
+            const std::string text = slurp(WorkflowLayout{dir}.passDir(owner, k) / "out" / file);
+            if (text.empty()) continue;
+            const GateVerdict v = verdicts.at(k);
+            // The version that passed is what a dispute or a review sends back to be changed; a repair of it that failed since comes after it.
+            if (v.passed()) { rank = 1 << 30; bestText = text; said = v; continue; }
+            // A draft that did not build ranks below every draft the tests judged (wrong-approach: attempts 6 and 7 once restarted from attempt 1's
+            // non-compiling draft because its compiler error said "binding reference of type").
+            if (v.rank() <= rank) { rank = v.rank(); bestText = text; said = v; }   // the latest on a tie, and the latest of those that could not be run
+        }
+        return bestText;
+    };
+    EarlierDraft out;
+    for (const auto& file : item.files) {
+        GateVerdict said;
+        std::string text = best(itemId, file, said);
+        for (std::string from = itemId; text.empty() && from.contains('.');) {   // a part's first attempt: the drafts of the item it was divided from, and of that item's parents
+            from.erase(from.rfind('.'));
+            text = best(from, file, said);
+            if (!text.empty()) out.origin = from;
+        }
+        if (text.empty()) continue;
+        out.files[file] = std::move(text);
+        if (out.verdict.pass == 0) out.verdict = said;
+    }
+    return out;
+}
+
 DraftStart startFrom(const ItemChecks& checks, const fs::path& dir, const std::string& itemId, const GateVerdict& said, const std::map<std::string, std::string>& draft,
                      int attempt, bool guided)
 {
