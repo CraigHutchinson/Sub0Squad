@@ -9,8 +9,10 @@
 #include "sub0squad/plan.hpp"
 #include "sub0squad/plan_checks.hpp"
 #include "sub0squad/planner.hpp"
+#include "sub0squad/run_store.hpp"
 #include "sub0squad/runner.hpp"
 
+#include <algorithm>
 #include <fstream>
 #include <sstream>
 
@@ -457,6 +459,8 @@ int main()
             return fake::Reply{"no verdict here"};
         });
         CHECK_EQ(runLlmPlanner(paid(flaky)), 1);
+        const LoadedRunStore loaded = loadRunStore(d / "store");   // a review that judged nothing is a refusal like any other
+        CHECK_EQ(std::ranges::count_if(loaded.store.items({}), [](const auto* it) { return it->item.key.ends_with("/review-without-verdict"); }), 2);
         fake::Engine sound([](const fake::Request&, int) { return fake::Reply{"VERDICT: accept\n"}; });
         CHECK_EQ(runLlmPlanner(paid(sound)), 0);
         CHECK_EQ(sound.requestCount(), std::size_t{1});

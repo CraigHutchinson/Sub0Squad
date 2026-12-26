@@ -430,8 +430,8 @@ static int llmDesigner(const std::vector<std::string>& args)
             }
             if (!problem.empty()) {
                 refused = reply->content;
-                model.refused(call, "design-refused", problem, reply->content);
                 children.clear();
+                if (model.refused(call, {.kind = "design-refused", .reason = problem, .reply = reply->content}) >= agent::kRefusalsToStop) break;
             }
             else if (!said.empty()) {
                 directives = std::move(said);

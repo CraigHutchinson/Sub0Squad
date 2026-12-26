@@ -69,9 +69,9 @@ int main(int, char** argv)
         sq.startDaemon(4, {"--frontier", "off"});
         Calculator calc;
         calc.declare = complete;
-        // Attempt 1 asks 7 times (three ordinary turns and one under think in the writing phase, three more in the one assembly round): all the same
-        // wrong text. The 8th request is attempt 2's.
-        calc.section = [](const std::string& name, const std::string& file, const std::string& text, int nth) { return file == "src/calc.cpp" && name == "evaluate" && nth <= 7 ? std::string{kUnknownMistake} : text; };
+        // Attempt 1 asks 5 times (three ordinary turns and one under think in the writing phase, then one in the one assembly round, which ends at the
+        // same refusal): all the same wrong text. The 6th request is attempt 2's.
+        calc.section = [](const std::string& name, const std::string& file, const std::string& text, int nth) { return file == "src/calc.cpp" && name == "evaluate" && nth <= 5 ? std::string{kUnknownMistake} : text; };
         fs::path dir;
         const std::string status = runWorkflow(sq, calc, "standard", dir);
         CHECK_EQ(field(status, "state"), std::string("succeeded"));
@@ -82,10 +82,10 @@ int main(int, char** argv)
         // Attempt 1: the section was never accepted; every refused turn after the first repeated the first error (thrash) with the identical text.
         CHECK(fork1.find("\"failure\":\"sections-missing\"") != std::string::npos && fork1.find("sections never accepted: evaluate") != std::string::npos);
         const std::string section = between(fork1, "\"name\":\"evaluate\"", "}");
-        CHECK(section.find("\"calls\":7") != std::string::npos && section.find("\"refused\":7") != std::string::npos && section.find("\"committed\":false") != std::string::npos);
-        CHECK(section.find("\"progress\":0") != std::string::npos && section.find("\"thrash\":5") != std::string::npos && section.find("\"identicalReplies\":5") != std::string::npos);   // turns 2 to 4 of the first session, 2 and 3 of the second
+        CHECK(section.find("\"calls\":5") != std::string::npos && section.find("\"refused\":5") != std::string::npos && section.find("\"committed\":false") != std::string::npos);
+        CHECK(section.find("\"progress\":0") != std::string::npos && section.find("\"thrash\":3") != std::string::npos && section.find("\"identicalReplies\":3") != std::string::npos);   // turns 2 to 4 of the first session
         CHECK(section.find("\"thought\":true") != std::string::npos);
-        CHECK(fork1.find("\"thrashTurns\":5") != std::string::npos && fork1.find("\"progressTurns\":0") != std::string::npos);
+        CHECK(fork1.find("\"thrashTurns\":3") != std::string::npos && fork1.find("\"progressTurns\":0") != std::string::npos);
         CHECK(!fs::exists(item / "pass-1" / "conversation-evaluate.md"));
         // The whole conversation (each session's system block carries the kit's brief, with what its supplied files provide): nothing is cut from it.
         const std::string talk = sub0squad::recallLastConversation(dir, "dev-engine", 1000000, 1);
@@ -107,7 +107,7 @@ int main(int, char** argv)
         // Attempt 2: the canvas of attempt 1, no skeleton, ONE section asked, and it passes.
         const std::string fork2 = slurp(item / "pass-2" / "fork.json");
         CHECK(fork2.find("\"passed\":true") != std::string::npos && fork2.find("\"resumedFrom\":1") != std::string::npos && fork2.find("\"skeletonTries\":0") != std::string::npos);
-        CHECK_EQ(calc.asked["src/calc.cpp#evaluate"], 8);
+        CHECK_EQ(calc.asked["src/calc.cpp#evaluate"], 6);
         CHECK_EQ(calc.askedCount("term"), 1);   // written once, in attempt 1
         CHECK(!fs::exists(item / "pass-3"));
     }

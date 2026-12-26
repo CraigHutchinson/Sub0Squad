@@ -81,8 +81,6 @@ canvas_agent|and preserve every check the contract requires.
 canvas_agent|and the affected callers. Check that the propose
 canvas_agent|bounded plan cut off; continuing to the edit wit
 canvas_agent|canvas turn {}: {} prompt tokens, {} completion 
-canvas_agent|canvas turn {}: the same refusal three times run
-canvas_agent|canvas turn {}: the same compile error three tim
 canvas_agent|committed (revision log in canvas.json); self-ch
 canvas_agent|done after {} call(s): canvas, {} commit(s), {} 
 canvas_agent|functions or lines change, in what order, and wh
@@ -92,7 +90,6 @@ canvas_agent|read request refused: the reads are used up (a t
 canvas_agent|reply cut off at the token limit: the item is to
 canvas_agent|rewrite scope closed after the implementation re
 canvas_agent|size verdict: split (the reply was cut off at th
-canvas_agent|stopped: the same compile error three times runn
 canvas_agent|the starting files were checked before the first
 canvas_agent|the starting implementation fails at least three
 canvas_agent|the transaction changes nothing: the files are e

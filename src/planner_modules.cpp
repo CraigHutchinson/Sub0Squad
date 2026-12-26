@@ -420,16 +420,16 @@ int planPerModule(PlanningRun& run)
                 hollowAsked = hollowAsked || err == renderPrompt("planner/hollow-acceptance");
                 // Counted across rounds: a revision refused as the last one was is asked once, not twice more (calc-haiku-full-1: every round re-asked six
                 // modules twice each for a stub the review had made impossible).
-                timesRefused = model.refused(call, "card-refused", err, reply->content);
-                const bool hollowOnce = err == renderPrompt("planner/hollow-acceptance") && timesRefused == 2;   // the hollow refusal is shown its examples once more
-                if (timesRefused >= 2 && !hollowOnce) break;
+                timesRefused = model.refused(call, {.kind = "card-refused", .reason = err, .reply = reply->content});
+                const bool hollowOnce = err == renderPrompt("planner/hollow-acceptance") && timesRefused == agent::kRefusalsToStop;   // the hollow refusal is shown its examples once more
+                if (timesRefused >= agent::kRefusalsToStop && !hollowOnce) break;
                 continue;
             }
             err = reply.error();
             if (err == prevErr) ++sameErrCount; else { prevErr = err; sameErrCount = 1; }
             if (sameErrCount >= 2) break;
         }
-        if (!reviewNotes.empty() && timesRefused >= 2) {   // its cards stood before these findings, and the harness refuses what they ask: said, for the review
+        if (!reviewNotes.empty() && timesRefused >= agent::kRefusalsToStop) {   // its cards stood before these findings, and the harness refuses what they ask: said, for the review
             const std::scoped_lock lk(sharedMu);
             if (!authored[idx].devItem.id.empty()) refusedRevisions[idx] = err;
         }

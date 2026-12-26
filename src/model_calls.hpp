@@ -17,6 +17,7 @@
 #include <optional>
 #include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace sub0squad::agent {
@@ -24,9 +25,9 @@ namespace sub0squad::agent {
 /// Where one call stands: the live feed it streams into and the transcript it is recorded as.
 struct ModelCall
 {
-    std::string key;                 ///< `call/<node>/...`: the feed's name, unique in the run
-    std::string title;               ///< what a watcher reads above the feed
-    std::string part, section;       ///< the transcript's document part and section
+    std::string key = {};            ///< `call/<node>/...`: the feed's name, unique in the run
+    std::string title = {};          ///< what a watcher reads above the feed
+    std::string part = {}, section = {};   ///< the transcript's document part and section
     std::string role = "agent";
     int attempt = 1, turn = 0;
 };
@@ -41,6 +42,39 @@ struct ModelCall
 [[nodiscard]] std::string providerStopError();
 void noteEngineError(const std::string& error);
 [[nodiscard]] int providerBound(const std::function<int()>& role);
+
+/// The same refusal this often in a row ends a loop: its author has twice answered the same way, so asking again changes nothing.
+inline constexpr int kRefusalsToStop = 2;
+
+/// A reply the harness would not take.
+struct RefusedReply
+{
+    std::string kind = {};     ///< what refused it, e.g. `plan-refused`
+    std::string reason = {};   ///< as its author is told
+    std::string reply = {};    ///< what was refused
+    std::string same = {};     ///< what makes two refusals the same one, where the reason holds more than that (line numbers); empty: the reason
+    std::string path = {};     ///< the file it was about, when it is one
+};
+
+/// The one owner of "a reply was refused": it records the refusal and counts how often in a row its author has had it. Nothing else records a refusal, so
+/// no loop that asks again can miss the count, and the count is not to be dropped unread. With harness diagnostics on (harness_diagnostics.hpp), a repeat
+/// is also a harness signal. Every member may be called from several threads at once.
+class RefusalRuns
+{
+public:
+    explicit RefusalRuns(std::filesystem::path workflowDir) : workflowDir_(std::move(workflowDir)) {}
+
+    /// Returns how many replies in a row of this part and section have now had this same refusal, across rounds, until one is accepted. A loop stops at
+    /// `kRefusalsToStop`, or says why it does not. `writer` is the caller's own segment of the run store.
+    [[nodiscard]] int refused(RunStoreWriter& writer, const ModelCall& call, const RefusedReply& refusal);
+    /// A reply of this part and section was taken: its run of refusals ends. An edit is taken once it has been judged, not when it could be applied.
+    void accepted(const ModelCall& call);
+
+private:
+    std::filesystem::path workflowDir_;
+    std::mutex mutex_;
+    std::map<std::string, std::pair<std::string, int>> last_;   ///< part and section: its last refusal, and how many in a row
+};
 
 /// Every member may be called from several threads at once.
 class ModelCalls
@@ -58,13 +92,9 @@ public:
     [[nodiscard]] bool resuming() const { return !lost_.empty(); }
     /// What the harness decided about a call. A verdict that starts `accepted` ends the part and section's run of refusals (`refused`).
     void verdict(const ModelCall& call, const std::string& text);
-    /// A reply the harness would not take, kept with the reason. Returns how many replies in a row of this part and section have now had this same
-    /// refusal (kind and reason), across rounds, until one is accepted (`accepted`): the one count of "a refusal repeated" every role's retry reads, so
-    /// none spends on asking again what its author has twice answered the same way (calc-haiku-full-1: 16 repeats, and the rounds went on). With
-    /// harness diagnostics on (harness_diagnostics.hpp), a repeat is also recorded as a harness signal.
-    int refused(const ModelCall& call, const std::string& kind, const std::string& reason, const std::string& reply);
-    /// A reply of this part and section was taken: its run of refusals ends.
-    void accepted(const ModelCall& call);
+    /// `RefusalRuns::refused` and `accepted`, for this job's calls (calc-haiku-full-1: 16 repeats, and the rounds went on).
+    [[nodiscard]] int refused(const ModelCall& call, const RefusedReply& refusal);
+    void accepted(const ModelCall& call) { refusals_.accepted(call); }
 
     [[nodiscard]] RunStoreWriter* store() { return writer_.get(); }
     [[nodiscard]] const std::filesystem::path& storeDir() const { return storeDir_; }
@@ -83,7 +113,7 @@ private:
     mutable std::mutex mutex_;
     CallUsage usage_;
     std::filesystem::path workflowDir_;
-    std::map<std::string, std::pair<std::string, int>> lastRefusal_;   ///< part and section: the kind and reason of its last refusal, and how many in a row
+    RefusalRuns refusals_;
 };
 
 }  // namespace sub0squad::agent

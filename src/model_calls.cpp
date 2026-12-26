@@ -1,6 +1,7 @@
 #include "model_calls.hpp"
 
 #include "agent_impl.hpp"
+#include "json_util.hpp"
 #include "sub0squad/event_channel.hpp"
 #include "sub0squad/harness_diagnostics.hpp"
 #include "sub0squad/sandbox.hpp"
@@ -29,7 +30,51 @@ std::string requestKey(const EngineProfile& engine, const std::vector<ChatMessag
     return std::format("{:016x}-{}", std::hash<std::string>{}(all), all.size());
 }
 
+/// A refusal as the run store keeps it: the reason, and the reply as a body.
+void recordRefusal(RunStoreWriter& writer, const std::filesystem::path& storeDir, const ModelCall& call, const RefusedReply& refusal)
+{
+    const std::string where = call.part + (call.section.empty() ? "" : "/" + call.section);
+    const std::string key = std::format("refusal/{}/a{}/t{}/{}", where, call.attempt, call.turn, refusal.kind);
+    json::Writer w;
+    w.beginObject().kv("part", call.part).kv("attempt", call.attempt).kv("turn", call.turn).kv("kind", refusal.kind).kv("reason", refusal.reason);
+    if (!call.section.empty()) w.kv("section", call.section);
+    if (!refusal.path.empty()) w.kv("path", refusal.path);
+    if (!refusal.reply.empty()) w.kv("attemptedTextId", storeBody(storeDir, refusal.reply));
+    w.endObject();
+
+    sub0canvas::ItemInput item;
+    item.item = {"control", 0, "refused-edit", where + ": " + refusal.kind, refusal.reason, {}, key};
+    if (!refusal.path.empty()) item.item.anchors.push_back({{}, refusal.path, 0, sub0canvas::Anchor::Confidence::none, 0, 0, 0});
+    item.data = w.take();
+    (void)writer.putItem("control", "squad-agent", item);
+    recordActivityTouch(&writer, "harness", "squad-harness", "harness", call.part, call.section, call.attempt, key,
+                        "refused", "refused", refusal.path, "", 0, 0, refusal.path.empty() ? call.part : "", refusal.reason);
+}
+
+std::string runOf(const ModelCall& call) { return call.part + "\n" + call.section; }
+
 }  // namespace
+
+int RefusalRuns::refused(RunStoreWriter& writer, const ModelCall& call, const RefusedReply& refusal)
+{
+    const std::scoped_lock lock(mutex_);
+    recordRefusal(writer, workflowDir_ / "store", call, refusal);
+    auto& [last, times] = last_[runOf(call)];
+    const std::string now = refusal.kind + "\n" + (refusal.same.empty() ? refusal.reason : refusal.same);
+    times = last == now ? times + 1 : 1;
+    last = now;
+    // Nothing the model was told let it change, so the refusal itself is worth a look.
+    if (times > 1 && harnessDiagnosticsOn())
+        (void)publishHarnessReports(writer, workflowDir_, {call.role, call.key, ""},
+                                   {{"harness", "repeated-refusal", refusal.kind, "the same refusal again on the next reply: " + refusal.reason}});
+    return times;
+}
+
+void RefusalRuns::accepted(const ModelCall& call)
+{
+    const std::scoped_lock lock(mutex_);
+    last_.erase(runOf(call));
+}
 
 namespace {
 std::mutex stopMutex;
@@ -70,7 +115,7 @@ int providerBound(const std::function<int()>& role)
 ModelCalls::ModelCalls(const std::filesystem::path& workflowDir, const std::string& writerName)
     : storeDir_(workflowDir / "store"), document_(workflowDir.filename().string()),
       writer_(std::make_unique<RunStoreWriter>(RunStoreWriter::segmentPath(storeDir_, writerName), document_, writerName)), replies_(workflowDir / "replies" / writerName),
-      workflowDir_(workflowDir)
+      workflowDir_(workflowDir), refusals_(workflowDir)
 {
     std::error_code ec;
     std::set<std::filesystem::path> replies;
@@ -152,28 +197,13 @@ void ModelCalls::verdict(const ModelCall& call, const std::string& text)
 {
     const std::scoped_lock lock(mutex_);
     recordVerdictInStore(writer_.get(), storeDir_, call.part, call.section, call.attempt, call.turn, text);
-    if (text.starts_with("accepted")) lastRefusal_.erase(call.part + "\n" + call.section);
+    if (text.starts_with("accepted")) refusals_.accepted(call);
 }
 
-void ModelCalls::accepted(const ModelCall& call)
+int ModelCalls::refused(const ModelCall& call, const RefusedReply& refusal)
 {
-    const std::scoped_lock lock(mutex_);
-    lastRefusal_.erase(call.part + "\n" + call.section);
-}
-
-int ModelCalls::refused(const ModelCall& call, const std::string& kind, const std::string& reason, const std::string& reply)
-{
-    const std::scoped_lock lock(mutex_);
-    recordRefusalInStore(writer_.get(), storeDir_, document_, call.part, call.section, call.attempt, call.turn, kind, reason, reply);
-    // The same reply refused for the same reason twice in a row: nothing the model was told let it change, so the refusal itself is worth a look.
-    auto& [last, times] = lastRefusal_[call.part + "\n" + call.section];
-    const std::string now = kind + "\n" + reason;
-    times = last == now ? times + 1 : 1;
-    last = now;
-    if (times > 1 && harnessDiagnosticsOn())
-        (void)publishHarnessReports(*writer_, workflowDir_, {call.role, call.key, ""},
-                                   {{"harness", "repeated-refusal", kind, "the same refusal again on the next reply: " + reason}});
-    return times;
+    const std::scoped_lock lock(mutex_);   // the writer is this job's
+    return refusals_.refused(*writer_, call, refusal);
 }
 
 long ModelCalls::promptTokens() const

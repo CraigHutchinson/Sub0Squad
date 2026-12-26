@@ -786,6 +786,7 @@ static int llmValidator(const std::vector<std::string>& args)
     };
 
     // The checks are model-written too: before the product is touched, a failing check is judged against the brief, on its own and with reasoning.
+    std::string checksRefused;   // what the judge last corrected in a way that was not taken: the next round's judge is told
     const auto correctChecks = [&](int round, const std::string& failures) -> std::vector<std::string> {
         std::ostringstream u;
         u << "# Request\n" << request << "\n\n";
@@ -798,21 +799,28 @@ static int llmValidator(const std::vector<std::string>& args)
         const std::string checks = files::slurp(project / "project-checks.json");
         if (!checks.empty()) u << shownFile("project-checks.json", checks);
         u << "# Failures\n" << failures << "\n";
+        if (!checksRefused.empty()) u << "\n# Your Corrections Not Applied Last Round\n" << checksRefused << "\n";
 
         EngineProfile judge = *engine;
         judge.thinking = true;
         ++calls;
         const std::vector<ChatMessage> msgs{{"system", renderPrompt("validator/check-system")}, {"user", u.str()}};
         const int limit = replyLimit(judge, msgs);
-        const auto reply = wholeReply(model.ask(judge, msgs, {std::format("call/validator/checks/r{}", round), std::format("validator checks r{}", round), "validator",
-                                                   std::format("checks-r{}", round), "validator", 1, calls}, limit, timeoutSec), limit);
+        const agent::ModelCall asked{std::format("call/validator/checks/r{}", round), std::format("validator checks r{}", round), "validator", "checks", "validator", round, calls};
+        const auto reply = wholeReply(model.ask(judge, msgs, asked, limit, timeoutSec), limit);
         if (!reply) {
             std::println(stderr, "llm-validate: check judge r{}: {}", round, reply.error());
             return {};
         }
 
+        const RepairEdits repair = applyRepairReply(reply->content, readRepairFiles(project), l1Tests);
+        checksRefused.clear();
+        for (const auto& problem : repair.problems) checksRefused += "- " + problem + "\n";
+        // The count is not read: the judge is asked once a round, about checks that may be new.
+        if (checksRefused.empty()) model.accepted(asked);
+        else (void)model.refused(asked, {.kind = "check-corrections-refused", .reason = checksRefused, .reply = reply->content});
         std::vector<std::string> corrected;
-        for (const auto& [path, content] : applyRepairReply(reply->content, readRepairFiles(project), l1Tests).changed) {
+        for (const auto& [path, content] : repair.changed) {
             if (!isCheckFile(path)) continue;
             files::writeFile(project / path, content);
             if (path == artefact::projectChecks.file) (void)keepArtefact(dir, artefact::projectChecks, {}, content, "validator");
@@ -1132,17 +1140,16 @@ static int llmValidator(const std::vector<std::string>& args)
                     }
                 }
                 extraNote = renderPrompt(factsOpen ? "validator/repair-facts-stand" : "validator/repair-findings-stand");
-                if (model.refused(asked, "repair-without-edits", extraNote, repReply->content) >= 2) break;   // answered the same way twice running
+                if (model.refused(asked, {.kind = "repair-without-edits", .reason = extraNote, .reply = repReply->content}) >= agent::kRefusalsToStop) break;   // answered the same way twice running
                 continue;
             }
 
             if (repair.changed.empty()) {
                 previousFate = "refused: none of it was applied, the files shown are without it";
                 extraNote = repair.problems.empty() ? "Your edits leave every file as it is." : "None of your edits was applied:";
-                if (model.refused(asked, "repair-edits-refused", extraNote + "\n" + unapplied, repReply->content) >= 2) break;   // refused for the same thing twice running
+                if (model.refused(asked, {.kind = "repair-edits-refused", .reason = extraNote + "\n" + unapplied, .reply = repReply->content}) >= agent::kRefusalsToStop) break;   // refused for the same thing twice running
                 continue;
             }
-            model.accepted(asked);
             // Snapshot modified files so we can roll back cleanly on L1 regression or patch mismatch.
             std::map<std::string, std::optional<std::string>> snapshot;
             std::vector<PlanFile> acceptedEdits;
@@ -1160,14 +1167,18 @@ static int llmValidator(const std::vector<std::string>& args)
                 if (e.path == artefact::projectChecks.file) (void)keepArtefact(dir, artefact::projectChecks, {}, e.content, "validator");
             }
 
-            const std::string rolledBack = "rolled back: it broke the unit tests, the files shown are without it";
+            // Undone and refused; true when it broke the same tests as the reply before it, which ends the round's repairs.
+            const auto rollBack = [&](const std::string& broke, const RunReport& run) {
+                putBack(snapshot);
+                previousFate = "rolled back: it broke the unit tests, the files shown are without it";
+                extraNote = "Rolled back: edit regressed " + broke + ":\n" + formatFailureSummary(run);
+                return model.refused(asked, {.kind = "repair-rolled-back", .reason = extraNote, .reply = repReply->content}) >= agent::kRefusalsToStop;
+            };
             // Fast scoped L1 ratchet: run only L1 test files affected by the edited modules first (full L1 verified before accepting `fixed`).
             const auto affectedL1 = selectAffectedL1(l1List, acceptedEdits, project);
             const RunReport l1Rep = runSuite(affectedL1);
             if (!l1Rep.complete || l1Rep.leafFailed() > 0 || !l1Rep.loadErrors.empty() || !l1Rep.buildErrors.empty()) {
-                putBack(snapshot);
-                previousFate = rolledBack;
-                extraNote = "Rolled back: edit regressed protected L1 unit tests:\n" + formatFailureSummary(l1Rep);
+                if (rollBack("protected L1 unit tests", l1Rep)) break;
                 continue;
             }
 
@@ -1177,20 +1188,18 @@ static int llmValidator(const std::vector<std::string>& args)
                 if (!l1Tests.contains(t)) l2l3List.push_back(t);
             }
             const RunReport fullRep = l2l3List.empty() ? l1Rep : runSuite(l2l3List);
-            lastSummary = formatFailureSummary(fullRep);
-            extraNote.clear();
-            previousFate = unapplied.empty() ? "applied: the files shown hold it, and what is listed above still fails" : "applied in part: the files shown hold the rest of it, and what is listed above still fails";
             bool testsClean = fullRep.complete && fullRep.leafFailed() == 0 && fullRep.loadErrors.empty() && fullRep.buildErrors.empty() && fullRep.leafCount() > 0;
             // Before declaring testsClean, verify the full L1 suite if we only ran a scoped subset above.
             if (testsClean && affectedL1.size() < l1List.size()) {
                 const RunReport fullL1Rep = runSuite(l1List);
                 if (!fullL1Rep.complete || fullL1Rep.leafFailed() > 0 || !fullL1Rep.loadErrors.empty() || !fullL1Rep.buildErrors.empty()) {
-                    putBack(snapshot);
-                    previousFate = rolledBack;
-                    extraNote = "Rolled back: edit regressed full L1 unit suite:\n" + formatFailureSummary(fullL1Rep);
+                    if (rollBack("full L1 unit suite", fullL1Rep)) break;
                     continue;
                 }
             }
+            // The edit stands from here: what fails is what fails with it. A rolled-back one leaves the findings as they were.
+            lastSummary = formatFailureSummary(fullRep);
+            extraNote.clear();
             std::vector<std::string> curDriveDefects = initDriveDefects;
             VisualReviewOutcome curVis = visInit;
             if (testsClean || !initDriveDefects.empty() || !visInit.passed) {
@@ -1225,7 +1234,17 @@ static int llmValidator(const std::vector<std::string>& args)
                     (void)runStore->setState(issueKey, sub0canvas::ItemState::verified, "validator",
                                              std::format("resolved on attempt {} ({} tests passing, drive {}, visual {})", attempt, fullRep.leafCount(), driveWord(), curVis.word()));
                 }
+                model.accepted(asked);
+                break;
             }
+            // Kept, and not enough. Counted, and told when nothing moved, but no stop: each is a different edit to a product that holds the one before it,
+            // and a second cause shows only once the first is mended. The attempts of a round, and two idle rounds, bound it.
+            // A drive that did not check the page says nothing of this edit: what stood before still stands, and is no repeat.
+            const bool checked = readDrive(driveText).notChecked.empty();
+            const int unmoved = checked ? model.refused(asked, {.kind = "repair-still-fails", .reason = lastSummary, .reply = repReply->content}) : 0;
+            previousFate = std::string{unapplied.empty() ? "applied: the files shown hold it" : "applied in part: the files shown hold the rest of it"} +
+                           (!checked ? ", but the page was not checked again, so what is listed above still stands" :
+                            unmoved > 1 ? ", and what is listed above fails exactly as it did before it" : ", and what is listed above still fails");
         }
 
         if (agent::providerStopped()) {   // an edit nobody judged is not kept

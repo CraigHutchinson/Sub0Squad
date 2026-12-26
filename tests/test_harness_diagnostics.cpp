@@ -153,9 +153,15 @@ int main()
             CHECK(third && third->content == "{\"ok\":1}");
             const auto rq = engine.requests();
             CHECK(rq.size() == 3 && rq[0].messages.front().second == "Answer in JSON.\n\n" + paragraph);
-            calls.refused({"call/x/4", "x", "x", "s", "planner", 1, 4}, "plan-refused", "no VERDICT line", "a");
-            calls.refused({"call/x/5", "x", "x", "s", "planner", 1, 5}, "plan-refused", "no VERDICT line", "b");   // the same refusal again
-            calls.refused({"call/x/6", "x", "x", "s", "planner", 1, 6}, "plan-refused", "another reason", "c");
+            const auto refuse = [&](int turn, const std::string& reason, const std::string& same = {}) {
+                return calls.refused({"call/x/" + std::to_string(turn), "x", "x", "s", "planner", 1, turn}, {.kind = "plan-refused", .reason = reason, .reply = "a", .same = same});
+            };
+            CHECK_EQ(refuse(4, "no VERDICT line"), 1);
+            CHECK_EQ(refuse(5, "no VERDICT line"), agent::kRefusalsToStop);   // the same refusal again
+            CHECK_EQ(refuse(6, "another reason"), 1);
+            calls.accepted({.part = "x", .section = "s"});
+            CHECK_EQ(refuse(7, "another reason"), 1);   // a reply was taken between: not in a row
+            calls.accepted({.part = "x", .section = "s"});
             const auto groups = harnessReportGroups(d);
             CHECK_EQ(groups.size(), std::size_t{3});
             if (groups.size() == 3) {
@@ -178,6 +184,33 @@ int main()
         removeTree(d);
     }
     setDiagnostics(true);
+    {   // what makes two refusals the same one can be less than their text (an error that moved down a line), and each section has its own run
+        const fs::path d = makeTempDir("diag-same");
+        agent::RefusalRuns runs(d);
+        RunStoreWriter one(RunStoreWriter::segmentPath(d / "store", "one"), "d", "one"), two(RunStoreWriter::segmentPath(d / "store", "two"), "d", "two");
+        CHECK_EQ(runs.refused(one, {.key = "k1", .part = "p", .section = "a"}, {.kind = "k", .reason = "line 1: bad", .same = "bad"}), 1);
+        CHECK_EQ(runs.refused(two, {.key = "k2", .part = "p", .section = "b"}, {.kind = "k", .reason = "line 1: bad", .same = "bad"}), 1);
+        CHECK_EQ(runs.refused(one, {.key = "k3", .part = "p", .section = "a", .turn = 1}, {.kind = "k", .reason = "line 2: bad", .same = "bad"}), 2);
+        CHECK(has(records(d), "repeated-refusal") && has(records(d), "line 2: bad"));
+        removeTree(d);
+    }
+    for (const std::string executor : {"session", "canvas"}) {   // a worker that answers the same way again is stopped long before its turns are spent, and it is said
+        const fs::path d = workflow(("diag-worker-" + executor).c_str());
+        fake::Engine engine({{"I cannot write that."}});
+        CHECK_EQ(runLlmAgent(agentArgs(d, engine, 1, 9, {"--executor", executor})), 3);
+        CHECK_EQ(engine.requestCount(), std::size_t{executor == "session" ? 2u : 3u});
+        CHECK(has(records(d), "repeated-refusal"));
+        removeTree(d);
+    }
+    {   // edits that cannot be applied, twice for the same thing
+        const fs::path d = workflow("diag-unapplied");
+        failedAttempt(d, 1, defective());
+        fake::Engine engine({{std::string{"=== EDIT: "} + kFile + " ===\n<<<<<<< SEARCH\nnothing like this\n=======\nx\n>>>>>>> REPLACE\n=== END EDIT ===\n"}});
+        (void)runLlmAgent(agentArgs(d, engine, 2, 9));
+        CHECK_EQ(engine.requestCount(), std::size_t{2});
+        CHECK(has(records(d), "apply-failed"));
+        removeTree(d);
+    }
     {   // a strict-JSON role (the architect's revision): the reports are taken out before the JSON is read, and the decision is what the JSON says
         const fs::path d = workflow("diag-architect");
         recorded::put(passDir(d, 2) / "concerns.md", "## CONCERN: contradictory  (dev-engine, turn 0)\n\nThe contract asks for no network and for a download.\n\n");

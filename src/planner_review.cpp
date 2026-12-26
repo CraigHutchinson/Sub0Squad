@@ -79,6 +79,15 @@ std::string planReviewRequest(const ReviewRequest& ask, const EngineProfile& eng
     return out;
 }
 
+PlanReply planReviewReply(agent::ModelCalls& model, const agent::ModelCall& call, const ChatResult& reply)
+{
+    PlanReply said = readPlanReply(reply.content);
+    if (said.verdict != "none") model.accepted(call);
+    // The count is not read: every caller asks a second time at most, and otherwise than before (without thinking), then holds the plan.
+    else (void)model.refused(call, {.kind = "review-without-verdict", .reason = "the reply gave no verdict (finish " + reply.finishReason + ")", .reply = reply.content});
+    return said;
+}
+
 std::string keepBrief(PlanningRun& run, std::string brief, const std::string& derivedFrom)
 {
     if (brief == run.designBriefText) return {};
@@ -150,6 +159,7 @@ bool reviewModulePlan(PlanningRun& run, ModuleSet& modules, PlanPublisher& publi
         // A finding whose revision the harness refused (category and item -> the refusal): it asks for what the harness's fixed facts forbid, so it is
         // overruled from then on, never sent again and never holds the plan (calc-haiku-full-1: "classic scripts, no export" against the stub check).
         std::map<std::string, std::string> overruled;
+        bool decides = true;   // whether what keeps coming back is still put to a decision: not after two replies that decided nothing
         reviewEngine.thinking = true;   // a trace needs to reason before it judges
         for (int r = 1; r <= maxPlanReviews; ++r) {
             const std::string revUser = reviewOf(finalPlan, &priorOpen, r);
@@ -157,13 +167,14 @@ bool reviewModulePlan(PlanningRun& run, ModuleSet& modules, PlanPublisher& publi
             const ReplyBudget rb = replyBudget(reviewEngine, revMsgs, maxTokensArg);
             ++totalCalls;
             const std::string cid = "call/plan-reviewer/r" + std::to_string(r);
-            const auto revReply = model.ask(reviewEngine, revMsgs, {cid, "plan-reviewer r" + std::to_string(r), "plan-reviewer", "", "reviewer", r, totalCalls}, rb.tokens, timeoutSec);
+            const agent::ModelCall revCall{cid, "plan-reviewer r" + std::to_string(r), "plan-reviewer", "", "reviewer", r, totalCalls};
+            const auto revReply = model.ask(reviewEngine, revMsgs, revCall, rb.tokens, timeoutSec);
             if (!revReply) {
                 std::println(stderr, "llm-planner: plan-review round {} failed: {}", r, revReply.error());
                 if (++unjudged > 1) break;
                 continue;
             }
-            const PlanReply said = readPlanReply(revReply->content);   // the verdict is worked out from the findings, not taken on trust
+            const PlanReply said = planReviewReply(model, revCall, *revReply);   // the verdict is worked out from the findings, not taken on trust
             PlanReviewRound rr{.round = r, .turn = totalCalls, .verdict = said.verdict, .raw = revReply->content, .findings = said.findings, .dropped = said.dropped};
             if (std::erase_if(rr.findings, asksTesterToAwaitItsCode) > 0) {   // test-first: what only makes a cycle is no finding
                 std::println(stderr, "llm-planner: plan-review round {} asked a tester to wait for its own code: dropped", r);
@@ -260,7 +271,7 @@ bool reviewModulePlan(PlanningRun& run, ModuleSet& modules, PlanPublisher& publi
                 std::println(stderr, "llm-planner: plan-review: a settled disagreement is still open; the plan is held");
                 break;
             }
-            if (!due.empty()) {
+            if (!due.empty() && decides) {
                 std::string ask = "# Request\n" + request + "\n" + existingSection(finalPlan) + "\n# Disagreements that keep coming back\n";
                 for (std::size_t i = 0; i < due.size(); ++i) {
                     ask += "\n## " + std::to_string(i + 1) + "\n";
@@ -270,13 +281,17 @@ bool reviewModulePlan(PlanningRun& run, ModuleSet& modules, PlanPublisher& publi
                 const ReplyBudget db = replyBudget(reviewEngine, msgs, maxTokensArg);
                 ++totalCalls;
                 const std::string did = "call/plan-decide/r" + std::to_string(r);
-                const auto decided = model.ask(reviewEngine, msgs, {did, "plan-decide r" + std::to_string(r), "plan-reviewer", "", "reviewer", r, totalCalls}, db.tokens, timeoutSec);
+                const agent::ModelCall decideCall{did, "plan-decide r" + std::to_string(r), "plan-reviewer", "decide", "reviewer", r, totalCalls};
+                const auto decided = model.ask(reviewEngine, msgs, decideCall, db.tokens, timeoutSec);
                 if (decided) {
                     std::vector<std::string> rules;
                     std::istringstream in(decided->content);
                     for (std::string line; std::getline(in, line);)
                         if (const auto at = line.find("DECISION |"); at != std::string::npos) rules.push_back(line.substr(at + 10));
-                    if (!rules.empty()) {
+                    if (rules.empty())
+                        decides = model.refused(decideCall, {.kind = "decision-refused", .reason = "the reply holds no `DECISION |` line", .reply = decided->content}) < agent::kRefusalsToStop;
+                    else {
+                        model.accepted(decideCall);
                         (void)keepBrief(run, decideInBrief(designBriefText, rules), latestKey(dir, artefact::planReview));
                         for (Topic* t : due) t->decided = true;
                         std::println(stderr, "llm-planner: plan-review: settled {} recurring disagreement(s)", due.size());
@@ -353,9 +368,10 @@ bool reviewModulePlan(PlanningRun& run, ModuleSet& modules, PlanPublisher& publi
                 const ReplyBudget pb = replyBudget(reviewEngine, polMsgs, maxTokensArg);
                 ++totalCalls;
                 const std::string cid = "call/plan-polish/r" + std::to_string(pr);
-                const auto polReply = model.ask(reviewEngine, polMsgs, {cid, "plan-polish r" + std::to_string(pr), "plan-reviewer", "", "reviewer", pr, totalCalls}, pb.tokens, timeoutSec);
+                const agent::ModelCall polCall{cid, "plan-polish r" + std::to_string(pr), "plan-reviewer", "", "reviewer", pr, totalCalls};
+                const auto polReply = model.ask(reviewEngine, polMsgs, polCall, pb.tokens, timeoutSec);
                 if (!polReply) break;
-                const PlanReply polished = readPlanReply(polReply->content);
+                const PlanReply polished = planReviewReply(model, polCall, *polReply);
                 PlanReviewRound prr{.round = static_cast<int>(planReviewRounds.size()) + 1, .turn = totalCalls, .verdict = polished.verdict, .raw = polReply->content, .findings = polished.findings, .polish = true, .dropped = polished.dropped};
                 planReviewRounds.push_back(prr);
                 writePlanReview(publisher.planKey);
@@ -384,9 +400,9 @@ bool reviewModulePlan(PlanningRun& run, ModuleSet& modules, PlanPublisher& publi
                 const std::vector<ChatMessage> msgs{{"system", renderPrompt("reviewer/plan-review-system")}, {"user", reviewOf(finalPlan, nullptr, round)}};
                 const ReplyBudget b = replyBudget(reviewEngine, msgs, maxTokensArg);
                 ++totalCalls;
-                const auto reply = model.ask(reviewEngine, msgs, {"call/plan-reviewer/polished", "plan-reviewer after polish", "plan-reviewer", "", "reviewer", round, totalCalls},
-                                             b.tokens, timeoutSec);
-                const PlanReply said = reply ? readPlanReply(reply->content) : PlanReply{};
+                const agent::ModelCall call{"call/plan-reviewer/polished", "plan-reviewer after polish", "plan-reviewer", "", "reviewer", round, totalCalls};
+                const auto reply = model.ask(reviewEngine, msgs, call, b.tokens, timeoutSec);
+                const PlanReply said = reply ? planReviewReply(model, call, *reply) : PlanReply{};
                 if (reply) {
                     planReviewRounds.push_back({.round = round, .turn = totalCalls, .verdict = said.verdict, .raw = reply->content, .findings = said.findings, .dropped = said.dropped});
                     writePlanReview(publisher.planKey);

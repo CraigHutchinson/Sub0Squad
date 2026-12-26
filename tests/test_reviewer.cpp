@@ -18,6 +18,7 @@
 #include "sub0platform/file.hpp"
 
 #include <cstdlib>
+#include <format>
 #include <map>
 #include <set>
 
@@ -278,6 +279,25 @@ int main()
             (void)validate(engine.profile(), "1");
             CHECK(turns.size() > 2 && turns[1].contains("# Your Previous Reply (rolled back: ") && turns[2].contains("# Your Previous Reply (applied: "));
             std::ofstream(product / kFile, std::ios::binary) << sound;
+        }
+        {   // edits that break the same unit tests twice running end the round; ones that stand and move nothing are told so, and go on
+            const int line = lineOf(sound, "v = v % d");
+            for (const bool breaks : {true, false}) {
+                std::vector<std::string> turns;
+                fake::Engine engine([&](const fake::Request& r, int) -> fake::Reply {
+                    const std::string all = r.all();
+                    if (all.contains("VISUAL & UX REVIEWER")) return {finding};
+                    if (!all.contains("REPAIR ENGINEER")) return {"CONVERGED\n"};
+                    turns.push_back(r.last());
+                    return {std::format("=== EDIT: {} LINES {} ===\n                v = v {} d  # try {}\n=== END EDIT ===\n", kFile, line, breaks ? "/" : "%", turns.size())};
+                });
+                (void)validate(engine.profile(), "1");
+                CHECK_EQ(turns.size(), breaks ? std::size_t{2} : std::size_t{6});
+                CHECK(turns.back().contains(breaks ? "(rolled back: " : "fails exactly as it did before it"));
+                CHECK(turns.back().contains("the message is shown, which is fine"));   // what is to be repaired is still told
+                if (breaks) CHECK_EQ(slurp(product / kFile), sound);
+                std::ofstream(product / kFile, std::ios::binary) << sound;
+            }
         }
         {   // a spent limit is no judgement: nothing is asked after it, no report is written over, and the job ends stopped, with its class (HTTP 502 it was)
             const fs::path runDir = d / "job";

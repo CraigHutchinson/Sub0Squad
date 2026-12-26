@@ -228,6 +228,14 @@ static int llmAgent(const std::vector<std::string>& args)
     bool verified = false, haveFiles = false;
     std::string lastFinish, lastGate, previousFiles;
     bool stagnated = false;
+    // A refusal recorded; true when it is the same one again, which ends the self-check loop: the ladder decides with that evidence.
+    const auto refusedAgain = [&](const ModelCall& call, const RefusedReply& refusal) {
+        if (model.refused(call, refusal) < kRefusalsToStop) return false;
+        stagnated = true;
+        recordVerdictInStore(runStore, storeDir, itemId, "", attempt, call.turn, "stagnated: refused for the same thing again: " + refusal.reason);
+        std::println("turn {}: the same refusal again: stopped (stagnated)", call.turn);
+        return true;
+    };
     std::size_t lastFiles = 0, lastRejected = 0;
     int continuations = 0, aborts = 0, concernCount = 0, concernOnly = 0;
     std::vector<Concern> raised;   // every concern of this attempt: the job's result (stance.hpp)
@@ -267,6 +275,8 @@ static int llmAgent(const std::vector<std::string>& args)
             recordVerdictInStore(runStore, storeDir, itemId, "", attempt, turn, "cancelled while streaming (" + runaway.kind + ") after " + std::to_string(reply->content.size()) + " characters");
             std::println("turn {}: cancelled early ({})", turn, runaway.kind);
             events::note("reply cancelled early: " + runaway.kind);
+            // No stop on a repeat: the third reply is let through unguarded, since the guard itself may be what is wrong.
+            (void)model.refused(modelCall, {.kind = "reply-cancelled", .reason = runaway.instruction, .reply = reply->content, .same = runaway.kind});
             continueWith("[your previous reply was stopped and is not repeated here]", false, runaway.instruction);
             continue;
         }
@@ -337,13 +347,12 @@ static int llmAgent(const std::vector<std::string>& args)
             if (applied && !applied->skipped.empty()) {
                 for (const auto& part : applied->skipped) leftOut += "- " + part + "\n";
                 recordVerdictInStore(runStore, storeDir, itemId, "", attempt, turn, "parts of the reply were not applied:\n" + leftOut);
-                if (draft.files() == currentFiles) applied = std::unexpected(applied->skipped.front());   // nothing of it applied
+                if (draft.files() == currentFiles) applied = std::unexpected("no part of it applied:\n" + leftOut);
             }
             if (!applied) {
-                recordRefusalInStore(runStore, storeDir, model.document(), itemId, "", attempt, turn, "apply-failed", applied.error(), reply->content);
                 recordVerdictInStore(runStore, storeDir, itemId, "", attempt, turn, "the reply could not be applied: " + applied.error());
                 std::println("turn {}: reply rejected: {}", turn, applied.error());
-                if (turn == turnLimit) break;
+                if (refusedAgain(modelCall, {.kind = "apply-failed", .reason = applied.error(), .reply = reply->content}) || turn == turnLimit) break;
                 continueWith(reply->content, reply->finishReason == "length", "Your reply could not be applied: " + applied.error() + ". " + fileSyntax());
                 continue;
             }
@@ -362,12 +371,13 @@ static int llmAgent(const std::vector<std::string>& args)
         lastFinish = reply->finishReason; lastFiles = files.size(); lastRejected = 0;
         std::println("turn {}, engine {}: {} prompt tokens (system {}, card {}, feedback {}), {} completion tokens, finish={}, {} file(s), {} rejected chars", turn, engine->name, reply->promptTokens, tSystem, tCard, tFeedback, reply->completionTokens, reply->finishReason, files.size(), lastRejected);
         if (files.empty()) {
-            recordRefusalInStore(runStore, storeDir, model.document(), itemId, "", attempt, turn, "empty-files", "no usable files in reply", reply->content);
-            recordVerdictInStore(runStore, storeDir, itemId, "", attempt, turn, "no usable files in the reply (finish " + reply->finishReason + ")");
-            if (turn == turnLimit) break;
+            const std::string none = "no usable files in the reply (finish " + reply->finishReason + ")";
+            recordVerdictInStore(runStore, storeDir, itemId, "", attempt, turn, none);
+            if (refusedAgain(modelCall, {.kind = "empty-files", .reason = none, .reply = reply->content}) || turn == turnLimit) break;
             continueWith(reply->content, reply->finishReason == "length", std::string{reply->finishReason == "length" ? "Your reply was cut off at the token limit before it finished. Write less: shorter code, no comments, fewer helpers. " : ""} + "Your reply contained none of the requested files. " + fileSyntax());
             continue;
         }
+        model.accepted(modelCall);   // files the tests can judge: what they say of them is no refusal
         std::string filesKey;
         for (const auto& [path, text] : files) filesKey += path + "\n" + text + "\n";
         if (turn > 0 && filesKey == previousFiles) {  // the same files again: another turn would repeat the same mistake, hand the item back to the ladder

@@ -124,19 +124,35 @@ int main()
         CHECK_EQ(runLlmFork(forkArgs(d, engine)), 0);
         CHECK_EQ(slurp(attemptDir(d, 1) / "out" / kFile), ref);
         CHECK(slurp(attemptDir(d, 1) / "fork.json").find("\"refused\":2") != std::string::npos);
-        bool sawHolder = false, sawSyntax = false;
+        bool sawHolder = false, sawSyntax = false, sawItsReply = false;
         for (const auto& r : engine.requests()) {
-            if (r.last().find("`unary` is held by the worker writing unary") != std::string::npos) sawHolder = true;
+            if (r.last().find("`unary` is held by the worker writing unary") != std::string::npos) {
+                sawHolder = true;
+                sawItsReply = r.messages.size() == 4 && r.messages[2].second.find(fn["unary"]) != std::string::npos;   // shown what it wrote, as no error numbers it
+            }
             if (r.last().find("does not pass the check") != std::string::npos && r.last().find("was never closed") != std::string::npos) sawSyntax = true;
         }
         CHECK(sawHolder);
         CHECK(sawSyntax);
+        CHECK(sawItsReply);
         // The bound is the library's: the section's function is a volatile region its write claim binds, and applyWithinClaims refuses the stray edit.
         std::string logged;
         for (const auto& e : fs::directory_iterator(d / "store" / "segments"))
             if (e.path().filename().string().find("-sec-term") != std::string::npos) logged += slurp(e.path());
         CHECK(logged.find("region.put@1") != std::string::npos && logged.find("claim.take@1") != std::string::npos);
         CHECK(logged.find("outside the section's claim: ") != std::string::npos && logged.find("are not in a region") != std::string::npos);
+    }
+    {   // A section refused for the same thing however often it is asked: three turns and one under think, then one call a round, not three more each.
+        const fs::path d = workflow("fork-same-refusal");
+        std::atomic<int> asked{0};
+        fake::Engine engine([&](const fake::Request& rq, int) {
+            return primerOr(rq, [&](const std::string& name) {
+                if (name != "term") return fake::Reply{edit(name, fn[name])};
+                return fake::Reply{edit("term", "    def term(self):\n        v = self.unary(\n        # try " + std::to_string(++asked) + "\n")};
+            });
+        });
+        CHECK(runLlmFork(forkArgs(d, engine)) != 0);
+        CHECK_EQ(asked.load(), 6);
     }
     {   // Integration: a function that parses but is wrong fails the merged file's tests; the sections go back, each in a small session that shows the
         // current revision with its own function open, and the corrected function makes the whole pass.

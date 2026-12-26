@@ -11,6 +11,7 @@
 #include <format>
 #include <functional>
 #include <map>
+#include <mutex>
 #include <print>
 #include <set>
 #include <tuple>
@@ -172,6 +173,8 @@ bool publishHarnessReports(RunStoreWriter& writer, const fs::path& workflowDir, 
             ok = false;
         }
     }
+    static std::mutex oneAtATime;   // the sections of a fork report at once, each with its own writer, and share this file
+    const std::scoped_lock lock(oneAtATime);
     const auto md = sub0platform::writeFileAtomic(workflowDir / "harness-diagnostics.md", harnessDiagnosticsMarkdown(harnessReportGroups(workflowDir)));
     return ok && md.has_value();
 }

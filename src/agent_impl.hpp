@@ -115,10 +115,6 @@ struct TurnRecord
     std::string status = "ok", reason;
 };
 void recordTurnInStore(RunStoreWriter* writer, const std::filesystem::path& storeDir, const TurnRecord& tr);
-void recordRefusalInStore(RunStoreWriter* writer, const std::filesystem::path& storeDir,
-                          const std::string& document, const std::string& part, const std::string& section,
-                          int attempt, int turn, const std::string& kind, const std::string& reason,
-                          const std::string& attemptedText, const std::string& path = {});
 void recordVerdictInStore(RunStoreWriter* writer, const std::filesystem::path& storeDir,
                           const std::string& part, const std::string& section,
                           int attempt, int turn, const std::string& verdict);

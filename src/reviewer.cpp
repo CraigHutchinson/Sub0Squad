@@ -334,7 +334,7 @@ static int llmReviewer(const std::vector<std::string>& args)
             return 0;
         }
         lastError = review.error();
-        if (calls.refused(call, "review-refused", lastError, reply->content) >= 2) {   // the same refusal twice running: asking again changes nothing
+        if (calls.refused(call, {.kind = "review-refused", .reason = lastError, .reply = reply->content}) >= agent::kRefusalsToStop) {   // the same refusal twice running: asking again changes nothing
             calls.verdict(call, "rejected again for the same reason: " + lastError + "\n(not asked again)");
             break;
         }

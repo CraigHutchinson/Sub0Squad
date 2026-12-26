@@ -217,34 +217,6 @@ void recordTurnInStore(RunStoreWriter* writer, const fs::path& storeDir, const T
                         tr.part, tr.reason);
 }
 
-void recordRefusalInStore(RunStoreWriter* writer, const fs::path& storeDir,
-                          const std::string& document, const std::string& part, const std::string& section,
-                          int attempt, int turn, const std::string& kind, const std::string& reason,
-                          const std::string& attemptedText, const std::string& path)
-{
-    (void)document;
-    if (!writer) return;
-    const std::string bodyId = attemptedText.empty() ? std::string{} : storeBody(storeDir, attemptedText);
-    const std::string key = "refusal/" + part + (section.empty() ? "" : "/" + section) +
-                            "/a" + std::to_string(attempt) + "/t" + std::to_string(turn) + "/" + kind;
-    json::Writer w;
-    w.beginObject().kv("part", part).kv("attempt", attempt).kv("turn", turn).kv("kind", kind).kv("reason", reason);
-    if (!section.empty()) w.kv("section", section);
-    if (!path.empty()) w.kv("path", path);
-    if (!bodyId.empty()) w.kv("attemptedTextId", bodyId);
-    w.endObject();
-
-    sub0canvas::ItemInput item;
-    item.item = {"control", 0, "refused-edit",
-                 part + (section.empty() ? "" : "/" + section) + ": " + kind,
-                 reason, {}, key};
-    if (!path.empty()) item.item.anchors.push_back({{}, path, 0, sub0canvas::Anchor::Confidence::none, 0, 0, 0});
-    item.data = w.take();
-    (void)writer->putItem("control", "squad-agent", item);
-    recordActivityTouch(writer, "harness", "squad-harness", "harness", part, section, attempt, key,
-                        "refused", "refused", path, "", 0, 0, path.empty() ? part : "", reason);
-}
-
 void recordVerdictInStore(RunStoreWriter* writer, const fs::path& storeDir,
                           const std::string& part, const std::string& section,
                           int attempt, int turn, const std::string& verdict)

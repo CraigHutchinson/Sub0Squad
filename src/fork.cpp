@@ -496,6 +496,7 @@ ForkResult runCanvasFork(const ForkOptions& o)
     // Several requests run at once, so none is pinned to the job's one lease slot: pinned, they queue behind each other (docs/proving/interventions.md row 47).
     const auto seeded = [&](const std::string& label) { EngineProfile e = o.engine; e.slot = EngineProfile::kAnySlot; e.seed = turnSeed(o.engine.seed, o.itemId + "#" + std::to_string(o.attempt) + "#" + label); e.label = label; return e; };
 
+    agent::RefusalRuns refusals(o.dir);              // of the skeleton and of each section, across the rounds of assembly
     Canvas canvas;
     AttemptLog attemptLog(o.dir, o.itemId, o.attempt);
     std::mutex mu;                                   // guards the canvas, its log and the result counters
@@ -726,7 +727,8 @@ ForkResult runCanvasFork(const ForkOptions& o)
                 if (bad.empty()) bad = precheckCanvas(candidate, checks, o.attempt, attemptDir, true);
             }
             if (bad.empty()) { canvas = std::move(candidate); break; }
-            recordRefusalInStore(primerStore.get(), storeDir, docName, o.itemId, "primer", o.attempt, tryNo, "skeleton-refused", bad, r->content);
+            // The count is not read: a skeleton has two tries.
+            (void)refusals.refused(*primerStore, {primerEngine.label, o.itemId + " skeleton", o.itemId, "primer", "section", o.attempt, tryNo}, {.kind = "skeleton-refused", .reason = bad, .reply = r->content});
             recordVerdictInStore(primerStore.get(), storeDir, o.itemId, "primer", o.attempt, tryNo, "the skeleton was refused: " + bad);
             std::println("fork skeleton refused: {}", bad.substr(0, 200));
             events::note("skeleton refused: " + bad.substr(0, 120));
@@ -862,7 +864,7 @@ ForkResult runCanvasFork(const ForkOptions& o)
         // up (rows 74 and 75: a section the model cannot get past is the first cause of everything after it).
         const int ordinaryTries = 3;
         const bool mayThink = o.thrashControl && !o.engine.thinking && !s.thought;   // once per section and attempt
-        std::string previousReply, previousKind;
+        std::string previousReply;
         for (int tryNo = 0; tryNo < ordinaryTries + (mayThink ? 1 : 0); ++tryNo) {
             if (remainingSec() <= 0) { claimGuard.reason = "budget"; std::lock_guard<std::mutex> l(mu); res.budgetSpent = true; return; }
             if (tryNo > 0 && secStore && !claimId.empty()) {
@@ -966,6 +968,7 @@ ForkResult runCanvasFork(const ForkOptions& o)
                         persistCanvas(canvas, attemptDir, attemptLog);
                     }
                     committedText[s.name] = function;
+                    refusals.accepted({.part = o.itemId, .section = s.name});
                     s.committed = true;
                     s.lastRefusal.clear();
                     if (secStore && !claimId.empty()) {
@@ -1002,26 +1005,30 @@ ForkResult runCanvasFork(const ForkOptions& o)
             }
             ++s.refused;
             s.lastRefusal = refusal;
-            recordRefusalInStore(secStore.get(), storeDir, docName, o.itemId, s.name, o.attempt, s.calls - 1,
-                                 "section-refused", refusal, r->content, s.file);
-            { std::lock_guard<std::mutex> l(mu); ++res.refused; }
             // Convergence (docs/proving/metrics.md): did the first error CHANGE since the turn before (progress) or repeat (thrash)? Was the reply the same text?
             const std::string kind = errorKind(refusal).empty() ? refusal.substr(0, refusal.find('\n')) : errorKind(refusal);
+            const int times = refusals.refused(*secStore, {profile.label, o.itemId + " " + s.name, o.itemId, s.name, "section", o.attempt, s.calls - 1},
+                                               {.kind = "section-refused", .reason = refusal, .reply = r->content, .same = kind, .path = s.file});
+            { std::lock_guard<std::mutex> l(mu); ++res.refused; }
             const std::string replyText = trimmed(r->content);
             const bool identical = tryNo > 0 && replyText == previousReply;
-            const bool repeated = tryNo > 0 && kind == previousKind;
+            const bool repeated = tryNo > 0 && times > 1;
             if (tryNo > 0) ++(repeated ? s.thrash : s.progress);
             if (identical) ++s.identicalReplies;
-            previousReply = replyText; previousKind = kind;
+            previousReply = replyText;
             recordVerdictInStore(secStore.get(), storeDir, o.itemId, s.name, o.attempt, s.calls - 1, std::string{"refused"} + (identical ? " (thrash: the identical reply again)" : repeated ? " (thrash: the same first error again)" : tryNo > 0 ? " (progress: the first error changed)" : "") + ": " + refusal);
             std::println("section {}: refused{}: {}", s.name, identical ? " (identical reply)" : "", refusal.substr(0, 160));
+            // A session's worth of the same refusal, its turn under `think` had or not to be had: a later round's session ends at once instead of repeating it.
+            if (o.thrashControl && times >= ordinaryTries && (thinking || !mayThink)) return;
             std::string hint;
             if (known) { hint = "What this error means and how to fix it: " + known->hint + "\n"; if (std::find(s.hinted.begin(), s.hinted.end(), known->name) == s.hinted.end()) s.hinted.push_back(known->name); }
             // An identical reply is not answered by the same refusal (it produced the same reply): it is told that it repeated itself, and what to change.
             const std::string lead = identical && o.thrashControl
                 ? "Your reply is IDENTICAL to your previous one, so it fails in exactly the same way. Do not send it again: the statement the error points at must change.\n" + (hint.empty() ? std::string{"Read the error below, find the line it names in your function, and write that line differently.\n"} : hint) + "The error: " + refusal + "\n"
                 : "Your reply was REFUSED and nothing changed: " + refusal + "\n" + hint;
-            convo.push_back({"assistant", "[your previous reply is shown below where it matters]"});
+            // What it wrote, once: numbered below where the errors name its lines, else as it was sent.
+            const std::string sent = trimmed(r->content).empty() ? "[your previous reply was empty]" : fitText(r->content, windowRoom(o.engine.contextTokens, 16));
+            convo.push_back({"assistant", shownBack.empty() ? sent : "[your previous reply is shown below, as it would stand in the file]"});
             convo.push_back({"user", lead + shownBack + "Reply again with the corrected function:\n=== EDIT: " + s.file + " SYMBOL " + s.symbol + " ===\n<your function>\n=== END EDIT ==="});
         }
     };

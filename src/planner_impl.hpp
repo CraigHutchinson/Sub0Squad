@@ -157,6 +157,9 @@ struct ReviewRequest
 [[nodiscard]] std::string planReviewRequest(const ReviewRequest& ask, const EngineProfile& engine, const std::string& system, const fs::path& dir, int round,
                                             const std::string& closing = {});
 
+/// A plan reviewer's or polisher's reply, read (`readPlanReply`). One without a verdict judged nothing: it is recorded as refused, for every path alike.
+[[nodiscard]] PlanReply planReviewReply(agent::ModelCalls& model, const agent::ModelCall& call, const ChatResult& reply);
+
 /// Makes `brief` the run's design brief: the next revision in its record, `derivedFrom` the review that changed it. Returns the revision's key; "" when
 /// the brief is as it was.
 std::string keepBrief(PlanningRun& run, std::string brief, const std::string& derivedFrom);

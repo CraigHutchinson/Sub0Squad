@@ -626,9 +626,8 @@ static int llmArchitect(const std::vector<std::string>& args)
                 return 0;
             }
         }
-        if (turn > 0 && reply->content == convo[convo.size() - 2].content) { lastError = error + " (the correction changed nothing, so it was not asked again)"; calls.verdict(call, "rejected, and identical to the previous reply: " + error); break; }
         lastError = error;
-        if (calls.refused(call, "architect-refused", error, reply->content) >= 2) {   // the same refusal twice running: asking again changes nothing
+        if (calls.refused(call, {.kind = "architect-refused", .reason = error, .reply = reply->content}) >= agent::kRefusalsToStop) {   // the same refusal twice running: asking again changes nothing
             calls.verdict(call, "rejected again for the same reason: " + error + "\n(not asked again)");
             break;
         }

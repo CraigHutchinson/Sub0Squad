@@ -271,8 +271,8 @@ int runCanvasAttempt(const AttemptContext& a)
     int bestFailing = -1;                 // fewest failing tests of any committed revision, and where it was
     std::map<std::string, int> bestRevision;
     bool bestIsSeed = false;              // the best tested revision is the starting files, not the worker's: a draft is not traded back for them
-    std::string lastFinish, lastGate, lastRefusal, lastRefusalKey;
-    int sameRefusals = 0;
+    std::string lastFinish, lastGate, lastRefusal;
+    bool refusedAgain = false;            // the attempt was stopped for the same refusal, again and again
     // Scope escalation. A file that exists is improved by edits; FILE may replace only a file that does not exist yet or is a stub. When edits stop
     // making progress (kRestructureAfter tested revisions in a row without fewer failing tests), the harness widens the scope: the worker is told the
     // approach may be wrong and FILE is allowed for every file. Tier 0 wrong-approach (2026-11-18): offered a whole rewrite on turn 0, the 35B wrote
@@ -324,6 +324,17 @@ int runCanvasAttempt(const AttemptContext& a)
     const auto noteScopeStop = [&](int call, std::string& verdictOut) {
         if (restructure || ++scopeStops < kRestructureAfter) return;
         widen(std::to_string(scopeStops) + " replies in a row were stopped for growing into a rewrite", call, verdictOut);
+    };
+    // The same refusal three times running (line numbers aside) is a worker that cannot see its error: more turns repeat it (run-v11's tester spent six
+    // turns an attempt on one compile error, catalogue row 72). The attempt stops and says why; the ladder decides with that evidence. Three, not
+    // `kRefusalsToStop`: the first refusals cost no turn, and each is answered with the files as they now stand.
+    constexpr int kWorkerRefusals = 3;
+    const auto stopped = [&](int times, int call, const std::string& what, const std::string& why) {
+        if (times < kWorkerRefusals) return false;
+        stagnated = refusedAgain = true;
+        recordVerdictInStore(runStore, storeDir, a.itemId, "", a.attempt, call, "stopped: the same " + what + " three times running: " + clip(why, 600));
+        std::println("canvas turn {}: the same {} three times running: stopped", call, what);
+        return true;
     };
     double totIn = 0, totOut = 0, decodeTps = 0, prefillTps = 0;
     long changedLines = 0;
@@ -537,8 +548,7 @@ int runCanvasAttempt(const AttemptContext& a)
     int thinkingStops = 0;
     // Staged revisions: a transaction that does not compile is still KEPT (as revisions with its diagnostics), never discarded; it is fixed by the next
     // edits. The out/ directory holds only revisions that compile, and the gate runs only on those.
-    int staged = 0, sameStaged = 0;
-    std::string lastStagedKey;
+    int staged = 0;
     VisibleLines issuedLines;
     while (!verified && spent <= a.repairTurns) {
         // ---- the message: the card, the verdict, and the current revision folded to fit what the window has left ----
@@ -845,6 +855,8 @@ int runCanvasAttempt(const AttemptContext& a)
                 verdict += "\nThis is the second loop in a row, so the reply is not kept this time: start it afresh, built a different way.";
             }
             loopKept.clear();
+            // Its own rules decide what follows (the free aborts, a second loop, the widened scope), so the count is not read.
+            if (!rolledBack) (void)model.refused(modelCall, {.kind = "reply-cancelled", .reason = verdict, .reply = reply->content, .same = runaway.kind});
             if (runaway.kind == "scope" || runaway.kind == "rewrite-search") noteScopeStop(call, verdict);
             recordVerdictInStore(runStore, storeDir, a.itemId, "", a.attempt, call, "cancelled while streaming (" + runaway.kind + ") after " + std::to_string(reply->content.size()) + " characters");
             std::println("canvas turn {}: cancelled early ({})", call, runaway.kind);
@@ -972,6 +984,7 @@ int runCanvasAttempt(const AttemptContext& a)
             if (cutThinking) { carriedReasoning = tailAtLine(reply->reasoning, kCarriedReasoningChars); decideNext = true; }   // kept, not thrown away
             verdict = std::string{reply->finishReason == "length" ? "Your reply was cut off at the token limit before it held an edit. Write less. " : ""} + "Your reply held no transaction. Reply with one transaction (the forms above) and nothing else.";
             recordVerdictInStore(runStore, storeDir, a.itemId, "", a.attempt, call, "no transaction in the reply (finish " + reply->finishReason + ")" + (cutThinking ? "; its reasoning is carried into the next turn" : ""));
+            if (stopped(model.refused(modelCall, {.kind = "no-transaction", .reason = verdict, .reply = text}), call, "reply without a transaction", verdict)) break;
             continue;
         }
 
@@ -995,17 +1008,12 @@ int runCanvasAttempt(const AttemptContext& a)
         if (refusal.empty() && scratch.files() == canvas.files())
             refusal = skipped.empty() ? "the transaction changes nothing: the files are exactly as before" : "no part of it applied:\n" + skippedNote;
         if (!refusal.empty()) {
-            recordRefusalInStore(runStore, storeDir, model.document(), a.itemId, "", a.attempt, call, "transaction-refused", refusal, text);
+            const int times = model.refused(modelCall, {.kind = "transaction-refused", .reason = refusal, .reply = text, .same = rangeRefusal.empty() ? errorKey(refusal) : rangeRefusal});
             ++rejects;
             if (rejects > freeRejects) ++spent;   // the first refusals are answered in the same turn; after that each costs one
             if (refusal.rfind("the transaction changes nothing", 0) == 0 && rejects > 1) { stagnated = true; recordVerdictInStore(runStore, storeDir, a.itemId, "", a.attempt, call, "stagnated: " + refusal); break; }
-            // The same refusal three times running (line numbers aside) is a worker that cannot see its error: more turns repeat it (run-v11's tester spent
-            // six turns an attempt on one compile error, catalogue row 72). The attempt stops and says why; the ladder decides with that evidence.
-            const std::string key = rangeRefusal.empty() ? errorKey(refusal) : rangeRefusal;
-            sameRefusals = key == lastRefusalKey ? sameRefusals + 1 : 1;
-            lastRefusalKey = key;
             lastRefusal = refusal;
-            if (sameRefusals >= 3) { stagnated = true; recordVerdictInStore(runStore, storeDir, a.itemId, "", a.attempt, call, "stopped: the same refusal three times running: " + refusal); std::println("canvas turn {}: the same refusal three times running: the attempt stops", call); break; }
+            if (stopped(times, call, "refusal", refusal)) break;
             verdict = "Your transaction was REFUSED and nothing changed: " + refusal + "\nThe files are as shown below. Reply with a corrected transaction.";
             recordVerdictInStore(runStore, storeDir, a.itemId, "", a.attempt, call, "transaction refused: " + refusal);
             std::println("canvas turn {}: transaction refused: {}", call, refusal.substr(0, 200));
@@ -1016,24 +1024,16 @@ int runCanvasAttempt(const AttemptContext& a)
         canvas = std::move(scratch);
         persistCanvas(canvas, attemptDir, attemptLog);
         if (!bad.empty()) {
-            recordRefusalInStore(runStore, storeDir, model.document(), a.itemId, "", a.attempt, call, "precheck-failed", bad, text);
+            const int times = model.refused(modelCall, {.kind = "precheck-failed", .reason = bad, .reply = text, .same = errorKey(bad)});
             // Staged, not discarded (tier 1b of 2026-11-17: 54k tokens of drafts refused over compile errors and warnings, every one written again from
             // nothing). The diagnostics now name lines of the revision the worker is shown next, so it fixes them with small edits.
             headCompiles = false;
             ++staged;
             if (staged > freeRejects) ++spent;
             const std::string badVerdict = layeredVerdict(bad, false, 1200, focus);
-            const std::string key = errorKey(bad);
-            sameStaged = key == lastStagedKey ? sameStaged + 1 : 1;
-            evidenceNeedsPlan = sameStaged == 1;
-            lastStagedKey = key;
+            evidenceNeedsPlan = times == 1;
             lastRefusal = "kept but does not compile: " + bad;
-            if (sameStaged >= 3) {
-                stagnated = true;
-                recordVerdictInStore(runStore, storeDir, a.itemId, "", a.attempt, call, "stopped: the same compile error three times running (the revisions are kept): " + clip(bad, 600));
-                std::println("canvas turn {}: the same compile error three times running: the attempt stops", call);
-                break;
-            }
+            if (stopped(times, call, "compile error", bad)) break;
             verdict = skippedNote + "Your edits were KEPT (" + revisionList(canvas) + "; nothing was thrown away), but the files do not compile yet:\n" + badVerdict +
                       (fixSite ? "\n" + causeNote + "The line numbers are those of the files shown below. Edit; do not rewrite the file."
                                : std::string{"\nThe line numbers are those of the files shown below. Fix just those lines with edits; do not rewrite the file."});
@@ -1042,8 +1042,7 @@ int runCanvasAttempt(const AttemptContext& a)
             continue;
         }
         headCompiles = true;
-        sameStaged = 0;
-        lastStagedKey.clear();
+        model.accepted(modelCall);
         ++commits;
         ++spent;
         if (!writeOut()) return 1;
@@ -1142,7 +1141,7 @@ int runCanvasAttempt(const AttemptContext& a)
     }
     if (!haveFiles) {
         std::println(stderr, "llm-agent: no turn produced the requested files");
-        recordAttemptFailure(attemptDir, "agent", FailureClass::formatError, "no reply was kept: " + std::to_string(calls) + " call(s), " + std::to_string(rejects) + " transaction(s) refused" + (sameRefusals >= 3 ? ", the same refusal three times running" : "") +
+        recordAttemptFailure(attemptDir, "agent", FailureClass::formatError, "no reply was kept: " + std::to_string(calls) + " call(s), " + std::to_string(rejects) + " transaction(s) refused" + (refusedAgain ? ", the same refusal three times running" : "") +
                                                                            (lastRefusal.empty() ? std::string{"; last finish "} + lastFinish : ". The last refusal: " + lastRefusal));
         return 3;
     }

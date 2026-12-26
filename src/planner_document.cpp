@@ -281,10 +281,11 @@ int planAsDocument(PlanningRun& run)
                     for (int tries = 0; tries < 2 && !judged; ++tries) {
                         const ReplyBudget revBudget = replyBudget(reviewEngine, revMsgs, maxTokensArg);
                         ++planReviewsDone;
-                        const auto revReply = model.ask(reviewEngine, revMsgs, {"call/plan-reviewer/r" + std::to_string(planReviewsDone) + "/t" + std::to_string(turn), "plan-reviewer r" + std::to_string(planReviewsDone),
-                                                                                "plan-reviewer", "", "reviewer", planReviewsDone, turn}, revBudget.tokens, timeoutSec);
+                        const agent::ModelCall revCall{"call/plan-reviewer/r" + std::to_string(planReviewsDone) + "/t" + std::to_string(turn), "plan-reviewer r" + std::to_string(planReviewsDone),
+                                                       "plan-reviewer", "", "reviewer", planReviewsDone, turn};
+                        const auto revReply = model.ask(reviewEngine, revMsgs, revCall, revBudget.tokens, timeoutSec);
                         if (!revReply) { std::println(stderr, "llm-planner: plan-review round {} failed: {}", planReviewsDone, revReply.error()); continue; }
-                        PlanReply said = readPlanReply(revReply->content);
+                        PlanReply said = planReviewReply(model, revCall, *revReply);
                         const std::string amended = said.verdict == "none" ? designBriefText : amendBrief(designBriefText, said.findings);
                         planReviewRounds.push_back({.round = planReviewsDone, .turn = turn, .verdict = said.verdict, .raw = revReply->content, .findings = said.findings, .dropped = said.dropped});
                         writePlanReview({});
@@ -343,7 +344,7 @@ int planAsDocument(PlanningRun& run)
         if (!problems.empty()) {
             std::string joined;
             for (const auto& p : problems) joined += (joined.empty() ? "" : "; ") + p;
-            repeated = model.refused(call, "plan-refused", joined, reply->content) >= 2;
+            repeated = model.refused(call, {.kind = "plan-refused", .reason = joined, .reply = reply->content}) >= agent::kRefusalsToStop;
         }
         lastProblems = problems;
         kindByTurn.push_back(edited ? "edit" : json.empty() ? "unreadable" : "plan");
