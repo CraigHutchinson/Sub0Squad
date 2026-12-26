@@ -25,7 +25,8 @@ inline constexpr int kMinWorkedExamples = 3;
 
 /// The slips a plan can be mended from without asking the model again (each costs a repair turn, and on a slow engine a turn is half an hour): a gate that
 /// is not strict enough or asks for more tests than the examples can give, a developer not tied to the tester whose tests it is graded by (when exactly one
-/// tester item owns those tests), a command-line program's `src/main.cpp` with no stub. Returns one sentence per mend made.
+/// tester item owns those tests), a command-line program's `src/main.cpp` with no stub, a check
+/// on a page that is written only after the item it is to grade (it goes to the page's own items). Returns one sentence per mend made.
 /// `kit` is the plan's root kit (its test suffix and plan rules); nullptr: the built-in kit the plan names.
 [[nodiscard]] std::vector<std::string> mendPlan(Plan& plan, const KitManifest* kit = nullptr);
 
@@ -33,11 +34,28 @@ inline constexpr int kMinWorkedExamples = 3;
 /// its gate runs against the stub and fails whatever the worker writes. Adds the dependency where it makes no cycle, and describes each one added.
 [[nodiscard]] std::vector<std::string> waitForNamedModules(Plan& plan);
 
-/// The items `id` has yet to wait for because its accepted tests import what they write (`from '../src/tokenizer.js'` in `testSources`): a plan is made before
-/// its tests, so only the tests can say. Without the wait they load that item's stub and fail whatever the worker writes. Never one that would make a cycle.
+/// The items `id` has yet to wait for because its accepted tests import what they write (`from '../src/tokenizer.js'` in `testSources`) or open a page they
+/// write: a plan is made before its tests, so only the tests can say. Without the wait they load that item's stub and fail whatever the worker writes. Never
+/// one that would make a cycle.
 [[nodiscard]] std::vector<std::string> testImportWaits(const Plan& plan, const std::string& id, const std::vector<std::string>& testSources);
 
-/// Why a tester's file can never pass: it opens the project's page (`openPage()`, no page of its own) to grade an item, and the page is written only after that
+/// A page of the project that a test's text opens in the browser, and the byte offset it says so at.
+struct OpenedPage
+{
+    std::string path;
+    std::size_t at = 0;
+    std::size_t length = 0;   ///< of the call as it is written (`openPage({ path: 'index.html' })`)
+};
+/// The project's pages `text` opens: `openPage()` and every form of it that names no page of the test's own (`{ path }`, `{ url }`, only a size: the default is
+/// `index.html`), and `goto('/about.html')` after it. A page named by a variable is not resolved. `file` says how to read `text`: as that test file's code
+/// (a call in a comment or a string is none), or, "", as the words of a card.
+[[nodiscard]] std::vector<OpenedPage> pagesOpened(const std::string& file, std::string_view text);
+
+/// The item outside `id`'s dependency closure that writes `path`: a test of `id` that needs the file meets the stub of it, whatever `id` writes. nullptr when
+/// `id` writes it itself, waits for its writer, or no item writes it. The one rule for what tests open, on a card (`mendPlan`) and in a test (the gate).
+[[nodiscard]] const WorkItem* ownerOutside(const Plan& plan, const std::string& id, const std::string& path);
+
+/// Why a tester's file can never pass: it opens a page of the project (`pagesOpened`) to grade an item, and the page is written only after that
 /// item is done (rule `page-later`), or it reads the page's HTML into a document of its own (rule `page-copy`, row 187). nullopt when it can. Seen on a hosted
 /// run: a keyboard module's tests drove the placeholder page until its passes were spent.
 [[nodiscard]] std::optional<Refusal> unpassablePageTest(const Plan& plan, const std::string& testFile, std::string_view source);
@@ -88,31 +106,40 @@ void deriveGateCounts(Plan& plan, std::vector<std::string>* mends = nullptr);
 struct PlanFinding
 {
     std::string category, item, severity, text;
-    std::vector<std::string> replaces{};   ///< the edits of the design brief it asks for, each the `<old> | <new>` of a `REPLACE` line under it (brief_amend.hpp)
+    std::vector<std::string> replaces{};   ///< the edits of the design brief it asks for, each the `<old> | <new>` of its `REPLACE` lines (brief_amend.hpp)
     std::string outcome{};                 ///< what became of them
     /// The finding as the author of a card is told it: with what the design brief says since.
     [[nodiscard]] std::string told() const { return "[" + category + "] " + text + (outcome.empty() ? "" : " (" + outcome + ")"); }
     [[nodiscard]] bool blocks() const { return severity == "blocking"; }
     [[nodiscard]] bool needsWork() const { return severity == "blocking" || severity == "major"; }
+    /// It says that an item cannot pass its gate: no attempt at that item can succeed, whatever weight the reviewer gave it.
+    [[nodiscard]] bool saysGateCannotPass() const;
 };
+
+/// Whether a finding is about the design brief: its item says so, whatever its category, or its category does.
+[[nodiscard]] bool onBrief(const PlanFinding& finding);
 
 /// What a plan review finding asks is bound by the harness's own rules (the kit's module format, its files, the parse checks of a card), which no reviewer
 /// can change: a finding whose revision every module it went to had refused twice for one reason, cards that stood before it, asks for what the harness
-/// refuses. It is overruled: from then on a finding of that category about that item is marked `overruled`, which neither blocks nor needs work, so it
-/// is not sent again and does not hold the plan (calc-haiku-full-1: "classic scripts with no export" against the stub check, five rounds, no plan).
-/// The key of a finding for that: its category and item.
-[[nodiscard]] std::string overruleKey(const PlanFinding& finding);
+/// refuses. It is overruled: from then on a finding of that category about that item and the same matter (`sameMatter`) is marked `overruled`, which neither
+/// blocks nor needs work, so it is not sent again and does not hold the plan (calc-haiku-full-1: "classic scripts with no export" against the stub check, five
+/// rounds, no plan). Another finding about that item is judged as any other.
+struct Overruled
+{
+    PlanFinding finding;
+    std::string why;   ///< the refusal
+};
 
 /// The `DISPUTE | <finding> | <why>` lines of a module author's revision, each as "<finding>: <why>": what it says is wrong with the review, for the reviewer.
 [[nodiscard]] std::vector<std::string> disputesIn(std::string_view reply);
 
-/// Marks each finding of `findings` whose key is in `overruled` (key -> the refusal) as `overruled`, saying why in its text. Returns how many.
-std::size_t overrule(std::vector<PlanFinding>& findings, const std::map<std::string, std::string>& overruled);
+/// Marks each finding of `findings` that says again what is in `overruled` as `overruled`, saying why in its text. Returns how many.
+std::size_t overrule(std::vector<PlanFinding>& findings, const std::vector<Overruled>& overruled);
 
 /// The findings of `routes` (each with the modules it was sent to) that every one of their modules' revisions was refused for (`refused`: module ->
 /// the refusal), added to `overruled`; each with the refusal.
 std::vector<std::pair<const PlanFinding*, std::string>> overruledBy(const std::vector<std::pair<const PlanFinding*, std::set<std::size_t>>>& routes,
-                                                                   const std::map<std::size_t, std::string>& refused, std::map<std::string, std::string>& overruled);
+                                                                   const std::map<std::size_t, std::string>& refused, std::vector<Overruled>& overruled);
 
 /// Whether a contract declares any function (`name(`): a module whose contract declares none has nothing to export.
 [[nodiscard]] bool declaresFunctions(std::string_view contract);
@@ -122,11 +149,14 @@ std::vector<std::pair<const PlanFinding*, std::string>> overruledBy(const std::v
 
 /// What a plan reviewer's reply says. `verdict` is worked out from the findings, not taken on trust: any blocking or major finding is "revise" whatever the
 /// reply ends with; a reply without a VERDICT line and without such a finding was cut off before it judged and is "none".
+/// A `FINDING` line with a column missing or a severity of its own making is still judged: by the severity wherever it stands, else as `major`.
+/// A `REPLACE` line belongs to the finding on the brief it stands next to: the one above it, else the one below, which some reviewers write after its edits
+/// (calc-haiku-full-6: the edit went to a card's finding, and the brief gained a rule that pointed at nothing).
 struct PlanReply
 {
     std::string verdict = "none";
     std::vector<PlanFinding> findings;
-    std::vector<std::string> dropped;   ///< `FINDING` lines that could not be read (not five parts, or no known severity), and `REPLACE` lines that are not two parts under one
+    std::vector<std::string> dropped;   ///< `FINDING` lines that name nothing to judge, and `REPLACE` lines that are not two parts next to a finding
 };
 [[nodiscard]] PlanReply readPlanReply(std::string_view reply);
 
@@ -134,14 +164,12 @@ struct PlanReply
 [[nodiscard]] std::set<std::string> findingNames(std::string_view text);
 /// Two findings are about the same disagreement: they quote mostly the same names, at least two of them.
 [[nodiscard]] bool sameTopic(const std::set<std::string>& a, const std::set<std::string>& b);
+/// Two texts are about the same thing: they quote the same names (an item's id only says who is told), or quote none and use mostly the same words.
+[[nodiscard]] bool sameMatter(const std::string& a, const std::string& b);
 
 /// Faults of a scaffold that have only one right answer, put right without asking a model: a code item that imports a file another code item writes waits
 /// for it (where that makes no cycle), and a name its owner's contract states but its stub does not export is added to the stub. Describes each mend.
 /// The stubs are added as transactions on `transactions` when it is given, so a caller can log them.
 [[nodiscard]] std::vector<std::string> mendScaffoldImports(Plan& plan, Canvas* transactions = nullptr);
-
-/// Test-first: a tester item is built before the code it grades. A finding that asks `test-x` to wait for `dev-x` can only make a cycle, so it is no finding.
-[[nodiscard]] bool asksTesterToAwaitItsCode(const PlanFinding& finding);
-
 
 }  // namespace sub0squad

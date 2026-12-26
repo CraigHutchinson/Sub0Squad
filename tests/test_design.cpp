@@ -87,6 +87,14 @@ static void amended()
     CHECK(said.findings.size() == 1 && said.findings[0].replaces == (std::vector<std::string>{" a | b", " c | d | e"}) && said.dropped.size() == 1);
     CHECK(readPlanReply("FINDING | domain | brief | major | wrong\nREPLACE | a | half of what was m").findings[0].replaces.empty());   // cut off
     CHECK(readPlanReply("REPLACE | a | b\nVERDICT: accept\n").dropped.size() == 1);
+    // An edit written above its finding is the brief's all the same, and no reader of the brief is sent to a line of the review (calc-haiku-full-6).
+    PlanReply above1 = readPlanReply("FINDING | interface | test-a | major | name it\nREPLACE | ten rows | twelve rows\nFINDING | brief-errata | brief | major | the count is wrong. Fix: see the REPLACE line above.\nVERDICT: revise\n");
+    CHECK(above1.findings.size() == 2 && above1.findings[0].replaces.empty() && above1.findings[1].replaces.size() == 1);
+    CHECK(contains(amendBrief(brief, above1.findings), "R2: twelve rows\n"));
+    std::vector<PlanFinding> pointer{{"domain", "brief", "major", "the count is wrong. Fix: see the REPLACE line above."}};
+    CHECK(contains(amendBrief(brief, pointer), "- the count is wrong.\n") && !contains(amendBrief(brief, pointer), "REPLACE"));
+    const PlanReply both1 = readPlanReply("FINDING | domain | brief | major | one\nREPLACE | a | b\nFINDING | domain | brief | major | two\nVERDICT: revise\n");
+    CHECK(both1.findings[0].replaces.size() == 1 && both1.findings[1].replaces.empty());
 }
 
 // A polish round adds only what has not been said; a distinct point about the same thing is kept.

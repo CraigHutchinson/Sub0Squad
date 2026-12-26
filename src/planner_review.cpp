@@ -156,9 +156,9 @@ bool reviewModulePlan(PlanningRun& run, ModuleSet& modules, PlanPublisher& publi
         int fewestAt = 0;
         Plan best;
         std::vector<PlanFinding> priorOpen;
-        // A finding whose revision the harness refused (category and item -> the refusal): it asks for what the harness's fixed facts forbid, so it is
+        // A finding whose revision the harness refused (with the refusal): it asks for what the harness's fixed facts forbid, so it is
         // overruled from then on, never sent again and never holds the plan (calc-haiku-full-1: "classic scripts, no export" against the stub check).
-        std::map<std::string, std::string> overruled;
+        std::vector<Overruled> overruled;
         bool decides = true;   // whether what keeps coming back is still put to a decision: not after two replies that decided nothing
         reviewEngine.thinking = true;   // a trace needs to reason before it judges
         for (int r = 1; r <= maxPlanReviews; ++r) {
@@ -176,10 +176,6 @@ bool reviewModulePlan(PlanningRun& run, ModuleSet& modules, PlanPublisher& publi
             }
             const PlanReply said = planReviewReply(model, revCall, *revReply);   // the verdict is worked out from the findings, not taken on trust
             PlanReviewRound rr{.round = r, .turn = totalCalls, .verdict = said.verdict, .raw = revReply->content, .findings = said.findings, .dropped = said.dropped};
-            if (std::erase_if(rr.findings, asksTesterToAwaitItsCode) > 0) {   // test-first: what only makes a cycle is no finding
-                std::println(stderr, "llm-planner: plan-review round {} asked a tester to wait for its own code: dropped", r);
-                if (std::ranges::none_of(rr.findings, [](const PlanFinding& f) { return f.needsWork(); }) && rr.verdict == "revise") rr.verdict = "accept";
-            }
             if (overrule(rr.findings, overruled) > 0) {
                 std::println(stderr, "llm-planner: plan-review round {}: a finding the harness refused before is overruled", r);
                 if (std::ranges::none_of(rr.findings, [](const PlanFinding& f) { return f.needsWork(); }) && rr.verdict == "revise") rr.verdict = "accept";
@@ -394,7 +390,8 @@ bool reviewModulePlan(PlanningRun& run, ModuleSet& modules, PlanPublisher& publi
                 polishedCards = true;
                 publisher.publishPlan(finalPlan.toJson());
             }
-            // Polish rewrites accepted cards, so what it wrote is reviewed too: a plan it made worse is put back.
+            // Polish rewrites accepted cards, so what it wrote is reviewed too: a plan it made worse is put back. A finding that an item cannot pass its gate
+            // is as bad as a blocking one, whatever the reviewer called it: the run would spend every pass of that item (calc-haiku-full-6).
             if (polishedCards) {
                 const int round = static_cast<int>(planReviewRounds.size()) + 1;
                 const std::vector<ChatMessage> msgs{{"system", renderPrompt("reviewer/plan-review-system")}, {"user", reviewOf(finalPlan, nullptr, round)}};
@@ -407,7 +404,7 @@ bool reviewModulePlan(PlanningRun& run, ModuleSet& modules, PlanPublisher& publi
                     planReviewRounds.push_back({.round = round, .turn = totalCalls, .verdict = said.verdict, .raw = reply->content, .findings = said.findings, .dropped = said.dropped});
                     writePlanReview(publisher.planKey);
                 }
-                if (!reply || said.verdict == "none" || std::ranges::any_of(said.findings, &PlanFinding::blocks)) {
+                if (!reply || said.verdict == "none" || std::ranges::any_of(said.findings, [](const PlanFinding& f) { return f.blocks() || (f.needsWork() && f.saysGateCannotPass()); })) {
                     std::println(stderr, "llm-planner: the polished plan {}: the plan as it stood before polish is kept", !reply || said.verdict == "none" ? "was not judged" : "has blocking findings");
                     finalPlan = unpolished;
                     publisher.publishPlan(finalPlan.toJson());

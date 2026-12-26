@@ -15,9 +15,6 @@
 
 namespace sub0squad {
 
-/// Whether a finding is about the design brief: its item says so, whatever its category, or its category does.
-[[nodiscard]] bool onBrief(const PlanFinding& finding);
-
 /// `brief` as the findings on it leave it, the outcome of each written to its `outcome`. An edit is refused, and what it says noted above the brief, when its
 /// quote is not in the brief or is there more than once, or when it would lose what the harness reads there: a heading, an obligation's id, the kit. A
 /// finding on a card may carry an edit too, which is made or dropped; an overruled finding changes nothing, and a minor one is never noted.

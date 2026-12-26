@@ -78,7 +78,8 @@ int main()
         CHECK(requestNames("make startWave take a count", "startWave(n)") && requestNames("change `reset` to clear", "reset()") && requestNames("add reset() support", "reset()"));
         CHECK(!requestNames("reset the score", "reset()") && !requestNames("restartWave works", "startWave(n)"));
         const PlanReply said = readPlanReply("FINDING | interface | dev-a | blocking | ok\nFINDING | dev-a | blocking | a column is missing\nFINDING | x | y | grave | z\nVERDICT: revise\n");
-        CHECK(said.findings.size() == 1 && said.dropped.size() == 2);
+        CHECK(said.findings.size() == 3 && said.findings[1].blocks() && said.findings[2].severity == "major" && said.dropped.empty());
+        CHECK(readPlanReply("FINDING | nothing to say\nVERDICT: accept\n").dropped.size() == 1);
     }
     {   // a review finding is revised by the module its item names; a parent module's finding reaches its leaves; an unknown name reaches none
         const std::vector<std::string> leaves{"app.ui.menu", "app.ui.hud", "app.audio"};

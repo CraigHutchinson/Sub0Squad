@@ -553,7 +553,8 @@ the embedded bytes equal to the files on disk (as `test_process` does for proces
 5. **Probe:** `runner.probe(kit)`; any finding → verdict `infra` / `toolMissing`; stop.
 6. **Reuse (F2):** key = hash of (kit `contentHash`, `JudgeRules::id()`, the workspace tree's content ids, test list, runner id). If
    `nodes/<id>/observations/<key>.json` exists, read it and skip 7 and 8.
-7. **Static rules** (a test the node wrote; `refusal.hpp`): `unpassablePageTest` (`page-later`, `page-copy`) and `unsuppliedUses`
+7. **Static rules** (a test the node wrote; `refusal.hpp`): `unpassablePageTest` (`page-later`: it opens a page whose item is built on
+   the item it grades, however it names the page; `page-copy`) and `unsuppliedUses`
    (`supplied-uses`) give refusals that name the rule, file, line and excerpt, kept as `pass-N/refusals.json` (`refusals-1`, with the
    rules the pass's `concerns.md` disputes). Any refusal is `intentMismatch`. When the pass's worker disputed the rule and the same rule
    refused the same thing in the pass before, in different files, the verdict also carries `onTrial` (the rule and the earlier attempts

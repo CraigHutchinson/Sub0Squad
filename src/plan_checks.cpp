@@ -97,6 +97,123 @@ std::vector<std::string> waitForNamedModules(Plan& plan)
     return added;
 }
 
+namespace {
+
+/// The members an object literal names at its top level, each with its value as written ("" for the shorthand `{ html }`). `text` starts at the brace.
+std::map<std::string, std::string> membersOf(std::string_view text)
+{
+    std::map<std::string, std::string> out;
+    std::string name, value;
+    bool inValue = false;
+    int depth = 0;
+    char quote = 0;
+    const auto trimmed = [](const std::string& s) {
+        const auto from = s.find_first_not_of(" \t\r\n");
+        return from == std::string::npos ? std::string{} : s.substr(from, s.find_last_not_of(" \t\r\n") - from + 1);
+    };
+    const auto finish = [&] {
+        if (const std::string key = trimmed(name); !key.empty()) out.emplace(key, trimmed(value));
+        name.clear(); value.clear(); inValue = false;
+    };
+    for (std::size_t i = 0; i < text.size(); ++i) {
+        const char c = text[i];
+        if (quote != 0) {
+            (inValue ? value : name) += c;
+            if (c == '\\' && i + 1 < text.size()) (inValue ? value : name) += text[++i];
+            else if (c == quote) quote = 0;
+            continue;
+        }
+        if (c == '{' || c == '(' || c == '[') { if (++depth == 1) continue; }
+        else if (c == '}' || c == ')' || c == ']') { if (--depth == 0) break; }
+        else if (depth == 1 && c == ',') { finish(); continue; }
+        else if (depth == 1 && c == ':' && !inValue) { inValue = true; continue; }
+        else if (c == '\'' || c == '"' || c == '`') quote = c;
+        (inValue ? value : name) += c;
+    }
+    finish();
+    return out;
+}
+
+/// The project path of the page a quoted address is for: `'/about.html?x=1'` is `about.html`, the root is `index.html`. nullopt when it is not one literal.
+std::optional<std::string> pageOf(std::string_view quoted)
+{
+    if (quoted.size() < 2 || quoted.front() != quoted.back() || (quoted.front() != '\'' && quoted.front() != '"' && quoted.front() != '`')) return std::nullopt;
+    std::string_view path = quoted.substr(1, quoted.size() - 2);
+    if (path.contains(quoted.front()) || path.contains("${")) return std::nullopt;
+    if (const auto host = path.find("://"); host != std::string_view::npos) {
+        const auto root = path.find('/', host + 3);
+        path = root == std::string_view::npos ? std::string_view{} : path.substr(root);
+    }
+    path = path.substr(0, path.find_first_of("?#"));
+    while (path.starts_with("./") || path.starts_with('/')) path.remove_prefix(path.starts_with('/') ? 1 : 2);
+    return path.empty() || path.ends_with('/') ? std::string{path} + "index.html" : std::string{path};
+}
+
+/// The page `openPage(args)` opens; nullopt when it is one of the test's own, or named by a variable.
+std::optional<std::string> pageOpenedWith(std::string_view args)
+{
+    const auto from = args.find_first_not_of(" \t\r\n");
+    if (from == std::string_view::npos) return "index.html";
+    if (args[from] != '{') return std::nullopt;
+    const auto members = membersOf(args.substr(from));
+    for (const char* own : {"url", "path"}) {   // the helper's own order: an address, then a page of the test's own, then a path
+        if (const auto it = members.find(own); it != members.end()) return pageOf(it->second);
+        if (members.contains("html")) return std::nullopt;
+    }
+    return std::ranges::any_of(members, [](const auto& m) { return m.first.starts_with("..."); }) ? std::nullopt : std::optional<std::string>{"index.html"};
+}
+
+/// The end of the call whose parenthesis opens at `open`, past its closing one; npos when it is not closed.
+std::size_t callEnd(std::string_view text, std::size_t open)
+{
+    int depth = 0;
+    for (std::size_t i = open; i < text.size(); ++i) {
+        if (text[i] == '(') ++depth;
+        else if (text[i] == ')' && --depth == 0) return i + 1;
+    }
+    return std::string_view::npos;
+}
+
+}  // namespace
+
+std::vector<OpenedPage> pagesOpened(const std::string& file, std::string_view text)
+{
+    std::vector<OpenedPage> out;
+    const auto add = [&](std::size_t at, std::size_t nameSize, std::string_view args, bool opens) {
+        const auto first = args.find_first_not_of(" \t\r\n");
+        const auto page = opens ? pageOpenedWith(args) : first == std::string_view::npos ? std::nullopt : pageOf(args.substr(first, args.find_last_not_of(" \t\r\n") - first + 1));
+        if (page) out.push_back({*page, at, nameSize + args.size() + 2});
+    };
+    const std::pair<std::string, bool> calls[] = {{"openPage", true}, {"goto", false}};
+    if (!file.empty()) {
+        CodeNames code{file, text};
+        for (const auto& [name, opens] : calls)
+            for (const CodeNames::Site& s : code.of(name))
+                if (!s.import)
+                    if (const auto args = code.argumentsAfter(s.at + name.size())) add(s.at, name.size(), *args, opens);
+    } else
+        for (const auto& [name, opens] : calls)
+            for (std::size_t at = text.find(name + "("); at != std::string_view::npos; at = text.find(name + "(", at + 1)) {
+                const std::size_t open = at + name.size(), end = callEnd(text, open);
+                if (end != std::string_view::npos && (at == 0 || std::isalnum(static_cast<unsigned char>(text[at - 1])) == 0)) add(at, name.size(), text.substr(open + 1, end - open - 2), opens);
+            }
+    std::ranges::sort(out, {}, &OpenedPage::at);
+    return out;
+}
+
+const WorkItem* ownerOutside(const Plan& plan, const std::string& id, const std::string& path)
+{
+    const auto writes = [&](const WorkItem& item) { return writesCode(workOf(item)) && std::ranges::find(item.files, path) != item.files.end(); };
+    const auto closure = plan.dependencyClosure(id);
+    const WorkItem* owner = nullptr;
+    for (const WorkItem& item : plan.items) {
+        if (!writes(item)) continue;
+        if (item.id == id || closure.contains(item.id)) return nullptr;
+        if (!owner) owner = &item;
+    }
+    return owner;
+}
+
 std::optional<Refusal> unpassablePageTest(const Plan& plan, const std::string& testFile, std::string_view source)
 {
     // What the test does is read from its syntax tree (code_names.hpp): a call, an assignment or a file name in a comment is not the test's.
@@ -119,19 +236,16 @@ std::optional<Refusal> unpassablePageTest(const Plan& plan, const std::string& t
                          testFile + " reads the page's HTML and installs a document of its own as the global one: that tests a copy of the page, which fails a "
                                     "correct page wherever the copy differs. Test the page in the real browser (openPage()); keep hand-built documents for a "
                                     "module that needs no page.");
-    const auto opens = calls("openPage");
-    const auto bare = std::ranges::find_if(opens, [](const auto& call) { return call.second.find_first_not_of(" \t\r\n") == std::string_view::npos; });
-    if (bare == opens.end()) return std::nullopt;
-    for (const auto& dev : plan.items) {
-        if (!writesCode(workOf(dev)) || std::ranges::find(dev.gate.tests, testFile) == dev.gate.tests.end()) continue;
-        for (const auto& page : plan.items) {
-            if (page.id == dev.id || !std::ranges::any_of(page.files, [](const std::string& f) { return f.ends_with(".html"); }) || !plan.dependencyClosure(page.id).contains(dev.id)) continue;
-            return refusalAt("page-later", testFile, source, bare->first, "openPage()",
-                             testFile + " opens the project's page (openPage()), which '" + page.id + "' writes only after '" + dev.id + "' is done: nothing '" +
+    for (const OpenedPage& opened : pagesOpened(testFile, source))
+        for (const auto& dev : plan.items) {
+            if (!writesCode(workOf(dev)) || std::ranges::find(dev.gate.tests, testFile) == dev.gate.tests.end()) continue;
+            const WorkItem* page = ownerOutside(plan, dev.id, opened.path);
+            if (!page || !plan.dependencyClosure(page->id).contains(dev.id)) continue;   // one that can be waited for is (testImportWaits)
+            return refusalAt("page-later", testFile, source, opened.at, std::string{source.substr(opened.at, opened.length)},
+                             testFile + " opens the project's page " + opened.path + ", which '" + page->id + "' writes only after '" + dev.id + "' is done: nothing '" +
                                  dev.id + "' writes can make it pass. Import the module into a page of the test's own (openPage({ html })) or test it with "
                                  "./helpers/dom-stub.mjs.");
         }
-    }
     return std::nullopt;
 }
 
@@ -141,6 +255,9 @@ std::vector<std::string> testImportWaits(const Plan& plan, const std::string& id
     std::set<std::string> targets, waits;
     for (const auto& source : testSources)
         for (std::sregex_iterator it{source.begin(), source.end(), imported}, end; it != end; ++it) targets.insert((*it)[1]);
+    for (const auto& source : testSources)
+        for (const OpenedPage& opened : pagesOpened("test.mjs", source))
+            if (const WorkItem* page = ownerOutside(plan, id, opened.path); page && !plan.dependencyClosure(page->id).contains(id)) waits.insert(page->id);
     const auto closure = plan.dependencyClosure(id);
     for (const auto& other : plan.items) {
         if (other.id == id || !writesCode(workOf(other)) || closure.contains(other.id) || plan.dependencyClosure(other.id).contains(id)) continue;
@@ -162,6 +279,81 @@ void deriveGateCounts(Plan& plan, std::vector<std::string>* mends)
         }
     }
 }
+
+namespace {
+
+/// `text` in its sentences and lines, each with the space that follows it: joined, they are `text` again.
+std::vector<std::string> sentencesOf(const std::string& text)
+{
+    std::vector<std::string> out;
+    std::size_t from = 0;
+    for (std::size_t i = 0; i < text.size(); ++i) {
+        const bool ends = text[i] == '\n' || ((text[i] == '.' || text[i] == ';') && i + 1 < text.size() && std::isspace(static_cast<unsigned char>(text[i + 1])) != 0);
+        if (!ends) continue;
+        while (i + 1 < text.size() && std::isspace(static_cast<unsigned char>(text[i + 1])) != 0) ++i;
+        out.push_back(text.substr(from, i + 1 - from));
+        from = i + 1;
+    }
+    if (from < text.size()) out.push_back(text.substr(from));
+    return out;
+}
+
+/// A card asks for a check on a page that another item writes. Where that item can be waited for, it is; where it is itself built on this one, no attempt could
+/// ever pass the check, so it goes to the items of the page, whose tests can make it (calc-haiku-full-6: a wiring module was asked for browser checks on the page
+/// that loads it, and two items spent 27 passes on it).
+void moveLaterPageChecks(Plan& plan, std::vector<std::string>& mends)
+{
+    static const std::regex forbids(R"(\b(?:not|never|without|instead of|rather than)\b)", std::regex::icase);   // "import it into your own page, never openPage()"
+    const auto testerOf = [&](const WorkItem& dev) -> WorkItem* {
+        const auto at = std::ranges::find_if(plan.items, [&](const WorkItem& t) {
+            return workOf(t) == Work::tests && std::ranges::any_of(t.files, [&](const std::string& f) { return std::ranges::find(dev.gate.tests, f) != dev.gate.tests.end(); });
+        });
+        return at == plan.items.end() ? nullptr : &*at;
+    };
+    for (WorkItem& dev : plan.items) {
+        if (!writesCode(workOf(dev)) || dev.gate.tests.empty()) continue;
+        WorkItem* tester = testerOf(dev);
+        // The item whose page `line` opens too early; nullptr when it opens none, or one that is there by then.
+        const auto tooEarly = [&](const std::string& line) -> const WorkItem* {
+            for (const OpenedPage& opened : pagesOpened({}, line)) {
+                const WorkItem* page = ownerOutside(plan, dev.id, opened.path);
+                if (!page || std::regex_search(line.substr(0, opened.at), forbids)) continue;
+                if (plan.dependencyClosure(page->id).contains(dev.id)) return page;
+                dev.deps.push_back(page->id);
+                mends.push_back("item '" + dev.id + "': depends on '" + page->id + "' (it is checked on " + opened.path + ")");
+            }
+            return nullptr;
+        };
+        for (WorkItem* from : {tester, &dev}) {
+            if (!from) continue;
+            const auto move = [&](const std::string& line, bool acceptance) {
+                const WorkItem* page = tooEarly(line);
+                if (!page) return false;
+                WorkItem& owner = *std::ranges::find(plan.items, page->id, &WorkItem::id);
+                WorkItem* to = from == &dev ? &owner : testerOf(owner);
+                if (!to || to == from) return false;   // the page has no tests of its own to take it: the gate refuses the test that opens it
+                std::string moved = line;
+                while (!moved.empty() && std::isspace(static_cast<unsigned char>(moved.back())) != 0) moved.pop_back();
+                if (from->files.size() == 1 && to->files.size() == 1)
+                    if (const auto at = moved.find(from->files[0]); at != std::string::npos) moved.replace(at, from->files[0].size(), to->files[0]);
+                auto& list = acceptance ? to->card.acceptance : to->card.notes;
+                if (std::ranges::find(list, moved) == list.end()) list.push_back(moved);
+                mends.push_back("item '" + from->id + "': a check on the page of '" + page->id + "', which is built after it, moved to '" + to->id + "': " + moved);
+                return true;
+            };
+            const bool asked = !from->card.acceptance.empty();
+            std::erase_if(from->card.acceptance, [&](const std::string& line) { return move(line, true); });
+            if (asked && from->card.acceptance.empty()) from->card.acceptance.push_back("each worked example of the contract holds, checked without the page");
+            std::erase_if(from->card.notes, [&](const std::string& line) { return move(line, false); });
+            std::string kept;
+            for (const std::string& sentence : sentencesOf(from->card.contract))
+                if (!move(sentence, false)) kept += sentence;
+            from->card.contract = std::move(kept);
+        }
+    }
+}
+
+}  // namespace
 
 std::vector<std::string> mendPlan(Plan& plan, const KitManifest* kit)
 {
@@ -287,6 +479,7 @@ std::vector<std::string> mendPlan(Plan& plan, const KitManifest* kit)
         if (wantsMain && !hasMain) { plan.scaffold.push_back({"src/main.cpp", "int main() { return 0; }\n"}); mends.push_back("scaffold: stub src/main.cpp added (an empty main)"); }
     }
     for (auto& wait : waitForNamedModules(plan)) mends.push_back(std::move(wait));
+    moveLaterPageChecks(plan, mends);   // once every dependency is known
     return mends;
 }
 
@@ -673,7 +866,17 @@ std::vector<std::string> checkWebScaffoldImports(const Plan& plan)
     return problems;
 }
 
-std::string overruleKey(const PlanFinding& finding) { return finding.category + "|" + finding.item; }
+namespace {
+
+/// The entry of `overruled` that `finding` says again; its end when none is.
+std::vector<Overruled>::const_iterator overruledBefore(const std::vector<Overruled>& overruled, const PlanFinding& finding)
+{
+    return std::ranges::find_if(overruled, [&](const Overruled& o) {
+        return o.finding.category == finding.category && o.finding.item == finding.item && sameMatter(o.finding.text, finding.text);
+    });
+}
+
+}  // namespace
 
 std::vector<std::string> disputesIn(std::string_view reply)
 {
@@ -694,27 +897,29 @@ std::vector<std::string> disputesIn(std::string_view reply)
     return out;
 }
 
-std::size_t overrule(std::vector<PlanFinding>& findings, const std::map<std::string, std::string>& overruled)
+std::size_t overrule(std::vector<PlanFinding>& findings, const std::vector<Overruled>& overruled)
 {
     std::size_t n = 0;
     for (PlanFinding& f : findings) {
-        const auto why = overruled.find(overruleKey(f));
+        const auto why = overruledBefore(overruled, f);
         if (why == overruled.end() || f.severity == "overruled") continue;
         f.severity = "overruled";
-        f.text += " (overruled: the harness refused the revision it asks for: " + why->second + ")";
+        f.text += " (overruled: the harness refused the revision it asks for: " + why->why + ")";
         ++n;
     }
     return n;
 }
 
 std::vector<std::pair<const PlanFinding*, std::string>> overruledBy(const std::vector<std::pair<const PlanFinding*, std::set<std::size_t>>>& routes,
-                                                                   const std::map<std::size_t, std::string>& refused, std::map<std::string, std::string>& overruled)
+                                                                   const std::map<std::size_t, std::string>& refused, std::vector<Overruled>& overruled)
 {
     std::vector<std::pair<const PlanFinding*, std::string>> out;
     for (const auto& [finding, modules] : routes) {
         if (modules.empty() || !std::ranges::all_of(modules, [&](std::size_t i) { return refused.contains(i); })) continue;
         const std::string& why = refused.at(*modules.begin());
-        if (overruled.emplace(overruleKey(*finding), why).second) out.emplace_back(finding, why);
+        if (overruledBefore(overruled, *finding) != overruled.end()) continue;
+        overruled.push_back({*finding, why});
+        out.emplace_back(finding, why);
     }
     return out;
 }
@@ -802,11 +1007,61 @@ bool requestNames(std::string_view request, std::string_view signature)
     return false;
 }
 
+namespace {
+
+/// The finding a `FINDING | ...` line states; nullopt when it names nothing to judge. A line with a column missing, or with a severity that is none of the
+/// three, is judged all the same: the severity is taken from wherever it stands, and is `major` when the reviewer gave another.
+std::optional<PlanFinding> findingIn(std::string_view line)
+{
+    std::vector<std::string> parts;
+    for (std::size_t from = 0;;) {
+        const std::size_t bar = line.find('|', from);
+        const std::string_view part = line.substr(from, bar == std::string_view::npos ? bar : bar - from);
+        const auto first = part.find_first_not_of(" \t\r");
+        parts.emplace_back(first == std::string_view::npos ? std::string_view{} : part.substr(first, part.find_last_not_of(" \t\r") - first + 1));
+        if (bar == std::string_view::npos) break;
+        from = bar + 1;
+    }
+    const auto severity = [](std::string s) {
+        std::erase_if(s, [](char c) { return c == '*' || c == '`'; });
+        for (char& c : s) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        return s == "blocking" || s == "major" || s == "minor" ? s : std::string{};
+    };
+    std::size_t graded = std::min<std::size_t>(3, parts.size());
+    if (graded == parts.size() || severity(parts[graded]).empty())
+        for (graded = 1; graded < parts.size() && severity(parts[graded]).empty();) ++graded;
+    PlanFinding out;
+    std::size_t textFrom = graded + 1;
+    if (graded < parts.size()) out.severity = severity(parts[graded]);
+    else if (parts.size() >= 5) { graded = 3; textFrom = 3; out.severity = "major"; }   // its own word for the severity stays in the text
+    else return std::nullopt;
+    if (graded > 1) out.item = parts[graded - 1];
+    if (graded > 2) out.category = parts[graded - 2];
+    for (std::size_t i = textFrom; i < parts.size(); ++i) out.text += (i == textFrom ? "" : " | ") + parts[i];
+    if (out.text.find_first_not_of(" |") == std::string::npos) return std::nullopt;
+    return out;
+}
+
+}  // namespace
+
 PlanReply readPlanReply(std::string_view reply)
 {
     PlanReply out;
     std::string said;
-    bool underFinding = false, endsInEdit = false;   // whether the last finding line was read; whether the reply's last line so far is an edit
+    std::optional<std::size_t> above;    // the finding the last FINDING line stated
+    std::vector<std::string> edits;      // the REPLACE lines since then, as written
+    bool endsInEdit = false;             // whether the reply's last line so far is an edit
+    // The edits between two findings are the brief's: they go to the one above when it is on the brief, else to the one below when that is, else above.
+    const auto attach = [&](std::optional<std::size_t> below) {
+        static const std::regex pointsUp(R"(REPLACE`? lines? above)", std::regex::icase);
+        const bool isBelow = below && onBrief(out.findings[*below]) && (!above || !onBrief(out.findings[*above]) || std::regex_search(out.findings[*below].text, pointsUp));
+        const auto to = isBelow ? below : above;
+        for (std::string& line : edits) {
+            if (to) out.findings[*to].replaces.push_back(line.substr(line.find('|') + 1));
+            else out.dropped.push_back(std::move(line));
+        }
+        edits.clear();
+    };
     std::istringstream in{std::string{reply}};
     for (std::string line; std::getline(in, line);) {
         const auto b = line.find_first_not_of(" \t`*-");
@@ -819,34 +1074,25 @@ PlanReply readPlanReply(std::string_view reply)
             if (vb != std::string::npos) v = v.substr(vb, v.find_first_of(" \t\r(.*", vb) - vb);
             if (v == "accept" || v == "revise") said = v;
         } else if (line.starts_with("FINDING")) {
-            std::vector<std::string> parts;
-            std::size_t from = 0;
-            while (parts.size() < 4) {
-                const std::size_t bar = line.find('|', from);
-                if (bar == std::string::npos) break;
-                parts.push_back(line.substr(from, bar - from));
-                from = bar + 1;
-            }
-            parts.push_back(line.substr(from));
-            for (auto& p : parts) {
-                const auto first = p.find_first_not_of(" \t\r");
-                p = first == std::string::npos ? std::string{} : p.substr(first, p.find_last_not_of(" \t\r") - first + 1);
-            }
-            const bool graded = parts.size() == 5 && (parts[3] == "blocking" || parts[3] == "major" || parts[3] == "minor");
-            underFinding = graded && !parts[4].empty();
-            if (underFinding) out.findings.push_back({parts[1], parts[2], parts[3], parts[4]});
-            else out.dropped.push_back(line);   // missing or shifted columns: not judged, and said
+            auto finding = findingIn(line);
+            std::optional<std::size_t> below;
+            if (finding) {
+                out.findings.push_back(std::move(*finding));
+                below = out.findings.size() - 1;
+            } else out.dropped.push_back(line);
+            attach(below);
+            above = below;
         } else if (line.starts_with("REPLACE") && line.find_first_not_of(" *`", 7) == line.find('|')) {
             const std::size_t old = line.find('|'), bar = old == std::string::npos ? old : line.find('|', old + 1);
-            endsInEdit = underFinding && bar != std::string::npos && line.find_first_not_of(" \t\r", bar + 1) != std::string::npos;
-            if (endsInEdit) out.findings.back().replaces.push_back(line.substr(old + 1));
-            else out.dropped.push_back(line);
+            endsInEdit = bar != std::string::npos && line.find_first_not_of(" \t\r", bar + 1) != std::string::npos;
+            (endsInEdit ? edits : out.dropped).push_back(line);
         }
     }
     if (endsInEdit && said.empty()) {   // the reply was cut off in it, so its new words may be half of what was meant
-        out.dropped.push_back("REPLACE |" + out.findings.back().replaces.back());
-        out.findings.back().replaces.pop_back();
+        out.dropped.push_back(std::move(edits.back()));
+        edits.pop_back();
     }
+    attach(std::nullopt);
     if (std::ranges::any_of(out.findings, [](const PlanFinding& f) { return f.needsWork(); })) out.verdict = "revise";
     else if (!said.empty()) out.verdict = said;
     return out;
@@ -916,15 +1162,30 @@ std::vector<std::string> mendScaffoldImports(Plan& plan, Canvas* transactions)
     return made;
 }
 
-bool asksTesterToAwaitItsCode(const PlanFinding& finding)
+bool sameMatter(const std::string& a, const std::string& b)
 {
-    if (!finding.item.starts_with("test-")) return false;
-    const std::string dev = "dev-" + finding.item.substr(5);
-    const std::size_t at = finding.text.find(dev);
-    if (at == std::string::npos || (at + dev.size() < finding.text.size() && (std::isalnum(static_cast<unsigned char>(finding.text[at + dev.size()])) != 0 || finding.text[at + dev.size()] == '-')))
-        return false;
-    static const std::regex waits(R"(\bdeps?\b|depend)", std::regex::icase);
-    return std::regex_search(finding.text, waits);
+    const auto namesIn = [](const std::string& text) {
+        auto names = findingNames(text);
+        std::erase_if(names, [](const std::string& name) { return name.starts_with("dev-") || name.starts_with("test-"); });
+        return names;
+    };
+    const auto inA = namesIn(a), inB = namesIn(b);
+    return sameTopic(inA, inB) || (inA == inB && unsaidPoints("- " + a, "- " + b).empty());
+}
+
+bool onBrief(const PlanFinding& finding)
+{
+    std::string item;
+    for (const char c : finding.item)
+        if (std::isalnum(static_cast<unsigned char>(c)) != 0 || c == '_') item += static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    return finding.category == "brief-errata" || item == "brief" || item == "designbrief" || item == "designbriefmd";
+}
+
+bool PlanFinding::saysGateCannotPass() const
+{
+    static const std::regex said(R"(\b(?:can(?:not|'t| not| never)|could (?:not|never)|never|unable to|impossible to)\s+(?:\w+\s+){0,2}?pass(?:es)?\b)", std::regex::icase);
+    static const std::regex judged(R"(\b(?:gates?|tests?)\b)", std::regex::icase);
+    return std::regex_search(text, said) && std::regex_search(text, judged);
 }
 
 }  // namespace sub0squad

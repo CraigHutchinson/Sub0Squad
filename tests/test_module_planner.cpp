@@ -374,13 +374,14 @@ int main()
         CHECK(second.contains("# Findings Their Authors Dispute\n- dev-app-beta: a classic script: the Kit brief fixes ES modules"));
         removeTree(e);
         CHECK(disputesIn("DISPUTE | no reason given\n{\"items\":[]}").empty());
-        // the rule itself: overruled by key, once; a finding sent to a module whose revision was made is not
-        std::map<std::string, std::string> overruled;
+        // the rule itself: overruled by what it asks, once; a finding sent to a module whose revision was made is not
+        std::vector<Overruled> overruled;
         const PlanFinding asked{"interface", "dev-a", "blocking", "no export"}, other{"interface", "dev-b", "blocking", "x"};
         const auto added = overruledBy({{&asked, {0}}, {&other, {0, 1}}}, {{0, "stub has no export"}}, overruled);
-        CHECK(added.size() == 1 && added[0].first == &asked && overruled.size() == 1 && overruled.contains("interface|dev-a"));
-        std::vector<PlanFinding> again{{"interface", "dev-a", "blocking", "still no export"}, {"domain", "dev-a", "blocking", "units"}};
-        CHECK(overrule(again, overruled) == 1 && again[0].severity == "overruled" && !again[0].needsWork() && again[1].blocks());
+        CHECK(added.size() == 1 && added[0].first == &asked && overruled.size() == 1 && overruled[0].finding.item == "dev-a");
+        std::vector<PlanFinding> again{{"interface", "dev-a", "blocking", "still no export"}, {"domain", "dev-a", "blocking", "units"},
+                                       {"interface", "dev-a", "blocking", "`reset` takes the canvas, and `dev-b` calls it with nothing"}};   // another matter of the same item is judged
+        CHECK(overrule(again, overruled) == 1 && again[0].severity == "overruled" && !again[0].needsWork() && again[1].blocks() && again[2].blocks());
         CHECK(overrule(again, overruled) == 0);
     }
     {   // Round 6: a design of one module that calls nothing gives it the page; a review that asks for a module to own the page moves it there (calc-11 held for this)

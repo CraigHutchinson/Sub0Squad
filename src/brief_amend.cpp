@@ -6,6 +6,7 @@
 #include <cctype>
 #include <format>
 #include <optional>
+#include <regex>
 #include <set>
 #include <sstream>
 #include <utility>
@@ -138,24 +139,19 @@ std::vector<std::string> readByHarness(std::string_view brief)
     return out;
 }
 
-/// Whether two rules are about the same thing: they quote the same names (an item's id only says who is told), or quote none and use mostly the same words.
-bool sameMatter(const std::string& a, const std::string& b)
-{
-    const auto namesIn = [](const std::string& text) {
-        auto names = findingNames(text);
-        std::erase_if(names, [](const std::string& name) { return name.starts_with("dev-") || name.starts_with("test-"); });
-        return names;
-    };
-    const auto inA = namesIn(a), inB = namesIn(b);
-    return sameTopic(inA, inB) || (inA == inB && unsaidPoints("- " + a, "- " + b).empty());
-}
-
 /// A rule as an entry above the brief: one line that is never read as the brief's own obligation or kit.
 std::string entryOf(const std::string& rule)
 {
     std::string line = trim(rule);
     std::ranges::replace(line, '\n', ' ');
     return readByHarness("- " + line).empty() ? line : "About " + line;
+}
+
+/// What a finding asks, without its pointer to an edit written beside it in the review: a reader of the brief has no review to look in.
+std::string withoutPointer(const std::string& text)
+{
+    static const std::regex pointer(R"(\s*(?:\bFix:\s*)?\(?\bsee (?:the )?`?REPLACE`? lines?(?: (?:above|below|under this|that follows?))?\)?[.;]?)", std::regex::icase);
+    return std::regex_replace(text, pointer, "");
 }
 
 /// Adds `rules`, which came together, to `list`: each takes the place of what the list said of the same matter before.
@@ -191,14 +187,6 @@ std::string make(Parts& parts, const Edit& edit)
 
 }  // namespace
 
-bool onBrief(const PlanFinding& finding)
-{
-    std::string item;
-    for (const char c : finding.item)
-        if (isWord(c)) item += static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-    return finding.category == "brief-errata" || item == "brief" || item == "designbrief" || item == "designbriefmd";
-}
-
 std::string amendBrief(std::string_view brief, std::vector<PlanFinding>& findings)
 {
     Parts parts = partsOf(brief);
@@ -218,7 +206,7 @@ std::string amendBrief(std::string_view brief, std::vector<PlanFinding>& finding
             } else tell("the Design Brief is as it was: " + refused);
         }
         if (finding.replaces.empty() && noted) {
-            notes.push_back(entryOf(finding.text));
+            notes.push_back(entryOf(withoutPointer(finding.text)));
             tell("noted above the Design Brief: it quotes no words to replace");
         }
     }

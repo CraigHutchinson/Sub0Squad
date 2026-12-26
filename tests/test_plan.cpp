@@ -60,11 +60,38 @@ int main()
         (void)mendPlan(plan);
         CHECK(plan.scaffold.size() == 1 && plan.scaffold[0].path == "src/a.js");
     }
-    {   // test-first: a tester never waits for its own code, whatever a reviewer or an author says
-        CHECK(asksTesterToAwaitItsCode({"interface", "test-app-ui", "major", "deps omit `dev-app-ui`; add it"}));
-        CHECK(!asksTesterToAwaitItsCode({"interface", "test-app-ui", "major", "deps omit `dev-app-ui-theme`"}));
-        CHECK(!asksTesterToAwaitItsCode({"interface", "test-app-ui", "major", "deps omit `dev-app-theme`"}));
-        CHECK(!asksTesterToAwaitItsCode({"interface", "dev-app-ui", "major", "deps omit `dev-app-ui`"}));
+    {   // calc-haiku-full-6, round 1: the one finding that named the fault the run then spent 27 passes on was taken for a tester asking to wait for its code
+        const auto read = readPlanReply("FINDING | interface | test-app-main | major | Its acceptance requires openPage({ path: 'index.html' }) browser checks, but index.html is "
+                                        "written by dev-app-page, which depends on dev-app-main. Adding dev-app-page to test-app-main's deps would create a cycle, so dev-app-main's "
+                                        "gate cannot pass. Fix: move the two browser checks into test-app-page.\nVERDICT: revise\n");
+        CHECK(read.verdict == "revise" && read.findings.size() == 1 && read.findings[0].needsWork() && read.findings[0].saysGateCannotPass());
+        const PlanFinding passesOn{"domain", "dev-a", "major", "the card never passes `x` on"};
+        CHECK(!passesOn.saysGateCannotPass());
+        // and the card it was about: the check goes to the page's own tests, everything else stays
+        Plan plan;
+        plan.kit = "web/app@1";
+        const auto item = [](const char* id, const char* file, std::vector<std::string> deps) { WorkItem i; i.id = id; i.files = {file}; i.deps = std::move(deps); return i; };
+        plan.items = {item("test-app-main", "tests/app-main.test.mjs", {}), item("dev-app-main", "src/app-main.js", {"test-app-main"}),
+                      item("test-app-page", "tests/app-page.test.mjs", {}), item("dev-app-page", "index.html", {"test-app-page", "dev-app-main"})};
+        plan.items[1].gate.tests = {"tests/app-main.test.mjs"};
+        plan.items[3].gate.tests = {"tests/app-page.test.mjs"};
+        plan.items[0].card.contract = "wire(root) binds the keys. Browser checks use openPage({ path: 'index.html' }) and read page.errors. Never call openPage() twice.";
+        plan.items[0].card.acceptance = {"tests/app-main.test.mjs: browser check via openPage({ path: 'index.html' }): page.errors is empty", "wire() returns the root",
+                                         "openPage({ html }) shows the module in a page of its own"};
+        plan.items[2].card.acceptance = {"the page has a title"};
+        const auto mends = mendPlan(plan);
+        CHECK(std::ranges::any_of(mends, [](const std::string& m) { return m.contains("moved to 'test-app-page'"); }));
+        CHECK_EQ(plan.items[0].card.acceptance.size(), std::size_t{2});
+        CHECK_EQ(plan.items[0].card.contract, std::string{"wire(root) binds the keys. Never call openPage() twice."});
+        CHECK(plan.items[2].card.acceptance.size() == 2 && plan.items[2].card.acceptance[1].starts_with("tests/app-page.test.mjs: browser check"));
+        CHECK(plan.items[2].card.notes.size() == 1);
+        const std::string settled = plan.toJson();
+        (void)mendPlan(plan);
+        CHECK_EQ(plan.toJson(), settled);   // mended once
+        plan.items[3].deps = {"test-app-page"};   // a page that does not need the module: the module waits for it, and keeps its check
+        plan.items[0].card.acceptance = {"openPage() shows the keys"};
+        (void)mendPlan(plan);
+        CHECK(plan.items[0].card.acceptance.size() == 1 && plan.dependencyClosure("dev-app-main").contains("dev-app-page"));
     }
     {   // the verdict comes from the findings; a reply that was cut off judged nothing
         CHECK_EQ(readPlanReply("PASS 1\nFINDING | interface | dev-a | blocking | x\n").verdict, std::string{"revise"});
@@ -75,6 +102,11 @@ int main()
         CHECK_EQ(readPlanReply("VERDICT: accept\n").verdict, std::string{"accept"});
         const auto read = readPlanReply("- FINDING | domain | dev-a | blocking | `x` | `y`\nVERDICT: revise");
         CHECK(read.findings.size() == 1 && read.findings[0].item == "dev-a" && read.findings[0].text == "`x` | `y`");
+        // a line with a column missing, or a severity in another spelling or of its own, is judged: a blocking one never ends in accept
+        const auto shifted = readPlanReply("FINDING | dev-a | **Blocking** | no export\nVERDICT: accept\n");
+        CHECK(shifted.verdict == "revise" && shifted.findings.size() == 1 && shifted.findings[0].item == "dev-a" && shifted.findings[0].blocks() && shifted.findings[0].text == "no export");
+        const auto graded = readPlanReply("FINDING | interface | dev-a | critical | no export\nVERDICT: accept\n");
+        CHECK(graded.verdict == "revise" && graded.findings[0].severity == "major" && graded.findings[0].text == "critical | no export");
     }
     {   // the same disagreement, told twice in other words
         const auto first = findingNames("`SPAWN_Z` is negative and `fireEnemyBolt(slot, at)` aims at `+Z` from `app.bolts`");
@@ -376,8 +408,16 @@ int main()
         plan.items[1].gate.tests = {"tests/keys.test.mjs"};
         CHECK(unpassablePageTest(plan, "tests/keys.test.mjs", "page = await openPage();").value_or(Refusal{}).message.contains("dev-page"));
         CHECK(!unpassablePageTest(plan, "tests/keys.test.mjs", "page = await openPage({ html });"));
+        for (const char* opens : {"const page = await openPage({ path: 'index.html' });", "openPage({ width: 300 })", "openPage({ path: '/' })", "openPage({ url: 'http://localhost:8080/index.html?x=1' })",
+                                  "const page = await openPage({ html });\nawait page.goto('/index.html');"}) {
+            const auto refused = unpassablePageTest(plan, "tests/keys.test.mjs", opens);
+            CHECK(refused && refused->rule == "page-later" && refused->message.contains("index.html, which 'dev-page'"));
+        }
+        for (const char* own : {"openPage({ html: '<a, path: b>' })", "openPage({ path: 'other.html' })", "openPage({ path })", "openPage(options)", "openPage({ html: OWN_PAGE, width: 3 })"})
+            CHECK(!unpassablePageTest(plan, "tests/keys.test.mjs", own));
         plan.items[2].deps.clear();   // the page does not wait for the module: the module can wait for it
         CHECK(!unpassablePageTest(plan, "tests/keys.test.mjs", "openPage()"));
+        CHECK_EQ(testImportWaits(plan, "dev-keys", {"await openPage({ path: 'index.html' });"}), std::vector<std::string>{"dev-page"});
         // a test that reads the page and fakes the document tests its own copy of the page
         CHECK(unpassablePageTest(plan, "tests/keys.test.mjs", "const h = readFileSync('index.html');\nglobalThis.document = root;").value_or(Refusal{}).message.contains("copy of the page"));
         CHECK(unpassablePageTest(plan, "tests/keys.test.mjs", "const h = readFileSync('index.html');\nglobalThis.document = root;").value_or(Refusal{}).line == 2);
