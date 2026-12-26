@@ -186,5 +186,33 @@ int main(int, char** argv)
         removeTree(live.dir);
         removeTree(state);
     }
+    { // hosted bridge URL overrides must reach adapter jobs spawned by the shim (non-default ports such as 8194 / 8196)
+        const std::string claudeUrl = "http://127.0.0.1:8194/v1";
+        const std::string geminiUrl = "http://127.0.0.1:8196/v1";
+        sub0platform::setEnvironment("SUB0SQUAD_CLAUDE_BRIDGE", claudeUrl);
+        sub0platform::setEnvironment("SUB0SQUAD_GEMINI_BRIDGE", geminiUrl);
+        Run r;
+        r.dir = makeTempDir("bridge-env");
+        JobSpec spec;
+#ifdef _WIN32
+        spec.argv = {"cmd.exe", "/c", "echo %SUB0SQUAD_CLAUDE_BRIDGE%|%SUB0SQUAD_GEMINI_BRIDGE%"};
+#else
+        spec.argv = {"/bin/sh", "-c", R"(printf '%s|%s\n' "$SUB0SQUAD_CLAUDE_BRIDGE" "$SUB0SQUAD_GEMINI_BRIDGE")"};
+#endif
+        spec.wallSeconds = 10;
+        spec.graceSeconds = 1;
+        { std::ofstream o(r.dir / "spec.json"); o << spec.toJson(); }
+        auto pid = spawnShim(gExe, r.dir);
+        CHECK(pid.has_value());
+        r.shim = pid.value_or(0);
+        waitShim(r);
+        auto ex = readExitRecord(r.dir);
+        CHECK(ex && ex->outcome == "exited" && ex->code == 0 && ex->teardown == "verified");
+        const std::string out = slurp(r.dir / "stdout.log");
+        CHECK(out.find(claudeUrl + "|" + geminiUrl) != std::string::npos);
+        sub0platform::unsetEnvironment("SUB0SQUAD_CLAUDE_BRIDGE");
+        sub0platform::unsetEnvironment("SUB0SQUAD_GEMINI_BRIDGE");
+        removeTree(r.dir);
+    }
     return finish();
 }
