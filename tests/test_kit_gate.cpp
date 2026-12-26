@@ -418,6 +418,27 @@ void stubRun(const fs::path& base)
     if (developer.verdict.outcome != Outcome::pass) std::fprintf(stderr, "%s\n", developer.verdict.forWorker.c_str());
 }
 
+/// An item judged on a page that another item writes, and that its build does not include, is told that the page was the scaffold's stub, whatever has been
+/// accepted since (calc-haiku-full-6).
+void servedStub(const fs::path& base)
+{
+    const std::string json = R"J({"schema":"plan-4","task":"a page","kit":"web/app@1","project":"page",
+"given":[{"path":"tests/view.test.mjs","content":"import test from 'node:test';\nimport { openPage } from './helpers/browser.mjs';\ntest('shows', async () => {\n  const page = await openPage();\n  try { await page.waitFor(() => document.querySelector('#out').textContent === '1', { timeout: 300 }); } finally { await page.close(); }\n});\n"}],
+"items":[{"id":"dev-view","title":"code","goal":"write view","files":["src/view.js"],"deps":[],"complexity":1,"gate":{"minTests":1,"tests":["tests/view.test.mjs"]}},
+ {"id":"dev-page","title":"page","goal":"write the page","files":["index.html"],"deps":["dev-view"],"complexity":1,"gate":{"minTests":1,"tests":["tests/view.test.mjs"]}}],
+"scaffold":[{"path":"src/view.js","content":"export function view() {}\n"},{"path":"index.html","content":"<!doctype html><title>stub</title><p>nothing yet</p>"}]})J";
+    const auto plan = Plan::fromJson(json);
+    CHECK(plan.has_value());
+    if (!plan || !findRunner("node-test")->probe(builtinKit("web/app@1")).empty()) return;
+    const fs::path dir = workflow(base, "served-stub", *plan);
+    CHECK(accept(dir, "dev-page", {{"index.html", "<!doctype html><title>x</title><p id=\"out\">1</p>"}}, "dev-page").has_value());
+    put(dir / "nodes/dev-view/pass-1/out/src/view.js", "export function view() { return 1; }\n");
+    const std::string told = gate(dir, "dev-view", 1).verdict.forWorker;
+    CHECK(has(told, "the page: /index.html; page errors: none") && has(told, "#out is not on the page"));
+    CHECK(has(told, "The index.html these tests were served is still the scaffold's stub") && has(told, "'dev-page' writes it"));
+    if (!has(told, "still the scaffold's stub")) std::fprintf(stderr, "%s\n", told.c_str());
+}
+
 /// A test that fails only because of what an earlier one left behind is said to pass on its own, so that neither the developer nor the tester takes it for
 /// wrong code (calc-12: every test after the first typed into whatever still had the focus). One that fails on its own too is not marked.
 void leftovers(const fs::path& base)
@@ -938,6 +959,7 @@ int main(int argc, char** argv)
     capture(base);
     keptBuild(base);
     stubRun(base);
+    servedStub(base);
     leftovers(base);
     dataOnly(base);
     fixtureSuites(base);

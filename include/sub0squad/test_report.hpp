@@ -28,6 +28,10 @@ struct Diagnostic
 /// How one test ended.
 enum class TestOutcome { passed, failed, skipped, todo };
 
+/// How the last line of a browser helper's failure begins (tests/helpers/browser.mjs, `pageLine`): the address, `page errors: `, the console, the scripts loaded
+/// and what the elements it is about hold. A test's message keeps the line whole, after the lines the failure itself takes.
+inline constexpr std::string_view kPageLine = "the page: ";
+
 /// One test as the runner reported it, leaf or parent.
 struct TestResult
 {
@@ -35,7 +39,7 @@ struct TestResult
     int number = 0;                         ///< the runner's number among its siblings (`not ok 3 - name`)
     bool leaf = true;                       ///< no subtests, or a parent that failed of its own (a hook); a suite is never a leaf
     TestOutcome outcome = TestOutcome::passed;
-    std::string message, expected, actual;  ///< the assertion's own text and values, clipped to 300 / 120 characters (a line diff: 2000)
+    std::string message, expected, actual;  ///< the assertion's own text and values, clipped to 300 / 120 characters (a line diff: 2000; its page line, `kPageLine`, is kept beside it)
     std::string file;                       ///< workspace-relative, from the runner's location
     int line = 0;
     std::chrono::milliseconds took{};

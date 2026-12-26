@@ -380,6 +380,21 @@ void stubPromisedNames(const KitManifest& kit, const Plan& plan, const WorkItem&
     return {};
 }
 
+/// The scaffold's stubs that `item` is judged beside: files of items its build does not include (`buildWorkspace`), so their finished text is not there, whatever
+/// has been accepted. Each with the item that writes it.
+[[nodiscard]] std::vector<std::pair<std::string, std::string>> stubsOfOthers(const Plan& plan, const WorkItem& item)
+{
+    std::vector<std::pair<std::string, std::string>> out;
+    const auto built = plan.dependencyClosure(item.id);
+    for (const PlanFile& stub : plan.scaffold) {
+        const auto writes = [&](const WorkItem& other) { return std::ranges::contains(other.files, stub.path); };
+        if (std::ranges::contains(plan.base, stub.path, &PlanFile::path)) continue;
+        if (writes(item) || std::ranges::any_of(plan.items, [&](const WorkItem& other) { return built.contains(other.id) && writes(other); })) continue;
+        if (const auto owner = std::ranges::find_if(plan.items, writes); owner != plan.items.end()) out.emplace_back(stub.path, owner->id);
+    }
+    return out;
+}
+
 /// The first few failed tests are run again each on its own. One that then passes is failed by what the tests before it left behind (focus, field values,
 /// timers): a fact neither the developer nor the tester can read from the failure, and the two answers to it are different (calc-12: eleven tests typed into
 /// whatever the first had left focused). It is said, and judged as before: code that keeps state it should clear fails the same way.
@@ -606,6 +621,7 @@ void gate(const GateRequest& req, GateOutcome& out, std::unique_ptr<Loaded>& l, 
         if (l->runner->reusesObservations() && !out.reused && keepable(observed)) writeFile(kept, text);
     }
     describeSources(l->kit, seen, ws.root, item.gate.tests);
+    if (seen.role != Role::tests) seen.otherStubs = stubsOfOthers(l->plan, item);
     // Shift-left drive gate for the node that owns what a person opens (surface.hpp): what fails as it opens, and modules nothing reaches, are found right at
     // the authoring node instead of deferring to final validate.
     const Surface* surface = surfaceOf(l->kit);

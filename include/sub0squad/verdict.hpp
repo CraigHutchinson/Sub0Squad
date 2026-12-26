@@ -68,6 +68,7 @@ struct GateObservation
     std::vector<std::string> unacceptedSections;  ///< fork sections still stubbed
     std::optional<Previous> previous;             ///< for "same failures" and "stuck near pass"
     std::vector<std::string> importedNames;       ///< "tests/x imports {a, b} from '../src/y'", for interface findings
+    std::vector<std::pair<std::string, std::string>> otherStubs;   ///< files that stood in the gate's workspace as the scaffold's stub, and the item, not built before this one, that writes each
     /// The static rule this pass's refusal puts on trial (refusal.hpp): the verdict carries it for the owner to judge.
     std::optional<RuleOnTrial> onTrial;
 };

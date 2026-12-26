@@ -38,7 +38,8 @@ const TAP_AUDIO = `(() => {
 function serve(root, pages) {
   const base = resolve(root);
   const server = createServer(async (req, res) => {
-    const path = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+    let path;
+    try { path = decodeURIComponent(new URL(req.url, 'http://x').pathname); } catch { res.writeHead(400); return res.end('not a path'); }
     if (pages.has(path)) { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return res.end(pages.get(path)); }
     const file = resolve(base, '.' + (path === '/' ? '/index.html' : path));
     try {
@@ -169,13 +170,13 @@ export async function openPage({ root = process.cwd(), path = '/', html, url, wi
   const release = () => { if (--browser.open === 0) browser.hold(false); };
 
   const pages = new Map();
-  let server, origin, browserContextId, session;
+  let server, origin, browserContextId, session, targetId;
   const listeners = new Map();
   try {
     server = await serve(root, pages);
     origin = 'http://127.0.0.1:' + server.address().port;
     ({ browserContextId } = await browser.send('Target.createBrowserContext', {}));
-    const { targetId } = await browser.send('Target.createTarget', { url: 'about:blank', browserContextId, newWindow: true, width, height });
+    ({ targetId } = await browser.send('Target.createTarget', { url: 'about:blank', browserContextId, newWindow: true, width, height }));
     ({ sessionId: session } = await browser.send('Target.attachToTarget', { targetId, flatten: true }));
   } catch (e) {
     server?.close();
@@ -189,6 +190,7 @@ export async function openPage({ root = process.cwd(), path = '/', html, url, wi
   const on = (method, fn) => listeners.set(method, [...(listeners.get(method) ?? []), fn]);
 
   const errors = [], logs = [], dialogs = [];
+  let modules = [];   // the scripts the page in view has loaded, by path
   const page = { errors, logs, dialogs, origin, send, on, dialogAnswer: { accept: true, promptText: '' } };
   const stackLoc = (st) => {
     const frames = st?.callFrames ?? [];
@@ -214,6 +216,8 @@ export async function openPage({ root = process.cwd(), path = '/', html, url, wi
     const from = one.url.startsWith('file:') && p.corsErrorStatus ? 'a page opened from disk (file:) cannot load a module; the one-file page can be opened so' : why;
     errors.push(`${one.type} did not load: ${one.url.replace(/^https?:\/\/127\.0\.0\.1:\d+/, '').slice(0, 200)} (${from})`);
   };
+  on('Network.requestWillBeSent', (p) => { if (p.type === 'Document' && p.frameId === targetId) modules = []; });
+  on('Network.responseReceived', (p) => { if (p.type === 'Script' && p.response.status < 400) modules.push(p.response.url.replace(/^https?:\/\/127\.0\.0\.1:\d+/, '')); });
   on('Network.requestWillBeSent', (p) => { if (p.type === 'Script' || p.type === 'Stylesheet') asked.set(p.requestId, { type: p.type === 'Script' ? 'script' : 'style sheet', url: p.request.url }); });
   on('Network.responseReceived', (p) => { if (p.response.status >= 400) unloaded(p, 'status ' + p.response.status); });
   on('Network.loadingFailed', (p) => { if (!p.canceled) unloaded(p, p.errorText); });
@@ -227,21 +231,56 @@ export async function openPage({ root = process.cwd(), path = '/', html, url, wi
   await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
   await send('Page.addScriptToEvaluateOnNewDocument', { source: TAP_AUDIO });
 
-  /** Runs a function (or an expression) inside the page and returns its value; promises are awaited. Arguments and the value travel as JSON: return text or numbers, not elements. */
-  page.eval = async (code, ...args) => {
+  const run = async (code, ...args) => {
     const expression = typeof code === 'function' ? `(${code})(...${JSON.stringify(args)})` : code;
     const r = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true, userGesture: true });
     if (r.exceptionDetails) throw new Error('in the page: ' + (r.exceptionDetails.exception?.description ?? r.exceptionDetails.text));
     return r.result.value;
   };
+  // What a reader of a failure cannot see: which page it was, whether it was in order, and what the elements `code` or `args` name hold now. One capped line,
+  // which the harness keeps beside the failure (kPageLine in test_report.hpp).
+  const pageLine = async (code, args = []) => {
+    const short = (text, max) => { const one = String(text).replace(/\s+/g, ' ').trim(); return one.length > max ? one.slice(0, max - 3) + '...' : one; };
+    const source = String(code), named = new Set();
+    for (const m of source.matchAll(/getElementById\(\s*(['"`])([^'"`]+)\1/g)) named.add('#' + m[2]);
+    for (const m of source.matchAll(/querySelector(?:All)?\(\s*(['"`])(.+?)\1\s*\)/g)) named.add(m[2]);
+    const attributes = [...source.matchAll(/getAttribute\(\s*(['"`])([\w-]+)\1/g)].map((m) => m[2]);
+    const words = args.filter((a) => typeof a === 'string' && a.length < 200);
+    let late;
+    const seen = await Promise.race([
+      run((selectors, words, asked) => {
+        const find = (s) => { try { return document.querySelector(s); } catch { return null; } };
+        const state = (name, e) => ({ name, text: e.matches('input, textarea, select') ? e.value : e.textContent, held: asked.filter((a) => e.hasAttribute(a)).map((a) => a + '=' + JSON.stringify(e.getAttribute(a))) });
+        const elements = selectors.map((s) => { const e = find(s); return e ? state(s, e) : { name: s }; });
+        // An argument names an element only when there is one: the others are the values a condition compares with.
+        for (const w of words) { const byId = document.getElementById(w), e = byId ?? find(w); if (e) elements.push(state(byId ? '#' + w : w, e)); }
+        return { at: location.protocol.startsWith('http') ? location.pathname + location.search + location.hash : location.href, elements };
+      }, [...named], words, attributes).catch(() => null),
+      new Promise((r) => { late = setTimeout(r, 1000, null); }),
+    ]);
+    clearTimeout(late);
+    const at = !seen ? 'it does not answer' : seen.at.replace(/^\/(?=$|[?#])/, '/index.html');
+    const scripts = modules.slice(0, 8).map((m) => short(m, 50)).join(', ') + (modules.length > 8 ? ` and ${modules.length - 8} more` : '');
+    const elements = (seen?.elements ?? []).slice(0, 4).map((e) => short(e.name, 60) + (e.text === undefined ? ' is not on the page' : ' holds ' + JSON.stringify(short(e.text, 80)) + short(' ' + e.held.join(' '), 60).replace(/^(?=.)/, ' ')));
+    return '\n' + [`the page: ${short(at, 120)}`, `page errors: ${errors.slice(0, 3).map((e) => short(e, 120)).join(' | ') || 'none'}${errors.length > 3 ? ` and ${errors.length - 3} more` : ''}`,
+      `console: ${logs.slice(-3).map((l) => short(l, 60)).join(' | ') || 'nothing'}`, `scripts loaded: ${scripts || 'none'}`, ...elements].join('; ');
+  };
+  const withPage = (code, args) => async (e) => { e.message += await pageLine(code, args); throw e; };
+  /** Runs a function (or an expression) inside the page and returns its value; promises are awaited. Arguments and the value travel as JSON: return text or numbers, not elements. */
+  page.eval = (code, ...args) => run(code, ...args).catch(withPage(code, args));
   /** Waits until a function (or an expression) run inside the page gives a true value, and returns it: page.waitFor((id) => document.getElementById(id).textContent !== '', { args: ['a'], timeout: 5000 }). */
-  page.waitFor = async (code, { timeout: asked, args = [] } = {}) => {
+  page.waitFor = async (code, { timeout, args = [] } = {}) => {
+    const { value, late } = await until(code, timeout, args);
+    if (late) throw new Error(late + await pageLine(code, args));
+    return value;
+  };
+  const until = async (code, asked, args) => {   // `late`: why it gave up
     if (typeof code !== 'function' && typeof code !== 'string') throw new Error(`page.waitFor takes a condition (a function or an expression), not ${JSON.stringify(code)}: wait for a fact, never for a time`);
     const timeout = waitLimit(asked);
-    for (const until = Date.now() + timeout; ; await wait(25)) {
-      const value = await page.eval(code, ...args).catch((e) => (Date.now() < until ? false : Promise.reject(e)));
-      if (value) return value;
-      if (Date.now() >= until) throw new Error(`not true within ${timeout} ms: ${code}` + (value === undefined ? '\n(it returned nothing: waitFor takes a condition that returns true, not a delay)' : '') + (errors.length ? `\npage errors: ${errors.slice(0, 3).join(' | ')}` : ''));
+    for (const end = Date.now() + timeout; ; await wait(25)) {
+      const value = await run(code, ...args).catch((e) => (Date.now() < end ? false : withPage(code, args)(e)));
+      if (value) return { value };
+      if (Date.now() >= end) return { late: `not true within ${timeout} ms: ${code}` + (value === undefined ? '\n(it returned nothing: waitFor takes a condition that returns true, not a delay)' : '') };
     }
   };
   const loaded = async (go) => {
@@ -265,7 +304,7 @@ export async function openPage({ root = process.cwd(), path = '/', html, url, wi
   page.reload = () => loaded(() => send('Page.reload', { ignoreCache: true }));
 
   /** Where an element is on screen, after real layout; { x, y, width, height }, or null when it is missing or takes no space. Supports CSS selectors and `text=<label>`. */
-  page.box = (selector) => page.eval((s) => {
+  page.box = (selector) => run((s) => {
     let e = null;
     if (s.startsWith('text=')) {
       const needle = s.slice(5).trim().toLowerCase();
@@ -291,8 +330,8 @@ export async function openPage({ root = process.cwd(), path = '/', html, url, wi
     if (typeof at !== 'string') return at;
     // A position is read only after the browser has drawn: just after a change of viewport or layout the old hit areas are still in force, and a click
     // sent then lands elsewhere. A correct page failed that way whenever the machine was quick.
-    await page.eval(() => new Promise((drawn) => requestAnimationFrame(() => requestAnimationFrame(drawn))));
-    await page.waitFor((s) => {
+    await run(() => new Promise((drawn) => requestAnimationFrame(() => requestAnimationFrame(drawn))));
+    const { late } = await until((s) => {
       let e = null;
       if (s.startsWith('text=')) {
         const needle = s.slice(5).trim().toLowerCase();
@@ -311,9 +350,8 @@ export async function openPage({ root = process.cwd(), path = '/', html, url, wi
       }
       const r = e?.getBoundingClientRect();
       return !!r && r.width > 0 && r.height > 0;
-    }, { args: [at] }).catch((e) => {   // the selector, not this helper's own code, is what the reader can act on
-      throw /^not true within/.test(e.message) ? new Error(`nothing visible matches ${at}` + (e.message.match(/\npage errors: .*/s)?.[0] ?? '')) : e;
-    });
+    }, undefined, [at]);
+    if (late) throw new Error(`nothing visible matches ${at}` + await pageLine('', [at]));   // the selector, not this helper's own code, is what the reader can act on
     const b = await page.box(at);
     return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
   };
@@ -379,13 +417,13 @@ export async function openPage({ root = process.cwd(), path = '/', html, url, wi
   page.type = async (text) => { for (const c of text) await page.press(c === '\n' ? 'Enter' : c); };
   // Put `text` in one field, whatever holds the focus now: focus it, select what is there, and type over it.
   page.fill = async (selector, text) => {
-    const missed = await page.eval((s) => {
+    const missed = await run((s) => {
       const el = document.querySelector(s);
       if (el) { el.focus(); el.select?.(); return null; }
       return [...document.querySelectorAll('input, textarea, select')].map((e) => e.tagName.toLowerCase() + (e.id ? '#' + e.id : '')).join(', ') || 'no field';
     }, selector);
     // Said in words: a selector that matches nothing is most often the test's, and the reader has to see which fields there are.
-    if (missed !== null) throw new Error(`page.fill: nothing matches ${selector}; the page has ${missed}`);
+    if (missed !== null) throw new Error(`page.fill: nothing matches ${selector}; the page has ${missed}` + await pageLine('', [selector]));
     if (text === '') await page.press('Delete'); else await page.type(text);
   };
 
@@ -397,7 +435,7 @@ export async function openPage({ root = process.cwd(), path = '/', html, url, wi
   /** What is really on screen (CSS, 2D, WebGL, WebGPU alike): { width, height, data } in RGBA, of one element or the whole view. */
   page.pixels = async (selector) => {
     const area = selector ? await page.box(selector) : { x: 0, y: 0, width, height };
-    if (!area) throw new Error('nothing visible matches ' + selector);
+    if (!area) throw new Error('nothing visible matches ' + selector + await pageLine('', [selector]));
     const { data } = await send('Page.captureScreenshot', { format: 'png', clip: { ...area, scale: 1 } });
     const decoded = await page.eval(async (b64) => {
       const image = await createImageBitmap(new Blob([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))], { type: 'image/png' }));

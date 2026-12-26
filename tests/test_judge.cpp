@@ -286,6 +286,24 @@ void everyRow()
         seen.run = report(3, 0);
         EXPECT_PASS(judged(seen));
     }
+    {   // The page a browser helper names is kept whole beside a long failure, and only its errors are read as what went wrong. A stub it was served from an
+        // item not built before this one is said to be one (calc-haiku-full-6: thirty attempts to make a stub page pass).
+        const std::string page = "the page: /index.html; page errors: none; console: a timeout, is not a function; scripts loaded: /src/app-main.js; #out holds \"timed out\"";
+        const std::string wait = "not true within 5000 ms: " + std::string(600, 'x');
+        const auto failedWith = [](const std::string& message) {
+            return parseTap("not ok 1 - shows\n  ---\n  error: |-\n    " + message + "\n  location: '/ws/tests/a.test.mjs:1:1'\n  ...\n1..1\n# tests 1\n# pass 0\n# fail 1\n", "/ws");
+        };
+        GateObservation seen = seenAs(Role::code, failedWith(wait + "\n    " + page));
+        CHECK(seen.run->tests.at(0).message.ends_with(" | " + page) && seen.run->tests.at(0).message.size() < 400 + page.size());
+        CHECK(!judged(seen).forWorker.contains("scaffold's stub"));
+        seen.otherStubs = {{"index.html", "dev-app-page"}, {"src/app-main.js", "dev-app-main"}, {"src/app-mai", "dev-x"}, {"src/other.js", "dev-other"}};
+        const Verdict v = judged(seen);
+        EXPECT_CLASS(v, testFailure);
+        CHECK(v.forWorker.contains(page) && v.forWorker.contains("The index.html these tests were served is still the scaffold's stub") && v.forWorker.contains("'dev-app-page' writes it"));
+        CHECK(v.forWorker.contains("'dev-app-main' writes it") && !v.forWorker.contains("dev-other") && !v.forWorker.contains("dev-x"));
+        seen.run = failedWith("1 !== 2");   // no page: nothing is said of one
+        CHECK(!judged(seen).forWorker.contains("scaffold's stub"));
+    }
     {   // 3: an infrastructure fault is never a test failure, and never spends an attempt
         const Verdict v = judged(seenAs(Role::code, report(3, 1, "S0Q-INFRA: no Chrome or Chromium found")));
         EXPECT_CLASS(v, toolMissing);

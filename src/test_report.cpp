@@ -14,7 +14,7 @@ namespace sub0squad {
 
 namespace {
 
-constexpr std::size_t kMessageMax = 300, kValueMax = 120, kDiffMax = 2000, kNoteMax = 700;
+constexpr std::size_t kMessageMax = 300, kValueMax = 120, kDiffMax = 2000, kNoteMax = 700, kPageMax = 1000;
 constexpr std::string_view kInfra = "S0Q-INFRA:";
 constexpr std::string_view kCancelled = "test did not finish before its parent and was cancelled";
 
@@ -199,19 +199,20 @@ using Yaml = std::map<std::string, std::string, std::less<>>;
     return out;
 }
 
-/// The message a worker reads: the line diff of a multi-line CHECK_EQ, else the first four lines of the error, " | " between them.
+/// The message a worker reads: the line diff of a multi-line CHECK_EQ, else the first four lines of the error, and its page line (`kPageLine`), " | " between them.
 [[nodiscard]] std::string messageOf(const std::string& error)
 {
     if (const std::string diff = multilineDiff(error); !diff.empty()) return clip("CHECK_EQ failed\n" + diff, kDiffMax);
-    std::string out;
+    std::string out, page;
     int kept = 0;
     for (const auto line : splitLines(error)) {
         const std::string_view text = trimmed(line);
+        if (text.starts_with(kPageLine)) { page = " | " + clip(text, kPageMax); continue; }
         if (text.empty() || kept == 4) continue;
         if (kept++) out += " | ";
         out += text;
     }
-    return clip(out, kMessageMax);
+    return clip(out, kMessageMax) + page;
 }
 
 /// The line of `lines` that states an error (`SyntaxError: ...`, `Error [CODE]: ...`, `error: ...`), empty when none does.

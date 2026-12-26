@@ -40,6 +40,21 @@ if (findChrome()) {
   await assert.rejects(page.click(100, 50), /100 is no place: give a selector or \{ x, y \}/);
   await assert.rejects(page.press('Entr'), /'Entr' is no key this helper knows: .*Enter/);
   await assert.rejects(page.press('a+b'), /'a' is not held with another key; .*Control/);
+  // every failure ends in one line that says which page it was, whether it was in order, and what the elements it is about hold (calc-haiku-full-6: thirty
+  // attempts at "not true within 5000 ms" of a page that was the scaffold's stub)
+  const failed = async (act) => { try { await act(); } catch (e) { return e.message.split('\n').at(-1); } assert.fail('it did not fail'); };
+  await page.setContent('<p id="p">one\n  two</p><input id="i" value="7"><button id="b" aria-pressed="false">b</button><script>console.log("began")</script>');
+  assert.equal(await failed(() => page.waitFor(() => document.getElementById('p').textContent === 'three', { timeout: 50 })),
+    'the page: /__page.html; page errors: none; console: began; scripts loaded: none; #p holds "one two"');
+  assert.match(await failed(() => page.waitFor("document.querySelector('#b').getAttribute('aria-pressed') === 'true'", { timeout: 50 })), /; #b holds "b" aria-pressed="false"$/);
+  assert.match(await failed(() => page.waitFor((id, want) => document.getElementById(id).value === want, { timeout: 50, args: ['i', '8'] })), /scripts loaded: none; #i holds "7"$/);
+  assert.match(await failed(() => page.eval(() => document.querySelector('#gone').value)), /^the page: .*; #gone is not on the page$/);
+  await page.eval(() => { for (let i = 0; i < 9; i++) console.error('wrong '.repeat(99)); document.getElementById('p').textContent = 'long '.repeat(999); });
+  for (const act of [() => page.click('#nope'), () => page.fill('#nope', '1'), () => page.pixels('#nope'), () => page.waitFor(() => document.getElementById('p') === 1, { timeout: 50 })]) {
+    const line = await failed(act);
+    assert.match(line, /^the page: \/__page\.html; page errors: wrong .* and 6 more; console: wrong /);
+    assert.ok(line.length < 1000, `${line.length}`);
+  }
   // the names a key is often called by reach the page as the key
   await page.eval(() => { window.keys = []; addEventListener('keydown', (e) => window.keys.push([e.key, e.ctrlKey, e.keyCode])); });
   for (const chord of ['Esc', 'Ctrl+k', 'Space', 'F5', '+']) await page.press(chord);
@@ -53,6 +68,8 @@ if (findChrome()) {
     const served = await openPage({ root });
     await served.waitFor(() => document.readyState === 'complete');
     assert.deepEqual([...served.errors].sort(), ['script did not load: /gone.js (status 404)', 'script did not load: /gone2.js (status 404)', 'style sheet did not load: /gone.css (status 404)']);
+    assert.match(await failed(() => served.click('#nope')), /^the page: \/index\.html; page errors: .*did not load.*; scripts loaded: \/a\.js$/);
+    await assert.rejects(served.eval(() => fetch('/%').then((r) => { throw new Error('status ' + r.status); })), /status 400/);   // no path: refused, and the test process lives
     await served.close();
     const fromDisk = await openPage({ url: pathToFileURL(join(root, 'index.html')).href });
     assert.equal(fromDisk.errors.length, 3);

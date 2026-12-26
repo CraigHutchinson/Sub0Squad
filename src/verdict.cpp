@@ -167,10 +167,43 @@ constexpr std::size_t kShownFindings = 12, kShownFailures = 6, kShownBytes = 130
     return false;
 }
 
+/// `text` with only what a page line (`kPageLine`) says of the page's errors: the console and the elements hold words that say nothing of how a test ended.
+[[nodiscard]] std::string withoutPageState(std::string text)
+{
+    const auto page = text.find(kPageLine);
+    if (page == std::string::npos) return text;
+    constexpr std::string_view kErrors = "page errors: ";
+    const auto from = text.find(kErrors, page);
+    std::string errors = from == std::string::npos ? std::string{} : text.substr(from, text.find("; console: ", from) - from);
+    if (errors.ends_with(": none")) errors.clear();
+    return text.substr(0, page) + errors;
+}
+
+/// The stubs of `others` that the page of a failed test was made of: no change to the item's own files alters what they do.
+[[nodiscard]] std::string stubsServed(const RunReport& run, const std::vector<std::pair<std::string, std::string>>& others)
+{
+    std::string out;
+    for (const auto& [path, owner] : others) {
+        const bool served = std::ranges::any_of(run.leaves(), [&](const TestResult* t) {
+            const auto page = t->outcome == TestOutcome::failed ? t->message.find(kPageLine) : std::string::npos;
+            if (page == std::string::npos) return false;
+            const std::string_view line = std::string_view{t->message}.substr(page);
+            const auto at = line.find("/" + path);
+            if (at == std::string_view::npos) return false;
+            const std::size_t end = at + 1 + path.size();
+            return end == line.size() || std::string_view{";, ?#"}.contains(line[end]);
+        });
+        if (served) out += std::format("The {} these tests were served is still the scaffold's stub, not the finished file: '{}' writes it and is not built before this item.\n", path, owner);
+    }
+    if (!out.empty()) out += "What a test needs of a stub no file of yours can give it: if that is what fails, raise a CONCERN that names the test and the file.\n";
+    return out;
+}
+
 [[nodiscard]] bool namesMissingSymbol(const std::string& text, const std::vector<std::string>& imported = {})
 {
     std::istringstream in(text);
     for (std::string line; std::getline(in, line);) {
+        line = withoutPageState(std::move(line));
         std::ranges::transform(line, line.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
         if (!line.contains("error") && !line.contains("undefined reference")) continue;
         for (const std::string_view sign : {"does not provide an export named", "cannot import name", "undefined reference to", "is not a member of", "no member named",
@@ -337,7 +370,7 @@ void refuseLoad(Verdict& v, const GateObservation& seen, const RunReport& run)
 /// Whether a failed test failed because the run was cut off (a time limit, a kill, a crash), not because something it checks was false.
 [[nodiscard]] bool endedInCrash(const TestResult& t)
 {
-    std::string text = t.message;
+    std::string text = withoutPageState(t.message);
     std::ranges::transform(text, text.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
     for (const std::string_view sign : {"timed out", "did not finish", "cancelled", "segmentation fault", "aborted", "core dumped", "killed", "terminated by signal",
                                         "cannot find module", "err_module_not_found", "syntaxerror:",
@@ -528,7 +561,7 @@ void judgeRun(Verdict& v, const GateObservation& seen, const JudgeRules& rules)
 
     if (failed == 0) return;
     const std::string headline = std::format("{} of {} tests failed", failed, total);
-    const std::string body = failuresText(run);
+    const std::string body = failuresText(run) + stubsServed(run, seen.otherStubs);
     v.findings.clear();   // the failures are the first cause
     if (namesMissingSymbol(std::format("{}\n{}", headline, body), seen.importedNames)) return refuseGap(v, seen, std::move(failures), std::format("{}\n{}", headline, body));
 
