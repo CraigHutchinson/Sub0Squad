@@ -68,7 +68,7 @@ It models solids and parts, not organic shapes.
 
 ## Later
 
-- **Polish, ideation & enhancement prompt patterns (owner, 2026-12-26):** evaluate snippets and patterns from the verbatim
+- **Polish, ideation & enhancement prompt patterns (owner, 2026-12-26; [issue #16](https://github.com/CraigHutchinson/Sub0Squad/issues/16)):** evaluate snippets and patterns from the verbatim
   [Anthropic dev polish prompt reference](../tooling/anthropic-dev-polish-prompt.md) (reference-first rough slice, render/zoom/frame-to-frame inspection,
   rebuild-over-tweak permission, first-draft + fresh picky-expert critique pass, quick preview vs sharp final render, and final weakness/unchecked report)
   for Sub0Squad's polish, ideation, enhancement, and review workflows.

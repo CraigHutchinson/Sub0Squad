@@ -1,6 +1,6 @@
 # Reference Prompt: Anthropic Dev Polish & Critique Pattern
 
-Status: reference (recorded 2026-12-26). Verbatim external prompt for evaluating reusable snippets and patterns across Sub0Squad's polish, ideation, enhancement, and review workflows ([prompts.md](prompts.md), [../sessions/visual-evidence.md](../sessions/visual-evidence.md), [../architecture/iterative-workflow.md](../architecture/iterative-workflow.md)).
+Status: reference (recorded 2026-12-26; tracked alongside [issue #16](https://github.com/CraigHutchinson/Sub0Squad/issues/16)). Verbatim external prompt for evaluating reusable snippets and patterns across Sub0Squad's polish, ideation, enhancement, and review workflows ([prompts.md](prompts.md), [../sessions/visual-evidence.md](../sessions/visual-evidence.md), [../architecture/iterative-workflow.md](../architecture/iterative-workflow.md)).
 
 ## Verbatim Prompt
 
