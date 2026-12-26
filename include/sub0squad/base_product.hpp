@@ -25,6 +25,9 @@ void seedPlanFromBase(Plan& plan, const std::filesystem::path& sandbox);
 /// The module ids of the staged sources, as a design names them ("src/app-movement.js" is `app.movement`).
 [[nodiscard]] std::set<std::string> baseModules(const std::filesystem::path& sandbox);
 
+/// The paths of the staged files (`src/app-loop.js`, `index.html`, `tests/base-app-loop.test.mjs`).
+[[nodiscard]] std::set<std::string> baseFiles(const std::filesystem::path& sandbox);
+
 /// The functions a script offers, as `name(a, b)`: its exported functions and the methods of the objects its top-level factories return.
 [[nodiscard]] std::vector<std::string> publicSignatures(std::string_view source);
 

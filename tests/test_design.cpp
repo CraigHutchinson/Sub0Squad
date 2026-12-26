@@ -126,6 +126,9 @@ int main()
         const std::string ours = withModuleFiles(said, leaves, "", ".test.mjs");
         CHECK_EQ(withModuleFiles(ours, leaves, "", ".test.mjs"), ours);
         CHECK_EQ(withModuleFiles("arith.js", leaves, "", ".test.mjs", {"src/arith.js"}), std::string("arith.js"));   // the kit's own file
+        // A path from the file that holds it stays one (calc-haiku-14: './arithmetic.js', imported by a module in src/, became './src/app-arithmetic.js').
+        CHECK_EQ(withModuleFiles("src/view.js imports './arith.js', '../src/arith.js' and '../arith.js'.", leaves, "", ".test.mjs"),
+                 std::string("src/view.js imports './app-arith.js', '../src/app-arith.js' and '../app-arith.js'."));
         CHECK_EQ(withModuleFiles("src/arith.cpp and tests/arith_test.cpp", leaves, "src/{module}.cpp", "_test.cpp"), std::string("src/app-arith.cpp and tests/app-arith_test.cpp"));
     }
     uncalled();

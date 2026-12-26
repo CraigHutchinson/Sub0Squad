@@ -249,9 +249,11 @@ std::string withModuleFiles(std::string_view brief, const std::vector<DesignModu
         std::size_t end = at;
         while (end < brief.size() && part(brief[end])) ++end;
         std::string token{brief.substr(at, end - at)}, before, after;
-        if (token.starts_with("./")) { before = "./"; token.erase(0, 2); }
+        for (const std::string_view up : {"./", "../"})
+            while (token.starts_with(up)) { before += up; token.erase(0, up.size()); }
         while (token.ends_with('.')) { after += '.'; token.pop_back(); }
-        const std::string ours = named(token);
+        std::string ours = named(token);
+        if (!before.empty() && !token.contains('/')) ours.erase(0, ours.rfind('/') + 1);   // './arith.js' is what a module beside it imports: only the file is named anew
         out += before + (ours.empty() ? token : ours) + after;
         at = end;
     }

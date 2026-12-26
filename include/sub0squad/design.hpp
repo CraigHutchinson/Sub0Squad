@@ -53,7 +53,8 @@ struct Obligation
 
 /// `brief` with the harness's file names in place of the ones its author gave the modules (`arith.js`, `src/arith.js`, `test/arith.test.js` for `app.arith`).
 /// The brief is written before the modules exist and goes whole to every author, so its own names contradicted every card (calc-haiku-9, calc-haiku-10,
-/// although its prompt says file names are not its to give). A name two modules end in, or a file of the kit's (`kitFiles`), is left as it is.
+/// although its prompt says file names are not its to give); so do the names in a design's own prose (calc-haiku-14). A path from the file that holds it
+/// (`./arith.js`) stays one. A name two modules end in, or a file of the kit's (`kitFiles`), is left as it is.
 [[nodiscard]] std::string withModuleFiles(std::string_view brief, const std::vector<DesignModule>& leaves, std::string_view modulePath, std::string_view testSuffix,
                                           const std::set<std::string>& kitFiles = {});
 

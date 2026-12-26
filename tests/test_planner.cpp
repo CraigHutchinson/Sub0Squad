@@ -411,6 +411,16 @@ Split: write
         CHECK_EQ(engine.requestCount(), static_cast<std::size_t>(1));
         const std::string written = slurp(d / "design.md");
         CHECK(written.find("## app.test") == std::string::npos && written.find("## app.page") != std::string::npos);
+        // The design is kept with the harness's file names in every part of it: a card pasted its prose beside them, and named two files for one module
+        // (calc-haiku-14). What the request says, a directive quotes as it is.
+        const fs::path d3 = makeTempDir("designer-own-names");
+        fake::Engine named({{"## app.arithmetic\nProvides: add(a, b) in src/arithmetic.js\nObservable: arithmetic.js adds\nCheck: tests/arithmetic.test.mjs\nSplit: write\nThe sums, in src/arithmetic.js.\n\n"
+                             "## app.page\nProvides: index.html\nNeeds: app.arithmetic\nCheck: the page works\nSplit: write\nsrc/page.js imports './arithmetic.js' and serve.mjs serves it.\n"}});
+        CHECK_EQ(runLlmDesigner({"--workflow-dir", d3.string(), "--engine", named.profile(), "--request", "a calculator page", "--timeout", "30"}), 0);
+        const std::string own = slurp(d3 / "design.md");
+        CHECK(own.contains("add(a, b) in src/app-arithmetic.js") && own.contains("app-arithmetic.js adds") && own.contains("The sums, in src/app-arithmetic.js."));
+        CHECK(own.contains("src/app-page.js imports './app-arithmetic.js' and serve.mjs serves it") && !own.contains("src/arithmetic.js") && !own.contains("tests/arithmetic"));
+        if (!own.contains("'./app-arithmetic.js'")) std::fprintf(stderr, "%s\n", own.c_str());
         const fs::path d2 = makeTempDir("designer-retry-sees");
         fake::Engine again({{part("app.page", "app.nothing")}, {part("app.page", "")}});
         CHECK_EQ(runLlmDesigner({"--workflow-dir", d2.string(), "--engine", again.profile(), "--request", "x", "--timeout", "30"}), 0);

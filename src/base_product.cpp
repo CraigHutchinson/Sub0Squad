@@ -164,6 +164,13 @@ std::set<std::string> baseModules(const fs::path& sandbox)
     return out;
 }
 
+std::set<std::string> baseFiles(const fs::path& sandbox)
+{
+    std::set<std::string> out;
+    for (const auto& [path, text] : staged(sandbox)) out.insert(path);
+    return out;
+}
+
 std::string baseSource(const fs::path& sandbox, const std::string& path)
 {
     std::error_code ec;

@@ -467,13 +467,24 @@ static int llmDesigner(const std::vector<std::string>& args)
     const auto projected = projectDesign(design, limits, baseModules(dir));
     if (!projected) { std::println(stderr, "llm-designer: the design does not project: {}", projected.error()); return 1; }
     for (const auto& d : projected->deficiencies) deficiencies.push_back(d);
-    if (!keepArtefact(dir, artefact::design, {}, design, "designer", brief.empty() ? std::string{} : latestKey(dir, artefact::designBrief))) return 1;
-    // The brief was written before its modules had names: from here it is read with the harness's file names in it, and kept so by every revision.
-    std::set<std::string> kitFiles;
-    if (designKit) for (const KitFile& f : designKit->files) kitFiles.insert(f.path);
+    // The brief and the modules' own text were written before the modules had names: from here both are read with the harness's file names in them, and the
+    // brief is kept so by every revision.
+    std::set<std::string> takenFiles = baseFiles(dir);   // names that are already a file's
+    if (designKit) for (const KitFile& f : designKit->files) takenFiles.insert(f.path);
     const auto ownNames = [&](const std::string& text) {
-        return designKit ? withModuleFiles(text, projected->leaves, designKit->modulePath, designKit->testSuffix.empty() ? ".test.mjs" : designKit->testSuffix, kitFiles) : text;
+        return designKit ? withModuleFiles(text, projected->leaves, designKit->modulePath, designKit->testSuffix.empty() ? ".test.mjs" : designKit->testSuffix, takenFiles) : text;
     };
+    {
+        std::string named;
+        for (std::size_t at = 0; at < design.size();) {
+            const std::size_t end = std::min(design.find('\n', at), design.size() - 1) + 1;
+            const std::string line = design.substr(at, end - at);
+            named += line.starts_with("Directive:") ? line : ownNames(line);   // a directive quotes the request
+            at = end;
+        }
+        design = std::move(named);
+    }
+    if (!keepArtefact(dir, artefact::design, {}, design, "designer", brief.empty() ? std::string{} : latestKey(dir, artefact::designBrief))) return 1;
     if (const std::string named = ownNames(brief); named != brief) {
         brief = named;
         (void)keepArtefact(dir, artefact::designBrief, {}, brief, "designer", latestKey(dir, artefact::design));
