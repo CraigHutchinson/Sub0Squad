@@ -7,13 +7,20 @@ import { fileURLToPath } from 'node:url';
 
 const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json' };
 
+/** The file a request names under `root`, null when it names none to serve. Decoded and normalised before anything is checked: no spelling of a path
+ * (`/%2Ftests/x`, `/a/../tests/x`) passes a check that another fails. */
+function fileOf(root, requested) {
+  let rel;
+  try { rel = path.posix.normalize(decodeURIComponent(new URL(requested, 'http://localhost').pathname).replaceAll('\\', '/')); } catch { return null; }
+  if (rel.includes('\0') || /^\/tests(\/|$)/i.test(rel)) return null;
+  const file = path.join(root, rel.endsWith('/') ? rel + 'index.html' : rel);
+  return file.startsWith(path.join(root, path.sep)) ? file : null;
+}
+
 export function startServer(port = 0, root = path.dirname(fileURLToPath(import.meta.url))) {
   const server = http.createServer((req, res) => {
-    const url = new URL(req.url, 'http://localhost');
-    let rel = decodeURIComponent(url.pathname);
-    if (rel.endsWith('/')) rel += 'index.html';
-    const file = path.join(root, path.normalize(rel));
-    if (!file.startsWith(root) || rel.startsWith('/tests/')) { res.writeHead(404); res.end('not found'); return; }
+    const file = fileOf(root, req.url);
+    if (!file) { res.writeHead(404); res.end('not found'); return; }
     fs.readFile(file, (err, data) => {
       if (err) { res.writeHead(404); res.end('not found'); return; }
       res.writeHead(200, { 'Content-Type': types[path.extname(file)] || 'application/octet-stream' });
