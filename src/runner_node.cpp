@@ -208,8 +208,9 @@ console.log('served ok');
 // One file that opens from disk: a browser refuses a module loaded from file://, so the page and what it loads are assembled into standalone.html.
 // Modules become data: URLs behind an import map (only their relative specifiers are rewritten, so their meaning is unchanged), classic scripts and
 // style sheets are inlined. A local reference that cannot be carried along fails the delivery; exit 2: the page reads local files and must be served.
-constexpr const char* kAssemble = R"JS(import { readFileSync, writeFileSync, existsSync, statSync } from 'node:fs';
+constexpr const char* kAssemble = R"JS(import { readFileSync, writeFileSync, existsSync, rmSync, statSync } from 'node:fs';
 import { posix } from 'node:path';
+rmSync('standalone.html', { force: true });   // one of an earlier version is never opened, or delivered, for this one
 const isLocal = (r) => !!r && !/^([a-z][a-z0-9+.-]*:|\/\/|#)/i.test(r);
 const resolve = (ref, from) => { const p = ref.split(/[?#]/)[0]; return posix.normalize(p.startsWith('/') ? p.slice(1) : posix.join(posix.dirname(from), p)); };
 const exists = (f) => !f.startsWith('..') && existsSync(f) && statSync(f).isFile();
@@ -275,7 +276,19 @@ constexpr const char* kDrive = R"JS(import { existsSync, readFileSync, readdirSy
 import { posix, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { findChrome, openPage } from './tests/helpers/browser.mjs';
-const notChecked = (why) => { console.log('drive: not checked: ' + why); process.exit(0); };
+const journeyLines = [];   // what each journey run so far did and showed
+let doing = 'opening the page';
+// The page was not checked to its end: why, and the journeys that were run before that.
+let reported = false;   // the page's own report is written; only the measuring is left
+const notChecked = (why) => {
+  if (reported) console.log('measured: not checked: ' + String(why).split('\n')[0]);
+  else console.log(['drive: not checked: ' + String(why).split('\n')[0], ...journeyLines].join('\n'));
+  process.exit(0);
+};
+process.on('uncaughtException', (e) => notChecked('it stopped while ' + doing + ': ' + (e && e.message || e)));
+// The runner ends this process after S0Q_LIMIT_MS, a time that grows with the journeys: the drive stops itself a tenth before that, and says where it was.
+const ends = Date.now() + Number(process.env.S0Q_LIMIT_MS || 60000) * 0.9;
+const timeLeft = () => Math.max(0, ends - Date.now());
 // Static live-import reachability check from index.html: detects dead/orphaned src/*.js modules never wired into the app.
 const findDeadModules = () => {
   if (!existsSync('index.html') || !existsSync('src')) return [];
@@ -319,11 +332,13 @@ const findDeadModules = () => {
   return allSrc.filter((f) => !reached.has(f)).sort();
 };
 const deadModules = findDeadModules();
-if (!existsSync('standalone.html')) notChecked('there is no one-file page');
 if (!findChrome()) notChecked('no Chrome was found (SUB0SQUAD_CHROME names one)');
-const watchdog = setTimeout(() => notChecked('it did not finish in 55 s'), 55000);
+const watchdog = setTimeout((s) => notChecked('it did not finish in ' + s + ' s; it was ' + doing), timeLeft(), Math.round(timeLeft() / 1000));
 watchdog.unref();
-const page = await openPage({ url: pathToFileURL(resolve('standalone.html')).href });
+// The page as it is delivered: the one file, from disk; a page that has none is served.
+const delivered = () => (existsSync('standalone.html') ? { url: pathToFileURL(resolve('standalone.html')).href } : { path: '/index.html' });
+const page = await openPage(delivered());
+const opened = await page.eval(() => location.pathname.split('/').pop() + ' (' + location.protocol + ')');
 page.dialogAnswer = { accept: false };
 await new Promise((r) => setTimeout(r, 900));
 const uniqueColors = (buf) => {
@@ -356,7 +371,6 @@ const look = (i) => page.pixels('[data-sub0="' + i + '"]').then((p) => p.data, (
 const textBefore = await page.eval(() => (document.body?.innerText || '').trim());
 const checkPath = existsSync('project-checks.json') ? 'project-checks.json' : (existsSync('../project-checks.json') ? '../project-checks.json' : '');
 let projectChecks = null;
-const journeyLines = [];
 if (checkPath) {   // a check file the drive cannot read fails, named: it is never taken for a project with no checks
   try { projectChecks = JSON.parse(readFileSync(checkPath, 'utf8')); } catch (e) { journeyLines.push('check project-checks: FAIL (project-checks.json is not JSON: ' + String(e.message || e).slice(0, 160) + ')'); }
   if (projectChecks && !Array.isArray(projectChecks.journeys)) journeyLines.push('check project-checks: FAIL (project-checks.json has no "journeys" list)');
@@ -413,7 +427,8 @@ const reachablePoint = (action, target) => page.eval((action, target) => {
 }, action, target);
 // Types `text` into a field as a person does and leaves the focus there; returns why it did not, or null. A field that does not take the text (a number input
 // given "abc" holds "") leaves the journey proving nothing it says it typed, so the step fails. "1e999" stands in a number input as bad input and is typed.
-const typeInto = async (selector, text) => {
+// A field the browser then marks invalid is noted: a page can compute from it all the same, so it is advice and fails nothing.
+const typeInto = async (selector, text, notes) => {
   const field = await page.eval((sel) => {
     const el = document.querySelector(sel);
     if (!el) return null;
@@ -435,8 +450,11 @@ const typeInto = async (selector, text) => {
   }, selector, text);
   const now = await page.eval((sel) => {
     const el = document.querySelector(sel);
-    return { value: String((el?.isContentEditable ? el.innerText : el?.value) ?? ''), bad: !!el?.validity?.badInput };
+    const invalid = [];
+    if (el?.willValidate) for (const kind in el.validity) if (kind !== 'valid' && el.validity[kind]) invalid.push(kind);
+    return { value: String((el?.isContentEditable ? el.innerText : el?.value) ?? ''), bad: !!el?.validity?.badInput, invalid, message: el?.validationMessage ?? '' };
   }, selector);
+  if (now.invalid.length) notes.push('the browser marks ' + selector + ' invalid after ' + JSON.stringify(text) + ' was typed (' + now.invalid.join(', ') + (now.message ? ': ' + now.message.slice(0, 120) : '') + ')');
   if (now.value === text || (now.bad && /^[-+.\deE]+$/.test(text))) return null;
   return 'type: ' + selector + ' did not take ' + JSON.stringify(text) + ' (it holds ' + JSON.stringify(now.value) + ')';
 };
@@ -448,16 +466,19 @@ const focusNow = (selector) => page.eval((sel) => {
   return { name: el.tagName.toLowerCase() + (el.id ? '#' + el.id : el.getAttribute('name') ? '[name=' + el.getAttribute('name') + ']' : ''),
            field: el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName), holds: holds ?? null };
 }, selector ?? null).catch(() => ({ name: 'unknown', field: true, holds: null }));
-const stepLine = (step, n, before, after) => {
+const stepText = (step) => {
   const { action, selector, text, key, x, y, from, to, ms, js, name } = step ?? {};
   const quoted = [text, key, js].filter((v) => v != null).map((v) => JSON.stringify(v));
   const places = [x != null || y != null ? [x, y] : null, from, to].filter(Boolean).map((v) => JSON.stringify(v));
-  const did = [action ?? 'step', selector, ...quoted, ...places, ms != null ? ms + ' ms' : null, name].filter((v) => v != null).join(' ').replace(/\s+/g, ' ');
+  return [action ?? 'step', selector, ...quoted, ...places, ms != null ? ms + ' ms' : null, name].filter((v) => v != null).join(' ').replace(/[\r\n]+/g, ' ').slice(0, 120);
+};
+const stepLine = (step, n, before, after) => {
+  const { action, selector, key } = step ?? {};
   const untaken = ['press', 'hold'].includes(action) && [...String(key ?? '')].length === 1 && !before.field && !after.field;
-  return '  step ' + n + ': ' + did.slice(0, 120) + (before.name === after.name ? '' : ' in ' + before.name) + ' -> ' + after.name +
+  return '  step ' + n + ': ' + stepText(step) + (before.name === after.name ? '' : ' in ' + before.name) + ' -> ' + after.name +
     (untaken ? ' (no field took it)' : after.holds === null ? '' : ', ' + (selector ?? after.name) + ' holds ' + JSON.stringify(after.holds.slice(0, 80)));
 };
-const runStep = async (step, fails) => {
+const runStep = async (step, fails, notes) => {
   const act = step.action || '';
   if (act === 'wait') {
     await new Promise((r) => setTimeout(r, Math.min(3000, Number(step.ms) || 300)));
@@ -492,7 +513,7 @@ const runStep = async (step, fails) => {
     await new Promise((r) => setTimeout(r, Math.min(2000, Number(step.ms) || 250)));
     await page.keyUp(step.key);
   } else if (act === 'type' && step.selector && step.text != null) {
-    const refused = await typeInto(step.selector, String(step.text));
+    const refused = await typeInto(step.selector, String(step.text), notes);
     if (refused) fails.push(refused);
   } else if (act === 'eval' && step.js) {
     await page.eval((code) => { (new Function(code))(); }, step.js);
@@ -511,17 +532,22 @@ if (projectChecks && Array.isArray(projectChecks.journeys) && projectChecks.jour
   for (let jIdx = 0; jIdx < jList.length; jIdx++) {
     const j = jList[jIdx];
     const jid = idOf(j);
-    if (jIdx > 0 && j.freshPage !== false) {
+    doing = 'running journey ' + jid;
+    const errsBefore = jIdx > 0 ? page.errors.length : 0;   // counted from before the page is opened for it: an error of the load is the journey's too
+    const fresh = jIdx === 0 || j.freshPage !== false;
+    if (jIdx > 0 && fresh) {
       await page.reload();
       await new Promise((r) => setTimeout(r, 700));
     }
-    const errsBefore = page.errors.length;
-    const fails = [], trace = [];
+    const fails = [], trace = [], notes = [];
+    // What a passing journey shows is what it did and what then held: about the page (`held`), or something no element of the page was looked at for (`aside`).
+    const did = [], held = [], aside = [];
     try {   // a journey the drive cannot run fails alone, saying why: it never ends the drive and the journeys after it
     if ((j.steps || []).length > 25) fails.push('only the first 25 of ' + j.steps.length + ' steps were run');
     let at = await focusNow();
     for (const step of (j.steps || []).slice(0, 25)) {
-      try { await runStep(step, fails); } finally {   // a step that throws is on the trace too
+      if (!['wait', 'screenshot'].includes(step?.action)) did.push(stepText(step));
+      try { await runStep(step, fails, notes); } finally {   // a step that throws is on the trace too
         const now = await focusNow(step?.selector);
         trace.push(stepLine(step, trace.length + 1, at, now));
         at = now;
@@ -533,12 +559,14 @@ if (projectChecks && Array.isArray(projectChecks.journeys) && projectChecks.jour
     for (const sel of (exp.mustHide || [])) {
       const vis = await page.eval((s) => {
         const el = document.querySelector(s);
-        if (!el) return false;
+        if (!el) return null;
         const st = window.getComputedStyle(el);
         const r = el.getBoundingClientRect();
         return st.display !== 'none' && st.visibility !== 'hidden' && Number(st.opacity) > 0.01 && r.width > 0 && r.height > 0;
       }, sel);
       if (vis) fails.push('mustHide still visible: ' + sel);
+      else if (vis === null) aside.push('nothing matches ' + sel + ', which is to be hidden');
+      else held.push(sel + ' is hidden');
     }
     for (const sel of (exp.mustShow || [])) {
       // An element with nothing in it takes no room and hides nothing: it is shown when no style hides it (calc-haiku-8: an empty result line on load).
@@ -551,10 +579,13 @@ if (projectChecks && Array.isArray(projectChecks.journeys) && projectChecks.jour
         return st.display !== 'none' && st.visibility !== 'hidden' && Number(st.opacity) > 0.01 && ((r.width > 0 && r.height > 0) || (empty && el.getClientRects().length > 0));
       }, sel);
       if (!vis) fails.push('mustShow missing/hidden: ' + sel);
+      else held.push(sel + ' is shown');
     }
     if (exp.canvasUnobscured) {
       const obs = jCanvases.find((c) => c.shown && c.obscuredBy);
       if (obs) fails.push('canvas obscured by ' + obs.obscuredBy);
+      else if (jCanvases.some((c) => c.shown)) held.push('no canvas is covered');
+      else aside.push('no canvas is shown');
     }
     if (exp.canvasMinUniqueColors || exp.canvasMustAnimate) {
       const idx = jCanvases.findIndex((c) => c.shown);
@@ -564,10 +595,12 @@ if (projectChecks && Array.isArray(projectChecks.journeys) && projectChecks.jour
         const fA = await look(idx);
         const colors = uniqueColors(fA);
         if (exp.canvasMinUniqueColors && colors < exp.canvasMinUniqueColors) fails.push('canvas has only ' + colors + ' unique colors (expected >= ' + exp.canvasMinUniqueColors + ')');
+        else if (exp.canvasMinUniqueColors) held.push('the canvas has ' + colors + ' colours or more');
         if (exp.canvasMustAnimate) {
           await new Promise((r) => setTimeout(r, 600));
           const fB = await look(idx);
           if (!fA || !fB || fA.equals(fB)) fails.push('canvas did not animate between post-journey frames');
+          else held.push('the canvas moves');
         }
       }
     }
@@ -581,13 +614,21 @@ if (projectChecks && Array.isArray(projectChecks.journeys) && projectChecks.jour
       }
       const txt = await page.eval((s) => (s ? document.querySelector(s) : document.body)?.innerText ?? null, sel);
       if (txt === null || !txt.includes(needle)) fails.push('DOM missing text: ' + needle + (sel ? ' in ' + sel : ''));
+      else if (needle.trim() === '') aside.push((sel ?? 'the page') + ' was asked for no text');   // every text holds the empty one
+      else held.push((sel ?? 'the page') + ' holds ' + JSON.stringify(needle));
     }
     if (typeof exp.maxErrors === 'number' && (page.errors.length - errsBefore) > exp.maxErrors) {
       fails.push('new runtime errors: ' + (page.errors.length - errsBefore));
-    }
+    } else if (typeof exp.maxErrors === 'number') aside.push('new errors: ' + (page.errors.length - errsBefore));
     } catch (e) { fails.push('the drive could not run this journey: ' + String(e && e.message || e).slice(0, 200)); }
     await page.screenshot('drive-' + jid + '.png');
     journeyLines.push('check ' + jid + coversOf(j) + ': ' + (fails.length ? 'FAIL (' + fails.join('; ') + ')' : 'PASS'));
+    const said = (list) => list.join(', ').replace(/[\r\n]+/g, ' ');
+    if (!fails.length) {
+      journeyLines.push('  did: ' + (did.length ? said(did) : fresh ? 'nothing, the page as it opened' : 'nothing after the journey before'));
+      journeyLines.push('  held: ' + said([...(held.length ? held : ['nothing on the page was checked']), ...aside]));
+    }
+    for (const note of notes) journeyLines.push('  note: ' + note.replace(/\s+/g, ' '));
     if (fails.length && traceRoom > 0) {
       journeyLines.push(...trace.slice(0, traceRoom));
       traceRoom -= trace.length;
@@ -595,6 +636,7 @@ if (projectChecks && Array.isArray(projectChecks.journeys) && projectChecks.jour
     }
   }
 } else {
+  doing = 'pressing the buttons';
   // Generic fallback probe: click visible start/mode/action buttons first so apps with a splash or start menu enter live state.
   const buttons = await page.eval(() => document.querySelectorAll('button').length);
   for (let i = 0; i < Math.min(buttons, 20); i++) {
@@ -606,6 +648,7 @@ if (projectChecks && Array.isArray(projectChecks.journeys) && projectChecks.jour
   }
   await new Promise((r) => setTimeout(r, 500));
 }
+doing = 'pressing keys';
 const canvases = await inspectCanvases();
 // Compare two post-start frames (frameA vs frameB after driving keys & waiting) to verify true continuous animation and visual color diversity.
 const before = [];
@@ -632,7 +675,7 @@ await new Promise((r) => setTimeout(r, 700));
 await compare();
 const textAfter = await page.eval(() => (document.body?.innerText || '').trim());
 await page.screenshot('drive.png');
-const lines = ['drive: errors: ' + page.errors.length + ', canvases: ' + before.length + ', buttons clicked: ' + buttonsClicked + ', domChanged: ' + (textAfter !== textBefore)];
+const lines = ['drive: opened ' + opened, 'drive: errors: ' + page.errors.length + ', canvases: ' + before.length + ', buttons clicked: ' + buttonsClicked + ', domChanged: ' + (textAfter !== textBefore)];
 before.forEach((b, i) => {
   const c = canvases[i];
   const lowRes = c && c.shown && c.rw >= 200 && c.rh >= 200 && (c.cw < c.rw * 0.5 || c.ch < c.rh * 0.5);
@@ -645,13 +688,16 @@ for (const jl of journeyLines) lines.push(jl);
 if (deadModules.length) lines.push('WARNING: unreachable/dead modules: ' + deadModules.join(', '));
 for (const e of [...new Set(page.errors)].slice(0, 10)) lines.push('error: ' + e);
 await page.close();
+clearTimeout(watchdog);
+reported = true;
+doing = 'measuring the scene';
+console.log(lines.join('\n'));   // what was seen is said before the measuring, which can take what time is left
 // Measurements of the running scene (the kit's measure helper, where it ships one): what is in the scene and never drawn, what passes through what,
 // whether the surface is filled. `measured major:` lines are defects; the visual review is asked to confirm each against the screenshots.
 if (before.length && existsSync('tests/helpers/measure.mjs')) {
-  clearTimeout(watchdog);
+  const measuring = Math.min(90000, timeLeft());
   try {
     const { openMeasured, inspect } = await import('./tests/helpers/measure.mjs');
-    const measuredPage = await openMeasured({ url: pathToFileURL(resolve('standalone.html')).href });
     const start = async (p) => {
       const at = await p.eval(() => {
         const b = [...document.querySelectorAll('button, [role=button]')].find((e) => /start|play|launch|begin/i.test(e.textContent || e.id) && e.getBoundingClientRect().width > 0);
@@ -663,16 +709,20 @@ if (before.length && existsSync('tests/helpers/measure.mjs')) {
       else { await p.keyDown('Enter'); await p.keyUp('Enter'); }
     };
     let late;
-    const report = await Promise.race([inspect(measuredPage, { start }), new Promise((_, no) => { late = setTimeout(() => no(new Error('it did not finish in 90 s')), 90000); })]);
+    const measure = async () => {
+      const measuredPage = await openMeasured(delivered());
+      const report = await inspect(measuredPage, { start });
+      await measuredPage.close();
+      return report;
+    };
+    const report = await Promise.race([measure(), new Promise((_, no) => { late = setTimeout(() => no(new Error('it did not finish in ' + Math.round(measuring / 1000) + ' s')), measuring); })]);
     clearTimeout(late);
     writeFileSync('measure.json', JSON.stringify(report, null, 1));
-    for (const f of report.findings) lines.push('measured ' + f.severity + ': ' + f.message);
-    await measuredPage.close();
+    for (const f of report.findings) console.log('measured ' + f.severity + ': ' + f.message);
   } catch (e) {
-    lines.push('measured: not checked: ' + String(e.message || e).split('\n')[0]);
+    console.log('measured: not checked: ' + String(e.message || e).split('\n')[0]);
   }
 }
-console.log(lines.join('\n'));
 process.exit(0);
 )JS";
 
@@ -764,7 +814,10 @@ public:
         Delivery d;
         {
             const ScratchDir scratch{req.ws};
-            if (!checkProject(req, scratch.path(), d)) return d;
+            if (!checkProject(req, scratch.path(), d)) {
+                if (req.drive && hasPage(req)) d.driven = "drive: not checked: the delivery stopped before it, at '" + d.failed + "'\n";
+                return d;
+            }
         }   // the scratch directory is gone before the project's files are counted
         if (!runAcceptance(req, {}, d)) return d;   // a page has no program to run: a fixture that declares runs for one is refused here
         d.ok = true;
@@ -855,7 +908,10 @@ register('data:text/javascript,' + encodeURIComponent(loader), import.meta.url);
         if (withTests) argv.insert(argv.end(), req.tests.begin(), req.tests.end());
         Program p;
         p.name = name;
-        p.proc = runTree(argv, req.ws.root, within(req, limit), browserEnv(req, scratch));
+        const Deadline until = within(req, limit);
+        auto env = browserEnv(req, scratch);
+        env.emplace_back("S0Q_LIMIT_MS", std::to_string(until.left().count()));   // a script that can say how far it came stops itself before it is ended
+        p.proc = runTree(argv, req.ws.root, until, env);
         d.programs.push_back(std::move(p));
         return d.programs.back().proc;
     }
@@ -899,7 +955,7 @@ register('data:text/javascript,' + encodeURIComponent(loader), import.meta.url);
                 return src;
             }();
             const ProcResult driven = script(req, scratch, d, "drive", drive.c_str(), req.perCheck * 3 / 2 + req.perCheck * static_cast<long>(journeyCount(req.ws.root)), false);
-            d.driven = driven.exitCode == 0 ? driven.output : "drive: not checked: the check itself failed\n" + driven.output.substr(0, 500);
+            d.driven = driven.exitCode == 0 ? driven.output : "drive: not checked: the drive itself failed\n" + driven.output.substr(0, 500);
         }
         return true;
     }

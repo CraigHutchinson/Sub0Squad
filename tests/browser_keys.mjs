@@ -1,6 +1,10 @@
 // The web kits' browser helper types what it is given. A character's code is a key code only for letters and digits: '.' is 46, Delete's, so a typed
 // decimal once lost its point and a correct product failed its test. Without a browser on the machine there is nothing to check.
 import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { openPage, findChrome } from '../registry/parts/browser/files/tests/helpers/browser.mjs';
 
 if (findChrome()) {
@@ -40,6 +44,21 @@ if (findChrome()) {
   await page.eval(() => { window.keys = []; addEventListener('keydown', (e) => window.keys.push([e.key, e.ctrlKey, e.keyCode])); });
   for (const chord of ['Esc', 'Ctrl+k', 'Space', 'F5', '+']) await page.press(chord);
   assert.deepEqual(await page.eval(() => window.keys), [['Escape', false, 27], ['k', true, 75], [' ', false, 32], ['F5', false, 116], ['+', false, 0]]);
+  // what a page asks for and does not get is an error of the page: scripts, the modules they import and style sheets, by either way of opening it; a missing
+  // picture is not (calc-haiku-full-5: a page opened from disk ran none of its modules and held "no script errors")
+  const root = mkdtempSync(join(process.env.S0Q_SCRATCH || tmpdir(), 's0q-unloaded-'));
+  try {
+    writeFileSync(join(root, 'index.html'), '<link rel="stylesheet" href="gone.css"><script src="gone.js"></script><script type="module" src="./a.js"></script><img src="gone.png">');
+    writeFileSync(join(root, 'a.js'), "import './gone2.js';\n");
+    const served = await openPage({ root });
+    await served.waitFor(() => document.readyState === 'complete');
+    assert.deepEqual([...served.errors].sort(), ['script did not load: /gone.js (status 404)', 'script did not load: /gone2.js (status 404)', 'style sheet did not load: /gone.css (status 404)']);
+    await served.close();
+    const fromDisk = await openPage({ url: pathToFileURL(join(root, 'index.html')).href });
+    assert.equal(fromDisk.errors.length, 3);
+    assert.match(fromDisk.errors.join('\n'), /script did not load: file:.*\/a\.js \(a page opened from disk \(file:\) cannot load a module/);
+    await fromDisk.close();
+  } finally { rmSync(root, { recursive: true, force: true }); }
   await page.close();
   const named = await openPage({ path: 'package.json', root: new URL('../registry/parts/web-page/files', import.meta.url).pathname });
   assert.equal(await named.eval(() => JSON.parse(document.body.innerText).type), 'module');

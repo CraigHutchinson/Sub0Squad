@@ -1,0 +1,147 @@
+#include "sub0squad/drive_report.hpp"
+
+#include <algorithm>
+#include <cstdlib>
+#include <format>
+#include <sstream>
+
+namespace sub0squad {
+
+namespace {
+
+constexpr std::string_view kOpened = "drive: opened ", kNotChecked = "drive: not checked: ", kErrors = "drive: errors: ", kCheck = "check ", kDid = "  did: ",
+                           kHeld = "  held: ", kNothingHeld = "nothing on the page was checked";
+
+/// `check ID [o1,o2]: PASS` or `...: FAIL (why)`; false for a line that is no journey's result.
+[[nodiscard]] bool readJourney(const std::string& line, DrivenJourney& out)
+{
+    if (!line.starts_with(kCheck)) return false;
+    const auto end = line.find(": ");
+    if (end == std::string::npos) return false;
+    const std::string_view result = std::string_view{line}.substr(end + 2);
+    out.passed = result.starts_with("PASS");
+    if (!out.passed && !result.starts_with("FAIL")) return false;
+    const std::string name = line.substr(kCheck.size(), end - kCheck.size());
+    const auto open = name.find(" [");
+    out.id = name.substr(0, open);
+    if (open != std::string::npos && name.ends_with(']')) {
+        std::istringstream ids(name.substr(open + 2, name.size() - open - 3));
+        for (std::string id; std::getline(ids, id, ',');) out.covers.push_back(id);
+    }
+    return true;
+}
+
+[[nodiscard]] std::vector<DriveDefect> defectsOf(const std::string& driven)
+{
+    using Kind = DriveDefect::Kind;
+    std::vector<DriveDefect> found;
+    const auto has = [&](std::string_view mark) { return driven.contains(mark); };
+    if (const auto pos = driven.find(kErrors); pos != std::string::npos)
+        if (const int errors = std::atoi(driven.c_str() + pos + kErrors.size()); errors > 0)
+            found.push_back({Kind::runtimeErrors, std::format("{} runtime browser error(s)", errors), errors});
+    const bool hasProjectChecks = has("\ncheck ") || driven.starts_with(kCheck);
+    if (has("WARNING: low-resolution"))
+        found.push_back({Kind::lowResolution, "visible <canvas> rendered at low backing-buffer resolution relative to CSS layout"});
+    if (!hasProjectChecks && has("WARNING: canvas obscured"))
+        found.push_back({Kind::obscured, "visible <canvas> remains obscured by an interactive overlay after clicking start/mode buttons"});
+    if (has("WARNING: canvas blank/monochrome"))
+        found.push_back({Kind::blankCanvas, "visible <canvas> rendered blank/monochrome (no multi-colour scene geometry)"});
+    if (const auto pos = driven.find("WARNING: unreachable/dead modules: "); pos != std::string::npos)
+        found.push_back({Kind::deadModules, driven.substr(pos, driven.find('\n', pos) - pos) +
+                                            " (the page must load them, with a module script and imports; code copied into the page does not count)"});
+    std::istringstream lines(driven);
+    for (std::string line; std::getline(lines, line);) {
+        if (line.starts_with(kCheck) && line.contains(": FAIL")) found.push_back({Kind::failedCheck, "project check failed: " + line});
+        if (line.starts_with("measured major: ")) found.push_back({Kind::measured, line});
+    }
+    if (has(": never changed") && !has(": changed") && has("domChanged: false"))
+        found.push_back({Kind::neverChanged, "interactive page remained completely static (no post-start canvas pixel change and no DOM text change after driving buttons/keys)"});
+    return found;
+}
+
+/// `text` as one cell of a table.
+[[nodiscard]] std::string cell(std::string_view text)
+{
+    std::string out;
+    for (const char c : text) {
+        if (c == '|') out += '\\';
+        out += c == '\n' ? ' ' : c;
+    }
+    return out;
+}
+
+/// What the drive saw of the observable `id`.
+[[nodiscard]] std::string seenOf(const std::string& id, const DriveReading& drive)
+{
+    std::string failed, shown, claimed;
+    const auto add = [](std::string& to, const std::string& one) { to += (to.empty() ? "" : "; ") + one; };
+    for (const DrivenJourney& j : drive.journeys) {
+        if (!std::ranges::contains(j.covers, id)) continue;
+        const std::string name = "`" + j.id + "`";
+        if (!j.passed) add(failed, name);
+        else if (j.lookedAtPage) add(shown, std::format("{} (did: {}; held: {})", name, j.did, j.held));
+        else if (j.held.empty()) add(claimed, name + " (the report does not say what it did)");
+        else add(claimed, std::format("{} (did: {}; {})", name, j.did, j.held));
+    }
+    if (!failed.empty()) return "failed in " + failed;
+    if (!shown.empty()) return "shown by " + shown;
+    return claimed.empty() ? "not exercised" : "claimed by " + claimed;
+}
+
+}  // namespace
+
+std::string_view DriveReading::verdict() const
+{
+    if (!driven) return "no drive";
+    if (!defects.empty()) return "FAIL";
+    return notChecked.empty() ? "PASS" : "NOT CHECKED";
+}
+
+DriveReading readDrive(const std::string& driven)
+{
+    DriveReading out;
+    if (driven.empty()) return out;
+    out.driven = true;
+    bool finished = false;
+    std::string own;   // the drive's own lines: what it says about a journey quotes the page and the checks, and is no finding
+    std::istringstream lines(driven);
+    for (std::string line; std::getline(lines, line);) {
+        if (line.starts_with("  ")) {
+            if (out.journeys.empty()) continue;
+            DrivenJourney& last = out.journeys.back();
+            if (line.starts_with(kDid)) last.did = line.substr(kDid.size());
+            else if (line.starts_with(kHeld)) {
+                last.held = line.substr(kHeld.size());
+                last.lookedAtPage = !last.held.starts_with(kNothingHeld);
+            }
+            continue;
+        }
+        own += line + "\n";
+        if (line.starts_with(kOpened)) out.opened = line.substr(kOpened.size());
+        else if (line.starts_with(kNotChecked)) out.notChecked = line.substr(kNotChecked.size());
+        else if (line.starts_with(kErrors)) finished = true;
+        else if (DrivenJourney journey; readJourney(line, journey)) out.journeys.push_back(std::move(journey));
+    }
+    if (!finished && out.notChecked.empty()) out.notChecked = "its report ends before its result";
+    out.defects = defectsOf(own);
+    return out;
+}
+
+std::string observableTable(const std::vector<std::string>& observables, const DriveReading& drive, const std::vector<std::pair<std::string, std::string>>& moduleTests)
+{
+    if (observables.empty()) return {};
+    std::string out = "## Observables\n\n";
+    if (!drive.opened.empty()) out += "The drive opened " + drive.opened + ". ";
+    out += "A journey names the observables it is for; what it did and what then held is beside each.\n\n| id | observable | by the drive |\n|---|---|---|\n";
+    for (std::size_t i = 0; i < observables.size(); ++i) {
+        const std::string id = "o" + std::to_string(i + 1);
+        out += std::format("| {} | {} | {} |\n", id, cell(observables[i]), cell(seenOf(id, drive)));
+    }
+    if (!moduleTests.empty()) {
+        out += "\nThe modules' own test files, run whole on the product as delivered (no test is matched to one observable):\n\n";
+        for (const auto& [module, reading] : moduleTests) out += std::format("- {}: {}\n", module, reading);
+    }
+    return out + "\n";
+}
+
+}  // namespace sub0squad

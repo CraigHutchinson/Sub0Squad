@@ -403,6 +403,19 @@ int main()
                 CHECK(still.find("canvas 1: never changed") != std::string::npos && still.find("errors: 0") != std::string::npos);
                 CHECK(answers.find("canvas 1: changed") != std::string::npos);
                 CHECK(broken.find("nothing is not defined") != std::string::npos);
+                // A page that never finishes was not checked: asked for strictly, that is no pass; asked for as a report, it is said and costs nothing.
+                const auto hangs = [&](const std::string& strict) {
+                    const fs::path d = makeTempDir("platform-web-drive");
+                    put(d / "plan.json", planJson);
+                    adoptKits(d);
+                    CHECK(sub0squad::amendAccepted(d, "test-page", "tests/page.test.mjs", "import test from 'node:test';\ntest('t', () => {});\n", "test").has_value());
+                    CHECK(sub0squad::amendAccepted(d, "dev-page", "index.html", "<!doctype html><title>os</title><script>for (;;) ;</script>\n", "test").has_value());
+                    const int code = integrated(d, {"--drive", "1", "--drive-strict", strict, "--budget-ms", "24000"});
+                    CHECK(slurp(d / "drive.txt").starts_with("drive: not checked: "));
+                    return code;
+                };
+                CHECK(hangs("1") != 0);
+                CHECK_EQ(hangs("0"), 0);
             } else CHECK(answers.find("not checked") != std::string::npos);
         }
         CHECK(integrate("<!doctype html><title>os</title><script type=\"module\">\nimport { x } from './gone.js';\n</script>\n") != 0);   // nothing provides it

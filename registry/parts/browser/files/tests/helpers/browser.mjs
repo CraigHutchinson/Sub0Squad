@@ -185,7 +185,7 @@ export async function openPage({ root = process.cwd(), path = '/', html, url, wi
   browser.pages.set(session, listeners);
   /** Any DevTools protocol method, so nothing the browser can do is out of reach: page.send('Network.enable'). */
   const send = (method, params = {}, sessionId = session) => browser.send(method, params, sessionId);
-  /** Calls fn(params) for each DevTools protocol event of that name, its parameters as the protocol gives them: page.on('Network.requestWillBeSent', (e) => e.request.url). Page errors and console text are already in `errors` and `logs`. */
+  /** Calls fn(params) for each DevTools protocol event of that name, its parameters as the protocol gives them: page.on('Network.requestWillBeSent', (e) => e.request.url). Page errors, console text and the scripts, modules and style sheets that did not load are already in `errors` and `logs`. */
   const on = (method, fn) => listeners.set(method, [...(listeners.get(method) ?? []), fn]);
 
   const errors = [], logs = [], dialogs = [];
@@ -206,11 +206,23 @@ export async function openPage({ root = process.cwd(), path = '/', html, url, wi
     logs.push(text);
     if (p.type === 'error') errors.push(text + stackLoc(p.stackTrace));
   });
+  // A script or style sheet that does not load throws nothing and writes no console call, so a page whose modules never ran held no error.
+  const asked = new Map();   // request -> what it asked for
+  const unloaded = (p, why) => {
+    const one = asked.get(p.requestId);
+    if (!one || !asked.delete(p.requestId)) return;
+    const from = one.url.startsWith('file:') && p.corsErrorStatus ? 'a page opened from disk (file:) cannot load a module; the one-file page can be opened so' : why;
+    errors.push(`${one.type} did not load: ${one.url.replace(/^https?:\/\/127\.0\.0\.1:\d+/, '').slice(0, 200)} (${from})`);
+  };
+  on('Network.requestWillBeSent', (p) => { if (p.type === 'Script' || p.type === 'Stylesheet') asked.set(p.requestId, { type: p.type === 'Script' ? 'script' : 'style sheet', url: p.request.url }); });
+  on('Network.responseReceived', (p) => { if (p.response.status >= 400) unloaded(p, 'status ' + p.response.status); });
+  on('Network.loadingFailed', (p) => { if (!p.canceled) unloaded(p, p.errorText); });
   on('Page.javascriptDialogOpening', (p) => { dialogs.push(p.message); send('Page.handleJavaScriptDialog', page.dialogAnswer).catch(() => {}); });
   let loads = [];
   on('Page.loadEventFired', () => { for (const done of loads.splice(0)) done(); });
   await send('Runtime.enable');
   await send('Page.enable');
+  await send('Network.enable');
   await send('Emulation.setFocusEmulationEnabled', { enabled: true });
   await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
   await send('Page.addScriptToEvaluateOnNewDocument', { source: TAP_AUDIO });

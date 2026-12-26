@@ -17,6 +17,7 @@
 #include "sub0squad/attempt_failure.hpp"
 #include "sub0squad/build_id.hpp"
 #include "sub0squad/contract.hpp"
+#include "sub0squad/drive_report.hpp"
 #include "sub0squad/event_channel.hpp"
 #include "sub0squad/fixtures.hpp"
 #include "sub0squad/gate_records.hpp"
@@ -25,6 +26,7 @@
 #include "sub0squad/node.hpp"
 #include "sub0squad/plan_checks.hpp"
 #include "sub0squad/qa.hpp"
+#include "sub0squad/sandbox.hpp"
 #include "sub0squad/verdict.hpp"
 
 #include <algorithm>
@@ -621,12 +623,13 @@ void gate(const GateRequest& req, GateOutcome& out, std::unique_ptr<Loaded>& l, 
         dreq.network = networkAllowed();
         dreq.drive = true;
         const Delivery driven = l->runner->deliver(dreq);
-        if (!driven.driven.empty() && driven.driven.find("drive: not checked:") == std::string::npos) {
+        // A drive that did not check the page refuses nothing here: the node's own tests passed, and the validator drives the whole product and answers for it.
+        if (!driven.driven.empty()) {
             leave(req, artefact::passDrive, driven.driven);
             std::error_code ec;
             if (fs::exists(ws.root / "drive.png", ec)) fs::copy_file(ws.root / "drive.png", attemptDir / "drive.png", fs::copy_options::overwrite_existing, ec);
             std::vector<std::string> entryDefects;
-            for (const DriveDefect& d : driveDefects(driven.driven)) {
+            for (const DriveDefect& d : readDrive(driven.driven).defects) {
                 if (d.kind == DriveDefect::Kind::runtimeErrors) entryDefects.push_back(std::format("{} runtime browser error(s) on live index.html load", d.count));
                 else if (d.kind == DriveDefect::Kind::deadModules) entryDefects.push_back(d.text);
             }
@@ -961,11 +964,16 @@ int runIntegrate(const std::filesystem::path& workflowDir, std::chrono::millisec
     if (req.drive) {
         (void)keepArtefact(workflowDir, artefact::drive, {}, done.driven, "gate");
         std::print("{}", done.driven);
+        const DriveReading seen = readDrive(done.driven);
         if (driveStrict) {
             std::string defects;
-            for (const DriveDefect& d : driveDefects(done.driven))
+            for (const DriveDefect& d : seen.defects)
                 if (d.kind != DriveDefect::Kind::measured) defects += "\n  - " + d.text;   // a measurement is the validator's to confirm and repair
             if (!defects.empty()) return fail("system-level browser drive check failed:" + defects + "\nSee drive.txt and drive.png:\n" + done.driven);
+            if (!seen.notChecked.empty()) {   // asked to be checked and was not: no pass, and no fault of the product's to send back
+                (void)publishResult(R"({"failureClass":"harness_defect"})");
+                return fail("the browser drive did not check the product: " + seen.notChecked);
+            }
         }
     }
     if (auto saved = publishDeliveryEvidence(done, workflowDir); !saved) return fail(saved.error());

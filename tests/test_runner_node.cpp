@@ -355,7 +355,11 @@ $('b').addEventListener('input', (e) => { $('out').textContent = 'b holds ' + e.
         ]})json");
         const Delivery typed = ws.runner->deliver(drive);
         if (!typed.driven.contains("check moves: PASS")) std::fprintf(stderr, "%s\n", typed.driven.c_str());
-        CHECK(typed.driven.contains("check moves: PASS\ncheck picked: PASS\ncheck editable: PASS\n"));   // a journey that passes shows no steps
+        // a journey that passes says what it did and what then held; one that fails shows its steps
+        CHECK(typed.driven.starts_with("drive: opened standalone.html (file:)\n"));
+        CHECK(typed.driven.contains("check moves: PASS\n  did: type #a \"6\", press \"Enter\", press \"2\"\n  held: the page holds \"b holds 2\", the page holds \"keys 2\"\n"
+                                    "check picked: PASS\n"));
+        CHECK(typed.driven.contains("check editable: PASS\n"));
         CHECK(typed.driven.contains("check disabled: FAIL (type: #off did not take the focus"));
         CHECK(typed.driven.contains("check readonly: FAIL (type: #ro did not take \"1\""));
         CHECK(typed.driven.contains("check nofield: FAIL (type: #go is no field that takes text"));
@@ -364,6 +368,36 @@ $('b').addEventListener('input', (e) => { $('out').textContent = 'b holds ' + e.
                                     "  step 2: type #a \"6\" in body -> input#a, #a holds \"6\"\n"
                                     "  step 3: press \"Enter\" in input#a -> input#b, input#b holds \"\"\n"
                                     "  step 4: press \"Entr\" -> input#b"));
+        // What a journey shows is what was looked at on the page: with nothing asked of it, or only what no element answers, it says so. An error of the load is
+        // the journey's own, and a script that did not load is an error. A field the browser marks invalid is noted and fails nothing.
+        ws.put("index.html", R"html(<!doctype html><title>x</title><input id="n" type="number"><p id="out">10</p>)html");
+        ws.put("project-checks.json", R"json({"journeys":[
+          {"id":"nothing","covers":["o1"],"steps":[],"expect":{"maxErrors":0}},
+          {"id":"unmatched","steps":[],"expect":{"mustHide":["#gone"],"domTextContains":[{"selector":"#out","text":""}]}},
+          {"id":"onload","steps":[],"expect":{"mustShow":["#out"]}},
+          {"id":"marked","steps":[{"action":"type","selector":"#n","text":"0.5"}],"expect":{"mustShow":["#n"]}}
+        ]})json");
+        const Delivery shown = ws.runner->deliver(drive);
+        if (!shown.driven.contains("check marked: PASS")) std::fprintf(stderr, "%s\n", shown.driven.c_str());
+        CHECK(shown.driven.contains("check nothing [o1]: PASS\n  did: nothing, the page as it opened\n  held: nothing on the page was checked, new errors: 0\n"));
+        CHECK(shown.driven.contains("check unmatched: PASS\n  did: nothing, the page as it opened\n  held: nothing on the page was checked, nothing matches #gone"));
+        CHECK(shown.driven.contains("check onload: PASS\n  did: nothing, the page as it opened\n  held: #out is shown\n"));
+        CHECK(shown.driven.contains("  note: the browser marks #n invalid after \"0.5\" was typed (stepMismatch"));
+        // A page that cannot be one file is driven as it is delivered, served; the one file of an earlier version is not opened for it.
+        ws.put("index.html", "<!doctype html><title>x</title><p id=\"out\">10</p><script>fetch('src/a.js');</script>\n");
+        const Delivery servedOnly = ws.runner->deliver(drive);
+        CHECK(servedOnly.driven.starts_with("drive: opened index.html (http:)\n") && !fs::exists(ws.root / "standalone.html"));
+        // A page that hangs is not checked, and says where: the time is the runner's, and grows with the journeys. The journeys before it stand.
+        ws.put("index.html", R"html(<!doctype html><title>x</title><p id="out">10</p>)html");
+        ws.put("project-checks.json", R"json({"journeys":[
+          {"id":"first","steps":[],"expect":{"mustShow":["#out"]}},
+          {"id":"stuck","steps":[{"action":"eval","js":"for (;;) ;"}]}
+        ]})json");
+        RunRequest hurried = drive;
+        hurried.perCheck = std::chrono::seconds(3);
+        const Delivery hung = ws.runner->deliver(hurried);
+        if (!hung.driven.contains("running journey stuck")) std::fprintf(stderr, "%s\n", hung.driven.c_str());
+        CHECK(hung.driven.starts_with("drive: not checked: it did not finish in ") && hung.driven.contains("s; it was running journey stuck\ncheck first: PASS\n"));
         // With no journeys the drive clicks what a person could: not a hidden button, and not one something covers.
         fs::remove(ws.root / "project-checks.json");
         ws.put("index.html", R"html(<!doctype html><title>x</title><button hidden>Hidden</button><button style="position:absolute;top:80px;left:0" onclick="throw new Error('covered was clicked')">Covered</button>
@@ -387,7 +421,10 @@ $('b').addEventListener('input', (e) => { $('out').textContent = 'b holds ' + e.
     CHECK(!missing.ok && missing.failed == "serve" && !missing.problems.empty());
 
     ws.put("tests/a.test.mjs", std::string{kImports} + "test('a', () => assert.fail('no'));\n");
-    const Delivery failing = ws.runner->deliver(ws.request({"tests/a.test.mjs"}));
+    RunRequest undriven = ws.request({"tests/a.test.mjs"});
+    undriven.drive = true;
+    const Delivery failing = ws.runner->deliver(undriven);
+    CHECK(failing.driven == "drive: not checked: the delivery stopped before it, at 'tests'\n");   // asked for and not done is said, never left to an earlier drive's text
     CHECK(!failing.ok && failing.failed == "tests" && failing.program("tests") != nullptr);
 }
 

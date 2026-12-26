@@ -902,37 +902,6 @@ std::string unacceptedSections(const std::string& forkJson)
     return names;
 }
 
-std::vector<DriveDefect> driveDefects(const std::string& driven)
-{
-    using Kind = DriveDefect::Kind;
-    std::vector<DriveDefect> found;
-    if (driven.empty() || driven.find("drive: not checked:") != std::string::npos) return found;
-    const auto has = [&](const char* mark) { return driven.find(mark) != std::string::npos; };
-    if (const auto pos = driven.find("drive: errors: "); pos != std::string::npos)
-        if (const int errors = std::atoi(driven.c_str() + pos + 15); errors > 0)
-            found.push_back({Kind::runtimeErrors, std::format("{} runtime browser error(s)", errors), errors});
-    const bool hasProjectChecks = has("\ncheck ") || driven.starts_with("check ");
-    if (has("WARNING: low-resolution"))
-        found.push_back({Kind::lowResolution, "visible <canvas> rendered at low backing-buffer resolution relative to CSS layout"});
-    if (!hasProjectChecks && has("WARNING: canvas obscured"))
-        found.push_back({Kind::obscured, "visible <canvas> remains obscured by an interactive overlay after clicking start/mode buttons"});
-    if (has("WARNING: canvas blank/monochrome"))
-        found.push_back({Kind::blankCanvas, "visible <canvas> rendered blank/monochrome (no multi-colour scene geometry)"});
-    if (const auto pos = driven.find("WARNING: unreachable/dead modules: "); pos != std::string::npos) {
-        const auto eol = driven.find('\n', pos);
-        found.push_back({Kind::deadModules, driven.substr(pos, eol == std::string::npos ? std::string::npos : eol - pos) +
-                                            " (the page must load them, with a module script and imports; code copied into the page does not count)"});
-    }
-    std::istringstream lines(driven);
-    for (std::string line; std::getline(lines, line);) {
-        if (line.starts_with("check ") && line.find(": FAIL") != std::string::npos) found.push_back({Kind::failedCheck, "project check failed: " + line});
-        if (line.starts_with("measured major: ")) found.push_back({Kind::measured, line});
-    }
-    if (has(": never changed") && !has(": changed") && has("domChanged: false"))
-        found.push_back({Kind::neverChanged, "interactive page remained completely static (no post-start canvas pixel change and no DOM text change after driving buttons/keys)"});
-    return found;
-}
-
 bool isUnusedConsequence(const std::string& firstError)
 {
     for (const char* mark : {"-Wunused", "-Werror=unused", "set but not used", "defined but not used", "unused variable", "unused parameter", "unused function"})

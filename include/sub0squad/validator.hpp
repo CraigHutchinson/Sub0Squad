@@ -24,11 +24,6 @@ struct RepairEdits
     bool hasEdits = false;   ///< the reply held an edit or file block at all (false: it was reads or prose)
 };
 
-/// One row for each observable of the design (`o1` is the first): by the drive, proved (a journey that names it passed and none failed), failed, or not
-/// exercised; and, when `byTests` gives it (one entry per observable, "" for none), what its module's own tests did. What a report claims is then what was
-/// run: an observable of a module no journey reaches is not read as untested when its module's tests ran (calc-haiku-8: o1 to o7).
-[[nodiscard]] std::string observableTable(const std::vector<std::string>& observables, const std::string& driven, const std::vector<std::string>& byTests = {});
-
 /// One row for each obligation of the design brief (`obligationsOf`) with the leaves whose `Covers` name it, or "no module": the report shows what nothing owns.
 [[nodiscard]] std::string obligationTable(const std::vector<Obligation>& obligations, const std::vector<DesignModule>& leaves);
 

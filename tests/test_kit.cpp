@@ -630,12 +630,14 @@ std::vector<KitText> kitTexts(const KitManifest& kit)
 void checkKitTexts()
 {
     // Files a kit text may name that the kit does not ship: the plan writes them (its program's stub, a Python package's modules, a candidate kit's
-    // files) or the harness does (the integrator's captured screen).
+    // files) or the harness does (the integrator's captured screen, the one-file copy of a page).
     const std::map<std::string, std::set<std::string>, std::less<>> writtenByPlanOrHarness{
         {"3d/mesh@1", {"src/asset.mesh.json", "src/grip.texture.json"}},
         {"cpp/app@1", {"src/main.cpp", "capture.txt"}},
         {"py/app@1", {"__init__.py", "__main__.py", "capture.txt"}},
         {"kit/designer@1", {"kit.json", "tool-notes.md", "runner-request.md", "expect.json"}},
+        {"web/app@1", {"standalone.html"}},
+        {"web/3d@1", {"standalone.html"}},
     };
     const auto placeholder = [](const std::string& p) { return p.contains('<') || p.contains('*') || p.contains("NAME") || p.contains("PACKAGE"); };
     std::size_t kitsSeen = 0, pathsSeen = 0, callsSeen = 0;

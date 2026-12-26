@@ -6,6 +6,7 @@
 #include "sub0squad/canvas.hpp"
 #include "sub0squad/composer.hpp"
 #include "sub0squad/design.hpp"
+#include "sub0squad/drive_report.hpp"
 #include "sub0squad/sandbox.hpp"
 #include "sub0canvas/canvas.hpp"
 #include "sub0squad/engine.hpp"
@@ -156,13 +157,6 @@ void forProductFiles(const fs::path& project, Fn&& fn)
     return os.str();
 }
 
-[[nodiscard]] std::vector<std::string> checkDriveDefects(const std::string& driven)
-{
-    std::vector<std::string> defects;
-    for (auto& defect : driveDefects(driven)) defects.push_back(std::move(defect.text));
-    return defects;
-}
-
 struct VisualReviewOutcome
 {
     bool ran = false;
@@ -171,6 +165,8 @@ struct VisualReviewOutcome
     int severityScore = 0;   // blocking = 3, major = 1 so visual progress (blocking -> major -> pass) ratchets forward
     std::string findings;
     std::string raw;
+
+    [[nodiscard]] std::string_view word() const { return ran ? (passed ? "PASS" : "FAIL") : notRun.empty() ? "no screenshots" : "NOT REVIEWED"; }
 };
 
 }  // namespace
@@ -211,36 +207,6 @@ std::vector<RankedSource> rankSources(const std::map<std::string, std::string>& 
     }
     std::ranges::stable_sort(out, std::greater<>{}, &RankedSource::score);
     return out;
-}
-
-std::string observableTable(const std::vector<std::string>& observables, const std::string& driven, const std::vector<std::string>& byTests)
-{
-    if (observables.empty()) return {};
-    std::vector<std::string_view> state(observables.size(), "not exercised");
-    std::istringstream lines(driven);
-    for (std::string line; std::getline(lines, line);) {
-        if (!line.starts_with("check ")) continue;
-        const auto open = line.find(" ["), close = line.find("]: ");
-        if (open == std::string::npos || close == std::string::npos || close < open) continue;
-        const std::string_view result = std::string_view{line}.substr(close + 3);
-        if (!result.starts_with("PASS") && !result.starts_with("FAIL")) continue;   // a journey that was not driven proves nothing
-        std::istringstream ids(line.substr(open + 2, close - open - 2));
-        for (std::string id; std::getline(ids, id, ',');) {
-            const std::size_t n = id.starts_with("o") ? static_cast<std::size_t>(std::atoi(id.c_str() + 1)) : 0;
-            if (n == 0 || n > observables.size()) continue;
-            if (result.starts_with("FAIL")) state[n - 1] = "failed";
-            else if (state[n - 1] != "failed") state[n - 1] = "proved";
-        }
-    }
-    const bool tests = std::ranges::any_of(byTests, [](const std::string& t) { return !t.empty(); });
-    std::string out = tests ? "## Observables\n\n| id | observable | by the drive | by its module's tests |\n|---|---|---|---|\n"
-                            : "## Observables\n\n| id | observable | by the drive |\n|---|---|---|\n";
-    for (std::size_t i = 0; i < observables.size(); ++i) {
-        out += std::format("| o{} | {} | {} |", i + 1, observables[i], state[i]);
-        if (tests) out += std::format(" {} |", i < byTests.size() && !byTests[i].empty() ? byTests[i] : "none");
-        out += "\n";
-    }
-    return out + "\n";
 }
 
 std::string obligationTable(const std::vector<Obligation>& obligations, const std::vector<DesignModule>& leaves)
@@ -672,7 +638,7 @@ static int llmValidator(const std::vector<std::string>& args)
     const std::string brief = readArtefact(dir, artefact::designBrief, {});
     std::string driveText = readArtefact(dir, artefact::drive, {});
     std::vector<std::string> observables, numbered;   // the design's, in its order: what the report gives a row each
-    std::vector<std::string> observableTests;          // for each, the test file of its module's tester item ("" when it has none)
+    std::vector<std::pair<std::string, std::string>> moduleTests;   // the modules with observables, and the test file of the tester item of each
     const std::vector<Obligation> obligations = obligationsOf(brief);
     std::vector<DesignModule> leaves;
     if (const auto design = projectDesign(readArtefact(dir, artefact::design, {}))) leaves = design->leaves;
@@ -681,9 +647,9 @@ static int llmValidator(const std::vector<std::string>& args)
         for (char& ch : slug) ch = ch == '.' ? '-' : static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
         const WorkItem* tester = plan->find("test-" + slug);
         const std::string testFile = tester && !tester->gate.tests.empty() ? tester->gate.tests.front() : std::string{};
+        if (!leaf.observable.empty() && !testFile.empty()) moduleTests.emplace_back(leaf.id, testFile);
         for (const auto& one : leaf.observable) {
             observables.push_back(leaf.id + ": " + one);
-            observableTests.push_back(testFile);
             numbered.push_back("- o" + std::to_string(observables.size()) + " " + observables.back());
         }
     }
@@ -751,6 +717,15 @@ static int llmValidator(const std::vector<std::string>& args)
             (void)keepArtefact(dir, artefact::drive, {}, driveText, "validator");
         }
         return done;
+    };
+    // What the drive holds against the product, for the repair to act on. A drive that did not check the page has nothing to repair, and takes back nothing
+    // either: what `stood` before it still stands.
+    const auto openDriveDefects = [&](std::vector<std::string> stood = {}) {
+        std::vector<std::string> open;
+        if (!driveStrict) return open;
+        const DriveReading now = readDrive(driveText);
+        for (const DriveDefect& d : now.defects) open.push_back(d.text);
+        return open.empty() && !now.notChecked.empty() ? stood : open;
     };
 
     // `disputed`: the findings of an earlier review, with why the repair engineer found nothing to repair in them; the reviewer judges again knowing both.
@@ -864,7 +839,7 @@ static int llmValidator(const std::vector<std::string>& args)
         const bool hasExistingChecks = fs::exists(project / "project-checks.json", ec);
         bool skipAuditThisRound = false;
         if (hasExistingSys && hasExistingChecks) {
-            const auto preDefects = driveStrict ? checkDriveDefects(driveText) : std::vector<std::string>{};
+            const auto preDefects = openDriveDefects();
             const VisualReviewOutcome preVis = runVisualReview(std::format("r{}-pre", round));
             if (agent::providerStopped()) return 2;   // nothing more is judged: the job runs again when the provider answers (providerBound)
             if (!preDefects.empty() || !preVis.passed) skipAuditThisRound = true;
@@ -965,7 +940,7 @@ static int llmValidator(const std::vector<std::string>& args)
 
         RunReport rep = runSuite(listTests(project, kit.testSuffix));
         const auto clean = [](const RunReport& r) { return r.complete && r.leafFailed() == 0 && r.loadErrors.empty() && r.buildErrors.empty() && r.leafCount() > 0; };
-        auto initDriveDefects = driveStrict ? checkDriveDefects(driveText) : std::vector<std::string>{};
+        auto initDriveDefects = openDriveDefects();
         std::vector<std::string> correctedChecks;
         if (!clean(rep) || !initDriveDefects.empty()) {
             std::string failures = formatFailureSummary(rep);
@@ -975,7 +950,7 @@ static int llmValidator(const std::vector<std::string>& args)
             if (!correctedChecks.empty()) {
                 (void)refreshDrive();
                 rep = runSuite(listTests(project, kit.testSuffix));
-                initDriveDefects = driveStrict ? checkDriveDefects(driveText) : std::vector<std::string>{};
+                initDriveDefects = openDriveDefects(std::move(initDriveDefects));
             }
         }
         const bool testsPassedInitial = clean(rep);
@@ -983,16 +958,18 @@ static int llmValidator(const std::vector<std::string>& args)
         if (agent::providerStopped()) return 2;
         const bool passedInitial = testsPassedInitial && initDriveDefects.empty() && visInit.passed;
         // The whole product was judged again and passed: what an earlier round left unresolved no longer stands (calc-haiku-10: a run whose last two rounds and
-        // final review passed failed on a finding of round 1). An unreviewed product clears nothing.
-        if (passedInitial && visInit.notRun.empty()) unresolvedCount = 0;
-        const std::string visWord = visInit.ran ? (visInit.passed ? "PASS" : "FAIL") : visInit.notRun.empty() ? "no screenshots" : "NOT REVIEWED";
+        // final review passed failed on a finding of round 1). An unreviewed product, or one the drive did not check, clears nothing.
+        const auto judgedWhole = [&](const VisualReviewOutcome& seen) { return seen.notRun.empty() && readDrive(driveText).notChecked.empty(); };
+        const auto driveWord = [&] { return readDrive(driveText).verdict(); };
+        if (passedInitial && judgedWhole(visInit)) unresolvedCount = 0;
+        const std::string_view visWord = visInit.word();
 
         if (convergedAudit && passedInitial) {
-            reportMd << "## Round " << round << "\n- Status: **CONVERGED** (tests and scriptable UI checks PASS; visual review: " << visWord << ").\n\n";
+            reportMd << "## Round " << round << "\n- Status: **CONVERGED** (tests PASS; browser drive: " << driveWord() << "; visual review: " << visWord << ").\n\n";
             break;
         }
         if (roundNewTests.empty() && !updatedProjectChecks && passedInitial) {
-            reportMd << "## Round " << round << "\n- Status: No new `sys-*` tests or `project-checks.json` authored (tests and drive PASS; visual review: " << visWord << ").\n\n";
+            reportMd << "## Round " << round << "\n- Status: No new `sys-*` tests or `project-checks.json` authored (tests PASS; browser drive: " << driveWord() << "; visual review: " << visWord << ").\n\n";
             continue;
         }
         reportMd << "## Round " << round << "\n";
@@ -1218,7 +1195,7 @@ static int llmValidator(const std::vector<std::string>& args)
             VisualReviewOutcome curVis = visInit;
             if (testsClean || !initDriveDefects.empty() || !visInit.passed) {
                 (void)refreshDrive();
-                curDriveDefects = driveStrict ? checkDriveDefects(driveText) : std::vector<std::string>{};
+                curDriveDefects = openDriveDefects(std::move(curDriveDefects));
                 if (curDriveDefects.empty() || testsClean) curVis = runVisualReview(std::format("r{}-a{}", round, attempt));
                 if (agent::providerStopped()) break;
                 if (!curVis.ran && !openVis.passed) curVis = openVis;   // nobody looked again: what was found still stands
@@ -1239,14 +1216,14 @@ static int llmValidator(const std::vector<std::string>& args)
             }
             if (testsClean && curDriveDefects.empty() && curVis.passed) {
                 fixed = true;
-                unresolvedCount = 0;   // full suite + scriptable drive + visual review are 100% green
+                if (judgedWhole(curVis)) unresolvedCount = 0;   // the full suite, the drive and the visual review all ran, and none found anything
                 // both runs of this attempt: the module tests kept and the validation checks (calc-haiku-9 counted only the checks as "total")
                 const int moduleTests = l2l3List.empty() ? 0 : l1Rep.leafCount();
                 reportMd << "- Repaired on attempt " << attempt << " (" << moduleTests << " module tests re-run and " << fullRep.leafCount()
-                         << " validation tests passing, 0 failed, drive + visual review PASS).\n\n";
+                         << " validation tests passing, 0 failed; browser drive: " << driveWord() << "; visual review: " << curVis.word() << ").\n\n";
                 if (runStore) {
                     (void)runStore->setState(issueKey, sub0canvas::ItemState::verified, "validator",
-                                             std::format("resolved on attempt {} ({} tests passing, visual PASS)", attempt, fullRep.leafCount()));
+                                             std::format("resolved on attempt {} ({} tests passing, drive {}, visual {})", attempt, fullRep.leafCount(), driveWord(), curVis.word()));
                 }
             }
         }
@@ -1289,15 +1266,15 @@ static int llmValidator(const std::vector<std::string>& args)
     }
     if (done.ok) writeReport(*plan, kit, done, dir);
 
-    const auto finalDefects = driveStrict ? checkDriveDefects(driveText) : std::vector<std::string>{};
-    if (!finalDefects.empty()) {
-        ++unresolvedCount;
-        reportMd << "## Final Chrome Drive Validation\n- **FAIL**:\n";
-        for (const auto& d : finalDefects) reportMd << "  - " << d << "\n";
+    const DriveReading finalDrive = readDrive(driveText);
+    if (finalDrive.driven) {
+        reportMd << "## Final Chrome Drive Validation\n- **" << finalDrive.verdict() << "**";
+        if (!finalDrive.notChecked.empty()) reportMd << ": the page was not checked to its end (" << finalDrive.notChecked << ")";
+        reportMd << "\n";
+        for (const DriveDefect& d : finalDrive.defects) reportMd << "  - " << d.text << "\n";
         reportMd << "```\n" << driveText << "```\n\n";
-    } else if (!driveText.empty()) {
-        reportMd << "## Final Chrome Drive Validation\n- **PASS**:\n```\n" << driveText << "```\n\n";
     }
+    if (driveStrict && !finalDrive.defects.empty()) ++unresolvedCount;
 
     const VisualReviewOutcome finalVis = runVisualReview("final");
     if (agent::providerStopped()) return 2;   // before the report, the store and any roll back of an enhancement
@@ -1309,23 +1286,24 @@ static int llmValidator(const std::vector<std::string>& args)
         if (!finalVis.passed && driveStrict) ++unresolvedCount;
     }
 
-    {   // each observable's module tests, run once more on the product as delivered: a row says what they did, not what they were meant to do
+    if (!moduleTests.empty()) {   // the modules' own tests, run once more on the product as delivered: the report says what they did, not what they were meant to do
         std::vector<std::string> files;
-        for (const std::string& t : observableTests)
-            if (!t.empty() && fs::exists(project / t) && std::ranges::find(files, t) == files.end()) files.push_back(t);
+        for (const auto& [module, file] : moduleTests)
+            if (fs::exists(project / file) && !std::ranges::contains(files, file)) files.push_back(file);
         const RunReport moduleRun = files.empty() ? RunReport{} : runSuite(files);
-        std::vector<std::string> byTests;
-        for (const std::string& t : observableTests) byTests.push_back(std::ranges::find(files, t) == files.end() ? std::string{} : testFileReading(moduleRun, t));
-        reportMd << observableTable(observables, driveText, byTests);
+        for (auto& [module, file] : moduleTests) file = std::ranges::contains(files, file) ? testFileReading(moduleRun, file) : file + ": not in the product";
     }
+    reportMd << observableTable(observables, finalDrive, moduleTests);
     reportMd << obligationTable(obligations, leaves);
-    // A browser that could not start says nothing about the product: the run is paused for the host's repair, not failed or passed.
-    const bool noBrowser = driveText.find("S0Q-INFRA:") != std::string::npos;
-    if (noBrowser) reportMd << "## Browser\n- **NOT VERIFIED**: the browser could not start, so nothing above was checked in it\n\n";
+    // A page nobody checked is neither passed nor failed: when nothing else stands against the product, the run is paused for the harness's or the host's repair,
+    // and when the browser could not start, whatever else was found is not the product's either.
+    const bool noBrowser = driveText.contains("S0Q-INFRA:");
+    const bool unverified = noBrowser || (driveStrict && done.ok && unresolvedCount == 0 && !finalDrive.notChecked.empty());
+    if (unverified) reportMd << "## Browser\n- **NOT VERIFIED**: " << (noBrowser ? "the browser could not start" : "the drive did not check the page: " + finalDrive.notChecked) << "\n\n";
     (void)keepArtefact(dir, artefact::validationReport, {}, reportMd.str(), "validator");
 
-    if (noBrowser) {
-        std::println(stderr, "VALIDATION NOT VERIFIED: the browser could not start (see validation-report.md)");
+    if (unverified) {
+        std::println(stderr, "VALIDATION NOT VERIFIED: {} (see validation-report.md)", finalDrive.notChecked);
         (void)publishResult(R"({"failureClass":"harness_defect"})");
         return 1;
     }

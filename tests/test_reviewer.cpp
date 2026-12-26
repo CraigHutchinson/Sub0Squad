@@ -4,6 +4,7 @@
 #include "agent_bench.hpp"
 #include "recorded.hpp"
 #include "kit_run.hpp"
+#include "sub0squad/drive_report.hpp"
 #include "sub0squad/briefing.hpp"
 #include "sub0squad/coverage.hpp"
 #include "sub0squad/node.hpp"
@@ -75,12 +76,31 @@ int main()
         CHECK(fail.judged && !fail.passed && fail.severityScore == 1 && fail.findings.contains("overflows"));
         CHECK(!readVisualReview("VISUAL_VERDICT: maybe\n", "stop").judged);
     }
-    {   // one row per observable, from what the drive ran: a journey that did not run proves nothing
-        const std::string table = sub0squad::observableTable({"a shows", "b moves", "c restarts", "d saves"},
-                                                             "drive: errors: 0\ncheck x [o1,o2]: PASS\ncheck y [o2]: FAIL (no)\ncheck z [o3]: not driven\n");
-        CHECK(table.contains("| o1 | a shows | proved |") && table.contains("| o2 | b moves | failed |"));
-        CHECK(table.contains("| o3 | c restarts | not exercised |") && table.contains("| o4 | d saves | not exercised |"));
-        CHECK(sub0squad::observableTable({}, "check x: PASS").empty());
+    {   // one row per observable, with what the drive did and saw: a journey that did not run, or checked nothing on the page, shows nothing
+        using sub0squad::readDrive;
+        const auto drive = readDrive("drive: opened standalone.html (file:)\ndrive: errors: 0, canvases: 0, buttons clicked: 1, domChanged: true\n"
+                                     "check x [o1,o2]: PASS\n  did: click #go\n  held: #out holds \"3|4\", new errors: 0\ncheck y [o2]: FAIL (no)\n  step 1: click #go -> body\n"
+                                     "check z [o3]: not driven\ncheck bare [o4]: PASS\n  did: nothing, the page as it opened\n  held: nothing on the page was checked, new errors: 0\n"
+                                     "check old [o5]: PASS\n");
+        CHECK(drive.opened == "standalone.html (file:)" && drive.notChecked.empty() && drive.journeys.size() == 4);
+        const std::string table = sub0squad::observableTable({"a shows", "b moves", "c restarts", "d opens", "e saves"}, drive, {{"m", "tests/m.test.mjs: 2 pass"}});
+        CHECK(table.contains("The drive opened standalone.html (file:)."));
+        CHECK(table.contains("| o1 | a shows | shown by `x` (did: click #go; held: #out holds \"3\\|4\", new errors: 0) |"));
+        CHECK(table.contains("| o2 | b moves | failed in `y` |") && table.contains("| o3 | c restarts | not exercised |"));
+        CHECK(table.contains("| o4 | d opens | claimed by `bare` (did: nothing, the page as it opened; nothing on the page was checked, new errors: 0) |"));
+        CHECK(table.contains("| o5 | e saves | claimed by `old` (the report does not say what it did) |") && !table.contains("proved"));
+        CHECK(table.contains("\n- m: tests/m.test.mjs: 2 pass\n"));   // a module's test file is no evidence for one observable, so it is in no row
+        CHECK(sub0squad::observableTable({}, drive).empty());
+
+        // PASS is said only of a page checked to its end: a drive that could not run, or stopped part-way, found nothing wrong because it did not look
+        CHECK(readDrive("").verdict() == "no drive" && readDrive("drive: errors: 0, canvases: 0\n").verdict() == "PASS");
+        const auto unrun = readDrive("drive: not checked: no Chrome was found\n");
+        CHECK(unrun.verdict() == "NOT CHECKED" && unrun.notChecked == "no Chrome was found" && unrun.defects.empty());
+        CHECK(readDrive("drive: opened standalone.html (file:)\n").verdict() == "NOT CHECKED");
+        const auto stopped = readDrive("drive: not checked: it did not finish in 40 s; it was running journey c\ncheck a [o1]: PASS\n  did: x\n  held: #a is shown\ncheck b: FAIL (no)\n");
+        CHECK(stopped.verdict() == "FAIL" && stopped.defects.size() == 1 && stopped.journeys.size() == 2 && !stopped.notChecked.empty());   // what it had seen stands
+        // what a journey quotes from the page is not the drive's finding
+        CHECK(readDrive("drive: errors: 0, canvases: 0\ncheck a: PASS\n  did: x\n  held: the page holds \"WARNING: canvas blank/monochrome\"\n").verdict() == "PASS");
         // an observable no journey reaches is shown with what its module's own tests did (calc-haiku-8: o1 to o7 read "not exercised" beside passing node tests)
         // read from TAP as node writes it, where a test that passed has no location: the file of each point comes from the runner (Program::pointFiles)
         const std::string tap = "TAP version 13\nok 1 - a1\n  ---\n  duration_ms: 1\n  type: 'test'\n  ...\nok 2 - a2\n  ---\n  duration_ms: 1\n  type: 'test'\n  ...\n"
@@ -113,8 +133,6 @@ int main()
         const std::string owned = sub0squad::obligationTable(sub0squad::obligationsOf("## Obligations\n- R1: styled with CSS\n- R2: adds\n- R3: remembers\n"), {page, calc});
         CHECK(owned.contains("| R1 | styled with CSS | app.page |") && owned.contains("| R2 | adds | app.page, app.calc |") && owned.contains("| R3 | remembers | no module |"));
         CHECK(sub0squad::obligationTable({}, {page}).empty());
-        const std::string both = sub0squad::observableTable({"a adds", "b shows"}, "check y [o2]: PASS\n", {"tests/a.test.mjs: 2 pass", ""});
-        CHECK(both.contains("| o1 | a adds | not exercised | tests/a.test.mjs: 2 pass |") && both.contains("| o2 | b shows | proved | none |"));
     }
     {   // sources are ranked by what failures name and by who imports whom, never by a past project's file names
         const std::map<std::string, std::string> sources{{"index.html", "<script type=\"module\" src=\"src/start.js\"></script>\n"},

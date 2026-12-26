@@ -147,9 +147,8 @@ calc-haiku-7 gave 7 and missed the worst fault, a review that never happened, wh
 1. `engine.cpp`: a 200 reply with no choices, or a stream with no `finish_reason`, is a success with empty text (K5).
 2. `domTextContains` with a selector is a substring test (`"10"` passes `"0"`); an exact match for the element form would be stricter, and may fail
    checks written as prefixes. Weigh with the check judge's record.
-3. `mustHide` passes when its selector matches nothing (K7 in the drive).
-4. The visual review's `NOT REVIEWED` is reported but does not count as unresolved; an in-loop review that judged nothing still lets a repair round
-   report "visual review PASS".
+3. `mustHide` passes when its selector matches nothing (K7 in the drive); the journey's `held` line now says so, and that alone shows no observable.
+4. The visual review's `NOT REVIEWED` is reported but does not count as unresolved.
 5. The check judge's failed call is logged to stderr only; the referee's failed job leaves no trace.
 6. `Plan::read`, the designer's section reader and the repair-review proposal ignore unknown keys (K3).
 7. Enhancement's `concernOwner` routes a concern to the first plan file it mentions (K6).
