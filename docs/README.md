@@ -22,6 +22,7 @@ Done work lives in `git log`; retired docs live in [archive.md](archive.md).
 | [tooling/cli-reference.md](tooling/cli-reference.md) | **Foldable CLI reference**: every `sub0squad` command, flag, env var, exit code, engine spec |
 | [tooling/tool-surface.md](tooling/tool-surface.md) | 5-op tool surface design + operator runbook for `validation/tiers/` exercises |
 | [tooling/prompts.md](tooling/prompts.md) | 8-term glossary, cache-first prompt ordering, stances, `CONCERN` channel |
+| [tooling/anthropic-dev-polish-prompt.md](tooling/anthropic-dev-polish-prompt.md) | Verbatim Anthropic dev polish/critique reference prompt for polish, ideation & enhancement workflows |
 
 ## `architecture/` — Codebase Structure & Subsystems
 

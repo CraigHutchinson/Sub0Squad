@@ -68,6 +68,10 @@ It models solids and parts, not organic shapes.
 
 ## Later
 
+- **Polish, ideation & enhancement prompt patterns (owner, 2026-12-26):** evaluate snippets and patterns from the verbatim
+  [Anthropic dev polish prompt reference](../tooling/anthropic-dev-polish-prompt.md) (reference-first rough slice, render/zoom/frame-to-frame inspection,
+  rebuild-over-tweak permission, first-draft + fresh picky-expert critique pass, quick preview vs sharp final render, and final weakness/unchecked report)
+  for Sub0Squad's polish, ideation, enhancement, and review workflows.
 - **Workflow:** carry a slice's findings, decisions and requirements into the next; guidance that changes behaviour amends the card; concerns on a passing
   attempt are read; disputes of one clause are capped; a reply with no file says so on retry; repeated replies are detected and a retry sees a short pass
   history; an end marker may be implied; the planner triages a node that keeps failing.
