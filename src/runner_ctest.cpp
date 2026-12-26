@@ -451,7 +451,10 @@ public:
                                              "-D_USE_MATH_DEFINES", "-Iinclude", "-Isrc", "-Itests", "-DAPP_PATH=\"x\""};
             // A file still being written in sections: what is unused is expected (a stub calls nothing), so it is not an error until the file is whole.
             if (partial) argv.insert(argv.end(), {"-Wno-unused-function", "-Wno-unused-parameter", "-Wno-unused-variable", "-Wno-unused-but-set-variable"});
-            if (flags) argv.append_range(flags->of(rel));
+            if (flags) {
+                const auto& own = flags->of(rel);
+                argv.insert(argv.end(), own.begin(), own.end());
+            }
             argv.push_back(rel);
             const ProcResult c = runTree(argv, req.ws.root, within(req, req.perCheck), env);
             if (c.exitCode == 0) continue;

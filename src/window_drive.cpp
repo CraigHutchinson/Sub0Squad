@@ -121,7 +121,8 @@ struct Record
         !sub0platform::writeFile(dir / "CMakeLists.txt", kWindowDriveCMake))
         return "its plugin could not be written";
     auto env = qtEnvironment(*req.kit, dir);
-    env.append_range(temporaryFilesIn(dir));
+    const auto temporary = temporaryFilesIn(dir);
+    env.insert(env.end(), temporary.begin(), temporary.end());
     const std::string cmake = programFor("cmake", "cmake"), build = (dir / "build").string();
     for (const std::vector<std::string>& argv : {std::vector<std::string>{cmake, "-S", dir.string(), "-B", build, "-G", "Ninja", "-DCMAKE_BUILD_TYPE=Debug",
                                                                           "-DCMAKE_CXX_COMPILER=" + programFor("cxx", "g++"), "-DPRODUCT=" + fs::absolute(req.ws.root).generic_string()},
