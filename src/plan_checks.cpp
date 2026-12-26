@@ -16,6 +16,11 @@ namespace sub0squad {
 namespace {
 
 bool endsWith(const std::string& s, const std::string& suffix) { return s.size() >= suffix.size() && s.compare(s.size() - suffix.size(), suffix.size(), suffix) == 0; }
+/// A header of the project's own interface. The build puts include/ and src/ on the include path, so it may sit beside its source.
+bool isProjectHeader(const std::string& path)
+{
+    return (path.rfind("include/", 0) == 0 || path.rfind("src/", 0) == 0) && (endsWith(path, ".hpp") || endsWith(path, ".h"));
+}
 
 // A stub ignores its parameters, and -Werror turns that into a failure the planner has made in every probe. Name only what the body reads: in every function
 // definition `name(params) ... { body }`, a parameter whose last identifier the body never mentions loses that identifier.
@@ -432,7 +437,7 @@ std::vector<std::string> mendPlan(Plan& plan, const KitManifest* kit)
         for (const auto& f : plan.base) known.insert(f.path);
         for (const auto& it : plan.items) for (const auto& f : it.files) known.insert(f);
         std::vector<std::string> headers;
-        for (const auto& f : plan.scaffold) if (f.path.rfind("include/", 0) == 0 && (endsWith(f.path, ".hpp") || endsWith(f.path, ".h"))) headers.push_back(f.path);
+        for (const auto& f : plan.scaffold) if (isProjectHeader(f.path)) headers.push_back(f.path);
         for (auto& it : plan.items) {
             if (workOf(it) == Work::compose) continue;
             for (auto at = it.card.include.begin(); at != it.card.include.end();) {
@@ -654,8 +659,8 @@ std::vector<std::string> checkPlan(const Plan& plan, const KitManifest* kit)
     // must say what the stubs implement.
     if (cppInterface) {
         const auto has = [&](const std::string& path) { return std::any_of(plan.scaffold.begin(), plan.scaffold.end(), [&](const PlanFile& f) { return f.path == path; }); };
-        const bool header = std::any_of(plan.scaffold.begin(), plan.scaffold.end(), [](const PlanFile& f) { return f.path.rfind("include/", 0) == 0 && (endsWith(f.path, ".hpp") || endsWith(f.path, ".h")); });
-        if (!header) problems.push_back("the plan's scaffold has no header under include/: write the project's interface as a header (scaffold: [{\"path\": \"include/NAME/NAME.hpp\", \"content\": \"...\"}]) that declares what the developers implement");
+        const bool header = std::ranges::any_of(plan.scaffold, isProjectHeader, &PlanFile::path);
+        if (!header) problems.push_back("the plan's scaffold has no header under include/ or src/: write the project's interface as a header (scaffold: [{\"path\": \"include/NAME/NAME.hpp\", \"content\": \"...\"}]) that declares what the developers implement");
         for (const auto& it : plan.items) {
             if (!writesCode(workOf(it))) continue;
             for (const auto& f : it.files)

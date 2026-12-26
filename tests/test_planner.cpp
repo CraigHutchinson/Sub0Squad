@@ -240,6 +240,16 @@ int main()
             CHECK(again.has_value() && again->scaffold.size() == 2 && again->items[0].card.examples.size() == 4);
         }
     }
+    {   // A header beside its source in src/ is the project's interface too: the build searches both folders.
+        auto plan = Plan::fromJson(good);
+        CHECK(plan.has_value());
+        if (plan) {
+            for (auto& f : plan->scaffold)
+                if (f.path.starts_with("include/")) f.path = "src/" + fs::path(f.path).filename().string();
+            const auto problems = checkPlan(*plan);
+            CHECK(std::ranges::none_of(problems, [](const std::string& p) { return p.find("no header under") != std::string::npos; }));
+        }
+    }
     {   // The checks name what to change: no examples, no stub for a developer's file, no tester dependency, a stub that does not compile.
         auto plan = Plan::fromJson(good);
         CHECK(plan.has_value());

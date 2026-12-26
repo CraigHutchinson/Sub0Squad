@@ -25,7 +25,7 @@ add_compile_options(-Wall -Wextra -Werror)   # after them: a package's own sourc
 file(GLOB LIB_SOURCES CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/src/*.cpp)
 list(FILTER LIB_SOURCES EXCLUDE REGEX "/main\\.cpp$")
 if(LIB_SOURCES OR CMAKE_AUTOMOC)   # a code generator that reads the headers makes a source of its own
-  file(GLOB_RECURSE LIB_HEADERS CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/include/*.hpp ${CMAKE_SOURCE_DIR}/include/*.h)
+  file(GLOB_RECURSE LIB_HEADERS CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/include/*.hpp ${CMAKE_SOURCE_DIR}/include/*.h ${CMAKE_SOURCE_DIR}/src/*.hpp ${CMAKE_SOURCE_DIR}/src/*.h)
   add_library(project_lib STATIC ${LIB_SOURCES} ${LIB_HEADERS})
   target_include_directories(project_lib PUBLIC include src)
   target_link_libraries(project_lib PUBLIC ${PROJECT_LIBRARIES})
