@@ -91,7 +91,7 @@ All runs used `docs/proving/element-runs/request-calculator-tiny.txt`. Every Gem
 
 ### Open follow-ups
 
-1. **`project wait` when `Action::pause` raises a blocking request with 0 active jobs:** When `test-app-arithmetic` paused via `Action::pause`, `w-000001` stayed `state == running` with `0 active` jobs while waiting on blocking request `r-1`, so `project wait` without `--timeout` waited indefinitely. Always pass `--timeout` or inspect `request list` — worth fixing `workflowTerminal` or `Action::pause` to transition/report cleanly.
+1. ~~**`project wait` when `Action::pause` raises a blocking request with 0 active jobs**~~ *(fixed 2026-12-26)*: `src/cli_project.cpp` now displays open blocking requests in `project status` / `project wait` output and detects `running` + `jobsActive == 0` + open blocking request (debounced over 2 polls), exiting `4` instead of hanging until `--timeout`. `Action::pause` itself still keeps `WorkflowState::running` by design so unblocked branches keep executing and `request answer` resumes immediately. Covered in `tests/test_project.cpp`.
 2. **Cross-call prefix caching in `agy` vs direct Gemini API:** See the prompt-caching section below. Under `agy`, separate `[system, user]` calls sharing 10–37 KB prefixes cannot share Gemini's implicit cache across processes without leaking history. Only a direct Gemini Developer API backend (with an owner-supplied API key, 0 preamble overhead, and clean token-0 prefix matching) would unlock cross-call caching matching Qwen/Claude.
 3. **Not yet tested on Gemini:** multi-rung `ladder-1` live escalation (`hydrogen -> helium -> neon`), `gemini-4-carbon`, and rung 2 (Lylat Wars).
 

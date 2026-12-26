@@ -466,6 +466,55 @@ int main(int, char** argv)
         const std::string s = wfStatus(sq, wf);
         CHECK(s.find("\"status\":\"accepted\"") != std::string::npos && s.find("\"status\":\"failed\"") == std::string::npos);
     }
+#ifndef _WIN32
+    { // Action::pause raises a blocking request while keeping state == running and jobsActive == 0: `project wait` reports it and exits 4 promptly instead of timing out.
+        Squad sq(exe, "projwaitpause");
+        const auto adapter = sq.home() / "bad-adapter";
+        {
+            std::ofstream out(adapter);
+            out << "#!/bin/sh\n";
+            out << "out=\"\"\nwhile [ $# -gt 0 ]; do if [ \"$1\" = \"--output\" ]; then out=\"$2\"; shift 2; else shift; fi; done\n";
+            out << "if [ -n \"$out\" ]; then printf 'not-json\\n' > \"$out\"; else printf 'not-json\\n'; fi\n";
+            out << "exit 0\n";
+        }
+        std::filesystem::permissions(adapter, std::filesystem::perms::owner_exec, std::filesystem::perm_options::add);
+        sq.startDaemon(4, {"--frontier", "off"});
+        const std::string wf = sq.cli({"project", "submit", "--task", "calculator-py", "--agent", "llm", "--engine", "worker=" + adapter.string() + ",kind=cli-adapter"}).out.substr(0, 8);
+        const auto began = std::chrono::steady_clock::now();
+        const Result waited = sq.cli({"project", "wait", wf, "--timeout", "60"}, true);
+        const auto elapsed = std::chrono::steady_clock::now() - began;
+        if (waited.exitCode != 4) std::fprintf(stderr, "wait on Action::pause returned %d: %s\n", waited.exitCode, waited.out.c_str());
+        CHECK_EQ(waited.exitCode, 4);
+        CHECK(elapsed < std::chrono::seconds(30));
+        CHECK(waited.out.find("blocking request r-1") != std::string::npos);
+        CHECK(waited.out.find("request list") != std::string::npos);
+        CHECK(waited.out.find("paused") != std::string::npos);
+        const std::string st = wfStatus(sq, wf);
+        CHECK_EQ(field(st, "state"), std::string("running"));
+        CHECK_EQ(field(st, "jobsActive"), std::string("0"));
+        CHECK_EQ(sq.cli({"project", "cancel", wf}).exitCode, 0);
+        CHECK(waitWorkflow(sq, wf, "cancelled"));
+    }
+#endif
+    { // Clarification blocking request with 0 active jobs: `project wait` exits 4 naming r-1, then exits 0 after `request answer`.
+        Squad sq(exe, "projwaitclarify");
+        sq.startDaemon(4);
+        const Result started = sq.cli({"do", "write a calculator", "--process", "clarified"});
+        CHECK_EQ(started.exitCode, 0);
+        const auto at = started.out.find("workflow w-");
+        const std::string wf = at == std::string::npos ? std::string{} : started.out.substr(at + 9, 8);
+        CHECK_EQ(wf, std::string("w-000001"));
+        const auto began = std::chrono::steady_clock::now();
+        const Result waited = sq.cli({"project", "wait", wf, "--timeout", "60"}, true);
+        const auto elapsed = std::chrono::steady_clock::now() - began;
+        if (waited.exitCode != 4) std::fprintf(stderr, "wait on clarification returned %d: %s\n", waited.exitCode, waited.out.c_str());
+        CHECK_EQ(waited.exitCode, 4);
+        CHECK(elapsed < std::chrono::seconds(15));
+        CHECK(waited.out.find("blocking request r-1") != std::string::npos);
+        CHECK(waited.out.find("clarification") != std::string::npos);
+        CHECK_EQ(sq.cli({"request", "answer", wf, "r-1", "--answer", "go"}).exitCode, 0);
+        CHECK_EQ(sq.cli({"project", "wait", wf, "--timeout", "120"}, true).exitCode, 0);
+    }
     { // G1 lifecycle: `down` pauses a running workflow (it can be resumed after `up`); `down --cancel` ends it, and `resume` re-opens that too.
         Squad sq(exe, "projdown");
         sq.startDaemon(4);

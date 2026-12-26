@@ -98,7 +98,7 @@ void printWorkflows(const std::string& text, bool detail)
                     double share = 0, workRatio = 0, acceptedWork = 0, rework = 0, totalTok = 0, overhead = 0, harnessBytes = 0;
                     bool offMachine = false;
                     std::vector<std::string> engines;
-                    std::vector<std::string> reasons, items, decisions, tiers, nodes;
+                    std::vector<std::string> reasons, items, decisions, tiers, nodes, openBlocking;
                     int nodeCount = 0, nodesStale = 0, nodesDeficient = 0, nodesHeld = 0;
                     std::map<std::string, int> itemCounts;
                     std::string lastProblem;
@@ -115,6 +115,23 @@ void printWorkflows(const std::string& text, bool detail)
                         else if (k == "jobs") jobs = v.get_int64();
                         else if (k == "jobsActive") active = v.get_int64();
                         else if (k == "reasons") { for (auto r : v.get_array()) reasons.push_back(json::toString(r.value())); }
+                        else if (k == "requests") {
+                            for (auto e : v.get_array()) {
+                                std::string rid, rkind, rstatus, rtitle;
+                                bool blocking = false;
+                                for (auto g : e.get_object()) {
+                                    const std::string_view gk = g.unescaped_key();
+                                    auto gv = g.value();
+                                    if (gk == "id") rid = json::toString(gv);
+                                    else if (gk == "kind") rkind = json::toString(gv);
+                                    else if (gk == "status") rstatus = json::toString(gv);
+                                    else if (gk == "title") rtitle = json::toString(gv);
+                                    else if (gk == "blocking") blocking = gv.get_bool();
+                                }
+                                if (blocking && rstatus == "open")
+                                    openBlocking.push_back(rid + " (" + rkind + "): " + rtitle.substr(0, rtitle.find('\n')));
+                            }
+                        }
                         else if (k == "harnessDiagnostics") {
                             std::int64_t reports = 0, groups = 0;
                             std::string file, recurring;
@@ -258,6 +275,8 @@ void printWorkflows(const std::string& text, bool detail)
                     }
                     std::println("{}  {}  {}{}{}\n  sandbox {}   jobs {} ({} active)", id, task, state, note.empty() ? "" : "  - ", note, sandbox, static_cast<long long>(jobs), static_cast<long long>(active));
                     for (const auto& r : reasons) std::println("  plan: {}", r);
+                    for (const auto& rq : openBlocking)
+                        std::println("  blocking request {}  (`sub0squad request list {}` / `request answer {} ...`)", rq, id, id);
                     if (!diagnosticsLine.empty()) std::println("{}", diagnosticsLine);
                     if (!detail) {
                         std::string counts;
@@ -296,6 +315,49 @@ bool workflowTerminal(const std::string& statusText, const std::string& id, std:
     for (const auto& [entry, st] : statusEntries(statusText))
         if (entry == id) { state = st; return !state.empty() && state != "running"; }
     return false;
+}
+
+/// True when `id` is still `running`, has zero active jobs, and has at least one open blocking inbox request (e.g. `Action::pause`, `--ask` escalation,
+/// or `--process clarified`): waiting will not finish on its own until someone answers the request.
+bool workflowBlockedIdle(const std::string& statusText, const std::string& id)
+{
+    bool blocked = false;
+    try {
+        json::withObject(statusText, [&](simdjson::ondemand::object& obj) {
+            for (auto f : obj) {
+                if (json::keyOf(f) != "workflows") continue;
+                for (auto wv : f.value().get_array()) {
+                    std::string wid, wstate;
+                    std::int64_t active = -1;
+                    bool hasOpenBlocking = false;
+                    for (auto wf : wv.get_object()) {
+                        const std::string_view k = wf.unescaped_key();
+                        auto v = wf.value();
+                        if (k == "id") wid = json::toString(v);
+                        else if (k == "state") wstate = json::toString(v);
+                        else if (k == "jobsActive") active = v.get_int64();
+                        else if (k == "requests") {
+                            for (auto e : v.get_array()) {
+                                std::string rstatus;
+                                bool blocking = false;
+                                for (auto g : e.get_object()) {
+                                    const std::string_view gk = g.unescaped_key();
+                                    auto gv = g.value();
+                                    if (gk == "status") rstatus = json::toString(gv);
+                                    else if (gk == "blocking") blocking = gv.get_bool();
+                                }
+                                if (blocking && rstatus == "open") hasOpenBlocking = true;
+                            }
+                        }
+                    }
+                    if (wid == id) blocked = (wstate == "running" && active == 0 && hasOpenBlocking);
+                }
+            }
+        });
+    } catch (const simdjson::simdjson_error&) {
+        return false;
+    }
+    return blocked;
 }
 
 
@@ -859,7 +921,7 @@ int cmdProject(const RuntimePaths& paths, int argc, char** argv)
         int timeout = 0;
         for (int i = 2; i + 1 < argc; ++i) if (std::string_view{argv[i]} == "--timeout") timeout = std::atoi(argv[i + 1]);
         const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(timeout > 0 ? timeout : 1 << 20);
-        int offlinePolls = 0;
+        int offlinePolls = 0, blockedPolls = 0;
         for (;;) {
             bool offline = false;
             const std::string text = workflowStatusAnyway(paths, id, offline);
@@ -871,6 +933,11 @@ int cmdProject(const RuntimePaths& paths, int argc, char** argv)
                 for (const auto& k : knownWorkflowIds(workflowStatusAnyway(paths, "", allOffline))) known += (known.empty() ? "" : ", ") + k;
                 std::println(stderr, "unknown workflow '{}': the known ones are {}", id, known.empty() ? "none" : known);
                 return 2;
+            }
+            blockedPolls = (!offline && !text.empty() && workflowBlockedIdle(text, id)) ? blockedPolls + 1 : 0;
+            if (blockedPolls >= 2) {
+                printWorkflows(text, false);
+                return 4;   // idle on an open blocking request: waiting for someone, neither done nor failed
             }
             // Without a daemon nothing moves it. A few polls first, so a daemon being restarted is not reported as gone.
             offlinePolls = offline ? offlinePolls + 1 : 0;
