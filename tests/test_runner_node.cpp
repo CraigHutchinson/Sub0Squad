@@ -2,6 +2,7 @@
 // own limit and by the run's), the network guard, the syntax check of scripts and pages, delivery, and the browser helper's one shared browser.
 #include "runner_workspace.hpp"
 #include "sub0squad/prompts.hpp"
+#include "sub0squad/surface.hpp"
 
 #include <algorithm>
 #include <format>
@@ -407,7 +408,7 @@ $('b').addEventListener('input', (e) => { $('out').textContent = 'b holds ' + e.
         ws.put("project-checks.json", "{\"journeys\": [");
         CHECK(ws.runner->deliver(drive).driven.find("check project-checks: FAIL (project-checks.json is not JSON") != std::string::npos);
         // ...and the prompt that asks for the file names exactly the fields the drive reads
-        const std::string steps = renderPrompt("validator/journey-steps");
+        const std::string steps = renderPrompt("validator/journey-steps", surfaceValues(ws.kit));
         const auto from = steps.find("`expect` fields");
         const std::string fieldsLine = from == std::string::npos ? std::string{} : steps.substr(from, steps.find('\n', from) - from);
         std::size_t named = 0;

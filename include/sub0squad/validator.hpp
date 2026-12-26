@@ -6,6 +6,7 @@
 /// integration defects in `product/` while protecting L1 unit tests, and re-delivers `standalone.html`.
 
 #include "sub0squad/design.hpp"
+#include "sub0squad/surface.hpp"
 #include "sub0squad/test_report.hpp"
 
 #include <filesystem>
@@ -31,8 +32,8 @@ struct RepairEdits
 [[nodiscard]] std::vector<std::pair<std::string, std::string>> collectDriveImages(const std::filesystem::path& project);
 
 /// When in the drive the screenshot `file` was taken, for whoever judges it: a final state read as the first one was reported as a blank page missing
-/// (calc-haiku-10).
-[[nodiscard]] std::string shotMoment(std::string_view file);
+/// (calc-haiku-10). `surface` is what the drive opened, and says what to call it.
+[[nodiscard]] std::string shotMoment(std::string_view file, const Surface& surface);
 
 /// What a run did with the test file `file`, in a few words: how many of its tests passed or failed, that it did not load, or that it did not run.
 [[nodiscard]] std::string testFileReading(const RunReport& run, const std::string& file);

@@ -1,0 +1,15 @@
+{
+  "schema": "kit-1",
+  "id": "cpp/qt-app@1",
+  "description": "A C++20 desktop program with windows, in Qt 6 Widgets, built with CMake and Ninja, warnings as errors; its tests click and type in the real window, without a display.",
+  "parts": ["cpp-cmake", "qt-widgets", "cpm"],
+  "targets": ["desktop"],
+  "cannot": ["use QML, Qt Quick, OpenGL or a web view"],
+  "deliverableStyle": "C++20 and Qt 6 Widgets, no warnings",
+  "brief": "@file:brief.md",
+  "facts": "@file:facts.md",
+  "divideBySections": true,
+  "requestWords": ["qt", "qt6", "qwidget", "widgets", "gui", "desktop", "window", "windowed", "c++", "cpp", "cmake", "native"],
+  "tasks": ["desktop application", "windowed program"],
+  "themes": ["Qt", "GUI", "widgets", "c++"]
+}

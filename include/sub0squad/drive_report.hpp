@@ -1,6 +1,6 @@
 #pragma once
 /// @file drive_report.hpp
-/// What a browser drive's report (`drive.txt`, written by the Node runner's drive) says was seen: the one reading of that text. The entry node's gate, the
+/// What a drive's report (`drive.txt`, written by the Node runner's drive of a page and by window_drive.cpp of a window) says was seen: the one reading of that text. The entry node's gate, the
 /// integrator and the validator each act on what is theirs; none of them takes a drive that did not check the page for one that found nothing wrong.
 
 #include <string>
@@ -10,7 +10,7 @@
 
 namespace sub0squad {
 
-/// One thing the drive says is wrong with the delivered page.
+/// One thing the drive says is wrong with the delivered product.
 struct DriveDefect
 {
     enum class Kind { runtimeErrors, lowResolution, obscured, blankCanvas, deadModules, failedCheck, measured, neverChanged };

@@ -56,6 +56,12 @@ decision (issue #19, D7).
 - **WSL:** clone/sync inside WSL (never build on `/mnt/c` or `/mnt/d`). Ensure LF line endings (`.gitattributes`). Use `-DSUB0PERF_HOST=<name>-wsl` so WSL baselines don't collide with native ones. For WSL→Windows engine access on `127.0.0.1:8092`, enable `networkingMode=mirrored` under `[wsl2]` in `%UserProfile%\.wslconfig`.
 - **Benchmarks (`Sub0Perf`):** `cmake --build out/build/dev --target Sub0Squad_Bench_check` (or `_baseline`). `SUB0PERF_GIT_HOOKS` and `SUB0PERF_ON_BUILD` are off by default.
 
+## Qt 6 (the window kit, `cpp/qt-app@1`)
+
+The harness itself does not use Qt; projects of the window kit do. Install the development packages (Debian and Ubuntu: `qt6-base-dev`), or unpack them under
+a prefix and name it: `export SUB0SQUAD_QT=<prefix>` (the directory that holds `lib/`), for the daemon and for `ctest`. `sub0squad doctor` says what it found.
+Without Qt 6, `test_window_drive`, `test_window_validator` and `test_calculator_qt_accept` test only what needs none, and say so.
+
 ## Test Tiers & CI
 
 Every test requires `build_current` (Ninja builds fail with `STALE BUILD` on unbuilt edits; Windows prints `LINK WILL FAIL` if a running binary holds the `.exe`). Always build all targets before `ctest`.
@@ -71,7 +77,7 @@ Tests carry one tier (`smoke`/`full`) and one area label in `cmake/TestTiers.cma
 | `structure` | `build_current`, `layering`, `test_reporting`, `dependency_selftest`, `link_presentation`, `test_topic`, `test_cli_docs` | remaining `link_*` proofs |
 | `kernel` | `test_job_spec`, `test_journal` | `job_store`, `shim`, `idle`, `host_guard`, `archive`, `adapter`, `m0_graph_growth` (POSIX) |
 | `workflow` | `test_coverage`, `test_policy`, `test_workflow`, `test_workflow_outcomes`, `test_workflow_checkpoints`, `test_plan` | `workflow_stages`, `workflow_mends`, `process`, `predicate`, `stance`, `clarify`, `design` |
-| `harness` | `test_qa` | `platforms`, `project` |
+| `harness` | `test_qa` | `platforms`, `project`, `window_drive` |
 | `agents` | `test_agent`, `test_mends`, `test_mends_harness`, `test_fork_text` | `canvas_agent`, `fork`, `planner`, `ladder`, `blocks`, `stream`, `agent_sandbox`, `agent_multi_sandbox` |
 | `portal` | `test_portal`, `test_portal_page` (node) | `wizard` |
 | `e2e` | `test_e2e` | `readme`, `scenarios`, `executors`, `single_file`, `heal`, `nearpass`, `thrash` |

@@ -153,21 +153,26 @@ void censusStaticPrompts()
         const std::string path{f.path};
         if (!path.starts_with("prompts/") || !path.ends_with(".md")) continue;
         const std::string id = path.substr(8, path.size() - 11);
+        // A prompt that names no value, only the scope lever's wording, or only what a person opens (surface.hpp: a page, and then a window). One that names
+        // others is rendered by a case above.
         std::string text;
-        try {
-            text = renderPrompt(id);
-        } catch (const PromptError&) {
-            try {   // the prompts the scope lever words name only that
-                text = renderPrompt(id, {{"scope", std::string{"SCOPE."}}});
-            } catch (const PromptError&) {
-                continue;   // it names values, so a case above renders it
-            }
+        bool rendered = false;
+        for (const PromptValues& values : {PromptValues{}, PromptValues{{"scope", std::string{"SCOPE."}}}, PromptValues{{"window", false}}}) {
+            try {
+                text = renderPrompt(id, values);
+                rendered = true;
+                break;
+            } catch (const PromptError&) {}
         }
+        if (!rendered) continue;
         std::string dotted = id;
         std::replace(dotted.begin(), dotted.end(), '/', '.');
         // a case above may record it already, under its own id
         if (std::ranges::any_of(gProduced, [&](const std::string& file) { return file.starts_with(dotted + "--"); })) continue;
         census("static." + dotted, "constant", text);
+        try {
+            census("static." + dotted, "window", renderPrompt(id, {{"window", true}}));
+        } catch (const PromptError&) {}   // the same for every surface
     }
 }
 

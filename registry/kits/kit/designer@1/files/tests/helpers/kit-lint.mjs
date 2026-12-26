@@ -7,11 +7,13 @@ export const BUILTIN_RUNNERS = ['node-test', 'ctest', 'unittest'];
 // The fields each built-in part gives.
 export const PARTS = {
   'browser': { gives: ['needs'] },
+  'cpm': { gives: ['cannot'] },
   'cpp-cmake': { runner: 'ctest', gives: ['cannot', 'lineComment', 'modulePath', 'needs', 'planRules', 'runner', 'sourceGlob', 'stubFailure', 'testSuffix'] },
   'dom-stub': { gives: [] },
   'es-module': { gives: ['hostCalls', 'importPattern', 'modulePath', 'stubFunction'] },
   'node-test': { runner: 'node-test', gives: ['cannot', 'lineComment', 'needs', 'runner', 'stubFailure', 'testSuffix'] },
   'python': { runner: 'unittest', gives: ['cannot', 'importPattern', 'lineComment', 'moduleFiles', 'modulePath', 'needs', 'runner', 'sourceGlob', 'stubFailure', 'stubFunction', 'testSuffix'] },
+  'qt-widgets': { gives: ['needs'] },
   'web-page': { gives: ['planRules', 'sourceGlob'] },
 };
 const ID = /^[a-z][a-z0-9-]*\/[a-z][a-z0-9-]*@[1-9][0-9]*$/;

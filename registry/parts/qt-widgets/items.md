@@ -1,0 +1,1 @@
+One developer item writes the main window's class and src/main.cpp, which makes the QApplication and shows that window, with its tester item (the tests open the window), and depends on the items whose code it uses. Logic a person could check without a window is an item of its own, free of widgets.

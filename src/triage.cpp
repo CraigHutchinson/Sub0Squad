@@ -60,14 +60,16 @@ std::size_t wordsUsed(const KitManifest& kit, const std::string& lowercase)
 /// Whether `kit` is one of the three the platform wording above already sorts.
 bool isPlatformKit(const KitManifest& kit) { const std::string id = kit.id.str(); return id == "web/app@1" || id == "cpp/app@1" || id == "py/app@1"; }
 
-/// The other kit that the request names more plainly than any platform kit; nullptr when there is none.
-const KitManifest* plainlyNamed(const KitCatalogue& kits, const std::string& lowercase)
+/// The other kit that the request names more plainly than any platform kit; nullptr when there is none. `language` is the family of the language the request
+/// names (`py`, `web`; empty: none that rules another out): a Python program with a window is no request for a kit of C++.
+const KitManifest* plainlyNamed(const KitCatalogue& kits, const std::string& lowercase, std::string_view language)
 {
     const KitManifest* best = nullptr;
     std::size_t most = 0, mostPlatform = 0;
     for (const KitManifest& kit : kits.all()) {
         const std::size_t used = wordsUsed(kit, lowercase);
         if (isPlatformKit(kit)) mostPlatform = std::max(mostPlatform, used);
+        else if (!language.empty() && kit.id.family != language && (kit.id.family == "cpp" || kit.id.family == "py" || kit.id.family == "web")) continue;
         else if (used > most) { most = used; best = &kit; }
     }
     return most > mostPlatform ? best : nullptr;
@@ -127,7 +129,7 @@ TriageResult triage(const std::string& original, const KitCatalogue& kits)
     const bool calc = asksOnlyForCalculator(t);
     r.projectType = python ? "py/app@1" : native ? "cpp/app@1" : web ? "web/app@1" : calc ? "cpp/app@1" : "unknown";
     r.reasons.push_back(python ? "mentions Python: the kit py/app@1 (standard library, unittest, a TAP runner, a text-frame capture)" : native ? "mentions a native or command-line program: the kit cpp/app@1 (CMake, sanitizers, test executables, a text-frame capture)" : web ? "mentions a web page or browser: the kit web/app@1 (static server, node test runner, fake DOM)" : calc ? "a calculator with no web wording: header-only C++ sandbox project" : "no known project type in the task text");
-    const KitManifest* other = calc ? nullptr : plainlyNamed(kits, t);
+    const KitManifest* other = calc ? nullptr : plainlyNamed(kits, t, browserWorded || has(t, {"web"}) ? "web" : python ? "py" : "");
     if (other) {
         r.projectType = other->id.str();
         r.reasons.back() = "the request uses the words of the kit " + other->id.str() + ": " + other->description;

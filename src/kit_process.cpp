@@ -1,6 +1,7 @@
 #include "sub0squad/kit_process.hpp"
 
 #include "json_util.hpp"
+#include "qt_install.hpp"
 #include "sub0canvas/content_id.hpp"
 #include "sub0platform/proc.hpp"
 #include "sub0platform/process.hpp"
@@ -260,6 +261,7 @@ constexpr std::array kTools = {
     Tool{"cmake", "cmake", {}, "install CMake"},
     Tool{"ninja", "ninja", {}, "install Ninja"},
     Tool{"cxx", "g++", "CXX", "install a C++ compiler, or set CXX to one"},
+    Tool{"qt6", "Qt 6", "SUB0SQUAD_QT", "install Qt 6 with its development files (Debian and Ubuntu: qt6-base-dev), or set SUB0SQUAD_QT to the prefix of one (the directory that holds its lib and include)"},
     Tool{"python3", "python3", {}, "install Python 3"},
     Tool{"blender", "blender", "SUB0SQUAD_BLENDER", "point SUB0SQUAD_BLENDER at an existing Blender executable"},
 };
@@ -319,9 +321,17 @@ std::expected<fs::path, Diagnostic> hostTool(std::string_view tool)
     if (const auto it = found.find(key); it != found.end()) return it->second;
 
     const std::string program = chosen.empty() ? std::string{known->program} : chosen;
-    const std::optional<fs::path> at = tool == "chrome" ? findChrome(chosen) : findProgram(program);
+    const auto look = [&]() -> std::optional<fs::path> {
+        if (tool == "chrome") return findChrome(chosen);
+        if (tool != "qt6") return findProgram(program);
+        const auto qt = findQt(chosen);
+        return qt ? std::optional{qt->config} : std::nullopt;
+    };
+    const std::optional<fs::path> at = look();
     if (at) return found.emplace(key, *at).first->second;
-    const std::string what = tool == "chrome" ? std::string{"no Chrome or Chromium was found"} : std::format("{} is not on PATH", program);
+    const std::string what = tool == "chrome" ? std::string{"no Chrome or Chromium was found"}
+                             : tool == "qt6"  ? (chosen.empty() ? std::string{"no Qt 6 was found"} : std::format("SUB0SQUAD_QT names {}, which holds no Qt 6 (lib/cmake/Qt6/Qt6Config.cmake)", chosen))
+                                              : std::format("{} is not on PATH", program);
     return std::unexpected(finding(FailureClass::toolMissing, what, known->hint));
 }
 

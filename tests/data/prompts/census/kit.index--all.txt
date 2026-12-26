@@ -4,6 +4,9 @@
 - cpp/app@1 (native; ctest): A C++20 program and its library, standard library only, built with CMake and Ninja, warnings as errors; one test executable per test file.
   Tasks: command-line program, native application
   Themes: c++, cmake
+- cpp/qt-app@1 (desktop; ctest): A C++20 desktop program with windows, in Qt 6 Widgets, built with CMake and Ninja, warnings as errors; its tests click and type in the real window, without a display.
+  Tasks: desktop application, windowed program
+  Themes: Qt, GUI, widgets, c++
 - kit/designer@1 (node; node-test): A candidate kit for a new tool or deliverable kind: manifest, briefs, scaffold and golden and mutant fixtures, checked in Node against the kit rules. It designs a kit and never runs the tool the kit is for.
   Tasks: kit authoring, tool integration
   Themes: new kit, runner request, fixtures, unity, engine project

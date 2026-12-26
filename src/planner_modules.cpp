@@ -11,6 +11,7 @@
 #include "sub0squad/event_channel.hpp"
 #include "sub0squad/plan_lint.hpp"
 #include "sub0squad/plan_scaffold.hpp"
+#include "sub0squad/surface.hpp"
 #include "sub0squad/prompts.hpp"
 #include "sub0squad/supplied.hpp"
 #include "sub0squad/triage.hpp"
@@ -103,9 +104,10 @@ void keepUngiven(WorkCard& card, const WorkCard& before, const std::set<std::str
     if (!given.contains("examples")) card.examples = before.examples;
 }
 
-/// The module that assembles the program, of those nothing needs: the one the design gives the page (`pages`: its Provides names index.html), when one alone
-/// is; else the one that needs the most, the last written among equals. Whoever it is writes index.html, so the design's owner of the page is never given a second.
-std::size_t entryModule(const std::vector<DesignModule>& leaves, bool pages)
+/// The module that assembles the program, of those nothing needs: the one the design gives the file a person opens (`entryFile`, named in its Provides;
+/// empty: the kit has none), when one alone is; else the one that needs the most, the last written among equals. Whoever it is writes that file, so the design's
+/// owner of it is never given a second.
+std::size_t entryModule(const std::vector<DesignModule>& leaves, std::string_view entryFile)
 {
     std::set<std::size_t> used;
     for (std::size_t i = 0; i < leaves.size(); ++i) used.merge(needed(leaves, i));
@@ -113,7 +115,7 @@ std::size_t entryModule(const std::vector<DesignModule>& leaves, bool pages)
     std::size_t entry = leaves.size() - 1, most = 0;
     for (std::size_t i = 0; i < leaves.size(); ++i) {
         if (used.contains(i)) continue;
-        if (pages && leaves[i].provides.contains("index.html")) page.push_back(i);
+        if (!entryFile.empty() && leaves[i].provides.contains(entryFile)) page.push_back(i);
         if (const std::size_t wires = needed(leaves, i).size(); wires >= most) { entry = i; most = wires; }
     }
     return page.size() == 1 ? page.front() : entry;
@@ -166,17 +168,20 @@ int planPerModule(PlanningRun& run)
     const KitManifest* kitPtr = kits.find(kitId);
     const std::string testSuffix = kitPtr && !kitPtr->testSuffix.empty() ? kitPtr->testSuffix : ".test.mjs";
     const bool isWebApp = kitPtr && kitPtr->planRules == "web-modules";
+    const Surface* surface = kitPtr ? surfaceOf(*kitPtr) : nullptr;
+    const std::string entryFile = isWebApp ? "index.html" : surface ? std::string{surface->entryFile} : std::string{};   // what a person opens: one module writes it; empty: none does
     const auto slugOf = [](const std::string& id) { return moduleSlug(id); };
     const std::string modulePath = kitPtr ? kitPtr->modulePath : std::string{};
     const auto canonicalSrc = [&](const std::string& slug) { return moduleSource(modulePath, slug); };
     const std::string modSysPrompt = renderPrompt("planner/module-card-system", {{"cardBudget", std::to_string(Plan::kCardBudgetTokens)}});
     struct ModuleCards { WorkItem testItem, devItem; std::vector<PlanFile> stubs; };
     std::vector<ModuleCards> authored(design->leaves.size());
-    std::size_t entryLeaf = entryModule(design->leaves, isWebApp);   // from the design; only a design with no module that wires anything can lose it to an added one
+    std::size_t entryLeaf = entryModule(design->leaves, entryFile);   // from the design; only a design with no module that wires anything can lose it to an added one
     /// The file each module is known by, stated once for every prompt: an owner of the page that the design gives no function is known by index.html alone.
     const auto fileOf = [&](std::size_t idx) {
         const DesignModule& m = design->leaves[idx];
-        if (!isWebApp || idx != entryLeaf) return canonicalSrc(slugOf(m.id));
+        if (entryFile.empty() || idx != entryLeaf) return canonicalSrc(slugOf(m.id));
+        if (!isWebApp) return entryFile + "` and `" + canonicalSrc(slugOf(m.id));
         return declaresFunctions(m.provides) ? "index.html` and `" + canonicalSrc(slugOf(m.id)) : std::string{"index.html"};
     };
     /// By module revised since the design: the signatures of its cards' stub, which stand in place of the design's `Provides:` (a finding may have changed them).
@@ -206,7 +211,7 @@ int planPerModule(PlanningRun& run)
         const std::string devId = "dev-" + slug;
         const std::string testFile = moduleTest(testSuffix, slug);
         const std::string srcFile = canonicalSrc(slug);
-        const bool isEntry = isWebApp && (idx == entryLeaf);
+        const bool isEntry = !entryFile.empty() && idx == entryLeaf;
         std::vector<std::string> testDeps;
         std::vector<std::string> reqDeps{testId};
         for (const auto& n : m.needs) {
@@ -220,7 +225,7 @@ int planPerModule(PlanningRun& run)
                 }
             }
         }
-        // The web app entry item (owns index.html and wires the whole runtime) must test and build after all non-dependent sibling modules.
+        // The entry item (owns what a person opens and wires the whole runtime) must test and build after all non-dependent sibling modules.
         if (isEntry) {
             for (const auto& other : design->leaves) {
                 if (other.id == m.id) continue;
@@ -255,7 +260,9 @@ int planPerModule(PlanningRun& run)
             if (!owned.empty()) mUser += "\n# Obligations it meets\n" + owned;
         }
         mUser += "\nKit: " + kitId + "\nTest id: " + testId + "\nDev id: " + devId + "\nTest file: " + testFile + "\nSource file: " +
-                 (isEntry ? "index.html, which you stub; a script of its own, only if it needs one, is " + srcFile : srcFile) + "\nTest deps: " + (testDepsStr.empty() ? "(none)" : testDepsStr) + "\nDev deps: " + depsStr + "\n";
+                 (!isEntry ? srcFile
+                  : isWebApp ? "index.html, which you stub; a script of its own, only if it needs one, is " + srcFile
+                             : srcFile + ", which you stub, and " + entryFile + ", which starts the program (its stub is given)") + "\nTest deps: " + (testDepsStr.empty() ? "(none)" : testDepsStr) + "\nDev deps: " + depsStr + "\n";
         if (kitPtr && !kitPtr->planBrief.empty()) mUser += "Kit brief: " + kitPtr->planBrief + "\n";
         // What the kit already supplies, read from the files themselves with its signatures: an author not told writes a card for a helper that is there
         // (calc-haiku-8), and one told only the names writes a test contract that cannot name the call (calc-haiku-11: createDom, startServer).
@@ -325,7 +332,7 @@ int planPerModule(PlanningRun& run)
             di.complexity = std::clamp(di.complexity, 1, 5);
             ti.files = {testFile};   // the tester writes its test file and nothing else; the developer never writes it
             std::erase_if(di.files, [&](const std::string& f) {   // nor a test, nor another module's source
-                if (f.starts_with("tests/")) return true;
+                if (f.starts_with("tests/") || (!isWebApp && !isEntry && f == entryFile)) return true;
                 return std::ranges::any_of(design->leaves, [&](const DesignModule& other) { return other.id != m.id && canonicalSrc(slugOf(other.id)) == f && f != srcFile; });
             });
             if (di.files.empty()) di.files = {srcFile};
@@ -347,7 +354,7 @@ int planPerModule(PlanningRun& run)
             }
             ti.deps = testDeps;
             di.deps = reqDeps;
-            if (isEntry && std::ranges::find(di.files, "index.html") == di.files.end()) di.files.push_back("index.html");
+            if (isEntry && !std::ranges::contains(di.files, entryFile)) di.files.push_back(entryFile);
             {   // what is missing from the pair, all of it at once and by item
                 std::string lacking;
                 for (const WorkItem* item : {&ti, &di}) {
@@ -367,6 +374,7 @@ int planPerModule(PlanningRun& run)
                 const auto itS = std::ranges::find_if(stubs, [&](const PlanFile& s) { return s.path == f; });
                 const bool isJs = f.ends_with(".js") || f.ends_with(".mjs");
                 if (itS == stubs.end()) {
+                    if (f == "src/main.cpp") continue;   // mendPlan gives it an empty main
                     if (isJs) { stubless += (stubless.empty() ? "" : "; ") + ("missing FILE block with export declarations for " + f); continue; }
                     stubs.push_back({f, f.ends_with(".html") ? "<!doctype html><meta charset=\"utf-8\"><body></body>\n" : (f.ends_with(".json") ? "{}\n" : "// stub\n")});
                 } else if (isJs && itS->content.find("export ") == std::string::npos && itS->content.find("export{") == std::string::npos && declaresFunctions(di.card.contract))
@@ -500,7 +508,7 @@ int planPerModule(PlanningRun& run)
     };
 
     /// The modules a harness finding is for: the owner of the item it is about, when it names one; else by the item ids and the source files it names,
-    /// and the entry when it is about the page.
+    /// and the entry when it is about the file a person opens.
     const auto modulesNaming = [&](const std::string& problem) {
         std::set<std::size_t> named;
         std::vector<std::string> leafIds;
@@ -509,7 +517,7 @@ int planPerModule(PlanningRun& run)
             if (const auto owners = leavesForFinding(subject, leafIds); !owners.empty()) return std::set<std::size_t>(owners.begin(), owners.end());
         named = leavesNamed(problem, leafIds);
         for (std::size_t i = 0; i < design->leaves.size(); ++i)
-            if (problem.find(canonicalSrc(slugOf(design->leaves[i].id))) != std::string::npos || (isWebApp && i == entryLeaf && problem.find("index.html") != std::string::npos))
+            if (problem.find(canonicalSrc(slugOf(design->leaves[i].id))) != std::string::npos || (!entryFile.empty() && i == entryLeaf && problem.contains(entryFile)))
                 named.insert(i);
         return named;
     };

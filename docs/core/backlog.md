@@ -22,6 +22,7 @@ each hosted rung needs the owner's go-ahead and cap ([claude endpoint review](..
 | Rung | Product | qwen | Claude Haiku 5.5 | Claude Sonnet 5.6 | Gemini (`agy` 1.5.29) |
 |---|---|---|---|---|---|
 | 1 | The tiny calculator (`docs/proving/element-runs/request-calculator-tiny.txt`) | the gate (calc runs) | next: probe, then run (cap $5) | after Haiku (cap $40) | proven: `gemini-4-hydrogen-low` (`asked` + `ambitious`, incl. post-cache-fix `hydrogen-3`/`full-2`: -50–55% input, -39–43% notional USD), `gemini-helium-low`, `gemini-4-neon-medium` ([review](../sessions/gemini-endpoint-review-2026-12-26.md)) |
+| 1 (windows) | The same calculator as a C++ Qt program (`docs/proving/element-runs/request-calculator-qt.txt`, usage test `calculator-qt.accept.py`) | after its web form | after its web form | after Haiku | after its web form |
 | 2 | Lylat Wars | after rung 1 | after rung 1 | after rung 1 | after rung 1 |
 
 **Order of runs on a rung (owner, 2026-12-24).** Haiku-class runs, with `--harness-diagnostics`, until the diagnostics and the clean-run bar are quiet;
@@ -45,7 +46,7 @@ runs and T0, S0 to S4 ([experiments](../proving/experiments.md)); the scope leve
 ## Kits (owner, 2026-12-14)
 
 Kits are data over built-in runners ([kit-core.md](../architecture/kit-core.md), [kits and parts](../architecture/kits-and-parts.md)). In order: planning with
-kits and parts (per node, reusing work); a terminal app kit (pseudo-terminal, with the OS sandbox and `cpp/library`); more web app kits; a windowed app kit;
+kits and parts (per node, reusing work); a terminal app kit (pseudo-terminal, with the OS sandbox and `cpp/library`); more web app kits;
 kit versions side by side. External kits and parts need an explicit flag and user-defined trust
 ([rules](../architecture/tool-box.md#in-house-first-owner-2026-12-14)). Then: [Windows verification](../sessions/windows-verification.md) and the
 [kit designer](../architecture/kit-designer.md) follow-ons; the Three.js names in the `es-module` part's `hostCalls` ([why they stayed](../sessions/kit-modularity-plan-2026-12-24.md#7-outcome-2026-12-25)).

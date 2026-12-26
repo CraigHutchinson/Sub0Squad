@@ -1,5 +1,10 @@
 // The runner of every test executable: it runs each TEST case once and prints a TAP report; it exits non-zero when a case fails.
 #include "helpers/check.hpp"
+#if __has_include("helpers/toolkit.hpp")
+#include "helpers/toolkit.hpp"   // a kit whose tests need something alive while they run (an application object) ships it as check::detail::Toolkit
+#else
+namespace check::detail { struct Toolkit { Toolkit(int&, char**) {} }; }
+#endif
 
 #include <cstdio>
 #include <exception>
@@ -13,8 +18,9 @@ static std::string one(const std::string& s)
     return r;
 }
 
-int main()
+int main(int argc, char** argv)
 {
+    [[maybe_unused]] const check::detail::Toolkit toolkit{argc, argv};
     int pass = 0, fail = 0, n = 0;
     std::printf("TAP version 13\n");
     for (const auto& c : check::detail::registry()) {

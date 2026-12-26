@@ -1,7 +1,7 @@
 #include "sub0squad/runner.hpp"
 #include "sub0squad/paths.hpp"
 
-#include "json_util.hpp"
+#include "project_checks.hpp"
 #include "runner_check.hpp"
 #include "sub0platform/file.hpp"
 #include "sub0platform/proc.hpp"
@@ -20,25 +20,6 @@ namespace fs = std::filesystem;
 using std::chrono::milliseconds;
 
 constexpr std::string_view kGuard = "tests/helpers/net-guard.mjs";
-
-/// How many journeys the project checks the drive reads (`project-checks.json` in the workspace, else beside it) hold; 0 when there are none to read.
-[[nodiscard]] std::size_t journeyCount(const fs::path& root)
-{
-    for (const fs::path& at : {root / "project-checks.json", root / ".." / "project-checks.json"}) {
-        std::error_code ec;
-        if (!fs::is_regular_file(at, ec)) continue;
-        std::size_t count = 0;
-        try {
-            json::withObject(sub0platform::readFileText(at), [&](simdjson::ondemand::object& obj) {
-                simdjson::ondemand::array list;
-                if (!obj["journeys"].get_array().get(list))
-                    for ([[maybe_unused]] auto journey : list) ++count;
-            });
-        } catch (const simdjson::simdjson_error&) {}
-        return count;
-    }
-    return 0;
-}
 
 /// The `file:` URL of `path`: what `--import` takes on every system, with nothing NODE_OPTIONS would split at.
 [[nodiscard]] std::string fileUrl(const fs::path& path)
@@ -954,7 +935,7 @@ register('data:text/javascript,' + encodeURIComponent(loader), import.meta.url);
                 src.replace(src.find(mark), mark.size(), fields + "}");
                 return src;
             }();
-            const ProcResult driven = script(req, scratch, d, "drive", drive.c_str(), req.perCheck * 3 / 2 + req.perCheck * static_cast<long>(journeyCount(req.ws.root)), false);
+            const ProcResult driven = script(req, scratch, d, "drive", drive.c_str(), req.perCheck * 3 / 2 + req.perCheck * static_cast<long>(readProjectChecks(req.ws.root).journeys.size()), false);
             d.driven = driven.exitCode == 0 ? driven.output : "drive: not checked: the drive itself failed\n" + driven.output.substr(0, 500);
         }
         return true;

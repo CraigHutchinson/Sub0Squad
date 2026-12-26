@@ -1,0 +1,1 @@
+- Packages come through CPM (cmake/packages.cmake, optional) from the host's shared source cache; a build downloads nothing.

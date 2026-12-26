@@ -393,7 +393,7 @@ std::vector<DoctorCheck> doctorChecks(const std::vector<std::string>& args, cons
     for (const KitManifest& kit : (kits ? *kits : builtinKits()).all()) {
         const IRunner* runner = findRunner(kit.runner);
         std::string missing = runner ? std::string{} : "no runner is called '" + kit.runner + "'";
-        if (runner) for (const Diagnostic& d : runner->probe(kit)) missing += (missing.empty() ? "" : "; ") + d.message;
+        if (runner) for (const Diagnostic& d : runner->probe(kit)) missing += (missing.empty() ? "" : "; ") + d.message + (d.hint.empty() ? "" : " (" + d.hint + ")");
         if (missing.empty()) { ok("harness", "kit " + kit.id.str() + ": its tools are on this machine"); ++usable; }
         else note("harness", "kit " + kit.id.str() + " cannot run: " + missing);
     }

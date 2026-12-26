@@ -1,0 +1,3 @@
+- Qt 6 Widgets, Gui and Core for the program, Qt Test behind the test helper; moc, uic and rcc run by themselves. No display is needed: windows are drawn off screen, with real focus, clicks and keys through Qt's window system.
+- tests/helpers/window.hpp drives windows by objectName; tests/helpers/toolkit.hpp makes the QApplication of every test executable.
+- The integrator opens the built program, clicks and types in it as a person would, keeps screenshots, and fails on a crash, a window that does not open or answer, and errors Qt reports.

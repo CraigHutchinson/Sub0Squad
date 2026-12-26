@@ -14,6 +14,38 @@ export function beta(n) { throw new Error('not implemented'); }
 function beta(n) { throw new Error('not implemented'); }
 === END FILE ===
 
+=== MESSAGE assistant ===
+{"items":[{"id":"test-app-tally","title":"t","goal":"g","files":["tests/app-tally.test.cpp"],"deps":[],"complexity":1,"card":{"context":"c","contract":"tally::next(int n), declared in include/app-tally.hpp and defined in src/app-tally.cpp, returns n + 1","acceptance":["tests/app-tally.test.cpp passes: the label shows 1 after a click"],"examples":["a is 1","b is 2","c is 3"]},"gate":{"tests":["tests/app-tally.test.cpp"]}},{"id":"dev-app-tally","title":"t","goal":"g","files":["src/app-tally.cpp"],"deps":["test-app-tally"],"complexity":1,"card":{"context":"c","contract":"tally::next(int n), declared in include/app-tally.hpp and defined in src/app-tally.cpp, returns n + 1","acceptance":["tests/app-tally.test.cpp passes: the label shows 1 after a click"],"examples":["a is 1","b is 2","c is 3"]},"gate":{"tests":["tests/app-tally.test.cpp"]}}]}
+=== FILE: include/app-tally.hpp ===
+#pragma once
+namespace tally {
+/// n + 1.
+int next(int n);
+}
+=== END FILE ===
+=== FILE: src/app-tally.cpp ===
+#include "app-tally.hpp"
+int tally::next(int) { return 0; }
+=== END FILE ===
+
+=== MESSAGE assistant ===
+{"items":[{"id":"test-app-window","title":"t","goal":"g","files":["tests/app-window.test.cpp"],"deps":[],"complexity":1,"card":{"context":"c","contract":"class TallyWindow, declared in include/app-window.hpp and defined in src/app-window.cpp: a click on add (window::click) and the key Qt::Key_Plus show tally::next of the count in the label count, by QString::number","acceptance":["tests/app-window.test.cpp passes: the label shows 1 after a click"],"examples":["a is 1","b is 2","c is 3"]},"gate":{"tests":["tests/app-window.test.cpp"]}},{"id":"dev-app-window","title":"t","goal":"g","files":["src/app-window.cpp"],"deps":["test-app-window","dev-app-tally"],"complexity":1,"card":{"context":"c","contract":"class TallyWindow, declared in include/app-window.hpp and defined in src/app-window.cpp: a click on add (window::click) and the key Qt::Key_Plus show tally::next of the count in the label count, by QString::number","acceptance":["tests/app-window.test.cpp passes: the label shows 1 after a click"],"examples":["a is 1","b is 2","c is 3"]},"gate":{"tests":["tests/app-window.test.cpp"]}}]}
+=== FILE: include/app-window.hpp ===
+#pragma once
+#include <QWidget>
+/// Counts.
+class TallyWindow : public QWidget
+{
+    Q_OBJECT
+public:
+    TallyWindow();
+};
+=== END FILE ===
+=== FILE: src/app-window.cpp ===
+#include "app-window.hpp"
+TallyWindow::TallyWindow() {}
+=== END FILE ===
+
 === MESSAGE system ===
 ## ROLE
 You are the FINISH-QUALITY & BLIND-SPOT REVIEWER of a software squad. The candidate `plan-4` has already passed functional plan review with zero blocking or major defects. Your job is an iterative **Blind-Spot → Gap-Fill → Deepen** polish pass BEFORE workers start — elevating test granularity, runtime observability, edge-case resilience, and user-facing craft without breaking existing module boundaries.
@@ -1244,6 +1276,94 @@ These are your two items and your stubs as they stand. Amend them; keep what no 
 # Plan Review Findings
 Each must be met in the new cards, or disputed: when a finding is wrong (it contradicts the request, the Kit brief or a contract above), keep what it is about as it is and write, before the JSON, one line `DISPUTE | <what the finding asks> | <why it is wrong>`. The reviewer then judges it again with your reason. A finding outranks what the design says of the target module. Your previous cards say what the module provides; when a finding asks for a member, parameter or behaviour they do not list, add it to `card.contract`, the examples and the stub. The Design Brief above holds what the review has amended in it: a card that still follows the old words changes.
 - [coverage] unowned: add card `dev-app-ui` as the single owner of `index.html`
+
+
+=== MESSAGE user ===
+# Request
+a counter
+
+# All Modules
+- app.tally (`dev-app-tally`, file: `src/app-tally.cpp`): next(n)
+- app.window (`dev-app-window`, file: `src/main.cpp` and `src/app-window.cpp`): class TallyWindow
+
+# Target Module: app.tally
+Provides: next(n)
+Check: x
+
+Kit: cpp/qt-app@1
+Test id: test-app-tally
+Dev id: dev-app-tally
+Test file: tests/app-tally.test.cpp
+Source file: src/app-tally.cpp
+Test deps: (none)
+Dev deps: test-app-tally
+Kit brief: The interface comes first: the PLAN carries it as scaffold FILE blocks, a header that declares what the developers implement and a STUB for every source file a developer writes (every declared function defined, returning a neutral value such as 0, an empty string or NaN, and never throwing, so the tester's tests fail against it instead of crashing). The stubs must compile with -Wall -Wextra -Werror (a parameter a stub does not use needs a cast to void). The harness supplies the build file and the test helpers (CMakeLists.txt, tests/helpers/); do not write those.
+A window's header declares its Q_OBJECT class with what others call and `struct Parts; std::unique_ptr<Parts> parts;` for the rest. Its contract names the objectName of every widget a test touches.
+Supplied files (in every workspace, read only: do not recreate them; what they provide is all there is; no item adds to it):
+- CMakeLists.txt: The build of every project of this kind: the library, the program and one test executable per tests/<name>.test.cpp (below).
+- cmake/cpm.cmake: Packages of the project, through CPM (https://github.com/cpm-cmake/CPM.cmake): cmake/packages.cmake, when the project has one, names them with CPMAddPackage. Their sources are shared by every build of this host (CPM_SOURCE_CACHE, by default ~/.cache/CPM). With SUB0SQUAD_OFFLINE set nothing is downloaded: a package that is not in that cache fails the build, by name; a person fetches it by configuring the project once without it.
+- cmake/qt.cmake: Qt 6 Widgets for the library, the program and the tests; Qt Test for the tests' helper. moc, uic and rcc run by themselves (Q_OBJECT classes in headers).
+- tests/helpers/check.hpp: A tiny test framework. TEST(name) { ... } registers a case; CHECK, CHECK_EQ, CHECK_NEAR and CHECK_THROWS fail it with each side's own text and value (CHECK_NEAR(a, b, tol) reads `a is X but b is Y`: no side is 'expected', so the order does not mislead). The runner (tests/helpers/main.cpp) prints a TAP report and exits non-zero when a case fails.
+  TEST(name)
+  CHECK(cond)
+  CHECK_EQ(a, b)
+  CHECK_NEAR(a, b, tol)
+  CHECK_THROWS(expr)
+- tests/helpers/main.cpp: The runner of every test executable: it runs each TEST case once and prints a TAP report; it exits non-zero when a case fails.
+- tests/helpers/toolkit.hpp: The QApplication of every test executable: tests/helpers/main.cpp makes it before the first TEST case and keeps it to the end, so a test makes none.
+- tests/helpers/window.hpp: Drives the project's windows in a test as a person does: every widget is found by its objectName among the windows that are open, clicks and keys go through the window system to what is there (nothing hidden, disabled, covered or behind a modal dialog can be clicked), and text is what the widget shows. A step that cannot be done throws, saying why and which widgets there are. Nothing needs a display.
+  operator<<(std::ostream& out, const QString& text): CHECK_EQ prints a QString as its text.
+  window::show(QWidget& w): Show `w` as the program does and wait until it is on the screen with the focus.
+  window::find(const std::string& name): The widget named `name`, as a `W`: window::find<QPushButton>("save").setEnabled(true).
+  window::shown(const std::string& name): Whether a widget named `name` is there and visible.
+  window::text(const std::string& name): What the widget named `name` shows; a container shows what is in it, one text a line.
+  window::click(const std::string& name): Click the widget named `name` with the left button.
+  window::press(const std::string& key): Press one key or chord in whatever has the focus: press("7"), press("Return"), press("Escape"), press("Ctrl+C").
+  window::type(const std::string& text): Type `text` a key at a time into whatever has the focus.
+
+
+=== MESSAGE user ===
+# Request
+a counter
+
+# All Modules
+- app.tally (`dev-app-tally`, file: `src/app-tally.cpp`): next(n)
+- app.window (`dev-app-window`, file: `src/main.cpp` and `src/app-window.cpp`): class TallyWindow
+
+# Target Module: app.window
+Provides: class TallyWindow
+Check: x
+
+Kit: cpp/qt-app@1
+Test id: test-app-window
+Dev id: dev-app-window
+Test file: tests/app-window.test.cpp
+Source file: src/app-window.cpp, which you stub, and src/main.cpp, which starts the program (its stub is given)
+Test deps: dev-app-tally
+Dev deps: test-app-window, dev-app-tally
+Kit brief: The interface comes first: the PLAN carries it as scaffold FILE blocks, a header that declares what the developers implement and a STUB for every source file a developer writes (every declared function defined, returning a neutral value such as 0, an empty string or NaN, and never throwing, so the tester's tests fail against it instead of crashing). The stubs must compile with -Wall -Wextra -Werror (a parameter a stub does not use needs a cast to void). The harness supplies the build file and the test helpers (CMakeLists.txt, tests/helpers/); do not write those.
+A window's header declares its Q_OBJECT class with what others call and `struct Parts; std::unique_ptr<Parts> parts;` for the rest. Its contract names the objectName of every widget a test touches.
+Supplied files (in every workspace, read only: do not recreate them; what they provide is all there is; no item adds to it):
+- CMakeLists.txt: The build of every project of this kind: the library, the program and one test executable per tests/<name>.test.cpp (below).
+- cmake/cpm.cmake: Packages of the project, through CPM (https://github.com/cpm-cmake/CPM.cmake): cmake/packages.cmake, when the project has one, names them with CPMAddPackage. Their sources are shared by every build of this host (CPM_SOURCE_CACHE, by default ~/.cache/CPM). With SUB0SQUAD_OFFLINE set nothing is downloaded: a package that is not in that cache fails the build, by name; a person fetches it by configuring the project once without it.
+- cmake/qt.cmake: Qt 6 Widgets for the library, the program and the tests; Qt Test for the tests' helper. moc, uic and rcc run by themselves (Q_OBJECT classes in headers).
+- tests/helpers/check.hpp: A tiny test framework. TEST(name) { ... } registers a case; CHECK, CHECK_EQ, CHECK_NEAR and CHECK_THROWS fail it with each side's own text and value (CHECK_NEAR(a, b, tol) reads `a is X but b is Y`: no side is 'expected', so the order does not mislead). The runner (tests/helpers/main.cpp) prints a TAP report and exits non-zero when a case fails.
+  TEST(name)
+  CHECK(cond)
+  CHECK_EQ(a, b)
+  CHECK_NEAR(a, b, tol)
+  CHECK_THROWS(expr)
+- tests/helpers/main.cpp: The runner of every test executable: it runs each TEST case once and prints a TAP report; it exits non-zero when a case fails.
+- tests/helpers/toolkit.hpp: The QApplication of every test executable: tests/helpers/main.cpp makes it before the first TEST case and keeps it to the end, so a test makes none.
+- tests/helpers/window.hpp: Drives the project's windows in a test as a person does: every widget is found by its objectName among the windows that are open, clicks and keys go through the window system to what is there (nothing hidden, disabled, covered or behind a modal dialog can be clicked), and text is what the widget shows. A step that cannot be done throws, saying why and which widgets there are. Nothing needs a display.
+  operator<<(std::ostream& out, const QString& text): CHECK_EQ prints a QString as its text.
+  window::show(QWidget& w): Show `w` as the program does and wait until it is on the screen with the focus.
+  window::find(const std::string& name): The widget named `name`, as a `W`: window::find<QPushButton>("save").setEnabled(true).
+  window::shown(const std::string& name): Whether a widget named `name` is there and visible.
+  window::text(const std::string& name): What the widget named `name` shows; a container shows what is in it, one text a line.
+  window::click(const std::string& name): Click the widget named `name` with the left button.
+  window::press(const std::string& key): Press one key or chord in whatever has the focus: press("7"), press("Return"), press("Escape"), press("Ctrl+C").
+  window::type(const std::string& text): Type `text` a key at a time into whatever has the focus.
 
 
 === MESSAGE user ===

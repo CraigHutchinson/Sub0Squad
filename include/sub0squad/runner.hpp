@@ -80,7 +80,7 @@ struct RunRequest
     std::chrono::milliseconds perCheck{0};          ///< one cheap check: the syntax of a file, a delivery check, a program's start
     bool network = false;                           ///< false: the network guard is installed (node-test)
     bool startProgram = true;                       ///< delivery: start the built program with no arguments (ctest)
-    bool drive = false;                             ///< delivery: drive the page in the browser and report what was seen (node-test)
+    bool drive = false;                             ///< delivery: drive what the kit delivers to a person (surface.hpp) and report what was seen
     bool stubRun = false;                           ///< the tests run against stubs, where a wait is mostly for what never comes (node-test: shorter waits)
     std::string only{};                             ///< node-test: run only the tests of this name, so that one is seen apart from what others leave behind
     std::vector<AcceptanceRun> acceptance;          ///< delivery: runs of the program that must pass, after the tests
@@ -219,6 +219,8 @@ void registerBuiltinRunners();
 /// The fields a journey's `expect` may hold in the Node drive, each with its shape (`list`, `boolean`, `number`): the one statement of what the drive reads.
 /// The drive refuses any other field or shape by name; validator/journey-steps.md names exactly these (test_runner_node holds the two together).
 [[nodiscard]] const std::vector<std::pair<std::string, std::string>>& journeyExpectFields();
+/// The same of the window drive (window_drive.cpp).
+[[nodiscard]] const std::vector<std::pair<std::string, std::string>>& windowExpectFields();
 [[nodiscard]] std::unique_ptr<IRunner> makeCtestRunner();     ///< runner_ctest.cpp
 [[nodiscard]] std::unique_ptr<IRunner> makeUnittestRunner();  ///< runner_unittest.cpp
 [[nodiscard]] std::unique_ptr<IRunner> makeMeshRunner();      ///< runner_mesh.cpp

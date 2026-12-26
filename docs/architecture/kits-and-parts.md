@@ -214,7 +214,7 @@ the old path is deleted in the same increment.
 
 ## 5. Later (short list)
 
-`desktop/app` (needs a display server decision, may need installs: stop and ask); more web kits (bundled and framework apps, services,
+More web kits (bundled and framework apps, services,
 other browser engines); trust and external sources (design below, blocked on M6 owner identity); publishing parts back; a planner that
 writes a missing kit.
 

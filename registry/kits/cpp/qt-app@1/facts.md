@@ -1,0 +1,1 @@
+- Kit `cpp/qt-app@1`: a C++20 library and its window program, src/main.cpp, in Qt 6 Widgets.

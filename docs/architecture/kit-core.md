@@ -100,9 +100,9 @@ struct KitManifest
     KitId id;
     std::string description;
     std::string runner;                       ///< a registered runner id ("node-test", "ctest", "unittest")
-    std::vector<std::string> targets;         ///< where its output runs: "browser", "node", "native", "python"; later "terminal", "desktop"
+    std::vector<std::string> targets;         ///< where its output runs: "browser", "node", "native", "python", "desktop"; later "terminal"
     std::vector<std::string> children;        ///< kit ids (any version: "web/library") a node of this kit may contain
-    std::vector<std::string> needs;           ///< host tools: "node", "chrome", "cmake", "ninja", "cxx", "python3"
+    std::vector<std::string> needs;           ///< host tools: "node", "chrome", "cmake", "ninja", "cxx", "python3", "qt6"
     std::vector<std::string> cannot;          ///< known limits, shown to the planner (no network, no third-party packages, ...)
     std::string testSuffix;                   ///< "tests/x<testSuffix>" tests "src/x.<ext>"
     std::string sourceGlob;                   ///< files a developer item may own: "src/**.js" ...
@@ -459,6 +459,24 @@ texts moved byte for byte in step 2, so they still say `calc`. In step 9, with t
 loses the name `calc`: the library target becomes `project_lib`, the program `app`, the define `APP_PATH` (was `CALC_CLI_PATH`);
 `app.hpp` reads `APP_PATH`. The runner learns the program's name from the build (the executable at the top of the build
 directory that is not a `test_*`, told by its first bytes: a mounted Windows drive marks every file executable), never from a constant.
+
+### 4.3.1 `cpp/qt-app@1`
+
+The manifest is [kit.json](../../registry/kits/cpp/qt-app@1/kit.json): a program with windows in Qt 6 Widgets, from the parts `cpp-cmake` (which includes every
+`cmake/*.cmake` a part or the project brings), `qt-widgets` (`cmake/qt.cmake`, `tests/helpers/window.hpp` and `toolkit.hpp`) and `cpm` (`cmake/cpm.cmake`).
+
+- **Where Qt is:** where CMake finds it, or the prefix `SUB0SQUAD_QT` names, and then nowhere else (`qt_install.hpp`; host tool `qt6`, checked by `doctor`
+  and before a gate: a missing Qt is an infrastructure fault, not the worker's). Builds, tests and the drive get the variables that prefix needs, and draw
+  off screen (`QT_QPA_PLATFORM=offscreen`).
+- **Compile checks** take each file's flags from the project's own CMake build, so a header Qt generates or a package supplies is found as the build finds it.
+- **The drive** (`window_drive.hpp`) builds a small Qt plugin in the scratch directory and starts the delivered program, unchanged, with it. Journeys, checks
+  file and report are the page drive's (`project_checks.hpp`, `drive_report.hpp`); a selector is an object name. A program that crashes, ends or stops
+  answering fails the journey it did it in; one the drive could not get into is NOT CHECKED.
+- **Packages:** a project may name CPM packages in `cmake/packages.cmake`. A gate's build downloads nothing: a verdict must not hang on a network, and what a
+  model names is not fetched unseen. What is in the host's cache (`CPM_SOURCE_CACHE`) is used, anything else fails the build by name; a person adds a
+  package by configuring the project once by hand, without `SUB0SQUAD_OFFLINE`. Qt itself is never a package.
+
+What a person opens, a page or a window, is asked in one place, `surfaceOf(kit)` (`surface.hpp`); the validator's prompts carry both wordings in `window` sections.
 
 ### 4.4 `py/app@1` and `web/library@1`
 

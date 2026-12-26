@@ -1,0 +1,19 @@
+{
+  "schema": "fixture-1",
+  "kit": "cpp/qt-app@1",
+  "default": true,
+  "bugs": [
+    {
+      "item": "test-counter-window",
+      "file": "tests/counter_window.test.cpp",
+      "from": "\"counter_window.hpp\"",
+      "to": "\"counter_windows.hpp\""
+    },
+    {
+      "item": "dev-counter-window",
+      "file": "src/counter_window.cpp",
+      "from": "parts->set(0)",
+      "to": "parts->set(1)"
+    }
+  ]
+}

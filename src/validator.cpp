@@ -242,9 +242,9 @@ std::vector<std::pair<std::string, std::string>> collectDriveImages(const fs::pa
     return out;
 }
 
-std::string shotMoment(std::string_view file)
+std::string shotMoment(std::string_view file, const Surface& surface)
 {
-    if (file == "drive.png") return "the page as the whole drive left it, after its last step (not its first state)";
+    if (file == "drive.png") return "the " + std::string{surface.noun} + " as the whole drive left it, after its last step (not its first state)";
     if (file.starts_with("drive-") && file.ends_with(".png")) return "journey or step `" + std::string{file.substr(6, file.size() - 10)} + "`, when it ended";
     return "a screenshot";
 }
@@ -603,6 +603,10 @@ static int llmValidator(const std::vector<std::string>& args)
     const KitManifest kit = builtinKit(plan->kit);
     // What the supplied files provide, read from their code: every turn that writes, judges or repairs a test that calls them is shown it, as a worker is
     // (calc-haiku-7: the test audit guessed how to read DOM text and whether page.type replaces a value).
+    // Where a person meets the product; a kit with none (a library, a command-line program) is never driven, so nothing is said of a drive.
+    static const Surface kNone{Surface::Kind::page, "", "product", "Browser", "Chrome", ""};
+    const Surface& surface = surfaceOf(kit) ? *surfaceOf(kit) : kNone;
+    const PromptValues surfaceWords = surfaceValues(kit);
     const std::string supplied = suppliedView(kit, SuppliedDetail::signatures, kSuppliedRoom);
     const IRunner* runner = findRunner(kit.runner);
     if (!runner) {
@@ -743,17 +747,17 @@ static int llmValidator(const std::vector<std::string>& args)
         }
         const std::string pcText = files::slurp(project / "project-checks.json");
         if (!pcText.empty()) vu << "# Project Checks & Visual Rubric (project-checks.json)\n" << fitText(pcText, documentRoom) << "\n\n";
-        if (!driveText.empty()) vu << "# Browser Drive Telemetry (drive.txt)\n" << driveText << "\n\n";
+        if (!driveText.empty()) vu << "# " << surface.drive << " Drive Telemetry (drive.txt)\n" << driveText << "\n\n";
         vu << "# Attached Screenshots (in order)\n";
         std::vector<std::string> uris;
         for (const auto& [fn, uri] : imgs) {
-            vu << "- " << fn << ": " << shotMoment(fn) << "\n";
+            vu << "- " << fn << ": " << shotMoment(fn, surface) << "\n";
             uris.push_back(uri);
         }
         if (!disputed.empty()) vu << "\n" << disputed;
         ++calls;
         const std::vector<ChatMessage> msgs{
-            {"system", renderPrompt("validator/visual-review-system")},
+            {"system", renderPrompt("validator/visual-review-system", surfaceWords)},
             {"user", vu.str(), uris},
         };
         const auto reply = model.ask(*engine, msgs, {"call/validator/visual/" + tag, "visual reviewer " + tag, "visual-reviewer", tag, "reviewer", 1, calls},
@@ -804,7 +808,7 @@ static int llmValidator(const std::vector<std::string>& args)
         EngineProfile judge = *engine;
         judge.thinking = true;
         ++calls;
-        const std::vector<ChatMessage> msgs{{"system", renderPrompt("validator/check-system")}, {"user", u.str()}};
+        const std::vector<ChatMessage> msgs{{"system", renderPrompt("validator/check-system", surfaceWords)}, {"user", u.str()}};
         const int limit = replyLimit(judge, msgs);
         const agent::ModelCall asked{std::format("call/validator/checks/r{}", round), std::format("validator checks r{}", round), "validator", "checks", "validator", round, calls};
         const auto reply = wholeReply(model.ask(judge, msgs, asked, limit, timeoutSec), limit);
@@ -872,7 +876,7 @@ static int llmValidator(const std::vector<std::string>& args)
                     for (const auto& line : numbered) middle += line + "\n";
                     middle += "\n";
                 }
-                if (!driveText.empty()) middle += "# Browser Drive Report (drive.txt)\n" + driveText + "\n\n";
+                if (!driveText.empty()) middle += "# " + std::string{surface.drive} + " Drive Report (drive.txt)\n" + driveText + "\n\n";
                 middle += "# Existing Test Files\n";
                 for (const auto& t : allTestsNow) middle += "- " + t + "\n";
                 middle += "\n";
@@ -892,7 +896,7 @@ static int llmValidator(const std::vector<std::string>& args)
                                                       {"closer", "# Validation Round " + std::to_string(round) + "\n", 9, 0, {}}},
                                                      driveText);
                 ++calls;
-                const std::vector<ChatMessage> auditMsgs{{"system", renderPrompt("validator/test-audit-system")}, {"user", user}};
+                const std::vector<ChatMessage> auditMsgs{{"system", renderPrompt("validator/test-audit-system", surfaceWords)}, {"user", user}};
                 auditReply = model.ask(*engine, auditMsgs, {std::format("call/validator/audit/r{}", round), std::format("validator audit r{}", round), "validator",
                                                             std::format("audit-r{}", round), "validator", 1, calls}, replyLimit(*engine, auditMsgs), timeoutSec);
                 if (auditReply) break;
@@ -953,7 +957,7 @@ static int llmValidator(const std::vector<std::string>& args)
         if (!clean(rep) || !initDriveDefects.empty()) {
             std::string failures = formatFailureSummary(rep);
             for (const auto& defect : initDriveDefects) failures += "- " + defect + "\n";
-            if (!driveText.empty()) failures += "\n# Browser Drive Report\n" + driveText;
+            if (!driveText.empty()) failures += "\n# " + std::string{surface.drive} + " Drive Report\n" + driveText;
             correctedChecks = correctChecks(round, failures);
             if (!correctedChecks.empty()) {
                 (void)refreshDrive();
@@ -973,11 +977,11 @@ static int llmValidator(const std::vector<std::string>& args)
         const std::string_view visWord = visInit.word();
 
         if (convergedAudit && passedInitial) {
-            reportMd << "## Round " << round << "\n- Status: **CONVERGED** (tests PASS; browser drive: " << driveWord() << "; visual review: " << visWord << ").\n\n";
+            reportMd << "## Round " << round << "\n- Status: **CONVERGED** (tests PASS; " << surface.driveWord() << " drive: " << driveWord() << "; visual review: " << visWord << ").\n\n";
             break;
         }
         if (roundNewTests.empty() && !updatedProjectChecks && passedInitial) {
-            reportMd << "## Round " << round << "\n- Status: No new `sys-*` tests or `project-checks.json` authored (tests PASS; browser drive: " << driveWord() << "; visual review: " << visWord << ").\n\n";
+            reportMd << "## Round " << round << "\n- Status: No new `sys-*` tests or `project-checks.json` authored (tests PASS; " << surface.driveWord() << " drive: " << driveWord() << "; visual review: " << visWord << ").\n\n";
             continue;
         }
         reportMd << "## Round " << round << "\n";
@@ -1065,7 +1069,7 @@ static int llmValidator(const std::vector<std::string>& args)
                 if (!unshown.empty()) tests += "# Unit Tests That Also Grade This Product (read only; ask with === READ: <path> === to see one)\n" + unshown + "\n";
                 const std::string pcText = files::slurp(project / "project-checks.json");
                 const std::string checks = pcText.empty() ? std::string{} : "# Project Checks (project-checks.json)\n" + pcText + "\n\n";
-                const std::string drive = driveText.empty() ? std::string{} : "# Browser Drive Report (drive.txt)\n" + driveText;
+                const std::string drive = driveText.empty() ? std::string{} : "# " + std::string{surface.drive} + " Drive Report (drive.txt)\n" + driveText;
                 // What was read this round, newest kept longest: whole answers, never part of one.
                 const auto readsAt = [&](std::size_t room) {
                     std::string held;
@@ -1089,7 +1093,7 @@ static int llmValidator(const std::vector<std::string>& args)
                 ++calls;
                 // Drop attached screenshot on final retry in case a text-only model rejects image_url.
                 const std::vector<std::string> tryImgs = (netTry < 2) ? repImageUris : std::vector<std::string>{};
-                const std::vector<ChatMessage> repMsgs{{"system", renderPrompt("validator/repair-system")}, {"user", user, tryImgs}};
+                const std::vector<ChatMessage> repMsgs{{"system", renderPrompt("validator/repair-system", surfaceWords)}, {"user", user, tryImgs}};
                 repReply = model.ask(*engine, repMsgs, {std::format("call/validator/repair/r{}-a{}", round, attempt), std::format("validator repair r{} a{}", round, attempt),
                                                         "validator", std::format("repair-r{}-a{}", round, attempt), "validator", attempt, calls}, replyLimit(*engine, repMsgs), timeoutSec);
                 if (repReply) break;
@@ -1229,7 +1233,7 @@ static int llmValidator(const std::vector<std::string>& args)
                 // both runs of this attempt: the module tests kept and the validation checks (calc-haiku-9 counted only the checks as "total")
                 const int moduleTests = l2l3List.empty() ? 0 : l1Rep.leafCount();
                 reportMd << "- Repaired on attempt " << attempt << " (" << moduleTests << " module tests re-run and " << fullRep.leafCount()
-                         << " validation tests passing, 0 failed; browser drive: " << driveWord() << "; visual review: " << curVis.word() << ").\n\n";
+                         << " validation tests passing, 0 failed; " << surface.driveWord() << " drive: " << driveWord() << "; visual review: " << curVis.word() << ").\n\n";
                 if (runStore) {
                     (void)runStore->setState(issueKey, sub0canvas::ItemState::verified, "validator",
                                              std::format("resolved on attempt {} ({} tests passing, drive {}, visual {})", attempt, fullRep.leafCount(), driveWord(), curVis.word()));
@@ -1266,7 +1270,7 @@ static int llmValidator(const std::vector<std::string>& args)
         }
     }
 
-    // Re-deliver (re-assemble standalone.html + fresh Chrome drive check + updated report.md).
+    // Re-deliver (what the kit delivers made again, a fresh drive of it and an updated report.md).
     events::progress(validationRounds, validationRounds + 1, "re-delivering validated product");
     RunRequest delivReq;
     delivReq.kit = &kit;
@@ -1287,8 +1291,8 @@ static int llmValidator(const std::vector<std::string>& args)
 
     const DriveReading finalDrive = readDrive(driveText);
     if (finalDrive.driven) {
-        reportMd << "## Final Chrome Drive Validation\n- **" << finalDrive.verdict() << "**";
-        if (!finalDrive.notChecked.empty()) reportMd << ": the page was not checked to its end (" << finalDrive.notChecked << ")";
+        reportMd << "## Final " << (surface.kind == Surface::Kind::page ? surface.driver : surface.drive) << " Drive Validation\n- **" << finalDrive.verdict() << "**";
+        if (!finalDrive.notChecked.empty()) reportMd << ": the " << surface.noun << " was not checked to its end (" << finalDrive.notChecked << ")";
         reportMd << "\n";
         for (const DriveDefect& d : finalDrive.defects) reportMd << "  - " << d.text << "\n";
         reportMd << "```\n" << driveText << "```\n\n";
@@ -1318,7 +1322,7 @@ static int llmValidator(const std::vector<std::string>& args)
     // and when the browser could not start, whatever else was found is not the product's either.
     const bool noBrowser = driveText.contains("S0Q-INFRA:");
     const bool unverified = noBrowser || (driveStrict && done.ok && unresolvedCount == 0 && !finalDrive.notChecked.empty());
-    if (unverified) reportMd << "## Browser\n- **NOT VERIFIED**: " << (noBrowser ? "the browser could not start" : "the drive did not check the page: " + finalDrive.notChecked) << "\n\n";
+    if (unverified) reportMd << "## " << surface.drive << "\n- **NOT VERIFIED**: " << (noBrowser ? "the browser could not start" : "the drive did not check the " + std::string{surface.noun} + ": " + finalDrive.notChecked) << "\n\n";
     (void)keepArtefact(dir, artefact::validationReport, {}, reportMd.str(), "validator");
 
     if (unverified) {

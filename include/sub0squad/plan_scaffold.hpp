@@ -12,6 +12,7 @@
 namespace sub0squad {
 
 /// The problems a planner must fix, as its repair turn reads them; "" when the scaffold is sound. Works in a scratch directory of its own.
+/// Nothing is found wrong where the kit's tools are missing: the gate says so before any worker is charged.
 [[nodiscard]] std::string checkPlanScaffold(const KitManifest& kit, const Plan& plan);
 
 }  // namespace sub0squad

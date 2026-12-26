@@ -644,9 +644,9 @@ Split: write
         CHECK(open.second.find("\"boundBy\":\"window\"") != std::string::npos);
         const auto small = budgets("planner-budget-small", 16384, "", nullptr);
         // A small window still leaves the reply most of what the prompt does not take (the figure moves with the prompt: the kits' supplied files' index
-        // took it from just over 7000 to just under).
-        if (!(small.first[0] > 6500 && small.first[1] > 3500)) std::fprintf(stderr, "a 16384 window gave reply budgets %ld and %ld\n", small.first[0], small.first[1]);
-        CHECK(small.first[0] > 6500 && small.first[1] > 3500);
+        // took it from just over 7000 to just under, the window kit to just under 6000).
+        if (!(small.first[0] > 5500 && small.first[1] > 3000)) std::fprintf(stderr, "a 16384 window gave reply budgets %ld and %ld\n", small.first[0], small.first[1]);
+        CHECK(small.first[0] > 5500 && small.first[1] > 3000);
     }
     {   // READ in the planner (the local1 run): the repair prompt offers read requests, so one is answered from the plan document and is not a turn.
         const fs::path fixture = fs::path{SUB0SQUAD_SOURCE_DIR} / "tests" / "data" / "planner" / "local1";

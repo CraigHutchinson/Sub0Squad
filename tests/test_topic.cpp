@@ -121,7 +121,7 @@ int main()
             {"src/daemon_workflow.cpp", "plan.json", "a plan the owner hands over with --start-from, recorded there"},
             {"src/planner.cpp", "plan.json", "a plan the owner supplied, recorded there"},
             {"src/validator.cpp", "project-checks.json", "the product's own copy, which its repairs edit and its runner runs"},
-            {"src/runner_node.cpp", "project-checks.json", "the copy in the workspace a runner is given"},
+            {"src/project_checks.cpp", "project-checks.json", "the copy in the workspace a runner is given"},
             {"src/portal_work.cpp", "verdict.json", "a proving tool's own verdict, not a gate's"}};
         for (const char* dir : {"src", "include"})
             for (const auto& e : fs::recursive_directory_iterator(root / dir)) {

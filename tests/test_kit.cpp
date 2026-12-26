@@ -98,7 +98,7 @@ void checkBuiltins()
     const KitCatalogue& kits = builtinKits();
     std::vector<std::string> ids;
     for (const KitManifest& kit : kits.all()) ids.push_back(kit.id.str());
-    CHECK_EQ(ids, (std::vector<std::string>{"3d/mesh@1", "cpp/app@1", "kit/designer@1", "py/app@1", "web/3d@1", "web/app@1", "web/library@1"}));
+    CHECK_EQ(ids, (std::vector<std::string>{"3d/mesh@1", "cpp/app@1", "cpp/qt-app@1", "kit/designer@1", "py/app@1", "web/3d@1", "web/app@1", "web/library@1"}));
     const auto web3d = kits.query({.task = "3D game", .theme = "ThreeJS", .runner = "node-test"});
     CHECK_EQ(web3d.size(), std::size_t{1});
     if (web3d.size() == 1) CHECK_EQ(web3d.front()->id.str(), std::string{"web/3d@1"});
@@ -287,7 +287,7 @@ void checkTestRule()
         CHECK(seen.contains("The kit's files are in the workspace: do not recreate them.") && workerBrief(kit, own).contains("do not recreate them"));
         CHECK(!describeKit(kit).contains("intent:"));   // a role choosing a kit writes no test
     }
-    CHECK(told == 6);
+    CHECK(told == 7);
     refused(minimal(R"J(,"lineComment":"//")J"), "both or neither");
 }
 
@@ -461,10 +461,10 @@ void checkFixtures()
             for (const WorkItem& item : plan->items) CHECK(item.files.empty() || !fixture.bugTarget(item.id).empty());
         }
     }
-    CHECK_EQ(names.size(), 7u);
+    CHECK_EQ(names.size(), 8u);
     for (const char* ladder : {"hello-cpp", "hello-cpp-fn", "os-mini-web"}) CHECK(findFixture(ladder) != nullptr);
     for (const KitManifest& kit : builtinKits().all())
-        if (kit.id.kind == "app") CHECK_EQ(defaultFixture(kit.id.str()).kit.str(), kit.id.str());   // the mock project of every kit a whole project is built with
+        if (kit.id.kind == "app" || kit.id.kind.ends_with("-app")) CHECK_EQ(defaultFixture(kit.id.str()).kit.str(), kit.id.str());   // the mock project of every kit a whole project is built with
     CHECK(findFixture("absent") == nullptr);
 
     const std::string manifest = R"J({"schema":"fixture-1","kit":"web/app@1","bugs":[{"item":"i","file":"a","from":"x","to":"y"}]})J";
@@ -634,6 +634,7 @@ void checkKitTexts()
     const std::map<std::string, std::set<std::string>, std::less<>> writtenByPlanOrHarness{
         {"3d/mesh@1", {"src/asset.mesh.json", "src/grip.texture.json"}},
         {"cpp/app@1", {"src/main.cpp", "capture.txt"}},
+        {"cpp/qt-app@1", {"src/main.cpp", "cmake/packages.cmake"}},
         {"py/app@1", {"__init__.py", "__main__.py", "capture.txt"}},
         {"kit/designer@1", {"kit.json", "tool-notes.md", "runner-request.md", "expect.json"}},
         {"web/app@1", {"standalone.html"}},

@@ -374,14 +374,14 @@ Supplied files (in every workspace, read only: do not recreate them; what they p
 Write a calculator
 
 # Attached Screenshots (in order)
-- drive.png: the page as the whole drive left it, after its last step (not its first state)
+- drive.png: the product as the whole drive left it, after its last step (not its first state)
 
 === MESSAGE user ===
 # Request
 Write a calculator
 
 # Attached Screenshots (in order)
-- drive.png: the page as the whole drive left it, after its last step (not its first state)
+- drive.png: the product as the whole drive left it, after its last step (not its first state)
 
 # Findings In Dispute
 - VISUAL_FINDING | major | drive-empty.png | the message is shown, which is fine
@@ -395,7 +395,7 @@ No repair is needed.
 Write a calculator
 
 # Attached Screenshots (in order)
-- drive.png: the page as the whole drive left it, after its last step (not its first state)
+- drive.png: the product as the whole drive left it, after its last step (not its first state)
 - drive-empty.png: journey or step `empty`, when it ended
 - drive-sum.png: journey or step `sum`, when it ended
 
@@ -404,7 +404,7 @@ Write a calculator
 Write a calculator
 
 # Attached Screenshots (in order)
-- drive.png: the page as the whole drive left it, after its last step (not its first state)
+- drive.png: the product as the whole drive left it, after its last step (not its first state)
 - drive-empty.png: journey or step `empty`, when it ended
 - drive-sum.png: journey or step `sum`, when it ended
 

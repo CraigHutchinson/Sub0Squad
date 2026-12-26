@@ -74,6 +74,7 @@ std::string checkPlanScaffold(const KitManifest& kit, const Plan& plan)
     registerBuiltinRunners();
     const IRunner* runner = findRunner(kit.runner);
     if (!runner) return "no runner is called '" + kit.runner + "': the plan's scaffold cannot be checked";
+    if (!runner->probe(kit).empty()) return {};   // a tool this host lacks is no fault of the plan's: `doctor` names it, and so does the first gate
     return kit.planRules == "cpp-interface" ? checkCppInterface(kit, plan, *runner) : checkWebScaffold(kit, plan, *runner);
 }
 

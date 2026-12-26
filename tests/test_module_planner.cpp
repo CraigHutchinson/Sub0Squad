@@ -231,6 +231,39 @@ int main()
         CHECK(asked.contains("# Obligations it meets\n- R1: the page is styled with CSS\n") && !asked.contains("# Obligations it meets\n- R2"));
         removeTree(d);
     }
+    {   // the same for a program with windows: the module that wires the others writes src/main.cpp too, which starts it, and the names of the kit's helpers and
+        // of its toolkit need no header of the project's
+        const auto window = [](const std::string& name, const std::string& needs, const std::string& contract) {
+            const std::string test = "tests/" + name + ".test.cpp", file = "src/" + name + ".cpp";
+            const std::string card = "\"complexity\":1,\"card\":{\"context\":\"c\",\"contract\":\"" + contract + "\",\"acceptance\":[\"" + test + " passes: the label shows 1 after a click\"],"
+                                     "\"examples\":[\"a is 1\",\"b is 2\",\"c is 3\"]},\"gate\":{\"tests\":[\"" + test + "\"]}}";
+            return "{\"items\":[{\"id\":\"test-" + name + "\",\"title\":\"t\",\"goal\":\"g\",\"files\":[\"" + test + "\"],\"deps\":[]," + card + ",{\"id\":\"dev-" + name +
+                   "\",\"title\":\"t\",\"goal\":\"g\",\"files\":[\"" + file + "\"],\"deps\":[" + needs + "]," + card + "]}\n";
+        };
+        const fs::path d = makeTempDir("module-cards-window");
+        std::string asked;
+        fake::Engine engine([&](const fake::Request& r, int) {
+            if (about(r, "app.tally"))
+                return fake::Reply{window("app-tally", "\"test-app-tally\"", "tally::next(int n), declared in include/app-tally.hpp and defined in src/app-tally.cpp, returns n + 1") +
+                                   "=== FILE: include/app-tally.hpp ===\n#pragma once\nnamespace tally {\n/// n + 1.\nint next(int n);\n}\n=== END FILE ===\n"
+                                   "=== FILE: src/app-tally.cpp ===\n#include \"app-tally.hpp\"\nint tally::next(int) { return 0; }\n=== END FILE ===\n"};
+            asked = r.all();
+            return fake::Reply{window("app-window", "\"test-app-window\",\"dev-app-tally\"", "class TallyWindow, declared in include/app-window.hpp and defined in src/app-window.cpp: a click on add "
+                                                                                          "(window::click) and the key Qt::Key_Plus show tally::next of the count in the label count, by QString::number") +
+                               "=== FILE: include/app-window.hpp ===\n#pragma once\n#include <QWidget>\n/// Counts.\nclass TallyWindow : public QWidget\n{\n    Q_OBJECT\npublic:\n    TallyWindow();\n};\n"
+                               "=== END FILE ===\n=== FILE: src/app-window.cpp ===\n#include \"app-window.hpp\"\nTallyWindow::TallyWindow() {}\n=== END FILE ===\n"};
+        });
+        auto a = args(d, engine);
+        *std::ranges::find(a, "web/app@1") = "cpp/qt-app@1";
+        recorded::put(d / "design.md", "## app\nA tally window.\nSplit: divide\n\n## app.window\nProvides: class TallyWindow\nNeeds: app.tally\nCheck: x\nSplit: write\n\n## app.tally\nProvides: next(n)\nCheck: x\nSplit: write\n");
+        CHECK_EQ(runLlmPlanner(a), 0);
+        const auto plan = Plan::fromJson(slurp(d / "plan.json"));
+        CHECK((plan && plan->find("dev-app-window") && plan->find("dev-app-window")->files == std::vector<std::string>{"src/app-window.cpp", "src/main.cpp"}));
+        CHECK(plan && plan->find("dev-app-tally") && plan->find("dev-app-tally")->files == std::vector<std::string>{"src/app-tally.cpp"});
+        CHECK(plan && std::ranges::contains(plan->scaffold, std::string{"src/main.cpp"}, &PlanFile::path));
+        CHECK(asked.contains("Source file: src/app-window.cpp, which you stub, and src/main.cpp") && asked.contains("- tests/helpers/window.hpp: ") && !asked.contains("index.html, which"));
+        removeTree(d);
+    }
     {   // every prompt of the path, for the census (cmake/CheckCensus.cmake): an existing product, a brief, refused and hollow cards, revisions from review
         // findings, a recurring disagreement settled once, the existing file nobody edits, unmet calls, and a polish round
         const fs::path d = makeTempDir("module-cards-census");

@@ -27,6 +27,7 @@
 #include "sub0squad/plan_checks.hpp"
 #include "sub0squad/qa.hpp"
 #include "sub0squad/sandbox.hpp"
+#include "sub0squad/surface.hpp"
 #include "sub0squad/verdict.hpp"
 
 #include <algorithm>
@@ -605,12 +606,12 @@ void gate(const GateRequest& req, GateOutcome& out, std::unique_ptr<Loaded>& l, 
         if (l->runner->reusesObservations() && !out.reused && keepable(observed)) writeFile(kept, text);
     }
     describeSources(l->kit, seen, ws.root, item.gate.tests);
-    // Shift-left per-node Chrome drive gate for web app entry nodes (owning index.html):
-    // catches runtime JS errors (with stack locations) and dead/unreachable modules right at the authoring node instead of deferring to final validate.
-    const bool isEntryNode = seen.role != Role::tests && std::ranges::find(item.files, "index.html") != item.files.end();
-    const bool hasChromeKit = std::ranges::find(l->kit.needs, "chrome") != l->kit.needs.end();
+    // Shift-left drive gate for the node that owns what a person opens (surface.hpp): what fails as it opens, and modules nothing reaches, are found right at
+    // the authoring node instead of deferring to final validate.
+    const Surface* surface = surfaceOf(l->kit);
+    const bool isEntryNode = surface && seen.role != Role::tests && std::ranges::contains(item.files, surface->entryFile);
     const bool testsGreen = seen.precheck.empty() && seen.run && seen.run->complete && seen.run->leafFailed() == 0 && seen.run->loadErrors.empty() && seen.run->buildErrors.empty();
-    if (isEntryNode && hasChromeKit && testsGreen && !std::getenv("SUB0SQUAD_SKIP_ENTRY_DRIVE")) {
+    if (isEntryNode && testsGreen && !std::getenv("SUB0SQUAD_SKIP_ENTRY_DRIVE")) {
         RunRequest dreq;
         dreq.kit = &l->kit;
         dreq.ws = ws;
@@ -623,21 +624,22 @@ void gate(const GateRequest& req, GateOutcome& out, std::unique_ptr<Loaded>& l, 
         dreq.network = networkAllowed();
         dreq.drive = true;
         const Delivery driven = l->runner->deliver(dreq);
-        // A drive that did not check the page refuses nothing here: the node's own tests passed, and the validator drives the whole product and answers for it.
+        if (surface->kind == Surface::Kind::window) (void)sub0platform::removeTree(ws.root / "build");   // made for this drive: the attempts' own build is kept apart
+        // A drive that did not check the product refuses nothing here: the node's own tests passed, and the validator drives the whole product and answers for it.
         if (!driven.driven.empty()) {
             leave(req, artefact::passDrive, driven.driven);
             std::error_code ec;
             if (fs::exists(ws.root / "drive.png", ec)) fs::copy_file(ws.root / "drive.png", attemptDir / "drive.png", fs::copy_options::overwrite_existing, ec);
             std::vector<std::string> entryDefects;
             for (const DriveDefect& d : readDrive(driven.driven).defects) {
-                if (d.kind == DriveDefect::Kind::runtimeErrors) entryDefects.push_back(std::format("{} runtime browser error(s) on live index.html load", d.count));
-                else if (d.kind == DriveDefect::Kind::deadModules) entryDefects.push_back(d.text);
+                if (d.kind == DriveDefect::Kind::runtimeErrors) entryDefects.push_back(std::format("{} {}", d.count, surface->opened));
+                else if (d.kind == DriveDefect::Kind::deadModules || d.kind == DriveDefect::Kind::failedCheck) entryDefects.push_back(d.text);
             }
             if (!entryDefects.empty()) {
-                std::string msg = "entry-node live Chrome drive check failed:";
+                std::string msg = std::format("entry-node live {} drive check failed:", surface->driver);
                 for (const auto& d : entryDefects) msg += "\n  - " + d;
                 msg += "\n" + driven.driven;
-                seen.precheck.push_back(finding(FailureClass::testFailure, std::move(msg), "index.html"));
+                seen.precheck.push_back(finding(FailureClass::testFailure, std::move(msg), std::string{surface->entryFile}));
             }
         }
     }
@@ -965,14 +967,16 @@ int runIntegrate(const std::filesystem::path& workflowDir, std::chrono::millisec
         (void)keepArtefact(workflowDir, artefact::drive, {}, done.driven, "gate");
         std::print("{}", done.driven);
         const DriveReading seen = readDrive(done.driven);
+        const Surface* surface = surfaceOf(l.kit);
+        const std::string drove = surface ? surface->driveWord() : std::string{"browser"};
         if (driveStrict) {
             std::string defects;
             for (const DriveDefect& d : seen.defects)
                 if (d.kind != DriveDefect::Kind::measured) defects += "\n  - " + d.text;   // a measurement is the validator's to confirm and repair
-            if (!defects.empty()) return fail("system-level browser drive check failed:" + defects + "\nSee drive.txt and drive.png:\n" + done.driven);
+            if (!defects.empty()) return fail("system-level " + drove + " drive check failed:" + defects + "\nSee drive.txt and drive.png:\n" + done.driven);
             if (!seen.notChecked.empty()) {   // asked to be checked and was not: no pass, and no fault of the product's to send back
                 (void)publishResult(R"({"failureClass":"harness_defect"})");
-                return fail("the browser drive did not check the product: " + seen.notChecked);
+                return fail("the " + drove + " drive did not check the product: " + seen.notChecked);
             }
         }
     }

@@ -429,11 +429,10 @@ std::vector<std::string> checkPlan(const Plan& plan, const KitManifest* kit)
 
     // The words and the header must agree: a contract that names `calc::evaluate` while the header declares a global `evaluate` is built two ways (the tester
     // and the developer follow the card, the link follows the header: "undefined reference", run w-000017). Every `NAME::` the cards use must be a namespace, class
-    // or struct the scaffold's headers declare (std and the harness's own helpers aside).
+    // or struct the scaffold's headers declare (std, the kit's helpers and its toolkit aside).
     if (cppInterface && !plan.scaffold.empty()) {
-        std::set<std::string> declared = {"std", "app", "check"};
-        for (const auto& f : plan.scaffold) {
-            const std::string& c = f.content;
+        std::set<std::string> declared = {"std"};
+        const auto declares = [&](const std::string& c) {
             for (const char* kw : {"namespace ", "class ", "struct ", "enum class ", "enum "}) {
                 for (std::size_t at = c.find(kw); at != std::string::npos; at = c.find(kw, at + 1)) {
                     std::size_t b = at + std::string(kw).size(), e = b;
@@ -441,7 +440,11 @@ std::vector<std::string> checkPlan(const Plan& plan, const KitManifest* kit)
                     if (e > b) declared.insert(c.substr(b, e - b));
                 }
             }
-        }
+        };
+        for (const auto& f : plan.scaffold) declares(f.content);
+        for (const auto& f : root->files) declares(f.content);   // the kit's helpers
+        const bool withQt = std::ranges::contains(root->needs, "qt6");
+        const auto ofQt = [&](const std::string& name) { return withQt && name.size() > 1 && name[0] == 'Q' && (name == "Qt" || std::isupper(static_cast<unsigned char>(name[1]))); };
         std::set<std::string> flagged;
         for (const auto& it : plan.items)
             for (const std::string* text : {&it.card.contract, &it.goal})
@@ -449,7 +452,7 @@ std::vector<std::string> checkPlan(const Plan& plan, const KitManifest* kit)
                     std::size_t b = at;
                     while (b > 0 && (std::isalnum(static_cast<unsigned char>((*text)[b - 1])) || (*text)[b - 1] == '_')) --b;
                     const std::string ns = text->substr(b, at - b);
-                    if (!ns.empty() && std::isalpha(static_cast<unsigned char>(ns[0])) && declared.count(ns) == 0 && flagged.insert(ns).second)
+                    if (!ns.empty() && std::isalpha(static_cast<unsigned char>(ns[0])) && declared.count(ns) == 0 && !ofQt(ns) && flagged.insert(ns).second)
                         problems.push_back("item '" + it.id + "': the contract uses '" + ns + "::...' but no header in the scaffold declares a namespace or type '" + ns + "': make the header declare it (namespace " + ns + " { ... }), or write the contract without it");
                 }
     }

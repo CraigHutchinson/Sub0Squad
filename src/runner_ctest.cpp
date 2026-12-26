@@ -1,17 +1,24 @@
 #include "sub0squad/runner.hpp"
 #include "sub0squad/paths.hpp"
 
+#include "json_util.hpp"
+#include "qt_install.hpp"
 #include "runner_check.hpp"
 #include "sub0platform/file.hpp"
 #include "sub0platform/proc.hpp"
+#include "sub0squad/surface.hpp"
+#include "window_drive.hpp"
 
 #include <algorithm>
+#include <array>
 #include <charconv>
 #include <cstdlib>
 #include <format>
 #include <fstream>
+#include <map>
 #include <set>
 #include <sstream>
+#include <utility>
 
 namespace sub0squad {
 
@@ -125,6 +132,100 @@ void place(std::string_view text, const std::string& root, Diagnostic& d)
     return found.empty() ? fs::path{} : found.front();
 }
 
+/// What CMake says is wrong, from its first error on: what it found before that says nothing.
+[[nodiscard]] std::string cmakeExcerpt(const std::string& output)
+{
+    const auto at = output.find("CMake Error");
+    return output.substr(at == std::string::npos ? 0 : at, 800);
+}
+
+/// Whether the kit's build says what a file is compiled with (it ships parts of it under cmake/: a toolkit, packages). Such a file is not compiled, and its
+/// project not linked, without asking the build.
+[[nodiscard]] bool builtWithToolkit(const RunRequest& req)
+{
+    return req.kit && std::ranges::any_of(req.kit->files, [](const KitFile& f) { return f.path.starts_with("cmake/"); });
+}
+
+/// The environment of a project's build and of its programs: what its toolkit needs, and no network for CMake's packages unless the request has it.
+[[nodiscard]] Env projectEnvironment(const RunRequest& req, const fs::path& scratch)
+{
+    if (!builtWithToolkit(req)) return {};
+    Env env = qtEnvironment(*req.kit, scratch);
+    if (!req.network) env.emplace_back("SUB0SQUAD_OFFLINE", "1");
+    return env;
+}
+[[nodiscard]] Env buildEnvironment(const RunRequest& req, const fs::path& scratch)
+{
+    Env env = temporaryFilesIn(scratch);
+    for (auto& one : projectEnvironment(req, scratch)) env.push_back(std::move(one));
+    return env;
+}
+
+/// The words of a command line as CMake writes it in compile_commands.json.
+[[nodiscard]] std::vector<std::string> wordsOf(std::string_view line)
+{
+    std::vector<std::string> words;
+    std::string word;
+    bool quoted = false, any = false;
+    for (std::size_t i = 0; i < line.size(); ++i) {
+        const char c = line[i];
+        if (c == '\\' && i + 1 < line.size()) { word += line[++i]; any = true; }
+        else if (c == '"') { quoted = !quoted; any = true; }
+        else if (c == ' ' && !quoted) { if (any) words.push_back(std::exchange(word, {})); any = false; }
+        else { word += c; any = true; }
+    }
+    if (any) words.push_back(std::move(word));
+    return words;
+}
+
+/// What the project's build compiles each file with (its include directories, definitions and language options), by workspace-relative path.
+struct BuildFlags
+{
+    std::map<std::string, std::vector<std::string>> byFile;
+    std::optional<ProcResult> failed;   ///< the configure step, when it did not succeed
+
+    /// Those of `file`; of another file of the project when the build does not name it.
+    [[nodiscard]] std::vector<std::string> of(const std::string& file) const
+    {
+        const auto it = byFile.find(file);
+        return it != byFile.end() ? it->second : byFile.empty() ? std::vector<std::string>{} : byFile.begin()->second;
+    }
+};
+
+[[nodiscard]] BuildFlags buildFlags(const RunRequest& req, const fs::path& scratch, const Env& env)
+{
+    BuildFlags flags;
+    const fs::path build = fs::absolute(scratch) / "flags", root = fs::absolute(req.ws.root);
+    ProcResult c = runTree(std::vector<std::string>{programFor("cmake", "cmake"), "-S", root.string(), "-B", build.string(), "-G", "Ninja", "-DCMAKE_BUILD_TYPE=Debug",
+                                                    "-DCMAKE_CXX_COMPILER=" + compiler(), "-DCMAKE_EXPORT_COMPILE_COMMANDS=ON"}, root, within(req, req.perCheck), env);
+    if (c.exitCode != 0) {
+        flags.failed = std::move(c);
+        return flags;
+    }
+    try {
+        json::withObject("{\"all\":" + sub0platform::readFileText(build / "compile_commands.json") + "}", [&](simdjson::ondemand::object& obj) {
+            for (auto entry : obj["all"].get_array()) {
+                std::string command, file;
+                for (auto field : entry.get_object()) {
+                    const std::string_view key = json::keyOf(field);
+                    if (key == "command") command = json::toString(field.value());
+                    else if (key == "file") file = json::toString(field.value());
+                }
+                std::vector<std::string> kept;
+                const std::vector<std::string> words = wordsOf(command);
+                for (std::size_t i = 0; i < words.size(); ++i) {
+                    if (words[i] == "-isystem" && i + 1 < words.size()) { kept.push_back(words[i]); kept.push_back(words[++i]); }
+                    else if (std::ranges::any_of(std::array{"-I", "-D", "-f", "-std="}, [&](const char* start) { return words[i].starts_with(start); }) && !words[i].starts_with("-DAPP_PATH")) kept.push_back(words[i]);
+                }
+                flags.byFile.emplace(fs::path(file).lexically_relative(root).generic_string(), std::move(kept));
+            }
+        });
+    } catch (const simdjson::simdjson_error&) {
+        flags.byFile.clear();   // the compiler then says what it lacks
+    }
+    return flags;
+}
+
 /// Every `from` of `text` as `to`: what a program said about the kept sources, said about the attempt's workspace.
 void rename(std::string& text, const std::string& from, const std::string& to)
 {
@@ -225,17 +326,19 @@ struct Build
     // A kept build is configured once: ninja runs CMake again itself when CMakeLists.txt or what it globs changes. Another compiler starts afresh.
     std::string configured;
     for (const auto& word : cfg) configured += word + "\n";
+    for (const auto& [name, value] : env)
+        if (name == "CMAKE_PREFIX_PATH") configured += value + "\n";
     std::error_code ec;
     if (reuse && sub0platform::readFileText(build / "s0q-configured") != configured) kept->discard();
     if (!reuse || !fs::exists(build / "build.ninja", ec)) {
         const ProcResult c = step("configure", cfg);
         if (c.timedOut) {
             b.timedOut = true;
-            b.log = "cmake configure failed:\n" + c.output.substr(0, 800);
+            b.log = "cmake configure failed:\n" + cmakeExcerpt(c.output);
             return b;
         }
         if (c.exitCode != 0) {
-            fail("cmake configure failed:\n" + c.output.substr(0, 800), c.output);
+            fail("cmake configure failed:\n" + cmakeExcerpt(c.output), c.output);
             return b;
         }
         if (reuse) (void)sub0platform::writeFile(build / "s0q-configured", configured);
@@ -281,12 +384,12 @@ struct Build
 }
 
 /// Run the test executable of `testFile`, built in `build`.
-[[nodiscard]] Program testRun(const RunRequest& req, const std::string& testFile, const fs::path& build)
+[[nodiscard]] Program testRun(const RunRequest& req, const std::string& testFile, const fs::path& build, const fs::path& scratch)
 {
     Program p;
     p.name = testTarget(testFile);
     p.file = testFile;
-    p.proc = runTree(std::vector<std::string>{(build / p.name).string()}, req.ws.root, within(req, programLimit(req)));
+    p.proc = runTree(std::vector<std::string>{(build / p.name).string()}, req.ws.root, within(req, programLimit(req)), projectEnvironment(req, scratch));
     Diagnostic d;   // say which: an endless loop and a crash are fixed differently
     d.file = testFile;
     d.message = std::format("the test program {} crashed (exit code {}) before it reported a result", p.name, p.proc.exitCode);
@@ -316,6 +419,7 @@ public:
     [[nodiscard]] std::string linkFault(const RunRequest& req, std::span<const std::string> units) const override
     {
         const ScratchDir temporary{req.ws};
+        if (builtWithToolkit(req)) return configureAndBuild(req, {}, false, buildEnvironment(req, temporary.path()), nullptr).log;
         std::vector<std::string> argv = {compiler(), "-std=c++20", "-Wall", "-Wextra", "-Werror", "-D_USE_MATH_DEFINES", "-Iinclude", "-Isrc", "-o", "linkcheck"};
         argv.insert(argv.end(), units.begin(), units.end());
         const ProcResult c = runTree(argv, req.ws.root, within(req, std::chrono::seconds(90)), temporaryFilesIn(temporary.path()));
@@ -326,15 +430,28 @@ public:
     {
         std::vector<CheckFault> faults;
         const ScratchDir scratch{req.ws};
-        const Env env = temporaryFilesIn(scratch.path());
+        const Env env = buildEnvironment(req, scratch.path());
+        std::optional<BuildFlags> flags;
         for (const std::string& rel : files) {
             if (fs::path(rel).extension() != ".cpp") continue;
+            if (builtWithToolkit(req) && !flags) flags = buildFlags(req, scratch.path(), env);
+            if (flags && flags->failed) {   // no file can be compiled: said once, of the first
+                const ProcResult& c = *flags->failed;
+                Diagnostic d;
+                d.cls = FailureClass::compileError;
+                d.file = rel;
+                d.message = "the project's build cannot be configured: " + cmakeExcerpt(c.output);
+                if (auto unsaid = unsaidFinding(c, "cmake", rel)) d = std::move(*unsaid);
+                faults.push_back({.file = rel, .output = c.output, .excerpt = "  " + d.message + "\n", .findings = {d}});
+                return faults;
+            }
             // A real compile to nowhere, not -fsyntax-only: the checks that judge a whole function or a whole file (a path with no return, a function
             // nobody calls) run after parsing, and the build would otherwise be the first to report them (run-v9).
             std::vector<std::string> argv = {compiler(), "-std=c++20", "-c", "-o", sub0platform::nullDevice(), "-Wall", "-Wextra", "-Werror",
                                              "-D_USE_MATH_DEFINES", "-Iinclude", "-Isrc", "-Itests", "-DAPP_PATH=\"x\""};
             // A file still being written in sections: what is unused is expected (a stub calls nothing), so it is not an error until the file is whole.
             if (partial) argv.insert(argv.end(), {"-Wno-unused-function", "-Wno-unused-parameter", "-Wno-unused-variable", "-Wno-unused-but-set-variable"});
+            if (flags) argv.append_range(flags->of(rel));
             argv.push_back(rel);
             const ProcResult c = runTree(argv, req.ws.root, within(req, req.perCheck), env);
             if (c.exitCode == 0) continue;
@@ -364,7 +481,7 @@ public:
             const ScratchDir scratch{req.ws};
             std::vector<std::string> targets;
             for (const auto& t : req.tests) targets.push_back(testTarget(t));
-            Build build = configureAndBuild(req, targets, false, temporaryFilesIn(scratch.path()), nullptr, &kept);
+            Build build = configureAndBuild(req, targets, false, buildEnvironment(req, scratch.path()), nullptr, &kept);
             if (!build.ok) {
                 done.buildLog = std::move(build.log);
                 done.buildTimedOut = build.timedOut;
@@ -374,8 +491,9 @@ public:
                 return done;
             }
         }
+        const ScratchDir scratch{req.ws};
         for (const auto& t : req.tests) {
-            done.programs.push_back(testRun(req, t, kept.held() ? kept.build() : req.ws.root / "build"));
+            done.programs.push_back(testRun(req, t, kept.held() ? kept.build() : req.ws.root / "build", scratch.path()));
             // Test programs name their own sources: said of the workspace, like the compiler's.
             if (kept.held()) rename(done.programs.back().proc.output, kept.tree().generic_string(), fs::absolute(req.ws.root).generic_string());
         }
@@ -387,7 +505,10 @@ public:
         Delivery d;
         {
             const ScratchDir scratch{req.ws};
-            if (!checkProject(req, scratch.path(), d)) return d;
+            if (!checkProject(req, scratch.path(), d)) {
+                if (drives(req) && d.driven.empty()) d.driven = "drive: not checked: the delivery stopped before it, at '" + d.failed + "'\n";
+                return d;
+            }
         }
         d.ok = true;
         describe(req, d);
@@ -395,6 +516,14 @@ public:
     }
 
 private:
+    /// Whether the request asks for the program's windows to be driven.
+    [[nodiscard]] static bool drives(const RunRequest& req) { return req.drive && hasWindow(req); }
+    [[nodiscard]] static bool hasWindow(const RunRequest& req)
+    {
+        const Surface* surface = req.kit ? surfaceOf(*req.kit) : nullptr;
+        return surface && surface->kind == Surface::Kind::window;
+    }
+
     /// Build everything (under sanitizers where the toolchain has them: a leak or an out-of-bounds read fails), run every test, start the program.
     [[nodiscard]] static bool checkProject(const RunRequest& req, const fs::path& scratch, Delivery& d)
     {
@@ -408,7 +537,7 @@ private:
             return false;
         };
         phase("build");
-        const Env env = temporaryFilesIn(scratch);
+        const Env env = buildEnvironment(req, scratch);
         d.sanitized = sanitizersLink(req, scratch, env);
         Build build = configureAndBuild(req, {}, d.sanitized, env, &d.programs);
         if (!build.ok) {
@@ -417,11 +546,11 @@ private:
             d.problems = std::move(build.errors);
             return false;
         }
-        d.executable = builtProgram(req.ws.root / "build");
+        if (fs::exists(req.ws.root / "src/main.cpp")) d.executable = builtProgram(req.ws.root / "build");   // a program an earlier build left there is not this project's
 
         phase("test");
         for (const auto& t : req.tests) {
-            d.programs.push_back(testRun(req, t, req.ws.root / "build"));
+            d.programs.push_back(testRun(req, t, req.ws.root / "build", scratch));
             const Program& p = d.programs.back();
             const RunReport report = parseTap(p.proc.output);
             if (p.proc.exitCode != 0 || report.leafCount() == 0 || report.leafFailed() != 0)
@@ -431,10 +560,13 @@ private:
 
         phase("run");
         if (!runAcceptance(req, d.executable.empty() ? std::vector<std::string>{} : std::vector<std::string>{d.executable.string()}, d)) return false;
-        if (req.startProgram && !d.executable.empty()) {
+        if (drives(req)) d.driven = driveWindow(req, scratch, d.executable, d.programs);   // it opens the program and closes it: a start of its own says no more
+        else if (req.startProgram && !d.executable.empty()) {
             // Nothing here may assume what the program takes. The tests already ran every behaviour; this only checks that it starts and ends without a
             // crash or a sanitizer report. One that is still waiting for input when its time runs out is fine.
-            d.programs.push_back({"start", {}, runTree(std::vector<std::string>{d.executable.string()}, req.ws.root, within(req, req.perCheck)), std::nullopt});
+            // A window waits for a person for good, so one that is still open after a few seconds has started.
+            const milliseconds limit = hasWindow(req) ? std::min<milliseconds>(req.perCheck > milliseconds::zero() ? req.perCheck : milliseconds::max(), std::chrono::seconds(5)) : req.perCheck;
+            d.programs.push_back({"start", {}, runTree(std::vector<std::string>{d.executable.string()}, req.ws.root, within(req, limit), projectEnvironment(req, scratch)), std::nullopt});
             const ProcResult& start = d.programs.back().proc;
             d.capture = start.output;
             const bool crashed = !start.timedOut && (start.killed || start.exitCode >= 128);
@@ -454,7 +586,7 @@ private:
         const std::string app = d.executable.empty() ? std::string{} : "build/" + d.executable.filename().string();
         d.verification = std::to_string(d.passed) + " tests passed over the merged project, " +
                          (d.sanitized ? "built with AddressSanitizer and UBSan" : "built WITHOUT sanitizers (this compiler has no AddressSanitizer or UBSan runtime)") +
-                         (app.empty() || !req.startProgram ? "." : "; the program starts.");
+                         (app.empty() || !(req.startProgram || drives(req)) ? "." : "; the program starts.");
         d.runIt = "```sh\ncd " + std::string{WorkflowLayout::productDirName()} + "\ncmake -S . -B build -G Ninja && cmake --build build\n" + (app.empty() ? std::string{"ctest --test-dir build"} : app) + "\n```";
         if (!app.empty())
             d.items.push_back({"app", "native-app", "The program", WorkflowLayout::productRel(app), "file",

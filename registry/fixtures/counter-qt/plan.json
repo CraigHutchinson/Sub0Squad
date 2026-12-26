@@ -1,0 +1,91 @@
+{
+  "schema": "plan-4",
+  "task": "counter-qt",
+  "kit": "cpp/qt-app@1",
+  "project": "counter",
+  "reasons": [
+    "one window: one tests node, one code node"
+  ],
+  "scaffold": [
+    {
+      "path": "include/counter_window.hpp",
+      "content": "#pragma once\n#include <QWidget>\n\n#include <memory>\n\n/// A window that counts: the label `count` shows the count, the buttons `add` and `reset` change it, and so does the key + wherever the focus is.\nclass CounterWindow : public QWidget\n{\n    Q_OBJECT\npublic:\n    explicit CounterWindow(QWidget* parent = nullptr);\n    ~CounterWindow() override;\n\nprotected:\n    void keyPressEvent(QKeyEvent* event) override;\n\nprivate:\n    struct Parts;\n    std::unique_ptr<Parts> parts;\n};\n"
+    },
+    {
+      "path": "src/counter_window.cpp",
+      "content": "#include \"counter_window.hpp\"\n\nstruct CounterWindow::Parts {};\n\nCounterWindow::CounterWindow(QWidget* parent) : QWidget(parent) {}\nCounterWindow::~CounterWindow() = default;\nvoid CounterWindow::keyPressEvent(QKeyEvent*) {}\n"
+    },
+    {
+      "path": "src/main.cpp",
+      "content": "int main() { return 0; }\n"
+    }
+  ],
+  "items": [
+    {
+      "id": "test-counter-window",
+      "title": "Tests for the counter window",
+      "goal": "Tests for the counter window",
+      "complexity": 1,
+      "files": [
+        "tests/counter_window.test.cpp"
+      ],
+      "deps": [],
+      "card": {
+        "context": "A window that counts.",
+        "contract": "class CounterWindow : public QWidget, declared in include/counter_window.hpp and defined in src/counter_window.cpp. A QLabel named count shows the count, 0 at first; the QPushButton named add adds one, the QPushButton named reset sets it to 0, and the key + adds one whichever widget has the focus.",
+        "acceptance": [],
+        "include": [],
+        "notes": [],
+        "examples": [
+          "open = count shows 0",
+          "click add twice = count shows 2",
+          "click reset, press + = count shows 1",
+          "click add, click reset = count shows 0"
+        ]
+      },
+      "gate": {
+        "tests": [
+          "tests/counter_window.test.cpp"
+        ],
+        "minTests": 3
+      }
+    },
+    {
+      "id": "dev-counter-window",
+      "title": "The counter window and its program",
+      "goal": "Implement the counter window and the program that shows it",
+      "complexity": 1,
+      "files": [
+        "src/counter_window.cpp",
+        "src/main.cpp"
+      ],
+      "deps": [
+        "test-counter-window"
+      ],
+      "card": {
+        "context": "A window that counts.",
+        "contract": "class CounterWindow : public QWidget, declared in include/counter_window.hpp and defined in src/counter_window.cpp. A QLabel named count shows the count, 0 at first; the QPushButton named add adds one, the QPushButton named reset sets it to 0, and the key + adds one whichever widget has the focus. src/main.cpp makes the QApplication and shows one CounterWindow.",
+        "acceptance": [
+          "the buttons add and reset change what the label count shows",
+          "the key + adds one whichever widget has the focus"
+        ],
+        "include": [
+          "tests/counter_window.test.cpp"
+        ],
+        "notes": [],
+        "examples": [
+          "open = count shows 0",
+          "click add twice = count shows 2",
+          "click reset, press + = count shows 1",
+          "click add, click reset = count shows 0"
+        ]
+      },
+      "gate": {
+        "tests": [
+          "tests/counter_window.test.cpp"
+        ],
+        "minTests": 3
+      }
+    }
+  ]
+}

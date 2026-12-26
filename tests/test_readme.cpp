@@ -47,6 +47,7 @@ int main(int argc, char** argv)
         keepTempDir(home);
     }
     sub0platform::unsetEnvironment("SUB0SQUAD_TEST_TMP");   // this test's switch, not the program's: a run records the switches it was given
+    sub0platform::unsetEnvironment("SUB0SQUAD_QT");         // and where this host keeps Qt is no part of the golden run
     sub0platform::setEnvironment("SUB0SQUAD_HOME", home.string());
     sub0platform::setEnvironment("SUB0SQUAD_EXIT_WITH", std::to_string(sub0platform::currentProcess()));   // `up`'s daemon ends with this test
     // Port 0: the portal takes a free pair from the system and `up` prints the one it got, so neither a real portal nor a parallel test can collide.

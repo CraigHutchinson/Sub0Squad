@@ -9,7 +9,7 @@
   Needs: node
   Specialist guidance: For a new kit, name the deliverable, the host tool and its version, the runner that would check it and whether one exists, and what the kit cannot do. The kit proves nothing about the tool until its fixtures were recorded from a live run; until then it is unproven.
 runner: node-test
-content: 0ee226c2c45c5ecfb2c41d1b3680e8eee8f9982d
+content: 43f95250c097964f3b908a9aedfefd67010b6d2f
 files:
   instrument package.json
   instrument tests/helpers/kit-lint.mjs

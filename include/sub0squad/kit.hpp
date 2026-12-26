@@ -97,9 +97,9 @@ struct KitManifest
     KitId id;
     std::string description;
     std::string runner;                     ///< a registered runner id ("node-test", "ctest", "unittest")
-    std::vector<std::string> targets;       ///< where its output runs: "browser", "node", "native", "python"; later "terminal", "desktop"
+    std::vector<std::string> targets;       ///< where its output runs: "browser", "node", "native", "python"; "desktop" (a window); later "terminal"
     std::vector<std::string> children;      ///< kit ids without a version ("web/library") a node of this kit may contain
-    std::vector<std::string> needs;         ///< host tools: "node", "chrome", "cmake", "ninja", "cxx", "python3"
+    std::vector<std::string> needs;         ///< host tools: "node", "chrome", "cmake", "ninja", "cxx", "python3", "qt6" (hostTool)
     std::vector<std::string> cannot;        ///< known limits, shown to the planner
     std::string testSuffix;                 ///< "tests/x<testSuffix>" tests "src/x.<ext>"
     std::string sourceGlob;                 ///< files a developer item may own

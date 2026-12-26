@@ -38,7 +38,7 @@ constexpr std::string_view kOpened = "drive: opened ", kNotChecked = "drive: not
     const auto has = [&](std::string_view mark) { return driven.contains(mark); };
     if (const auto pos = driven.find(kErrors); pos != std::string::npos)
         if (const int errors = std::atoi(driven.c_str() + pos + kErrors.size()); errors > 0)
-            found.push_back({Kind::runtimeErrors, std::format("{} runtime browser error(s)", errors), errors});
+            found.push_back({Kind::runtimeErrors, std::format("{} runtime error(s)", errors), errors});
     const bool hasProjectChecks = has("\ncheck ") || driven.starts_with(kCheck);
     if (has("WARNING: low-resolution"))
         found.push_back({Kind::lowResolution, "visible <canvas> rendered at low backing-buffer resolution relative to CSS layout"});
