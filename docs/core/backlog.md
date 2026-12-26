@@ -59,6 +59,12 @@ kit change proposal with its evidence from each run ([requirements layer](../ses
 (3) the kit-creation kit (`kit/designer@1`, [kit-designer](../architecture/kit-designer.md)) authoring and proving such changes and extensions (its
 fixtures plus the corpus replay of recorded runs). Kit facts stay fixed within a run.
 
+**Sculta as a 3D modelling package for the asset kits** (owner, 2026-12-26). <https://github.com/wrong-nebula/sculta>: a headless engine for agents,
+scripted CSG/polyhedral modelling in Rust with a CLI, an MCP server and a WASM/npm package; GLB, STEP, STL and more, with renders and geometric checks.
+Evaluate it for `3d/mesh@1` and `web/3d@1`. Settle first: its licence reads GPL-3.0 (run it as a separate tool or bundle it?), the in-house-first and
+user-trust rules for external packages, and its release and maintenance state (only its repository page has been read, and its benchmarks are its own).
+It models solids and parts, not organic shapes.
+
 ## Later
 
 - **Workflow:** carry a slice's findings, decisions and requirements into the next; guidance that changes behaviour amends the card; concerns on a passing
