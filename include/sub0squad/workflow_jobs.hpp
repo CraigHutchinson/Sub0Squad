@@ -71,13 +71,12 @@ struct NodeView
     bool restorable = false;  ///< an earlier attempt passed before a dispute voided it: its accepted output is still on disk
     int maxAttempt = 0;
     /// The last pass made to an earlier brief: before the node's contract was revised at its asking, or before a dispute re-opened it. What the ladder counts
-    /// (`briefAttempts`, local, frontier, answers, `...Tried`) is of the passes after it, so a re-opened node has its attempts, not what earlier work left of them.
+    /// (`briefAttempts`, local, frontier, `...Tried`) is of the passes after it, so a re-opened node has its attempts, not what earlier work left of them.
     int settledAt = 0;
     int localAttempts = 0, frontierAttempts = 0;
-    int taskAttempts = 0, voidedAttempts = 0;  ///< counted logical passes (what the node has spent) and separate non-work job incidents
-    int briefAttempts = 0;                     ///< those of them made to the present brief (after `settledAt`): what the ladder's limits are held to
+    int taskAttempts = 0, voidedAttempts = 0;  ///< the passes charged to the node over its whole life (`Envelope::lifetime` caps them) and separate non-work job incidents
+    int briefAttempts = 0;                     ///< those of them made to the present brief (after `settledAt`): what the per-brief limits are held to
     bool decomposeTried = false, rearchitectTried = false;
-    int answerJobs = 0, answersGiven = 0;   ///< the planner's jobs on this item's requests, and those that answered
     std::string latestTier;
     const JobRecord* latest = nullptr;              ///< the attempt-like job with the highest attempt number
 };

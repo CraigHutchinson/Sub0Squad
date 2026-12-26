@@ -36,6 +36,7 @@ std::string budgetReason(const StopInput& in)
 {
     const int limit = in.ceilingGranted && in.envelope.ceiling > in.envelope.passes ? in.envelope.ceiling : in.envelope.passes;
     if (limit > 0 && in.spent.passes >= limit) return std::format("passes {} of {}", in.spent.passes, limit);
+    if (in.envelope.lifetime > 0 && in.spent.lifetime >= in.envelope.lifetime) return std::format("passes {} of {} over every brief", in.spent.lifetime, in.envelope.lifetime);
     if (in.envelope.tokens > 0 && in.spent.tokens >= in.envelope.tokens) return std::format("tokens {:.0f} of {:.0f}", in.spent.tokens, in.envelope.tokens);
     if (in.envelope.costUnits > 0 && in.spent.costUnits >= in.envelope.costUnits) return std::format("cost {:.4f} of {:.4f}", in.spent.costUnits, in.envelope.costUnits);
     if (in.envelope.wallSeconds > 0 && in.spent.wallSeconds >= in.envelope.wallSeconds) return std::format("wall time {:.0f} s of {:.0f} s", in.spent.wallSeconds, in.envelope.wallSeconds);

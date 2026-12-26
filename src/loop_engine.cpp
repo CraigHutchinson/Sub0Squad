@@ -823,7 +823,7 @@ std::string critiqueAndDecide(const PassCtx& c, const LoopNode& node)
 
     // ---- critique -------------------------------------------------------------------------------------------------------
     const Envelope env = envelopeOf(process, *wf.plan, id, wf.spec.rootBudget);
-    const Spend spent = spendOf(id, c.settings.ledger, std::span<const JobRecord* const>{c.mine.of(id)}, node.view.taskAttempts);
+    const Spend spent = spendOf(id, c.settings.ledger, std::span<const JobRecord* const>{c.mine.of(id)}, node.view.briefAttempts, node.view.taskAttempts);
     const bool trivial = trivialNode(wf, process, item, pass, env, spent);
     const std::string authorActor = node.author ? actorOf(node.author->spec) : std::string{};
     std::string independence = process.critique.reviewer == "independent" && !trivial ? independenceFor(wf, c.st, process.critique.fallback, engineOf(authorActor)) : std::string{"mechanical"};
@@ -910,12 +910,12 @@ std::string critiqueAndDecide(const PassCtx& c, const LoopNode& node)
     }
     for (auto& f : findings) if (f.fingerprint.empty()) f.fingerprint = fingerprintOf(f.text, f.anchor);
     const MergedFindings merged = mergeFindings(findings);
-    std::vector<Finding> now, registered, declined, askParent;
+    std::vector<Finding> now, registered, declined, askParent, overturnedAgain;
     const int tokensLeft = leftPercent(env, spent, NodeFacts::tokens);
     bool extraTaken = false;
     std::map<std::string, std::string> ownerOf;   // fingerprint to the item whose files a registered finding needs ("" none): this node cannot act on it
     for (const Finding& f : merged.findings) {
-        if (stayDropped.contains(f.fingerprint)) continue;   // overturned by the arbitrator: said again, and still dropped
+        if (stayDropped.contains(f.fingerprint)) { overturnedAgain.push_back(f); continue; }   // overturned by the arbitrator: said again, and still not acted on
         if (const auto owner = wf.plan ? findingOwner(*wf.plan, item, f) : std::nullopt) {
             ownerOf.emplace(f.fingerprint, *owner);
             registered.push_back(f);
@@ -930,6 +930,16 @@ std::string critiqueAndDecide(const PassCtx& c, const LoopNode& node)
 
     // ---- the parent: what the guard or the scope cannot settle goes to the parent as a contract request -------------------------------
     std::string declinedRid;
+    if (env.lifetime > 0 && spent.lifetime >= env.lifetime) {   // a revised contract would need a pass the node no longer has: what was to be asked is registered
+        registered.insert(registered.end(), std::make_move_iterator(askParent.begin()), std::make_move_iterator(askParent.end()));
+        askParent.clear();
+        for (std::string& question : std::exchange(scopeQuestions, {})) {
+            Finding f;
+            f.id = "s" + std::to_string(registered.size() + 1); f.trace = "contract"; f.proposed = Disposition::registered; f.fingerprint = fingerprintOf(question, "");
+            f.text = std::move(question);
+            registered.push_back(std::move(f));
+        }
+    }
     if (!askParent.empty() || !scopeQuestions.empty()) {
         std::string detail = "'" + id + "' at pass " + std::to_string(pass) + " needs its parent to settle:";
         for (const auto& f : askParent) detail += "\n- " + f.text;
@@ -1029,7 +1039,9 @@ std::string critiqueAndDecide(const PassCtx& c, const LoopNode& node)
         w.endArray();
     };
     const auto spendOut = [&](json::Writer& w) {
-        w.key("spend").beginObject().kv("passes", spent.passes).kv("tokens", spent.tokens).kv("costUnits", spent.costUnits).kv("wallSeconds", spent.wallSeconds).endObject();
+        w.key("spend").beginObject().kv("passes", spent.passes).kv("tokens", spent.tokens).kv("costUnits", spent.costUnits).kv("wallSeconds", spent.wallSeconds);
+        if (spent.lifetime != spent.passes) w.kv("lifetime", spent.lifetime);   // the passes made to earlier briefs too
+        w.endObject();
     };
     const auto reasons = [&](json::Writer& w, const std::vector<std::string>& extra) {
         w.key("reasons").beginArray();
@@ -1058,6 +1070,7 @@ std::string critiqueAndDecide(const PassCtx& c, const LoopNode& node)
         for (const auto& f : declined) w.beginObject().kv("id", f.id).kv("reason", "declined by the reviewer").endObject();
         w.endArray();
         writeFindings(w, "askParent", askParent);
+        if (!overturnedAgain.empty()) writeFindings(w, "overturnedAgain", overturnedAgain);
         w.endObject();
     };
 

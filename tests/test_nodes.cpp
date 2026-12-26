@@ -341,6 +341,7 @@ static void budgets()
     CHECK(sb.tokens == 10 + 5 + 300 + 2 + 10 && sb.passes == 2);   // b, b.x (twice), b.y; not "ab"
     CHECK(std::abs(sb.costUnits - 0.02) < 1e-9);
     CHECK(std::abs(sb.wallSeconds - 40.5) < 1e-9);
+    CHECK(envelopeOf(proc, p, "a", flags).lifetime >= kLifetimeBriefs * proc.budget.leafPasses && spendOf("b", records, jobs, 2, 9).lifetime == 9);
     const Spend sx = spendOf("b.x", records, jobs, 1);
     CHECK(sx.tokens == 302 && sx.wallSeconds == 30);
     const Spend sr = spendOf("", records, jobs, 4);

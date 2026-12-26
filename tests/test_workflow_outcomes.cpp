@@ -240,6 +240,33 @@ int main()
             const auto& raised = s.wfs.find("w-000001")->requests;   // and the concern is closed as soon as the tests are written again and pass
             CHECK(raised.size() == 1 && raised[0].status == "answered" && raised[0].answeredBy == "harness" && raised[0].answer.contains("written again"));
         }
+        {   // A dispute gives a new brief, never a new life: at the node's lifetime what had passed stands, and no pass is started (calc-haiku-full-6)
+            SCENARIO("disputed-at-its-lifetime");
+            const Plan p = simPlan({{"a", "Work", "g", {"src/calc.js"}, {}, 1}, {"b", "Later", "g", {"src/ui.js"}, {"a"}, 1}});
+            LoopProcess once = builtinProcess("standard");
+            once.budget.leafPasses = 1;
+            Sim s = startSim(2, OffMachinePolicy::off, false, once);
+            for (const auto& id : s.run(s.step())) s.finishJob(id, JobState::succeeded);   // the planner
+            s.feed("workflowPlanned", wfbody::planned("w-000001", p));
+            const auto pass = [&](int attempt, JobState judged) {   // the pass and its gate; the job of `b`, once started, stays running
+                for (const char* role : {"agent", "gate"})
+                    for (const auto& id : s.run(s.step()))
+                        if (const JobRecord* j = s.job(id); j->spec.item == "a" && j->spec.role == role && j->spec.attempt == attempt)
+                            s.finishJob(id, std::string_view{role} == "gate" ? judged : JobState::succeeded, std::string_view{role} == "gate" && judged == JobState::failed ? "{\"code\":1}" : "");
+                s.run(s.step());
+            };
+            const auto dispute = [&](int attempt) { s.feed("workflowDecision", wfbody::decision("w-000001", "a", attempt, "disputed", "local", "{}")); };
+            pass(1, JobState::succeeded);
+            dispute(1);
+            pass(2, JobState::failed);
+            CHECK_EQ(count(s, "restored"), 1);
+            dispute(2);
+            const auto acts = s.step();
+            CHECK(std::ranges::none_of(acts, [](const WorkflowAction& x) { return x.kind == WorkflowAction::Kind::startJob && x.job.item == "a"; }));
+            s.run(acts);
+            CHECK_EQ(count(s, "restored"), 2);
+            CHECK(std::ranges::none_of(s.step(), [](const WorkflowAction& x) { return x.kind == WorkflowAction::Kind::startJob && x.job.item == "a"; }));
+        }
         {   // A tester re-opened by a dispute has the attempts of a new brief: one that fails its gate is repaired, not given up for the disputed tests
             // (calc-haiku-full-4: its one pass fixed what was disputed and was refused for something else; the old tests came back, twice).
             SCENARIO("disputed-tests-are-repaired");

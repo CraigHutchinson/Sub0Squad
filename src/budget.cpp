@@ -62,6 +62,7 @@ Envelope envelopeOf(const LoopProcess& process, const Plan& plan, std::string_vi
         env.passes = narrowedPasses ? own : kind;
         // passes beyond the limit need an arbitrator, and only a leaf that did not narrow itself may ask for them
         env.ceiling = !branch && !narrowedPasses && process.budget.ceiling > env.passes ? process.budget.ceiling : 0;
+        env.lifetime = branch ? 0 : std::max(process.budget.ceiling, kLifetimeBriefs * process.budget.leafPasses);
         env.tokens = narrowed(share.tokens, static_cast<double>(item->budget.tokens));
         env.costUnits = narrowed(share.costUnits, item->budget.costUnits);
         env.wallSeconds = narrowed(share.wallSeconds, static_cast<double>(item->budget.wallSeconds));
@@ -87,10 +88,11 @@ std::string budgetProblem(const LoopProcess& process, const Plan& plan, const En
     return {};
 }
 
-Spend spendOf(std::string_view node, std::span<const LedgerRecord> ledger, std::span<const JobRecord* const> jobs, int passes)
+Spend spendOf(std::string_view node, std::span<const LedgerRecord> ledger, std::span<const JobRecord* const> jobs, int passes, int lifetime)
 {
     Spend s;
     s.passes = passes;
+    s.lifetime = lifetime;
     for (const LedgerRecord& r : ledger)
         if (inSubtree(node, r.item)) { s.tokens += r.tokensIn + r.tokensOut; s.costUnits += r.costUnits; }
     for (const JobRecord* j : jobs)

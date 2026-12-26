@@ -843,6 +843,7 @@ int main()
             failed = hasDecision(acts, "fail");
         }
         CHECK(restored && !failed);
+        CHECK(std::ranges::none_of(acts, [](const WorkflowAction& a) { return a.kind == WorkflowAction::Kind::startJob && a.job.item == "a"; }));   // restored is done: no pass beside it
         s.run(acts);
         acts = s.step();
         CHECK(std::ranges::any_of(acts, [](const WorkflowAction& a) { return a.kind == WorkflowAction::Kind::startJob && a.job.role == "integrator"; }));

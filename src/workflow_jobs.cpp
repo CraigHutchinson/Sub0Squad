@@ -10,6 +10,7 @@
 #include "json_util.hpp"
 
 #include "sub0squad/attempt_failure.hpp"
+#include "sub0squad/budget.hpp"
 #include "sub0squad/fixtures.hpp"
 #include "sub0squad/harness_diagnostics.hpp"
 #include "sub0squad/kit_snapshot.hpp"
@@ -98,8 +99,11 @@ bool terminalJob(const JobRecord* j) { return isTerminal(j->state); }
 Disputed disputedOf(const WorkflowRecord& wf, const std::string& item)
 {
     Disputed out;
-    for (const auto& d : wf.decisions) if (d.item == item && d.action == "disputed") out.at = std::max(out.at, d.attempt);
-    for (const auto& d : wf.decisions) if (d.item == item && d.action == "restored" && d.attempt > out.at) out.restored = true;
+    for (const auto& d : wf.decisions) {   // in the order they were made: a node may be disputed, and put back, at the pass it was restored at
+        if (d.item != item) continue;
+        if (d.action == "disputed") { out.at = std::max(out.at, d.attempt); out.restored = false; }
+        else if (d.action == "restored" && d.attempt >= out.at) out.restored = true;
+    }
     return out;
 }
 
@@ -138,7 +142,7 @@ NodeView viewOf(const WorkItem& it, const Mine& mine, const WorkflowRecord& wf)
     NodeView v;
     v.item = &it;
     const Disputed disputed = disputedOf(wf, it.id);
-    std::set<int> taskPasses, briefPasses, localPasses, frontierPasses;
+    std::set<int> taskPasses, briefPasses, localPasses, frontierPasses, answerPasses, answered;
     // Passes made against a contract that the parent has since revised (the send-back of a failing leaf) count against no budget of the new one, nor do those
     // before a dispute re-opened the node (calc-haiku-full-4: a tester sent its tests back had one pass, no repair, and the disputed tests were restored).
     int oldContract = 0;
@@ -162,13 +166,13 @@ NodeView viewOf(const WorkItem& it, const Mine& mine, const WorkflowRecord& wf)
             const bool ofThisBrief = pass > v.settledAt;
             if (voidsTaskAttempt(*j) || (role == "agent" && harnessVoided.contains(pass))) ++v.voidedAttempts;
             else {
-                if (pass > oldContract) taskPasses.insert(pass);
+                taskPasses.insert(pass);
+                if (role == "answer") { answerPasses.insert(pass); if (j->state == JobState::succeeded) answered.insert(pass); }
                 if (ofThisBrief) briefPasses.insert(pass);
                 if (ofThisBrief && role == "agent") (j->spec.tier == "frontier-stub" ? frontierPasses : localPasses).insert(pass);
             }
             if (role == "decompose" && ofThisBrief) v.decomposeTried = true;
             if (role == "rearchitect" && ofThisBrief) v.rearchitectTried = true;
-            if (role == "answer" && ofThisBrief) { ++v.answerJobs; if (j->state == JobState::succeeded) ++v.answersGiven; }
             if (!v.latest || j->spec.attempt >= v.latest->spec.attempt) { v.latest = j; v.latestTier = j->spec.tier; }
         } else if (role == "repair-review") {
             v.repairReview = j;
@@ -188,9 +192,15 @@ NodeView viewOf(const WorkItem& it, const Mine& mine, const WorkflowRecord& wf)
     // A disputed item whose re-run could not pass keeps its earlier accepted version: the dispute ended with the decision "restored".
     if (v.restorable && disputed.restored) v.accepted = true;
     v.gatePassed = v.accepted;
-    v.taskAttempts = static_cast<int>(taskPasses.size());
-    v.briefAttempts = static_cast<int>(briefPasses.size());
-    v.localAttempts = static_cast<int>(localPasses.size());
+    // A mend's pass is the harness's work, and an attempt that asked and was answered, with the planner's pass on it, is not the author's: none is charged,
+    // whoever reads the count and over whichever passes.
+    const auto charged = [&](const std::set<int>& passes, int after, bool answers) {
+        const auto since = [&](const std::set<int>& of) { return static_cast<int>(std::distance(of.upper_bound(after), of.end())); };
+        return std::max(0, static_cast<int>(passes.size()) - mendsApplied(wf, it.id, {}, after) - since(answered) - (answers ? since(answerPasses) : 0));
+    };
+    v.taskAttempts = charged(taskPasses, 0, true);
+    v.briefAttempts = charged(briefPasses, v.settledAt, true);
+    v.localAttempts = charged(localPasses, v.settledAt, false);
     v.frontierAttempts = static_cast<int>(frontierPasses.size());
     return v;
 }
@@ -1138,6 +1148,13 @@ bool refereed(const WorkflowRecord& wf, const WorkflowSettings& st, const NodeRu
     return false;
 }
 
+/// Whether the node has used every pass it may ever have (`Envelope::lifetime`), whatever its present brief has left.
+static bool lifetimeSpent(const NodeCtx& nc, const NodeView& v)
+{
+    const Envelope env = envelopeOf(nc.wf.spec.process, *nc.wf.plan, v.item->id, nc.wf.spec.rootBudget);
+    return env.lifetime > 0 && v.taskAttempts >= env.lifetime;
+}
+
 void advanceLeaf(const NodeCtx& nc, const NodeView& v, std::vector<WorkflowAction>& out, std::string& failedNode)
 {
     const WorkflowRecord& wf = nc.wf;
@@ -1163,6 +1180,10 @@ void advanceLeaf(const NodeCtx& nc, const NodeView& v, std::vector<WorkflowActio
         const int n = v.maxAttempt;
         const JobRecord* latest = v.latest;
         const DecisionRecord* d = decisionFor(wf, v.item->id, n);
+        // A pass can hold more decisions after the first (sent back to its parent; accepted or restored, then disputed): the one that ends it, or that re-opens
+        // it, is the one to act on.
+        for (const auto& later : wf.decisions)
+            if (later.item == v.item->id && later.attempt == n && (later.action == "fail" || later.action == "deferred" || later.action == "disputed")) d = &later;
         const bool disputed = d && d->action == "disputed";
         bool failed = false;
         const std::string& role = latest->spec.role;
@@ -1310,17 +1331,15 @@ void advanceLeaf(const NodeCtx& nc, const NodeView& v, std::vector<WorkflowActio
         if (!d && (failed || disputed)) {
             DecisionContext ctx;
             ctx.workflow = wf.id; ctx.item = v.item->id; ctx.attempt = n;
-            const int mended = mendsApplied(wf, v.item->id, {}, v.settledAt);   // a mend's attempt is the harness's work: it counts against no budget of the ladder
             const int failovers = failoversApplied(wf, v.item->id, n);   // horizontal provider failovers do not consume task attempts
-            // An attempt that asked and was answered, and the planner's job on it, count against no budget either.
-            ctx.localAttempts = std::max(0, v.localAttempts - mended - v.answersGiven); ctx.frontierAttempts = v.frontierAttempts;
+            ctx.localAttempts = v.localAttempts; ctx.frontierAttempts = v.frontierAttempts;
             ctx.failedRole = role == "agent" ? (latest->state != JobState::succeeded ? "agent" : "gate") : role;
             ctx.failure = std::string{toString(latest->state)} + (latest->note.empty() ? "" : ": " + latest->note);
             ctx.complexity = v.item->complexity;
             ctx.frontier = st.offMachine.policy;
             ctx.maxLocalAttempts = wf.spec.maxLocalAttempts;
             ctx.depth = static_cast<int>(std::count(v.item->id.begin(), v.item->id.end(), '.'));
-            ctx.totalAttempts = std::max(0, v.briefAttempts - mended - v.answersGiven - v.answerJobs);
+            ctx.totalAttempts = v.briefAttempts;
             if (wf.spec.ladder.has_value()) {
                 ctx.providerHops = failovers;
                 ctx.maxProviderHops = wf.spec.ladder->maxProviderHopsPerAttempt;
@@ -1387,11 +1406,17 @@ void advanceLeaf(const NodeCtx& nc, const NodeView& v, std::vector<WorkflowActio
             for (const auto& depId : v.item->deps) { const WorkItem* dep = plan.find(depId); if (dep && workOf(*dep) == Work::tests) { tester = dep; ctx.hasTestDep = true; break; } }
             if (tester && role == "agent" && rules.requests) ctx.concernDisputesTests = concernDisputesTests(latest->exitJson, tester->files);
             const std::array infrastructureMoves{Move::pauseHarness, Move::failoverProvider};
-            Decision dec = ctx.failureClass && !burnsTaskAttempt(*ctx.failureClass)
-                ? chooseMove(ctx, infrastructureMoves) : chooseMove(ctx, rules.moves);
+            const bool infrastructure = ctx.failureClass && !burnsTaskAttempt(*ctx.failureClass);
+            Decision dec = infrastructure ? chooseMove(ctx, infrastructureMoves) : chooseMove(ctx, rules.moves);
+            const bool spent = !infrastructure && lifetimeSpent(nc, v);   // no brief, strategy or parent gives a node more than its lifetime
+            if (spent) {
+                dec = Decision{};
+                dec.action = Action::fail;
+                dec.reasons.push_back("the node's lifetime is spent (" + std::to_string(v.taskAttempts) + " passes over every brief it was given)");
+            }
             std::string repairGuidance;
             const auto adaptive = std::ranges::find(rules.moves, Move::adaptiveRepair);
-            if (adaptive != rules.moves.end() && !disputed && !v.restorable && role == "agent" && ctx.failedRole == "gate" && ctx.codeNode() && ctx.totalAttempts < ctx.maxTotalAttempts) {
+            if (adaptive != rules.moves.end() && !spent && !disputed && !v.restorable && role == "agent" && ctx.failedRole == "gate" && ctx.codeNode() && ctx.totalAttempts < ctx.maxTotalAttempts) {
                 const JobRecord* currentGate = nullptr;
                 for (const JobRecord* g : v.gates) if (g->spec.attempt == n) currentGate = g;
                 const auto taskFailure = [](const JobRecord& gate) {
@@ -1485,10 +1510,10 @@ void advanceLeaf(const NodeCtx& nc, const NodeView& v, std::vector<WorkflowActio
             const bool restore = v.restorable && (dec.action == Action::fail || ((ctx.repeatedFailure || ctx.stuckNearPass) && v.briefAttempts >= 4));
             const auto order = strategyOrder(wf, workRoute(wf, *v.item), v.item->id, n, rules.strategies);
             const int usedStrategies = strategiesUsed(wf, v.item->id);
-            const bool thinkFirst = dec.action == Action::think;   // the policy chose the first strategy itself (a stuck near pass); recorded as that strategy
-            const bool strategy = thinkFirst || (dec.action == Action::fail && !restore && usedStrategies < static_cast<int>(order.size()));  // the manager acts before anyone is asked
+            const bool thinkFirst = !restore && dec.action == Action::think;   // the policy chose the first strategy itself (a stuck near pass); recorded as that strategy
+            const bool strategy = thinkFirst || (dec.action == Action::fail && !restore && !spent && usedStrategies < static_cast<int>(order.size()));  // the manager acts before anyone is asked
             const std::string strategyName = thinkFirst ? "think" : strategy ? order[static_cast<std::size_t>(usedStrategies)] : std::string{};
-            const bool sendBack = dec.action == Action::fail && !restore && !strategy && rules.sendBack &&
+            const bool sendBack = dec.action == Action::fail && !restore && !strategy && !spent && rules.sendBack &&
                 std::ranges::none_of(wf.decisions, [&](const DecisionRecord& r) { return r.item == v.item->id && r.action == "sendBack"; });
             const bool defer = dec.action == Action::fail && !restore && !strategy && !sendBack && wf.spec.ask;  // governance on and every strategy tried: ask the owner instead of failing
             // Nothing left to try on code that nearly passes: a process that says so takes it, with the tests it fails declared as gaps, rather than losing the run.
@@ -1520,6 +1545,7 @@ void advanceLeaf(const NodeCtx& nc, const NodeView& v, std::vector<WorkflowActio
             rec.decisionJson = toJson(ctx, dec);
             rec.note = repairGuidance;
             out.push_back(std::move(rec));
+            if (restore) return;   // the node is accepted as it was: nothing the ladder chose is started
             switch (dec.action) {
                 case Action::think:
                 case Action::fail:
@@ -1541,7 +1567,7 @@ void advanceLeaf(const NodeCtx& nc, const NodeView& v, std::vector<WorkflowActio
                         rq.request.detail = "Every rung of the ladder was tried (" + std::to_string(ctx.totalAttempts) + " attempts). Last failure: " + ctx.failure + ". " + (dec.reasons.empty() ? std::string{} : dec.reasons.front() + ".");
                         rq.request.options = {"retry with my guidance", "stop the workflow"};
                         out.push_back(std::move(rq));
-                    } else if (!restore && !sendBack) failedNode = v.item->id;
+                    } else if (!sendBack) failedNode = v.item->id;
                     break;
                 case Action::retry: case Action::escalate: out.push_back(start(agentJob(wf, st, *v.item, n + 1, dec.tier.empty() ? "local" : dec.tier, rules.author, rules.wall))); break;
                 case Action::failover: {   // a hop spends no task attempt: the next attempt stays on this rung, read from the decision just recorded
@@ -1583,9 +1609,18 @@ void advanceLeaf(const NodeCtx& nc, const NodeView& v, std::vector<WorkflowActio
             return;
         }
         if (!d) return;
-        // An attempt sent back to its parent records more decisions after the first: the one that ends it (failed, or left to the owner) is the one to act on.
-        for (const auto& later : wf.decisions)
-            if (later.item == v.item->id && later.attempt == n && (later.action == "fail" || later.action == "deferred")) d = &later;
+        if (d->action == "disputed" && v.restorable && lifetimeSpent(nc, v)) {   // asked to improve with nothing left to do it with: what passed stands
+            WorkflowAction rec;
+            rec.kind = WorkflowAction::Kind::recordDecision;
+            rec.item = v.item->id; rec.attempt = n; rec.decisionAction = "restored"; rec.decisionTier = "local";
+            json::Writer w;
+            w.beginObject().kv("action", "restored").key("reasons").beginArray()
+                .str("the node's lifetime is spent (" + std::to_string(v.taskAttempts) + " passes): the version that had passed stands").endArray()
+                .key("inputs").beginObject().kv("item", v.item->id).kv("attempt", n).endObject().endObject();
+            rec.decisionJson = w.take();
+            out.push_back(std::move(rec));
+            return;
+        }
         // A decision is recorded; act on it if its follow-up job has not been submitted yet.
         if (d->action == "fail") failedNode = v.item->id;
         else if (d->action == "sendBack" || d->action == "askParent") return;   // the parent is being asked: the loop drives that
