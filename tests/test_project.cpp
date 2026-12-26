@@ -133,6 +133,24 @@ int main(int, char** argv)
         CHECK(after.find("[rolled back] dev-b (value 3): show the total") != std::string::npos && after.find("[taken up]") == std::string::npos);
         CHECK(nextRound(Enhancement::fromJson(slurp(dir / "enhancement.json")), found, 3, 1).pending.empty());
         std::filesystem::remove_all(dir);
+        // What a round took up and did not land is not asked of that node again in other words; a round none of whose nodes improved ends the stage.
+        Enhancement tried;
+        const RegisteredFinding page{"dev-a", "dev-a|p1", "index.html shows no error", "", 2, "", {"index.html"}};
+        const RegisteredFinding reworded{"dev-a", "dev-a|p2", "an error in index.html is not shown", "", 2, "", {"index.html"}};
+        const RegisteredFinding fresh{"dev-a", "dev-a|p3", "a.js reads no empty case", "", 2, "", {"src/a.js"}};
+        const RegisteredFinding old{"dev-b", "dev-b|p4", "said of an earlier pass", "", 3, "", {}, true};
+        tried = nextRound({}, {page, {"dev-b", "dev-b|p5", "show the total", "", 2}, old}, 3, 1);
+        CHECK(tried.taken.size() == 2 && !tried.taken.contains("dev-b|p4"));
+        CHECK(withEnhancementSection("", tried).contains("[not of the accepted pass] dev-b"));
+        tried.reopened = {{"dev-a", 4}, {"dev-b", 2}};
+        CHECK(settledRound(tried, [](const std::string&) { return 4; }).unlanded.empty());   // not applied yet
+        tried.pending.clear();
+        const Enhancement half = settledRound(Enhancement::fromJson(tried.toJson()), [](const std::string& node) { return node == "dev-a" ? 4 : 3; });
+        CHECK(!half.ended && half.unlanded.size() == 1 && half.unlanded.at("dev-a").contains("index.html"));
+        const Enhancement next = nextRound(half, {page, reworded, fresh}, 3, 1);
+        CHECK(next.latest == std::set<std::string>{"dev-a|p3"});
+        const Enhancement none = settledRound(tried, [](const std::string& node) { return node == "dev-a" ? 4 : 2; });
+        CHECK(none.ended && nextRound(none, {fresh}, 3, 1).pending.empty());
     }
     {   // a finding that needs another node's files is registered for that node, whatever its reviewer proposed, and never re-opens the node it was found on
         using namespace sub0squad;
@@ -172,6 +190,11 @@ int main(int, char** argv)
         };
         CHECK(concernFor("test-parse") != withConcerns.end() && concernFor("test-parse")->from == "dev-parse" && concernFor("test-parse")->text.contains("(missing)"));
         CHECK(concernFor("dev-parse") != withConcerns.end() && concernFor("dev-parse")->text.contains("trim once"));
+        // both concerns are of pass 2, the finding of pass 1: only what was said of the accepted pass is taken up
+        recorded::put(dir / "nodes" / "dev-parse" / "accepted.json", "{\"attempt\":2}");
+        const auto ofAccepted = registeredFindings(dir);
+        CHECK_EQ(ofAccepted.size(), std::size_t{3});
+        for (const RegisteredFinding& r : ofAccepted) CHECK(r.elsewhere == !r.text.starts_with("a worker's concern"));
         CHECK(withEnhancementSection("", nextRound({}, withConcerns, 0, 1)).contains("[open] test-parse (value 2, raised on dev-parse): a worker's concern (missing)"));
         std::filesystem::remove_all(dir);
     }

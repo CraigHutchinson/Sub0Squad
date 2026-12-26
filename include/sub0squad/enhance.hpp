@@ -2,11 +2,17 @@
 /// @file enhance.hpp
 /// The enhancement stage (`enhance`): after the whole is validated, what reviewers proposed to keep for later (`register`) is taken up. The tool picks the
 /// findings not yet taken, one guidance text per accepted node, and writes them to `<sandbox>/enhancement.json` (`enhancement-1`); the daemon re-opens those
-/// nodes with that guidance, which also re-runs integration and validation. Each finding is taken once, so the rounds converge: a round that finds nothing new
-/// ends the stage. No model is called here.
+/// nodes with that guidance, which also re-runs integration and validation. No model is called here.
+///
+/// The rounds end by themselves. Each finding is taken once, and only when it was raised on the pass that was accepted: what an earlier pass said was
+/// answered by those after it, and a pass that was not taken speaks of work that is not there. What a round took up and did not land (the node was put back
+/// to the version it had) is not asked of that node again in other words: such a matter is known by the node and the files it names (calc-haiku-full-6:
+/// three rounds re-opened one node for one untestable check, worded anew each time). A round that was taken back, or whose every node was put back, ends
+/// the stage.
 
 #include <cstddef>
 #include <filesystem>
+#include <functional>
 #include <map>
 #include <set>
 #include <string>
@@ -21,6 +27,8 @@ struct RegisteredFinding
     std::string node, key, text, anchor;
     int value = 1;
     std::string from{};
+    std::set<std::string> files{};   ///< the plan's files it names: with the node, what the matter is
+    bool elsewhere = false;          ///< raised on a pass that is not the accepted one (replaced, or never taken): reported, never taken up
 };
 
 /// What `enhancement.json` holds: the rounds taken, every finding registered so far, the keys already taken up and the guidance still to apply.
@@ -32,6 +40,9 @@ struct Enhancement
     std::map<std::string, std::string> pending;   ///< node id to guidance
     std::set<std::string> latest;                 ///< the keys the latest round took
     std::set<std::string> rolledBack;             ///< taken keys whose round was taken back: not tried again, and reported as that
+    std::map<std::string, int> reopened;          ///< the nodes the latest round re-opened, each with the pass it had accepted then
+    std::map<std::string, std::set<std::string>> unlanded;   ///< by node, the files named by what was taken up for it and did not land
+    bool ended = false;                           ///< no more rounds: the last one was taken back, or none of its nodes was improved
 
     [[nodiscard]] std::string toJson() const;
     /// An empty record when `text` is not one.
@@ -42,16 +53,21 @@ struct Enhancement
 /// also each finding another node's files are needed for, whatever its reviewer proposed, registered for that node; and each concern a worker raised on an
 /// accepted node (its passes' `concerns.md`), for the node whose file it names, else for the node it was raised on. So nothing a worker said is lost once its
 /// node is accepted: the report lists it, and an enhancement round (none at scope `asked`) gives it to that node, one guidance line of at most half its room.
+/// Each says whether it was raised on another pass than its raiser's accepted one (`elsewhere`), and the plan's files it names.
 [[nodiscard]] std::vector<RegisteredFinding> registeredFindings(const std::filesystem::path& sandbox);
 
-/// The next round after `previous`: guidance per node for the findings not yet taken whose value is at least `minValue`; nothing once `rounds` have been
-/// taken. A node's guidance stays within `limit` characters (the retry guidance limit); what does not fit waits for a later round.
+/// `record` once its latest round is over: `acceptedPass` gives the pass a node has accepted now (0: not known). A node still at the pass it was re-opened
+/// with was put back, so what the round took up for it did not land; when that is every node, the stage ends.
+[[nodiscard]] Enhancement settledRound(Enhancement record, const std::function<int(const std::string&)>& acceptedPass);
+
+/// The next round after `previous` (settled): guidance per node for the findings of accepted passes not yet taken whose value is at least `minValue`, but
+/// those whose matter did not land before; nothing once `rounds` have been taken or the stage has ended. A node's guidance stays within `limit` characters (the retry guidance limit); what does not fit waits for a later round.
 [[nodiscard]] Enhancement nextRound(const Enhancement& previous, const std::vector<RegisteredFinding>& found, int rounds, int minValue, std::size_t limit = 4000);
 
 /// The report's section on enhancements: every registered finding and whether it was taken up. Replaces an earlier section of the same report.
 [[nodiscard]] std::string withEnhancementSection(const std::string& report, const Enhancement& record);
 
-/// The latest round was taken back (it did not integrate or validate): records that and says so in the report.
+/// The latest round was taken back (it did not integrate or validate): records that, ends the stage and says so in the report.
 void noteEnhancementRolledBack(const std::filesystem::path& sandbox);
 
 /// `sub0squad enhance --workflow-dir DIR [--rounds N] [--min-value N]`: exit 0 with `enhancement.json` written, 64 on usage error.

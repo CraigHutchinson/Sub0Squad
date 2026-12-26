@@ -30,8 +30,7 @@ std::string builtBy(const fs::path& dir, const std::string& itemId)
 {
     const std::string accepted = readArtefact(dir, artefact::acceptance, {itemId});
     if (accepted.empty()) return {};
-    const auto at = accepted.find("\"attempt\":");
-    const int attempt = at == std::string::npos ? 0 : std::atoi(accepted.c_str() + at + 10);
+    const int attempt = acceptedPassIn(accepted);
     const std::string agent = slurp(WorkflowLayout{dir}.passDir(itemId, attempt) / "agent.json");
     if (agent.empty()) return fs::exists(WorkflowLayout{dir}.passDir(itemId, attempt) / "fork.json") ? "model" : "parts";   // forked sections write fork.json; a coordinator has no agent step
     if (agent.find("\"tier\":\"frontier-stub\"") != std::string::npos) return "stub";
@@ -42,14 +41,20 @@ std::string builtBy(const fs::path& dir, const std::string& itemId)
 /// True when the accepted attempt's agent sent its prompts off this machine (agent.json `offMachine`, GW8). A fork attempt says so in fork.json.
 bool builtOffMachine(const fs::path& dir, const std::string& itemId)
 {
-    const std::string accepted = readArtefact(dir, artefact::acceptance, {itemId});
-    const auto at = accepted.find("\"attempt\":");
-    if (at == std::string::npos) return false;
-    const fs::path attempt = WorkflowLayout{dir}.passDir(itemId, std::atoi(accepted.c_str() + at + 10));
+    const int pass = acceptedPassIn(readArtefact(dir, artefact::acceptance, {itemId}));
+    if (pass == 0) return false;
+    const fs::path attempt = WorkflowLayout{dir}.passDir(itemId, pass);
     return slurp(attempt / "agent.json").find("\"offMachine\":true") != std::string::npos || slurp(attempt / "fork.json").find("\"offMachine\":true") != std::string::npos;
 }
 
 }  // namespace
+
+int acceptedPassIn(std::string_view acceptance)
+{
+    constexpr std::string_view key = "\"attempt\":";
+    const auto at = acceptance.find(key);
+    return at == std::string_view::npos ? 0 : std::atoi(std::string{acceptance.substr(at + key.size(), 12)}.c_str());
+}
 
 std::string provenanceMarkdown(const Plan& plan, const fs::path& dir)
 {
@@ -59,11 +64,11 @@ std::string provenanceMarkdown(const Plan& plan, const fs::path& dir)
         const std::string by = builtBy(dir, it.id);
         if (builtOffMachine(dir, it.id)) ++offMachine;
         const std::string accepted = readArtefact(dir, artefact::acceptance, {it.id});
-        const auto at = accepted.find("\"attempt\":");
+        const int pass = acceptedPassIn(accepted);
         const auto ranAt = accepted.find("\"tests\":"), failAt = accepted.find("\"failing\":");
         const std::string checked = ranAt == std::string::npos ? std::string{"-"} :
             std::to_string(std::atoi(accepted.c_str() + ranAt + 8)) + " test(s), " + (failAt == std::string::npos ? std::string{"?"} : std::to_string(std::atoi(accepted.c_str() + failAt + 10))) + " failing";
-        md += "| " + it.id + " | " + (by.empty() ? std::string{"(not accepted)"} : by) + " | " + (at == std::string::npos ? std::string{"-"} : std::to_string(std::atoi(accepted.c_str() + at + 10))) + " | " + checked + " |\n";
+        md += "| " + it.id + " | " + (by.empty() ? std::string{"(not accepted)"} : by) + " | " + (pass == 0 ? std::string{"-"} : std::to_string(pass)) + " | " + checked + " |\n";
         if (by == "model") ++model; else if (by == "stub") ++stub; else if (by == "mock") ++mock;
         if (by == "model" || by == "stub" || by == "mock") ++leaves;
     }

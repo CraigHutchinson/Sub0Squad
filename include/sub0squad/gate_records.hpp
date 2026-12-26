@@ -14,6 +14,7 @@
 #include <optional>
 #include <set>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -25,6 +26,9 @@ struct AcceptedFile
     std::string text;
     std::string item;
 };
+
+/// The pass an acceptance record (`accepted.json`) says was accepted; 0 when it names none.
+[[nodiscard]] int acceptedPassIn(std::string_view acceptance);
 
 /// The accepted work of a workflow as ONE project: what the items of `only` (nullptr: every item) have had accepted, by project path. Items are taken in plan
 /// order, so a later item's file wins the same way for every reader: a gate's workspace, the product and what a worker reads.
