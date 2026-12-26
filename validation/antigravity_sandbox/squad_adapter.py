@@ -2,7 +2,8 @@
 """Sub0Squad cli-adapter: one hosted model request per job, so Squad's off-machine call count stays true.
 
 A ``qwen*`` model goes through its loopback bridge (qwen_bridge.py, which holds the key), a ``claude*`` model through
-validation/engines/claude_bridge.py (``SUB0SQUAD_CLAUDE_BRIDGE``, default port 8193). Each bridge holds its run's spend cap, so the workers and every
+validation/engines/claude_bridge.py (``SUB0SQUAD_CLAUDE_BRIDGE``, default port 8193), and a ``gemini*`` model through
+validation/engines/gemini_bridge.py (``SUB0SQUAD_GEMINI_BRIDGE``, default port 8195). Each bridge holds its run's spend cap, so the workers and every
 other role of a run spend from one budget, and each reports what a call wrote to and read from the provider's prompt cache and what it cost. The prompt is the work card from plan.json, the files the
 card includes, the files to write as they stand, the earlier draft and how the passes went. Why the last attempt failed and what a review asks are in
 Squad's own text (``promptText``), which alone knows whether a verdict still holds. A reviewed repair starts from the best judged coherent draft. Only
@@ -22,7 +23,11 @@ import urllib.request
 sys.path[:0] = [str(Path(__file__).resolve().parent), str(Path(__file__).resolve().parent.parent)]   # beside this file when copied, else validation/
 import run_record  # noqa: E402
 
-BRIDGES = {"qwen": "http://127.0.0.1:8095/v1", "claude": os.environ.get("SUB0SQUAD_CLAUDE_BRIDGE", "http://127.0.0.1:8193/v1")}
+BRIDGES = {
+    "qwen": "http://127.0.0.1:8095/v1",
+    "claude": os.environ.get("SUB0SQUAD_CLAUDE_BRIDGE", "http://127.0.0.1:8193/v1"),
+    "gemini": os.environ.get("SUB0SQUAD_GEMINI_BRIDGE", "http://127.0.0.1:8195/v1"),
+}
 LIMIT = 60000  # characters of one included file
 PROMPT_BUDGET = (65536 - 24000) * 3  # conservative input estimate, reserving the existing completion allowance
 SYSTEM = (
@@ -39,7 +44,7 @@ SPECIALIST_SYSTEM = SYSTEM.replace(
 # What a more capable model is told beside the shared instructions: a way to say what the harness lacks, which the run report counts (run_kpis.py).
 NEED_TOOL = ("\nIf doing this well needs a tool or information you were not given (a command to run, a page to look at, a file not shown), say "
              "what and why in a === CONCERN: need-tool === block before the files, then do all you can without it.")
-SYSTEM_EXTRA = {"claude": NEED_TOOL}
+SYSTEM_EXTRA = {"claude": NEED_TOOL, "gemini": NEED_TOOL}
 FILE = re.compile(r"^=== (FILE|EDIT): (\S+) ===\n", re.M)
 FOOTER = re.compile(r"^=== END(?: (?:FILE|EDIT))? ===$", re.M)
 HUNK = re.compile(r"^<<<<<<< SEARCH\n(.*?)\n=======\n(.*?)\n>>>>>>> REPLACE$", re.M | re.S)
@@ -362,6 +367,12 @@ def ask_claude(model, prompt, system=SYSTEM):
                                               messages=[dict(role="system", content=system), dict(role="user", content=prompt)]))
 
 
+def ask_gemini(model, prompt, system=SYSTEM):
+    """No sampling settings (agy takes model slug + prompt); the reply limit counts thinking."""
+    return ask_bridge(BRIDGES["gemini"], dict(model=model, max_tokens=32000,
+                                              messages=[dict(role="system", content=system), dict(role="user", content=prompt)]))
+
+
 def write_files(reply, allowed, root, base_contents=None, complete=False):
     """Write the reply's allowed files under ``root`` (supporting === FILE === and === EDIT === blocks). Returns the names written.
     ``complete`` says the model stopped by itself, so a last block without its END line is a whole one. A reply continued over turns may
@@ -414,7 +425,7 @@ def write_files(reply, allowed, root, base_contents=None, complete=False):
     return list(written)
 
 
-PROVIDERS = {"qwen": ask_qwen, "claude": ask_claude}  # model name prefix to its one-request call; add a vendor here
+PROVIDERS = {"qwen": ask_qwen, "claude": ask_claude, "gemini": ask_gemini}  # model name prefix to its one-request call; add a vendor here
 
 
 def provider(model):

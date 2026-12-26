@@ -10,9 +10,12 @@ int main()
     {   // a spent subscription limit is a used-up quota, whatever status carried it (calc-haiku-10, calc-haiku-full-2: HTTP 502, and the runs failed)
         using sub0squad::FailureClass;
         for (const char* text : {"engine returned HTTP 502: {\"error\": \"engine_unavailable: claude reported an error: success You've hit your 5-hour limit \u00b7 resets 12:30am\"}",
-                                 "You've hit your weekly limit \u00b7 resets Mon 9am", "Claude AI usage limit reached", "engine returned HTTP 402: spend cap"})
+                                 "You've hit your weekly limit \u00b7 resets Mon 9am", "Claude AI usage limit reached", "engine returned HTTP 402: spend cap",
+                                 "RESOURCE_EXHAUSTED: quota exceeded", "Gemini Models Five Hour Limit reached \u00b7 resets 15:30"})
             CHECK(sub0squad::providerStop(text) == FailureClass::quotaExhausted);
         CHECK(sub0squad::classifyProviderError("You've hit your Opus limit") == FailureClass::quotaExhausted);
+        CHECK(sub0squad::classifyProviderError("RESOURCE_EXHAUSTED: quota exceeded") == FailureClass::quotaExhausted);
+        CHECK(sub0squad::classifyProviderError("Gemini Models Five Hour Limit reached \u00b7 resets 15:30") == FailureClass::quotaExhausted);
         CHECK(sub0squad::providerStop("engine returned HTTP 401: no") == FailureClass::authRequired);
         for (const char* text : {"engine returned HTTP 502: bad gateway", "engine returned HTTP 429: all bridge slots busy", "the reply reached its token limit", "rate limit, try later", ""})
             CHECK(!sub0squad::providerStop(text));

@@ -45,7 +45,7 @@ One home for what is proven, what awaits the owner, and the binding standing rul
 | Acceptance landed over what others had accepted since the attempt began (rebased, or refused naming them); reviewers shown whole files or one change view they can READ | `test_canvas_agent`, `test_reviewer` |
 | Test-first and scaffold stubs from the kit's import form and stub (JavaScript and Python); a hosted worker's canvas MCP locked to its attempt | `test_plan`, `test_kit_gate`, `test_cli_backend` |
 | One engine ladder (`ladder-1`) for every role: workers climb rungs by `maxTaskAttempts`, chat roles take their own rungs else the planner's, each only under the owner's consent, the rest pauses; unknown fields refused; the rungs shown in the run's settings | `test_engine_ladder`, `test_ladder_failover`, `test_workflow_outcomes` |
-| Claude engines behind one capped budget (a bridge for every role, hosted workers through it); what every call used (cache read and write, US dollars, calls, cut-offs, refusals, replays) in the ledger; one comparable run report | `test_claude_bridge`, `test_stream`, `test_workflow_outcomes`, `test_cli_backend`, `test_run_kpis` |
+| Claude and Gemini (`agy`) engines behind capped loopback bridges (every role, hosted workers through `squad_adapter.py`); what every call used (cache read and write, US dollars, calls, cut-offs, refusals, replays) in the ledger; one comparable run report | `test_claude_bridge`, `test_gemini_bridge`, `test_stream`, `test_workflow_outcomes`, `test_cli_backend`, `test_run_kpis` |
 | Strict downward layering + OS isolation (`Sub0Platform` only) | `layering`, `link_kernel` … `link_presentation` |
 | `Sub0Platform` (process, `/proc`, host, files, sockets/locks, waits) | `Sub0Platform` tests (`test_platform_*`) |
 

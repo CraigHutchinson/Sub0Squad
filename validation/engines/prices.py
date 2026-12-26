@@ -14,9 +14,20 @@ def table():
     return json.loads(TABLE.read_text(encoding="utf-8"))["models"]
 
 
+EFFORT_SUFFIXES = ("-low", "-medium", "-high", "-xhigh", "-max")
+
+
 def price_of(model, prompt_tokens=0):
-    """The per-million prices for `model` at a call of `prompt_tokens`, or None for a model the table does not have."""
-    entry = table().get(model)
+    """The per-million prices for `model` at a call of `prompt_tokens`, or None for a model the table does not have.
+    Effort-suffixed slugs (e.g. `gemini-4-hydrogen-low`) fall back to the base model entry."""
+    models = table()
+    entry = models.get(model)
+    if entry is None:
+        for suffix in EFFORT_SUFFIXES:
+            if model.endswith(suffix):
+                entry = models.get(model[:-len(suffix)])
+                if entry is not None:
+                    break
     if entry is None:
         return None
     over = entry.get("over")

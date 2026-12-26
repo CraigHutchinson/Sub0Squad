@@ -258,9 +258,13 @@ int main()
         CHECK(e && !e->leavesMachine());
         const auto hosted = EngineProfile::parse("h=http://127.0.0.1:9/v1,model=m,offmachine=1");
         CHECK(hosted && hosted->leavesMachine());
-        // A Claude model is served only off the machine: its loopback bridge, or the adapter that reaches it, does not make it local.
-        for (const char* claude : {"c=http://127.0.0.1:8193/v1,model=claude-haiku-5-5", "w=/opt/adapter,kind=cli-adapter,model=claude-sonnet-5-6"}) {
-            const auto profile = EngineProfile::parse(claude);
+        // A Claude or Gemini model is served only off the machine: its loopback bridge, or the adapter that reaches it, does not make it local.
+        for (const char* hostedModel : {"c=http://127.0.0.1:8193/v1,model=claude-haiku-5-5",
+                                        "w=/opt/adapter,kind=cli-adapter,model=claude-sonnet-5-6",
+                                        "gh=http://127.0.0.1:8195/v1,model=gemini-4-hydrogen",
+                                        "gm=/opt/adapter,kind=cli-adapter,model=gemini-helium-medium",
+                                        "gn=http://127.0.0.1:8195/v1,model=gemini-4-neon-high"}) {
+            const auto profile = EngineProfile::parse(hostedModel);
             CHECK(profile && profile->leavesMachine());
         }
         EngineProfile remote;

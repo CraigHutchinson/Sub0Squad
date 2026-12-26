@@ -28,7 +28,7 @@ std::string EngineProfile::toJson() const
 
 bool EngineProfile::leavesMachine() const
 {
-    if (offMachine || model.starts_with("claude")) return true;   // a Claude bridge on loopback still sends every prompt to Anthropic
+    if (offMachine || model.starts_with("claude") || model.starts_with("gemini")) return true;   // a Claude or Gemini bridge on loopback still sends every prompt off this machine
     if (isCli()) return kind == "cli-claude";
     const auto scheme = endpoint.find("://");
     const std::string rest = endpoint.substr(scheme == std::string::npos ? 0 : scheme + 3);

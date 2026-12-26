@@ -67,7 +67,7 @@ bool spentLimit(const std::string& lower)
 {
     if (hasAny(lower, {"usage limit", "out of extra usage"})) return true;
     if (!lower.contains("limit")) return false;
-    return hasAny(lower, {"hit your ", "reached your ", "exceeded your "}) || (hasAny(lower, {"-hour limit", "weekly limit", "daily limit", "session limit"}) && lower.contains("reset"));
+    return hasAny(lower, {"hit your ", "reached your ", "exceeded your "}) || (hasAny(lower, {"-hour limit", "five hour limit", "weekly limit", "daily limit", "session limit"}) && hasAny(lower, {"reset", "remaining", "reached"}));
 }
 
 }  // namespace
@@ -77,7 +77,7 @@ FailureClass classifyProviderError(std::string_view message)
     const std::string lower = lowered(message);
     if (spentLimit(lower)) return FailureClass::quotaExhausted;
     if (hasAny(lower, {"rate_limit", "rate limit", "429", "too many requests"})) return FailureClass::rateLimited;
-    if (hasAny(lower, {"quota", "credit", "billing"})) return FailureClass::quotaExhausted;
+    if (hasAny(lower, {"quota", "credit", "billing", "resource_exhausted"})) return FailureClass::quotaExhausted;
     if (hasAny(lower, {"auth", "401", "unauthorized", "api key", "invalid x-api-key"})) return FailureClass::authRequired;
     return FailureClass::engineUnavailable;
 }
@@ -85,7 +85,7 @@ FailureClass classifyProviderError(std::string_view message)
 std::optional<FailureClass> providerStop(std::string_view error)
 {
     const std::string lower = lowered(error);
-    if (hasAny(lower, {"http 402", "quota"}) || spentLimit(lower)) return FailureClass::quotaExhausted;
+    if (hasAny(lower, {"http 402", "quota", "resource_exhausted"}) || spentLimit(lower)) return FailureClass::quotaExhausted;
     if (hasAny(lower, {"http 401", "http 403"})) return FailureClass::authRequired;
     return std::nullopt;
 }

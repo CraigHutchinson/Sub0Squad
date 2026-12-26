@@ -96,6 +96,52 @@ int main()
         CHECK(roles.rungsOf("author") == roles.rungsFor("author"));
     }
 
+    // Multi-rung Gemini ladder: hydrogen -> helium -> neon for workers, plan-hydrogen -> plan-neon for chat roles.
+    const std::string geminiSample = R"({
+        "schema": "ladder-1",
+        "roles": {
+            "default": [
+                {"level": 0, "name": "hydrogen", "requiresOffMachine": true, "candidates": ["hydrogen"], "maxTaskAttempts": 2},
+                {"level": 1, "name": "helium", "requiresOffMachine": true, "candidates": ["helium"], "maxTaskAttempts": 2},
+                {"level": 2, "name": "neon", "requiresOffMachine": true, "candidates": ["neon"]}
+            ],
+            "planner": [
+                {"level": 0, "name": "hydrogen", "requiresOffMachine": true, "candidates": ["plan-hydrogen"], "maxTaskAttempts": 1},
+                {"level": 1, "name": "neon", "requiresOffMachine": true, "candidates": ["plan-neon"]}
+            ]
+        }
+    })";
+    const auto geminiLadder = LadderSpec::fromJson(geminiSample);
+    CHECK(geminiLadder.has_value());
+    if (geminiLadder) {
+        const auto geminiRound = LadderSpec::fromJson(geminiLadder->toJson());
+        CHECK(geminiRound.has_value() && geminiRound->toJson() == geminiLadder->toJson());
+        const auto* workers = geminiLadder->rungsOf("author");
+        CHECK(workers != nullptr && workers->size() == 3);
+        if (workers && workers->size() == 3) {
+            CHECK_EQ(LadderSpec::rungAfter(*workers, 0), std::size_t{0});
+            CHECK_EQ(LadderSpec::rungAfter(*workers, 1), std::size_t{0});
+            CHECK_EQ(LadderSpec::rungAfter(*workers, 2), std::size_t{1});
+            CHECK_EQ(LadderSpec::rungAfter(*workers, 3), std::size_t{1});
+            CHECK_EQ(LadderSpec::rungAfter(*workers, 4), std::size_t{2});
+            CHECK_EQ(LadderSpec::rungAfter(*workers, 9), std::size_t{2});
+        }
+        CHECK(geminiLadder->rungsOf("test-author") == geminiLadder->rungsFor("default"));
+        for (const char* chat : {"designer", "planner", "validator", "architect", "arbitrator", "reviewer"})
+            CHECK(geminiLadder->rungsOf(chat) == geminiLadder->rungsFor("planner"));
+        OffMachineAuthorization geminiAuth;
+        geminiAuth.policy = OffMachinePolicy::ownerApprovedRun;
+        geminiAuth.workflowId = "w-gemini";
+        geminiAuth.allowedEngines = {"hydrogen", "helium", "neon", "plan-hydrogen", "plan-neon"};
+        geminiAuth.allowedDataClasses = {"public", "synthetic"};
+        geminiAuth.maxCalls = 10;
+        CHECK(geminiAuth.forWorkflow("w-gemini").permits("hydrogen", true, "public", 0));
+        CHECK(geminiAuth.forWorkflow("w-gemini").permits("helium", true, "synthetic", 1));
+        CHECK(geminiAuth.forWorkflow("w-gemini").permits("plan-neon", true, "public", 9));
+        CHECK(!geminiAuth.forWorkflow("w-gemini").permits("hydrogen", true, "private", 0));
+        CHECK(!geminiAuth.forWorkflow("w-gemini").permits("neon", true, "public", 10));
+    }
+
     // Validation failures.
     CHECK(!LadderSpec::fromJson("not json").has_value());
     CHECK(!LadderSpec::fromJson(R"({"schema":"ladder-9","roles":{"d":[{"level":0,"candidates":["a"]}]}})").has_value());

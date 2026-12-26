@@ -43,6 +43,7 @@ Status: open (<date>). Backlog: [../core/backlog.md](../core/backlog.md).
 | Brief | Focus | Priority / Milestone |
 |---|---|---|
 | [claude-endpoint-review-2026-12-24.md](claude-endpoint-review-2026-12-24.md) | Claude endpoints: findings, fixes, the Haiku and Sonnet calculator runs with caps and cost estimates | open (2026-12-24) |
+| [gemini-endpoint-review-2026-12-26.md](gemini-endpoint-review-2026-12-26.md) | Gemini (`agy` 1.5.29) endpoint: P1–P5 findings, bridge/ladder integration, `gemini-4-hydrogen-low` calculator smoke run, next `helium`/`neon` runs | open (2026-12-26) |
 | [canvas-view-adoption.md](canvas-view-adoption.md) | Every stage sees the project through budgeted canvas views: an adoption plan | open (2026-12-22) |
 | [canvas-file-path-audit-2026-12-24.md](canvas-file-path-audit-2026-12-24.md) | Where the harness uses file paths instead of the canvas: inventory, two-truth faults, the common discovery and audit interface; phases 1 to 3 built and phase 4 in part | open: section 10 (2026-12-25) |
 | [run-fault-classes-2026-12-24.md](run-fault-classes-2026-12-24.md) | The faults of calc-14 to calc-haiku-8 as classes: collation, sweep, fixes by one mechanism per class, recorded designs | done (2026-12-24) |
