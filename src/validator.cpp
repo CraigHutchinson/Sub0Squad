@@ -1,4 +1,5 @@
 #include "job_args.hpp"
+#include "sub0squad/harness_diagnostics.hpp"
 #include "sub0squad/supplied.hpp"
 #include "sub0squad/run_artefacts.hpp"
 #include "sub0squad/validator.hpp"
@@ -920,9 +921,14 @@ static int llmValidator(const std::vector<std::string>& args)
             std::vector<std::string> cut;
             auto blocks = convergedAudit ? std::vector<PlanFile>{} : extractFileBlocks(auditReply->content, rest, &cut);
             // A block the reply never ended is half a test, which is not written.
-            std::erase_if(blocks, [&](const PlanFile& b) { return !safeRelPath(b.path) || std::ranges::contains(cut, b.path); });
+            const auto leftOut = [&](const PlanFile& b, const std::string& why) { (void)recordDropped(dir, "validator", std::format("audit r{}", round), b.path, why); };
+            std::erase_if(blocks, [&](const PlanFile& b) {
+                const bool safe = safeRelPath(b.path), ended = !std::ranges::contains(cut, b.path);
+                if (!safe || !ended) leftOut(b, safe ? "the audit's file block was cut off" : "the audit's file is outside the project");
+                return !safe || !ended;
+            });
             for (const auto& b : blocks) {
-                if (l1Tests.contains(b.path)) continue;   // never overwrite L1 unit tests
+                if (l1Tests.contains(b.path)) { leftOut(b, "the audit rewrote a module's own test, which only its item may change"); continue; }
                 if (b.path == "project-checks.json") {
                     // A later version keeps what the earlier covered: the journeys the audit left out that covered something no new one does stay.
                     std::vector<std::string> carried;
@@ -936,10 +942,12 @@ static int llmValidator(const std::vector<std::string>& args)
                     updatedProjectChecks = true;
                     continue;
                 }
-                if (!kit.testSuffix.empty() && !b.path.ends_with(kit.testSuffix)) continue;
-                if (b.path.find("sys-") == std::string::npos) continue;
+                if ((!kit.testSuffix.empty() && !b.path.ends_with(kit.testSuffix)) || b.path.find("sys-") == std::string::npos) {
+                    leftOut(b, "the audit's file is not a system test (a name with `sys-` that ends in `" + kit.testSuffix + "`)");
+                    continue;
+                }
                 if (const std::string held = files::slurp(project / b.path); !held.empty() && !user.contains(shownFile(b.path, held))) {
-                    std::println(stderr, "llm-validate: the audit was not shown the whole of {}: it is kept as it is", b.path);
+                    leftOut(b, "the audit was not shown the whole of the test it rewrote: it is kept as it is");
                     continue;
                 }
                 files::writeFile(project / b.path, b.content);

@@ -49,7 +49,7 @@ inline constexpr const char* kHarnessLayer = "harness";
 struct HarnessReport
 {
     std::string source = "model";   ///< model | harness (a signal the harness noticed, not a model's words)
-    std::string category;           ///< missing | contradictory | refused | wasted | other; the harness's own: cut-off | repeated-refusal
+    std::string category;           ///< missing | contradictory | refused | wasted | other; the harness's own: cut-off | repeated-refusal | dropped
     std::string subject;            ///< the file, helper, rule or instruction named, as written
     std::string text;               ///< the evidence
 };
@@ -84,6 +84,12 @@ bool publishHarnessReports(RunStoreWriter& writer, const std::filesystem::path& 
 
 /// As above, for an actor with no writer open: one is opened for `actor` in `<workflowDir>/store` (the fork's sections, a hosted command-line worker).
 bool publishHarnessReports(const std::filesystem::path& workflowDir, const std::string& actor, const HarnessCallSite& site, const std::vector<HarnessReport>& reports);
+
+/// The one owner of what the harness leaves out: anything a role raised or wrote (a finding, an edit, an entry, a file) that is not acted on is recorded here,
+/// as a `dropped` report of the harness's own whether or not the developer option is on, never on standard error alone. `subject` is what was left out (the
+/// file, item or line), `text` why, with its words where they are nowhere else.
+/// Threads of one process may call it at once. False when it could not be recorded, which is then said on standard error.
+bool recordDropped(const std::filesystem::path& workflowDir, const std::string& role, const std::string& call, const std::string& subject, const std::string& text);
 
 /// The reports of one fault: one category and one subject (compared without case, quotes or back-ticks).
 struct HarnessReportGroup

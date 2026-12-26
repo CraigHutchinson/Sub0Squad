@@ -126,6 +126,15 @@ int main()
         CHECK(key("FILE: src/app-arith.js") == "src/app-arith.js" && key("stub FILE block `src/app-arith.js`") == "src/app-arith.js");
         CHECK(key("Kit Selection") == "kit selection" && key("src/a.js and src/b.js") == "src/a.js and src/b.js");   // none, or two: the words
     }
+    {   // what the harness leaves out is recorded by one owner, with the developer option off, once per call and thing left out
+        const fs::path d = makeTempDir("diag-dropped");
+        CHECK(recordDropped(d, "planner", "cards of app.ui", "dev-app-hud", "the design has no such dependency"));
+        CHECK(recordDropped(d, "planner", "cards of app.ui", "dev-app-hud", "the design has no such dependency"));
+        CHECK(recordDropped(d, "validator", "audit r1", "tests/x.mjs", "cut off"));
+        const auto groups = harnessReportGroups(d);
+        CHECK(groups.size() == 2 && std::ranges::all_of(groups, [](const HarnessReportGroup& g) { return g.source == "harness" && g.category == "dropped" && g.calls == 1; }));
+        removeTree(d);
+    }
     {   // the call seam: off, the request is the caller's and nothing is recorded; on, the reply comes back without its reports, which are recorded and grouped
         const fs::path d = makeTempDir("diag-calls");
         const std::string reply = block("missing: Supplied/page.js - no openPage\n") + "{\"ok\":true}";

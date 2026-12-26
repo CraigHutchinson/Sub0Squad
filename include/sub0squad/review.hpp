@@ -172,11 +172,13 @@ private:
 /// What an author is asked for before it works (`critique.scope` not `off`): its own words for each statement of its contract, in a block it writes before its files:
 /// `=== SCOPE ===`, a line `a1: pressing W accelerates the car` per statement, optional `assume:`, `exclude:` and `ask:` lines, `=== END SCOPE ===`.
 [[nodiscard]] std::string scopeSyntax(const WorkItem& item);
-/// Takes the scope block out of `reply` (nullopt, and the reply untouched, when there is none) and reads it as `item`'s `scope-1`. A line it cannot read is left out:
+/// Takes the scope block out of `reply` (nullopt, and the reply untouched, when there is none) and reads it as `item`'s `scope-1`. A line it cannot read, or has no
+/// room for, is left out and added to `dropped`:
 /// the echo check (`scopeProblems`) reports the statement that is missing. A block after the first file header is file text, not a scope.
-[[nodiscard]] std::optional<Scope> takeScope(std::string& reply, const WorkItem& item);
+[[nodiscard]] std::optional<Scope> takeScope(std::string& reply, const WorkItem& item, std::vector<std::string>* dropped = nullptr);
 
-/// What a finding is the same as: a hash (16 hex digits) of its text lower-cased, without digits and with the white space collapsed, and of the file of its anchor
+/// What a finding is the same as: a hash (16 hex digits) of its text lower-cased, with the white space collapsed and without the line numbers it
+/// names (they move with every edit; any other number is part of what is said), and of the file of its anchor
 /// (the anchor up to the last `:`). A review that leaves `fingerprint` out gets this one.
 [[nodiscard]] std::string fingerprintOf(std::string_view text, std::string_view anchor);
 

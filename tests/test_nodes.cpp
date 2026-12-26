@@ -616,8 +616,11 @@ static void guardAndScope()
     CHECK_EQ(merged.findings.front().id, std::string("f0"));
     CHECK(mergeFindings({}).findings.empty());
 
-    // fingerprints: digits, case and spacing do not matter; the anchor's file does, its line does not
-    CHECK_EQ(fingerprintOf("Test asserts  colours === 0 on line 32", "a.js:3"), fingerprintOf("test asserts colours === 7 on line 9", "a.js:99"));
+    // fingerprints: line numbers, case and spacing do not matter, any other number does; the anchor's file does, its line does not
+    CHECK_EQ(fingerprintOf("Test asserts  colours === 0 on line 32", "a.js:3"), fingerprintOf("test asserts colours === 0 on line 9", "a.js:99"));
+    CHECK_EQ(fingerprintOf("see a.js:32 and lines 3-5", ""), fingerprintOf("see a.js:7 and lines 41-44", ""));
+    CHECK(fingerprintOf("R1 is not met", "a.js:3") != fingerprintOf("R2 is not met", "a.js:3"));
+    CHECK(fingerprintOf("1e400 shows Infinity", "") != fingerprintOf("1e4 shows Infinity", ""));
     CHECK(fingerprintOf("one", "a.js:3") != fingerprintOf("two", "a.js:3"));
     CHECK(fingerprintOf("one", "a.js:3") != fingerprintOf("one", "b.js:3"));
     CHECK_EQ(fingerprintOf("one", "a.js:3").size(), std::size_t{16});

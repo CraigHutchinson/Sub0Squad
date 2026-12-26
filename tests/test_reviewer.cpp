@@ -795,6 +795,13 @@ int main()
         std::string filled = "=== SCOPE ===\na1: one thing\nassume: none\nexclude: N/A\nask: No questions.\nask: is it 8 or 10 wide?\n=== END SCOPE ===\n";
         const auto scope = takeScope(filled, item);
         CHECK(scope && scope->statements.size() == 1 && scope->assumptions.empty() && scope->exclusions.empty() && scope->questions == std::vector<std::string>{"is it 8 or 10 wide?"});   // "none" asks nothing
+        {
+            std::string crowded = "=== SCOPE ===\na1: works\nperhaps: more\n";
+            for (int i = 0; i < 21; ++i) crowded += "assume: thing " + std::to_string(i) + "\n";
+            std::vector<std::string> left;
+            const auto kept = takeScope(crowded += "=== END SCOPE ===\n", item, &left);
+            CHECK(kept && kept->assumptions.size() == 20 && left.size() == 2 && left[0] == "perhaps: more" && left[1] == "assume: thing 20");
+        }
         CHECK(!takeScope(reply, item).has_value() && has(reply, "looks like a scope"));                    // after a file header it is file text
     }
     return finish();

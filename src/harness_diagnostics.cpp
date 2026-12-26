@@ -187,6 +187,15 @@ bool publishHarnessReports(const fs::path& workflowDir, const std::string& actor
     return publishHarnessReports(writer, workflowDir, site, reports);
 }
 
+bool recordDropped(const fs::path& workflowDir, const std::string& role, const std::string& call, const std::string& subject, const std::string& text)
+{
+    static std::mutex oneAtATime;   // one writer writes a segment at a time: this process's, for this call of the role
+    const std::scoped_lock lock(oneAtATime);
+    const bool kept = publishHarnessReports(workflowDir, "dropped-" + role + "-" + call, {role, call, ""}, {{"harness", "dropped", subject, text}});
+    if (!kept) std::println(stderr, "{}: left out and not recorded: {}: {}", role, subject, text);
+    return kept;
+}
+
 std::vector<HarnessReportGroup> harnessReportGroups(const fs::path& workflowDir)
 {
     struct Building { HarnessReportGroup group; std::set<std::string> calls, texts; std::size_t first = 0; };

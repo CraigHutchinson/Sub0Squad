@@ -1,6 +1,7 @@
 // The planner's per-module path (`--per-module`): one pair of cards for each leaf of a settled design, authored side by side, then assembled into the plan and
 // held to the same checks as any other (planner_review.cpp reviews it).
 #include "planner_impl.hpp"
+#include "sub0squad/harness_diagnostics.hpp"
 #include "sub0squad/run_record.hpp"
 
 #include "agent_impl.hpp"
@@ -325,6 +326,7 @@ int planPerModule(PlanningRun& run)
                     keepUngiven(di.card, authored[idx].devItem.card, given[1]);
                 }
             }
+            const auto leftOut = [&](const std::string& what, const std::string& why) { (void)recordDropped(dir, "planner", "cards of " + m.id, what, why); };
             // Ids, test files, dependencies and gates are the design's and the harness's: what the model wrote for them is not judged, only replaced.
             ti.id = testId;
             di.id = devId;
@@ -332,8 +334,10 @@ int planPerModule(PlanningRun& run)
             di.complexity = std::clamp(di.complexity, 1, 5);
             ti.files = {testFile};   // the tester writes its test file and nothing else; the developer never writes it
             std::erase_if(di.files, [&](const std::string& f) {   // nor a test, nor another module's source
-                if (f.starts_with("tests/") || (!isWebApp && !isEntry && f == entryFile)) return true;
-                return std::ranges::any_of(design->leaves, [&](const DesignModule& other) { return other.id != m.id && canonicalSrc(slugOf(other.id)) == f && f != srcFile; });
+                const bool anothers = f.starts_with("tests/") || (!isWebApp && !isEntry && f == entryFile) || std::ranges::any_of(design->leaves, [&](const DesignModule& other) {
+                    return other.id != m.id && canonicalSrc(slugOf(other.id)) == f && f != srcFile; });
+                if (anothers && f != testFile) leftOut(f, "the developer card of " + m.id + " lists it, and another item writes it");
+                return anothers;
             });
             if (di.files.empty()) di.files = {srcFile};
             else if (std::ranges::find(di.files, srcFile) == di.files.end()) {
@@ -350,7 +354,7 @@ int planPerModule(PlanningRun& run)
             if (std::ranges::find(di.card.include, testFile) == di.card.include.end()) di.card.include.push_back(testFile);
             if (auto said = di.deps; !said.empty()) {
                 std::erase_if(said, [&](const std::string& d) { return std::ranges::find(reqDeps, d) != reqDeps.end(); });
-                for (const auto& d : said) std::println(stderr, "llm-planner: per-module '{}': the dependency on '{}' is not in the design: left out", m.id, d);
+                for (const auto& d : said) leftOut(d, "the developer card of " + m.id + " depends on it, and the design does not");
             }
             ti.deps = testDeps;
             di.deps = reqDeps;

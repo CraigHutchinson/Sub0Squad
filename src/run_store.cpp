@@ -1,3 +1,4 @@
+#include "sub0squad/harness_diagnostics.hpp"
 #include "sub0squad/run_store.hpp"
 #include "text_util.hpp"
 
@@ -263,9 +264,11 @@ struct RunStoreWriter::Impl
 {
     std::unique_ptr<SegmentLog> log;
     sub0canvas::Store store;
+    fs::path workflowDir;   ///< whose `store/segments/` this writes to; empty: a segment of its own somewhere
 
     Impl(const fs::path& segmentPath, const std::string& document, const std::string& writerName, const std::string& writerNs)
-        : log(nullptr), store(makeOptions(segmentPath, document, writerName, writerNs))
+        : log(nullptr), store(makeOptions(segmentPath, document, writerName, writerNs)),
+          workflowDir(segmentPath.parent_path().filename() == "segments" ? segmentPath.parent_path().parent_path().parent_path() : fs::path{})
     {}
 
     sub0canvas::StoreOptions makeOptions(const fs::path& segmentPath, const std::string& document, const std::string& writerName, const std::string& writerNs)
@@ -341,6 +344,13 @@ sub0canvas::PutResult said(sub0canvas::PutResult result, const std::string& laye
     return result;
 }
 
+/// Leaves what the store refused in the run's record: its own report of it cannot be refused in turn.
+void recordRefused(RunStoreWriter& writer, const fs::path& workflowDir, const std::string& layer, const std::string& subject, const std::string& why)
+{
+    if (workflowDir.empty() || layer == kHarnessLayer) return;
+    (void)publishHarnessReports(writer, workflowDir, {"run-store", "layer " + layer, ""}, {{"harness", "dropped", subject, "the run store refused it: " + why}});
+}
+
 template <class T>
 std::expected<T, std::string> said(std::expected<T, std::string> result, const char* what, const std::string& key)
 {
@@ -353,19 +363,25 @@ std::expected<T, std::string> said(std::expected<T, std::string> result, const c
 std::expected<sub0canvas::PutOutcome, std::string> RunStoreWriter::putItem(const std::string& layer, const std::string& source,
                                                                            const sub0canvas::ItemInput& item)
 {
-    return said(impl_->store.putItem(layer, text::validUtf8(source), readable(item)), "an item", item.item.key);
+    auto put = said(impl_->store.putItem(layer, text::validUtf8(source), readable(item)), "an item", item.item.key);
+    if (!put) recordRefused(*this, impl_->workflowDir, layer, item.item.key.empty() ? item.item.title : item.item.key, put.error() + ": " + item.item.detail);
+    return put;
 }
 
 sub0canvas::PutResult RunStoreWriter::putLayer(const std::string& layer, const std::string& source,
                                                const std::vector<sub0canvas::ItemInput>& items)
 {
-    return said(impl_->store.putLayer(layer, text::validUtf8(source), readable(items)), layer);
+    auto put = said(impl_->store.putLayer(layer, text::validUtf8(source), readable(items)), layer);
+    if (put.rejected != 0) recordRefused(*this, impl_->workflowDir, layer, layer, std::to_string(put.rejected) + " item(s) of the layer");
+    return put;
 }
 
 sub0canvas::PutResult RunStoreWriter::putLayer(const std::string& layer, const std::string& source,
                                                const std::vector<sub0canvas::LayerItem>& items)
 {
-    return said(impl_->store.putLayer(layer, text::validUtf8(source), readable(items)), layer);
+    auto put = said(impl_->store.putLayer(layer, text::validUtf8(source), readable(items)), layer);
+    if (put.rejected != 0) recordRefused(*this, impl_->workflowDir, layer, layer, std::to_string(put.rejected) + " item(s) of the layer");
+    return put;
 }
 
 std::expected<bool, std::string> RunStoreWriter::setState(const std::string& key, sub0canvas::ItemState state,

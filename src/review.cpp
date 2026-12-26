@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cstdint>
+#include <regex>
 #include <set>
 #include <stdexcept>
 
@@ -401,8 +402,9 @@ std::string_view toString(Disposition d)
 
 std::string fingerprintOf(std::string_view text, std::string_view anchor)
 {
-    std::string norm;
-    for (const char c : words(text)) if (!std::isdigit(static_cast<unsigned char>(c))) norm.push_back(c);
+    // Where in a file something is moves with every edit, so a line number is not part of what is said; any other number is (`R1`, `1e400`, "3 of 5").
+    static const std::regex lineNumber(R"(\b(lines?)\s*\d+(?:\s*(?:-|to|and|,)\s*\d+)*|(\.\w+):\d+(?::\d+)?)");
+    std::string norm = std::regex_replace(words(text), lineNumber, "$1$2");
     norm.push_back('\n');
     norm += anchor.substr(0, anchor.rfind(':'));   // the file: an anchor without a colon is all file
     std::uint64_t h = 1469598103934665603ULL;   // FNV-1a, 64 bit: stable across machines and compilers, which a std::hash is not
@@ -682,7 +684,7 @@ std::string scopeSyntax(const WorkItem& item)
     return out;
 }
 
-std::optional<Scope> takeScope(std::string& reply, const WorkItem& item)
+std::optional<Scope> takeScope(std::string& reply, const WorkItem& item, std::vector<std::string>* dropped)
 {
     static constexpr std::string_view head = "=== SCOPE ===", tail = "=== END SCOPE ===";
     auto atLineStart = [&](std::string_view needle, std::size_t from) {
@@ -716,11 +718,17 @@ std::optional<Scope> takeScope(std::string& reply, const WorkItem& item)
         std::string key = lower(l.substr(0, colon)), value = l.substr(colon + 1);
         value.erase(0, value.find_first_not_of(" \t"));
         if (saysNothing(value)) continue;   // "ask: none" asks nothing
-        if (value.size() > kMaxText) value.resize(kMaxText);
-        if (statementId(key, 'a')) { if (seen.insert(key).second) scope.statements.emplace_back(key, value); }
-        else if (key == "assume" && scope.assumptions.size() < kMaxList) scope.assumptions.push_back(value);
-        else if (key == "exclude" && scope.exclusions.size() < kMaxList) scope.exclusions.push_back(value);
-        else if (key == "ask" && scope.questions.size() < kMaxList) scope.questions.push_back(value);
+        const auto drop = [&](const std::string& what) { if (dropped) dropped->push_back(what); };
+        if (value.size() > kMaxText) { drop(l); value.resize(kMaxText); }
+        const auto add = [&](std::vector<std::string>& list) {
+            if (list.size() < kMaxList) list.push_back(value);
+            else drop(l);
+        };
+        if (statementId(key, 'a')) { if (seen.insert(key).second) scope.statements.emplace_back(key, value); else drop(l); }
+        else if (key == "assume") add(scope.assumptions);
+        else if (key == "exclude") add(scope.exclusions);
+        else if (key == "ask") add(scope.questions);
+        else drop(l);
     }
     reply = reply.substr(0, at) + reply.substr(next);
     return scope;

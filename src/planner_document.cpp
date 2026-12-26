@@ -3,6 +3,7 @@
 
 #include "agent_impl.hpp"
 #include "file_util.hpp"
+#include "sub0squad/harness_diagnostics.hpp"
 #include "sub0squad/canvas.hpp"
 #include "sub0squad/event_channel.hpp"
 #include "sub0squad/plan_lint.hpp"
@@ -201,7 +202,7 @@ int planAsDocument(PlanningRun& run)
             if (next.changed) {
                 doc = next.files;
                 edited = true;
-                for (const auto& part : next.problems) std::println(stderr, "llm-planner: turn {}: not applied: {}", turn, part);
+                for (const auto& part : next.problems) (void)recordDropped(dir, "planner", "document turn " + std::to_string(turn), "edit", "an edit was not applied: " + part);
             } else {
                 problems = lastProblems;   // the edits changed nothing, so the original problems stand
                 problems.insert(problems.begin(), "your edits were not applied (nothing changed): " + (next.problems.empty() ? std::string{"the reply holds no edit blocks"} : next.problems.front()));
