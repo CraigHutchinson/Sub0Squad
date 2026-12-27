@@ -136,7 +136,8 @@ struct Execution
     std::optional<Diagnostic> infra;        ///< a tool was missing, so this says nothing about the code
 };
 
-/// The report of an execution in the workspace `root`: every program's TAP parsed by parseTap and merged. A program that exited non-zero with no
+/// The report of an execution in the workspace `root`: every program's TAP parsed by parseTap and merged. A test whose TAP names no file is in the one its
+/// program ran (calc-haiku-qt-3: 74 tests passed and every module read "no test ran"). A program that exited non-zero with no
 /// failed test, or ended without a report, becomes a `loadErrors` entry.
 [[nodiscard]] RunReport reportOf(const Execution& done, const std::filesystem::path& root);
 

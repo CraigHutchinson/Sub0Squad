@@ -563,4 +563,17 @@ std::expected<RunReport, std::string> runReportFromJson(std::string_view text)
     return report;
 }
 
+std::string testFileReading(const RunReport& run, const std::string& file)
+{
+    if (std::ranges::any_of(run.loadErrors, [&](const Diagnostic& d) { return d.file == file; })) return file + ": did not load";
+    int passed = 0, failed = 0;
+    for (const TestResult* t : run.leaves()) {
+        if (t->file != file) continue;
+        if (t->outcome == TestOutcome::passed) ++passed;
+        else if (t->outcome == TestOutcome::failed) ++failed;
+    }
+    if (passed + failed == 0) return file + ": no test ran";
+    return failed == 0 ? std::format("{}: {} pass", file, passed) : std::format("{}: {} of {} fail", file, failed, passed + failed);
+}
+
 }  // namespace sub0squad

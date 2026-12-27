@@ -40,9 +40,6 @@ struct RepairEdits
 /// (calc-haiku-10). `surface` is what the drive opened, and says what to call it.
 [[nodiscard]] std::string shotMoment(std::string_view file, const Surface& surface);
 
-/// What a run did with the test file `file`, in a few words: how many of its tests passed or failed, that it did not load, or that it did not run.
-[[nodiscard]] std::string testFileReading(const RunReport& run, const std::string& file);
-
 /// A product source, ranked for a prompt: what failures name first, then what imports or is imported by that, then where the program starts, then what most
 /// files import. `focused` marks those a view is made around: the ones the failures name and where the program starts.
 struct RankedSource

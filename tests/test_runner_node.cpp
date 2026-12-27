@@ -68,6 +68,7 @@ void checkFileConcurrency()
             for (const TestResult* t : result.leaves()) files.push_back(t->file);
             std::ranges::sort(files);
             CHECK((files == std::vector<std::string>{"tests/one.test.mjs", "tests/two.test.mjs"}));
+            for (const char* file : {"tests/one.test.mjs", "tests/two.test.mjs"}) CHECK_EQ(testFileReading(result, file), file + std::string{": 1 pass"});
             CHECK(!fs::exists(ws.root / ".s0q"));
         }
     }

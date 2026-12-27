@@ -28,6 +28,7 @@ void checkRuns()
     const RunReport good = ws.runner->run(ws.request({"tests/add_test.py"}));
     CHECK(good.complete && !good.timedOut && good.loadErrors.empty());
     CHECK_EQ(good.leafCount(), 1);
+    CHECK_EQ(testFileReading(good, "tests/add_test.py"), std::string{"tests/add_test.py: 1 pass"});   // a passing test is in its file, though its TAP names none
     CHECK(judged(ws, good).outcome == Outcome::pass);
 
     ws.put("tests/add_test.py", testFile("    def test_wrong(self):\n        self.assertEqual(add(1, 2), 4)\n"));

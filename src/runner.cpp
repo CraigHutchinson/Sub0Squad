@@ -140,6 +140,8 @@ RunReport reportOf(const Execution& done, const fs::path& root)
     bool rawFromFailure = false;
     for (const Program& p : done.programs) {
         RunReport one = parseTap(p.proc.output, base, p.pointFiles);
+        for (TestResult& t : one.tests)
+            if (t.file.empty()) t.file = p.file;   // a point that gives no location (one that passed) is still the file's that was run
         const bool ranOut = p.proc.timedOut;
         if (!ranOut && !one.infra && one.loadErrors.empty()) {
             if (!one.complete) {   // a crash, or a file that failed before any test ran

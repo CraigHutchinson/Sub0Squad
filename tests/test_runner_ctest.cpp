@@ -27,6 +27,7 @@ void checkRuns()
     CHECK(good.complete && !good.timedOut && good.buildErrors.empty());
     CHECK_EQ(good.leafCount(), 1);
     CHECK_EQ(good.leafFailed(), 0);
+    CHECK_EQ(testFileReading(good, "tests/add.test.cpp"), std::string{"tests/add.test.cpp: 1 pass"});   // a passing test is in its file, though its TAP names none
     CHECK(judged(ws, good).outcome == Outcome::pass);
     CHECK(!fs::exists(ws.root / ".s0q"));
 

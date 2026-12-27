@@ -75,4 +75,7 @@ struct RunReport
 [[nodiscard]] std::string toJson(const RunReport& report);
 [[nodiscard]] std::expected<RunReport, std::string> runReportFromJson(std::string_view text);
 
+/// What a run did with the test file `file`, in a few words: how many of its tests passed or failed, that it did not load, or that it did not run.
+[[nodiscard]] std::string testFileReading(const RunReport& run, const std::string& file);
+
 }  // namespace sub0squad
