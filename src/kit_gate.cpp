@@ -275,6 +275,7 @@ void conclude(const GateRequest& req, const Loaded* l, const GateObservation& se
     if (out.mend) w.kvRaw("mend", out.mend->toJson());
     w.kvBool("testsRan", ran);
     if (ran) w.kv("tests", std::max(v.tests, broke ? 1 : 0)).kv("failed", std::max(v.failed, broke ? 1 : 0));
+    if (ran && !broke && v.outcome == Outcome::fail && v.failed == 0 && !seen.precheck.empty() && seen.precheck.front().cls == FailureClass::testFailure) w.kvBool("refusedByDrive", true);
     w.key("verdict").beginObject().kv("outcome", v.outcome == Outcome::pass ? "pass" : v.outcome == Outcome::fail ? "fail" : "infra");
     if (v.outcome != Outcome::pass) w.kv("class", toString(v.cls));
     w.kv("tests", v.tests).kv("failed", v.failed);
@@ -715,9 +716,9 @@ void gate(const GateRequest& req, GateOutcome& out, std::unique_ptr<Loaded>& l, 
                 else if (d.kind == DriveDefect::Kind::deadModules || d.kind == DriveDefect::Kind::failedCheck) entryDefects.push_back(d.text);
             }
             if (!entryDefects.empty()) {
-                std::string msg = std::format("entry-node live {} drive check failed:", surface->driver);
-                for (const auto& d : entryDefects) msg += "\n  - " + d;
-                msg += "\n" + driven.driven;
+                std::string msg;   // what is wrong on the first line, then the report it was read from
+                for (const auto& d : entryDefects) msg += (msg.empty() ? "" : "; ") + d;
+                msg += std::format("\nThe {} drive of the finished item reports:\n{}", surface->driver, driven.driven);
                 seen.precheck.push_back(finding(FailureClass::testFailure, std::move(msg), std::string{surface->entryFile}));
             }
         }

@@ -872,8 +872,15 @@ Verdict judgeObserved(const GateObservation& seen, const JudgeRules& rules)
         refuse(v, FailureClass::intentMismatch, seen.precheck, "a test that cannot pass", seen.precheck.front().message + "\n", "change the test as the message says.");
         v.onTrial = seen.onTrial;
     }
-    else if (!seen.precheck.empty() && seen.precheck.front().cls == FailureClass::testFailure)   // the entry's live page: it loaded and ran, and did the wrong thing
-        refuse(v, FailureClass::testFailure, seen.precheck, "the page fails in the browser", seen.precheck.front().message + "\n", "fix what the browser reported.");
+    else if (!seen.precheck.empty() && seen.precheck.front().cls == FailureClass::testFailure) {   // the entry's live page: it loaded and ran, and did the wrong thing
+        // The headline holds the cause, since a short record keeps no more of the text, and the count of the tests, by which drafts are ranked (`gateTestCounts`):
+        // without them 17 passes read "errors: 0", and a draft that failed a test was taken for better than one that failed none (calc-haiku-full-9).
+        const std::string& said = seen.precheck.front().message;
+        const std::size_t end = std::min(said.find('\n'), said.size());
+        const std::string tests = seen.run && seen.run->complete && seen.run->leafCount() > 0 ? std::format("{} of {} tests failed, but ", seen.run->leafFailed(), seen.run->leafCount()) : std::string{};
+        refuse(v, FailureClass::testFailure, seen.precheck, tests + "the page fails in the browser: " + said.substr(0, end), said.substr(std::min(end + 1, said.size())),
+               "fix what the first line says; when your card forbids that, say so in a CONCERN.");
+    }
     else if (!seen.precheck.empty()) refuseCompile(v, seen, seen.precheck, "does not compile");
     else if (seen.run) judgeRun(v, seen, rules);
     else return fault("the gate observed no test run");

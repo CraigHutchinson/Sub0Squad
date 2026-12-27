@@ -54,6 +54,11 @@ struct DecisionContext
     /// (a compile error, a missing file) or in the agent. Nothing then speaks against the tests, so `reviseTests` is skipped (it would dispute accepted
     /// tests with an empty failure list). False when no gate reported, as gates before this field did: the ladder is then as it was.
     bool testsNeverFailed = false;
+    /// Every test passed on the attempt that failed: the gate refused what it built when it was driven (`refusedByDrive` in its result), and whatever failed before
+    /// is mended. The tests are not sent back for it (calc-haiku-full-9: twice, for a script the page did not load).
+    bool testsAllPass = false;
+    /// Nothing speaks against the tests, so the ladder does not send them back. A worker that says a test is wrong is still heard.
+    [[nodiscard]] bool testsCleared() const noexcept { return testsNeverFailed || testsAllPass; }
     int maxDepth = 2;                   ///< the deepest division (`delegate.maxDepth`); the ladder divides a node only above it
     /// The rungs of the ladder this workflow's PROCESS lacks (`lacksOf(moves)`: decompose, sections, reviseTests, rearchitect, escalate, thinkFirst): the recorded decision
     /// lists them (only when there are any), so it can be explained from its own inputs.

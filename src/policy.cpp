@@ -25,6 +25,7 @@ std::string toJson(const DecisionContext& c, const Decision& d)
         .kv("work", c.work).kvBool("divideBySections", c.divideBySections).kvBool("sectionsTried", c.sectionsTried).kvBool("splittable", c.splittable).kvBool("hasTestDep", c.hasTestDep).kvBool("decomposeTried", c.decomposeTried).kvBool("reviseTried", c.reviseTried)
         .kvBool("rearchitectTried", c.rearchitectTried);
     if (c.forked) w.kvBool("forked", true);   // written only when it holds, like `processLacks`
+    if (c.testsAllPass) w.kvBool("testsAllPass", true);
     if (c.testsNeverFailed) w.kvBool("testsNeverFailed", true);
     if (c.stuckNearPass) w.kvBool("stuckNearPass", true).kvBool("thinkTried", c.thinkTried);
     if (c.interfaceGap) w.kvBool("interfaceGap", true).kvBool("interfaceGapBefore", c.interfaceGapBefore);

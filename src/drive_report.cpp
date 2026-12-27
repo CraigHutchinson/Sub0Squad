@@ -49,7 +49,7 @@ constexpr std::string_view kOpened = "drive: opened ", kNotChecked = "drive: not
         found.push_back({Kind::blankCanvas, "visible <canvas> rendered blank/monochrome (no multi-colour scene geometry)"});
     if (const auto pos = driven.find("WARNING: unreachable/dead modules: "); pos != std::string::npos)
         found.push_back({Kind::deadModules, driven.substr(pos, driven.find('\n', pos) - pos) +
-                                            " (the page must load them, with a module script and imports; code copied into the page does not count)"});
+                                            " (the page must load them, with a module script and imports, whatever a card says; code copied into the page does not count, nor does use by tests)"});
     std::istringstream lines(driven);
     for (std::string line; std::getline(lines, line);) {
         if (line.starts_with(kCheck) && line.contains(": FAIL")) found.push_back({Kind::failedCheck, "project check failed: " + line});

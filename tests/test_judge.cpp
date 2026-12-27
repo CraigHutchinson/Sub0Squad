@@ -379,10 +379,14 @@ void everyRow()
     }
     {   // the entry's live page failing in the browser is said as that, not as a compile error
         GateObservation seen;
-        seen.precheck = {found("entry-node live Chrome drive check failed:\n  - 1 runtime browser error(s)", "index.html", 0, FailureClass::testFailure)};
+        seen.precheck = {found("unreachable/dead modules: src/a.js\nThe Chrome drive reports:\ndrive: errors: 0", "index.html", 0, FailureClass::testFailure)};
         const Verdict v = judged(seen);
         EXPECT_CLASS(v, testFailure);
-        CHECK(v.forWorker.starts_with("GATE FAIL: the page fails in the browser") && !v.forWorker.contains("does not compile"));
+        CHECK(v.forWorker.starts_with("GATE FAIL: the page fails in the browser: unreachable/dead modules: src/a.js\nThe Chrome drive") && !v.forWorker.contains("does not compile"));
+        // with the count of its tests, by which the drafts of an item are ranked: none failed (calc-haiku-full-9: a draft that failed one was taken for better)
+        seen.run = report(2, 0);
+        const Verdict counted = judged(seen);
+        CHECK(counted.forWorker.starts_with("GATE FAIL: 0 of 2 tests failed, but the page fails in the browser: unreachable") && (gateTestCounts(counted.forWorker) == std::pair{0, 2}));
     }
     {   // 5: a build that failed
         RunReport run;

@@ -123,6 +123,11 @@ int main()
         CHECK(std::find_if(d.reasons.begin(), d.reasons.end(), [](const std::string& r) { return r.starts_with("no test of this item has failed yet"); }) != d.reasons.end());
         CHECK(toJson(c, d).find("\"testsNeverFailed\":true") != std::string::npos);
         c.testsNeverFailed = false;
+        c.testsAllPass = true;   // they failed once and all pass now: what was built is refused by its drive, which speaks against no test (calc-haiku-full-9)
+        CHECK(decide(c).action != Action::reviseTests && toJson(c, decide(c)).contains("\"testsAllPass\":true"));
+        c.concernDisputesTests = true;
+        CHECK(decide(c).action == Action::reviseTests);   // a worker that says a test is wrong is heard
+        c.concernDisputesTests = c.testsAllPass = false;
         CHECK(toJson(c, decide(c)).find("testsNeverFailed") == std::string::npos);   // written only when it holds: the goldens keep their bytes
     }
     { // The adaptive ladder lists repair-near-pass BEFORE revise-tests: a stuck near pass that already thought must still reach the tests, not loop on repairs.
@@ -227,7 +232,7 @@ int main()
         const Flag flags[] = {&DecisionContext::splittable, &DecisionContext::hasTestDep, &DecisionContext::concernDisputesTests, &DecisionContext::repeatedFailure, &DecisionContext::oversize,
                               &DecisionContext::frontierHasReference, &DecisionContext::interfaceGap, &DecisionContext::nearPass, &DecisionContext::stuckNearPass, &DecisionContext::thinkTried,
                               &DecisionContext::unacceptedSection, &DecisionContext::unacceptedBefore, &DecisionContext::decomposeTried, &DecisionContext::reviseTried,
-                              &DecisionContext::rearchitectTried, &DecisionContext::testsNeverFailed, &DecisionContext::divideBySections, &DecisionContext::sectionsTried, &DecisionContext::forked};
+                              &DecisionContext::rearchitectTried, &DecisionContext::testsNeverFailed, &DecisionContext::testsAllPass, &DecisionContext::divideBySections, &DecisionContext::sectionsTried, &DecisionContext::forked};
         struct Rung { std::initializer_list<std::string_view> moves; Action action; };
         const Rung rungs[] = {{{"divide-if-oversize", "divide"}, Action::decompose}, {{"sections-if-oversize", "sections"}, Action::sections},
                               {{"tests-disputed", "tests-repeat", "revise-tests"}, Action::reviseTests}, {{"interface-gap", "rearchitect"}, Action::rearchitect},

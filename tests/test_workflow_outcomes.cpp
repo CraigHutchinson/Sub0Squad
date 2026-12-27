@@ -206,6 +206,23 @@ int main()
                 CHECK(said == !testsFailed);
             }
         }
+        {   // every test passes and the finished page is refused by its drive: the tests are not sent back, though one failed before (calc-haiku-full-9)
+            SCENARIO("drive-refusal-keeps-tests");
+            Plan p;
+            p.task = "t"; p.kit = "web/app@1";
+            WorkItem t; t.id = "t"; t.title = "Tests"; t.goal = "g"; t.files = {"tests/e.test.mjs"}; t.gate = gate("tests/e.test.mjs");
+            WorkItem a; a.id = "a"; a.title = "Work"; a.goal = "g"; a.files = {"src/e.js"}; a.deps = {"t"}; a.gate = gate("tests/e.test.mjs");
+            p.items = {t, a};
+            Sim s = startSim(2, OffMachinePolicy::off);
+            s.feed("workflowPlanned", wfbody::planned("w-000001", p));
+            drive(s, [&](const JobRecord& j) {
+                if (j.spec.role != "gate" || j.spec.item != "a") return ok;
+                return Outcome{JobState::failed, j.spec.attempt == 1 ? "{\"code\":1,\"result\":{\"testsRan\":true,\"tests\":10,\"failed\":4}}"
+                                                                     : "{\"code\":1,\"result\":{\"testsRan\":true,\"tests\":10,\"failed\":0,\"refusedByDrive\":true}}"};
+            });
+            CHECK(s.wfs.find("w-000001")->state == WorkflowState::failed);
+            CHECK_EQ(count(s, "reviseTests"), 0);
+        }
         {   // gate exit 5 (the same tests failed the same way twice) on an item graded by a tester's tests: the tests are sent back, once
             SCENARIO("repeated-failure-sends-tests-back");
             Plan p;

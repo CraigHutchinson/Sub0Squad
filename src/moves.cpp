@@ -145,6 +145,10 @@ bool guardDivide(const DecisionContext& c, Decision& d)
 bool guardReviseTests(const DecisionContext& c, Decision& d)
 {
     if (c.reviseTried || !c.hasTestDep) return false;
+    if (c.testsAllPass) {
+        d.reasons.push_back("every test of this item passed and what it built was refused when it was driven: nothing speaks against the tests, so they are not sent back");
+        return false;
+    }
     if (c.testsNeverFailed) {
         d.reasons.push_back("no test of this item has failed yet (every failure came before the tests ran): nothing speaks against the tests, so they are not sent back");
         return false;
@@ -166,7 +170,7 @@ bool guardRepairNearPass(const DecisionContext& c, Decision& d)
     // A repair that left the same files, and a `think` retry that did too, will not be cured by a third plain repair: that loop spent every pass of
     // dev-app-flightphysics (lylat-wars-3d run-2) on one test whose expectation contradicted the contract. Rungs not yet tried (the tests the item
     // is graded by, then the card) come first; once they are spent a plain repair is all that is left.
-    const bool testsLeft = c.hasTestDep && !c.reviseTried && !c.testsNeverFailed;
+    const bool testsLeft = c.hasTestDep && !c.reviseTried && !c.testsCleared();
     if (c.stuckNearPass && c.thinkTried && (testsLeft || !c.rearchitectTried)) {
         d.reasons.push_back("stuck near pass after `think`: another plain repair would repeat it, so the tests and the card are tried before the remaining passes are spent");
         return false;

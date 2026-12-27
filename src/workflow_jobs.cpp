@@ -363,6 +363,7 @@ std::optional<GateTests> gateTestsIn(const std::string& exitJson)
                     const std::string_view k = json::keyOf(g);
                     if (k == "testsRan") { t.ran = g.value().get_bool(); said = true; }
                     else if (k == "failed") t.failed = g.value().get_int64();
+                    else if (k == "refusedByDrive") t.refusedByDrive = g.value().get_bool();
                 }
                 if (said) out = t;
             }
@@ -1469,7 +1470,13 @@ void advanceLeaf(const NodeCtx& nc, const NodeView& v, std::vector<WorkflowActio
             {   // Did any of this item's tests ever fail? Only gates that say so count; one that does not say leaves the ladder as it was.
                 bool reported = false, failedOnce = false;
                 for (const JobRecord* g : v.gates)
-                    if (const auto t = gateTestsIn(g->exitJson)) { reported = true; failedOnce = failedOnce || (t->ran && (t->failed > 0 || gateEnded(*g, FailureClass::testFailure))); }
+                    if (const auto t = gateTestsIn(g->exitJson)) {
+                        // Refused with every test passing: the finished page failed in the browser, which is no failure of a test.
+                        const bool allPassed = t->ran && t->failed == 0 && t->refusedByDrive;
+                        reported = true;
+                        failedOnce = failedOnce || (t->ran && !allPassed && (t->failed > 0 || gateEnded(*g, FailureClass::testFailure)));
+                        if (g->spec.attempt == n) ctx.testsAllPass = allPassed;
+                    }
                 ctx.testsNeverFailed = reported && !failedOnce;
             }
             const WorkItem* tester = nullptr;
@@ -1511,7 +1518,7 @@ void advanceLeaf(const NodeCtx& nc, const NodeView& v, std::vector<WorkflowActio
                         Decision d; d.action = Action::retry; d.tier = "local"; d.reasons.push_back("focused repair guided by adaptive repair review");
                         options.emplace_back("retry", std::move(d));
                     }
-                    if (ctx.hasTestDep && !ctx.testsNeverFailed && !std::ranges::any_of(options, [](const auto& o) { return o.first == "reviseTests"; })) {
+                    if (ctx.hasTestDep && !ctx.testsCleared() && !std::ranges::any_of(options, [](const auto& o) { return o.first == "reviseTests"; })) {
                         Decision d; d.action = Action::reviseTests; d.tier = "local"; d.reasons.push_back("targeted test revision guided by adaptive repair review");
                         options.emplace_back("reviseTests", std::move(d));
                     }

@@ -539,6 +539,7 @@ int main(int argc, char** argv)
             CHECK(first.promptText.contains("THE-REQUEST") && first.promptText.contains("ACCEPTED-LIB") && !first.promptText.contains("STUB-LIB"));
             CHECK(!first.promptText.contains("ACCEPTED-PAGE") && !first.promptText.contains("STUB-PAGE"));
             CHECK(first.currentFiles == (std::map<std::string, std::string>{{"src/a.js", "// STUB-A\n"}}) && first.promptText.contains("STUB-A"));
+            CHECK(first.earlierWork.empty());   // a stub is not the worker's
             CHECK(first.allowedWritePaths == std::vector<std::string>{"src/a.js"});
             // The best draft and why that one failed, not a later one that is further off; the latest of equals.
             fs::remove_all(node / "pass-1");
@@ -549,9 +550,12 @@ int main(int argc, char** argv)
             pass(1, "2");
             pass(2, "5");
             const WorkerTask third = sent("3");
-            CHECK(third.currentFiles == (std::map<std::string, std::string>{{"src/a.js", "// DRAFT-1\n"}}));
+            CHECK(third.currentFiles == (std::map<std::string, std::string>{{"src/a.js", "// DRAFT-1\n"}}) && third.earlierWork == std::vector<std::string>{"src/a.js"});
             CHECK(third.promptText.contains("DRAFT-1") && third.promptText.contains("WHY-1") && third.promptText.contains("the best so far"));
             CHECK(!third.promptText.contains("DRAFT-2") && !third.promptText.contains("WHY-2") && !third.promptText.contains("STUB-A"));
+            // A draft that fails no test, and is refused by its page's drive, is closer than one that fails any (calc-haiku-full-9).
+            recorded::put(node / "pass-2" / "gate.txt", "GATE FAIL: 0 of 9 tests failed, but the page fails in the browser: WHY-2\n");
+            CHECK(sent("3").currentFiles == (std::map<std::string, std::string>{{"src/a.js", "// DRAFT-2\n"}}));
             // Begun again: the passes start from 1, the work from where it stood.
             fs::remove_all(node);
             recorded::put(node / "prior-retry-2" / "pass-5" / "out" / "src" / "a.js", "// OLD-2\n");

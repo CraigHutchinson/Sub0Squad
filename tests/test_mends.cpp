@@ -72,6 +72,7 @@ int main()
         const std::string first = "GATE FAIL: does not compile: src/calc.cpp\n  src/calc.cpp:30:5: error: 'evaluate' was not declared in this scope\n  src/calc.cpp:44:1: error: expected '}'\n";
         const auto m = matchMend(mends, first);
         CHECK(m.has_value() && m->name == "undefined-contract-symbol" && m->symbol == "evaluate" && m->line == 30);
+        CHECK_EQ(firstErrorLine("drive: errors: 1, canvases: 0\nerror: x is not defined\n"), std::string{"error: x is not defined"});   // the count of errors is none
         CHECK(firstErrorLine("GATE PASS: dev-engine attempt 1\n").empty() && !matchMend(mends, "").has_value());
         // Python's wording of the same defect, and a parameter
         CHECK(matchMend(mends, "ImportError: cannot import name 'evaluate' from 'calc.engine'\n").value_or(MendMatch{}).symbol == "evaluate");
@@ -253,6 +254,7 @@ int main()
         // Names of the code are looked for in what failed, not in the advice: "name" and "rest" are also functions.
         CHECK_EQ(withoutAdvice("GATE FAIL: 1 of 2 tests failed\nFAIL 1 - x\nNext: repair only what these failures name; the rest passes.\n"),
                  std::string("GATE FAIL: 1 of 2 tests failed\nFAIL 1 - x\n"));
+        CHECK((gateTestCounts("GATE FAIL: 0 of 34 tests failed, but the page fails in the browser: x\n") == std::pair{0, 34}));
         CHECK((gateTestCounts("GATE PASS: all tests pass (22 tests, 0.4 s)\n") == std::pair{0, 22}));
         CHECK((gateTestCounts("GATE FAIL: does not compile:\nsrc/a.cpp:4:9: error: binding reference of type 'int&' to 'const int' discards qualifiers\n") == std::pair{-1, -1}));
         CHECK((gateTestCounts("GATE FAIL: ") == std::pair{-1, -1}));

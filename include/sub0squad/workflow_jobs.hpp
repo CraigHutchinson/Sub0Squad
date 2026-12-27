@@ -106,7 +106,7 @@ struct Disputed { int at = 0; bool restored = false; };
 /// The mend a failed gate reported (`outer` is `result` for a gate's `exitJson`, `mend` for a recorded decision).
 [[nodiscard]] std::optional<MendMatch> mendIn(const std::string& text, const char* outer);
 /// What a failed gate said about its tests: whether they ran and how many failed; nullopt when the result does not say.
-struct GateTests { bool ran = false; std::int64_t failed = 0; };
+struct GateTests { bool ran = false; std::int64_t failed = 0; bool refusedByDrive = false; };   // `refusedByDrive`: every test passed, and what was built failed when driven
 [[nodiscard]] std::optional<GateTests> gateTestsIn(const std::string& exitJson);
 /// What a gate's job said: its outcome, its class, the rule its refusal put on trial (refusal.hpp), and what is at fault when no change of the item's is
 /// (verdict.hpp).

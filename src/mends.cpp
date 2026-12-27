@@ -150,6 +150,7 @@ std::string firstErrorLine(const std::string& output)
     std::istringstream in(output);
     for (std::string line; std::getline(in, line);) {
         if (line.rfind("GATE FAIL", 0) == 0 && line.find(": error") == std::string::npos && line.find("undefined reference") == std::string::npos) continue;   // the gate's own headline
+        if (line.starts_with("drive: errors: ")) continue;   // a drive's count of errors, not one of them
         std::string low = line;
         std::transform(low.begin(), low.end(), low.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
         if (low.find("error") == std::string::npos && low.find("undefined reference") == std::string::npos) continue;
