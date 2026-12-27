@@ -219,13 +219,14 @@ How to use it, for the next layer (the requirements layer of [requirements-layer
 
 ## 10. Left, and what holds it
 
+Closed on 2026-12-27: the portal keeps a store for each run and tells their items apart in its overview; the hosted worker's canvas server gets no store mode
+(dropped, [decision 20](../core/decisions.md)).
+
 | left | why |
 |---|---|
-| The hosted `claude` worker's canvas server opening `@gate/` and `@findings/` (phase 4) | its server is locked to the attempt's workspace by path; serving store items needs a store mode in Sub0Canvas's MCP server that is locked to one run and hides `private/` items. Not begun: the pasted card carries the same texts today |
 | The bundle as a rendering of a Canvas export (phase 4) | the bundle reads the record, but is still written by Squad; `layered-doc-1` holds items and not their bodies, so an export alone would lose the texts |
 | Role handover by inbox (phase 5) | planned for later; the items and their keys are what a subscription needs |
 | Pass records with one writer and few readers: `result.json`, `failure.json`, `agent.json`, `fork.json`, `observation.json`, `fragment.json`, `division-evidence.json`, `contract.json`, `scope.json`, `gaps.json`, `card-changes.txt`, `mends.json`, `mend.json`, `suite*.txt`, `size.json` | untouched: still files, read as files. Each is a row in the artefact table when it is moved |
 | Workflow records `brief.json`, `questions.json`, `design-deficiencies.txt`, `needs-plan.md`, `enhancement.json`, `report.md`, `deliverables.json` | untouched, as above; `report.md` and `deliverables.json` are what the owner is handed |
 | Python tools that open a working copy (`gate.txt`, `verdict.json`, `accepted.json`, `plan.json`, `dispute.txt`) in a recorded run or, the hosted adapter, for its prompt | they no longer parse the store, and `project check-record` holds the copies to the record; `project items --texts` gives them the same. The adapter also reads archived passes (`prior-retry-N/`), which are evidence and not working copies |
 | Screenshots as items with their content id (`evidence`) | the store takes text; delivery evidence shows the form |
-| Keys are unique within a run, not across runs | the portal's overview merges several runs' stores, so two runs' `planning/plan@r1` are one item there, as before this change |

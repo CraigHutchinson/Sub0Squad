@@ -22,7 +22,7 @@ Implemented in `Sub0Canvas` first, consumed locally via `CPM_Sub0Canvas_SOURCE`:
 - **CG5:** deterministic block projector with line map back to `(path, blockId, rev)`.
 - **CG6:** name anchors resolving when target block appears.
 - **CG7:** scoped temporary items/docs with lifetime sweep + promotion to durable layer.
-- **CG8–CG10:** viewer live-follow, generic layer rendering, deep links (CG8/CG9 superseded by [canvas-front-door.md](canvas-front-door.md); CG10 is FD13).
+- **CG8–CG10:** viewer live-follow, generic layer rendering, deep links (landed with the front door, [decision 19](../core/decisions.md)).
 - **CG11:** content-addressed text store with retention policy (keep vs reduce to id + length + tail).
 
 **Status against Sub0Canvas `a5e61d8` (2026-12-11, read from its docs and headers; Canvas does not use the CG labels, so check `Sub0Canvas docs/INTEGRATION.md` and `Sub0Canvas docs/BACKLOG.md` before relying on a row):**
@@ -36,7 +36,7 @@ Implemented in `Sub0Canvas` first, consumed locally via `CPM_Sub0Canvas_SOURCE`:
 | CG5 | Not found in Canvas docs: treat as open. |
 | CG6 | Present: `Anchor.name` resolves when the block appears (BACKBONE B4, `anchor.hpp`/`resolver.hpp`). |
 | CG7 | Open: designed in Canvas `docs/sessions/capture-and-lifetime.md`. |
-| CG8–CG10 | Tracked as FD items in Canvas `docs/sessions/canvas-front-door.md` ("Left" table is current; Squad's pages and the new-project panel are listed there as "parked" on Squad's adoption). |
+| CG8–CG10 | Landed on Squad with the front door; the shell's own remainder is in Canvas `docs/sessions/canvas-front-door.md`. |
 | CG11 | Open: Canvas capture-and-lifetime CL2 (content-addressed body store). |
 
 ## 3. Consolidated Phase Order (U0–U8 + B2–B5)
@@ -48,7 +48,7 @@ Each phase lands independently with tests seen failing first, new behaviour off 
 | **U0** | Derived budgets, `--max-tokens` to planner, prompt-consistency check, planner `READ`, planner ledger tokens, salvage/consolidate tools, regression fixtures, CG1 | — |
 | **U1** | `preflight`, `down`/`wait`/compact status, runner scripts, named profiles + `offMachine`, neutral telemetry + `/slots` capacity discovery, topic test | — (parallel w/ U0) |
 | **U2** | Fault classes (I pauses, H detection), deficiencies, scripted arbitrator, partial gates, salvage across divisions | U0 |
-| **B2–B3** | Backbone evidence + per-attempt/run `Store` ([canvas-backbone-adoption.md](canvas-backbone-adoption.md)) | U0 |
+| **B2–B3** | Backbone evidence + per-attempt/run `Store` (landed) | U0 |
 | **U3** | Plan documents on canvas + projector, `SYMBOL` heading edits, single-file deliverable projection + source map, CG2–CG5 | U0, B3, CG1–CG5 |
 | **U4** | Unified cycle for planning/test/dev/QA, delegation grain & ceiling (`delegation-1`), sibling proposals, consolidation report | U2, U3 |
 | **B4** | `orchestration` layer from daemon + scheduler subscription | B3 |
@@ -78,7 +78,7 @@ Each phase lands independently with tests seen failing first, new behaviour off 
 | **GW12** | L2/L3 fixture data + faulted daemon runs |
 | **GW13** | Infra retry-with-backoff then `paused` state (behind switch; owner decided retry→pause) |
 | **GW14 / GW24** | **Parked** until GW21/backbone lands: single-file projection spike (GW14), page outline-then-delegate tier test (GW24) |
-| **GW15** | Viewer migration groundwork (superseded/driven by [canvas-front-door.md](canvas-front-door.md) F1) |
+| **GW15** | Viewer migration groundwork (landed with the front door) |
 | **GW16** | Run `run coverage` baseline on next real run |
 | **GW18** | Enable `READ` inside forked sections |
 | **GW22** | Planner push-back (`CONCERN` → owner inbox → answer on next turn), behind off-switch |

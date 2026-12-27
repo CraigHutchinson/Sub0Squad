@@ -1,6 +1,6 @@
 # Follow-up Session: Multi-Action Canvas Ops, Unix Primitives, and OSS Dogfooding
 
-Status: in progress — `S3`/`S4`, live `canvas_batch` trials, and port-8092 local inference remain queued (landed `0.6.x` ops and `M1`–`M6` evidence: [../proving/shootout/README.md](../proving/shootout/README.md)). Backlog: [../core/backlog.md](../core/backlog.md). Related: `Sub0Canvas/docs/sessions/write-tooling.md` (Backlog #25), [../tooling/tool-surface.md](../tooling/tool-surface.md), [folded-api-docs-and-tool-validation.md](folded-api-docs-and-tool-validation.md).
+Status: in progress — `S3`/`S4`, live `canvas_batch` trials, and port-8092 local inference remain queued (`canvas_batch`, `grep` and paged `ls` landed in `0.6.x`; evidence: [../proving/shootout/README.md](../proving/shootout/README.md)). Backlog: [../core/backlog.md](../core/backlog.md). Related: `Sub0Canvas/docs/sessions/write-tooling.md` (Backlog #25), [../tooling/tool-surface.md](../tooling/tool-surface.md), [folded-api-docs-and-tool-validation.md](folded-api-docs-and-tool-validation.md).
 
 ## Goal
 
@@ -32,4 +32,4 @@ Landed in Sub0Canvas `0.6.x` and not re-described here: `canvas_batch` (ordered 
 
 ## Done Means
 
-`canvas_batch` and `canvas_grep`/`canvas_patch` prototypes exist in `Sub0Canvas`, deterministic `S3` fixture + `S4` pinned-commit dogfood harness pass model-free `selftest`, and paired local-model results on port `8092` are logged in [../proving/shootout/README.md](../proving/shootout/README.md).
+A `canvas_patch` prototype exists in `Sub0Canvas`, deterministic `S3` fixture + `S4` pinned-commit dogfood harness pass model-free `selftest`, and paired local-model results on port `8092` are logged in [../proving/shootout/README.md](../proving/shootout/README.md).

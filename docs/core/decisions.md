@@ -47,6 +47,13 @@ Active technical decisions that constrain the codebase. Historical prototypes an
     format marker file in the state and workflow directories; no conversion script; incompatible old runs are removed. (4) Kits do not own
     processes: a kit nominates a default and the processes it offers, may introduce a namespaced `process-2` file by extension using only the
     closed tool list, and a process never names a node type; the owner's `--process` wins. (5) Review nodes nest one deep, built in increment B.
+19. **The canvas viewer is the front door (owner, 2026-12-01 and 2026-12-02):** Squad's extension script runs inside Sub0Canvas's viewer shell, and it is the
+    one UI: the native portal was deleted, not kept beside it. Presence on this machine is on by default. A panel to scope a new project is part of it.
+    Security: loopback only by default; a remote summary view gets a read provider without commands ([portal access](../sessions/portal-access.md)); no viewer
+    control runs a shell command. Provisional: the provider's contract lives in Sub0Canvas, the provider is Squad's own HTTP, `presence@1` lies over claims.
+20. **Not planned, provisional (2026-12-27; recommended, the owner may reopen either):** (1) the job journal does not move onto Sub0Fabric's log: it stays Squad's own file and the
+    truth of job state, linked from the `orchestration` nodes. (2) The hosted worker's canvas server gets no store mode for `@gate/` and `@findings/`: its
+    pasted card carries the same texts.
 
 ## Working-Title Rename Checklist
 

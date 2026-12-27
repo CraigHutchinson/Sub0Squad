@@ -199,7 +199,7 @@ Steps 6 and 7 can run beside 4 and 5 once 3 has landed.
   `READ`; views are pinned when an attempt begins; acceptance lands over what others accepted since (`landOverAccepted`). The record is the run canvas
   (`run_record.hpp`): per node a list of content ids over the run store's bodies, each change a `canvas.edit@1` event; there is no `accepted/` folder. An
   attempt logs every revision the same way (no file per revision), and a job stopped after a commit goes on from its last commit. A run recorded with
-  folders is taken into the record the first time it is read, so it resumes. A job killed outright on a hosted engine still pays again for calls it had no
+  folders is refused by name (since 2026-12-27). A job killed outright on a hosted engine still pays again for calls it had no
   kept reply for; mock and human workers pin nothing.
 - **Proof:** `test_canvas_agent` (merge, refusal by name, unseen file, the record, replay, "canvas-resume"), `test_kit_gate` and `test_kit_cases` (the
   same verdicts from the record).
@@ -240,7 +240,7 @@ Steps 6 and 7 can run beside 4 and 5 once 3 has landed.
 - **Since** (2026-12-24): `@decisions/plan.md` (the plan review's binding decisions) and `@decisions/<item>.md` (arbitrations and tests set aside) are
   mounted when there are any. The plan reviewer has the siblings' cards whole in the candidate plan, and a view of the existing source with the sibling
   modules folded when the whole does not fit it.
-- **Left:** plan findings are not review-layer items anchored to cards.
+- **Since:** a plan finding is an item of the `issues` layer with its states, linked to the plan item it affects (`test_module_planner`).
 
 ### 7. Reviewers and testers: change views and independence
 - **Canvas:** a filtered source (scope plus hidden prefixes, as `visibility.hpp` does for store items) if mount policy is not enough.
@@ -303,8 +303,8 @@ Steps 6 and 7 can run beside 4 and 5 once 3 has landed.
   product file (a display, not a prompt). **Unproven on a model:** the revised design brief.
 
 ## What is left
-Nothing left is needed for the calculator or Lylat Wars runs to start; each step says what it does not do and why. The brief closes when the paired model run
-(replays cannot show tokens, turns or repairs under the new views) has been read and the open points are either moved to the backlog or dropped.
+One thing: a paired model run, read for tokens, turns and repairs under the views (replays cannot show them; [backlog](../core/backlog.md) row 11). The brief
+closes with it. What a step lists as left beyond that is dropped until a run shows it is wanted; each step says why it is not needed.
 
 ## Failure and recovery
 | case | behaviour |

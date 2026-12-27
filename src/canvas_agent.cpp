@@ -299,7 +299,7 @@ int runCanvasAttempt(const AttemptContext& a)
     };
     // The second way edits fail to make progress: the worker keeps writing the rewrite and every reply is stopped (2026-11-18, 35B wrong-approach: 0 of 3,
     // every turn stopped). kRestructureAfter scope stops in a row, with no tested revision between them, widen the scope too.
-    // Backbone phase 3 (docs/sessions/canvas-backbone-adoption.md; on by default, opt out with SUB0SQUAD_STORE=0):
+    // The run store (on by default, opt out with SUB0SQUAD_STORE=0):
     // unified run store segment for this attempt, plus live streaming feeds and content-addressed bodies.
     ModelCalls model(a.dir, "item-" + a.itemId + "-a" + std::to_string(a.attempt));
     const fs::path& storeDir = model.storeDir();

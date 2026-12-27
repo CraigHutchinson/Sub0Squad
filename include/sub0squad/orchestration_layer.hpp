@@ -1,6 +1,6 @@
 #pragma once
 /// @file orchestration_layer.hpp
-/// Backbone Phase 2 (docs/sessions/canvas-backbone-adoption.md): the workflow's nodes and run summary as the `orchestration` and `runs` layers of a
+/// The workflow's nodes and run summary as the `orchestration` and `runs` layers of a
 /// Sub0Canvas store, with file anchors, journal linkage (`jobIds`, `lastJobId`, `lastJournalSeq`), and `partOf`/`blocks` links. The layer is a
 /// PROJECTION: it is derived from the journal's records and never read back as job-state truth.
 

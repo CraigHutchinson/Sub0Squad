@@ -11,8 +11,9 @@ Before adding a rule, find the cause in the run's evidence and ask whether an ex
 | # | Change | Why | Proof | Needs |
 |---|---|---|---|---|
 | 7 | **What is left of language and project rules as kit data:** `checkWebScaffoldImports` (web-only plan check); JavaScript mend patterns (G13: no web mend has fired, and `add-section` is unproven on JavaScript); the overseer's fatal signs and guidance (L21: only under `--ask`); the web kits' style preferences (K04: a prompt experiment, needs a model) | A new language still needs C++ for these | Kit fixtures; census | — |
-| 11 | **Close the [adoption programme](../sessions/canvas-view-adoption.md#what-is-left)**: read a paired model run of the one view (executors, validator, reviewer), then decide each waiting item (run canvas with resume, library sessions for forks, kept folds as view records, anchored findings, hosted views) | Tokens, turns and repairs under the views are unproven; the waiting items change nothing those runs need | The paired run's `run_kpis.py` and `context_report.py` | A model run the owner approves |
-| 12 | **Close the [record programme](../sessions/canvas-file-path-audit-2026-12-24.md#10-left-and-what-holds-it)**: the hosted worker's canvas server over the run's untagged items (needs a store mode locked to one run in Sub0Canvas's MCP server); the pass records still kept as files, a row in `run_artefacts.hpp` each; keys that tell two runs apart in the portal's merged overview | One record of a run, findable by everyone who may read it | `test_agent_sandbox`; `test_topic`'s guard for each kind moved; `test_portal` | |
+| 11 | **Close the [adoption programme](../sessions/canvas-view-adoption.md#what-is-left)**: read a paired model run of the one view (executors, validator, reviewer) | Tokens, turns and repairs under the views are unproven | The paired run's `run_kpis.py` and `context_report.py` | A model run the owner approves |
+| 12 | **The [record](../sessions/canvas-file-path-audit-2026-12-24.md#10-left-and-what-holds-it)'s last files**: the pass and workflow records still kept as files, a row in `run_artefacts.hpp` each when one is needed | One record of a run, findable by everyone who may read it | `test_topic`'s guard for each kind moved | |
+| 13 | **The front door on a large run** ([responsiveness](../architecture/portal-work-overview.md#large-run-responsiveness-2026-12-20)): an incremental source and read model, the heavy history rebuild off the request loop, work and evidence in pages, a responsive shell and inspector (Sub0Canvas) | The viewer must stay responsive while a source is rebuilt | A live run of many nodes and an archive, at desktop and phone widths, with measured refresh latency | |
 
 ## Proving ladder (goal state)
 
@@ -32,14 +33,15 @@ cheaper model weeds out the harness's faults first. Every run is still reviewed 
 ## Proofs that need a model (each on the owner's request)
 
 A module-planned run since the planner changes of 2026-12-23; qwen elements E2 to E7 ([qwen-element-tests](../proving/qwen-element-tests.md)); real `iterative`
-runs and T0, S0 to S4 ([experiments](../proving/experiments.md)); the scope lever's three levels; the list in [status.md](status.md#2-not-yet-verified-on-a-real-model).
+runs and T0, S0 to S4 ([experiments](../proving/experiments.md)), with planner push-back (GW22) on; a short T0 on `half-written` and `undeclared-member`, a viewer
+trace of several turns, and real compiler diagnostics in place of Sub0Canvas's golden fixtures; the scope lever's three levels; the list in [status.md](status.md#2-not-yet-verified-on-a-real-model).
 
 ## Programmes with their own briefs
 
 - Phase order and groundwork items: [unified-workflow](../sessions/unified-workflow.md). Loop increments B and C: [loop-core](../architecture/loop-core.md).
 - [design-first](../sessions/design-first.md), [verification-shape](../sessions/verification-shape.md), [on-demand-context](../sessions/on-demand-context.md),
   [visual-evidence](../sessions/visual-evidence.md), [delivery assurance](../sessions/generalised-delivery-assurance.md),
-  [canvas backbone](../sessions/canvas-backbone-adoption.md), [many writers](../sessions/many-writers-after-backbone.md),
+  [many writers](../sessions/many-writers-after-backbone.md),
   [multi-engine](../sessions/multi-engine-backbone.md), [portal access](../sessions/portal-access.md),
   [engine registry](../sessions/engine-registry-integration.md), [3D production](../sessions/3d-production/production-roadmap.md).
 
@@ -100,5 +102,5 @@ It models solids and parts, not organic shapes.
   next happens); code still read by hand lexing or raw regular expressions rather than the syntax tree (`code_names.hpp`): `returnedMembers` in
   `supplied.cpp` skips strings by their quotes (a quote in a regular expression hides a factory's `return`), and the plan's scaffold checks
   (`checkWebScaffoldImports`, `plan_checks.cpp`) find imports, exports and loops by regular expression.
-- **Sibling repositories:** Sub0Canvas gaps ([unified-workflow](../sessions/unified-workflow.md), [front door](../sessions/canvas-front-door.md));
+- **Sibling repositories:** Sub0Canvas gaps ([unified-workflow](../sessions/unified-workflow.md), its own `docs/sessions/canvas-front-door.md`);
   `Sub0Platform#1`; `Sub0LlmEngine`, `Sub0Pub` and `Sub0Llm` CI failures.

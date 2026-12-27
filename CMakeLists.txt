@@ -355,7 +355,7 @@ sub0squad_add_test(test_thrash agents)
 set_tests_properties(test_thrash PROPERTIES TIMEOUT 1800)
 set_tests_properties(test_nearpass PROPERTIES TIMEOUT 1800)
 set_tests_properties(test_executors PROPERTIES TIMEOUT 900)
-# One file, several writers: the smoke rungs S0 to S4 with scripted workers through the real daemon (docs/sessions/canvas-backbone-adoption.md).
+# One file, several writers: the smoke rungs S0 to S4 with scripted workers through the real daemon.
 sub0squad_add_test(test_single_file agents)
 target_compile_definitions(test_single_file PRIVATE SUB0SQUAD_TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/tests/data")
 set_tests_properties(test_single_file PROPERTIES TIMEOUT 600)

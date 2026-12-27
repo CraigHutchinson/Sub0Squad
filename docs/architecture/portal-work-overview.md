@@ -2,7 +2,7 @@
 
 Cross-project read-only status and evidence view (`portal_work`, built slices 1–2; slices 3–4 open).
 
-**Relationship to the front door:** [../sessions/canvas-front-door.md](../sessions/canvas-front-door.md) makes Sub0Canvas's viewer the primary UI shell and retires the old native portal in F1; this work-overview registry and evidence model becomes a data provider for the front door (and for optional remote summary viewing in [../sessions/portal-access.md](../sessions/portal-access.md)).
+**Relationship to the front door:** Sub0Canvas's viewer is the one UI shell ([decision 19](../core/decisions.md)); this work-overview registry and evidence model is a data provider for the front door (and for optional remote summary viewing in [../sessions/portal-access.md](../sessions/portal-access.md)).
 
 ## Launch & Registry (`out/work-overview.json`)
 
@@ -42,7 +42,7 @@ The first performance increment retains each node's last meaningful projection s
 
 On the completed run and Sub0Canvas `485aedf`, local warm HTTP measurements after the fixes were 11.7 ms for compact status (53,326 bytes, down from 1,516,848), 302 ms for the manifest, 252 ms for the 2.59 MB overview and 341 ms for the projectile-manager inspector. All three accepted-gap records were visible and the 263 recorded transcripts required no eager live-feed requests. Cold replay cost and phone/browser rendering latency were not measured.
 
-Remaining: measure the cold replay of large historical runs and move heavy updates off the HTTP request loop. The job journal migration and bounded source cursors in [Canvas backbone adoption](../sessions/canvas-backbone-adoption.md) should provide durable incremental projections, including current items, searchable/paged work and evidence, and a stable cut across the selected run. Preserve the journal as the job-state truth and keep the viewer responsive even when a source is rebuilding.
+Remaining: measure the cold replay of large historical runs and move heavy updates off the HTTP request loop. Bounded source cursors ([backlog](../core/backlog.md) row 13) should provide durable incremental projections, including current items, searchable/paged work and evidence, and a stable cut across the selected run. Preserve the journal as the job-state truth and keep the viewer responsive even when a source is rebuilding.
 
 ## Responsive workflow workspace (provisional design, 2026-12-19)
 

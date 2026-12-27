@@ -1,4 +1,4 @@
-// One file, several writers (docs/sessions/canvas-backbone-adoption.md, "One file, several writers"; docs/sessions/unified-workflow.md row GW21): the smoke
+// One file, several writers (docs/sessions/unified-workflow.md row GW21): the smoke
 // rungs S0 to S4 that come before any assembly step, run with SCRIPTED workers (a fake engine, no model) through the real daemon, the real CLI and the real
 // kit web/app@1. The deliverable is one `index.html` with its style and script inline.
 //   S0  one developer item writes a small page; its tester item reads the page as text; the page parses.

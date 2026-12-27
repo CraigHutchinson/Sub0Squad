@@ -44,8 +44,8 @@ Status: open (<date>). Backlog: [../core/backlog.md](../core/backlog.md).
 |---|---|---|
 | [claude-endpoint-review-2026-12-24.md](claude-endpoint-review-2026-12-24.md) | Claude endpoints: findings, fixes, the Haiku and Sonnet calculator runs with caps and cost estimates | open (2026-12-24) |
 | [gemini-endpoint-review-2026-12-26.md](gemini-endpoint-review-2026-12-26.md) | Gemini (`agy` 1.5.29) endpoint: P1–P5 findings, bridge/ladder integration, `gemini-4-hydrogen-low` calculator smoke run, next `helium`/`neon` runs | open (2026-12-26) |
-| [canvas-view-adoption.md](canvas-view-adoption.md) | Every stage sees the project through budgeted canvas views: an adoption plan | open (2026-12-22) |
-| [canvas-file-path-audit-2026-12-24.md](canvas-file-path-audit-2026-12-24.md) | Where the harness uses file paths instead of the canvas: inventory, two-truth faults, the common discovery and audit interface; phases 1 to 3 built and phase 4 in part | open: section 10 (2026-12-25) |
+| [canvas-view-adoption.md](canvas-view-adoption.md) | Every stage sees the project through budgeted canvas views | built; a paired model run remains (2026-12-27) |
+| [canvas-file-path-audit-2026-12-24.md](canvas-file-path-audit-2026-12-24.md) | Where the harness used file paths instead of the canvas, and the common record that replaced them | built; section 10 lists the files left (2026-12-27) |
 | [run-fault-classes-2026-12-24.md](run-fault-classes-2026-12-24.md) | The faults of calc-14 to calc-haiku-8 as classes: collation, sweep, fixes by one mechanism per class, recorded designs | done (2026-12-24) |
 | [requirements-layer-2026-12-24.md](requirements-layer-2026-12-24.md) | Requirements of the product and rules of the harness as one layer: origin, standing earned from evidence, contests, carry between runs, kit change proposals (design) | open (2026-12-24) |
 | [harness-resilience-2026-12-24.md](harness-resilience-2026-12-24.md) | The fault classes the harness keeps hitting, the invariants and mechanisms that would design them out, and a phased plan (design study) | open (2026-12-24) |
@@ -53,18 +53,15 @@ Status: open (<date>). Backlog: [../core/backlog.md](../core/backlog.md).
 | [squad-review-2026-12-23.md](squad-review-2026-12-23.md) | Ledger of the end-to-end review: each finding, what was done and why | open (2026-12-23) |
 | [verification-shape.md](verification-shape.md) | How work is verified at each level; whether test-first pairs are the right default | open (2026-12-22) |
 | [on-demand-context.md](on-demand-context.md) | Agents ask for plan, code and other layered data when they need it: a planning session first | open (2026-12-22) |
-| [canvas-backbone-adoption.md](canvas-backbone-adoption.md) | Backbone remainder: Sub0Fabric log, GW22, real-model runs (core backbone landed) | **Open follow-ons** |
-| [canvas-front-door.md](canvas-front-door.md) | Sub0Canvas viewer front door F1–F5 (`SQ0`–`SQ7` landed on Squad; shell-side enhancements in Sub0Canvas) | **Landed (Squad)** |
 | [many-writers-after-backbone.md](many-writers-after-backbone.md) | Multi-writer follow-ons (`K0`–`K4`, `R1`, `L2-rest`, `M1` landed; real-model T0 cases remain) | Next |
 | [windows-verification.md](windows-verification.md) | Set up and prove the kit core on a native Windows machine | When a Windows host is available |
 | [iterative-workflow.md](iterative-workflow.md) | One data-driven plan, spike, critique and delegate loop at every level | Next major planning session |
 | [folded-api-docs-and-tool-validation.md](folded-api-docs-and-tool-validation.md) | Codified platform, Sub0Canvas folded API docs, small-model tool validation | Foundational |
-| [canvas-multi-action-and-dogfood.md](canvas-multi-action-and-dogfood.md) | `canvas_batch`, Unix-like Canvas primitives (`grep`/`ls`/`patch`), and `S3`/`S4` OSS dogfooding | Next |
+| [canvas-multi-action-and-dogfood.md](canvas-multi-action-and-dogfood.md) | `canvas_patch` and continuations, live `canvas_batch` trials, `S3`/`S4` OSS dogfooding | Next |
 | [unified-workflow.md](unified-workflow.md) | Master design & phase order (U0–U8 + B2–B5), CG1–CG11, open GW items | Master plan |
 | [design-first.md](design-first.md) | `designed` built-in process landed; S1/A1-rest/P1/D3–D6, contradicting suites, rating kit remain | Next |
 | [generalised-delivery-assurance.md](generalised-delivery-assurance.md) | Obligation evidence matrix, runtime-observing gates, composition-first planning, structured repair, planner benchmark and scorecard (G1–G5) | **Next** (baseline: Lylat milestone audit) |
 | [plan-quality-hardening.md](plan-quality-hardening.md) | Static ESM/symbol scaffold validator, canonical per-module paths, stateful plan review ledger, brief errata & blocking gate | **In progress** |
-| [canvas-planning-layers.md](canvas-planning-layers.md) | Publish planning artefacts & Plan Review defects natively onto Sub0Canvas `planning`/`issues` layers + `sub0squad project bundle` | **Planned** |
 | [slot-model.md](slot-model.md) | Canvas-anchor slots for L2/L3 statement/expression grain | After U2/U4 |
 | [tier-work-resume.md](tier-work-resume.md) | Proving ladder (hello world → T0 → T1 → T2) & reasoned sizing | Proving |
 | [canvas-reasoning-workflow.md](canvas-reasoning-workflow.md) | T0 reasoning experiments (`#2`, `#3`, `#4`, `#6`) & async scratch checks | Proving |

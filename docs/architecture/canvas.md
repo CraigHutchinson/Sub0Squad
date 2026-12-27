@@ -44,4 +44,4 @@ Squad projects gate failures onto Sub0Canvas's issues layer (`src/canvas_agent.c
 - `fork` limits: C++ default arguments in generated prototypes, templates above `@@`, forked sections cannot `READ`, `llm-fork --agent-exit 1` untested through daemon; cross-file outlines and `=== SEARCH: text ===` unbuilt.
 - `idleShare` from `/slots` and multi-slot daemon lease accounting remain open.
 - Open design questions: section identity across renames/moves; human view as true shared editor vs read+annotate; whether 35B uses `ASK` unprompted; token budget cap for claims/notes.
-- Backbone & many-writers migration: [../sessions/canvas-backbone-adoption.md](../sessions/canvas-backbone-adoption.md), [../sessions/many-writers-after-backbone.md](../sessions/many-writers-after-backbone.md).
+- Many writers: [../sessions/many-writers-after-backbone.md](../sessions/many-writers-after-backbone.md).

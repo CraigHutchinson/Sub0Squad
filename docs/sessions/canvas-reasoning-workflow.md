@@ -13,7 +13,7 @@ Improve single-worker reasoning and repair convergence on T0 (especially unary-m
 3. **Prompt-restatement diagnostic (`#4`):** detect when a model restates prompt instructions during reasoning as a signal for paired wording/placement A/B.
 4. **Manager-led second isolated attempt (`#2`):** when a production job cycles without progress, fork a fresh isolated attempt from the original verified Canvas viewpoint instead of continuing the polluted turn loop.
 5. **Workflow extension seams (`#3`):** run-scoped providers, named prompt insertion points, and traceable capability toggles.
-6. **Progress-gated extra turns (`N+1`):** grant an extra repair turn only when measurable progress (fewer failing tests) occurred on the previous turn.
+6. *(Overtaken: the node loop's stop rules, [decision 17](../core/decisions.md), and the canvas executor's widening after revisions without fewer failing tests.)*
 7. **Asynchronous scratch checks:** run build/test checks in an isolated candidate directory asynchronously, poll status, and promote only passing candidates into the main canvas revision.
 
 ## Done Means

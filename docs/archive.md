@@ -15,6 +15,14 @@ Pre-consolidation flat names (all formerly directly under `docs/`) whose content
 | `BLOCK_PROVING_GROUNDS.md`, `CLEAN_SLATE.md`, `EXPERIMENTS.md`, `INTERVENTIONS.md`, `METRICS.md`, `SCENARIOS.md`, `T0_LAYERS.md` | [proving/block-proving-grounds.md](proving/block-proving-grounds.md), [proving/experiments.md](proving/experiments.md), [proving/interventions.md](proving/interventions.md), [proving/metrics.md](proving/metrics.md), [proving/scenarios.md](proving/scenarios.md) |
 | `PROMPTS.md`, `TOOL_SURFACE.md`, `T0_ITERATIVE_SANDBOX.md` (tool-use probe) | [tooling/prompts.md](tooling/prompts.md), [tooling/tool-surface.md](tooling/tool-surface.md) |
 
+## Closed Briefs, 2026-12-27 (at [`0cd50da2`](https://github.com/CraigHutchinson/Sub0Squad/tree/0cd50da2/docs/sessions))
+
+| Brief | Outcome | Where live content went |
+|---|---|---|
+| [sessions/canvas-planning-layers.md](https://github.com/CraigHutchinson/Sub0Squad/blob/0cd50da2/docs/sessions/canvas-planning-layers.md) | Built: planning artefacts as items, plan findings with a lifecycle on the `issues` layer, `project bundle` | [core/status.md](core/status.md) |
+| [sessions/canvas-front-door.md](https://github.com/CraigHutchinson/Sub0Squad/blob/0cd50da2/docs/sessions/canvas-front-door.md) | Built (F1 to F5) | Owner decisions: [core/decisions.md](core/decisions.md) (19); the shell's own work: Sub0Canvas `docs/sessions/canvas-front-door.md` |
+| [sessions/canvas-backbone-adoption.md](https://github.com/CraigHutchinson/Sub0Squad/blob/0cd50da2/docs/sessions/canvas-backbone-adoption.md) | Built but for what the backlog holds; the journal's move to Sub0Fabric dropped | [core/backlog.md](core/backlog.md) (row 13, proofs that need a model), [core/decisions.md](core/decisions.md) (20) |
+
 ## 2026-12-11 Consolidation (commit [`9902b38`](https://github.com/CraigHutchinson/Sub0Squad/tree/9902b38/docs))
 
 Consolidated 44 flat docs (~1.09 MB) into focused folders (`core/`, `architecture/`, `tooling/`, `dev/`, `proving/`, `sessions/`). All retired files and historical logs/tables from trimmed docs remain at commit `9902b38`:
