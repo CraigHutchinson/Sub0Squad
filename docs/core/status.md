@@ -24,7 +24,8 @@ One home for what is proven, what awaits the owner, and the binding standing rul
 | README mock path end to end; its run, as the real writer wrote it, is the golden the Python readers are tested on (`tests/data/golden-run/`, drift by structure fails) | `test_readme`, `test_golden_run`, `test_run_kpis`, `test_context_report`, `test_qwen_smoke` |
 | Fresh-build guard (fails on stale/unlinked Ninja builds) | `build_current` |
 | A gate's verdict holds while the tests that judged it stand: an old draft is judged again under changed tests without a model, and no reader is told an outlived failure as a current one | `test_last_verdict`, `test_qwen_smoke` |
-| Whoever may replace a card, a module's items, the project checks or a system test is shown it whole; what a reply leaves out is unchanged | `test_agent`, `test_module_planner` |
+| Whoever may replace a card, a module's items, the project checks or a system test is shown it whole; what a reply leaves out is unchanged, a planner's files and stubs and a division's modules too | `test_agent`, `test_module_planner`, `test_planner` |
+| Every module of a design that has code is planned, a divided one after its parts and out of them; every plan, from any source, is held to one rule before a run starts from it, its scaffold included (`canRun`), and the planner falls back to its last plan that passed | `test_design`, `test_module_planner`, `test_platforms`, `test_single_file` |
 | Executors `session`, `canvas`, `fork` (recorded replies + real daemon) | `test_agent`, `test_canvas_agent`, `test_fork`, `test_executors` |
 | Turn control: early abort, continuation, overlap trimming, bounded reads; a file begun again over turns replaces its cut block, whole ones stand | `test_stream`, `test_agent`, `test_planner`, `test_claude_bridge`, `test_qwen_smoke` |
 | Self-healing: mends table, `add-section`, `silence-unused`, per-workflow mends | `test_mends`, `test_mends_harness`, `test_workflow_mends`, `test_heal` |

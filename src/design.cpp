@@ -6,6 +6,7 @@
 #include <cstdlib>
 #include <format>
 #include <map>
+#include <regex>
 #include <set>
 
 namespace sub0squad {
@@ -90,22 +91,48 @@ std::vector<std::string> providedFunctions(std::string_view provides)
     return out;
 }
 
-void writeRegion(std::string& out, const std::string& id, const std::vector<const DesignModule*>& leaves)
+/// The functions, types and files a Provides line names. What stands in braces is the shape of a value, not something provided.
+std::set<std::string> providedNames(std::string_view provides)
+{
+    std::string said;
+    int depth = 0;
+    for (const char c : provides) {
+        if (c == '{') ++depth;
+        if (depth == 0) said += c;
+        if (c == '}' && depth > 0) --depth;
+    }
+    std::set<std::string> out;
+    for (const std::string& f : providedFunctions(said)) out.insert(f.substr(0, f.find('(')));
+    static const std::regex type(R"(\b(?:class|struct|enum(?:\s+class)?)\s+([A-Za-z_]\w*))"), word(R"([\w./-]*\w)");
+    for (std::sregex_iterator it(said.begin(), said.end(), type), end; it != end; ++it) out.insert((*it)[1]);
+    for (std::sregex_iterator it(said.begin(), said.end(), word), end; it != end; ++it)
+        if (namesSourceFile(it->str())) out.insert(it->str());
+    return out;
+}
+
+/// Whether `id` stands under `ancestor` in the tree.
+bool under(std::string_view id, std::string_view ancestor) { return id.size() > ancestor.size() && id.starts_with(ancestor) && id[ancestor.size()] == '.'; }
+
+void writeRegion(std::string& out, const std::string& id, const std::vector<const DesignModule*>& modules)
 {
     out += "// #region " + id + "\n";
     std::vector<std::string> done;
-    for (const DesignModule* leaf : leaves) {
-        if (leaf->id == id) {
-            for (const std::string& f : providedFunctions(leaf->provides)) out += "@@ function " + f + "\n";
+    for (const DesignModule* module : modules) {
+        if (module->id == id) {
+            std::set<std::string> ofParts;
+            for (const DesignModule* part : modules)
+                if (part != module) ofParts.merge(providedNames(part->provides));
+            for (const std::string& f : providedFunctions(module->provides))
+                if (!ofParts.contains(f.substr(0, f.find('(')))) out += "@@ function " + f + "\n";
             continue;
         }
-        const std::string child = leaf->id.substr(0, leaf->id.find('.', id.size() + 1));
+        const std::string child = module->id.substr(0, module->id.find('.', id.size() + 1));
         if (std::ranges::find(done, child) != done.end()) continue;
         done.push_back(child);
-        std::vector<const DesignModule*> under;
-        for (const DesignModule* other : leaves)
-            if (other->id == child || other->id.starts_with(child + ".")) under.push_back(other);
-        writeRegion(out, child, under);
+        std::vector<const DesignModule*> within;
+        for (const DesignModule* other : modules)
+            if (other->id == child || under(other->id, child)) within.push_back(other);
+        writeRegion(out, child, within);
     }
     out += "// #endregion " + id + "\n";
 }
@@ -116,14 +143,14 @@ std::string scriptSkeleton(const DesignProjection& design)
 {
     std::string out = "<!doctype html>\n<meta charset=\"utf-8\">\n<body>\n<script>\n";
     std::vector<std::string> roots;
-    for (const DesignModule& leaf : design.leaves) {
-        const std::string root = leaf.id.substr(0, leaf.id.find('.'));
+    for (const DesignModule& module : design.modules) {
+        const std::string root = module.id.substr(0, module.id.find('.'));
         if (std::ranges::find(roots, root) != roots.end()) continue;
         roots.push_back(root);
-        std::vector<const DesignModule*> under;
-        for (const DesignModule& other : design.leaves)
-            if (other.id == root || other.id.starts_with(root + ".")) under.push_back(&other);
-        writeRegion(out, root, under);
+        std::vector<const DesignModule*> within;
+        for (const DesignModule& other : design.modules)
+            if (other.id == root || under(other.id, root)) within.push_back(&other);
+        writeRegion(out, root, within);
     }
     return out + "</script>\n</body>\n";
 }
@@ -160,48 +187,84 @@ std::expected<DesignProjection, std::string> projectDesign(std::string_view mark
             stopped.insert(m.id);
         }
     }
-    const auto under = [](const std::string& id, const std::string& ancestor) { return id.size() > ancestor.size() && id.starts_with(ancestor) && id[ancestor.size()] == '.'; };
     const auto hidden = [&](const std::string& id) { return std::ranges::any_of(stopped, [&](const std::string& s) { return under(id, s); }); };
     std::erase_if(out.deficiencies, [&](const std::string& d) { return hidden(d.substr(0, d.find(':'))); });
 
-    std::vector<const DesignModule*> leaves;
-    for (const auto& m : modules)
-        if (!hidden(m.id) && (!children.contains(m.id) || stopped.contains(m.id))) leaves.push_back(&m);
+    // A divided module is built too, after its parts and out of them, when it provides what none of them does. Otherwise it is only its parts.
+    std::set<std::string> assembled;
+    for (const auto& [id, parts] : children) {
+        if (hidden(id) || stopped.contains(id)) continue;
+        std::set<std::string> own = providedNames(modules[byId.at(id)].provides);
+        for (const auto& m : modules)
+            if (under(m.id, id))
+                for (const std::string& name : providedNames(m.provides)) own.erase(name);
+        if (!own.empty()) assembled.insert(id);
+    }
+    /// `m` as it is projected: a need of what it is itself a part of says nothing, and a divided module needs its parts.
+    const auto projected = [&](const DesignModule& m) {
+        DesignModule whole = m;
+        std::erase_if(whole.needs, [&](const std::string& need) { return under(m.id, need); });
+        if (const auto parts = children.find(m.id); parts != children.end() && !stopped.contains(m.id))
+            for (const std::string& part : parts->second)
+                if (!std::ranges::contains(whole.needs, part)) whole.needs.push_back(part);
+        return whole;
+    };
 
-    // A leaf's needs are its own and its ancestors'; a need that names a divided module stands for all its leaves.
-    std::vector<std::set<std::size_t>> waits(leaves.size());
-    for (std::size_t i = 0; i < leaves.size(); ++i) {
-        const DesignModule& leaf = *leaves[i];
-        if (leaf.check.empty()) return std::unexpected(leaf.id + ": a leaf has no Check");
-        if (leaf.size > limits.divideAt) out.deficiencies.push_back(std::format("{}: {} tokens is over design.divideAt {} and was not divided", leaf.id, leaf.size, limits.divideAt));
-        for (std::string at = leaf.id; !at.empty(); at = parentOf(at)) {
+    std::vector<const DesignModule*> built;
+    for (const auto& m : modules) {
+        if (hidden(m.id)) continue;
+        if (!children.contains(m.id) || stopped.contains(m.id) || assembled.contains(m.id)) built.push_back(&m);
+        else out.divided.push_back(projected(m));
+    }
+
+    // A module waits for its own needs and those of its ancestors that are only their parts; a need that names a divided module stands for all of it.
+    std::vector<std::set<std::size_t>> waits(built.size());
+    for (std::size_t i = 0; i < built.size(); ++i) {
+        const DesignModule& module = *built[i];
+        const bool whole = assembled.contains(module.id);
+        if (!whole && module.check.empty()) return std::unexpected(module.id + ": a leaf has no Check");
+        if (!whole && module.size > limits.divideAt) out.deficiencies.push_back(std::format("{}: {} tokens is over design.divideAt {} and was not divided", module.id, module.size, limits.divideAt));
+        for (std::string at = module.id; !at.empty(); at = parentOf(at)) {
+            if (at != module.id && assembled.contains(at)) continue;
             for (const std::string& need : modules[byId.at(at)].needs) {
                 if (!byId.contains(need) && existing.contains(need)) continue;
                 if (!byId.contains(need)) return std::unexpected(std::format("{}: needs '{}', which no module is", at, need));
-                for (std::size_t j = 0; j < leaves.size(); ++j)
-                    if (j != i && (leaves[j]->id == need || under(leaves[j]->id, need) || under(need, leaves[j]->id))) waits[i].insert(j);
+                if (under(module.id, need)) continue;
+                for (std::size_t j = 0; j < built.size(); ++j)
+                    if (j != i && (built[j]->id == need || under(built[j]->id, need) || (stopped.contains(built[j]->id) && under(need, built[j]->id)))) waits[i].insert(j);
             }
         }
+        if (whole)
+            for (std::size_t j = 0; j < built.size(); ++j)
+                if (under(built[j]->id, module.id)) waits[i].insert(j);
     }
 
-    std::vector<bool> placed(leaves.size(), false);
-    while (out.leaves.size() < leaves.size()) {
+    std::vector<bool> placed(built.size(), false);
+    while (out.modules.size() < built.size()) {
         std::size_t next = 0;
-        while (next < leaves.size() && (placed[next] || std::ranges::any_of(waits[next], [&](std::size_t j) { return !placed[j]; }))) ++next;
-        if (next == leaves.size()) {
+        while (next < built.size() && (placed[next] || std::ranges::any_of(waits[next], [&](std::size_t j) { return !placed[j]; }))) ++next;
+        if (next == built.size()) {
             std::string left;
-            for (std::size_t i = 0; i < leaves.size(); ++i)
-                if (!placed[i]) left += (left.empty() ? "" : ", ") + leaves[i]->id;
+            for (std::size_t i = 0; i < built.size(); ++i)
+                if (!placed[i]) left += (left.empty() ? "" : ", ") + built[i]->id;
             return std::unexpected("a cycle of needs among: " + left);
         }
         placed[next] = true;
-        DesignModule leaf = *leaves[next];
-        for (std::string at = parentOf(leaf.id); !at.empty(); at = parentOf(at))   // what a divided module meets, each of its leaves carries
+        DesignModule module = projected(*built[next]);
+        // What a divided module meets, each of its parts carries, up to one that is built and answers for it itself.
+        for (std::string at = parentOf(module.id); !at.empty() && !assembled.contains(at); at = parentOf(at))
             for (const std::string& id : coveredIds(modules[byId.at(at)].covers))
-                if (!std::ranges::contains(coveredIds(leaf.covers), id)) leaf.covers += (leaf.covers.empty() ? "" : ", ") + id;
-        out.leaves.push_back(std::move(leaf));
+                if (!std::ranges::contains(coveredIds(module.covers), id)) module.covers += (module.covers.empty() ? "" : ", ") + id;
+        out.modules.push_back(std::move(module));
     }
     return out;
+}
+
+bool namesSourceFile(std::string_view word)
+{
+    static constexpr std::string_view kExtensions[] = {"js", "mjs", "cjs", "ts", "html", "htm", "css", "py", "cpp", "cc", "cxx", "c", "hpp", "hh", "h"};
+    const auto dot = word.rfind('.');
+    return dot != std::string_view::npos && dot > 0 && std::ranges::contains(kExtensions, word.substr(dot + 1));
 }
 
 std::string moduleSlug(std::string_view id)
@@ -220,16 +283,22 @@ std::string moduleSource(std::string_view modulePath, std::string_view slug)
 
 std::string moduleTest(std::string_view testSuffix, std::string_view slug) { return "tests/" + std::string{slug} + std::string{testSuffix}; }
 
-std::string withModuleFiles(std::string_view brief, const std::vector<DesignModule>& leaves, std::string_view modulePath, std::string_view testSuffix,
+std::string withModuleFiles(std::string_view brief, const DesignProjection& design, std::string_view modulePath, std::string_view testSuffix,
                             const std::set<std::string>& kitFiles)
 {
     const std::string sample = moduleSource(modulePath, "x");
     const std::string extension = sample.substr(sample.rfind('.') == std::string::npos ? sample.size() : sample.rfind('.'));
-    std::map<std::string, std::string> slugs;   // the last word of a module's id -> its slug; "" when two modules share it
-    for (const DesignModule& leaf : leaves) {
-        const std::string slug = moduleSlug(leaf.id), word = moduleSlug(std::string_view{leaf.id}.substr(leaf.id.rfind('.') + 1));
-        if (const auto [at, added] = slugs.emplace(word, slug); !added) at->second.clear();
-    }
+    /// The last word of a module's id -> its slug; "" when two of `modules` share it.
+    const auto slugsOf = [](const std::vector<DesignModule>& modules) {
+        std::map<std::string, std::string> out;
+        for (const DesignModule& module : modules) {
+            const std::string slug = moduleSlug(module.id), word = moduleSlug(std::string_view{module.id}.substr(module.id.rfind('.') + 1));
+            if (const auto [at, added] = out.emplace(word, slug); !added) at->second.clear();
+        }
+        return out;
+    };
+    std::map<std::string, std::string> slugs = slugsOf(design.modules);
+    slugs.merge(slugsOf(design.divided));   // a word that a built module has stays its own
     const auto named = [&](const std::string& token) -> std::string {
         const auto slash = token.rfind('/');
         const std::string dir = slash == std::string::npos ? std::string{} : token.substr(0, slash), file = slash == std::string::npos ? token : token.substr(slash + 1);

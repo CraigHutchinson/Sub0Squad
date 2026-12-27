@@ -407,10 +407,7 @@ static int llmPlanner(const std::vector<std::string>& args)
         const std::vector<std::string> suppliedMends = mendPlan(*supplied, rootKit(*supplied));
         for (const auto& m : suppliedMends) std::println(stderr, "llm-planner: supplied plan mended: {}", m);
         for (const auto& problem : checkPlan(*supplied, rootKit(*supplied))) std::println(stderr, "llm-planner: supplied plan: {}", problem);
-        auto ok = supplied->validate();
-        if (ok) ok = runnable(*supplied);
-        if (!ok) { std::println(stderr, "llm-planner: the supplied plan is refused: {}", ok.error()); return 1; }
-        if (const std::string bad = scaffoldProblems(*supplied); !bad.empty()) { std::println(stderr, "llm-planner: the supplied plan is refused: {}", bad); return 1; }
+        if (const auto ok = canRun(*supplied, kits); !ok) { std::println(stderr, "llm-planner: the supplied plan is refused: {}", ok.error()); return 1; }
         if (const auto written = writeArtefact(dir, artefact::plan, {}, supplied->toJson(), "planner"); !written) { std::println(stderr, "llm-planner: {}", written.error()); return 1; }
         {   // the record the portal reads: no turns, and what was mended on the way in
             json::Writer w;
@@ -550,7 +547,7 @@ static int llmPlanner(const std::vector<std::string>& args)
     }
     if (!designBriefText.empty()) writeFile(briefGiven, designBriefText);
     const std::string designDocText = readArtefact(dir, artefact::design, {});
-    // A module design (--design, written by an earlier stage): the planner is told its leaves and the plan is held to them.
+    // A module design (--design, written by an earlier stage): the planner is told what it has built and the plan is held to them.
     std::optional<DesignProjection> design;
     if (std::find(args.begin(), args.end(), "--design") != args.end()) {
         auto projected = projectDesign(designDocText, {}, baseModules(dir));
@@ -560,7 +557,7 @@ static int llmPlanner(const std::vector<std::string>& args)
             user += "\nDesign brief (obligations, end-to-end flows, shared conventions and premortem risks — every contract and example must honour these):\n" + designBriefText + "\n";
         }
         user += "\nThe module design is settled. Write a tester item and a developer item for EVERY module below, in this order, with ids test-<id> and dev-<id> where <id> is the module's name with each dot written as '-':\n";
-        for (const auto& m : design->leaves) {
+        for (const auto& m : design->modules) {
             user += "- " + m.id + (m.provides.empty() ? std::string{} : ": provides " + m.provides) + "\n";
             if (!m.needs.empty()) {
                 user += "    needs: ";
@@ -659,7 +656,7 @@ static int llmPlanner(const std::vector<std::string>& args)
                     .budgetFor = budgetFor,
                     .appendReadAnswer = appendReadAnswer};
     const bool perModule = std::find(args.begin(), args.end(), "--per-module") != args.end();
-    return perModule && design && !design->leaves.empty() ? planPerModule(run) : planAsDocument(run);
+    return perModule && design && !design->modules.empty() ? planPerModule(run) : planAsDocument(run);
 }
 
 int runLlmPlanner(const std::vector<std::string>& args)

@@ -234,6 +234,7 @@ bool reviewModulePlan(PlanningRun& run, ModuleSet& modules, PlanPublisher& publi
                 }
             }
             unresolvedBlocking = blocking > 0;
+            if (blocking == 0) modules.cleared(finalPlan);
             if (fewestAt == 0 || blocking < fewest) { fewest = blocking; fewestAt = r; best = finalPlan; }
             if (rr.verdict != "revise" || r == maxPlanReviews) break;
             // Nothing blocking was left and one round of revision for the rest has been had: further rounds mostly rewrite sound cards and bring blockers back.
@@ -297,23 +298,25 @@ bool reviewModulePlan(PlanningRun& run, ModuleSet& modules, PlanPublisher& publi
             }
 
             std::map<std::size_t, std::vector<std::string>> notesByMod;
+            const auto add = [&](const std::string& id, const std::string& why) {
+                const auto displaced = modules.addModule(id, why);
+                notesByMod[design.modules.size() - 1];   // authored this round, whatever else is said to it
+                if (displaced) notesByMod[*displaced].push_back("[unowned] " + modules.entryFile + " is now `dev-" + slugOf(id) + "`'s file: this module no longer owns or writes it");
+            };
             for (const auto& f : rr.findings) {   // no round of revision can fix what no module owns: an existing file a finding says nobody edits gets one
                 if (f.severity != "blocking") continue;
                 std::vector<std::string> leafIds;
-            for (const auto& leaf : design.leaves) leafIds.push_back(leaf.id);
-            for (const std::string& id : unownedNewModules(f, leafIds)) {   // the reviewer names a module nobody has: its cards are authored like any other's
-                const std::string path = canonicalSrc(slugOf(id));
-                const auto displaced = modules.addModule(id, path, "No module owned this, so this one is added: " + f.text);
-                notesByMod[design.leaves.size() - 1];   // authored this round, with the finding (the routing below names it)
-                if (displaced) notesByMod[*displaced].push_back("[unowned] index.html is now `dev-" + slugOf(id) + "`'s file: this module no longer owns or writes the page");
-                std::println(stderr, "llm-planner: the review asks for a module no card had: {} added", id);
-            }
-            for (const std::string& path : unownedExistingFiles(finalPlan, f.text)) {
+                for (const auto& leaf : design.modules) leafIds.push_back(leaf.id);
+                for (const std::string& id : unownedNewModules(f, leafIds)) {   // the reviewer names a module nobody has: its cards are authored like any other's
+                    add(id, "No module owned this, so this one is added: " + f.text);   // told the finding by the routing below, which names it
+                    std::println(stderr, "llm-planner: the review asks for a module no card had: {} added", id);
+                }
+                for (const std::string& path : unownedExistingFiles(finalPlan, f.text)) {
                     std::string id = fs::path{path}.stem().string();
                     if (const auto dash = id.find('-'); dash != std::string::npos) id[dash] = '.';
-                    if (canonicalSrc(slugOf(id)) != path || std::ranges::any_of(design.leaves, [&](const auto& m) { return m.id == id; })) continue;
-                    (void)modules.addModule(id, path, "This module exists and must change: " + f.text);
-                    notesByMod[design.leaves.size() - 1].push_back("[unowned] " + f.text);
+                    if (canonicalSrc(slugOf(id)) != path || std::ranges::any_of(design.modules, [&](const auto& m) { return slugOf(m.id) == slugOf(id); })) continue;
+                    add(id, "This module exists and must change: " + f.text);
+                    notesByMod[design.modules.size() - 1].push_back("[unowned] " + f.text);
                     std::println(stderr, "llm-planner: {} had no owner: module {} added", path, id);
                 }
             }
@@ -321,7 +324,7 @@ bool reviewModulePlan(PlanningRun& run, ModuleSet& modules, PlanPublisher& publi
             for (const auto& f : rr.findings) {   // minor findings are for the polish pass: revising sound cards for them breeds new contradictions
                 if (!f.needsWork() && !planReviewStrict) continue;   // strict carries minor findings forward, so their authors are told of them
                 std::vector<std::string> leafIds;
-                for (const auto& leaf : design.leaves) leafIds.push_back(leaf.id);
+                for (const auto& leaf : design.modules) leafIds.push_back(leaf.id);
                 std::set<std::size_t> hit = leavesNamed(f.item + " " + f.text, leafIds);   // both sides of a disagreement hear of it
                 for (const std::size_t i : leavesForFinding(f.item, leafIds)) hit.insert(i);
                 if (onBrief(f) && hit.empty())   // every card was written to the brief
@@ -377,7 +380,7 @@ bool reviewModulePlan(PlanningRun& run, ModuleSet& modules, PlanPublisher& publi
                 for (const auto& f : prr.findings) {
                     polSig += f.category + "|" + f.item + "\n";
                     std::vector<std::string> leafIds;
-                    for (const auto& leaf : design.leaves) leafIds.push_back(leaf.id);
+                    for (const auto& leaf : design.modules) leafIds.push_back(leaf.id);
                     for (const std::size_t i : leavesForFinding(f.item, leafIds)) polMap[i].push_back("[polish:" + f.category + "] " + f.text);
                 }
                 if (polMap.empty() || polSig == prevPolSig) break;

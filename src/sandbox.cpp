@@ -159,7 +159,7 @@ int runMockDesigner(const std::vector<std::string>& args)
     if (!design) { std::println(stderr, "mock-designer: {}", design.error()); return 1; }
     if (!keepArtefact(dir, artefact::design, {}, text, "mock-designer")) return 1;
     for (const auto& d : design->deficiencies) std::println("deficiency: {}", d);
-    std::println("designed {} leaf module(s)", design->leaves.size());
+    std::println("designed {} module(s)", design->modules.size());
     return 0;
 }
 

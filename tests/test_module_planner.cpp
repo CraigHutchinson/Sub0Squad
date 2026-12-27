@@ -50,7 +50,7 @@ std::string cards(const std::string& slug, const std::string& id, const std::str
                ",\"complexity\":1,\"card\":{\"context\":\"c\",\"contract\":\"" + contract +
                "\",\"acceptance\":[\"the value is observed\"],\"examples\":[\"f(1) is 2\",\"f(2) is 3\",\"f(0) is 1\"]},\"gate\":{\"tests\":[\"tests/x.test.mjs\"],\"minTests\":1}}";
     };
-    return "{\"items\":[" + item("test-" + slug) + "," + item(id) + "]}\n=== FILE: src/" + slug + ".js ===\nexport function " + slug.substr(4) +
+    return "{\"items\":[" + item("test-" + slug) + "," + item(id) + "]}\n=== FILE: src/" + slug + ".js ===\nexport function " + slug.substr(slug.rfind('-') + 1) +
            "(n) { throw new Error('not implemented'); }\n=== END FILE ===\n";
 }
 
@@ -383,6 +383,117 @@ int main()
                                        {"interface", "dev-a", "blocking", "`reset` takes the canvas, and `dev-b` calls it with nothing"}};   // another matter of the same item is judged
         CHECK(overrule(again, overruled) == 1 && again[0].severity == "overruled" && !again[0].needsWork() && again[1].blocks() && again[2].blocks());
         CHECK(overrule(again, overruled) == 0);
+    }
+    {   // a round after the review that breaks the plan does not cost it: the last plan that can be run is taken; one that never could be is refused
+        // (calc-haiku-qt-2: accepted with a header lost, and every item failed on it)
+        const std::string head = alpha.substr(0, alpha.find("export function"));
+        const std::string unnamed = cards("app-alpha", "dev-app-alpha", "[]", "it returns n + 1");   // the product has alpha(n), which this contract no longer keeps
+        const std::string broken = head + "export function alpha( {\n=== END FILE ===\n";
+        const fs::path d = makeTempDir("module-cards-fallback");
+        put(d / "base/src/app-alpha.js", "export function alpha(n) { return n; }\n");
+        std::atomic<int> alphaAsked{0};
+        std::string called;
+        const std::string calling = cards("app-beta", "dev-app-beta", "[]", "beta(n) returns n * 2 and calls app.alpha.missing()");
+        fake::Engine engine([&](const fake::Request& r, int) {
+            if (about(r, "app.alpha")) return fake::Reply{alphaAsked++ == 0 ? unnamed : unnamed + "=== FILE: src/more.js ===\nexport function more( {\n=== END FILE ===\n"};
+            if (r.all().contains("# Plan Review Findings")) called += r.all();
+            return fake::Reply{called.empty() ? calling : "DISPUTE | app.alpha.missing() | it is a word of the request\n" + calling};
+        });
+        CHECK_EQ(runLlmPlanner(args(d, engine)), 0);
+        CHECK(slurp(d / "plan.json").contains("Kept unchanged, whatever is said above: alpha(n)") && !slurp(d / "plan.json").contains("more( {"));
+        CHECK_EQ(alphaAsked.load(), 3);                                  // for the signature, and then for the stub it broke in answering
+        const auto first = called.find("[unmet-call] ");                  // with a fault that has to be put right, the unmet call goes along: once, as it is disputed
+        CHECK(first != std::string::npos && called.find("# Plan Review Findings", first) == std::string::npos);
+        removeTree(d);
+        const fs::path e = makeTempDir("module-cards-unsound");
+        fake::Engine always([&](const fake::Request& r, int) { return fake::Reply{about(r, "app.alpha") ? broken : beta}; });
+        CHECK_EQ(runLlmPlanner(args(e, always)), 1);
+        CHECK(!fs::exists(e / "plan.json") && slurp(e / "plan.candidate.json").contains("alpha( {"));
+        removeTree(e);
+        const fs::path f = makeTempDir("module-cards-unmet");
+        fake::Engine sound([&](const fake::Request& r, int) { return fake::Reply{about(r, "app.alpha") ? alpha : calling}; });
+        CHECK_EQ(runLlmPlanner(args(f, sound)), 0);
+        CHECK_EQ(sound.requestCount(), std::size_t{2});                  // an unmet call alone rewrites nothing
+        removeTree(f);
+    }
+    {   // a revision that leaves out a file or a stub leaves it as it was; one goes only when it is taken away in so many words; and what the stubs include is there
+        const auto window = [](const std::string& more, const std::string& blocks) {
+            const std::string card = "\"complexity\":1,\"card\":{\"context\":\"c\",\"contract\":\"tally::next(int n) returns n + 1" + more + "\",\"acceptance\":[\"next(1) is 2\"],"
+                                     "\"examples\":[\"a is 1\",\"b is 2\",\"c is 3\"]},\"gate\":{\"tests\":[\"tests/app-tally.test.cpp\"]}}";
+            return "{\"items\":[{\"id\":\"test-app-tally\",\"title\":\"t\",\"goal\":\"g\",\"files\":[\"tests/app-tally.test.cpp\"],\"deps\":[]," + card +
+                   ",{\"id\":\"dev-app-tally\",\"title\":\"t\",\"goal\":\"g\",\"files\":[\"src/app-tally.cpp\"" + (more.empty() ? ",\"src/words.cpp\",\"src/old.cpp\"" : "") +
+                   "],\"deps\":[]," + card + "]}\n" + blocks;
+        };
+        const auto block = [](const std::string& path, const std::string& text) { return "=== FILE: " + path + " ===\n" + text + "=== END FILE ===\n"; };
+        const std::string header = block("include/app-tally.hpp", "#pragma once\nnamespace tally {\n/// n + 1.\nint next(int n);\n}\n");
+        const std::string source = block("src/app-tally.cpp", "#include \"app-tally.hpp\"\nint tally::next(int) { return 0; }\n");
+        const std::string words = block("src/words.cpp", "int words() { return 0; }\n"), old = block("src/old.cpp", "int old() { return 0; }\n");
+        const fs::path d = makeTempDir("module-cards-merged");
+        std::vector<std::string> asked;
+        std::atomic<int> reviews{0};
+        fake::Engine engine([&](const fake::Request& r, int) {
+            if (!about(r, "app.tally")) return fake::Reply{reviews++ == 0 ? "FINDING | domain | dev-app-tally | blocking | say what overflows\nVERDICT: revise\n" : "VERDICT: accept\n"};
+            asked.push_back(r.all());
+            if (asked.size() == 1) return fake::Reply{window("", source + words + old)};              // its header is missing
+            if (asked.size() == 2) return fake::Reply{window("", header + source + words)};           // a source file has no stub
+            if (asked.size() == 3) return fake::Reply{window("", header + source + words + old)};
+            return fake::Reply{window(", and wraps", "=== REMOVE FILE: src/old.cpp ===\n" + source)};   // nothing said of the header or src/words.cpp
+        });
+        auto a = args(d, engine);
+        *std::ranges::find(a, "web/app@1") = "cpp/app@1";
+        recorded::put(d / "design.md", "## app\nA tally.\nSplit: divide\n\n## app.tally\nProvides: next(n)\nCheck: x\nSplit: write\n");
+        a.push_back("--plan-review");
+        CHECK_EQ(runLlmPlanner(a), 0);
+        CHECK_EQ(asked.size(), std::size_t{4});
+        if (asked.size() == 4) {
+            CHECK(asked[1].contains("missing FILE block for the header app-tally.hpp, which src/app-tally.cpp includes"));
+            CHECK(asked[2].contains("missing FILE block for src/old.cpp"));
+        }
+        const auto plan = Plan::fromJson(slurp(d / "plan.json"));
+        CHECK(plan && plan->find("dev-app-tally") && plan->find("dev-app-tally")->card.contract.contains("and wraps"));
+        CHECK((plan && plan->find("dev-app-tally") && plan->find("dev-app-tally")->files == std::vector<std::string>{"src/app-tally.cpp", "src/words.cpp"}));
+        const auto has = [&](const char* path) { return plan && std::ranges::contains(plan->scaffold, std::string{path}, &PlanFile::path); };
+        CHECK(has("include/app-tally.hpp") && has("src/words.cpp") && !has("src/old.cpp"));
+        removeTree(d);
+    }
+    {   // a divided module with code of its own has its cards: it writes the page, waits for its parts, and is told they are not its to write. One the design
+        // calls only its parts, which the review asks for, comes with what the design says of it, and takes the page from the part that had it (calc-haiku-full-8)
+        const std::string parts = "## app.page.keys\nProvides: keys(n)\nCheck: x\nSplit: write\n\n## app.page.view\nProvides: view(n)\nNeeds: app.page.keys\nCheck: x\nSplit: write\n";
+        const auto design = [&](const char* provides) { return "## app\nA page.\nSplit: divide\n\n## app.page\n" + std::string{provides} + "Observable: it mounts\nCheck: x\nSplit: divide\n\n" + parts; };
+        std::string asked;
+        std::atomic<int> reviews{0};
+        const auto answer = [&](const fake::Request& r, int) {
+            for (const char* name : {"keys", "view"})
+                if (about(r, (std::string{"app.page."} + name).c_str())) return fake::Reply{cards(std::string{"app-page-"} + name, "dev", "[]", std::string{name} + "(n) returns n")};
+            if (about(r, "app.page")) { asked = r.all(); return fake::Reply{cards("app-page", "dev", "[]", "mount(root) puts the parts in the page")}; }
+            return fake::Reply{reviews++ == 0 ? "FINDING | coverage | dev-app-page-view | blocking | unowned: a `dev-app-page` card must mount the parts\nVERDICT: revise\n" : "VERDICT: accept\n"};
+        };
+        const auto check = [&](const fs::path& d) {
+            const auto plan = Plan::fromJson(slurp(d / "plan.json"));
+            const WorkItem *page = plan ? plan->find("dev-app-page") : nullptr, *view = plan ? plan->find("dev-app-page-view") : nullptr;
+            CHECK(page && view);
+            if (!page || !view) return;
+            CHECK(page->deps == (std::vector<std::string>{"test-app-page", "dev-app-page-keys", "dev-app-page-view"}) && std::ranges::count(page->files, "index.html") == 1);
+            CHECK(view->deps == (std::vector<std::string>{"test-app-page-view", "dev-app-page-keys"}) && view->files == std::vector<std::string>{"src/app-page-view.js"});
+            CHECK(asked.contains("Observable: it mounts") && asked.contains("written and tested before it: app.page.keys, app.page.view"));
+        };
+        const fs::path d = makeTempDir("module-cards-composite");
+        fake::Engine built(answer);
+        auto a = args(d, built);
+        recorded::put(d / "design.md", design("Provides: mount(root)\n"));
+        CHECK_EQ(runLlmPlanner(a), 0);
+        CHECK_EQ(built.requestCount(), std::size_t{3});
+        check(d);
+        removeTree(d);
+        asked.clear();
+        const fs::path e = makeTempDir("module-cards-asked-composite");
+        fake::Engine wanted(answer);
+        auto b = args(e, wanted);
+        recorded::put(e / "design.md", design(""));
+        b.push_back("--plan-review");
+        CHECK_EQ(runLlmPlanner(b), 0);
+        check(e);
+        removeTree(e);
     }
     {   // Round 6: a design of one module that calls nothing gives it the page; a review that asks for a module to own the page moves it there (calc-11 held for this)
         const fs::path d = makeTempDir("module-cards-page");

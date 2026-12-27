@@ -333,6 +333,12 @@ int main()
             CHECK(checkWeb(modules->toJson()).find("does not parse") != std::string::npos);
             modules->scaffold = {{"src/app.js", "export function start() {}\n"}};
             CHECK_EQ(checkWeb(modules->toJson()), std::string{});
+            CHECK(canRun(*modules, builtinKits()).has_value());   // the one rule for a plan from any source holds the scaffold too
+            Plan broken = *modules;
+            broken.scaffold = {{"src/app.js", "export function start( {\n"}};
+            CHECK(!canRun(broken, builtinKits()) && canRun(broken, builtinKits()).error().contains("does not parse"));
+            broken.kit = "web/none@1";
+            CHECK(!canRun(broken, builtinKits()) && canRun(broken, builtinKits()).error().contains("is not installed"));
             auto blind = *modules;   // the page and its module in two items, the page not depending on the module's
             blind.items[1].files = {"index.html"};
             blind.items.push_back(blind.items[1]);

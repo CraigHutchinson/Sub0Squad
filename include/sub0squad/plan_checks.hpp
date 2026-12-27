@@ -72,7 +72,8 @@ struct OpenedPage
 [[nodiscard]] std::vector<std::string> checkWebScaffoldImports(const Plan& plan);
 
 /// Calls a developer's contract makes on another module (`boss.activate()`, "calls ai.getStates") that neither the item nor anything it depends on names:
-/// the two sides disagree about the name, or nobody writes it. Only receivers that name a module of the plan count, so library calls are not reported.
+/// the two sides disagree about the name, or nobody writes it. Only receivers that name a module of the plan count, so library calls are not reported; nor is
+/// a file's name ("layout.hpp (") or what the contract says is not to be called. Read from prose, so it is advice: it never refuses a plan.
 struct UnmetCall
 {
     std::string item, module, name;
@@ -84,8 +85,8 @@ struct UnmetCall
 /// it makes no cycle. Describes each one added.
 [[nodiscard]] std::vector<std::string> waitForCalledModules(Plan& plan);
 
-/// A plan made from a module design (design.hpp) has, for every leaf, the items `test-<leaf>` and `dev-<leaf>`, the leaf's dots written as `-` (a dot in an
-/// item id means a division). One sentence per leaf that lacks one.
+/// A plan made from a module design (design.hpp) has, for every module it has built, the items `test-<id>` and `dev-<id>`, the id's dots written as `-` (a dot in
+/// an item id means a division). One sentence per module that lacks one.
 [[nodiscard]] std::vector<std::string> checkPlanCoversDesign(const Plan& plan, const DesignProjection& design);
 
 /// The existing sources a reviewer says must change and no item writes ("no item edits `src/x.js`", the phrase the reviewer is told to use): each needs an owner.

@@ -502,6 +502,16 @@ struct ContractNames
     std::set<std::pair<std::string, std::string>> called;
 };
 
+/// Whether the words that end in `before` say that what follows is not to be: "never as `", "not ", "instead of calling ". A word that starts a new
+/// statement ("does not throw and calls ") ends what the negation is about.
+bool deniedAfter(std::string_view before)
+{
+    static const std::regex denies(R"(\b(?:not|never|no|without|instead of|rather than)(?:\s+(?!(?:and|but|then|so|or)\b)\w+){0,3}\s+[`'"]?$)", std::regex::icase);
+    constexpr std::size_t kReach = 80;   // three words and the negation, at any likely length
+    const std::string near{before.substr(before.size() - std::min(before.size(), kReach))};
+    return std::regex_search(near, denies);
+}
+
 ContractNames contractNames(std::string_view text)
 {
     const auto word = [](char c) { return std::isalnum(static_cast<unsigned char>(c)) != 0 || c == '_'; };
@@ -509,6 +519,7 @@ ContractNames contractNames(std::string_view text)
     std::string previous;
     for (std::size_t i = 0; i < text.size();) {
         if (!word(text[i])) { ++i; continue; }
+        const std::size_t start = i;
         std::vector<std::string> chain;
         while (true) {
             const std::size_t from = i;
@@ -522,7 +533,9 @@ ContractNames contractNames(std::string_view text)
         const bool applied = next < text.size() && text[next] == '(';
         const bool said = previous == "call" || previous == "calls" || previous == "Calls";
         if (chain.size() == 1 && applied) out.declared.insert(chain[0]);
-        if (chain.size() > 1 && (applied || said)) out.called.insert({chain.front(), chain.back()});
+        // "layout.hpp (" names a file, and "never as panel.result()" says what is not to be called.
+        if (chain.size() > 1 && (applied || said) && !namesSourceFile(text.substr(start, i - start)) && !deniedAfter(text.substr(0, start)))
+            out.called.insert({chain.front(), chain.back()});
         previous = chain.back();
     }
     return out;
@@ -932,7 +945,7 @@ std::vector<std::pair<const PlanFinding*, std::string>> overruledBy(const std::v
 std::vector<std::string> checkPlanCoversDesign(const Plan& plan, const DesignProjection& design)
 {
     std::vector<std::string> problems;
-    for (const auto& leaf : design.leaves) {
+    for (const auto& leaf : design.modules) {
         std::string slug = leaf.id;
         for (char& ch : slug) ch = ch == '.' ? '-' : static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
         std::string missing;

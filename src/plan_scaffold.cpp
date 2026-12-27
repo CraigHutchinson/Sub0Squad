@@ -78,4 +78,13 @@ std::string checkPlanScaffold(const KitManifest& kit, const Plan& plan)
     return kit.planRules == "cpp-interface" ? checkCppInterface(kit, plan, *runner) : checkWebScaffold(kit, plan, *runner);
 }
 
+std::expected<void, std::string> canRun(const Plan& plan, const KitCatalogue& kits)
+{
+    if (const auto ok = plan.validate(); !ok) return ok;
+    if (const auto ok = plan.validateKits(kits); !ok) return ok;
+    const KitManifest* kit = kits.find(plan.kit);
+    if (std::string bad = kit ? checkPlanScaffold(*kit, plan) : std::string{}; !bad.empty()) return std::unexpected(std::move(bad));
+    return {};
+}
+
 }  // namespace sub0squad

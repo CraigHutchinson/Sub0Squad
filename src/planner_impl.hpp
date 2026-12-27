@@ -119,13 +119,15 @@ struct ModuleSet
 {
     DesignProjection& design;
     int& totalCalls;
+    const std::string& entryFile;   ///< what a person opens; "" when the kit has none
     std::function<std::string(const std::string&)> slugOf;
     std::function<std::string(const std::string&)> canonicalSrc;
-    /// Adds a module the review asked for. Returns the module that lost the page to it, which must be authored again.
-    std::function<std::optional<std::size_t>(const std::string& id, const std::string& path, const std::string& why)> addModule;
+    /// Adds a module the review asked for, with what the design says of it. Returns the module that lost `entryFile` by it, which must be authored again.
+    std::function<std::optional<std::size_t>(const std::string& id, const std::string& why)> addModule;
     std::function<bool(const std::vector<std::pair<std::size_t, std::vector<std::string>>>&)> revise;   ///< the authors of these modules write their cards again
     std::function<Plan()> assemble;
     std::function<void()> fixStaticScaffolds;   ///< over the plan under review
+    std::function<void(const Plan&)> cleared = [](const Plan&) {};   ///< told of each plan a review found nothing blocking in: one to fall back to
     /// The modules whose revision `revise` could not make, with the harness's refusal: cards that were accepted before were refused twice running for
     /// one reason once the findings were added. Cleared by each `revise`.
     std::function<std::map<std::size_t, std::string>()> refusedRevisions = [] { return std::map<std::size_t, std::string>{}; };

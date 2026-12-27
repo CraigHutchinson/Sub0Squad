@@ -1,6 +1,7 @@
 #pragma once
 // A module design (docs/sessions/design-first.md section 3): `design.md`, one `## <dotted.id>` section per module with fact lines and prose. The dots are the
-// tree. Projecting it gives the leaf modules, in the order their needs allow, which is what the planner writes a card pair for.
+// tree. Projecting it gives the modules that are built (every leaf, and each divided module that has code of its own), in the order their needs allow, which
+// is what the planner writes a card pair for.
 #include <expected>
 #include <set>
 #include <string>
@@ -13,8 +14,8 @@ struct DesignModule
 {
     std::string id;
     std::string provides, check, split, prose;
-    std::string covers;                    // the design brief's obligations it meets (`R1, R3`); a projected leaf's include its ancestors' ones
-    std::vector<std::string> needs;        // module ids; a divided module stands for all its leaves
+    std::string covers;                    // the design brief's obligations it meets (`R1, R3`); a projected module's include those of ancestors that have no code
+    std::vector<std::string> needs;        // module ids; a divided module stands for itself and all its parts. A projected divided module's include its parts
     std::vector<std::string> observable;   // what a test or a person can see
     int size = 0;                          // estimated tokens of its implementation; 0: not stated
 };
@@ -30,7 +31,9 @@ struct DesignLimits
 
 struct DesignProjection
 {
-    std::vector<DesignModule> leaves;        // dependency order; otherwise the document's order
+    std::vector<DesignModule> modules;       // what is built, in dependency order, otherwise the document's: every leaf, and after its parts each divided
+                                             // module that provides a function, type or file none of its parts provides
+    std::vector<DesignModule> divided;       // the divided modules that are only their parts: nothing is built for one unless the plan review asks for it
     std::vector<std::string> deficiencies;   // "<id>: ..." naming the lever
 };
 
@@ -54,9 +57,14 @@ struct Obligation
 /// `brief` with the harness's file names in place of the ones its author gave the modules (`arith.js`, `src/arith.js`, `test/arith.test.js` for `app.arith`).
 /// The brief is written before the modules exist and goes whole to every author, so its own names contradicted every card (calc-haiku-9, calc-haiku-10,
 /// although its prompt says file names are not its to give); so do the names in a design's own prose (calc-haiku-14). A path from the file that holds it
-/// (`./arith.js`) stays one. A name two modules end in, or a file of the kit's (`kitFiles`), is left as it is.
-[[nodiscard]] std::string withModuleFiles(std::string_view brief, const std::vector<DesignModule>& leaves, std::string_view modulePath, std::string_view testSuffix,
+/// (`./arith.js`) stays one. A name two modules end in, or a file of the kit's (`kitFiles`), is left as it is. A divided module that is only its parts is named
+/// too, where no module that is built has the word: the review may ask for it, and its file is then the harness's (calc-haiku-full-8: `src/page.js` in the
+/// brief beside `src/app-page.js` on the cards).
+[[nodiscard]] std::string withModuleFiles(std::string_view brief, const DesignProjection& design, std::string_view modulePath, std::string_view testSuffix,
                                           const std::set<std::string>& kitFiles = {});
+
+/// Whether `word` ends as a file of source code does (`layout.hpp`, `src/math.js`).
+[[nodiscard]] bool namesSourceFile(std::string_view word);
 
 /// The obligation ids a `Covers:` value names, in order (`R1, R3`; any other word is dropped).
 [[nodiscard]] std::vector<std::string> coveredIds(std::string_view covers);
@@ -69,7 +77,7 @@ struct Obligation
 [[nodiscard]] std::expected<DesignProjection, std::string> projectDesign(std::string_view markdown, const DesignLimits& limits = {}, const std::set<std::string>& existing = {});
 
 /// The one-document skeleton of a design (design-first.md 3.4, 3.8): an HTML page whose script holds one `// #region <id>` per module, nested as the tree,
-/// in the leaves' dependency order (a module's leaves kept together), and one `@@ function name(args)` stub per name a leaf `Provides`.
+/// in the modules' dependency order (a module's parts kept together, before what it adds itself), and one `@@ function name(args)` stub per name one `Provides`.
 [[nodiscard]] std::string scriptSkeleton(const DesignProjection& design);
 
 /// On a product that already exists, the new modules of a division that no changed existing module reaches by `Needs:`: nothing would ever call them.

@@ -104,6 +104,11 @@ int main(int, char** argv)
         const auto unmet = sub0squad::unmetCalls(p);
         CHECK_EQ(unmet.size(), std::size_t{1});
         CHECK(!unmet.empty() && unmet.front().item == "dev-game-flow" && unmet.front().name == "applyWingmanDamage");
+        // Nor is a file's name, or what the contract says is not to be called (calc-haiku-qt-2: both sent sound cards back to be rewritten).
+        p.items[1].card.contract = "Declared in ai.hpp (and defined in ai.cpp (this item)); read the states by getStates, never as `ai.result()`, not through ai.peek() and "
+                                   "without calling `ai.reset()`. Does not throw and calls ai.think() once.";
+        const auto said = sub0squad::unmetCalls(p);
+        CHECK(said.size() == 1 && said.front().name == "think");
     }
     {   // the enhancement rounds: each registered finding is taken once, the most valuable first, one guidance per node, and a spent round count takes nothing
         using namespace sub0squad;

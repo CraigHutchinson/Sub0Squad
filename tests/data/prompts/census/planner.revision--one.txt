@@ -1,5 +1,5 @@
 # Your Previous Cards
-These are your two items and your stubs as they stand. Amend them; keep what no finding touches. Reply with both items and every stub: a field of a `card` you leave out stays as it is here, one you give replaces it whole, and an empty list clears it.
+These are your two items and your stubs as they stand. Amend them; keep what no finding touches. Reply with both items and the stubs that change: a field of a `card` you leave out stays as it is here, one you give replaces it whole, and an empty list clears it. A stub you leave out stays as it is too, and so does its place in `files`; a FILE block replaces that file whole. To take a file away, or give it another name, write after the JSON one line `=== REMOVE FILE: <path> ===` for the old path.
 ## dev-a
 contract: f() returns 1
 

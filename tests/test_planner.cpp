@@ -335,7 +335,7 @@ int main()
             CHECK(rq[3].last().find("restates") != std::string::npos);
         }
         const auto projected = projectDesign(slurp(d / "design.md"));
-        CHECK(projected && projected->leaves.size() == 10);   // shell, page, second and seven racer parts
+        CHECK(projected && projected->modules.size() == 12);   // shell, page, second, seven racer parts, and the racer and the games, which name something of their own
         // The call lever stops dividing and says so; the design is still written.
         const fs::path d2 = makeTempDir("designer-calls");
         fake::Engine one({{root}});
@@ -484,9 +484,9 @@ Split: write
         CHECK(obligationsOf(brief).size() == 3 && obligationsOf(brief)[1].id == "R2" && obligationsOf(brief)[1].text == "two number inputs");
         CHECK((coveredIds("R1, R12 and r3, PR4, R5x, `R6`") == std::vector<std::string>{"R1", "R12", "R6"}));
         const auto projected = projectDesign(slurp(d / "design.md"));
-        CHECK(projected && projected->leaves.size() == 3);
-        if (projected && projected->leaves.size() == 3)
-            for (const auto& leaf : projected->leaves) CHECK(leaf.covers == (leaf.id == "app.page" ? "R1, R2" : "R3"));
+        CHECK(projected && projected->modules.size() == 3);
+        if (projected && projected->modules.size() == 3)
+            for (const auto& leaf : projected->modules) CHECK(leaf.covers == (leaf.id == "app.page" ? "R1, R2" : "R3"));
         CHECK(unownedObligations(obligationsOf(brief), {"R1", "R2, R3"}).empty() && unownedObligations(obligationsOf(brief), {"R2"}) == std::vector<std::string>({"R1", "R3"}));
         // still unowned after the one retry: the design goes on, and the deficiencies name it
         const fs::path d2 = makeTempDir("designer-obligations-unowned");
@@ -501,7 +501,7 @@ Split: write
         CHECK_EQ(runLlmDesigner({"--workflow-dir", d.string(), "--engine", engine.profile(), "--request", "make a single script", "--timeout", "30", "--directives"}), 0);
         CHECK(engine.requestCount() == 2 && engine.requests()[1].last().find("one kind") != std::string::npos);
         const auto projected = projectDesign(slurp(d / "design.md"));
-        CHECK(projected && projected->leaves.size() == 2 && projected->leaves[0].needs.empty() && projected->leaves[1].needs.size() == 1);
+        CHECK(projected && projected->modules.size() == 2 && projected->modules[0].needs.empty() && projected->modules[1].needs.size() == 1);
     }
     {   // core-before-features: with --core the root names its shared core, no function is offered twice, the core needs no feature, and it comes first
         const auto child = [](const std::string& id, const std::string& more) { return "## " + id + "\n" + more + "Check: unit tests\nSplit: write\n\n"; };
@@ -523,7 +523,7 @@ Split: write
         CHECK_EQ(run(d3, third), 0);
         CHECK(third.requestCount() == 2 && third.requests()[1].last().find("never needs a feature") != std::string::npos);
         const auto projected = projectDesign(slurp(d3 / "design.md"));
-        CHECK(projected && projected->leaves.size() == 2 && projected->leaves.front().id == "app.core");
+        CHECK(projected && projected->modules.size() == 2 && projected->modules.front().id == "app.core");
         // A project with nothing shared may say so.
         const fs::path d5 = makeTempDir("designer-nested-test");   // calc-13: a test part a level too deep refused the whole root
         fake::Engine nested({{child("app.calc", "") + child("app.calc.test", "")}});

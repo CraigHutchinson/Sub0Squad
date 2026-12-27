@@ -42,6 +42,14 @@ namespace {
     return done ? std::string{} : done.error();
 }
 
+/// `canRun` (plan_scaffold.hpp) by the kits of the workflow's snapshot: what every plan the daemon starts a run from is held to, whoever made it.
+[[nodiscard]] std::expected<void, std::string> canRunHere(const Plan& plan, const std::filesystem::path& workflowDir)
+{
+    const auto kits = KitCatalogue::readSnapshot(kitSnapshotDir(workflowDir));
+    if (!kits) return std::unexpected(kits.error());
+    return canRun(plan, *kits);
+}
+
 }  // namespace
 
 void Daemon::Impl::executeWorkflowAction(const std::string& wfId, const WorkflowAction& a)
@@ -69,7 +77,7 @@ void Daemon::Impl::executeWorkflowAction(const std::string& wfId, const Workflow
             if (!wf) break;
             auto plan = Plan::fromJson(readArtefact(wf->spec.sandboxDir, artefact::plan, {}));
             if (plan) {
-                if (const auto ok = validateAgainstSnapshot(*plan, wf->spec.sandboxDir); !ok) plan = std::unexpected(ok.error());
+                if (const auto ok = canRunHere(*plan, wf->spec.sandboxDir); !ok) plan = std::unexpected(ok.error());
             }
             if (plan) {
                 record("workflowPlanned", wfbody::planned(wfId, *plan));
@@ -591,7 +599,8 @@ std::string Daemon::Impl::doWorkflowSubmit(const std::string& specJson)
         const std::filesystem::path existingPlan = std::filesystem::path{spec->sandboxDir} / "plan.json";
         if (std::filesystem::is_regular_file(existingPlan, ec)) {
             if (auto plan = Plan::fromJson(sub0platform::readFileText(existingPlan))) {
-                if (validateAgainstSnapshot(*plan, spec->sandboxDir)) {
+                if (const auto ok = canRunHere(*plan, spec->sandboxDir); !ok) logf("workflow %s: the plan.json there is not used: %s", id.c_str(), ok.error().c_str());
+                else {
                     // The file is what the owner hands over here, edited or not: it becomes the run's recorded plan.
                     if (const std::string refused = writePlanRefusal(spec->sandboxDir, *plan); !refused.empty()) return errorReply(refused);
                     record("workflowPlanned", wfbody::planned(id, *plan));
@@ -624,7 +633,7 @@ std::string Daemon::Impl::doWorkflowPlan(const std::string& id, const std::strin
     if (wf->state != WorkflowState::awaitingPlan) return errorReply("workflow " + id + " is " + toString(wf->state) + ", not awaiting a plan");
     auto plan = Plan::fromJson(planJson);
     if (!plan) return errorReply("plan rejected: " + plan.error());
-    if (const auto ok = validateAgainstSnapshot(*plan, wf->spec.sandboxDir); !ok)
+    if (const auto ok = canRunHere(*plan, wf->spec.sandboxDir); !ok)
         return errorReply("plan rejected: " + ok.error());
     if (const std::string refused = writePlanRefusal(std::filesystem::path{wf->spec.sandboxDir}, *plan); !refused.empty()) return errorReply(refused);
     record("workflowPlanned", wfbody::planned(id, *plan));

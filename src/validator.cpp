@@ -646,7 +646,7 @@ static int llmValidator(const std::vector<std::string>& args)
     std::vector<std::pair<std::string, std::string>> moduleTests;   // the modules with observables, and the test file of the tester item of each
     const std::vector<Obligation> obligations = obligationsOf(brief);
     std::vector<DesignModule> leaves;
-    if (const auto design = projectDesign(readArtefact(dir, artefact::design, {}))) leaves = design->leaves;
+    if (const auto design = projectDesign(readArtefact(dir, artefact::design, {}))) leaves = design->modules;
     for (const DesignModule& leaf : leaves) {
         std::string slug = leaf.id;
         for (char& ch : slug) ch = ch == '.' ? '-' : static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));

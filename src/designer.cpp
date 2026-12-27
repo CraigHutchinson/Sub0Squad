@@ -472,7 +472,7 @@ static int llmDesigner(const std::vector<std::string>& args)
     std::set<std::string> takenFiles = baseFiles(dir);   // names that are already a file's
     if (designKit) for (const KitFile& f : designKit->files) takenFiles.insert(f.path);
     const auto ownNames = [&](const std::string& text) {
-        return designKit ? withModuleFiles(text, projected->leaves, designKit->modulePath, designKit->testSuffix.empty() ? ".test.mjs" : designKit->testSuffix, takenFiles) : text;
+        return designKit ? withModuleFiles(text, *projected, designKit->modulePath, designKit->testSuffix.empty() ? ".test.mjs" : designKit->testSuffix, takenFiles) : text;
     };
     {
         std::string named;
@@ -523,7 +523,7 @@ static int llmDesigner(const std::vector<std::string>& args)
     std::string notes;
     for (const auto& d : deficiencies) notes += d + "\n";
     if (!notes.empty()) files::writeFile(dir / "design-deficiencies.txt", notes);
-    std::print("designed {} leaf module(s) in {} call(s)\n{}", projected->leaves.size(), calls, notes);
+    std::print("designed {} module(s) in {} call(s)\n{}", projected->modules.size(), calls, notes);
     return 0;
 }
 

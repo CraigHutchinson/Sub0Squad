@@ -1,0 +1,1 @@
+This module is divided. These parts of it are modules of their own, written and tested before it: {{parts}}. Your cards cover what the target module `Provides` itself: it calls its parts by the signatures under All Modules, and writes nothing that they provide. Where the text below describes what a part does, that is the part's work.

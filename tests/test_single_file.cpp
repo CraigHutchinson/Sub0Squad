@@ -445,6 +445,13 @@ void rungS3(const std::string& exe)
     const Result refused = sq.cli({"project", "plan", "w-000001", "--file", planFile.string()}, true);
     CHECK(refused.exitCode != 0);
     CHECK(has(refused.out, "plan rejected: items 'dev-head' and 'dev-script' both edit 'index.html' (editable sets must be disjoint)"));
+    // So is one whose items are sound and whose scaffold no worker could start from.
+    std::string headless = pagePlan(1);
+    headless.replace(headless.rfind("\"files\":[\"index.html\"]"), 22, "\"files\":[\"src/page.js\"]");
+    bench::put(planFile, headless);
+    const Result unsound = sq.cli({"project", "plan", "w-000001", "--file", planFile.string()}, true);
+    CHECK(unsound.exitCode != 0 && has(unsound.out, "plan rejected: "));
+    if (!has(unsound.out, "plan rejected: ")) std::fprintf(stderr, "%s\n", unsound.out.c_str());
     CHECK_EQ(field(sq.cli({"project", "status", "w-000001", "--json"}).out, "state"), std::string("awaiting-plan"));
     CHECK_EQ(engine.requestCount(), static_cast<std::size_t>(0));
 }

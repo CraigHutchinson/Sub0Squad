@@ -126,18 +126,24 @@ int main()
 {
     {   // the brief is read with the harness's file names, not its author's (calc-haiku-9, calc-haiku-10: every card report named the contradiction)
         using namespace sub0squad;
-        std::vector<DesignModule> leaves(3);
-        leaves[0].id = "app.arith"; leaves[1].id = "app.page"; leaves[2].id = "app.view.page";
+        DesignProjection design;
+        design.modules.resize(3);
+        design.modules[0].id = "app.arith"; design.modules[1].id = "app.page"; design.modules[2].id = "app.view.page";
         const std::string said = "Files: `index.html`, `src/arith.js`; test/arith.test.js imports './src/arith.js'. arith.js is pure. `src/page.js`, src/arith.json, my/arith.js";
-        CHECK_EQ(withModuleFiles(said, leaves, "", ".test.mjs"),
+        CHECK_EQ(withModuleFiles(said, design, "", ".test.mjs"),
                  std::string("Files: `index.html`, `src/app-arith.js`; tests/app-arith.test.mjs imports './src/app-arith.js'. src/app-arith.js is pure. `src/page.js`, src/arith.json, my/arith.js"));
-        const std::string ours = withModuleFiles(said, leaves, "", ".test.mjs");
-        CHECK_EQ(withModuleFiles(ours, leaves, "", ".test.mjs"), ours);
-        CHECK_EQ(withModuleFiles("arith.js", leaves, "", ".test.mjs", {"src/arith.js"}), std::string("arith.js"));   // the kit's own file
+        const std::string ours = withModuleFiles(said, design, "", ".test.mjs");
+        CHECK_EQ(withModuleFiles(ours, design, "", ".test.mjs"), ours);
+        CHECK_EQ(withModuleFiles("arith.js", design, "", ".test.mjs", {"src/arith.js"}), std::string("arith.js"));   // the kit's own file
         // A path from the file that holds it stays one (calc-haiku-14: './arithmetic.js', imported by a module in src/, became './src/app-arithmetic.js').
-        CHECK_EQ(withModuleFiles("src/view.js imports './arith.js', '../src/arith.js' and '../arith.js'.", leaves, "", ".test.mjs"),
+        CHECK_EQ(withModuleFiles("src/view.js imports './arith.js', '../src/arith.js' and '../arith.js'.", design, "", ".test.mjs"),
                  std::string("src/view.js imports './app-arith.js', '../src/app-arith.js' and '../app-arith.js'."));
-        CHECK_EQ(withModuleFiles("src/arith.cpp and tests/arith_test.cpp", leaves, "src/{module}.cpp", "_test.cpp"), std::string("src/app-arith.cpp and tests/app-arith_test.cpp"));
+        // A divided module that is only its parts has the harness's name too: the review may ask for it (calc-haiku-full-8: src/page.js beside src/app-page.js).
+        DesignProjection whole = design;
+        whole.divided.resize(2);
+        whole.divided[0].id = "app.view"; whole.divided[1].id = "app.keys.arith";
+        CHECK_EQ(withModuleFiles("src/view.js, src/arith.js", whole, "", ".test.mjs"), std::string("src/app-view.js, src/app-arith.js"));   // a built module's word stays its own
+        CHECK_EQ(withModuleFiles("src/arith.cpp and tests/arith_test.cpp", design, "src/{module}.cpp", "_test.cpp"), std::string("src/app-arith.cpp and tests/app-arith_test.cpp"));
     }
     uncalled();
     repeated();
@@ -149,19 +155,19 @@ int main()
         const auto p = projectDesign(text.str());
         CHECK(p.has_value());
         if (!p) { std::fprintf(stderr, "%s\n", p.error().c_str()); return 1; }
-        CHECK_EQ(p->leaves.size(), static_cast<std::size_t>(15));
+        CHECK_EQ(p->modules.size(), static_cast<std::size_t>(19));
         CHECK(p->deficiencies.empty());
         const auto at = [&](const std::string& id) {
-            for (std::size_t i = 0; i < p->leaves.size(); ++i)
-                if (p->leaves[i].id == id) return static_cast<int>(i);
+            for (std::size_t i = 0; i < p->modules.size(); ++i)
+                if (p->modules[i].id == id) return static_cast<int>(i);
             return -1;
         };
         const int world = at("os.games.racer.world"), vehicle = at("os.games.racer.vehicle"), loop = at("os.games.racer.loop"), page = at("os.page");
         CHECK(world >= 0 && vehicle > world && loop > vehicle);
-        CHECK_EQ(page, 14);   // it needs every other part, a divided module standing for its leaves
-        CHECK_EQ(at("os.games.racer"), -1);
+        CHECK_EQ(page, 17);   // it needs every other part, a divided module standing for itself and its parts
+        CHECK(at("os.games.racer") > loop && at("os") == 18);   // divided, with names of its own: built after its parts
         if (vehicle >= 0) {
-            const DesignModule& m = p->leaves[static_cast<std::size_t>(vehicle)];
+            const DesignModule& m = p->modules[static_cast<std::size_t>(vehicle)];
             CHECK(contains(m.provides, "createCar(spec)"));
             CHECK_EQ(m.observable.size(), static_cast<std::size_t>(2));
             CHECK_EQ(m.size, 1800);
@@ -256,30 +262,58 @@ int main()
         const auto unlimited = projectDesign(deepText);
         CHECK(unlimited.has_value());
         if (unlimited) {
-            CHECK_EQ(unlimited->leaves.size(), static_cast<std::size_t>(1));
-            CHECK_EQ(unlimited->leaves.front().id, std::string{"a.b.c.d.e.f"});
+            CHECK_EQ(unlimited->modules.size(), static_cast<std::size_t>(1));
+            CHECK_EQ(unlimited->modules.front().id, std::string{"a.b.c.d.e.f"});
             CHECK(unlimited->deficiencies.empty());
         }
         std::string wideText = module("a");
         for (int i = 0; i < 10; ++i) wideText += module("a.m" + std::to_string(i));
         const auto wide = projectDesign(wideText);
-        CHECK(wide && wide->leaves.size() == 10 && wide->deficiencies.empty());
+        CHECK(wide && wide->modules.size() == 10 && wide->deficiencies.empty());
 
         DesignLimits pinnedDepth;
         pinnedDepth.maxDepth = 4;
         const auto p = projectDesign(deepText, pinnedDepth);
         CHECK(p.has_value());
         if (p) {
-            CHECK_EQ(p->leaves.size(), static_cast<std::size_t>(1));
-            CHECK_EQ(p->leaves.front().id, std::string{"a.b.c.d.e"});
+            CHECK_EQ(p->modules.size(), static_cast<std::size_t>(1));
+            CHECK_EQ(p->modules.front().id, std::string{"a.b.c.d.e"});
             CHECK(!p->deficiencies.empty() && contains(p->deficiencies.front(), "a.b.c.d.e") && contains(p->deficiencies.front(), "design.maxDepth"));
         }
         DesignLimits narrow;
         narrow.maxChildren = 1;
         const auto q = projectDesign(module("a") + module("a.b") + module("a.c"), narrow);
-        CHECK(q && q->leaves.size() == 1 && !q->deficiencies.empty() && contains(q->deficiencies.front(), "design.maxChildren"));
+        CHECK(q && q->modules.size() == 1 && !q->deficiencies.empty() && contains(q->deficiencies.front(), "design.maxChildren"));
         const auto big = projectDesign(module("a", "Size: 9000\n"));
         CHECK(big && !big->deficiencies.empty() && contains(big->deficiencies.front(), "design.divideAt"));
+    }
+    {   // a divided module that provides what none of its parts does is built, after them and needing them; one that is only its parts is not
+        // (calc-haiku-qt-2, calc-haiku-full-8: the window and the page had no owner, so nothing put the parts together)
+        const auto p = projectDesign(module("app") + module("app.page", "Provides: mountCalculator(root)\nNeeds: app.sums\nCovers: R1\nObservable: it mounts\n") +
+                                     module("app.page.keys", "Provides: press(key)\n") + module("app.page.view", "Provides: show(value)\nNeeds: app.page.keys\n") +
+                                     module("app.sums", "Provides: add(a, b), sub(a, b) returning { value, error() }\nCovers: R2\nNeeds: app.clock\n") +
+                                     module("app.sums.add", "Provides: add(a, b)\n") + module("app.sums.sub", "Provides: sub(a, b)\n") + module("app.clock", "Provides: now()\n"));
+        CHECK(p.has_value());
+        if (p) {
+            std::vector<std::string> order;
+            for (const auto& m : p->modules) order.push_back(m.id);
+            CHECK(order == (std::vector<std::string>{"app.page.keys", "app.page.view", "app.clock", "app.sums.add", "app.sums.sub", "app.page"}));
+            const DesignModule& page = p->modules.back();
+            CHECK(page.needs == (std::vector<std::string>{"app.sums", "app.page.keys", "app.page.view"}) && page.covers == "R1" && page.observable.size() == 1);
+            CHECK(p->modules.front().covers.empty());      // the page answers for R1 itself
+            CHECK_EQ(p->modules[3].covers, std::string{"R2"});   // the sums are only their parts, which do
+            CHECK(p->divided.size() == 2 && p->divided[0].id == "app" && p->divided[1].id == "app.sums");
+            CHECK(p->divided[1].needs == (std::vector<std::string>{"app.clock", "app.sums.add", "app.sums.sub"}));
+            Plan plan;
+            const auto missing = checkPlanCoversDesign(plan, *p);
+            CHECK(missing.size() == 6 && contains(missing.back(), "dev-app-page"));
+        }
+        const auto window = projectDesign(module("app") + module("app.panel", "Provides: class MainWindow : public QWidget\n") + module("app.panel.keys", "Provides: press(key)\n"));
+        CHECK(window && window->modules.size() == 2 && window->modules.back().id == "app.panel");
+        // A part that needs the module it is a part of says nothing by it.
+        const auto part = projectDesign(module("app") + module("app.page", "Provides: index.html\n") + module("app.page.keys", "Provides: press(key)\nNeeds: app.page\n"));
+        CHECK(part && part->modules.size() == 2 && part->modules.front().id == "app.page.keys" && part->modules.front().needs.empty());
+        CHECK(namesSourceFile("layout.hpp") && namesSourceFile("src/math.js") && !namesSourceFile("panel.result") && !namesSourceFile("js"));
     }
     {   // what is refused, naming the module
         CHECK(contains(errorOf("## a\nProvides: x\n"), "a: a leaf has no Check"));
