@@ -156,8 +156,9 @@ std::expected<HttpResponse, std::string> httpRequest(const std::string& method, 
     char buf[8192];
     for (;;) {
         auto n = s->readSome(buf, sizeof buf, leftUntil(deadline));
-        if (!n || (*n && **n == 0)) break;   // an error or the end: what came is the response
+        if (!n) return std::unexpected("read failed: " + n.error().message);
         if (!*n) return std::unexpected("timed out after " + std::to_string(timeoutSec) + " s");
+        if (**n == 0) break;
         raw.append(buf, **n);
     }
     const auto hdrEnd = raw.find("\r\n\r\n");

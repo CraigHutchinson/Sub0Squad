@@ -10,6 +10,7 @@ export SUB0SQUAD_HOME="$HOME_DIR"
 # The server is only queried, never started.
 detect_engine() {
   ENGINE_URL="${SUB0SQUAD_ENGINE_URL:-http://127.0.0.1:8092/v1}"
+  ENGINE_URL="${ENGINE_URL%/}"
   if [ -n "${SUB0SQUAD_ENGINE:-}" ]; then
     ENGINE="$SUB0SQUAD_ENGINE"
     CTX="$(printf '%s' "$ENGINE" | sed -n 's/.*,ctx=\([0-9]*\).*/\1/p')"

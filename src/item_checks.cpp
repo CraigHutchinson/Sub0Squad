@@ -39,8 +39,7 @@ GateVerdict ItemChecks::judgedNow(const GateVerdict& said, const std::map<std::s
     if (said.current() || !canGate() || !item || item->files.empty()) return said;
     if (!std::ranges::all_of(item->files, [&](const std::string& file) { return draft.contains(file) && !draft.at(file).empty(); })) return said;
     const std::filesystem::path out = WorkflowLayout{dir_}.passDir(item_, attempt) / "out";
-    std::error_code ec;
-    std::filesystem::remove_all(out, ec);
+    (void)sub0platform::removeTree(out);
     for (const auto& file : item->files)
         if (!files::writeFile(out / file, draft.at(file))) return said;
     GateRequest req;

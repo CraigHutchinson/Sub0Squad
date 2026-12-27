@@ -18,6 +18,15 @@ namespace sub0squad::files {
 /// Write `text` to `p`, creating parent directories; false on failure.
 inline bool writeFile(const std::filesystem::path& p, const std::string& text) { return sub0platform::writeFile(p, text).has_value(); }
 
+/// Remove `dir` cleanly (NTFS/fuseblk-safe) and recreate it empty; false on failure.
+inline bool resetDir(const std::filesystem::path& dir)
+{
+    (void)sub0platform::removeTree(dir);
+    std::error_code ec;
+    std::filesystem::create_directories(dir, ec);
+    return !ec;
+}
+
 /// Recursive copy that overwrites; a missing source is not an error. What could not be copied is: a tree half there is judged, or delivered, as if it were whole.
 [[nodiscard]] inline std::expected<void, std::string> copyTree(const std::filesystem::path& from, const std::filesystem::path& to)
 {

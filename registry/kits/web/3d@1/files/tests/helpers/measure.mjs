@@ -84,7 +84,7 @@ export async function record(page, during) {
 export async function visibility(page) {
   return page.eval(`(() => {
     const m = window.__measure, read = ${PIXELS}, base = read();
-    const differs = (a, b) => { let n = 0; for (let i = 0; i < a.data.length; i += 4) if (Math.abs(a.data[i] - b.data[i]) + Math.abs(a.data[i + 1] - b.data[i + 1]) + Math.abs(a.data[i + 2] - b.data[i + 2]) > 12) n++; return n / (a.w * a.h); };
+    const differs = (a, b) => { if (!a.w || !a.h) return 0; let n = 0; for (let i = 0; i < a.data.length; i += 4) if (Math.abs(a.data[i] - b.data[i]) + Math.abs(a.data[i + 1] - b.data[i + 1]) + Math.abs(a.data[i + 2] - b.data[i + 2]) > 12) n++; return n / (a.w * a.h); };
     const out = m.subjects(m.scene).map((o) => {
       const was = o.visible; o.visible = false; const without = read(); o.visible = was;
       let points = 0, meshes = 0; o.traverse((c) => { if (c.isPoints) points++; if (c.isMesh) meshes++; });
@@ -99,6 +99,9 @@ export async function visibility(page) {
 export async function coverage(page, grid = 3) {
   return page.eval(`((grid) => {
     const { w, h, data } = (${PIXELS})(), counts = new Map();
+    const canvas = window.__measure.renderer.domElement.getBoundingClientRect();
+    const surface = [canvas.width / (innerWidth || 1), canvas.height / (innerHeight || 1)];
+    if (!w || !h || !data.length) return { cells: Array.from({ length: grid }, () => Array.from({ length: grid }, () => 0)), surface };
     const key = (i) => ((data[i] >> 4) << 8) | ((data[i + 1] >> 4) << 4) | (data[i + 2] >> 4);
     for (let i = 0; i < data.length; i += 4) counts.set(key(i), (counts.get(key(i)) || 0) + 1);
     const common = [...counts.entries()].sort((a, b) => b[1] - a[1])[0][0];
@@ -107,8 +110,7 @@ export async function coverage(page, grid = 3) {
       const cell = cells[Math.min(grid - 1, Math.floor((h - 1 - y) * grid / h))][Math.min(grid - 1, Math.floor(x * grid / w))];
       cell.all++; if (key((y * w + x) * 4) !== common) cell.drawn++;
     }
-    const canvas = window.__measure.renderer.domElement.getBoundingClientRect();
-    return { cells: cells.map((row) => row.map((c) => c.drawn / c.all)), surface: [canvas.width / innerWidth, canvas.height / innerHeight] };
+    return { cells: cells.map((row) => row.map((c) => c.all ? c.drawn / c.all : 0)), surface };
   })(${Number(grid)})`);
 }
 
@@ -248,7 +250,8 @@ export async function inspect(page, { start, keys = ['ArrowRight', 'ArrowLeft', 
   await wait(500);
   if (start) await start(page);
   await wait(1200);
-  const measured = { visibility: await visibility(page), coverage: (await coverage(page)).cells, surface: (await coverage(page)).surface, subject: null };
+  const cov = await coverage(page);
+  const measured = { visibility: await visibility(page), coverage: cov.cells, surface: cov.surface, subject: null };
   const idle = await record(page, holdMs);   // before any input: the pose that counts as level and at rest
   let best = null;
   const worked = [];
@@ -263,7 +266,7 @@ export async function inspect(page, { start, keys = ['ArrowRight', 'ArrowLeft', 
     const { id } = best.hit;
     const driven = await record(page, () => page.hold(best.key, holdMs));
     const rest = await record(page, restMs);
-    const moved = kinematics(driven.frames)[id];
+    const moved = kinematics(driven.frames)[id] ?? kinematics(best.driven.frames)[id] ?? { peakSpeed: 0, peakTurn: [0, 0, 0] };
     // every direction that moves it, held to the limit of its travel: the deepest reach through each surface and the worst view of it
     const deepest = new Map();
     let inView = 1;
@@ -273,8 +276,10 @@ export async function inspect(page, { start, keys = ['ArrowRight', 'ArrowLeft', 
       for (const p of penetrations(shape, id)) if (p.depth > (deepest.get(p.surface + p.axis)?.depth ?? 0)) deepest.set(p.surface + p.axis, { ...p, key });
       inView = Math.min(inView, shape.things.find((t) => t.id === id)?.inView ?? 0);
     }
+    const restFrames = [...(idle.frames[0] ? [idle.frames[0]] : []), ...rest.frames];
+    const restTurn = kinematics(restFrames)[id]?.finalTurn ?? [0, 0, 0];
     measured.subject = { key: best.key, name: driven.info[id]?.name ?? '', effect: best.hit.effect, peakSpeed: moved.peakSpeed, peakTurn: moved.peakTurn,
-      settleMs: settleTime(rest.frames, id), restTurn: kinematics([idle.frames[0], ...rest.frames])[id].finalTurn,
+      settleMs: settleTime(rest.frames, id), restTurn,
       penetrations: [...deepest.values()], inView };
   }
   return { schema: 'measure-1', measured, findings: judge(measured) };

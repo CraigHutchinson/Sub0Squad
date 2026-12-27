@@ -2,6 +2,7 @@
 #include "sub0squad/gate_records.hpp"
 #include "job_args.hpp"
 #include "agent_impl.hpp"
+#include "file_util.hpp"
 #include "sub0squad/prompts.hpp"
 #include "model_calls.hpp"
 #include "sub0squad/verdict.hpp"
@@ -173,9 +174,7 @@ static int llmAgent(const std::vector<std::string>& args)
     const fs::path attemptDir = WorkflowLayout{dir}.passDir(itemId, attempt);
     pinAccepted(*plan, *item, attempt, dir);
     const fs::path out = attemptDir / "out";
-    std::error_code ec;
-    fs::remove_all(out, ec);
-    fs::create_directories(out, ec);
+    (void)files::resetDir(out);
     std::set<std::string> allowed(item->files.begin(), item->files.end());
 
     ModelCalls model(dir, "item-" + itemId + "-a" + std::to_string(attempt));
@@ -359,8 +358,7 @@ static int llmAgent(const std::vector<std::string>& args)
             break;
         }
         previousFiles = filesKey;
-        fs::remove_all(out, ec);
-        fs::create_directories(out, ec);
+        (void)files::resetDir(out);
         for (const auto& [path, text] : files) if (!writeFile(out / path, text)) { std::println(stderr, "llm-agent: cannot write {}", path); return 1; }
         for (const auto& [path, text] : files)
             recordActivityTouch(runStore, "agent", itemId, std::string{toString(workOf(*item))}, itemId, "", attempt,

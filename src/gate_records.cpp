@@ -197,9 +197,8 @@ std::optional<std::string> rebased(const std::string& path, const std::string& b
 void pinAccepted(const Plan& plan, const WorkItem& item, int attempt, const fs::path& dir)
 {
     const fs::path pin = WorkflowLayout{dir}.passDir(item.id, attempt) / "pin";
+    (void)files::resetDir(pin);
     std::error_code ec;
-    fs::remove_all(pin, ec);
-    fs::create_directories(pin, ec);
     const auto held = acceptedByOthers(plan, item.id, dir);
     for (const auto& file : item.files)
         if (const auto at = held.find(file); at != held.end()) {

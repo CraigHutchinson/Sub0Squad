@@ -124,7 +124,9 @@ async function startBrowser(found, width, height) {
   chrome.stdio[4].on('data', (chunk) => {
     buffer += chunk;
     for (let end; (end = buffer.indexOf('\0')) >= 0;) {
-      const message = JSON.parse(buffer.slice(0, end));
+      let message;
+      try { message = JSON.parse(buffer.slice(0, end)); }
+      catch { lost('malformed DevTools message'); return; }
       buffer = buffer.slice(end + 1);
       const p = pending.get(message.id);
       if (p) { pending.delete(message.id); message.error ? p.reject(new Error(p.method + ': ' + message.error.message)) : p.resolve(message.result); continue; }
@@ -297,7 +299,7 @@ export async function openPage({ root = process.cwd(), path = '/', html, url, wi
     if (r?.errorText) throw new Error('could not open the page: ' + r.errorText);
     if (r?.frameId && !r.loaderId) return;   // only the fragment changed: the same document stays, and no load follows
     let late;
-    await Promise.race([fired, new Promise((r) => { late = setTimeout(r, 5000); })]);
+    await Promise.race([fired, new Promise((r) => { late = setTimeout(r, waitLimit(5000)); })]);
     clearTimeout(late);
   };
   /** Goes where a link to `to` on the page would: '/other.html', 'other.html', '?x=1', '#a=1' or a whole URL. As in any browser, a change of the '#...' alone keeps the page as it is and fires hashchange: call reload() after it to start the page anew with it. */

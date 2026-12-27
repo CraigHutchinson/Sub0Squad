@@ -18,9 +18,7 @@ import argparse
 import collections
 import hashlib
 import json
-import re
 import shutil
-import signal
 import sys
 import threading
 import time
@@ -32,34 +30,21 @@ import bridge_core  # noqa: E402
 import gemini_cli  # noqa: E402
 
 LEDGER = Path.home() / ".local/state/sub0squad/gemini-bridge.sqlite3"
-LOOPBACK_HOSTS = ("127.0.0.1", "localhost")
-MAX_BODY = 8 * 1024 * 1024
-STATUS = {"quota_exhausted": 402, "rate_limited": 429, "auth_required": 401, "engine_timeout": 504}
-DATA_URI = re.compile(r"^data:(image/(?:png|jpeg|gif|webp));base64,([A-Za-z0-9+/=]+)$")
-CONTINUE_PROMPT = (
-    "Your last reply above is unfinished. Output only what comes next, starting exactly where it stops: "
-    "no repetition, no preamble, no fence."
-)
+LOOPBACK_HOSTS = bridge_core.LOOPBACK_HOSTS
+MAX_BODY = bridge_core.MAX_BODY
+STATUS = bridge_core.STATUS
+DATA_URI = bridge_core.DATA_URI
+CONTINUE_PROMPT = bridge_core.CONTINUE_PROMPT
 
 
 def text_of(content, images, image_hashes=None):
     """A message's text: a plain string, or the text parts of a list. Data-URI images are appended to `images`; anything else is refused."""
-    if isinstance(content, str):
-        return content
-    parts = content if isinstance(content, list) else []
-    texts = [str(part.get("text", "")) for part in parts if isinstance(part, dict) and part.get("type") == "text"]
-    for part in parts:
-        if not isinstance(part, dict) or part.get("type") == "text":
-            continue
-        found = DATA_URI.match(str((part.get("image_url") or {}).get("url", ""))) if part.get("type") == "image_url" else None
-        if not found:
-            raise ValueError("a message part that is neither text nor an image in a data URI")
-        media_type, b64_data = found.groups()
-        images.append((media_type, b64_data))
-        if image_hashes is not None:
-            image_hashes.append(hashlib.sha256(b64_data.encode("ascii")).hexdigest()[:16])
-        texts.append(f"[image {len(images)}: image-{len(images)}{gemini_cli.MIME_EXT[media_type]}]")
-    return "\n".join(texts)
+    return bridge_core.text_of(
+        content,
+        images,
+        image_hashes=image_hashes,
+        image_label=lambda idx, media_type: f"[image {idx}: image-{idx}{gemini_cli.MIME_EXT[media_type]}]",
+    )
 
 
 def transcript_digest(normalized_messages):
@@ -68,17 +53,7 @@ def transcript_digest(normalized_messages):
     return hashlib.sha256(encoded).hexdigest()
 
 
-def render(messages):
-    """(system prompt, user prompt) for a conversation, flattened monotonically so implicit prefix caching can reuse earlier turns."""
-    system = "\n\n".join(m["content"] for m in messages if m["role"] == "system")
-    turns = [m for m in messages if m["role"] != "system"]
-    parts = []
-    for index, m in enumerate(turns):
-        parts.append(m["content"] if index == 0 and m["role"] == "user" else
-                     ("[your earlier reply]\n" if m["role"] == "assistant" else "[message to you]\n") + m["content"])
-    if turns and turns[-1]["role"] == "assistant":
-        parts.append("[message to you]\n" + CONTINUE_PROMPT)
-    return system, "\n\n".join(parts)
+render = bridge_core.render_messages
 
 
 class SessionPool:
@@ -286,7 +261,7 @@ def handler_for(bridge):
 
         def refused(self):
             """A web page must not spend the owner's quota: reject Origin headers and foreign Host names."""
-            if self.headers.get("Origin") or self.headers.get("Host", "").rsplit(":", 1)[0] not in LOOPBACK_HOSTS:
+            if not bridge_core.is_loopback_request(self.headers):
                 self.send(403, {"error": "only a local program may call this engine"})
                 return True
             return False
@@ -421,18 +396,9 @@ def main(argv):
         meter.budget.recover_interrupted()
         bridge = Bridge(args, meter)
         server.RequestHandlerClass = handler_for(bridge)
-        def _stop_on_sigterm(_signum, _frame):
-            raise KeyboardInterrupt
-        prev_sigterm = signal.signal(signal.SIGTERM, _stop_on_sigterm)
         print(f"gemini_bridge: {args.model} (effort {args.effort}) on http://127.0.0.1:{args.port}/v1; budget "
               + json.dumps(meter.report()["budget"]) + "; PROMPTS LEAVE THIS MACHINE", flush=True)
-        try:
-            server.serve_forever()
-        except KeyboardInterrupt:
-            pass
-        finally:
-            signal.signal(signal.SIGTERM, prev_sigterm)
-            bridge.close()
+        bridge_core.serve_until_stopped(server, on_stop=bridge.close)
         print("gemini_bridge: " + json.dumps(meter.report()), flush=True)
     return 0
 

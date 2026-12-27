@@ -2,6 +2,7 @@
 // parser of whole-file replies. The attempt loop is in llm_agent.cpp, the canvas loop in canvas_agent.cpp, forked sessions in fork_agent.cpp.
 #include "job_args.hpp"
 #include "agent_impl.hpp"
+#include "file_util.hpp"
 #include "sub0squad/run_record.hpp"
 #include "sub0squad/run_artefacts.hpp"
 #include "sub0squad/gate_records.hpp"
@@ -340,9 +341,7 @@ DraftStart startFrom(const ItemChecks& checks, const fs::path& dir, const std::s
     }
     if (start.handsOn) return start;
     const fs::path out = WorkflowLayout{dir}.passDir(itemId, attempt) / "out";
-    std::error_code ec;
-    fs::remove_all(out, ec);
-    fs::create_directories(out, ec);
+    (void)files::resetDir(out);
     return start;
 }
 

@@ -378,6 +378,16 @@ void Daemon::Impl::advanceWorkflows()
     }
     for (const auto& wf : wfStore.workflows())
         if (wfStores.contains(wf.id)) consumeWorkflowInbox(wf.id);
+    // Release open store/document file handles for terminal workflows (re-opened lazily if retried or queried).
+    const auto nonTerminal = [&](std::string_view wfId) {
+        const WorkflowRecord* wf = wfStore.find(std::string{wfId});
+        return wf && (wf->state == WorkflowState::running || wf->state == WorkflowState::awaitingPlan || wf->state == WorkflowState::paused);
+    };
+    std::erase_if(wfStores, [&](const auto& entry) { return !nonTerminal(entry.first); });
+    std::erase_if(wfDocs, [&](const auto& entry) {
+        const auto nl = entry.first.find('\n');
+        return !nonTerminal(nl == std::string::npos ? std::string_view{entry.first} : std::string_view{entry.first}.substr(0, nl));
+    });
     inAdvance = false;
     scheduleQueued();
 }
@@ -412,8 +422,7 @@ void Daemon::Impl::applyEnhancement(const std::string& id)
     const WorkflowLayout layout{wf->spec.sandboxDir};
     const std::filesystem::path base = std::filesystem::path{wf->spec.sandboxDir} / kEnhancementBase;
     std::error_code ec;
-    std::filesystem::remove_all(base, ec);
-    std::filesystem::create_directories(base, ec);
+    (void)files::resetDir(base);
     for (const auto& [node, guidance] : pending) {
         if (!hasAccepted(wf->spec.sandboxDir, node)) continue;   // nothing accepted yet: nothing to take back
         if (!ec) std::filesystem::copy_file(acceptedList(wf->spec.sandboxDir, node), base / node, ec);

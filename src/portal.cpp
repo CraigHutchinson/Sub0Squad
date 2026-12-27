@@ -370,9 +370,14 @@ int servePortal(int port, const std::function<std::string()>& state, const std::
             const std::string target = sp == std::string::npos ? "" : req.substr(5, sp - 5);
             const std::string path = target.substr(0, target.find('?'));
             const auto headEnd = req.find("\r\n\r\n");
-            const std::size_t want = static_cast<std::size_t>(
-                std::clamp<long>(std::atol(headerValue(req, "content-length").c_str()), 0, static_cast<long>(kPortalRequestBytes)));
-            while (headEnd != std::string::npos && req.size() < headEnd + 4 + want) {
+            const std::string clRaw = headerValue(req, "content-length");
+            char* clEnd = nullptr;
+            const long clVal = clRaw.empty() ? 0L : std::strtol(clRaw.c_str(), &clEnd, 10);
+            while (clEnd && (*clEnd == ' ' || *clEnd == '\t')) ++clEnd;
+            const bool clInvalid = !clRaw.empty() && (clEnd == clRaw.c_str() || *clEnd != '\0' || clVal < 0);
+            const bool clTooBig = !clInvalid && clVal > static_cast<long>(kPortalRequestBytes);
+            const std::size_t want = (clInvalid || clTooBig) ? 0u : static_cast<std::size_t>(clVal);
+            while (!clInvalid && !clTooBig && headEnd != std::string::npos && req.size() < headEnd + 4 + want) {
                 const std::size_t n = readMore(buf, sizeof buf);
                 if (n == 0) break;
                 req.append(buf, n);
@@ -383,12 +388,15 @@ int servePortal(int port, const std::function<std::string()>& state, const std::
                 respond(c, 403, "application/json",
                         loopbackOnly ? "{\"ok\":false,\"error\":{\"code\":\"forbidden\",\"field\":\"origin\",\"message\":\"loopback same-origin only\"}}"
                                      : "{\"ok\":false,\"error\":{\"code\":\"forbidden\",\"field\":\"origin\",\"message\":\"same-origin only\"}}");
-            } else if (headEnd == std::string::npos) {
+            } else if (headEnd == std::string::npos || clInvalid) {
                 respond(c, 400, "application/json", "{\"ok\":false,\"error\":{\"code\":\"bad-request\",\"field\":\"\",\"message\":\"incomplete request\"}}");
+            } else if (clTooBig) {
+                respond(c, 413, "application/json", "{\"ok\":false,\"error\":{\"code\":\"payload-too-large\",\"field\":\"content-length\",\"message\":\"request body exceeds limit\"}}");
             } else {
                 std::string cached;
                 { std::lock_guard lock(live.m); cached = live.stateJson; }
-                const std::string_view body = std::string_view{req}.substr(headEnd + 4);
+                const std::size_t avail = req.size() - (headEnd + 4);
+                const std::string_view body = std::string_view{req}.substr(headEnd + 4, clRaw.empty() ? avail : std::min(avail, want));
                 const std::string reply = handlePortalRpc(body, cached, live, 120, nullptr, &act);
                 respond(c, 200, "application/json", reply, kViewerCsp);
                 if (reply.find("\"op\":\"run\"") != std::string::npos && reply.find("\"ok\":true") != std::string::npos) {

@@ -6,6 +6,7 @@
 
 #include "agent_impl.hpp"
 #include "file_util.hpp"
+#include "parallel_for.hpp"
 #include "job_args.hpp"
 #include "json_util.hpp"
 #include "sub0squad/base_product.hpp"
@@ -496,24 +497,14 @@ int planPerModule(PlanningRun& run)
     const auto runBatch = [&](const std::vector<std::pair<std::size_t, std::vector<std::string>>>& batch) -> bool {
         { const std::scoped_lock lk(sharedMu); refusedRevisions.clear(); disputes.clear(); }
         const std::size_t workers = std::max<std::size_t>(1, std::min<std::size_t>(static_cast<std::size_t>(std::max(1, slots)), batch.size()));
-        std::atomic<std::size_t> next{0};
         std::atomic<bool> ok{true};
         std::vector<char> written(batch.size(), 0);
-        std::vector<std::thread> pool;
-        pool.reserve(workers);
-        for (std::size_t w = 0; w < workers; ++w) {
-            pool.emplace_back([&] {
-                for (;;) {
-                    const std::size_t pos = next.fetch_add(1, std::memory_order_relaxed);
-                    if (pos >= batch.size()) break;
-                    const auto& [idx, notes] = batch[pos];
-                    { std::scoped_lock lk(sharedMu); events::progress(static_cast<int>(pos), static_cast<int>(batch.size()), "planning " + design->modules[idx].id); }
-                    if (authorOne(idx, notes)) written[pos] = 1;
-                    else ok.store(false, std::memory_order_relaxed);   // the others are still authored
-                }
-            });
-        }
-        for (auto& t : pool) t.join();
+        parallelFor(batch.size(), workers, [&](std::size_t pos) {
+            const auto& [idx, notes] = batch[pos];
+            { std::scoped_lock lk(sharedMu); events::progress(static_cast<int>(pos), static_cast<int>(batch.size()), "planning " + design->modules[idx].id); }
+            if (authorOne(idx, notes)) written[pos] = 1;
+            else ok.store(false, std::memory_order_relaxed);   // the others are still authored
+        });
         for (std::size_t pos = 0; pos < batch.size(); ++pos) {   // between batches, so that every author of one batch is shown the same
             const auto& [idx, notes] = batch[pos];
             if (!written[pos] || notes.empty()) continue;

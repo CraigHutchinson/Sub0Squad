@@ -25,10 +25,10 @@ asked to continue it.
 """
 
 import argparse
+import collections
 import hashlib
 import json
 import os
-import re
 import shutil
 import sys
 import threading
@@ -40,50 +40,24 @@ import bridge_core  # noqa: E402
 import claude_cli  # noqa: E402
 
 LEDGER = Path.home() / ".local/state/sub0squad/claude-bridge.sqlite3"
-LOOPBACK_HOSTS = ("127.0.0.1", "localhost")
-MAX_BODY = 8 * 1024 * 1024
+LOOPBACK_HOSTS = bridge_core.LOOPBACK_HOSTS
+MAX_BODY = bridge_core.MAX_BODY
 # A shared prefix is moved into the system prompt only when it is long enough for Claude to cache: about the 512-token minimum, at the 3 to 4
 # characters a token these prompts run at.
 SPLIT_MIN = 4096
 MARK = "\n\n[The message to you starts here and goes on after this system prompt.]\n"
-STATUS = {"quota_exhausted": 402, "rate_limited": 429, "auth_required": 401, "engine_timeout": 504}
-
-
-DATA_URI = re.compile(r"^data:(image/(?:png|jpeg|gif|webp));base64,([A-Za-z0-9+/=]+)$")
+STATUS = bridge_core.STATUS
+DATA_URI = bridge_core.DATA_URI
+MAX_PREFIXES = 64
 
 
 def text_of(content, images):
     """A message's text: a plain string, or the text parts of a list. Its pictures (data URIs) are added to `images`; anything that cannot be passed on
     is refused, never dropped: a reviewer sent no screenshot reports the product unverified, and the run fails on it (calc-haiku-2)."""
-    if isinstance(content, str):
-        return content
-    parts = content if isinstance(content, list) else []
-    texts = [str(part.get("text", "")) for part in parts if isinstance(part, dict) and part.get("type") == "text"]
-    for part in parts:
-        if not isinstance(part, dict) or part.get("type") == "text":
-            continue
-        found = DATA_URI.match(str((part.get("image_url") or {}).get("url", ""))) if part.get("type") == "image_url" else None
-        if not found:
-            raise ValueError("a message part that is neither text nor an image in a data URI")
-        images.append(found.groups())
-        texts.append(f"[image {len(images)}, attached after this message]")
-    return "\n".join(texts)
+    return bridge_core.text_of(content, images)
 
 
-def render(messages):
-    """(system prompt, user prompt) for a conversation, which one headless call takes as two texts. Every system message goes in the system prompt,
-    which the command line sends first and the cache keeps: the squad's role rules are the same on every call of a role. Later turns are appended to
-    the first message, so each turn's text starts with the one before it (Prefixes)."""
-    system = "\n\n".join(m["content"] for m in messages if m["role"] == "system")
-    turns = [m for m in messages if m["role"] != "system"]
-    parts = []
-    for index, m in enumerate(turns):   # the first message stands as it is, so a conversation's text only ever grows at its end
-        parts.append(m["content"] if index == 0 and m["role"] == "user" else
-                     ("[your earlier reply]\n" if m["role"] == "assistant" else "[message to you]\n") + m["content"])
-    if turns and turns[-1]["role"] == "assistant":
-        parts.append("[message to you]\nYour last reply above is unfinished. Output only what comes next, starting exactly where it stops: "
-                     "no repetition, no preamble, no fence.")
-    return system, "\n\n".join(parts)
+render = bridge_core.render_messages
 
 
 class Prefixes:
@@ -92,9 +66,10 @@ class Prefixes:
     bridge remembers, per system prompt, the last message it sent, and moves the whole lines a new message shares with it (or with the prefix it
     moved before, which it keeps while messages still start with it) to the end of the system prompt. A growing conversation, flattened into one
     message, then reads all its earlier turns from the cache. A prefix shorter than SPLIT_MIN is left where it is."""
-    def __init__(self):
+    def __init__(self, max_entries=MAX_PREFIXES):
         self.lock = threading.Lock()
-        self.known = {}   # digest of the system prompt: (the prefix moved last, the last message)
+        self.max_entries = max(1, int(max_entries))
+        self.known = collections.OrderedDict()   # digest of the system prompt: (the prefix moved last, the last message)
 
     def split(self, system, prompt):
         """(system prompt, message) to send: `system` with the shared prefix after MARK, and the rest of `prompt`, never blank: the command line refuses
@@ -109,6 +84,9 @@ class Prefixes:
                 chosen = common[:common.rfind("\n") + 1]
                 chosen = chosen if len(chosen) >= SPLIT_MIN else ""
             self.known[key] = (chosen or kept, prompt)
+            self.known.move_to_end(key)
+            while len(self.known) > self.max_entries:
+                self.known.popitem(last=False)
         return (system + MARK + chosen, prompt[len(chosen):]) if chosen else (system, prompt)
 
 
@@ -171,7 +149,7 @@ def handler_for(bridge):
 
         def refused(self):
             """A web page must not spend the owner's quota: no request from a browser, none for another host name (DNS rebinding)."""
-            if self.headers.get("Origin") or self.headers.get("Host", "").rsplit(":", 1)[0] not in LOOPBACK_HOSTS:
+            if not bridge_core.is_loopback_request(self.headers):
                 self.send(403, {"error": "only a local program may call this engine"})
                 return True
             return False
@@ -285,10 +263,7 @@ def main(argv):
         server.RequestHandlerClass = handler_for(Bridge(args, meter))
         print(f"claude_bridge: {args.model} (effort {args.effort}) on http://127.0.0.1:{args.port}/v1; budget "
               + json.dumps(meter.report()["budget"]) + "; PROMPTS LEAVE THIS MACHINE", flush=True)
-        try:
-            server.serve_forever()
-        except KeyboardInterrupt:
-            pass
+        bridge_core.serve_until_stopped(server)
         print("claude_bridge: " + json.dumps(meter.report()), flush=True)
     return 0
 

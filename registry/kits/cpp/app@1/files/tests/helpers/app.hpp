@@ -5,6 +5,9 @@
 #include <cstdio>
 #include <string>
 #include <utility>
+#if !defined(_WIN32)
+#include <sys/wait.h>
+#endif
 
 namespace app {
 
@@ -41,7 +44,7 @@ inline Result runLine(const std::string& line)
         char buf[256];
         while (std::fgets(buf, sizeof buf, p)) r.output += buf;
         const int st = pclose(p);
-        r.code = st == -1 ? -1 : (st >> 8) & 0xff;
+        r.code = st == -1 ? -1 : WIFEXITED(st) ? WEXITSTATUS(st) : WIFSIGNALED(st) ? 128 + WTERMSIG(st) : -1;
     }
     return r;
 }

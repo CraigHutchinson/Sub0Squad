@@ -200,9 +200,8 @@ int runMockAgent(const std::vector<std::string>& args)
     const std::string bugFile = fixture->bugTarget(itemId);
     const fs::path attemptDir = passDirectory(dir, itemId, attempt);
     const fs::path out = attemptDir / "out";
+    (void)files::resetDir(out);
     std::error_code ec;
-    fs::remove_all(out, ec);
-    fs::create_directories(out, ec);
 
     double tokensIn = 200.0 + static_cast<double>(item->goal.size()) / 4.0, tokensOut = 0;
     events::metric("tokens.in", tokensIn);
@@ -334,8 +333,7 @@ int runMendApply(const std::vector<std::string>& args)
     const auto mended = silenceUnused(text, file, line, column, symbol);
     if (!mended) { std::println(stderr, "mend-apply: `{}` is not declared at {}:{} in a way the harness can mark unused", symbol, file, line); return 1; }
     std::error_code ec;
-    fs::remove_all(now / "out", ec);
-    fs::create_directories(now / "out", ec);
+    (void)files::resetDir(now / "out");
     fs::copy(before / "out", now / "out", fs::copy_options::recursive | fs::copy_options::overwrite_existing, ec);   // everything the attempt before wrote is kept
     if (ec || !files::writeFile(now / "out" / file, *mended)) { std::println(stderr, "mend-apply: cannot write attempt {}", attempt); return 1; }
     if (fs::exists(before / "fork.json")) fs::copy_file(before / "fork.json", now / "fork.json", fs::copy_options::overwrite_existing, ec);   // a later fork attempt resumes from here as from the attempt before

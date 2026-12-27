@@ -18,8 +18,9 @@ function fileOf(root, requested) {
 }
 
 export function startServer(port = 0, root = path.dirname(fileURLToPath(import.meta.url))) {
+  const base = path.resolve(root);
   const server = http.createServer((req, res) => {
-    const file = fileOf(root, req.url);
+    const file = fileOf(base, req.url);
     if (!file) { res.writeHead(404); res.end('not found'); return; }
     fs.readFile(file, (err, data) => {
       if (err) { res.writeHead(404); res.end('not found'); return; }
@@ -27,7 +28,10 @@ export function startServer(port = 0, root = path.dirname(fileURLToPath(import.m
       res.end(data);
     });
   });
-  return new Promise((resolve) => server.listen(port, '127.0.0.1', () => resolve(server)));
+  return new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(port, '127.0.0.1', () => { server.off('error', reject); resolve(server); });
+  });
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

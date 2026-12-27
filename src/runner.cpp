@@ -1,4 +1,5 @@
 #include "sub0squad/runner.hpp"
+#include "file_util.hpp"
 
 #include "sub0platform/file.hpp"
 #include "sub0platform/proc.hpp"
@@ -62,8 +63,7 @@ CheckDirectory::CheckDirectory()
     fs::create_directories(base, ec);
     static std::atomic<unsigned> made{0};
     path_ = base / std::format("check-{}-{}", sub0platform::currentProcess(), ++made);
-    fs::remove_all(path_, ec);   // a killed process of the same id may have left one
-    fs::create_directories(path_, ec);
+    (void)files::resetDir(path_);   // a killed process of the same id may have left one
 }
 
 CheckDirectory::~CheckDirectory()

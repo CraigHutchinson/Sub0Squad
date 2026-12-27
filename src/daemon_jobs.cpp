@@ -286,13 +286,21 @@ void Daemon::Impl::startRun(const JobRecord& job, int leaseIndex)
             refused != nullptr && std::ranges::any_of(job.spec.argv, [&](const std::string& word) { return word.find(refused) != std::string::npos; }))
             throw std::system_error(std::make_error_code(std::errc::resource_unavailable_try_again));
         entry->runner = std::jthread([this, pipe, id = job.id] {
+            std::string err;
             try {
                 (void)pipe->run(executor);
                 pipe->joinOrphans();
             } catch (const std::system_error& e) {
-                std::println(stderr, "sub0squad: job {}: the runner could not start a thread: {}", id, e.what());
+                err = e.what();
+                std::println(stderr, "sub0squad: job {}: the runner could not start a thread: {}", id, err);
             }
-            post([this, id] { onRunnerDone(id); });
+            post([this, id, err = std::move(err)] {
+                if (!err.empty()) {
+                    if (const JobRecord* cur = store.find(id); cur && (cur->state == JobState::queued || cur->state == JobState::running))
+                        finalizeWith(id, JobState::failed, R"({"result":{"failureClass":"harness_defect"}})", "the runner could not start a thread: " + err);
+                }
+                onRunnerDone(id);
+            });
         });
     } catch (const std::system_error& e) {
         finalizeWith(job.id, JobState::failed, R"({"result":{"failureClass":"harness_defect"}})", std::string{"the host refused a new thread: "} + e.what());
@@ -333,9 +341,14 @@ void Daemon::Impl::onShimStart(const std::string& id, int run, sub0pipeline::Com
     auto it = running.find(id);
     if (it == running.end()) { done.succeed(); return; }
     Running& r = *it->second;
+    const JobRecord* job = store.find(id);
+    // A job cancelled (or already moved on) while its deferred launch was in flight must never spawn or resurrect to running.
+    if (!job || job->state != JobState::queued || job->run != run) {
+        done.succeed();
+        return;
+    }
     r.done = std::move(done);
     // A queued or replayed job can outlive the engine policy under which it was submitted.
-    const JobRecord* job = store.find(id);
     if (job && job->spec.role == "agent" && job->spec.leaseResource.starts_with("engine:")) {
         const std::string_view engineId = std::string_view{job->spec.leaseResource}.substr(7);
         const auto health = engineHealth.stateOf(engineId);

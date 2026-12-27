@@ -121,8 +121,7 @@ bool makeFixture(const PlatformDef& pd, const Def& def, const fs::path& dir, Fix
     if (!plan) { err = "blueprint: " + plan.error(); return false; }
     fx.plan = *plan;
     fx.dir = dir;
-    std::error_code ec;
-    fs::remove_all(dir, ec);
+    (void)sub0platform::removeTree(dir);
     if (const auto written = writeArtefact(dir, artefact::plan, {}, fx.plan.toJson(), "scenario"); !written) { err = written.error(); return false; }
     if (const auto taken = snapshotKits(builtinKits(), dir); !taken) { err = "kits: " + taken.error(); return false; }
     for (const char* key : def.acceptedKeys) {   // the reference outputs of the items this one depends on, as if already accepted
@@ -257,8 +256,7 @@ std::vector<std::string> scenarioSelfTest(const std::string& only, const std::st
             if (!judge(fx, d, item, 2))
                 problems.push_back(name + ": the reference solution does not pass the judge (the fixture or the reference is wrong); the gate said:\n" +
                                    fx.lastGateOutput.substr(fx.lastGateOutput.size() > 1500 ? fx.lastGateOutput.size() - 1500 : 0));
-            std::error_code ec;
-            fs::remove_all(dir, ec);
+            (void)sub0platform::removeTree(dir);
         }
     }
     return problems;
@@ -348,9 +346,10 @@ int runScenarioCommand(const std::vector<std::string>& args)
                     if (t.generated && d.start != Start::empty) t.changed = changedShare(draft, WorkflowLayout{dir}.passDir(item, attempt) / "out", *it);
                 }
             };
-            std::vector<std::thread> pool;
-            for (int k = 0; k < std::min(parallel, trials); ++k) pool.emplace_back(worker);
-            for (auto& th : pool) th.join();
+            std::vector<std::jthread> pool;
+            const int count = std::min(parallel, trials);
+            pool.reserve(static_cast<std::size_t>(std::max(0, count)));
+            for (int k = 0; k < count; ++k) pool.emplace_back(worker);
             int ok = 0, changedN = 0;
             double secs = 0, tok = 0, changed = 0;
             for (const auto& t : results) { ok += t.passed; secs += t.seconds; tok += t.tokensIn + t.tokensOut; if (t.changed >= 0) { changed += t.changed; ++changedN; } }

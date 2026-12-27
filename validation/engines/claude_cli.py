@@ -122,7 +122,12 @@ def reply_of(output):
     longer held, and the run failed). The command line's own messages carry the model `<synthetic>` and are no part of it."""
     result, turns = None, []
     for line in output.splitlines():
-        entry = json.loads(line) if line.startswith("{") else {}
+        if not line.startswith("{"):
+            continue
+        try:
+            entry = json.loads(line)
+        except ValueError:
+            continue
         if entry.get("type") == "result":
             result = entry
         elif entry.get("type") == "assistant":

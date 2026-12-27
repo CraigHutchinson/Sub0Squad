@@ -95,7 +95,15 @@ def handler(meter, send, context):
             self.end_headers()
             self.wfile.write(data)
 
+        def refused(self):
+            if not bridge_core.is_loopback_request(self.headers):
+                self.reply(403, {"error": "only a local program may call this engine"})
+                return True
+            return False
+
         def do_GET(self):
+            if self.refused():
+                return
             if self.path == "/props":
                 self.reply(200, {"total_slots": meter.slots, "model_alias": cloud.MODEL,
                                  "default_generation_settings": {"n_ctx": context}})
@@ -111,10 +119,15 @@ def handler(meter, send, context):
                 self.reply(404, {"error": "not served"})
 
         def do_POST(self):
+            if self.refused():
+                return
             if self.path != "/v1/chat/completions":
                 return self.reply(404, {"error": "not served"})
             try:
-                request = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                length = int(self.headers.get("Content-Length", ""))
+                if not 0 < length <= bridge_core.MAX_BODY:
+                    raise ValueError("invalid Content-Length")
+                request = json.loads(self.rfile.read(length))
                 body = translate(request)
             except (ValueError, TypeError, KeyError, AttributeError) as error:
                 return self.reply(400, {"error": f"unreadable request: {error}"})
@@ -203,10 +216,7 @@ def main():
         except (ValueError, OSError, sqlite3.Error) as error:
             parser.error(str(error))
         print("serving; budget " + json.dumps(meter.report()["budget"]) + ". GET /usage for totals.", flush=True)
-        try:
-            server.serve_forever()
-        except KeyboardInterrupt:
-            pass
+        bridge_core.serve_until_stopped(server)
     print(json.dumps(meter.report()), flush=True)
     return 0
 

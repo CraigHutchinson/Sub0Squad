@@ -468,24 +468,27 @@ def run_tool(squad: Squad, element: dict, command: list[str], caps: dict, run_di
     child = subprocess.Popen([str(squad.exe), *command], stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
                              env=squad.env({"SUB0SQUAD_RUN_DIR": str(out_dir)}))
     began, progress, reason = time.monotonic(), Progress(caps["stall"]), ""
-    while child.poll() is None:
-        time.sleep(poll)
-        now = time.monotonic()
-        calls = model_calls(out_dir)
-        spent = dict(tokens=sum(c.get("tokensIn", 0) + c.get("tokensOut", 0) for c in calls),
-                     cost=usd(sum(c.get("tokensIn", 0) for c in calls), sum(c.get("tokensOut", 0) for c in calls), sum(c.get("cachedTokens", 0) for c in calls)))
-        reason = over_cap(spent, caps, now - began)
-        if not reason and not progress.seen((tree_bytes(out_dir), len(calls)), now):
-            reason = f"no progress for {caps['stall']}s"
-        if reason:
+    try:
+        while child.poll() is None:
+            time.sleep(poll)
+            now = time.monotonic()
+            calls = model_calls(out_dir)
+            spent = dict(tokens=sum(c.get("tokensIn", 0) + c.get("tokensOut", 0) for c in calls),
+                         cost=usd(sum(c.get("tokensIn", 0) for c in calls), sum(c.get("tokensOut", 0) for c in calls), sum(c.get("cachedTokens", 0) for c in calls)))
+            reason = over_cap(spent, caps, now - began)
+            if not reason and not progress.seen((tree_bytes(out_dir), len(calls)), now):
+                reason = f"no progress for {caps['stall']}s"
+            if reason:
+                break
+    finally:
+        if child.poll() is None:
             child.terminate()
             try:
                 child.wait(30)
             except subprocess.TimeoutExpired:
                 child.kill()
-            break
-    child.wait()
-    log.close()
+        child.wait()
+        log.close()
     return (f"stopped by the harness: {reason}" if reason else f"ended: exit {child.returncode}"), child.returncode
 
 

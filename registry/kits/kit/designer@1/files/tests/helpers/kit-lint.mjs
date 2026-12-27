@@ -3,7 +3,7 @@
 import { readFileSync, readdirSync, existsSync, statSync } from 'node:fs';
 import { join, basename, dirname } from 'node:path';
 
-export const BUILTIN_RUNNERS = ['node-test', 'ctest', 'unittest'];
+export const BUILTIN_RUNNERS = ['node-test', 'ctest', 'unittest', 'blender-mesh'];
 // The fields each built-in part gives.
 export const PARTS = {
   'browser': { gives: ['needs'] },

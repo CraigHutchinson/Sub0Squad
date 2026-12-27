@@ -1,6 +1,7 @@
 #include "sub0squad/run_record.hpp"
 #include "sub0squad/qa.hpp"
 #include "sub0squad/paths.hpp"
+#include "file_util.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -145,9 +146,8 @@ std::vector<QaFinding> qaScan(const fs::path& root)
 
 fs::path qaCollect(const fs::path& sandbox, const fs::path& into)
 {
+    (void)files::resetDir(into);
     std::error_code ec;
-    fs::remove_all(into, ec);
-    fs::create_directories(into, ec);
     for (const auto& e : fs::directory_iterator(WorkflowLayout{sandbox}.nodesDir(), ec)) {
         (void)writeAccepted(sandbox, e.path().filename().string(), into);
     }

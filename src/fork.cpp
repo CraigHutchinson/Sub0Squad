@@ -13,6 +13,7 @@
 //               attempt carries on from this canvas.
 // Throughput by default: sections run side by side up to the idle slots (planParallel); one at a time needs a stated reason; memory pressure sheds forks.
 #include "job_args.hpp"
+#include "file_util.hpp"
 #include "sub0squad/run_record.hpp"
 #include "sub0squad/run_artefacts.hpp"
 #include "sub0squad/verdict.hpp"
@@ -457,8 +458,7 @@ ForkResult runCanvasFork(const ForkOptions& o)
     const ItemChecks checks{o.dir, *plan, o.itemId};
     const fs::path itemDir = WorkflowLayout{o.dir}.nodeDir(o.itemId), attemptDir = itemDir / WorkflowLayout::passDirName(o.attempt), out = attemptDir / "out";
     std::error_code ec;
-    fs::remove_all(out, ec);
-    fs::create_directories(out, ec);
+    (void)files::resetDir(out);
     const std::set<std::string> allowed(item.files.begin(), item.files.end());
     pinAccepted(*plan, item, o.attempt, o.dir);
     long testCount = 0;
@@ -506,8 +506,7 @@ ForkResult runCanvasFork(const ForkOptions& o)
     const auto remainingSec = [&]() -> int { return o.wallBudgetSec <= 0 ? o.timeoutSec : std::max(0, std::min(o.timeoutSec, budget.load() - static_cast<int>(since(t0)))); };
     /// Run the item's gate over the canvas as it stands (the attempt's `out` is rewritten from it); the gate's text comes back in `gateText`.
     const auto gate = [&](std::string& gateText) {
-        fs::remove_all(out, ec);
-        fs::create_directories(out, ec);
+        (void)files::resetDir(out);
         for (const auto& [path, text] : canvas.files()) (void)writeFile(out / path, text);
         const int rc = checks.gate(o.attempt);
         gateText = readArtefact(o.dir, artefact::gateText, {o.itemId, o.attempt});
@@ -1043,7 +1042,8 @@ ForkResult runCanvasFork(const ForkOptions& o)
         // depend on which sibling finished first.
         std::vector<std::vector<ChatMessage>> convos;
         for (ForkSection* s : who) convos.push_back(make(*s));
-        std::vector<std::thread> pool;
+        std::vector<std::jthread> pool;
+        pool.reserve(static_cast<std::size_t>(limit.load()));
         for (int wkr = 0; wkr < limit.load(); ++wkr) {
             pool.emplace_back([&, wkr] {
                 for (;;) {
@@ -1063,7 +1063,6 @@ ForkResult runCanvasFork(const ForkOptions& o)
                 }
             });
         }
-        for (auto& t : pool) t.join();
     };
 
     // The shared prefix of a writing phase: the card and the file as it stood when the phase began, IDENTICAL for every section of the phase (a section

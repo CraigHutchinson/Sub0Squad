@@ -36,11 +36,14 @@ echo "reply limit: $MAX_TOKENS  process: $PROCESS  state: $HOME_DIR"
 if [ "$DRY" = 1 ]; then echo "dry run: nothing started; the request is ${#REQUEST} characters from $PROMPT_FILE"; exit 0; fi
 ls "$HOME_DIR"/state/workflows/* > /dev/null 2>&1 && { echo "out/runs/$NAME already holds a run: choose a new name"; exit 1; }
 cmake -DBUILD_DIR="$REPO/out/build/latest" -P "$REPO/cmake/CheckBuildCurrent.cmake" || { echo "the build is not current: build it first"; exit 1; }
+STARTED_DAEMON=0
+"$X" ping < /dev/null > /dev/null 2>&1 || STARTED_DAEMON=1
 "$(dirname "$0")/start-daemon.sh" "$NAME" || exit 1
-cd "$HOME_DIR" || exit 1
+stop_if_started() { [ "$STARTED_DAEMON" = 1 ] && "$X" down < /dev/null > /dev/null 2>&1 || true; }
+cd "$HOME_DIR" || { stop_if_started; exit 1; }
 # preflight: this build's daemon, nothing running here, an idle engine slot
-"$X" preflight --engine "$ENGINE" < /dev/null || { echo "preflight refused: see above; no run was started"; exit 1; }
-"$X" do "$REQUEST" --agent llm --engine "$ENGINE" --executor fork --process "$PROCESS" --max-tokens "$MAX_TOKENS" --repair-turns 2 < /dev/null || { echo "do failed: no run was started"; exit 1; }
+"$X" preflight --engine "$ENGINE" < /dev/null || { echo "preflight refused: see above; no run was started"; stop_if_started; exit 1; }
+"$X" do "$REQUEST" --agent llm --engine "$ENGINE" --executor fork --process "$PROCESS" --max-tokens "$MAX_TOKENS" --repair-turns 2 < /dev/null || { echo "do failed: no run was started"; stop_if_started; exit 1; }
 RC=0
 if [ -n "$WAIT" ]; then
   "$X" project wait w-000001 --timeout "$WAIT" < /dev/null; RC=$?

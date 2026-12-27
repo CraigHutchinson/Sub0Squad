@@ -1,4 +1,5 @@
 #include "sub0squad/paths.hpp"
+#include "sub0platform/file.hpp"
 
 #include <cstdlib>
 #include <fstream>
@@ -122,12 +123,8 @@ std::string WorkflowLayout::checkTree(const std::filesystem::path& top)
 
 std::string WorkflowLayout::stampFormat() const
 {
-    std::error_code ec;
-    std::filesystem::create_directories(dir, ec);
-    if (ec) return "cannot create " + dir.string() + ": " + ec.message();
-    std::ofstream out(formatFile(), std::ios::binary | std::ios::trunc);
-    out << kLayoutFormat << "\n";
-    return out ? std::string{} : "cannot write " + formatFile().string();
+    const auto written = sub0platform::writeFileAtomic(formatFile(), std::string{kLayoutFormat} + "\n");
+    return written ? std::string{} : "cannot write " + formatFile().string() + ": " + written.error().message;
 }
 
 std::string RuntimePaths::ensureDirectories() const
@@ -142,9 +139,8 @@ std::string RuntimePaths::ensureDirectories() const
     fs::permissions(runtimeDir, fs::perms::owner_all, fs::perm_options::replace, ec);   // the daemon socket's directory: the owner only
     if (ec) return "cannot restrict " + runtimeDir.string() + " to its owner: " + ec.message();
     if (!fs::exists(formatFile(), ec)) {
-        std::ofstream out(formatFile(), std::ios::binary | std::ios::trunc);
-        out << kLayoutFormat << "\n";
-        if (!out) return "cannot write " + formatFile().string();
+        const auto written = sub0platform::writeFileAtomic(formatFile(), std::string{kLayoutFormat} + "\n");
+        if (!written) return "cannot write " + formatFile().string() + ": " + written.error().message;
     }
     return {};
 }

@@ -557,14 +557,21 @@ LoadedRunStore loadRunStoreFiles(const std::vector<fs::path>& files)
 
 void recordCall(const std::filesystem::path& attemptDir, int turn, const std::string& engine, const ChatResult& reply)
 {
+    static std::mutex mu;
+    json::Writer w;
+    w.beginObject()
+        .kv("schema", "call-1")
+        .kv("turn", turn)
+        .kv("engine", engine)
+        .kv("finish", reply.finishReason)
+        .kv("tokensIn", reply.promptTokens)
+        .kv("tokensOut", reply.completionTokens)
+        .endObject();
+    std::scoped_lock lk(mu);
     std::error_code ec;
     fs::create_directories(attemptDir, ec);
     std::ofstream out(attemptDir / "calls.ndjson", std::ios::binary | std::ios::app);
-    out << R"({"schema":"call-1","turn":)" << turn
-        << R"(,"engine":")" << engine
-        << R"(","finish":")" << reply.finishReason
-        << R"(","tokensIn":)" << reply.promptTokens
-        << R"(,"tokensOut":)" << reply.completionTokens << "}\n";
+    out << w.take() << '\n';
     out.flush();
 }
 

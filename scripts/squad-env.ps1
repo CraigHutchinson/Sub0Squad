@@ -8,7 +8,7 @@ $env:SUB0SQUAD_HOME = $HomeDir
 # Engine and reply limit from what the server serves (/props: slots and per-slot context). SUB0SQUAD_ENGINE and SUB0SQUAD_MAX_TOKENS override.
 # The server is only queried, never started.
 function Get-SquadEngine {
-    $url = if ($env:SUB0SQUAD_ENGINE_URL) { $env:SUB0SQUAD_ENGINE_URL } else { 'http://127.0.0.1:8092/v1' }
+    $url = (if ($env:SUB0SQUAD_ENGINE_URL) { $env:SUB0SQUAD_ENGINE_URL } else { 'http://127.0.0.1:8092/v1' }).TrimEnd('/')
     $context = 32768
     if ($env:SUB0SQUAD_ENGINE) {
         $spec = $env:SUB0SQUAD_ENGINE

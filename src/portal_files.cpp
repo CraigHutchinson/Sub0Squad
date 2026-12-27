@@ -45,6 +45,7 @@ bool insideSandbox(const fs::path& root, const std::string& rel, fs::path& out)
     if (relative.has_root_name() || relative.has_root_directory()) return false;   // "/etc", "C:x", "\\server\share"
     std::error_code ec;
     const fs::path base = fs::weakly_canonical(root, ec);
+    if (ec) return false;
     const fs::path full = fs::weakly_canonical(base / relative, ec);
     if (ec) return false;
     const std::string b = base.generic_string() + "/", f = full.generic_string() + "/";

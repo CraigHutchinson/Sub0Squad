@@ -1,6 +1,7 @@
 #include "job_args.hpp"
 #include "sub0squad/blocks.hpp"
 #include "sub0squad/paths.hpp"
+#include "file_util.hpp"
 
 #include "agent_impl.hpp"
 #include "json_util.hpp"
@@ -350,9 +351,7 @@ ParallelProof parallelSectionsProof(const fs::path& workDir, int width, const Sl
     std::string merged[2];
     for (int run = 0; run < 2; ++run) {
         const fs::path dir = workDir / (run == 0 ? "sequential" : "parallel");
-        std::error_code ec;
-        fs::remove_all(dir, ec);
-        fs::create_directories(dir, ec);
+        (void)files::resetDir(dir);
         if (runMockPlanner({"--task", "calculator-py", "--out", (dir / "plan.json").string()}) != 0) { p.error = "cannot write the plan"; return p; }
         if (!snapshotKits(builtinKits(), dir)) { p.error = "cannot write the kit snapshot"; return p; }
         const std::vector<std::string> accept = {"--workflow-dir", dir.string(), "--item", "test-engine", "--attempt", "1"};
@@ -480,8 +479,7 @@ int runBlockCommand(const std::vector<std::string>& args, const std::string& bui
         if (s.state == "failed") ++failed;
     }
     w.endArray().endObject();
-    std::error_code ec;
-    fs::remove_all(o.workDir, ec);
+    (void)sub0platform::removeTree(o.workDir);
     (void)writeFile(outDir / "block-results.json", w.take() + "\n");
     std::println("\nbuild {}; results in {}", build, (outDir / "block-results.json").string());
     return failed ? 1 : 0;

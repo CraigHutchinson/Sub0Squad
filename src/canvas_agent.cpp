@@ -4,6 +4,7 @@
 // then do the item's tests run. A rejected transaction changes nothing and says why; a commit that makes the tests worse is reverted. Reads are bounded,
 // a runaway reply is cancelled while it streams, a reply cut off at the token limit is continued by appending. Off by default (`--canvas 1`).
 #include "agent_impl.hpp"
+#include "file_util.hpp"
 #include "model_calls.hpp"
 #include "sub0squad/composer.hpp"
 #include "sub0squad/prompts.hpp"
@@ -189,11 +190,10 @@ bool gateSaysCrashed(const std::string& gateText)
 std::string precheckCanvas(const Canvas& canvas, const ItemChecks& checks, int attempt, const fs::path& attemptDir, bool partial)
 {
     const fs::path candidate = attemptDir / "candidate";
-    std::error_code ec;
-    fs::remove_all(candidate, ec);
+    (void)sub0platform::removeTree(candidate);
     for (const auto& [path, text] : canvas.files()) (void)writeFile(candidate / path, text);
     std::string bad = checks.precheck(attempt, candidate, partial);
-    fs::remove_all(candidate, ec);
+    (void)sub0platform::removeTree(candidate);
     return bad;
 }
 
@@ -232,9 +232,7 @@ bool changedSince(const Canvas& canvas, const Canvas::Mark& before)
 int runCanvasAttempt(const AttemptContext& a)
 {
     const fs::path attemptDir = WorkflowLayout{a.dir}.passDir(a.itemId, a.attempt), out = attemptDir / "out";
-    std::error_code ec;
-    fs::remove_all(out, ec);
-    fs::create_directories(out, ec);
+    (void)files::resetDir(out);
     const std::set<std::string> allowed(a.item->files.begin(), a.item->files.end());
     const ItemChecks checks{a.dir, *a.plan, a.itemId};
     pinAccepted(*a.plan, *a.item, a.attempt, a.dir);   // what the acceptance lands against, and what a `since` brief is measured from
@@ -381,8 +379,7 @@ int runCanvasAttempt(const AttemptContext& a)
 
     // What the loop does in several places, each said once.
     const auto writeOut = [&] {   // out/ holds exactly the canvas's current files: what the gate judges and what the attempt hands on
-        fs::remove_all(out, ec);
-        fs::create_directories(out, ec);
+        (void)files::resetDir(out);
         for (const auto& [path, textNow] : canvas.files())
             if (!writeFile(out / path, textNow)) { std::println(stderr, "llm-agent: cannot write {}", path); return false; }
         return true;

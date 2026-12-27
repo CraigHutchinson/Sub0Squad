@@ -6,14 +6,78 @@ workflow, so a run stops cleanly at its cap and resumes when the owner raises it
 """
 from contextlib import closing, contextmanager
 from http.server import HTTPServer
+import hashlib
 import json
 import math
 import queue
+import re
+import signal
 import sqlite3
 import threading
 
 SOCKET_TIMEOUT = 600
 COUNTERS = ("calls", "tokens_in", "tokens_out", "tokens_cached", "tokens_cache_write")
+LOOPBACK_HOSTS = ("127.0.0.1", "localhost")
+MAX_BODY = 8 * 1024 * 1024
+STATUS = {"quota_exhausted": 402, "rate_limited": 429, "auth_required": 401, "engine_timeout": 504}
+DATA_URI = re.compile(r"^data:(image/(?:png|jpeg|gif|webp));base64,([A-Za-z0-9+/=]+)$")
+CONTINUE_PROMPT = (
+    "Your last reply above is unfinished. Output only what comes next, starting exactly where it stops: "
+    "no repetition, no preamble, no fence."
+)
+
+
+def is_loopback_request(headers):
+    """True when the request carries no browser Origin and targets a loopback Host."""
+    return not headers.get("Origin") and headers.get("Host", "").rsplit(":", 1)[0] in LOOPBACK_HOSTS
+
+
+def text_of(content, images, *, image_hashes=None, image_label=None):
+    """A message's text: a plain string, or the text parts of a list. Data-URI images are appended to `images`; anything else is refused."""
+    if isinstance(content, str):
+        return content
+    parts = content if isinstance(content, list) else []
+    texts = [str(part.get("text", "")) for part in parts if isinstance(part, dict) and part.get("type") == "text"]
+    for part in parts:
+        if not isinstance(part, dict) or part.get("type") == "text":
+            continue
+        found = DATA_URI.match(str((part.get("image_url") or {}).get("url", ""))) if part.get("type") == "image_url" else None
+        if not found:
+            raise ValueError("a message part that is neither text nor an image in a data URI")
+        media_type, b64_data = found.groups()
+        images.append((media_type, b64_data))
+        if image_hashes is not None:
+            image_hashes.append(hashlib.sha256(b64_data.encode("ascii")).hexdigest()[:16])
+        texts.append(image_label(len(images), media_type) if image_label else f"[image {len(images)}, attached after this message]")
+    return "\n".join(texts)
+
+
+def render_messages(messages):
+    """(system prompt, user prompt) for a conversation, flattened monotonically so prefix caching can reuse earlier turns."""
+    system = "\n\n".join(m["content"] for m in messages if m["role"] == "system")
+    turns = [m for m in messages if m["role"] != "system"]
+    parts = []
+    for index, m in enumerate(turns):
+        parts.append(m["content"] if index == 0 and m["role"] == "user" else
+                     ("[your earlier reply]\n" if m["role"] == "assistant" else "[message to you]\n") + m["content"])
+    if turns and turns[-1]["role"] == "assistant":
+        parts.append("[message to you]\n" + CONTINUE_PROMPT)
+    return system, "\n\n".join(parts)
+
+
+def serve_until_stopped(server, on_stop=None):
+    """Run `server.serve_forever()` until SIGINT or SIGTERM, restoring signal handlers and running `on_stop()` in `finally`."""
+    def _stop(_signum, _frame):
+        raise KeyboardInterrupt
+    prev_sigterm = signal.signal(signal.SIGTERM, _stop)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        signal.signal(signal.SIGTERM, prev_sigterm)
+        if on_stop is not None:
+            on_stop()
 
 
 class BridgeServer(HTTPServer):
@@ -21,6 +85,7 @@ class BridgeServer(HTTPServer):
     def __init__(self, address, request_handler, slots):
         worker_count = slots + 1
         self.requests = queue.Queue(maxsize=worker_count)
+        self._closing = threading.Event()
         self.workers = []
         super().__init__(address, request_handler)
         try:
@@ -47,7 +112,13 @@ class BridgeServer(HTTPServer):
                 self.shutdown_request(request)
 
     def serve_requests(self):
-        while (entry := self.requests.get()) is not None:
+        while not self._closing.is_set():
+            try:
+                entry = self.requests.get(timeout=0.5)
+            except queue.Empty:
+                continue
+            if entry is None:
+                break
             request, client_address = entry
             try:
                 self.finish_request(request, client_address)
@@ -57,11 +128,22 @@ class BridgeServer(HTTPServer):
                 self.shutdown_request(request)
 
     def server_close(self):
+        self._closing.set()
         super().server_close()
+        while True:
+            try:
+                entry = self.requests.get_nowait()
+            except queue.Empty:
+                break
+            if entry is not None:
+                self.shutdown_request(entry[0])
+        for _ in self.workers:
+            try:
+                self.requests.put_nowait(None)
+            except queue.Full:
+                break
         for worker in self.workers:
-            self.requests.put(None)
-        for worker in self.workers:
-            worker.join()
+            worker.join(timeout=2.0)
         self.workers.clear()
 
 

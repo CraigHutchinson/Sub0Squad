@@ -326,36 +326,45 @@ def selftest() -> int:
             proc.stdin.flush()
             return json.loads(proc.stdout.readline().decode("utf-8"))["result"]
 
-        rpc(1, "initialize", {"protocolVersion": "2024-11-05"})
-        folded_dir = rpc(2, "tools/call", {"name": "canvas_fold", "arguments": {"workspaceRoot": str(sb), "dir": ".", "level": "context"}})
-        assert not folded_dir.get("isError"), folded_dir
-        assert "calc.py" in folded_dir["structuredContent"]["rendered"]
-
-        # Regression: directory folding inside gitignored REPO_ROOT/out/
-        out_sb_dir = REPO_ROOT / "out" / "runs" / f"s0q-selftest-{os.getpid()}"
         try:
-            setup_sandbox(out_sb_dir)
-            folded_ignored = rpc(3, "tools/call", {"name": "canvas_fold", "arguments": {"workspaceRoot": str(out_sb_dir), "dir": ".", "level": "context"}})
-            assert not folded_ignored.get("isError"), folded_ignored
-            assert "calc.py" in folded_ignored["structuredContent"]["rendered"]
+            rpc(1, "initialize", {"protocolVersion": "2024-11-05"})
+            folded_dir = rpc(2, "tools/call", {"name": "canvas_fold", "arguments": {"workspaceRoot": str(sb), "dir": ".", "level": "context"}})
+            assert not folded_dir.get("isError"), folded_dir
+            assert "calc.py" in folded_dir["structuredContent"]["rendered"]
+
+            # Regression: directory folding inside gitignored REPO_ROOT/out/
+            out_sb_dir = REPO_ROOT / "out" / "runs" / f"s0q-selftest-{os.getpid()}"
+            try:
+                setup_sandbox(out_sb_dir)
+                folded_ignored = rpc(3, "tools/call", {"name": "canvas_fold", "arguments": {"workspaceRoot": str(out_sb_dir), "dir": ".", "level": "context"}})
+                assert not folded_ignored.get("isError"), folded_ignored
+                assert "calc.py" in folded_ignored["structuredContent"]["rendered"]
+            finally:
+                shutil.rmtree(out_sb_dir, ignore_errors=True)
+
+            folded_spec = rpc(4, "tools/call", {"name": "canvas_fold", "arguments": {"workspaceRoot": str(sb), "files": ["api-spec.md"], "level": "context"}})
+            assert not folded_spec.get("isError"), folded_spec
+            assert folded_spec["structuredContent"]["bytes"] < folded_spec["structuredContent"]["sourceBytes"]
+
+            zoomed_spec = rpc(5, "tools/call", {"name": "canvas_zoom", "arguments": {"workspaceRoot": str(sb), "file": "api-spec.md", "target": "clamp(value, lo, hi)"}})
+            assert not zoomed_spec.get("isError"), zoomed_spec
+            assert zoomed_spec["structuredContent"]["targetMatched"]
+            assert "lo must be <= hi" in zoomed_spec["structuredContent"]["rendered"]
+
+            zoomed_eval = rpc(6, "tools/call", {"name": "canvas_zoom", "arguments": {"workspaceRoot": str(sb), "file": "calc.py", "target": "evaluate"}})
+            assert not zoomed_eval.get("isError"), zoomed_eval
+            assert zoomed_eval["structuredContent"]["targetMatched"]
+            assert "float(\"inf\")" in zoomed_eval["structuredContent"]["rendered"]
         finally:
-            shutil.rmtree(out_sb_dir, ignore_errors=True)
-
-        folded_spec = rpc(4, "tools/call", {"name": "canvas_fold", "arguments": {"workspaceRoot": str(sb), "files": ["api-spec.md"], "level": "context"}})
-        assert not folded_spec.get("isError"), folded_spec
-        assert folded_spec["structuredContent"]["bytes"] < folded_spec["structuredContent"]["sourceBytes"]
-
-        zoomed_spec = rpc(5, "tools/call", {"name": "canvas_zoom", "arguments": {"workspaceRoot": str(sb), "file": "api-spec.md", "target": "clamp(value, lo, hi)"}})
-        assert not zoomed_spec.get("isError"), zoomed_spec
-        assert zoomed_spec["structuredContent"]["targetMatched"]
-        assert "lo must be <= hi" in zoomed_spec["structuredContent"]["rendered"]
-
-        zoomed_eval = rpc(6, "tools/call", {"name": "canvas_zoom", "arguments": {"workspaceRoot": str(sb), "file": "calc.py", "target": "evaluate"}})
-        assert not zoomed_eval.get("isError"), zoomed_eval
-        assert zoomed_eval["structuredContent"]["targetMatched"]
-        assert "float(\"inf\")" in zoomed_eval["structuredContent"]["rendered"]
-        proc.stdin.close()
-        proc.wait(timeout=5)
+            try:
+                proc.stdin.close()
+            except OSError:
+                pass
+            try:
+                proc.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                proc.terminate()
+                proc.wait(timeout=5)
 
         # 3. Reference-fixed copy (with fixed _TOKEN_RE) must PASS verify.
         fixed_calc = '''"""Deterministic arithmetic and summary helpers."""

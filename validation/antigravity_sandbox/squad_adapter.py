@@ -190,7 +190,8 @@ def when_free(call):
         except urllib.error.HTTPError as error:
             if error.code != 429:
                 raise
-            body = error.read(4096)
+            with error:
+                body = error.read(4096)
             if b"slots busy" not in body or waited >= BUSY_WAIT:
                 raise urllib.error.HTTPError(error.url, error.code, error.reason, error.headers, io.BytesIO(body)) from None
         time.sleep(delay)

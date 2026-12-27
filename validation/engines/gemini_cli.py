@@ -236,7 +236,9 @@ def parse_stream(output):
             if not conversation_id and result.get("conversation_id"):
                 conversation_id = str(result["conversation_id"])
     if result is None:
-        raise ValueError("the stream has no result")
+        err = ValueError("the stream has no result")
+        err.conversation_id = conversation_id
+        raise err
     text = str(result.get("response") or "") or "".join(deltas)
     return result, text, conversation_id, denied, tool_errors
 
@@ -416,7 +418,9 @@ class Session:
             raise GeminiError("engine_unavailable", str(error)) from None
         try:
             reply, text, conv_id, denied, tool_errors = parse_stream(done.stdout)
-        except ValueError:
+        except ValueError as err:
+            if getattr(err, "conversation_id", ""):
+                self.conversation_id = err.conversation_id
             detail = f"agy exited {done.returncode}: {(done.stderr or done.stdout).strip()[:500]}"
             raise GeminiError(kind_of(detail), detail) from None
         if conv_id:
