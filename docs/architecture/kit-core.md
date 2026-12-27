@@ -349,7 +349,7 @@ struct GateRequest
     std::filesystem::path workflowDir;
     std::string itemId;
     int attempt = 1;
-    bool publish = true;                       ///< false: an agent's self-check or the optimiser (no accepted/, no result.json)
+    bool publish = true;                       ///< false: an agent's self-check or the optimiser (nothing is accepted, no result.json)
     std::optional<std::filesystem::path> candidateDir;   ///< precheck only: files not yet the attempt's output
     bool partial = false;
     std::chrono::milliseconds budget{110'000}; ///< what the caller can wait; the job passes its wall minus 10 s
@@ -565,7 +565,7 @@ the embedded bytes equal to the files on disk (as `test_process` does for proces
 9. **Judge:** `judge(observation, kit.judge)`; write `pass-N/verdict.json`, `pass-N/gate.txt` (= `forWorker`), and, for a failing
    developer, `failures.txt` (every finding). Mends: for a `compileError` first finding of a developer item, the existing mends table
    is matched against it (`mends.hpp` unchanged; the C++-only "requires" checks read `contract.hpp` as today).
-10. **Publish** (when `publish`): on pass, `accepted/` and `accepted.json` as today (revision and provenance unchanged) plus the kit id
+10. **Publish** (when `publish`): on pass, the accepted files (`run_record.hpp`) and `accepted.json` as today (revision and provenance unchanged) plus the kit id
     and hash; always, `result.json` in the job's run directory: `{"verdict": {"outcome", "class", "tests", "failed", "onTrial"}, "mend": ...}`.
 11. **Clean:** remove `ws/.s0q/` (always, also on exceptions, by a scope guard); kill nothing (runTree already did).
 

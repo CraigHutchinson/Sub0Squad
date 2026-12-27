@@ -195,7 +195,7 @@ int cmdReplay(const RuntimePaths& paths, int argc, char** argv)
         }
         else if (a == "--accepted") {
             auto ov = sub0squad::parseAcceptedOverride(val());
-            if (ov.item.empty()) { std::println(stderr, "--accepted takes ITEM:FILE=PATH (a dependency, a file inside its accepted/, the file to put there)"); return 2; }
+            if (ov.item.empty()) { std::println(stderr, "--accepted takes ITEM:FILE=PATH (a dependency, one of its accepted files, the file to take its text from)"); return 2; }
             ro.accepted.push_back(std::move(ov));
         }
     }

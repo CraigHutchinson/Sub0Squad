@@ -27,7 +27,7 @@ Outside the tree, by design: **session** (a working sitting of the owner or an a
 level writes into: a surface, not a level). A **layer** is a named view in a canvas document (`issues`, `concerns`, `ideas`).
 
 On disk today (`<workflow>` is `<state>/workflows/<id>`): `plan.json`, `kits/` (the kit snapshot), `nodes/<id>/pass-N/` (a pass of a node;
-the root's passes are in `root/pass-N/`), `nodes/<id>/accepted/` (what the node last had accepted) and `product/` (the built output). The
+the root's passes are in `root/pass-N/`), `nodes/<id>/accepted.files` (what the node last had accepted: a path and a content id a line, the texts in `store/.bodies/`) and `product/` (the built output). The
 state directory carries a format marker and each workflow directory carries one too: older state is refused with a message naming the
 replacement, never converted (decision 18, item 3).
 

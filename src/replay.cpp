@@ -155,7 +155,7 @@ int runReplay(const ReplayOptions& o)
         for (std::size_t at = raised.find("## CONCERN:"); at != std::string::npos; at = raised.find("## CONCERN:", at + 1)) ++concerns;
         std::println("{:<6} {:<8} {:5} {:12} {:7.0f} {:8}  {}", v.seed, result, turns, completion, v.seconds, concerns, note);
         if (concerns > 0) std::println("       concerns: {}", (v.dir / artefactPath(artefact::concerns, {o.node, o.decompose ? 9 : 1})).string());
-        std::println("       trace: {}", (fs::exists(v.dir / "store", ec) ? v.dir / "store" : attempt / "conversation.md").string());
+        std::println("       trace: {}", (v.dir / "store").string());
     }
     std::println("{} of {} variant(s) passed", passed, vs.size());
     return passed > 0 ? 0 : 1;

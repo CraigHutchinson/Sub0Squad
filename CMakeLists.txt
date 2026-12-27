@@ -435,6 +435,10 @@ if(Python3_Interpreter_FOUND)
   # The usage test of the Qt calculator, on a reference product and on faults planted in it (it needs Qt 6 and says so without).
   add_test(NAME test_calculator_qt_accept COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/validation/plan_bench/test_calculator_qt_accept.py)
   set_tests_properties(test_calculator_qt_accept PROPERTIES TIMEOUT 600)
+  # The T0 gate and the tier exercises (validation/tiers): their scoring and what they read of a run, no model.
+  add_test(NAME test_tiers COMMAND ${Python3_EXECUTABLE} -B -m unittest test_gate_t0 test_t0_contract test_t0_self_format test_t0_tools
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/validation/tiers)
+  set_tests_properties(test_tiers PROPERTIES ENVIRONMENT "SUB0SQUAD_EXE=$<TARGET_FILE:sub0squad>" TIMEOUT 120)
   add_test(NAME test_human_engine COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_CURRENT_SOURCE_DIR}/tests/human_engine_test.py)
   set_tests_properties(test_human_engine PROPERTIES TIMEOUT 120)
   add_test(NAME test_scenario_specs COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/validation/antigravity_sandbox/scenario_spec.py)

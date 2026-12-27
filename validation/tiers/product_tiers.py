@@ -18,6 +18,7 @@ ROOT = Path(__file__).resolve().parents[2]
 RESULTS = ROOT / "out/runs/product-tiers"
 sys.path.insert(0, str(ROOT / "validation"))
 from grade_blackbox import audit_literals
+import run_record
 REQUEST = (
     "Build a small scientific calculator command-line program in C++. "
     "Accept one expression argument with decimal numbers, unary minus, addition, subtraction, multiplication, "
@@ -115,7 +116,7 @@ def admission(tier, prior, exe, build, engine, log):
         report = (wf / "report.md").read_text(encoding="utf-8")
         if "| app | model |" not in report:
             raise ValueError("the T1 predecessor does not establish model provenance")
-        if not (wf / "nodes/app/accepted/src/main.cpp").is_file():
+        if "src/main.cpp" not in run_record.accepted(wf, "app").get("app", {}):
             raise ValueError("the T1 predecessor has no accepted CLI artifact")
         results = sorted((wf / "nodes/app").glob("pass-*/gate.txt"))
         if not any("GATE PASS:" in path.read_text(encoding="utf-8") and "(22 tests," in path.read_text(encoding="utf-8")

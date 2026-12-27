@@ -29,7 +29,7 @@ struct GateRequest
     std::filesystem::path workflowDir{};
     std::string itemId{};
     int attempt = 1;
-    bool publish = true;    ///< false: an agent's self-check or the optimiser (no accepted/, no result.json)
+    bool publish = true;    ///< false: an agent's self-check or the optimiser (nothing is accepted, no result.json)
     bool ratchet = false;   ///< a test name once accepted must pass again
     std::optional<std::filesystem::path> candidateDir{};   ///< precheck only: files not yet the attempt's output
     bool partial = false;   ///< precheck only: a file still being written in sections

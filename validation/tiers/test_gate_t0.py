@@ -1,19 +1,22 @@
 """Check token usage reporting and the cost gate boundary."""
 import json
 import pathlib
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
 
 from gate_t0 import attempt_cost, case_state, cost_limits, cost_mode, judge_cost, judge_run, load_cost_policy, wait_run
+from product_tiers import admission
 from t0_diagnostics import compare_golden_path, repair_diagnostics
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "antigravity_sandbox"))
+from test_qwen_smoke import record_accepted  # noqa: E402  (held to the real writer's record by its own test)
 
 
 class TokenGateTest(unittest.TestCase):
     def test_interruption_records_lower_bound_and_missing_usage(self):
-        with tempfile.TemporaryDirectory() as directory:
-            attempt = pathlib.Path(directory)
-            (attempt / "conversation.md").write_text(
+        conversation = (
                 "## Turn 0 (12:00), request seed 4\n"
                 "### Reply, turn 0 (12:01): 100 prompt tokens, 20 completion tokens, finish stop, 1.2 s prompt, 40 of them already cached on the slot\n"
                 "Answer:\n\n```\n"
@@ -21,10 +24,10 @@ class TokenGateTest(unittest.TestCase):
                 "### Reply, turn 99 (12:01): 9000 prompt tokens, 9000 completion tokens, finish stop\n"
                 "```\n"
                 "## Turn 1 (12:01), request seed 5\n"
-                "### Reply, turn 1 (12:02): 0 prompt tokens, 0 completion tokens, finish aborted\n",
-                encoding="utf-8",
-            )
-            cost = attempt_cost(attempt, {"turns": 2, "tokensIn": 100, "tokensOut": 20})
+                "### Reply, turn 1 (12:02): 0 prompt tokens, 0 completion tokens, finish aborted\n"
+        )
+        with patch("gate_t0.attempt_conversation_text", return_value=conversation):
+            cost = attempt_cost(pathlib.Path("pass-1"), {"turns": 2, "tokensIn": 100, "tokensOut": 20})
         self.assertEqual(cost, {"turns": 2, "tokensIn": 100, "tokensOut": 20, "prefillSeconds": 1.2,
                                 "prefillTimedCalls": 1, "cachedPromptTokensObserved": 40, "missingUsageCalls": 1})
 
@@ -34,15 +37,11 @@ class TokenGateTest(unittest.TestCase):
         fence = chr(96) * 3
         record = marker + fence + "\n" + verdict + fence + "\n"
         quoted = "Answer:\n\n" + fence + chr(96) + "\n" + record + fence + chr(96) + "\n"
-        with tempfile.TemporaryDirectory() as directory:
-            attempt = pathlib.Path(directory)
-            (attempt / "conversation.md").write_text(
-                quoted + record + "\n" + record + "\n"
-                + record.replace("turn 1", "turn -1") + "\n"
-                + record.replace("turn 1", "turn 3").replace("redeclaration", "syntax error"),
-                encoding="utf-8",
-            )
-            self.assertEqual(repair_diagnostics([attempt]), {"compileFailure": 1, "duplicateDeclaration": 1})
+        conversation = (quoted + record + "\n" + record + "\n"
+                        + record.replace("turn 1", "turn -1") + "\n"
+                        + record.replace("turn 1", "turn 3").replace("redeclaration", "syntax error"))
+        with patch("t0_diagnostics.attempt_conversation_text", return_value=conversation):
+            self.assertEqual(repair_diagnostics([pathlib.Path("pass-1")]), {"compileFailure": 1, "duplicateDeclaration": 1})
 
     def test_golden_allowance_is_scoped_and_never_mutes_a_different_diagnostic(self):
         registry = {"engine": "qwen35", "editAddress": "visible-range", "workflowProfile": "legacy", "cases": {
@@ -63,7 +62,7 @@ class TokenGateTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             run = pathlib.Path(directory)
             workflow = run / "state/workflows/w-000001"
-            (workflow / "nodes/app/accepted").mkdir(parents=True)
+            record_accepted(workflow, "app", "src/labels.cpp", 'const char* label() { return "ready"; }\n')
             (workflow / "report.md").write_text("| app | model | 1 |\n", encoding="utf-8")
             plan = {"items": [{"files": ["src/labels.cpp"]}]}
             result = judge_run(run, plan, run)
@@ -73,6 +72,25 @@ class TokenGateTest(unittest.TestCase):
             final.parent.mkdir(parents=True)
             final.write_text('const char* label() { return "ready"; }\n', encoding="utf-8")
             self.assertTrue(judge_run(run, plan, run)["passed"])
+
+    def test_the_product_tier_reads_the_recorded_acceptance(self):
+        """T3 is admitted on what the T1 run's record says was accepted, not on a folder no run writes."""
+        with tempfile.TemporaryDirectory() as directory:
+            prior = pathlib.Path(directory)
+            workflow = prior / "state/workflows/w-000001"
+            (workflow / "nodes").mkdir(parents=True)
+            (prior / "t0-gate.json").write_text(json.dumps({"verdict": "PASS", "set": "all", "build": "b", "engine": "qwen35"}), encoding="utf-8")
+            (prior / "state/run-info.json").write_text(json.dumps({"build": "b+1"}), encoding="utf-8")
+            (workflow / "report.md").write_text("| app | model | 1 |\n", encoding="utf-8")
+
+            def refusal():
+                with self.assertRaises(ValueError) as refused:
+                    admission(3, prior, "sub0squad", "b", "qwen35=x", prior / "log")
+                return str(refused.exception)
+
+            self.assertIn("no accepted CLI artifact", refusal())
+            record_accepted(workflow, "app", "src/main.cpp", "int main() {}\n")
+            self.assertIn("no recorded 22-test pass", refusal())   # the next thing it asks for
 
     def test_warning_hard_cap_and_missing_usage(self):
         limits = {"warning": {"tokensIn": 100, "tokensOut": 20}, "hard": {"tokensIn": 150, "tokensOut": 30}}

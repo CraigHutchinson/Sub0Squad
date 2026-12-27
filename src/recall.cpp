@@ -35,7 +35,6 @@ std::vector<std::string> words(const std::string& q)
 
 const char* kindOf(const std::string& name)
 {
-    if (name == "conversation.md") return "conversation";
     if (name == "prompt.txt") return "prompt";
     if (name.rfind("reply", 0) == 0) return "reply";
     if (name.rfind("briefing-", 0) == 0) return "briefing";
@@ -146,7 +145,7 @@ std::vector<RecallHit> recallSearch(const fs::path& sandbox, const std::string& 
     for (fs::recursive_directory_iterator it(sandbox, fs::directory_options::skip_permission_denied, ec), end; it != end; it.increment(ec)) {
         if (ec) break;
         const std::string name = it->path().filename().string();
-        if (it->is_directory(ec) && (name == "ws" || name == "out" || name == "accepted" || name == WorkflowLayout::productDirName() || name == "node_modules" || name == "store")) { it.disable_recursion_pending(); continue; }
+        if (it->is_directory(ec) && (name == "ws" || name == "out" || name == WorkflowLayout::productDirName() || name == "node_modules" || name == "store")) { it.disable_recursion_pending(); continue; }
         if (!it->is_regular_file(ec) || !kindOf(name) || it->file_size(ec) > 600000) continue;
         const std::string rel = fs::relative(it->path(), sandbox, ec).generic_string();
         if (!item.empty() && rel.rfind(WorkflowLayout::nodeRelPrefix(item), 0) != 0) continue;
@@ -209,20 +208,7 @@ std::string recallLastConversation(const fs::path& sandbox, const std::string& i
             }
         }
     }
-    int best = attempt > 0 ? attempt : 0;
-    if (best <= 0) {
-        for (const auto& e : fs::directory_iterator(WorkflowLayout{sandbox}.nodeDir(item), ec)) {
-            const std::string n = e.path().filename().string();
-            const int a = WorkflowLayout::passOfDirName(n);
-            if (a > 0 && fs::exists(e.path() / "conversation.md", ec)) best = std::max(best, a);
-        }
-    }
-    if (!best) return {};
-    std::ifstream in(WorkflowLayout{sandbox}.passDir(item, best) / "conversation.md");
-    std::stringstream ss;
-    ss << in.rdbuf();
-    const std::string t = ss.str();
-    return t.size() <= maxChars ? t : "[... earlier turns left out]\n" + t.substr(t.size() - maxChars);
+    return {};
 }
 
 }  // namespace sub0squad

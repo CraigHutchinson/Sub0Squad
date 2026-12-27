@@ -21,7 +21,7 @@ int main()
     fs::remove_all(root);
     put(root / "workflows/w-1/planner/calls.ndjson", "{\"schema\":\"call-1\",\"turn\":1}\n");
     put(root / "workflows/w-1/nodes/a/pass-1/calls.ndjson", "{\"schema\":\"call-1\",\"turn\":0}\n{\"schema\":\"call-1\",\"turn\":1}\n");
-    put(root / "workflows/w-1/nodes/a/pass-1/conversation.md", "not a call");
+    put(root / "workflows/w-1/nodes/a/pass-1/notes.md", "not a call");
     put(root / "journal/j.ndjson", "{}\n{}\n");
     put(root / "jobs/j-1.json", "{}");
     const auto before = sub0squad::coverageOf(root);

@@ -19,6 +19,7 @@
 #include "sub0squad/plan_lint.hpp"
 #include "sub0squad/planner.hpp"
 #include "sub0squad/recall.hpp"
+#include "sub0squad/run_record.hpp"
 #include "sub0squad/run_store.hpp"
 
 #include <atomic>
@@ -148,7 +149,7 @@ int main()
         recorded::put(node / "pass-2/gate.txt", "GATE FAIL: 3 of 5 tests failed\n");
         put(node / "pass-2/out/src/part.js", "incomplete latest draft");
         put(node / "pass-2/ws/tests/part.test.mjs", "actual gate test");
-        put(d / "nodes/tester/accepted/tests/part.test.mjs", "stale accepted test");
+        CHECK(accept(d, "tester", {{"tests/part.test.mjs", "stale accepted test"}}, "tester").has_value());
         fake::Engine engine({{R"({"item":"author","action":"reviseTests","evidence":"inspect the actual test"})"}});
         CHECK_EQ(runLlmArchitect({"--mode", "repair-review", "--workflow-dir", d.string(), "--item", "author", "--attempt", "2",
                                   "--options", "retry,reviseTests", "--engine", engine.profile(32768), "--timeout", "30"}), 0);

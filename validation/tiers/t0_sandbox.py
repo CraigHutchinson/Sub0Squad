@@ -167,11 +167,10 @@ def private_check(exe, plan, ref, trial, private, seed, prompt, before, manifest
     received = json.loads((workflow / "plan.json").read_text(encoding="utf-8"))
     if received != plan:
         return "REJECT", "effective workflow plan differs from the frozen plan"
-    accepted = workflow / "nodes/app/accepted"
-    found = sorted(f.relative_to(accepted).as_posix() for f in accepted.rglob("*") if f.is_file())
-    if found != [SOURCE]:
+    accepted = gate_t0.run_record.accepted(workflow, "app").get("app", {})
+    if sorted(accepted) != [SOURCE]:
         return "REJECT", "accepted output is outside the one-file contract"
-    artifact = (accepted / SOURCE).read_bytes()
+    artifact = accepted[SOURCE].encode()
     if artifact != (workflow / "product" / SOURCE).read_bytes():
         return "REJECT", "accepted and published bytes differ"
     if artifact != (workflow / "nodes/app/pass-1/out" / SOURCE).read_bytes():
@@ -452,7 +451,7 @@ def continuation_evidence(trial):
 
 def write_review(trial, identity, result):
     attempt = "home/state/workflows/w-000001/nodes/app/pass-1"
-    public_evidence = [f"{attempt}/{name}" for name in ("conversation.md", "gate.txt", "failures.txt", "agent.json")]
+    public_evidence = [f"{attempt}/{name}" for name in ("gate.txt", "failures.txt", "agent.json")]
     public_evidence.append("home/state/workflows/w-000001/store")
     save(trial / "review.json", {"trial": identity["trial"], "parent": identity.get("parent"),
                                 "public": result["public"], "systemAddition": identity["prompt"],

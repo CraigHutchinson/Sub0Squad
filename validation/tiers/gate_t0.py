@@ -17,6 +17,7 @@ import argparse, hashlib, json, os, pathlib, re, subprocess, sys, time
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))   # the sibling modules, also under python -I
 import quality_t0  # noqa: E402
+from t0_diagnostics import run_record  # noqa: E402
 from t0_diagnostics import attempt_conversation_text, compare_golden_path, load_golden_paths, repair_diagnostics  # noqa: E402
 
 
@@ -253,7 +254,7 @@ def judge_run(run, plan, ref_dir):
     info.update(engine=engine, costStop=stopped, **cost)
     report = (wf / "report.md").read_text(encoding="utf-8", errors="replace") if (wf / "report.md").exists() else ""
     info["builtByModel"] = "| app | model |" in report
-    info["accepted"] = (item / "accepted").exists()
+    info["accepted"] = "app" in run_record.accepted(wf, "app")
     # Quality of what was handed on (quality_t0.py): judged on every accepted run; a leftover (a stub, a conflict marker) fails it.
     info["quality"] = {}
     missing_outputs = []

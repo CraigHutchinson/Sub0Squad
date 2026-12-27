@@ -25,7 +25,7 @@ struct ReplayOptions
     bool decompose = false;             ///< replay the division of the node (the architect job) instead of the worker
     std::string treatment = "baseline";
     std::string stance = "baseline";    ///< what the worker is told it is (stance.hpp): baseline | specialist
-    /// A dependency's accepted file replaced in every variant: (item, file inside its accepted/, the file to copy). One archived run then serves as
+    /// A dependency's accepted file replaced in every variant: (item, one of its accepted files, the file to take its text from). One archived run then serves as
     /// several cases (docs/proving/experiments.md E1: the tests a tester actually wrote against the reference-agreeing ones).
     struct AcceptedOverride { std::string item, file; std::filesystem::path from; };
     std::vector<AcceptedOverride> accepted;

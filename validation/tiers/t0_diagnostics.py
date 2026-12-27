@@ -46,10 +46,7 @@ USAGE = re.compile(r"^### Reply, turn \d+ \([^\n]*\): (\d+) prompt tokens, (\d+)
 
 
 def attempt_conversation_text(attempt):
-    """Return legacy `conversation.md` or reconstruct the equivalent transcript from unified `store/`."""
-    path = attempt / "conversation.md"
-    if path.is_file():
-        return path.read_text(encoding="utf-8", errors="replace")
+    """One pass's conversation as text, from the `control` items of the run's record; "" when it has none."""
     m = re.fullmatch(r"pass-(\d+)", attempt.name)
     if not m or attempt.parent.parent.name != "nodes":
         return ""
