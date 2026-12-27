@@ -5,6 +5,7 @@
 Built with CMake and Ninja under -Wall -Wextra -Werror (a warning is a failure). The library is every src/*.cpp except src/main.cpp; every tests/NAME.test.cpp is its own test executable: it includes the project's own header and "helpers/check.hpp" and defines only TEST cases (no main). A failure shows each side's own text and value, so write the value under test first and the constant you expect second. The plan's scaffold supplies the project's own headers and a stub of every source file a developer writes. A developer's file must pass every test.
 Every widget a test or a person's check touches has an objectName, exactly the one the card gives, and shows its state as text. A test of a window includes "helpers/window.hpp": make the window on the stack, `window::show(w)`, then act as a person does: `window::click("NAME")`, `window::type("text")` and `window::press("Return")` go to whatever has the focus, `window::text("NAME")` is what a widget shows (a std::string), `window::shown("NAME")` whether it is visible; `window::find<QSlider>("NAME")` is the widget itself, for a property no text shows. A click on a hidden, disabled or covered widget throws, saying why. The QApplication is there already: a test makes none.
 Put a Q_OBJECT class in a header, never in a .cpp. Open a dialog with open() or show(), never exec(): exec() does not return while a test waits. The keys a person expects work wherever the focus is (keyPressEvent of the window, QShortcut), so a button that took the focus must not swallow them (setFocusPolicy).
+The layout holds the longest value each widget can ever show, and no value sets the window's size: a label asks for the width of its whole text, so wrap it, elide it (the whole text in its tool tip) or show it in a read-only field, and test the window's size with that value.
 Use Qt and the standard library. A further library only when the request names it or it saves real work: cmake/packages.cmake then holds one CPMAddPackage line for each (a fixed version or tag, never a branch) and a line that appends its target to PROJECT_LIBRARIES. The build has no network: only packages already in this host's package cache can be used, and any other fails the build, named.
   It cannot: reach the internet; use a package that is not in this host's package cache; use QML, Qt Quick, OpenGL or a web view.
   Supplied (read only; nothing can be added to them): tests/helpers/check.hpp (TEST, CHECK, CHECK_EQ, CHECK_NEAR, CHECK_THROWS); tests/helpers/window.hpp (operator<<, window::show, window::find, window::shown, window::text, window::click, window::press, window::type).
@@ -13,7 +14,7 @@ A window's header declares its Q_OBJECT class with what others call and `struct 
   Its items: One developer item writes the main window's class and src/main.cpp, which makes the QApplication and shows that window, with its tester item (the tests open the window), and depends on the items whose code it uses. Logic a person could check without a window is an item of its own, free of widgets.
   Needs: cmake, ninja, cxx, qt6
 runner: ctest
-content: 25fbdd6bbd5b679ac9b8c08d90f2b4197b91936c
+content: d7354b13f31be3e239cd834e1b8967dde25ebcef
 files:
   instrument CMakeLists.txt
   instrument cmake/cpm.cmake

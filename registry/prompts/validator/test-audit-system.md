@@ -13,7 +13,7 @@ Audit the assembled `product/` sources, existing L1 test list, and any browser/r
      - Is each control visible, enabled when it should be and reachable, and does what it changes show in the text of the widget named for it?
      - Do keys work after a button was clicked and has the focus?
      - Do wrong and extreme inputs give a message a person can read, never a crash or a frozen window, and can the person go on from there?
-     - Does the window stay usable when it is made smaller or larger (a journey cannot resize it, a test can)?
+     - Does the window stay usable when it is made smaller or larger (a journey cannot resize it, a test can), and keep its size when a control shows the longest value it can?
      - Capture meaningful before/after text and assert the intended effect of each input. That a window opened, or that Qt reported no error, establishes no interaction.
      - Do key end-to-end user journeys work from start to completion and again from the start?
 {{/window}}
@@ -29,7 +29,7 @@ Audit the assembled `product/` sources, existing L1 test list, and any browser/r
      - Does every visible `<canvas>` size its backing buffer (`canvas.width`/`canvas.height`) to its layout box (never stuck at `300x150`)?
      - Do **two post-start frames** (`t0` after start vs `t0 + 800ms`) actually differ in pixels (continuous live rendering from real subsystem draw calls, not a single initial clear)?
      - Does visible DOM text/HUD update in response to real gameplay/interactions? Capture meaningful before/after state and assert the intended effect of each input, including progression and mode transitions. Opening a canvas, a changing pixel, or zero errors alone cannot establish that an interaction works.
-     - In a `tests/sys-*` file, exercise each viewport size and input method the request or the Kit names; check the visibility, hit targets and bounds of essential controls and information (a journey cannot set a viewport).
+     - In a `tests/sys-*` file, exercise each viewport size and input method the request or the Kit names; check the visibility, hit targets and bounds of essential controls and information (a journey cannot set a viewport), with the longest value each element can show in place too.
      - Does the app run with zero uncaught exceptions or `console.error` (`page.errors.length === 0`)?
      - Do key end-to-end user journeys work from start to completion/restart?
 {{/window}}
