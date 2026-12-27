@@ -2,14 +2,11 @@
 #include "check.hpp"
 #include "sub0squad/brief_amend.hpp"
 #include "sub0squad/design.hpp"
-#include "sub0squad/shared_page.hpp"
 #include <sub0canvas/blocks.hpp>
 #include <sub0canvas/markers.hpp>
 #include "sub0squad/plan_checks.hpp"
 
-#include <atomic>
 #include <fstream>
-#include <thread>
 #include <vector>
 #include <sstream>
 
@@ -231,63 +228,6 @@ int main()
             CHECK(page.find("// #region os.games.racer.world") < page.find("// #region os.games.racer.vehicle"));
             CHECK(contains(page, "<script>") && contains(page, "</script>"));
         }
-    }
-    {   // one page, several writers at once: each claims its region and commits to it; nothing is lost, and a region is its holder's alone
-        const auto dir = makeTempDir("shared-page");
-        std::string page;
-        for (const char* r : {"core", "games", "clock"}) page += std::string{"// #region app."} + r + "\n// " + r + " is empty\n// #endregion\n";
-        CHECK(createSharedPage(dir, page).has_value());
-        std::vector<std::thread> writers;
-        std::atomic<int> failed{0};
-        for (const char* r : {"core", "games", "clock"})
-            writers.emplace_back([&, name = std::string{r}] {
-                const std::string region = "app." + name, writer = "dev-" + name;
-                if (!claimRegion(dir, writer, region, 100)) ++failed;
-                for (int i = 1; i <= 5; ++i)
-                    if (!commitRegion(dir, writer, region, "function " + name + "() {\n  return " + std::to_string(i) + ";\n}", 110)) ++failed;
-            });
-        for (auto& w : writers) w.join();
-        CHECK_EQ(failed.load(), 0);
-        const std::string done = sharedPageText(dir);
-        for (const char* r : {"core", "games", "clock"}) CHECK(contains(done, std::string{"function "} + r + "() {\n  return 5;\n}"));
-        const auto taken = claimRegion(dir, "dev-other", "app.core", 120);
-        CHECK(!taken && contains(taken.error(), "dev-core"));
-        const auto trespass = commitRegion(dir, "dev-games", "app.core", "oops", 120);
-        CHECK(!trespass && contains(trespass.error(), "dev-core"));
-        CHECK(sharedPageText(dir) == done);
-        CHECK(!commitRegion(dir, "dev-core", "app.nothing", "x", 120).has_value());
-        CHECK(!commitRegion(dir, "dev-core", "app.core", "// #endregion", 120).has_value());
-    }
-    {   // a claim lives as long as its writer commits, ends when released, and a failing function is routed to the region that holds it
-        const auto dir = makeTempDir("shared-page-lease");
-        CHECK(createSharedPage(dir, "// #region app.games\n// #region app.games.racer\n@@ function drive(car)\n// #endregion\n// #endregion\n"
-                                    "// #region app.clock\nfunction tick() {}\n// #endregion\n").has_value());
-        CHECK(claimRegion(dir, "dev-a", "app.clock", 100, 100).has_value());
-        CHECK(commitRegion(dir, "dev-a", "app.clock", "function tick() { return 1; }", 190).has_value());
-        CHECK(!claimRegion(dir, "dev-b", "app.clock", 250).has_value());   // the commit renewed it
-        const auto wrong = releaseRegion(dir, "dev-b", "app.clock", 250);
-        CHECK(!wrong && contains(wrong.error(), "app.clock"));
-        CHECK(releaseRegion(dir, "dev-a", "app.clock", 250).has_value());
-        CHECK(claimRegion(dir, "dev-b", "app.clock", 251).has_value());
-        CHECK(claimRegion(dir, "dev-c", "app.games.racer", 251).has_value());
-        const auto drive = ownerOfFunction(dir, "drive", 260);
-        CHECK(drive && drive->region == "app.games.racer" && drive->writer == "dev-c");
-        const auto tick = ownerOfFunction(dir, "tick", 260);
-        CHECK(tick && tick->region == "app.clock" && tick->writer == "dev-b");
-        CHECK(!ownerOfFunction(dir, "driv", 260).has_value());
-    }
-    {   // lines are counted inside the region, so what others add above it never moves a writer's edit
-        const auto dir = makeTempDir("shared-page-lines");
-        CHECK(createSharedPage(dir, "// #region app.a\none\n// #endregion\n// #region app.b\nfirst\nsecond\nthird\n// #endregion\n").has_value());
-        CHECK(claimRegion(dir, "dev-a", "app.a", 100).has_value() && claimRegion(dir, "dev-b", "app.b", 100).has_value());
-        CHECK_EQ(regionText(dir, "app.b").value_or(""), std::string{"first\nsecond\nthird"});
-        CHECK(commitRegion(dir, "dev-a", "app.a", "one\nmore\nand more", 110).has_value());
-        CHECK(commitRegionLines(dir, "dev-b", "app.b", 2, 2, "SECOND", 120).has_value());
-        CHECK_EQ(regionText(dir, "app.b").value_or(""), std::string{"first\nSECOND\nthird"});
-        const auto past = commitRegionLines(dir, "dev-b", "app.b", 3, 4, "x", 130);
-        CHECK(!past && contains(past.error(), "3 lines"));
-        CHECK(!commitRegionLines(dir, "dev-a", "app.b", 1, 1, "x", 130).has_value());
-        CHECK(!regionText(dir, "app.nothing").has_value());
     }
     {   // default design has no hard depth or child-count caps; explicit non-zero levers still record deficiencies when pinned
         const std::string deepText = module("a") + module("a.b") + module("a.b.c") + module("a.b.c.d") + module("a.b.c.d.e") + module("a.b.c.d.e.f");

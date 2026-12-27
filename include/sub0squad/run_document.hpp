@@ -105,31 +105,4 @@ private:
     std::unique_ptr<Impl> impl_;
 };
 
-/// In-process mutex-synchronized broker cache for multi-threaded local callers (`shared_page.cpp`) with no file spin-locks.
-namespace shared_doc {
-
-[[nodiscard]] std::expected<void, std::string> create(const std::filesystem::path& dir, const std::string& docPath, const std::string& text);
-[[nodiscard]] std::expected<void, std::string> claim(const std::filesystem::path& dir, const std::string& docPath, const std::string& writer,
-                                                     const std::string& region, std::int64_t now, std::int64_t ttl);
-[[nodiscard]] std::expected<void, std::string> renew(const std::filesystem::path& dir, const std::string& docPath, const std::string& writer,
-                                                     const std::string& region, std::int64_t now, std::optional<std::int64_t> ttl);
-[[nodiscard]] std::expected<void, std::string> release(const std::filesystem::path& dir, const std::string& docPath, const std::string& writer,
-                                                       const std::string& region, std::int64_t now);
-[[nodiscard]] std::optional<DocumentOwner> ownerOfFunction(const std::filesystem::path& dir, const std::string& docPath,
-                                                           const std::string& function, std::int64_t now);
-[[nodiscard]] std::optional<DocumentOwner> ownerOfLine(const std::filesystem::path& dir, const std::string& docPath,
-                                                       int line, std::int64_t now);
-[[nodiscard]] std::optional<DocumentOwner> ownerOfFault(const std::filesystem::path& dir, const std::string& docPath,
-                                                        std::string_view diagnostic, std::int64_t now);
-[[nodiscard]] std::expected<void, std::string> commit(const std::filesystem::path& dir, const std::string& docPath, const std::string& writer,
-                                                      const std::string& region, const std::string& body, std::int64_t now);
-[[nodiscard]] std::expected<void, std::string> commitLines(const std::filesystem::path& dir, const std::string& docPath, const std::string& writer,
-                                                           const std::string& region, int from, int to, const std::string& text, std::int64_t now);
-[[nodiscard]] std::optional<std::string> regionText(const std::filesystem::path& dir, const std::string& docPath, const std::string& region);
-[[nodiscard]] std::string text(const std::filesystem::path& dir, const std::string& docPath);
-/// Releases the cached `RunDocument` and its open store segment handles for `<dir>/<docPath>`.
-void close(const std::filesystem::path& dir, const std::string& docPath);
-
-}  // namespace shared_doc
-
 }  // namespace sub0squad

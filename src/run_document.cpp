@@ -7,7 +7,6 @@
 
 #include <algorithm>
 #include <fstream>
-#include <mutex>
 #include <sstream>
 
 namespace sub0squad {
@@ -26,6 +25,7 @@ const OutlineNode* findRegionNode(const std::vector<OutlineNode>& nodes, const s
     return nullptr;
 }
 
+/// The path a page is outlined by: the daemon calls a workflow's page `page` when its plan has no scaffold to name it, and such a page holds JavaScript.
 std::string indexPathFor(const std::string& docPath)
 {
     return docPath == "page" ? "page.js" : docPath;
@@ -443,182 +443,5 @@ std::vector<std::string> RunDocument::checkNoLostCommits() const
 
 const Store& RunDocument::store() const { return impl_->mergedStore; }
 const BlockIndex& RunDocument::blockIndex() const { return impl_->blockIndex; }
-
-// ---- shared_doc: in-process synchronized cache -------------------------------------------------------------------------
-
-namespace shared_doc {
-
-namespace {
-
-struct CacheEntry
-{
-    std::mutex mutex;
-    std::unique_ptr<RunDocument> doc;
-};
-
-std::mutex gCacheMutex;
-std::map<std::string, std::shared_ptr<CacheEntry>> gCache;
-
-std::string cacheKey(const fs::path& dir, const std::string& docPath)
-{
-    std::error_code ec;
-    const fs::path canon = fs::weakly_canonical(dir / docPath, ec);
-    return (ec ? (dir / docPath) : canon).lexically_normal().string();
-}
-
-std::shared_ptr<CacheEntry> entryFor(const fs::path& dir, const std::string& docPath)
-{
-    const std::string k = cacheKey(dir, docPath);
-    std::lock_guard lock(gCacheMutex);
-    auto& ptr = gCache[k];
-    if (!ptr) ptr = std::make_shared<CacheEntry>();
-    return ptr;
-}
-
-std::expected<RunDocument*, std::string> ensureOpened(CacheEntry& e, const fs::path& dir, const std::string& docPath)
-{
-    if (!e.doc) {
-        auto opened = RunDocument::open(dir, dir.filename().string().empty() ? "shared" : dir.filename().string(), docPath);
-        if (!opened) return std::unexpected(opened.error());
-        e.doc = std::move(*opened);
-    }
-    return e.doc.get();
-}
-
-}  // namespace
-
-std::expected<void, std::string> create(const fs::path& dir, const std::string& docPath, const std::string& initialText)
-{
-    auto entry = entryFor(dir, docPath);
-    std::lock_guard lock(entry->mutex);
-    auto created = RunDocument::create(dir, dir.filename().string().empty() ? "shared" : dir.filename().string(), docPath, initialText);
-    if (!created) return std::unexpected(created.error());
-    entry->doc = std::move(*created);
-    return {};
-}
-
-std::expected<void, std::string> claim(const fs::path& dir, const std::string& docPath, const std::string& writer,
-                                       const std::string& region, std::int64_t now, std::int64_t ttl)
-{
-    auto entry = entryFor(dir, docPath);
-    std::lock_guard lock(entry->mutex);
-    auto doc = ensureOpened(*entry, dir, docPath);
-    if (!doc) return std::unexpected(doc.error());
-    auto c = (*doc)->claim(writer, region, now, ttl);
-    if (!c) return std::unexpected(c.error());
-    return {};
-}
-
-std::expected<void, std::string> renew(const fs::path& dir, const std::string& docPath, const std::string& writer,
-                                       const std::string& region, std::int64_t now, std::optional<std::int64_t> ttl)
-{
-    auto entry = entryFor(dir, docPath);
-    std::lock_guard lock(entry->mutex);
-    auto doc = ensureOpened(*entry, dir, docPath);
-    if (!doc) return std::unexpected(doc.error());
-    auto c = (*doc)->renew(writer, region, now, ttl);
-    if (!c) return std::unexpected(c.error());
-    return {};
-}
-
-std::expected<void, std::string> release(const fs::path& dir, const std::string& docPath, const std::string& writer,
-                                         const std::string& region, std::int64_t now)
-{
-    auto entry = entryFor(dir, docPath);
-    std::lock_guard lock(entry->mutex);
-    auto doc = ensureOpened(*entry, dir, docPath);
-    if (!doc) return std::unexpected(doc.error());
-    return (*doc)->release(writer, region, now);
-}
-
-std::optional<DocumentOwner> ownerOfFunction(const fs::path& dir, const std::string& docPath,
-                                             const std::string& function, std::int64_t now)
-{
-    auto entry = entryFor(dir, docPath);
-    std::lock_guard lock(entry->mutex);
-    auto doc = ensureOpened(*entry, dir, docPath);
-    if (!doc) return std::nullopt;
-    return (*doc)->ownerOfFunction(function, now);
-}
-
-std::optional<DocumentOwner> ownerOfLine(const fs::path& dir, const std::string& docPath, int line, std::int64_t now)
-{
-    auto entry = entryFor(dir, docPath);
-    std::lock_guard lock(entry->mutex);
-    auto doc = ensureOpened(*entry, dir, docPath);
-    if (!doc) return std::nullopt;
-    return (*doc)->ownerOfLine(line, now);
-}
-
-std::optional<DocumentOwner> ownerOfFault(const fs::path& dir, const std::string& docPath,
-                                          std::string_view diagnostic, std::int64_t now)
-{
-    auto entry = entryFor(dir, docPath);
-    std::lock_guard lock(entry->mutex);
-    auto doc = ensureOpened(*entry, dir, docPath);
-    if (!doc) return std::nullopt;
-    return (*doc)->ownerOfFault(diagnostic, now);
-}
-
-std::expected<void, std::string> commit(const fs::path& dir, const std::string& docPath, const std::string& writer,
-                                        const std::string& region, const std::string& body, std::int64_t now)
-{
-    auto entry = entryFor(dir, docPath);
-    std::lock_guard lock(entry->mutex);
-    auto doc = ensureOpened(*entry, dir, docPath);
-    if (!doc) return std::unexpected(doc.error());
-    auto res = (*doc)->commitRegion(writer, region, body, now);
-    if (!res) return std::unexpected(res.error());
-    return {};
-}
-
-std::expected<void, std::string> commitLines(const fs::path& dir, const std::string& docPath, const std::string& writer,
-                                             const std::string& region, int from, int to, const std::string& replacement, std::int64_t now)
-{
-    auto entry = entryFor(dir, docPath);
-    std::lock_guard lock(entry->mutex);
-    auto doc = ensureOpened(*entry, dir, docPath);
-    if (!doc) return std::unexpected(doc.error());
-    auto res = (*doc)->commitRegionLines(writer, region, from, to, replacement, now);
-    if (!res) return std::unexpected(res.error());
-    return {};
-}
-
-std::optional<std::string> regionText(const fs::path& dir, const std::string& docPath, const std::string& region)
-{
-    auto entry = entryFor(dir, docPath);
-    std::lock_guard lock(entry->mutex);
-    auto doc = ensureOpened(*entry, dir, docPath);
-    if (!doc) return std::nullopt;
-    return (*doc)->regionText(region);
-}
-
-std::string text(const fs::path& dir, const std::string& docPath)
-{
-    auto entry = entryFor(dir, docPath);
-    std::lock_guard lock(entry->mutex);
-    auto doc = ensureOpened(*entry, dir, docPath);
-    if (!doc) return sub0platform::readFileText(dir / docPath);
-    return (*doc)->text();
-}
-
-void close(const fs::path& dir, const std::string& docPath)
-{
-    const std::string k = cacheKey(dir, docPath);
-    std::shared_ptr<CacheEntry> entry;
-    {
-        std::lock_guard lock(gCacheMutex);
-        auto it = gCache.find(k);
-        if (it == gCache.end()) return;
-        entry = std::move(it->second);
-        gCache.erase(it);
-    }
-    if (entry) {
-        std::lock_guard lock(entry->mutex);
-        entry->doc.reset();
-    }
-}
-
-}  // namespace shared_doc
 
 }  // namespace sub0squad

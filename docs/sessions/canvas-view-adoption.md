@@ -39,7 +39,7 @@ the project, unfolded around an area of interest within a budget, and sessions t
   canvas (test-only), a composite source, a source over staged edits; fold state on a session view; a native bookmark; volatile regions (F6); scratch
   blocks (F7); create-if-absent materialisation; a canvas undo; a locked-root MCP mode.
 - **Squad:** the older single-file presets only. No run canvas: the project is copied from `accepted/` folders (`projectFiles`, `buildWorkspace` and the
-  product each do it differently). Unpinned project reads. Three ways to delegate inside one file (the fork executor, `RunDocument`/`shared_page`, and the
+  product each do it differently). Unpinned project reads. Three ways to delegate inside one file (the fork executor, `RunDocument`, and the
   library's sessions, unused). Exact token counts from the engine (`/tokenize`). The prompt composer is a design, not code. `cachedTokens` is logged per call.
 
 ## Where Squad built what an agent saw (2026-12-22, before this programme)
@@ -210,10 +210,10 @@ Steps 6 and 7 can run beside 4 and 5 once 3 has landed.
 - **Canvas:** F6 volatile regions as claim targets, enforced by `applyWithinClaims` (FOLDING.md 15's provisional rule). A claim on a function block as a
   virtual bound. The K4 rule for whole-text writes (decision 3).
 - **Squad:** the fork executor on library sessions. Each section is a fork of the attempt with its own view (function at full, siblings at signatures, the
-  skeleton at signatures), staged, checked on its overlay, then landed. The skeleton stays `expandSkeleton`. `RunDocument` and `shared_page` move to the same
-  calls, and their marker regions become volatile regions.
+  skeleton at signatures), staged, checked on its overlay, then landed. The skeleton stays `expandSkeleton`. `RunDocument` moves to the same
+  calls, and its marker regions become volatile regions.
 - **Removes:** `Canvas scratch = canvas` per commit (`fork.cpp:880`); Squad's string bound check (`:853-866`); `sectionViewFor` and `foldedViewFor`;
-  `shared_page` if nothing else needs it.
+  `shared_page` (removed 2026-12-27: only tests called it).
 - **Proof:** `test_fork` and `test_run_document` pass. A seeded cross-section edit is refused by the library, naming the bound. The no-lost-commit check stays
   green. `test_fork`'s user turns become deterministic and join the census.
 - **First increment:** pinned section views, so fork prompts stop depending on thread timing.

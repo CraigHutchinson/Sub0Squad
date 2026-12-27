@@ -10,10 +10,8 @@
 #include "sub0squad/run_document.hpp"
 #include "sub0squad/run_store.hpp"
 
-#include <atomic>
 #include <filesystem>
 #include <string>
-#include <thread>
 #include <vector>
 
 namespace fs = std::filesystem;
@@ -120,53 +118,92 @@ int main(int argc, char** argv)
         CHECK(!badDoc.validate().has_value());
     }
 
-    {   // 2b. R1, K4 (cross-writer fault mapping), and L2-rest/M1 (`three-leaves-one-page` concurrent writers).
+    {   // 2b. R1, K4 (cross-writer fault mapping), and L2-rest/M1 (`three-leaves-one-page`): writers take turns at one page, each in its own region.
         const fs::path dir = makeTempDir("sub0squad-three-leaves-one-page");
         const std::string initial =
             "// #region app.core\nfunction coreFn() {\n  return 0;\n}\n// #endregion\n"
             "// #region app.games\nfunction gameFn() {\n  return 0;\n}\n// #endregion\n"
             "// #region app.clock\nfunction clockFn() {\n  return 0;\n}\n// #endregion\n";
-        CHECK(sub0squad::shared_doc::create(dir, "page.js", initial).has_value());
+        auto created = sub0squad::RunDocument::create(dir, "w-leaves", "page.js", initial);
+        CHECK(created.has_value());
+        CHECK(!sub0squad::RunDocument::create(dir, "w-leaves", "page.js", initial).has_value());   // never over a page that is there
+        auto& doc = **created;
 
-        // R1: single writer editing a claimed region via commitLines; another writer cannot edit it.
-        CHECK(sub0squad::shared_doc::claim(dir, "page.js", "dev-core", "app.core", 100, 300).has_value());
-        CHECK(!sub0squad::shared_doc::commit(dir, "page.js", "dev-intruder", "app.core", "function coreFn() { return 999; }", 105).has_value());
-        CHECK(sub0squad::shared_doc::commitLines(dir, "page.js", "dev-core", "app.core", 2, 2, "  return 10;", 110).has_value());
-        CHECK(sub0squad::shared_doc::release(dir, "page.js", "dev-core", "app.core", 115).has_value());
+        // R1: single writer editing a claimed region by its lines; another writer cannot edit it, and the refusal names the holder and changes nothing.
+        CHECK(doc.claim("dev-core", "app.core", 100, 300).has_value());
+        const auto trespass = doc.commitRegion("dev-intruder", "app.core", "function coreFn() { return 999; }", 105);
+        CHECK(!trespass && contains(trespass.error(), "dev-core") && doc.text() == initial);
+        CHECK(doc.commitRegionLines("dev-core", "app.core", 2, 2, "  return 10;", 110).has_value());
+        CHECK(!doc.commitRegion("dev-core", "app.nothing", "x", 111).has_value());
+        CHECK(!doc.commitRegion("dev-core", "app.core", "// #endregion", 112).has_value());   // the markers stay whole
+        CHECK(doc.release("dev-core", "app.core", 115).has_value());
 
-        // L2-rest / M1: three concurrent leaf writers claim, edit, and release disjoint regions of one page.
-        struct Leaf { const char* writer; const char* region; const char* body; };
-        const std::vector<Leaf> leaves = {
-            {"dev-core", "app.core", "function coreFn(x) {\n  return x + 10;\n}"},
-            {"dev-games", "app.games", "function gameFn() {\n  return 42;\n}"},
-            {"dev-clock", "app.clock", "function clockFn() {\n  return '12:00';\n}"},
-        };
-        std::atomic<int> failures{0};
-        std::vector<std::thread> threads;
-        for (std::size_t i = 0; i < leaves.size(); ++i) {
-            threads.emplace_back([&, i] {
-                const auto& lf = leaves[i];
-                const std::int64_t t = 200 + static_cast<std::int64_t>(i) * 10;
-                if (!sub0squad::shared_doc::claim(dir, "page.js", lf.writer, lf.region, t, 300)) { ++failures; return; }
-                if (!sub0squad::shared_doc::commit(dir, "page.js", lf.writer, lf.region, lf.body, t + 2)) { ++failures; return; }
-                if (!sub0squad::shared_doc::release(dir, "page.js", lf.writer, lf.region, t + 4)) { ++failures; return; }
-            });
+        // L2-rest / M1: three leaves hold their regions at once and commit in turns; nothing is lost.
+        struct Leaf { const char* writer; const char* region; const char* function; };
+        const Leaf leaves[] = {{"dev-core", "app.core", "coreFn"}, {"dev-games", "app.games", "gameFn"}, {"dev-clock", "app.clock", "clockFn"}};
+        const auto body = [](const Leaf& leaf, int round) { return std::string{"function "} + leaf.function + "() {\n  return " + std::to_string(round) + ";\n}"; };
+        for (const Leaf& leaf : leaves) CHECK(doc.claim(leaf.writer, leaf.region, 200, 300).has_value());
+        for (int round = 1; round <= 5; ++round)
+            for (const Leaf& leaf : leaves) CHECK(doc.commitRegion(leaf.writer, leaf.region, body(leaf, round), 200 + round).has_value());
+        for (const Leaf& leaf : leaves) {
+            CHECK_EQ(doc.regionText(leaf.region).value_or(""), body(leaf, 5));
+            CHECK(doc.release(leaf.writer, leaf.region, 210).has_value());
         }
-        for (auto& th : threads) th.join();
-        CHECK_EQ(failures.load(), 0);
-
-        const std::string finalPage = sub0squad::shared_doc::text(dir, "page.js");
-        CHECK(contains(finalPage, "return x + 10;") && contains(finalPage, "return 42;") && contains(finalPage, "return '12:00';"));
+        CHECK(doc.checkNoLostCommits().empty());
 
         // K4 cross-writer fault mapping: attribute by line number AND by diagnostic message even after claims are released (last-committer fallback).
-        const auto gameOwnerByFn = sub0squad::shared_doc::ownerOfFault(dir, "page.js", "TypeError: boom\n    at gameFn (page.js:7:3)", 300);
+        const auto gameOwnerByFn = doc.ownerOfFault("TypeError: boom\n    at gameFn (page.js:7:3)", 300);
         CHECK(gameOwnerByFn.has_value() && gameOwnerByFn->region == "app.games" && gameOwnerByFn->writer == "dev-games");
-        const auto clockOwnerByLine = sub0squad::shared_doc::ownerOfLine(dir, "page.js", 12, 300);
+        const auto clockOwnerByLine = doc.ownerOfLine(12, 300);
         CHECK(clockOwnerByLine.has_value() && clockOwnerByLine->region == "app.clock" && clockOwnerByLine->writer == "dev-clock");
-        const auto coreOwnerByDiag = sub0squad::shared_doc::ownerOfFault(dir, "page.js", "SyntaxError in page.js:3: unexpected token", 300);
+        const auto coreOwnerByDiag = doc.ownerOfFault("SyntaxError in page.js:3: unexpected token", 300);
         CHECK(coreOwnerByDiag.has_value() && coreOwnerByDiag->region == "app.core" && coreOwnerByDiag->writer == "dev-core");
-
-        sub0squad::shared_doc::close(dir, "page.js");
+        created->reset();
+        removeTree(dir);
+    }
+    {   // 2b2. A claim lives as long as its writer commits and ends when released; a function is its innermost region's, by its declaration or its `@@` stub.
+        // The page has the name the daemon gives it when no scaffold does.
+        const fs::path dir = makeTempDir("sub0squad-document-lease");
+        auto created = sub0squad::RunDocument::create(dir, "w-lease", "page",
+            "// #region app.games\n// #region app.games.racer\n@@ function drive(car)\n// #endregion\n// #endregion\n"
+            "// #region app.clock\nfunction tick() {}\n// #endregion\n");
+        CHECK(created.has_value());
+        auto& doc = **created;
+        CHECK(doc.claim("dev-a", "app.clock", 100, 100).has_value());
+        CHECK(doc.commitRegion("dev-a", "app.clock", "function tick() { return 1; }", 190).has_value());
+        CHECK(!doc.claim("dev-b", "app.clock", 250).has_value());   // the commit renewed it
+        const auto wrong = doc.release("dev-b", "app.clock", 250);
+        CHECK(!wrong && contains(wrong.error(), "app.clock"));
+        CHECK(doc.release("dev-a", "app.clock", 250).has_value());
+        CHECK(doc.claim("dev-b", "app.clock", 251).has_value());
+        CHECK(doc.claim("dev-c", "app.games.racer", 251).has_value());
+        const auto drive = doc.ownerOfFunction("drive", 260);
+        CHECK(drive && drive->region == "app.games.racer" && drive->writer == "dev-c");
+        const auto tick = doc.ownerOfFunction("tick", 260);
+        CHECK(tick && tick->region == "app.clock" && tick->writer == "dev-b");
+        CHECK(!doc.ownerOfFunction("driv", 260).has_value());
+        CHECK(doc.commitRegion("dev-c", "app.games.racer", "function drive(car) {}", 260).has_value());
+        const auto fault = doc.ownerOfFault("SyntaxError in page.js:7: unexpected token", 260);
+        CHECK(fault && fault->region == "app.clock" && fault->writer == "dev-b");
+        created->reset();
+        removeTree(dir);
+    }
+    {   // 2b3. Lines are counted inside the region, so what others add above it never moves a writer's edit.
+        const fs::path dir = makeTempDir("sub0squad-document-lines");
+        auto created = sub0squad::RunDocument::create(dir, "w-lines", "page.js",
+                                                      "// #region app.a\none\n// #endregion\n// #region app.b\nfirst\nsecond\nthird\n// #endregion\n");
+        CHECK(created.has_value());
+        auto& doc = **created;
+        CHECK(doc.claim("dev-a", "app.a", 100).has_value() && doc.claim("dev-b", "app.b", 100).has_value());
+        CHECK_EQ(doc.regionText("app.b").value_or(""), std::string{"first\nsecond\nthird"});
+        CHECK(doc.commitRegion("dev-a", "app.a", "one\nmore\nand more", 110).has_value());
+        CHECK(doc.commitRegionLines("dev-b", "app.b", 2, 2, "SECOND", 120).has_value());
+        CHECK_EQ(doc.regionText("app.b").value_or(""), std::string{"first\nSECOND\nthird"});
+        const auto past = doc.commitRegionLines("dev-b", "app.b", 3, 4, "x", 130);
+        CHECK(!past && contains(past.error(), "3 lines"));
+        CHECK(!doc.commitRegionLines("dev-a", "app.b", 1, 1, "x", 130).has_value());
+        CHECK(!doc.regionText("app.nothing").has_value());
+        created->reset();
         removeTree(dir);
     }
 
