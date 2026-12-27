@@ -195,6 +195,9 @@ planner_review|llm-planner: plan-review: no fewer blocking find
 planner_review|llm-planner: taking the plan of review round {},
 planner_review|llm-planner: the plan as it stands was not revie
 planner_review|llm-planner: the polished plan {}: the plan as i
+planner_review|llm-planner: plan-review round {}: {} blocking f
+planner_review|llm-planner: the plan before polish had what blo
+planner_review|llm-planner: a blocking finding holds for the pl
 planner_review|llm-planner: the review asks for a module no car
 planner|llm-planner: plan-review: a finding line could n
 planner|\nThe planning lead inspected these kits in the 

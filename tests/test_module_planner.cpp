@@ -150,6 +150,44 @@ int main()
         CHECK(plan.find("returns n + 1") != std::string::npos && plan.find("one hundred") == std::string::npos);
         removeTree(d);
     }
+    // A blocking finding on words that an earlier plan, found clean, has too: that plan is not taken for it (calc-haiku-full-10: nothing called `start`, said in
+    // the round after a clean one and again after polish, and dropped both times).
+    const std::string called = cards("app-alpha", "dev-app-alpha", "[]", "alpha(n) returns n + 1 and is called once at load");
+    const char* const uncalled = "FINDING | composition | dev-app-alpha | blocking | `alpha(n) returns n + 1` is exported but nothing calls it. Fix: `is called once at load`\nVERDICT: revise\n";
+    {
+        const fs::path d = makeTempDir("module-cards-missed-before");
+        std::atomic<int> reviews{0};
+        fake::Engine engine([&](const fake::Request& r, int) {
+            if (about(r, "app.alpha")) return fake::Reply{r.all().contains("nothing calls it") ? called : alpha};
+            if (about(r, "app.beta")) return fake::Reply{beta};
+            const int n = reviews++;
+            return fake::Reply{n == 0 ? "FINDING | interface | dev-app-beta | major | the unit is not stated\nVERDICT: revise\n" : n == 1 ? uncalled : "VERDICT: accept\n"};
+        });
+        auto a = args(d, engine);
+        a.push_back("--plan-review");
+        CHECK_EQ(runLlmPlanner(a), 0);
+        CHECK_EQ(reviews.load(), 3);
+        CHECK(slurp(d / "plan.json").contains("is called once at load"));
+        removeTree(d);
+    }
+    for (const bool mended : {true, false}) {   // after polish: its cards are revised and reviewed again; when that does not mend it, the plan is held
+        const fs::path d = makeTempDir("module-cards-polished-missed-before");
+        std::atomic<int> reviews{0}, polishes{0};
+        fake::Engine engine([&](const fake::Request& r, int) {
+            if (about(r, "app.alpha")) return fake::Reply{mended && r.all().contains("nothing calls it") ? called : alpha};
+            if (about(r, "app.beta")) return fake::Reply{beta};
+            if (r.all().contains("# Accepted Plan"))
+                return fake::Reply{polishes++ == 0 ? "FINDING | testability | dev-app-beta | major | name the result\nVERDICT: revise\n" : "VERDICT: accept\n"};
+            const int n = reviews++;
+            return fake::Reply{n == 0 || (mended && n == 2) ? "VERDICT: accept\n" : uncalled};
+        });
+        auto a = args(d, engine);
+        a.insert(a.end(), {"--plan-review", "--plan-polish"});
+        CHECK_EQ(runLlmPlanner(a) == 0, mended);
+        CHECK_EQ(reviews.load(), 3);
+        if (mended) CHECK(slurp(d / "plan.json").contains("is called once at load"));
+        removeTree(d);
+    }
     {   // ... and one that is kept leaves its corrections in the brief and the design, as every round does (calc-haiku-qt-3: they were recorded and never made)
         const fs::path d = makeTempDir("module-cards-polished-edits");
         const std::string brief = "Kit: web/app@1\n\n## Obligations\n- R1: alpha adds two\n- R2: beta makes it 2 times as much\n";

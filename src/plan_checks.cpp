@@ -1161,6 +1161,14 @@ std::optional<PlanFinding> findingIn(std::string_view line)
         for (char& c : s) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
         return s == "blocking" || s == "major" || s == "minor" ? s : std::string{};
     };
+    // `| major: the text` in one column is a severity and its text as well (calc-haiku-full-10: five of a round's seven findings were dropped for it).
+    for (std::size_t i = 1; i < parts.size() && severity(parts[i]).empty(); ++i)
+        if (const std::size_t colon = parts[i].find(':'); colon != std::string::npos && !severity(parts[i].substr(0, colon)).empty()) {
+            const std::size_t text = parts[i].find_first_not_of(" \t*`", colon + 1);
+            parts.insert(parts.begin() + static_cast<std::ptrdiff_t>(i) + 1, text == std::string::npos ? std::string{} : parts[i].substr(text));
+            parts[i].resize(colon);
+            break;
+        }
     std::size_t graded = std::min<std::size_t>(3, parts.size());
     if (graded == parts.size() || severity(parts[graded]).empty())
         for (graded = 1; graded < parts.size() && severity(parts[graded]).empty();) ++graded;
@@ -1254,6 +1262,34 @@ bool sameTopic(const std::set<std::string>& a, const std::set<std::string>& b)
     std::size_t shared = 0;
     for (const auto& name : a) shared += b.count(name);
     return shared >= 2 && shared * 2 >= std::min(a.size(), b.size()) && shared * 3 >= std::max(a.size(), b.size());
+}
+
+bool standsIn(const PlanFinding& finding, const Plan& judged, const Plan& earlier)
+{
+    const auto says = [](const Plan& plan, const std::string& id, std::string_view quoted) {
+        const WorkItem* item = plan.find(id);
+        if (!item) return false;
+        const WorkCard& card = item->card;
+        const auto holds = [&](const std::string& text) { return text.contains(quoted); };
+        return holds(card.context) || holds(card.contract) || std::ranges::any_of(card.acceptance, holds) || std::ranges::any_of(card.notes, holds) ||
+               std::ranges::any_of(card.examples, holds);
+    };
+    std::set<std::string> quotes;
+    for (const char mark : {'`', '"'})
+        for (std::size_t open = finding.text.find(mark); open != std::string::npos;) {
+            const std::size_t close = finding.text.find(mark, open + 1);
+            if (close == std::string::npos) break;
+            if (close - open > 3) quotes.insert(finding.text.substr(open + 1, close - open - 1));
+            open = finding.text.find(mark, close + 1);
+        }
+    bool found = false;
+    for (const std::string& quoted : quotes)
+        for (const WorkItem& item : judged.items) {
+            if (!says(judged, item.id, quoted)) continue;
+            if (!says(earlier, item.id, quoted)) return false;
+            found = true;
+        }
+    return found;
 }
 
 std::vector<std::string> mendScaffoldImports(Plan& plan, Canvas* transactions)

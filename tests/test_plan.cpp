@@ -156,6 +156,24 @@ int main()
         CHECK(shifted.verdict == "revise" && shifted.findings.size() == 1 && shifted.findings[0].item == "dev-a" && shifted.findings[0].blocks() && shifted.findings[0].text == "no export");
         const auto graded = readPlanReply("FINDING | interface | dev-a | critical | no export\nVERDICT: accept\n");
         CHECK(graded.verdict == "revise" && graded.findings[0].severity == "major" && graded.findings[0].text == "critical | no export");
+        // the severity and the text in one column (calc-haiku-full-10: five of seven findings dropped); a colon in the text is only a colon
+        const auto joined = readPlanReply("FINDING | interface | dev-a | major: no export `a|b`\nFINDING | domain | dev-b | **Blocking:** wrong sign\nFINDING | domain | dev-c | minor | unit: px\n");
+        CHECK(joined.dropped.empty() && joined.findings.size() == 3 && joined.verdict == "revise");
+        CHECK(joined.findings.size() == 3 && joined.findings[0].severity == "major" && joined.findings[0].item == "dev-a" && joined.findings[0].text == "no export `a | b`");
+        CHECK(joined.findings.size() == 3 && joined.findings[1].blocks() && joined.findings[1].text == "wrong sign" && joined.findings[2].text == "unit: px");
+    }
+    {   // a finding on words an earlier plan has too was missed there; one on words written since, or that quotes no card, may be new
+        Plan earlier;
+        WorkItem page, entry;
+        page.id = "dev-page"; page.card.contract = "loads ./src/main.js";
+        entry.id = "dev-main"; entry.card.contract = "start(doc) -> void";
+        earlier.items = {page, entry};
+        Plan judged = earlier;
+        judged.items[1].card.acceptance = {"start is the only export"};
+        const auto stands = [&](const char* text) { return standsIn({"composition", "dev-main", "blocking", text}, judged, earlier); };
+        CHECK(stands("`start(doc) -> void` is exported and `./src/main.js` calls nothing. Fix: `start(document)` at load"));
+        CHECK(!stands("`start(doc) -> void` is never called: \"start is the only export\""));
+        CHECK(!stands("nothing starts the page") && !stands("add `boot()`"));
     }
     {   // the same disagreement, told twice in other words
         const auto first = findingNames("`SPAWN_Z` is negative and `fireEnemyBolt(slot, at)` aims at `+Z` from `app.bolts`");
