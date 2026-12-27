@@ -733,9 +733,8 @@ if (before.length && existsSync('tests/helpers/measure.mjs')) {
     let late;
     const measure = async () => {
       const measuredPage = await openMeasured(delivered());
-      const report = await inspect(measuredPage, { start });
-      await measuredPage.close();
-      return report;
+      try { return await inspect(measuredPage, { start }); }
+      finally { await measuredPage.close().catch(() => {}); }
     };
     const report = await Promise.race([measure(), new Promise((_, no) => { late = setTimeout(() => no(new Error('it did not finish in ' + Math.round(measuring / 1000) + ' s')), measuring); })]);
     clearTimeout(late);

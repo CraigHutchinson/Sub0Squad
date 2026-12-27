@@ -53,10 +53,15 @@ const PIXELS = `(() => {
 /** Opens a page that can be measured: `openPage`'s options; resolves once the page has drawn a frame (or rejects when it never does). */
 export async function openMeasured(options = {}) {
   const page = await openPage(options);
-  await page.send('Page.addScriptToEvaluateOnNewDocument', { source: PROBE });
-  await page.reload();
-  await page.waitFor(() => !!(window.__measure && window.__measure.scene), { timeout: 8000 });
-  return page;
+  try {
+    await page.send('Page.addScriptToEvaluateOnNewDocument', { source: PROBE });
+    await page.reload();
+    await page.waitFor(() => !!(window.__measure && window.__measure.scene), { timeout: 8000 });
+    return page;
+  } catch (e) {
+    await page.close().catch(() => {});
+    throw e;
+  }
 }
 
 /** `{ frames, info }`: the frames drawn while `during()` runs (or for `during` ms), which kinematics and its like take, and what each object is, by id. */

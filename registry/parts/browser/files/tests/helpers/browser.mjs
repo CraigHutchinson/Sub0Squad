@@ -237,12 +237,6 @@ export async function openPage({ root = process.cwd(), path = '/', html, url, wi
   on('Page.javascriptDialogOpening', (p) => { dialogs.push(p.message); send('Page.handleJavaScriptDialog', page.dialogAnswer).catch(() => {}); });
   let loads = [];
   on('Page.loadEventFired', () => { for (const done of loads.splice(0)) done(); });
-  await send('Runtime.enable');
-  await send('Page.enable');
-  await send('Network.enable');
-  await send('Emulation.setFocusEmulationEnabled', { enabled: true });
-  await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
-  await send('Page.addScriptToEvaluateOnNewDocument', { source: TAP_AUDIO });
 
   const run = async (code, ...args) => {
     const expression = typeof code === 'function' ? `(${code})(...${JSON.stringify(args)})` : code;
@@ -499,9 +493,15 @@ export async function openPage({ root = process.cwd(), path = '/', html, url, wi
     if (!gone) await browser.end();
   })());
   try {
+    await send('Runtime.enable');
+    await send('Page.enable');
+    await send('Network.enable');
+    await send('Emulation.setFocusEmulationEnabled', { enabled: true });
+    await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+    await send('Page.addScriptToEvaluateOnNewDocument', { source: TAP_AUDIO });
     if (url) await page.goto(url);
     else if (html !== undefined) await page.setContent(html);
     else await page.goto(path);
-  } catch (e) { await page.close(); throw e; }
+  } catch (e) { await page.close().catch(() => {}); throw e; }
   return page;
 }
