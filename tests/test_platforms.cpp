@@ -337,6 +337,7 @@ int main()
             Plan broken = *modules;
             broken.scaffold = {{"src/app.js", "export function start( {\n"}};
             CHECK(!canRun(broken, builtinKits()) && canRun(broken, builtinKits()).error().contains("does not parse"));
+            CHECK(canRun(broken, builtinKits()).error() == canRun(broken, builtinKits()).error());   // an author is told of the file, not of the scratch folder it was checked in
             broken.kit = "web/none@1";
             CHECK(!canRun(broken, builtinKits()) && canRun(broken, builtinKits()).error().contains("is not installed"));
             auto blind = *modules;   // the page and its module in two items, the page not depending on the module's

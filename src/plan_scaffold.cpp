@@ -30,6 +30,15 @@ namespace fs = std::filesystem;
     return req;
 }
 
+/// `text` with the files under `workspace` named from it: the scratch path is this machine's and new for each check, so a request that held it was never the
+/// same twice, and told its reader nothing.
+[[nodiscard]] std::string namedFrom(const fs::path& workspace, std::string text)
+{
+    const std::string root = workspace.string() + "/";
+    for (std::size_t at = text.find(root); at != std::string::npos; at = text.find(root, at)) text.erase(at, root.size());
+    return text;
+}
+
 [[nodiscard]] std::string checkCppInterface(const KitManifest& kit, const Plan& plan, const IRunner& runner)
 {
     const CheckDirectory scratch;
@@ -48,7 +57,7 @@ namespace fs = std::filesystem;
     if (bad.empty() && hasMain)
         if (const std::string fault = runner.linkFault(req, units); !fault.empty())
             bad += "the scaffold stubs do not link together (as src/main.cpp with the other src files): every function a header declares and a stub or main calls needs a stub body in some src file (main.cpp itself defines only main):\n" + fault;
-    return bad;
+    return namedFrom(req.ws.root, std::move(bad));
 }
 
 [[nodiscard]] std::string checkWebScaffold(const KitManifest& kit, const Plan& plan, const IRunner& runner)
@@ -62,7 +71,7 @@ namespace fs = std::filesystem;
     for (const auto& f : plan.scaffold)
         if (f.path.ends_with(".js") || f.path.ends_with(".mjs")) stubs.push_back(f.path);
     std::string broken;
-    for (const CheckFault& f : runner.check(req, stubs, false)) broken += "the stub '" + f.file + "' does not parse:\n" + f.output.substr(0, 400) + "\n";
+    for (const CheckFault& f : runner.check(req, stubs, false)) broken += "the stub '" + f.file + "' does not parse:\n" + namedFrom(req.ws.root, f.output).substr(0, 400) + "\n";
     return broken;
 }
 
