@@ -287,7 +287,8 @@ void everyRow()
         EXPECT_PASS(judged(seen));
     }
     {   // The page a browser helper names is kept whole beside a long failure, and only its errors are read as what went wrong. A stub it was served from an
-        // item not built before this one is said to be one (calc-haiku-full-6: thirty attempts to make a stub page pass).
+        // item not built before this one is said to be one (calc-haiku-full-6: thirty attempts to make a stub page pass): by what the server
+        // delivered, however the failure is worded (calc-haiku-full-8: the test's own assert hid the page).
         const std::string page = "the page: /index.html; page errors: none; console: a timeout, is not a function; scripts loaded: /src/app-main.js; #out holds \"timed out\"";
         const std::string wait = "not true within 5000 ms: " + std::string(600, 'x');
         const auto failedWith = [](const std::string& message) {
@@ -296,13 +297,52 @@ void everyRow()
         GateObservation seen = seenAs(Role::code, failedWith(wait + "\n    " + page));
         CHECK(seen.run->tests.at(0).message.ends_with(" | " + page) && seen.run->tests.at(0).message.size() < 400 + page.size());
         CHECK(!judged(seen).forWorker.contains("scaffold's stub"));
-        seen.otherStubs = {{"index.html", "dev-app-page"}, {"src/app-main.js", "dev-app-main"}, {"src/app-mai", "dev-x"}, {"src/other.js", "dev-other"}};
+        seen.files = {"src/mine.js"};
+        seen.others = {{"index.html", "dev-app-page", true}, {"src/app-main.js", "dev-app-main", true}, {"src/app-mai", "dev-x", true}, {"src/other.js", "dev-other", true}, {"src/done.js", "dev-done"}};
+        CHECK(!judged(seen).forWorker.contains("scaffold's stub"));   // the wording alone says nothing
+        seen.run->served = {{"tests/a.test.mjs", {"index.html", "src/app-main.js", "src/done.js"}}, {"tests/b.test.mjs", {"src/other.js"}}};
         const Verdict v = judged(seen);
         EXPECT_CLASS(v, testFailure);
         CHECK(v.forWorker.contains(page) && v.forWorker.contains("The index.html these tests were served is still the scaffold's stub") && v.forWorker.contains("'dev-app-page' writes it"));
         CHECK(v.forWorker.contains("'dev-app-main' writes it") && !v.forWorker.contains("dev-other") && !v.forWorker.contains("dev-x"));
-        seen.run = failedWith("1 !== 2");   // no page: nothing is said of one
-        CHECK(!judged(seen).forWorker.contains("scaffold's stub"));
+        // The test on its own opened that page and was given nothing of the item's: no work of its can pass it, and none is charged.
+        const auto servedAlone = [&](std::vector<ServedPage> pages) {
+            seen.run = failedWith("1 !== 2");
+            seen.run->tests.at(0).served = std::move(pages);
+            return judged(seen);
+        };
+        const Verdict stub = servedAlone({{"tests/a.test.mjs", {"index.html", "src/app-main.js"}}});
+        EXPECT_CLASS(stub, outsideReach);
+        CHECK(stub.outcome == Outcome::fail && !burnsTaskAttempt(stub.cls) && stub.outside && !stub.outside->shared);
+        CHECK(stub.outside && stub.outside->files == std::vector<std::string>{"index.html"} && stub.outside->writers == std::vector<std::string>{"dev-app-page"});
+        CHECK(stub.forWorker.contains("written by 'dev-app-page'") && stub.forWorker.contains("1 !== 2"));
+        EXPECT_CLASS(servedAlone({{"tests/a.test.mjs", {"index.html", "src/mine.js"}}}), testFailure);                                              // it loads the item's code
+        EXPECT_CLASS(servedAlone({{"tests/a.test.mjs", {"index.html"}}, {"tests/a.test.mjs", {"src/done.js"}}}), testFailure);                      // a page of the test's own
+        EXPECT_CLASS(servedAlone({}), testFailure);
+        seen.role = Role::tests;   // tests written first meet stubs: that is not the plan's fault
+        seen.run->tests.at(0).served = {{"tests/a.test.mjs", {"index.html"}}};
+        CHECK(!judged(seen).outside);
+    }
+    {   // An error in a file the item does not write is the plan's when that file fails without the item too (calc-haiku-qt-2: 18 passes charged for a header the
+        // scaffold included and nobody supplied).
+        GateObservation seen = seenAs(Role::tests, RunReport{});
+        seen.files = {"tests/calc_test.cpp"};
+        seen.others = {{"src/panel.cpp", "dev-panel", true}, {"include/wiring.hpp", ""}, {"src/calc.cpp", "dev-calc", true}};
+        seen.run->buildErrors = {found("panel.hpp: No such file or directory", "src/panel.cpp"), found("panel.hpp: No such file or directory", "include/wiring.hpp")};
+        CHECK(errorsInOthers(seen) == (std::vector<std::string>{"src/panel.cpp", "include/wiring.hpp"}));
+        EXPECT_CLASS(judged(seen), compileError);   // not shown to be broken by itself: a header of the item's may break it
+        seen.others[0].broken = true;
+        seen.others[0].uses = {"dev-calc"};
+        seen.unacceptedSections = {"x"};
+        const Verdict v = judged(seen);
+        EXPECT_CLASS(v, outsideReach);
+        CHECK(v.outside && v.outside->shared && v.outside->files == std::vector<std::string>{"src/panel.cpp"} && v.outside->uses == std::vector<std::string>{"dev-calc"});
+        CHECK(v.forWorker.contains("panel.hpp: No such file or directory") && v.forWorker.contains("no attempt is charged"));
+        seen.run->buildErrors.push_back(found("expected ';'", "tests/calc_test.cpp"));   // the item has an error of its own to mend
+        CHECK(errorsInOthers(seen).empty());
+        CHECK(!judged(seen).outside);
+        seen.run->buildErrors.clear();
+        CHECK(errorsInOthers(seen).empty());
     }
     {   // 3: an infrastructure fault is never a test failure, and never spends an attempt
         const Verdict v = judged(seenAs(Role::code, report(3, 1, "S0Q-INFRA: no Chrome or Chromium found")));

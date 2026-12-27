@@ -27,7 +27,7 @@ One developer item writes index.html, with its tester item (the tests open it in
   Needs: node, chrome
   Specialist guidance: Interactive 3D browser applications, games, simulations, and visualizers built with vendored offline ThreeJS r170, PBR lighting and shadows, real headless Chrome E2E testing, and self-contained offline HTML delivery.
 runner: node-test
-content: 00d7ca3f7af9a578608423aa555c885bcc103e01
+content: b227eae186353677525554c925e2ceb22737ed77
 files:
   stub       index.html
   instrument package.json

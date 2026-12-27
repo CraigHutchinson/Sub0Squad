@@ -179,19 +179,20 @@ constexpr std::size_t kShownFindings = 12, kShownFailures = 6, kShownBytes = 130
     return text.substr(0, page) + errors;
 }
 
-/// The stubs of `others` that the page of a failed test was made of: no change to the item's own files alters what they do.
-[[nodiscard]] std::string stubsServed(const RunReport& run, const std::vector<std::pair<std::string, std::string>>& others)
+/// The stubs of other items that the pages of the failed tests were given: no change to the item's own files alters what they do. A test that was not run by
+/// itself is read as having opened what its file did.
+[[nodiscard]] std::string stubsServed(const GateObservation& seen)
 {
     std::string out;
-    for (const auto& [path, owner] : others) {
-        const bool served = std::ranges::any_of(run.leaves(), [&](const TestResult* t) {
-            const auto page = t->outcome == TestOutcome::failed ? t->message.find(kPageLine) : std::string::npos;
-            if (page == std::string::npos) return false;
-            const std::string_view line = std::string_view{t->message}.substr(page);
-            const auto at = line.find("/" + path);
-            if (at == std::string_view::npos) return false;
-            const std::size_t end = at + 1 + path.size();
-            return end == line.size() || std::string_view{";, ?#"}.contains(line[end]);
+    const auto given = [](const std::vector<ServedPage>& pages, const std::string& path, const std::string& test) {
+        return std::ranges::any_of(pages, [&](const ServedPage& page) { return (test.empty() || page.test == test) && std::ranges::contains(page.files, path); });
+    };
+    for (const OtherFile& other : seen.others) {
+        if (!other.stub) continue;
+        const auto& path = other.path;
+        const auto& owner = other.writer;
+        const bool served = std::ranges::any_of(seen.run->leaves(), [&](const TestResult* t) {
+            return t->outcome == TestOutcome::failed && (t->served.empty() ? given(seen.run->served, path, t->file) : given(t->served, path, {}));
         });
         if (served) out += std::format("The {} these tests were served is still the scaffold's stub, not the finished file: '{}' writes it and is not built before this item.\n", path, owner);
     }
@@ -322,6 +323,73 @@ void refuseGap(Verdict& v, const GateObservation& seen, std::vector<Diagnostic> 
         for (const auto& line : seen.importedNames) body += line + (line.ends_with('\n') ? "" : "\n");
     }
     refuse(v, FailureClass::interfaceGap, std::move(findings), "INTERFACE MISMATCH: " + why, body, "provide exactly the names the tests import, with these spellings.");
+}
+
+[[nodiscard]] const OtherFile* otherFile(const GateObservation& seen, const std::string& path)
+{
+    const auto at = std::ranges::find(seen.others, path, &OtherFile::path);
+    return at == seen.others.end() ? nullptr : &*at;
+}
+
+/// The errors of the first step that failed: the check, the build, or the loading of a file.
+[[nodiscard]] const std::vector<Diagnostic>& firstErrors(const GateObservation& seen)
+{
+    static const std::vector<Diagnostic> none;
+    if (!seen.precheck.empty()) return seen.precheck;
+    if (!seen.run) return none;
+    return seen.run->buildErrors.empty() ? seen.run->loadErrors : seen.run->buildErrors;
+}
+
+/// The one judge of whether a failure is outside what the item can change; nullopt when it is not shown to be. Two proofs: every error is in files that fail
+/// without the item's work too, or a failed test, seen by itself, opened only pages that are other items' stubs and were given nothing of the item's.
+[[nodiscard]] std::optional<OutsideReach> outsideReach(const GateObservation& seen)
+{
+    OutsideReach out;
+    std::string named;
+    const auto blame = [&](const OtherFile& file) {
+        if (std::ranges::contains(out.files, file.path)) return;
+        out.files.push_back(file.path);
+        out.writers.push_back(file.writer);
+        for (const auto& id : file.uses) if (!std::ranges::contains(out.uses, id)) out.uses.push_back(id);
+        named += std::format("{}{} ({})", named.empty() ? "" : ", ", file.path, file.writer.empty() ? "of the plan's scaffold" : "written by '" + file.writer + "'");
+    };
+    for (const std::string& path : errorsInOthers(seen))
+        if (const OtherFile* file = otherFile(seen, path); file->broken) blame(*file);
+    if (!out.files.empty()) {
+        out.shared = seen.precheck.empty() && seen.run && !seen.run->buildErrors.empty();
+        out.why = std::format("{} of {} fails without anything '{}' writes", out.shared ? "the build" : "the check", named, seen.item);
+        return out;
+    }
+    if (seen.role != Role::code || !seen.precheck.empty() || !seen.run) return std::nullopt;
+    for (const TestResult* t : failedLeaves(*seen.run)) {
+        std::vector<const OtherFile*> stubs;
+        const bool only = !t->served.empty() && std::ranges::all_of(t->served, [&](const ServedPage& page) {
+            const auto document = std::ranges::find_if(page.files, [](const std::string& file) { return file.ends_with(".html") || file.ends_with(".htm"); });
+            const OtherFile* stub = document == page.files.end() ? nullptr : otherFile(seen, *document);
+            stubs.push_back(stub);
+            return stub && stub->stub && std::ranges::none_of(page.files, [&](const std::string& file) { return std::ranges::contains(seen.files, file); });
+        });
+        if (!only) continue;
+        for (const OtherFile* stub : stubs) blame(*stub);
+        out.why = std::format("the test '{}' opens {}, which is still the scaffold's stub and loads nothing '{}' writes", t->name, named, seen.item);
+        return out;
+    }
+    return std::nullopt;
+}
+
+void refuseOutside(Verdict& v, const GateObservation& seen, OutsideReach outside)
+{
+    std::vector<Diagnostic> findings = firstErrors(seen);
+    std::string body = locatedList(findings);
+    if (findings.empty()) {
+        for (const auto* t : failedLeaves(*seen.run)) findings.push_back(testFinding(*t, FailureClass::outsideReach));
+        body = failuresText(*seen.run) + stubsServed(seen);
+        v.findings.clear();   // the failures are the first cause
+    }
+    for (auto& f : findings) f.hint.clear();
+    refuse(v, FailureClass::outsideReach, std::move(findings), "NOT THIS ITEM'S FAULT: " + outside.why, body,
+           "nothing: no file of this item can change it, and no attempt is charged. The plan's scaffold or the order of its items has to change.");
+    v.outside = std::move(outside);
 }
 
 void refuseCompile(Verdict& v, const GateObservation& seen, const std::vector<Diagnostic>& errors, std::string_view what)
@@ -561,7 +629,7 @@ void judgeRun(Verdict& v, const GateObservation& seen, const JudgeRules& rules)
 
     if (failed == 0) return;
     const std::string headline = std::format("{} of {} tests failed", failed, total);
-    const std::string body = failuresText(run) + stubsServed(run, seen.otherStubs);
+    const std::string body = failuresText(run) + stubsServed(seen);
     v.findings.clear();   // the failures are the first cause
     if (namesMissingSymbol(std::format("{}\n{}", headline, body), seen.importedNames)) return refuseGap(v, seen, std::move(failures), std::format("{}\n{}", headline, body));
 
@@ -799,7 +867,8 @@ Verdict judgeObserved(const GateObservation& seen, const JudgeRules& rules)
                 return v;
             }
 
-    if (!seen.precheck.empty() && seen.precheck.front().cls == FailureClass::intentMismatch) {   // refused before any run: tests that could not pass
+    if (auto outside = outsideReach(seen)) refuseOutside(v, seen, std::move(*outside));
+    else if (!seen.precheck.empty() && seen.precheck.front().cls == FailureClass::intentMismatch) {   // refused before any run: tests that could not pass
         refuse(v, FailureClass::intentMismatch, seen.precheck, "a test that cannot pass", seen.precheck.front().message + "\n", "change the test as the message says.");
         v.onTrial = seen.onTrial;
     }
@@ -822,7 +891,7 @@ Verdict judgeObserved(const GateObservation& seen, const JudgeRules& rules)
     }
 
     // Row 2: a section that was never accepted stands as a stub, so it is the FIRST cause of whatever failed.
-    if (!seen.unacceptedSections.empty()) {
+    if (!seen.unacceptedSections.empty() && !v.outside) {
         std::string sections;
         for (const auto& s : seen.unacceptedSections) sections += (sections.empty() ? "" : ", ") + s;
         Diagnostic d;
@@ -838,6 +907,48 @@ Verdict judgeObserved(const GateObservation& seen, const JudgeRules& rules)
 }
 
 }  // namespace
+
+std::vector<std::string> errorsInOthers(const GateObservation& seen)
+{
+    std::vector<std::string> files;
+    for (const Diagnostic& d : firstErrors(seen)) {
+        if (d.file.empty()) continue;
+        if (!otherFile(seen, d.file)) return {};
+        if (!std::ranges::contains(files, d.file)) files.push_back(d.file);
+    }
+    return files;
+}
+
+std::string toJson(const OutsideReach& outside)
+{
+    json::Writer w;
+    w.beginObject().key("files").beginArray();
+    for (const auto& file : outside.files) w.str(file);
+    w.endArray().key("writers").beginArray();
+    for (const auto& writer : outside.writers) w.str(writer);
+    w.endArray().key("uses").beginArray();
+    for (const auto& id : outside.uses) w.str(id);
+    return w.endArray().kvBool("shared", outside.shared).kv("why", outside.why).endObject().take();
+}
+
+std::optional<OutsideReach> outsideReachFromJson(std::string_view text)
+{
+    OutsideReach out;
+    try {
+        json::withObject(text, [&](simdjson::ondemand::object& obj) {
+            for (auto f : obj) {
+                const std::string key{json::keyOf(f)};
+                if (key == "files") { for (auto file : f.value().get_array()) out.files.push_back(json::toString(file.value())); }
+                else if (key == "writers") { for (auto writer : f.value().get_array()) out.writers.push_back(json::toString(writer.value())); }
+                else if (key == "uses") { for (auto id : f.value().get_array()) out.uses.push_back(json::toString(id.value())); }
+                else if (key == "shared") out.shared = f.value().get_bool();
+                else if (key == "why") out.why = json::toString(f.value());
+            }
+        });
+    } catch (const simdjson::simdjson_error&) { return std::nullopt; }
+    if (out.files.empty() || out.files.size() != out.writers.size()) return std::nullopt;
+    return out;
+}
 
 std::string toJson(const Verdict& verdict)
 {
@@ -869,6 +980,7 @@ std::string toJson(const Verdict& verdict)
         w.endArray();
     }
     if (verdict.onTrial) w.kvRaw("onTrial", toJson(*verdict.onTrial));
+    if (verdict.outside) w.kvRaw("outside", toJson(*verdict.outside));
     w.kv("forWorker", verdict.forWorker).endObject();
     return w.take();
 }
@@ -894,6 +1006,7 @@ std::expected<Verdict, std::string> verdictFromJson(std::string_view text)
                 else if (key == "failsBefore") { for (auto entry : f.value().get_array()) v.failsBefore.push_back(json::toString(entry.value())); }
                 else if (key == "passesBefore") { for (auto entry : f.value().get_array()) v.passesBefore.push_back(json::toString(entry.value())); }
                 else if (key == "onTrial") { std::string_view raw = f.value().raw_json(); v.onTrial = ruleOnTrialFromJson(raw); }
+                else if (key == "outside") { std::string_view raw = f.value().raw_json(); v.outside = outsideReachFromJson(raw); }
                 else if (key == "statements") {
                     for (auto entry : f.value().get_array()) {
                         StatementEvidence e;

@@ -202,6 +202,10 @@ struct MergedFindings
 /// as the reviewer wrote it (`artefact::settledReview`), and is what the node's author is told: the guard is asked once, by whoever decides.
 [[nodiscard]] Review settledReview(Review review, const std::string& node, int pass, std::vector<Finding> taken);
 
+/// Whose file `path` is when it is not `item`'s: the id of the item that writes it, or "" when none does (the plan's scaffold or given files). nullopt when
+/// `item` writes it, or the plan has no such file (a symbol, a kit's file): nothing then says it is another's.
+[[nodiscard]] std::optional<std::string> fileOwner(const Plan& plan, const WorkItem& item, std::string_view path);
+
 /// Whose files a finding of `item`'s review needs changed when `item` may not change them: the id of the item that owns them, or "" when none does (the
 /// plan's scaffold or given files); nullopt when the change is `item`'s own to make. A finding anchored in another item's file, or in a supplied one, needs
 /// that file; one that asks for evidence (a test) of an item that writes no tests needs its gate's tests. Such a finding never revises `item`, which cannot

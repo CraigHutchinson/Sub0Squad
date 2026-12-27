@@ -41,6 +41,30 @@ struct TestIntent
 
 [[nodiscard]] std::map<std::string, TestIntent> intentsOf(const std::vector<std::string>& sources, const std::vector<std::string>& names);
 
+/// A file of the plan that the item at the gate does not write, as it stood in the gate's workspace.
+struct OtherFile
+{
+    std::string path;
+    std::string writer;    ///< the item that writes it; "" when none does (the plan's scaffold or given files)
+    bool stub = false;     ///< the scaffold's stub of it stood there: its writer is not built before this item
+    bool broken = false;   ///< it fails the runner's own check without this item's work and uses none of it (kit_gate.cpp looks when the errors point at it)
+    std::vector<std::string> uses = {};   ///< of a broken file: the items whose files it uses, which may be able to mend it
+};
+
+/// Why no change to an item's own files can pass its gate (class `outsideReach`): what is at fault is the plan's scaffold or a missing edge.
+struct OutsideReach
+{
+    std::vector<std::string> files;     ///< the files at fault
+    std::vector<std::string> writers;   ///< of each of `files`, the item that writes it; "" when none does
+    std::vector<std::string> uses;      ///< the items whose files those use: what they write may mend them
+    bool shared = false;                ///< they break the build, which every item that has not built their writers compiles too
+    std::string why;                    ///< in one sentence
+    bool operator==(const OutsideReach&) const = default;
+};
+[[nodiscard]] std::string toJson(const OutsideReach& outside);
+/// nullopt when `text` is not that object.
+[[nodiscard]] std::optional<OutsideReach> outsideReachFromJson(std::string_view text);
+
 /// What the judge reads. Built by the gate from files; built by a replay from recorded runs.
 struct GateObservation
 {
@@ -68,7 +92,8 @@ struct GateObservation
     std::vector<std::string> unacceptedSections;  ///< fork sections still stubbed
     std::optional<Previous> previous;             ///< for "same failures" and "stuck near pass"
     std::vector<std::string> importedNames;       ///< "tests/x imports {a, b} from '../src/y'", for interface findings
-    std::vector<std::pair<std::string, std::string>> otherStubs;   ///< files that stood in the gate's workspace as the scaffold's stub, and the item, not built before this one, that writes each
+    std::vector<std::string> files;               ///< the item's own files
+    std::vector<OtherFile> others;                ///< the plan's other files
     /// The static rule this pass's refusal puts on trial (refusal.hpp): the verdict carries it for the owner to judge.
     std::optional<RuleOnTrial> onTrial;
 };
@@ -101,9 +126,14 @@ struct Verdict
     /// What a review of the tests cites; never evidence that a statement is met by code.
     std::vector<std::string> failsBefore, passesBefore;
     std::optional<RuleOnTrial> onTrial;  ///< the rule its refusal puts on trial (GateObservation::onTrial): the refusal stands until the owner judges the rule
+    std::optional<OutsideReach> outside; ///< with class `outsideReach`: what is at fault
 };
 
 [[nodiscard]] Verdict judge(const GateObservation& seen, const JudgeRules& rules);
+
+/// The files of `seen.others` that hold every located error of a check, build or load that failed; empty when one is anywhere else (the item's own file, a
+/// kit's, the toolchain's) or none is located. Where an error stands is not proof of whose it is (an item's header breaks who includes it): `broken` is.
+[[nodiscard]] std::vector<std::string> errorsInOthers(const GateObservation& seen);
 
 /// The failed leaf tests of a run, as `parent > name`, sorted and without repeats: what "the same tests fail again" compares.
 [[nodiscard]] std::vector<std::string> failingTestNames(const RunReport& report);

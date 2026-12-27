@@ -437,6 +437,44 @@ void servedStub(const fs::path& base)
     CHECK(has(told, "the page: /index.html; page errors: none") && has(told, "#out is not on the page"));
     CHECK(has(told, "The index.html these tests were served is still the scaffold's stub") && has(told, "'dev-page' writes it"));
     if (!has(told, "still the scaffold's stub")) std::fprintf(stderr, "%s\n", told.c_str());
+    CHECK(has(told, "the test 'shows' opens index.html (written by 'dev-page')") && has(told, "no attempt is charged"));
+    CHECK(has(text(dir / "nodes/dev-view/pass-1/verdict.json"), "\"class\":\"outside_reach\""));
+}
+
+/// A scaffold that cannot be built is no item's fault, whoever meets it (calc-haiku-qt-2: a scaffold source included a header no one supplies). What an item's
+/// own work breaks in another's file is that item's.
+void brokenScaffold(const fs::path& base)
+{
+    const KitFixture& fixture = *findFixture("calculator-cpp");
+    const std::string panel = "src/panel.cpp", header = "include/calc/calc.hpp";
+    Plan plan = fixturePlan("calculator-cpp");
+    for (const auto& [path, content] : fixture.stubs) plan.scaffold.push_back({path, content});
+    for (WorkItem& item : plan.items) {
+        if (item.id == "dev-app") item.files.push_back(panel);
+        if (item.id == "dev-engine") item.files.push_back(header);
+    }
+    plan.scaffold.push_back({panel, "#include \"nobody.hpp\"\n"});
+    const fs::path dir = workflow(base, "broken-scaffold", plan);
+    writeAttempt(dir, "test-engine", 1, fixture, plan);
+    const GateOutcome met = gate(dir, "test-engine", 1);
+    const auto& outside = met.verdict.outside;
+    CHECK(met.verdict.cls == FailureClass::outsideReach && outside && outside->shared && outside->files == std::vector<std::string>{panel});
+    CHECK(outside && outside->writers == std::vector<std::string>{"dev-app"} && outside->uses.empty());
+    CHECK(has(met.verdict.forWorker, "nobody.hpp"));
+    if (!outside) std::fprintf(stderr, "%s\n", met.verdict.forWorker.c_str());
+    CHECK(!fs::exists(dir / "nodes/test-engine/pass-1" / kWithoutWorkspace));
+
+    // A scaffold source that includes the item's header: a name missing there is the item's to supply, and another item is told who may mend it.
+    plan.scaffold.back().content = "#include \"calc/calc.hpp\"\nint needed() { return calc::suppliedByTheEngine(); }\n";
+    const fs::path other = workflow(base, "missing-name", plan);
+    writeAttempt(other, "test-engine", 1, fixture, plan);
+    const auto waits = gate(other, "test-engine", 1).verdict.outside;
+    CHECK(waits && waits->uses == std::vector<std::string>{"dev-engine"});
+    CHECK(accept(other, "test-engine", {{"tests/eval.test.cpp", fixture.file("tests/eval.test.cpp", false)}}, "test-engine").has_value());
+    put(other / "nodes/dev-engine/pass-1/out/src/calc.cpp", fixture.file("src/calc.cpp", false));
+    put(other / "nodes/dev-engine/pass-1/out" / header, fixture.stubs.at(header));
+    const Verdict owned = gate(other, "dev-engine", 1).verdict;
+    CHECK(owned.outcome == Outcome::fail && !owned.outside && has(owned.forWorker, "suppliedByTheEngine"));
 }
 
 /// A test that fails only because of what an earlier one left behind is said to pass on its own, so that neither the developer nor the tester takes it for
@@ -960,6 +998,7 @@ int main(int argc, char** argv)
     keptBuild(base);
     stubRun(base);
     servedStub(base);
+    brokenScaffold(base);
     leftovers(base);
     dataOnly(base);
     fixtureSuites(base);

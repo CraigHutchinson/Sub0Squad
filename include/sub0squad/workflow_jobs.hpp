@@ -12,6 +12,7 @@
 #include "sub0squad/node.hpp"
 #include "sub0squad/predicate.hpp"
 #include "sub0squad/refusal.hpp"
+#include "sub0squad/verdict.hpp"
 #include "sub0squad/workflow.hpp"
 
 #include <cstdint>
@@ -107,9 +108,9 @@ struct Disputed { int at = 0; bool restored = false; };
 /// What a failed gate said about its tests: whether they ran and how many failed; nullopt when the result does not say.
 struct GateTests { bool ran = false; std::int64_t failed = 0; };
 [[nodiscard]] std::optional<GateTests> gateTestsIn(const std::string& exitJson);
-/// What a kit-core gate judged.
-/// What a gate's job said: its outcome, its class, and the rule its refusal put on trial (refusal.hpp).
-struct GateSaid { std::string outcome; std::optional<FailureClass> cls; std::optional<RuleOnTrial> onTrial; };
+/// What a gate's job said: its outcome, its class, the rule its refusal put on trial (refusal.hpp), and what is at fault when no change of the item's is
+/// (verdict.hpp).
+struct GateSaid { std::string outcome; std::optional<FailureClass> cls; std::optional<RuleOnTrial> onTrial; std::optional<OutsideReach> outside; };
 [[nodiscard]] std::optional<GateSaid> verdictOf(const JobRecord& job);
 [[nodiscard]] std::optional<std::int64_t> exitCodeOf(const JobRecord& job);
 [[nodiscard]] bool gateEnded(const JobRecord& gate, FailureClass cls);
@@ -198,9 +199,13 @@ struct NodeCtx
 void advanceBranch(const NodeCtx& nc, const NodeView& v, std::vector<WorkflowAction>& out, std::string& failed);
 /// A leaf: its attempt, its gate, then, when it did not pass, the mends, the two-way requests and the ladder. Sets `failed` when the node ends.
 void advanceLeaf(const NodeCtx& nc, const NodeView& v, std::vector<WorkflowAction>& out, std::string& failed);
-/// What a node that ran out of options does to the workflow: stops its own branch, and when nothing else can move fails the workflow naming the first cause.
+/// Whether a fault of the plan that is on record (a `fail` decision of tier `plan`, made or among `out`) breaks the build of `item` as well: nothing starts
+/// for it, since no work of its can pass. An item that writes a file at fault or one it uses, or waits for such an item, is not held.
+[[nodiscard]] bool heldByPlanFault(const NodeCtx& nc, const WorkItem& item, const std::vector<WorkflowAction>& out);
+/// What a node that ran out of options does to the workflow: stops its own branch, and when nothing else can move fails the workflow naming the first cause
+/// and every fault of the plan.
 /// True when the pass must end with what is in `out`.
-[[nodiscard]] bool closeFailed(const WorkflowRecord& wf, const std::string& failed, bool anyActive, std::vector<WorkflowAction>& out);
+[[nodiscard]] bool closeFailed(const NodeCtx& nc, const std::string& failed, bool anyActive, std::vector<WorkflowAction>& out);
 /// A job of a node's pass that could not do its work (it ended `lost`, or a gate left no verdict) runs once more at the same pass, spending nothing; when it is lost again a
 /// blocking `blocker` request from the harness goes to the owner (`title`, `detail`), and once it is answered `retry` the job runs again (`again` builds it). False when the owner
 /// answered `stop`: the node then fails. `lost` is how many times the job was lost at pass `n`.

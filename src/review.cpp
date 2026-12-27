@@ -450,23 +450,24 @@ Disposition guardDisposition(const Finding& f, int tokensLeftPercent, bool extra
     return Disposition::registered;
 }
 
+std::optional<std::string> fileOwner(const Plan& plan, const WorkItem& item, std::string_view path)
+{
+    if (std::ranges::contains(item.files, path)) return std::nullopt;
+    for (const WorkItem& other : plan.items)
+        if (std::ranges::contains(other.files, path)) return other.id;
+    for (const auto* supplied : {&plan.scaffold, &plan.given})
+        if (std::ranges::contains(*supplied, path, &PlanFile::path)) return std::string{};
+    return std::nullopt;
+}
+
 std::optional<std::string> findingOwner(const Plan& plan, const WorkItem& item, const Finding& finding)
 {
-    const auto lists = [](const std::vector<std::string>& files, std::string_view path) { return std::ranges::find(files, path) != files.end(); };
-    const auto ownerOf = [&](std::string_view path) -> std::optional<std::string> {
-        if (lists(item.files, path)) return std::nullopt;
-        for (const WorkItem& other : plan.items)
-            if (lists(other.files, path)) return other.id;
-        for (const auto* supplied : {&plan.scaffold, &plan.given})
-            if (std::ranges::any_of(*supplied, [&](const PlanFile& f) { return f.path == path; })) return std::string{};
-        return std::nullopt;   // not a file of the plan (a symbol, a kit file the item may read): nothing says it is another's
-    };
     const std::string_view anchor = finding.anchor;
     if (const std::string_view file = anchor.substr(0, anchor.rfind(':')); !file.empty())
-        if (auto owner = ownerOf(file)) return owner;
+        if (auto owner = fileOwner(plan, item, file)) return owner;
     if (finding.question == Question::evidence && std::ranges::none_of(item.files, isTestPath))
         for (const std::string& test : item.gate.tests)
-            if (auto owner = ownerOf(test)) return owner;
+            if (auto owner = fileOwner(plan, item, test)) return owner;
     return std::nullopt;
 }
 

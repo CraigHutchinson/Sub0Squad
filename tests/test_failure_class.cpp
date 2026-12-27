@@ -21,7 +21,7 @@ int main()
             CHECK(!sub0squad::providerStop(text));
         CHECK(sub0squad::classifyProviderError("429 rate limit") == FailureClass::rateLimited);
     }
-    constexpr std::array<FailureClass, 22> kAllClasses{{
+    constexpr std::array<FailureClass, 23> kAllClasses{{
         FailureClass::quotaExhausted,
         FailureClass::rateLimited,
         FailureClass::authRequired,
@@ -39,6 +39,7 @@ int main()
         FailureClass::scopeViolation,
         FailureClass::unacceptedSection,
         FailureClass::intentMismatch,
+        FailureClass::outsideReach,
         FailureClass::harnessDefect,
         FailureClass::workspaceCorrupt,
         FailureClass::sameFailures,
@@ -63,6 +64,9 @@ int main()
 
     CHECK(failureCategory(FailureClass::quotaExhausted) == FailureCategory::provider);
     CHECK(!burnsTaskAttempt(FailureClass::quotaExhausted));
+
+    CHECK_EQ(toString(FailureCategory::plan), std::string_view{"plan"});
+    CHECK(failureCategory(FailureClass::outsideReach) == FailureCategory::plan && !burnsTaskAttempt(FailureClass::outsideReach));
 
     CHECK(failureCategory(FailureClass::compileError) == FailureCategory::task);
     CHECK(burnsTaskAttempt(FailureClass::compileError));

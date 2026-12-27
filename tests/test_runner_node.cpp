@@ -217,6 +217,11 @@ test('the browser is still there for the next test', async () => {
     CHECK_EQ(r.leafCount(), 2);
     CHECK_EQ(r.leafFailed(), 0);
     if (r.leafFailed() != 0 || r.timedOut) std::fprintf(stderr, "%s\n", toJson(r).c_str());
+    // What the pages were given is on record, page by page; a page of the test's own is no file.
+    CHECK_EQ(r.served.size(), std::size_t{2});
+    for (const ServedPage& page : r.served) CHECK(page.test == "tests/pages.test.mjs" && !page.files.empty() && page.files.front() == "index.html");
+    const auto back = runReportFromJson(toJson(r));
+    CHECK(back && back->served == r.served);
 }
 
 void checkPrecheck()

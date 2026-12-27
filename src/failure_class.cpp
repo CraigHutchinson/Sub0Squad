@@ -17,7 +17,7 @@ struct FailureClassMeta
     FailureCategory category;
 };
 
-constexpr std::array<FailureClassMeta, 22> kFailureTable{{
+constexpr std::array<FailureClassMeta, 23> kFailureTable{{
     {FailureClass::quotaExhausted, "quota_exhausted", FailureCategory::provider},
     {FailureClass::rateLimited, "rate_limited", FailureCategory::provider},
     {FailureClass::authRequired, "auth_required", FailureCategory::provider},
@@ -36,6 +36,7 @@ constexpr std::array<FailureClassMeta, 22> kFailureTable{{
     {FailureClass::scopeViolation, "scope_violation", FailureCategory::task},
     {FailureClass::unacceptedSection, "unaccepted_section", FailureCategory::task},
     {FailureClass::intentMismatch, "intent_mismatch", FailureCategory::task},
+    {FailureClass::outsideReach, "outside_reach", FailureCategory::plan},
     {FailureClass::harnessDefect, "harness_defect", FailureCategory::harness},
     {FailureClass::workspaceCorrupt, "workspace_corrupt", FailureCategory::harness},
     {FailureClass::toolMissing, "tool_missing", FailureCategory::harness},
@@ -106,6 +107,7 @@ std::string_view toString(FailureCategory cat) noexcept
     case FailureCategory::provider: return "provider";
     case FailureCategory::task: return "task";
     case FailureCategory::harness: return "harness";
+    case FailureCategory::plan: return "plan";
     }
     return "provider";
 }

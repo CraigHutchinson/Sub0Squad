@@ -73,6 +73,9 @@ struct Observed
 [[nodiscard]] std::expected<void, std::string> buildBaseline(const KitManifest& kit, const Plan& plan, const std::string& itemId, const std::filesystem::path& workflowDir,
                                                              const std::filesystem::path& out, const std::vector<std::string>& ownTests, const GateWorkspace& ws);
 
+/// The workspace beside an attempt's in which files other items write are checked without the item's work (`OtherFile::broken`): no run of the attempt.
+inline constexpr const char* kWithoutWorkspace = "ws-without";
+
 /// The gate: scope, workspace, probe, precheck, run, judge, publish. It does not throw: what goes wrong in the gate itself is a verdict of the
 /// harness category.
 [[nodiscard]] GateOutcome runGate(const GateRequest& req);

@@ -75,6 +75,10 @@ It models solids and parts, not organic shapes.
 - **Workflow:** carry a slice's findings, decisions and requirements into the next; guidance that changes behaviour amends the card; concerns on a passing
   attempt are read; disputes of one clause are capped; a reply with no file says so on retry; repeated replies are detected and a retry sees a short pass
   history; an end marker may be implied; the planner triages a node that keeps failing.
+- **Plan repair (from `outside_reach`):** a run whose scaffold cannot be built stops and says so. Next: a planner job given the recorded fault (`OutsideReach`:
+  files, writers, reason, the gate's located errors) that may change only the scaffold files at fault and add edges; the plan's own checks judge the amended
+  plan, it is journalled like `workflowPlanWaits`, the plan-tier `fail` is voided and the held items' gates run again at the same pass. One repair per fault;
+  a second meeting of the same fault stops as now. Accepted items whose closure includes a changed file are judged again.
 - **Tooling:** `sub0squad metrics`, `--json` on `project wait`, agents raising inbox requests; a portal view for the human-engine inbox; remote portal remainder.
 - **Capability:** drive and look at a running app during review; a sandboxed browser distribution; an asset library; the
   [tool box](../architecture/tool-box.md); the [prompt composer](../architecture/prompt-composer.md) (awaits the owner).

@@ -1275,6 +1275,7 @@ bool delegate(const PassCtx& c, const std::vector<LoopNode>& nodes, bool anyActi
         if (v.accepted || v.active) continue;
         if (!std::all_of(v.item->deps.begin(), v.item->deps.end(), isAccepted)) continue;
         if (blockedByRequest(wf, v.item->id)) continue;  // waiting for the owner or the architect: nothing new starts for this node
+        if (!n.passed && heldByPlanFault(nc, *v.item, c.out)) continue;
         if (workOf(*v.item) == Work::compose) { advanceBranch(nc, v, c.out, failedNode); continue; }
         if (v.maxAttempt == 0 && !n.reopen && !n.stale) {   // before its first author job: a card the envelope cannot hold goes back to the parent
             if (const std::string tooBig = estimateProblem(wf, c.process, *v.item); !tooBig.empty()) {
@@ -1303,7 +1304,7 @@ bool delegate(const PassCtx& c, const std::vector<LoopNode>& nodes, bool anyActi
             sendBack(c, v);
         } else advanceLeaf(nc, v, c.out, failedNode);
     }
-    return closeFailed(wf, failedNode, anyActive, c.out);
+    return closeFailed(nc, failedNode, anyActive, c.out);
 }
 
 }  // namespace

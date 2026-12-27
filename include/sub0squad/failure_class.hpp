@@ -7,12 +7,14 @@
 
 namespace sub0squad {
 
-/// Broad axis of a failure: provider (engine/quota/network), task (code/tests/spec), or harness (tool/workspace defect).
+/// Broad axis of a failure: provider (engine/quota/network), task (code/tests/spec), harness (tool/workspace defect), or plan (a scaffold file or a missing
+/// edge that the item at work can do nothing about).
 enum class FailureCategory
 {
     provider,
     task,
     harness,
+    plan,
 };
 
 /// Specific failure class emitted by execution backends, gates, and adapters.
@@ -36,6 +38,7 @@ enum class FailureClass
     scopeViolation,
     unacceptedSection,
     intentMismatch,
+    outsideReach,
     harnessDefect,
     workspaceCorrupt,
     toolMissing,

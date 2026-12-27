@@ -306,7 +306,7 @@ struct Build
     const std::string tree = src.generic_string(), ws = fs::absolute(req.ws.root).generic_string();
     const auto fail = [&](std::string log, const std::string& output) {
         b.log = std::move(log);
-        b.errors = compilerFindings(output, src);
+        b.errors = compilerFindings(output, req.ws.root);   // what a kept build said was renamed to the workspace (`step`)
         if (b.errors.empty()) {
             Diagnostic d;
             d.cls = FailureClass::compileError;

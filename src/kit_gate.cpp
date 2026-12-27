@@ -26,6 +26,7 @@
 #include "sub0squad/node.hpp"
 #include "sub0squad/plan_checks.hpp"
 #include "sub0squad/qa.hpp"
+#include "sub0squad/review.hpp"
 #include "sub0squad/sandbox.hpp"
 #include "sub0squad/surface.hpp"
 #include "sub0squad/verdict.hpp"
@@ -222,7 +223,7 @@ void conclude(const GateRequest& req, const Loaded* l, const GateObservation& se
     }
 
     const fs::path mendFile = attemptDir / "mend.json";
-    if (v.outcome == Outcome::fail && developer &&
+    if (v.outcome == Outcome::fail && developer && !v.outside &&
         (seen.unacceptedSections.empty() || !isUnusedConsequence(firstErrorLine(v.forWorker)))) {
         const auto start = startingFiles(l->kit, l->plan);
         out.mend = gateMend(req.workflowDir, attemptDir, *l->item, v.forWorker, [&](const std::string& file) { return contractIn(start, file); });
@@ -278,6 +279,7 @@ void conclude(const GateRequest& req, const Loaded* l, const GateObservation& se
     if (v.outcome != Outcome::pass) w.kv("class", toString(v.cls));
     w.kv("tests", v.tests).kv("failed", v.failed);
     if (v.onTrial) w.kvRaw("onTrial", toJson(*v.onTrial));
+    if (v.outside) w.kvRaw("outside", toJson(*v.outside));
     w.endObject().endObject();
     writeFile(req.runDir / "result.json", w.take() + "\n");
 }
@@ -303,6 +305,7 @@ void sweep(const fs::path& itemDir)
         (void)sub0platform::removeTree(it->path() / "ws" / ".s0q");
         (void)sub0platform::removeTree(it->path() / "ws-pre");
         (void)sub0platform::removeTree(it->path() / "ws-base");
+        (void)sub0platform::removeTree(it->path() / kWithoutWorkspace);
     }
 }
 
@@ -380,28 +383,86 @@ void stubPromisedNames(const KitManifest& kit, const Plan& plan, const WorkItem&
     return {};
 }
 
-/// The scaffold's stubs that `item` is judged beside: files of items its build does not include (`buildWorkspace`), so their finished text is not there, whatever
-/// has been accepted. Each with the item that writes it.
-[[nodiscard]] std::vector<std::pair<std::string, std::string>> stubsOfOthers(const Plan& plan, const WorkItem& item)
+/// The files of the plan that `item` does not write. A stub is one of the scaffold's whose writer `item`'s build does not include (`buildWorkspace`): its
+/// finished text is not there, whatever has been accepted.
+[[nodiscard]] std::vector<OtherFile> filesOfOthers(const Plan& plan, const WorkItem& item)
 {
-    std::vector<std::pair<std::string, std::string>> out;
+    std::vector<OtherFile> out;
     const auto built = plan.dependencyClosure(item.id);
-    for (const PlanFile& stub : plan.scaffold) {
-        const auto writes = [&](const WorkItem& other) { return std::ranges::contains(other.files, stub.path); };
-        if (std::ranges::contains(plan.base, stub.path, &PlanFile::path)) continue;
-        if (writes(item) || std::ranges::any_of(plan.items, [&](const WorkItem& other) { return built.contains(other.id) && writes(other); })) continue;
-        if (const auto owner = std::ranges::find_if(plan.items, writes); owner != plan.items.end()) out.emplace_back(stub.path, owner->id);
-    }
+    const auto add = [&](const std::string& path) {
+        const auto writer = fileOwner(plan, item, path);
+        if (!writer || std::ranges::contains(out, path, &OtherFile::path)) return;
+        const bool finished = std::ranges::any_of(plan.items, [&](const WorkItem& other) { return built.contains(other.id) && std::ranges::contains(other.files, path); });
+        const bool stub = !writer->empty() && !finished && std::ranges::contains(plan.scaffold, path, &PlanFile::path) && !std::ranges::contains(plan.base, path, &PlanFile::path);
+        out.push_back({path, *writer, stub});
+    };
+    for (const auto* supplied : {&plan.scaffold, &plan.given})
+        for (const PlanFile& file : *supplied) add(file.path);
+    for (const WorkItem& other : plan.items)
+        for (const std::string& file : other.files) add(file);
     return out;
 }
 
-/// The first few failed tests are run again each on its own. One that then passes is failed by what the tests before it left behind (focus, field values,
+/// The plan's files that the file `path` of `root` uses, itself or through one it uses: those it names (`#include "x.hpp"`, `from './x.js'`).
+[[nodiscard]] std::vector<std::string> filesUsed(const fs::path& root, const std::string& path, const std::vector<std::string>& planFiles)
+{
+    std::vector<std::string> used{path};
+    for (std::size_t i = 0; i < used.size(); ++i) {
+        const std::string text = slurp(root / used[i]);
+        for (const std::string& file : planFiles)
+            if (!std::ranges::contains(used, file) && text.contains(fs::path{file}.filename().string())) used.push_back(file);
+    }
+    used.erase(used.begin());
+    return used;
+}
+
+/// Where every error is in files `seen.item` does not write: which of them fail the runner's check in the item's workspace without its work, and use none of
+/// it, so are broken whatever it writes. A file that uses the item's is never shown to be: an interface the item has yet to supply looks the same. Nor is one
+/// the runner cannot check by itself (a header) that no other source of the workspace uses.
+void markBroken(const Loaded& l, const GateRequest& req, RunRequest run, GateObservation& seen)
+{
+    const std::vector<std::string> blamed = errorsInOthers(seen);
+    if (blamed.empty()) return;
+    run.ws = GateWorkspace{attemptDirOf(req.workflowDir, req.itemId, req.attempt) / kWithoutWorkspace, {}};
+    const RemovedAtEnd cleanup{run.ws.root};
+    std::error_code ec;
+    fs::remove_all(run.ws.root, ec);
+    if (!buildWorkspace(l.kit, l.plan, req.itemId, req.workflowDir, run.ws)) return;
+    run.deadline = run.deadline.share(0.5, std::chrono::seconds(5));
+    std::vector<std::string> planFiles = seen.files, rest;
+    for (const OtherFile& other : seen.others) {
+        planFiles.push_back(other.path);
+        if (!std::ranges::contains(blamed, other.path) && fs::exists(run.ws.root / other.path, ec)) rest.push_back(other.path);
+    }
+    const auto look = [&](const std::vector<std::string>& files) {
+        bool found = false;
+        for (const CheckFault& fault : l.runner->check(run, files, false))
+            for (const Diagnostic& d : fault.findings) {
+                const auto file = std::ranges::find(seen.others, d.file, &OtherFile::path);
+                if (d.line <= 0 || file == seen.others.end() || file->broken || !std::ranges::contains(blamed, d.file)) continue;
+                const auto used = filesUsed(run.ws.root, d.file, planFiles);
+                if (std::ranges::any_of(used, [&](const std::string& f) { return std::ranges::contains(seen.files, f); })) continue;
+                for (const std::string& f : used)
+                    if (const auto writer = fileOwner(l.plan, *l.item, f); writer && !writer->empty() && !std::ranges::contains(file->uses, *writer)) file->uses.push_back(*writer);
+                file->broken = found = true;
+            }
+        return found;
+    };
+    if (!look(blamed)) (void)look(rest);
+}
+
+/// The first few failed tests are run again each on its own, which also shows what the pages of that one test were given (`TestResult::served`).
+/// One that then passes is failed by what the tests before it left behind (focus, field values,
 /// timers): a fact neither the developer nor the tester can read from the failure, and the two answers to it are different (calc-12: eleven tests typed into
 /// whatever the first had left focused). It is said, and judged as before: code that keeps state it should clear fails the same way.
-void markLeftovers(const IRunner& runner, const RunRequest& run, RunReport& report)
+void runAlone(const IRunner& runner, const RunRequest& run, RunReport& report)
 {
     constexpr int kTried = 3;
-    if (!report.complete || report.timedOut || report.infra || report.leafCount() < 2) return;
+    if (!report.complete || report.timedOut || report.infra) return;
+    if (report.leafCount() == 1)   // it was on its own
+        for (auto& only : report.tests)
+            if (only.leaf && only.outcome == TestOutcome::failed) only.served = report.served;
+    if (report.leafCount() < 2) return;
     int tried = 0;
     for (auto& failed : report.tests) {
         if (tried == kTried) break;
@@ -414,6 +475,7 @@ void markLeftovers(const IRunner& runner, const RunRequest& run, RunReport& repo
         one.onPhase = {};
         one.deadline = run.deadline.share(0.2, std::chrono::seconds(10));
         const RunReport alone = reportOf(runner.execute(one), one.ws.root);
+        if (alone.complete && !alone.timedOut && alone.leafFailed() == 1) failed.served = alone.served;
         if (!alone.complete || alone.leafFailed() != 0) continue;
         if (std::ranges::any_of(alone.tests, [&](const TestResult& t) { return t.leaf && t.name == failed.name && t.outcome == TestOutcome::passed; }))
             failed.message += " [run on its own this test PASSES: what an earlier test left behind fails it (the code is at fault if it should have cleared that)]";
@@ -605,7 +667,7 @@ void gate(const GateRequest& req, GateOutcome& out, std::unique_ptr<Loaded>& l, 
         }
         observed.precheck = std::move(now.precheck);
         observed.run = std::move(now.run);
-        if (seen.role != Role::tests && observed.run && l->kit.runner == "node-test") markLeftovers(*l->runner, run, *observed.run);
+        if (seen.role != Role::tests && observed.run && l->kit.runner == "node-test") runAlone(*l->runner, run, *observed.run);
     }
     seen.precheck = observed.precheck;
     if (observed.precheck.empty()) {
@@ -621,7 +683,8 @@ void gate(const GateRequest& req, GateOutcome& out, std::unique_ptr<Loaded>& l, 
         if (l->runner->reusesObservations() && !out.reused && keepable(observed)) writeFile(kept, text);
     }
     describeSources(l->kit, seen, ws.root, item.gate.tests);
-    if (seen.role != Role::tests) seen.otherStubs = stubsOfOthers(l->plan, item);
+    seen.others = filesOfOthers(l->plan, item);
+    if (!coordinator) markBroken(*l, req, run, seen);
     // Shift-left drive gate for the node that owns what a person opens (surface.hpp): what fails as it opens, and modules nothing reaches, are found right at
     // the authoring node instead of deferring to final validate.
     const Surface* surface = surfaceOf(l->kit);
@@ -672,6 +735,7 @@ GateObservation observationOf(const WorkItem& item, int attempt, const std::file
     const Work work = workOf(item);
     seen.role = work == Work::tests ? Role::tests : work == Work::compose ? Role::compose : Role::code;
     seen.minTests = item.gate.minTests;
+    seen.files = item.files;
     seen.statementIds = statementIds(item);
     for (const auto& f : item.files)
         if (isTestPath(f)) seen.ownTests.push_back(f);

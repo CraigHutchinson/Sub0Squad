@@ -387,6 +387,7 @@ std::optional<GateSaid> verdictOf(const JobRecord& job)
                         if (k == "outcome") said.outcome = json::toString(h.value());
                         else if (k == "class") said.cls = parseFailureClass(json::toString(h.value()));
                         else if (k == "onTrial") { std::string_view raw = h.value().raw_json(); said.onTrial = ruleOnTrialFromJson(raw); }
+                        else if (k == "outside") { std::string_view raw = h.value().raw_json(); said.outside = outsideReachFromJson(raw); }
                     }
                     out = said;
                 }
@@ -940,7 +941,75 @@ Held gateHolds(const WorkflowRecord& wf, const WorkflowSettings& st, const NodeR
     if (!gateLost(gate)) return Held::no;
     return retryLostGate(wf, st, rules, v, n, gate, tier, out) ? Held::yes : Held::failed;
 }
+
+/// The tier of a `fail` decision that is the plan's, not the work's.
+constexpr std::string_view kPlanTier = "plan";
+
+/// What the gate of `v`'s latest pass found at fault in the plan; nullopt when nothing.
+std::optional<OutsideReach> planFaultOf(const NodeView& v)
+{
+    const JobRecord* gate = nullptr;
+    for (const JobRecord* g : v.gates) if (static_cast<int>(g->spec.attempt) == v.maxAttempt) gate = g;
+    const auto said = gate && terminalJob(gate) ? verdictOf(*gate) : std::nullopt;
+    return said ? said->outside : std::nullopt;
+}
+
+/// A gate that found the failure outside the item's reach (`OutsideReach`). No attempt is spent, and the author is not asked again. A page whose writer can be
+/// waited for is: the edge is added and the same pass is judged again, once, when the page is there. Anything else needs another plan, which this process has
+/// no way to ask for: the node fails with that reason, once for all the items a broken build holds (`heldByPlanFault`).
+Held outsideReach(const NodeCtx& nc, const NodeView& v, int n, const JobRecord& gate, const std::string& tier, std::vector<WorkflowAction>& out)
+{
+    const auto said = verdictOf(gate);
+    if (!said || !said->outside) return Held::no;
+    const OutsideReach& fault = *said->outside;
+    const Plan& plan = *nc.wf.plan;
+    const std::string& id = v.item->id;
+    const auto built = plan.dependencyClosure(id);
+    if (!fault.shared && std::ranges::none_of(fault.writers, [&](const std::string& w) { return w.empty() || w == id || plan.dependencyClosure(w).contains(id); })) {
+        std::string waits;
+        for (const std::string& writer : std::set<std::string>(fault.writers.begin(), fault.writers.end()))
+            if (!built.contains(writer)) waits += (waits.empty() ? "" : ",") + writer;
+        if (!waits.empty()) {
+            WorkflowAction a;
+            a.kind = WorkflowAction::Kind::addWaits;
+            a.item = id; a.note = waits;
+            out.push_back(std::move(a));
+            return Held::yes;
+        }
+        const auto met = std::ranges::count_if(v.gates, [&](const JobRecord* g) {
+            const auto one = static_cast<int>(g->spec.attempt) == n ? verdictOf(*g) : std::nullopt;
+            return one && one->outside;
+        });
+        if (met == 1) { out.push_back(start(gateJob(nc.wf, nc.st, *v.item, n, tier, nc.rules.wall.gate))); return Held::yes; }
+    }
+    WorkflowAction rec;
+    rec.kind = WorkflowAction::Kind::recordDecision;
+    rec.item = id; rec.attempt = n; rec.decisionAction = "fail"; rec.decisionTier = kPlanTier;
+    json::Writer w;
+    w.beginObject().kv("action", "fail").kv("tier", kPlanTier).key("reasons").beginArray().str(fault.why)
+        .str("no change to the item's own files can pass its gate, so no attempt is charged and none is made: the plan's scaffold or the order of its items has to change")
+        .endArray().key("inputs").beginObject().kv("item", id).kv("attempt", n).endObject().kvRaw("outside", toJson(fault)).endObject();
+    rec.decisionJson = w.take();
+    out.push_back(std::move(rec));
+    return Held::yes;
+}
 }  // namespace
+
+bool heldByPlanFault(const NodeCtx& nc, const WorkItem& item, const std::vector<WorkflowAction>& out)
+{
+    const auto isRecorded = [&](const NodeView& v) {
+        const DecisionRecord* d = decisionFor(nc.wf, v.item->id, v.maxAttempt);
+        return (d && d->action == "fail" && d->tier == kPlanTier) ||
+               std::ranges::any_of(out, [&](const WorkflowAction& a) { return a.kind == WorkflowAction::Kind::recordDecision && a.item == v.item->id && a.decisionTier == kPlanTier; });
+    };
+    const auto built = nc.wf.plan->dependencyClosure(item.id);
+    return std::ranges::any_of(nc.views, [&](const NodeView& v) {
+        if (v.item->id == item.id || !isRecorded(v)) return false;
+        const auto fault = planFaultOf(v);
+        const auto mayMend = [&](const std::string& id) { return id == item.id || built.contains(id); };
+        return fault && fault->shared && std::ranges::none_of(fault->writers, mayMend) && std::ranges::none_of(fault->uses, mayMend);
+    });
+}
 
 namespace {
 std::string substituted(std::string arg, const WorkflowRecord& wf, const std::string& engineArg)
@@ -1220,6 +1289,7 @@ void advanceLeaf(const NodeCtx& nc, const NodeView& v, std::vector<WorkflowActio
             const JobRecord* gate = nullptr;
             for (const JobRecord* g : v.gates) if (g->spec.attempt == n) gate = g;
             if (latest->state == JobState::succeeded && !gate) { out.push_back(start(gateJob(wf, st, *v.item, n, v.latestTier, rules.wall.gate))); return; }
+            if (gate && !d && outsideReach(nc, v, n, *gate, v.latestTier, out) != Held::no) return;
             if (const Held held = gate && !d ? gateHolds(wf, st, rules, v, n, *gate, v.latestTier, out) : Held::no; held != Held::no) {
                 if (held == Held::failed) failedNode = v.item->id;
                 return;
@@ -1638,8 +1708,9 @@ void advanceLeaf(const NodeCtx& nc, const NodeView& v, std::vector<WorkflowActio
         }
 }
 
-bool closeFailed(const WorkflowRecord& wf, const std::string& failedItem, bool anyActive, std::vector<WorkflowAction>& out)
+bool closeFailed(const NodeCtx& nc, const std::string& failedItem, bool anyActive, std::vector<WorkflowAction>& out)
 {
+    const WorkflowRecord& wf = nc.wf;
     if (!failedItem.empty()) {
         // Never discard progress (owner rule): an item that ran out of options stops its own branch, not the others. Jobs in flight and work this pass
         // started carry on; the workflow fails once nothing else can move (everything that depended on the failed item stays pending).
@@ -1647,9 +1718,20 @@ bool closeFailed(const WorkflowRecord& wf, const std::string& failedItem, bool a
         if (!anyActive) {
             // Name the FIRST cause (row 14), not whichever item the loop above reached last, and say what failed after it.
             const std::string cause = firstCause(wf).empty() ? failedItem : firstCause(wf);
-            std::string note = "item '" + cause + "' failed after the policy ran out of options";
+            std::string faults, held;   // what the plan has to change, and who waits for that
+            bool ofThePlan = false;     // the first cause
+            for (const NodeView& v : nc.views) {
+                const DecisionRecord* d = decisionFor(wf, v.item->id, v.maxAttempt);
+                if (d && d->action == "fail" && d->tier == kPlanTier) {
+                    if (const auto fault = planFaultOf(v)) faults += "; the plan has to change: " + fault->why;
+                    ofThePlan = ofThePlan || v.item->id == cause;
+                } else if (!v.accepted && heldByPlanFault(nc, *v.item, out)) held += (held.empty() ? "'" : ", '") + v.item->id + "'";
+            }
+            std::string note = "item '" + cause + (ofThePlan ? "' cannot be built as the plan stands" : "' failed after the policy ran out of options");
             const auto later = laterFailures(wf);
             if (!later.empty()) { note += " (it failed first; later failures:"; for (const auto& l : later) note += " '" + l + "'"; note += ")"; }
+            note += faults;
+            if (!held.empty()) note += "; not worked on because of it: " + held + " (repair the plan, then retry them)";
             // GW26 (6): integration cannot send the work back to planning; say so, since the owner otherwise looks for a re-plan that does not exist.
             if (const WorkItem* c = wf.plan ? wf.plan->find(cause) : nullptr; c && workOf(*c) == Work::compose)
                 note += "; integration cannot return to planning in this process: the plan is not revised once it is accepted";

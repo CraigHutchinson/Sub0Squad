@@ -163,6 +163,7 @@ RunReport reportOf(const Execution& done, const fs::path& root)
         if (all.rawId.empty() || (bad && !rawFromFailure)) all.rawId = p.proc.outputId, rawFromFailure = bad;
         all.took += p.proc.took;
         std::ranges::move(one.tests, std::back_inserter(all.tests));
+        std::ranges::copy(p.served, std::back_inserter(all.served));
         std::ranges::move(one.loadErrors, std::back_inserter(all.loadErrors));
         if (!all.infra) all.infra = std::move(one.infra);
         all.complete = all.complete && one.complete;

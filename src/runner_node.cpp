@@ -39,6 +39,26 @@ constexpr std::string_view kGuard = "tests/helpers/net-guard.mjs";
     return {{"S0Q_SCRATCH", scratch.string()}, {"SUB0SQUAD_WEB_NETWORK", req.network ? "1" : "0"}, {"S0Q_STUB_RUN", req.stubRun ? "1" : "0"}};
 }
 
+/// The pages recorded in `record` (`S0Q_SERVED`: a page's id, the test file that opened it and one file it was given, on each line).
+[[nodiscard]] std::vector<ServedPage> servedPages(const fs::path& record)
+{
+    std::vector<ServedPage> pages;
+    std::vector<std::string> ids;   // of each page
+    std::istringstream lines(sub0platform::readFileText(record));
+    for (std::string line; std::getline(lines, line);) {
+        const auto first = line.find('\t'), second = first == std::string::npos ? first : line.find('\t', first + 1);
+        if (second == std::string::npos) continue;
+        const std::string id = line.substr(0, first), file = line.substr(second + 1);
+        auto at = static_cast<std::size_t>(std::ranges::find(ids, id) - ids.begin());
+        if (at == ids.size()) {
+            ids.push_back(id);
+            pages.push_back({line.substr(first + 1, second - first - 1), {}});
+        }
+        if (!std::ranges::contains(pages[at].files, file)) pages[at].files.push_back(file);
+    }
+    return pages;
+}
+
 /// Put the network guard in front of every node process of a test run. The guard is the kit's instrument, put back if the workspace lost it.
 [[nodiscard]] std::optional<Diagnostic> installGuard(const RunRequest& req, std::vector<std::pair<std::string, std::string>>& env)
 {
@@ -829,7 +849,7 @@ public:
 
 private:
     /// The test files by name: node 22 and later no longer take a directory.
-    [[nodiscard]] static Program testRun(const RunRequest& req, std::span<const std::pair<std::string, std::string>> env)
+    [[nodiscard]] static Program testRun(const RunRequest& req, std::vector<std::pair<std::string, std::string>> env)
     {
         // Check whether any test file in this run actually imports browser.mjs (pure Node tests need no Chrome and can run in parallel).
         bool anyBrowser = false;
@@ -893,7 +913,12 @@ register('data:text/javascript,' + encodeURIComponent(loader), import.meta.url);
         if (req.tests.size() == 1) p.file = req.tests.front();
         std::error_code ec;
         fs::remove(pointFiles, ec);
+        const fs::path served = req.ws.scratchDir() / "served.txt";
+        fs::remove(served, ec);
+        env.emplace_back("S0Q_SERVED", served.string());
         p.proc = runTree(argv, req.ws.root, within(req, req.perStep), env);
+        p.served = servedPages(served);
+        fs::remove(served, ec);
         if (filesReported) {
             std::istringstream lines(sub0platform::readFileText(pointFiles));
             for (std::string line; std::getline(lines, line);) p.pointFiles.push_back(line);

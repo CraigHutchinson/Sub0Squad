@@ -3,6 +3,7 @@
 #include "workflow_sim.hpp"
 
 #include "sub0squad/review.hpp"
+#include "sub0squad/verdict.hpp"
 
 #include <algorithm>
 
@@ -872,6 +873,60 @@ int main()
         s.run(acts);
         acts = s.step();
         CHECK(std::ranges::any_of(acts, [](const WorkflowAction& a) { return a.kind == WorkflowAction::Kind::startJob && a.job.role == "integrator"; }));
+    }
+    const auto outsideExit = [](const OutsideReach& fault) { return R"({"code":1,"result":{"verdict":{"outcome":"fail","class":"outside_reach","outside":)" + toJson(fault) + "}}}"; };
+    const auto item = [](const char* id, const char* file, std::vector<std::string> deps = {}) { return WorkItem{id, id, "g", {file}, std::move(deps), 1}; };
+    // Every author succeeds, every gate ends as `ends` says ("": it passes); the number of author jobs of each item.
+    const auto settle = [](Sim& s, const std::function<std::string(const JobRecord&)>& ends) {
+        std::map<std::string, int> authored;
+        for (int step = 0; step < 60 && s.wfs.find("w-000001")->state == WorkflowState::running; ++step)
+            for (const auto& id : s.run(s.step())) {
+                const JobRecord& j = *s.job(id);
+                if (j.spec.role == "agent") ++authored[j.spec.item];
+                const std::string exit = j.spec.role == "gate" ? ends(j) : std::string{};
+                s.finishJob(id, exit.empty() ? JobState::succeeded : JobState::failed, exit);
+            }
+        return authored;
+    };
+    {   // A scaffold nobody can build: one item says so, those it holds make no pass, the item that writes the broken file still works, and the run stops with
+        // the reason (calc-haiku-qt-2: 18 passes charged to three testers).
+        SCENARIO("loop-plan-fault-build");
+        Sim s = startSim();
+        s.rawGates = true;
+        s.feed("workflowPlanned", wfbody::planned("w-000001", simPlan({item("a", "a.js"), item("b", "b.js"), item("c", "c.js", {"b"}), item("w", "w.js")})));
+        const std::string fault = outsideExit({{"w.js"}, {"w"}, {}, true, "the build of w.js fails"});
+        const auto authored = settle(s, [&](const JobRecord& j) { return j.spec.item == "w" ? std::string{} : fault; });
+        const WorkflowRecord& wf = *s.wfs.find("w-000001");
+        CHECK(wf.state == WorkflowState::failed);
+        CHECK_EQ(std::ranges::count(wf.decisions, std::string{"fail"}, &DecisionRecord::action), 1);
+        CHECK(authored.at("a") == 1 && authored.at("w") == 1 && !authored.contains("c"));
+        CHECK(wf.note.contains("cannot be built as the plan stands") && wf.note.contains("the build of w.js fails") && wf.note.contains("not worked on because of it") && wf.note.contains("'b'"));
+    }
+    {   // A page that another item writes and that can be waited for: the edge is added and the same pass is judged again, with no other pass.
+        SCENARIO("loop-plan-fault-page-waits");
+        Sim s = startSim();
+        s.rawGates = true;
+        s.feed("workflowPlanned", wfbody::planned("w-000001", simPlan({item("a", "a.js"), item("page", "index.html")})));
+        int gates = 0;
+        const auto authored = settle(s, [&](const JobRecord& j) {
+            return j.spec.item == "a" && ++gates == 1 ? outsideExit({{"index.html"}, {"page"}, {}, false, "a test opens a stub"}) : std::string{};
+        });
+        const WorkflowRecord& wf = *s.wfs.find("w-000001");
+        CHECK_EQ(gates, 2);
+        CHECK(authored.at("a") == 1 && wf.decisions.empty() && std::ranges::contains(wf.plan->find("a")->deps, "page"));
+    }
+    {   // One that waits for the item itself cannot be: the item stops at once, uncharged (calc-haiku-full-8: 8 passes against a page written after it).
+        SCENARIO("loop-plan-fault-page-later");
+        Sim s = startSim();
+        s.rawGates = true;
+        s.feed("workflowPlanned", wfbody::planned("w-000001", simPlan({item("a", "a.js"), item("page", "index.html", {"a"})})));
+        const auto authored = settle(s, [&](const JobRecord&) { return outsideExit({{"index.html"}, {"page"}, {}, false, "a test opens a stub"}); });
+        const WorkflowRecord& wf = *s.wfs.find("w-000001");
+        CHECK(wf.state == WorkflowState::failed && wf.note.contains("a test opens a stub"));
+        CHECK(authored.at("a") == 1 && !authored.contains("page"));
+        // retried after a repair, it works again
+        s.feed("workflowResumed", wfbody::resumed("w-000001", "", s.jobs.jobs().back().id, {"a"}));
+        CHECK(!s.run(s.step()).empty());
     }
     checkGoldens(std::filesystem::path{SUB0SQUAD_TEST_DATA} / "loop-actions", "loop");
     return finish();

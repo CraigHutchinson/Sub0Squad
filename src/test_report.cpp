@@ -443,6 +443,33 @@ namespace {
     return TestOutcome::failed;
 }
 
+void writeServed(json::Writer& w, const std::vector<ServedPage>& pages)
+{
+    if (pages.empty()) return;
+    w.key("served").beginArray();
+    for (const ServedPage& page : pages) {
+        w.beginObject().kv("test", page.test).key("files").beginArray();
+        for (const auto& file : page.files) w.str(file);
+        w.endArray().endObject();
+    }
+    w.endArray();
+}
+
+[[nodiscard]] std::vector<ServedPage> readServed(simdjson::ondemand::array pages)
+{
+    std::vector<ServedPage> out;
+    for (auto entry : pages) {
+        ServedPage page;
+        for (auto f : entry.get_object()) {
+            const std::string key{json::keyOf(f)};
+            if (key == "test") page.test = json::toString(f.value());
+            else if (key == "files") { for (auto file : f.value().get_array()) page.files.push_back(json::toString(file.value())); }
+        }
+        out.push_back(std::move(page));
+    }
+    return out;
+}
+
 [[nodiscard]] TestResult readTest(simdjson::ondemand::object object)
 {
     TestResult t;
@@ -461,6 +488,7 @@ namespace {
         else if (key == "line") t.line = static_cast<int>(v.get_int64());
         else if (key == "tookMs") t.took = std::chrono::milliseconds{v.get_int64().value()};
         else if (key == "infra") t.infra = v.get_bool();
+        else if (key == "served") t.served = readServed(v.get_array());
     }
     return t;
 }
@@ -512,7 +540,9 @@ std::string toJson(const RunReport& report)
     for (const auto& t : report.tests) {
         w.beginObject().kv("name", t.name).kv("parent", t.parent).kv("number", t.number).kvBool("leaf", t.leaf).kv("outcome", nameOf(t.outcome))
             .kv("message", t.message).kv("expected", t.expected).kv("actual", t.actual).kv("file", t.file).kv("line", t.line)
-            .kv("tookMs", static_cast<std::int64_t>(t.took.count())).kvBool("infra", t.infra).endObject();
+            .kv("tookMs", static_cast<std::int64_t>(t.took.count())).kvBool("infra", t.infra);
+        writeServed(w, t.served);
+        w.endObject();
     }
     w.endArray();
     const auto diagnostics = [&](std::string_view key, const std::vector<Diagnostic>& list) {
@@ -526,6 +556,7 @@ std::string toJson(const RunReport& report)
         w.key("infra");
         json::writeDiagnostic(w, *report.infra);
     }
+    writeServed(w, report.served);
     w.kvBool("complete", report.complete).kv("note", report.note).kvBool("timedOut", report.timedOut).kv("slowest", report.slowest)
         .kv("rawId", report.rawId).kv("tookMs", static_cast<std::int64_t>(report.took.count())).endObject();
     return w.take();
@@ -548,6 +579,7 @@ std::expected<RunReport, std::string> runReportFromJson(std::string_view text)
                 else if (key == "loadErrors") diagnostics(report.loadErrors);
                 else if (key == "buildErrors") diagnostics(report.buildErrors);
                 else if (key == "infra") report.infra = json::readDiagnostic(v.get_object());
+                else if (key == "served") report.served = readServed(v.get_array());
                 else if (key == "complete") report.complete = v.get_bool();
                 else if (key == "note") report.note = json::toString(v);
                 else if (key == "timedOut") report.timedOut = v.get_bool();

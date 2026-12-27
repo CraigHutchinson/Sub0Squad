@@ -32,6 +32,14 @@ enum class TestOutcome { passed, failed, skipped, todo };
 /// and what the elements it is about hold. A test's message keeps the line whole, after the lines the failure itself takes.
 inline constexpr std::string_view kPageLine = "the page: ";
 
+/// What one page a test opened was given from the workspace, as the helper's server recorded it (tests/helpers/browser.mjs, `S0Q_SERVED`).
+struct ServedPage
+{
+    std::string test;                       ///< the test file that opened it
+    std::vector<std::string> files;         ///< the workspace files it was given, in order; a page of the test's own (`html`) is no file and not among them
+    bool operator==(const ServedPage&) const = default;
+};
+
 /// One test as the runner reported it, leaf or parent.
 struct TestResult
 {
@@ -44,6 +52,7 @@ struct TestResult
     int line = 0;
     std::chrono::milliseconds took{};
     bool infra = false;                     ///< the failure message starts with "S0Q-INFRA:" (a helper's infrastructure fault)
+    std::vector<ServedPage> served;         ///< a failed test's own pages, known when it was run by itself (kit_gate.cpp); else only the run's are
 };
 
 /// What one run of a runner saw. Plain data: written to and read from `observation.json`, so a judgement can be replayed.
@@ -57,6 +66,7 @@ struct RunReport
     std::string note;                       ///< the end of the raw output of an incomplete report
     bool timedOut = false;
     std::string slowest;                    ///< the test running when time ran out, if known
+    std::vector<ServedPage> served;         ///< every page the run opened
     std::string rawId;                      ///< content id of the raw output in the run store's bodies
     std::chrono::milliseconds took{};
 

@@ -590,6 +590,7 @@ static void guardAndScope()
         Finding f = finding("f1", Question::evidence, "a2");
         f.anchor = "src/parse.js:1";
         CHECK(findingOwner(plan, code, f) == std::optional<std::string>{"test-parse"});   // asks for a test the developer may not write
+        CHECK(!fileOwner(plan, code, code.files.front()) && fileOwner(plan, tests, code.files.front()) == std::optional<std::string>{code.id} && !fileOwner(plan, code, "no/such.file"));
         CHECK(findingOwner(plan, tests, f) == std::optional<std::string>{"dev-parse"});   // anchored in the developer's file
         f.anchor = "tests/parse.test.mjs:9";
         CHECK(!findingOwner(plan, tests, f).has_value());                               // the tester writes it

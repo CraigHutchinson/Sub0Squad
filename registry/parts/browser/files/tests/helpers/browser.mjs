@@ -2,10 +2,10 @@
 // No dependencies and no downloads. The page is served from this workspace on 127.0.0.1; nothing else is reachable unless SUB0SQUAD_WEB_NETWORK=1.
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:http';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { extname, join, resolve, sep } from 'node:path';
+import { extname, join, relative, resolve, sep } from 'node:path';
 
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml',
   '.png': 'image/png', '.jpg': 'image/jpeg', '.wav': 'audio/wav', '.mp3': 'audio/mpeg', '.wasm': 'application/wasm' };
@@ -35,8 +35,20 @@ const TAP_AUDIO = `(() => {
   };
 })()`;
 
+// Tells the gate which files of the workspace a page was given (one line each: the page, the test file, the file): what a failed test met is read from
+// this, never from how its failure is worded.
+let opened = 0;
+function servedRecord() {
+  const to = process.env.S0Q_SERVED;
+  if (!to) return () => {};
+  const local = (path) => relative(process.cwd(), path).split(sep).join('/');
+  const page = `${process.pid}.${++opened}\t${local(process.argv[1] ?? '')}\t`;
+  return (file) => { try { appendFileSync(to, page + local(file) + '\n'); } catch {} };
+}
+
 function serve(root, pages) {
   const base = resolve(root);
+  const served = servedRecord();
   const server = createServer(async (req, res) => {
     let path;
     try { path = decodeURIComponent(new URL(req.url, 'http://x').pathname); } catch { res.writeHead(400); return res.end('not a path'); }
@@ -45,6 +57,7 @@ function serve(root, pages) {
     try {
       if (file !== base && !file.startsWith(base + sep)) throw new Error('outside the workspace');
       const body = await readFile(file);
+      served(file);
       res.writeHead(200, { 'content-type': (TYPES[extname(file)] ?? 'application/octet-stream') + '; charset=utf-8', 'cache-control': 'no-store' });
       res.end(body);
     } catch { res.writeHead(404); res.end('not found'); }
