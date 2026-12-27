@@ -70,6 +70,7 @@ struct WorkerTask
     std::string artifactsDir;
     std::string promptText;   ///< All the worker is told of its work: an adapter adds only how its reply is to be written.
     std::map<std::string, std::string> currentFiles;  ///< The files to write as `promptText` shows them, whole: what an edit in a reply applies to. Never to be shown again.
+    std::vector<std::string> earlierWork;   ///< Those of `currentFiles` this worker wrote on an earlier pass: a finished reply that leaves one out keeps it as it is. Never a stub.
     std::string model;
     std::vector<std::string> allowedWritePaths;
     std::vector<std::string> readOnlyPaths;

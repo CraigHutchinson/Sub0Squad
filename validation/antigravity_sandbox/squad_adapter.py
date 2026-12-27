@@ -89,6 +89,19 @@ def ask_gemini(model, prompt, system=SYSTEM):
                                               messages=[dict(role="system", content=system), dict(role="user", content=prompt)]))
 
 
+def keep_unmentioned(reply, left_out, task):
+    """Writes the files a finished reply says nothing of as they were on the worker's earlier pass (``earlierWork``), and returns their names: a worker that
+    mended one file of two was refused as "reply lacked" the other (calc-haiku-full-9). A stub is still lacking, and so is a file whose block or edit could
+    not be used."""
+    named = {header[2] for header in FILE.finditer(reply)}
+    kept = sorted(set(task.get("earlierWork", [])) & (left_out - named))
+    for name in kept:
+        path = Path(task["workspaceDir"], name)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(task["currentFiles"][name].replace("\r\n", "\n"))
+    return kept
+
+
 def write_files(reply, allowed, root, base_contents=None, complete=False):
     """Write the reply's allowed files under ``root`` (supporting === FILE === and === EDIT === blocks). Returns the names written.
     ``complete`` says the model stopped by itself, so a last block without its END line is a whole one. A reply continued over turns may
@@ -216,6 +229,8 @@ def run(task, ask=None):
         if concerns := reported_concerns(reply):
             outcome["concerns"] = concerns
         written = write_files(reply, allowed, Path(task["workspaceDir"]), task.get("currentFiles"), finish == "stop")
+        if written and finish == "stop":
+            written += keep_unmentioned(reply, set(allowed) - set(written), task)
         outcome["nativeArtifacts"] = written
         if sorted(written) == sorted(allowed):
             outcome["status"] = "ok"

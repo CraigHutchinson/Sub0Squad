@@ -337,6 +337,25 @@ class Smoke(unittest.TestCase):
         self.assertEqual(out["nativeArtifacts"], ["src/a.mjs"])
         self.assertEqual(seen, ["all there is to say"])
 
+    def test_a_finished_reply_keeps_the_earlier_work_it_does_not_mention(self):
+        """A worker that mended one file of two was refused for the other, which was right as it stood (calc-haiku-full-9)."""
+        import squad_adapter as adapter
+        page = "=== FILE: index.html ===\nnew\n=== END ===\n"
+        bad_edit = "=== EDIT: src/a.js ===\n<<<<<<< SEARCH\nabsent\n=======\nx\n>>>>>>> REPLACE\n=== END EDIT ===\n"
+        cases = [(page, "stop", ["src/a.js"], "ok"), (page, "stop", [], "failed"), (page, "length", ["src/a.js"], "failed"), (page + bad_edit, "stop", ["src/a.js"], "failed"),
+                 ("nothing to do", "stop", ["index.html", "src/a.js"], "failed")]
+        for number, (reply, finish, earlier, status) in enumerate(cases):
+            with self.subTest(number):
+                attempt = self.path.parent / f"kept-{number}"
+                attempt.mkdir()
+                out = adapter.run(dict(artifactsDir=str(attempt), workspaceDir=str(attempt / "out"), promptText="p", model="qwen4", offMachine=True, earlierWork=earlier,
+                                       allowedWritePaths=["index.html", "src/a.js"], currentFiles={"index.html": "old", "src/a.js": "mine\r\n"}),
+                                  lambda model, prompt: (reply, dict(finish=finish)))
+                self.assertEqual(out["status"] == "ok", status == "ok")
+                if status == "ok":
+                    self.assertEqual((attempt / "out/src/a.js").read_text(), "mine\n")
+                    self.assertEqual((attempt / "out/index.html").read_text().strip(), "new")
+
     def test_worker_system_builds_the_card_and_never_widens_it(self):
         """The card carries the run's scope (the planner was told it); the shared worker text widening it made `asked` build past the request (calc-haiku-3)."""
         import squad_adapter as adapter

@@ -105,6 +105,7 @@ std::string WorkerTask::toJson() const
         for (const auto& [path, text] : currentFiles) w.kv(path, text);
         w.endObject();
     }
+    if (!earlierWork.empty()) writeStrArray(w, "earlierWork", earlierWork);
     if (!model.empty()) w.kv("model", model);
     if (offMachine) w.kvBool("offMachine", true);
     writeStrArray(w, "allowedWritePaths", allowedWritePaths);
@@ -143,6 +144,8 @@ std::expected<WorkerTask, std::string> WorkerTask::fromJson(std::string_view tex
                 else if (key == "offMachine") out.offMachine = val.get_bool();
                 else if (key == "allowedWritePaths") {
                     for (auto elem : val.get_array()) out.allowedWritePaths.push_back(json::toString(elem.value()));
+                } else if (key == "earlierWork") {
+                    for (auto elem : val.get_array()) out.earlierWork.push_back(json::toString(elem.value()));
                 } else if (key == "readOnlyPaths") {
                     for (auto elem : val.get_array()) out.readOnlyPaths.push_back(json::toString(elem.value()));
                 } else if (key == "env") {

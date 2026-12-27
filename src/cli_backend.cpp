@@ -840,6 +840,7 @@ int runCliAgent(const std::vector<std::string>& args)
                     std::string text, whose;
                     if (const auto at = draft.files.find(file); at != draft.files.end() && !(said.passed() && held != accepted.end())) {
                         text = at->second;
+                        if (draft.origin.empty()) task.earlierWork.push_back(file);
                         whose = draft.origin.empty() ? ", your draft" : ", drafted before '" + draft.origin + "' was divided";
                     }
                     else if (held != accepted.end()) text = held->second.text;

@@ -321,7 +321,8 @@ decides every hosted worker launch, in the mock fixture and in a live run:
 
 [squad_adapter.py](../../validation/antigravity_sandbox/squad_adapter.py) is the first live adapter: one request per job,
 Qwen, Claude and Gemini each through its capped loopback bridge. It sends `promptText` as Squad wrote it and applies an
-edit in the reply to `currentFiles`, the files to write as that text shows them; it reads nothing of the project itself.
+edit in the reply to `currentFiles`, the files to write as that text shows them; it reads nothing of the project itself. A finished
+reply that leaves out a file the worker wrote on an earlier pass (`earlierWork`) keeps that file as it was.
 
 Still open: these flags are on the ordinary command line, so they state the owner's consent but cannot prove who typed it
 (the plan below); planning jobs on a hosted completion engine are not counted against the call limit (meter them, as the
