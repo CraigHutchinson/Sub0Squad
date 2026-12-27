@@ -258,7 +258,8 @@ export function controlled(idle, driven) {
   const still = kinematics(idle), moved = kinematics(driven);
   let best = null;
   for (const [id, m] of Object.entries(moved)) {
-    const base = still[id] ?? { displacement: [0, 0, 0] };
+    if (!(id in still)) continue;   // a newly spawned object (projectile, asteroid) was not in the idle sample
+    const base = still[id];
     const effect = sub(m.displacement, base.displacement);
     if (length(effect) > 0.05 && (!best || length(effect) > length(best.effect))) best = { id, effect };
   }

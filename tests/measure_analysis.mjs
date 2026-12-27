@@ -25,6 +25,12 @@ try {
   assert.equal(k.peakTurn[2], 0.4);
   assert.equal(controlled(idle, driven).id, 'ship', 'the scrolling ground moves the same with and without input');
   assert.equal(controlled(idle, idle), null);
+  const withSpawned = [
+    frame(0, { ship: [0, 0], wall: [6, 0], ground: [0, 0], asteroid: [0, 0] }),
+    frame(500, { ship: [1, 0.4], wall: [6, 0], ground: [1, 0], asteroid: [30, 0] }),
+    frame(1000, { ship: [3, 0.2], wall: [6, 0], ground: [2, 0], asteroid: [60, 0] }),
+  ];
+  assert.equal(controlled(idle, withSpawned).id, 'ship', 'newly spawned objects absent from idle are not misidentified as the controlled subject');
   assert.equal(settleTime([frame(0, { ship: [0, 0] }), frame(100, { ship: [1, 0] }), frame(200, { ship: [2, 0] }), frame(900, { ship: [2, 0] })], 'ship'), 200);
 
   const shape = { things: [{ id: 'ship', box: { min: [3, -1, -1], max: [7.7, 1, 1] } }], surfaces: [{ of: 'corridor', axis: 0, box: { min: [6, -4, -200], max: [6, 4, 40] } }] };
