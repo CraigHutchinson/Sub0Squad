@@ -14,6 +14,8 @@
 
 #include <algorithm>
 #include <fstream>
+#include <map>
+#include <set>
 #include <sstream>
 
 using namespace sub0squad;
@@ -677,6 +679,63 @@ int main()
         const auto briefs = record.history(artefact::designBrief, {});
         CHECK(briefs.size() == 2 && briefs[0].text.contains("two shapes") && briefs[1].text.contains("three shapes") && briefs[1].writer.contains("plan-reviewer"));
         CHECK(record.history(artefact::planReview, {}).front().text.contains("\"outcome\":\"the Design Brief now says: exactly one of three shapes\""));
+        removeTree(d);
+    }
+    {   // Every finding is an issue of the run for as long as the review reports it: open with what it affects and the plan it was found in, verified by the
+        // first round that no longer says it, open again when it comes back; one still there at the end stays open.
+        const fs::path d = makeTempDir("module-cards-issues");
+        recorded::put(d / "design-brief.md", "Kit: web/app@1\n\nA result has exactly one of two shapes.\n");
+        using States = std::map<std::string, sub0canvas::ItemState>;
+        const auto states = [&] {
+            States out;
+            sub0canvas::Query q;
+            q.layers.insert("issues");
+            const LoadedRunStore loaded = loadRunStore(d / "store");
+            for (const auto* it : loaded.store.items(q)) out[it->item.detail] = it->state;
+            return out;
+        };
+        const std::string units = "FINDING | domain | dev-app-alpha | blocking | the units are missing\n";
+        const std::vector<std::string> replies{
+            units + "FINDING | domain | brief | blocking | an error is a third shape\nREPLACE | exactly one of two shapes | exactly one of three shapes\nVERDICT: revise\n",
+            "FINDING | interface | dev-app-beta | blocking | nothing says who calls it\nVERDICT: revise\n",
+            units + "VERDICT: revise\n",
+            "FINDING | testability | dev-app-beta | minor | name the result\nVERDICT: accept\n"};
+        std::vector<States> before;   // what was open as each round began
+        fake::Engine engine([&](const fake::Request& r, int) {
+            if (about(r, "app.alpha")) return fake::Reply{alpha};
+            if (about(r, "app.beta")) return fake::Reply{beta};
+            before.push_back(states());
+            return fake::Reply{before.size() <= replies.size() ? replies[before.size() - 1] : "VERDICT: accept\n"};
+        });
+        auto a = args(d, engine);
+        a.push_back("--plan-review");
+        CHECK_EQ(runLlmPlanner(a), 0);
+        CHECK_EQ(before.size(), std::size_t{4});
+        const auto open = sub0canvas::ItemState::open, verified = sub0canvas::ItemState::verified;
+        const std::string kUnits = "the units are missing", kShape = "an error is a third shape", kCaller = "nothing says who calls it", kName = "name the result";
+        if (before.size() == 4) {
+            CHECK(before[0].empty());
+            CHECK((before[1] == States{{kUnits, open}, {kShape, open}}));
+            CHECK((before[2] == States{{kUnits, verified}, {kShape, verified}, {kCaller, open}}));
+            CHECK((before[3] == States{{kUnits, open}, {kShape, verified}, {kCaller, verified}}));
+        }
+        CHECK((states() == States{{kUnits, verified}, {kShape, verified}, {kCaller, verified}, {kName, open}}));
+
+        const LoadedRunStore loaded = loadRunStore(d / "store");
+        const auto linked = [&](const std::string& text, const std::string& kind) {
+            std::set<std::string> out;
+            sub0canvas::Query q;
+            q.layers.insert("issues");
+            for (const auto* it : loaded.store.items(q))
+                if (it->item.detail == text)
+                    for (const auto& link : it->links)
+                        if (link.kind == kind) out.insert(link.key);
+            return out;
+        };
+        CHECK(linked(kUnits, "affects") == std::set<std::string>{"dev-app-alpha"});
+        const auto foundIn = linked(kUnits, "found-in");   // the plan of each round that reported it
+        CHECK(!foundIn.empty() && std::ranges::all_of(foundIn, [&](const std::string& key) { return key.starts_with("planning/plan@r") && loaded.store.item(key); }));
+        CHECK(linked(kShape, "answered-by") == std::set<std::string>{"planning/design-brief@r2"} && linked(kUnits, "answered-by").empty());
         removeTree(d);
     }
     {   // Round 6: a planning job stopped by the cap after its review changed the brief, run again, asks only for what it had not been answered

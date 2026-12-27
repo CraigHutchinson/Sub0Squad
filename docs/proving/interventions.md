@@ -261,6 +261,7 @@ Resolved historical rows (1–106, pre-consolidation) are preserved verbatim in 
 | 323 | H | The plan review found that nothing called the page's `start`, one round after a round with nothing blocking and again after polish; both times the plan went back to one with the same fault, and the finding was dropped (calc-haiku-full-10: 11 passes of the page, three rewrites of its tests, a repair by the validator). | A blocking finding whose quotes the earlier plan's cards hold too (`standsIn`) holds for that plan: the rounds go on; after polish the cards are revised and reviewed again while fewer findings are left, else the plan is held. | `test_plan`, `test_module_planner` |
 | 324 | H | Five of a plan review's seven findings were dropped for `major: text` in one column (calc-haiku-full-10). | `findingIn` reads a severity and its text in one column. | `test_plan` |
 | 325 | H | The enhancement round asked two nodes again for a fault the validator had repaired (calc-haiku-full-10). | A worker's concern whose every named file was last changed by the validator (`acceptedBy`) is reported, not taken up. | `test_project` |
+| 326 | H | A plan finding that came back after a round without it stayed `verified` on the `issues` layer, so the portal and `project bundle` showed it settled (found by a test, not a run). | A finding reported in a round is set open in that round. | `test_module_planner` |
 
 ## Unbuilt Self-Mending Infrastructure
 

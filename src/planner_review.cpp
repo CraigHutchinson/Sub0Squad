@@ -245,6 +245,7 @@ bool reviewModulePlan(PlanningRun& run, ModuleSet& modules, PlanPublisher& publi
                     in.item = {"issues", 0, "plan-defect", "[" + f.severity + "|" + f.category + "] " + f.item, f.text, {}, ik};
                     in.data = iw.take();
                     (void)runStore->putItem("issues", "plan-reviewer", in);
+                    (void)runStore->setState(ik, sub0canvas::ItemState::open, "plan-reviewer", "reported in round " + std::to_string(r));   // one that comes back is open again
                     (void)runStore->link(ik, "affects", f.item, "plan-reviewer");
                     (void)runStore->link(ik, "found-in", publisher.planKey, "plan-reviewer");
                     if (!briefKey.empty() && !f.outcome.empty()) (void)runStore->link(ik, "answered-by", briefKey, "plan-reviewer");
