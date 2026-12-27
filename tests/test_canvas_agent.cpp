@@ -256,6 +256,9 @@ int main()
         fake::Engine engine({{wrong}, {read}, {wrong}, {fixByLine}});
         CHECK_EQ(runLlmAgent(canvasArgs(d, engine, 2, 1)), 0);
         CHECK_EQ(slurp(attemptDir(d, 2) / "out" / kFile), ref);
+        const auto replayed = replayAttempt(d, "dev-engine", 2);   // the refused reply left no revision and no log entry
+        CHECK(replayed && replayed->revision(kFile) == 3 && replayed->log().size() == 2);
+        CHECK(slurp(attemptDir(d, 2) / "canvas.json").find("\"calc/engine.py\":3") != std::string::npos);
         const auto requests = engine.requests();
         CHECK_EQ(requests.size(), 4u);
         if (requests.size() == 4) {

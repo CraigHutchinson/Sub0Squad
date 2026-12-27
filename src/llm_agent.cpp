@@ -271,8 +271,8 @@ static int llmAgent(const std::vector<std::string>& args)
             std::vector<std::string> unread;
             if (const auto scope = takeScope(reply->content, *item, &unread)) {
                 for (const auto& line : unread) (void)recordDropped(storeDir.parent_path(), "worker", "scope " + itemId + " pass " + std::to_string(attempt), itemId, "a scope line was not kept whole: " + line);
-                (void)writeFile(attemptDir / "scope.json", toJson(*scope));
-                recordVerdictInStore(runStore, storeDir, itemId, "", attempt, turn, "scope.json written: " + std::to_string(scope->statements.size()) + " statement(s) in the author's words");
+                (void)keepArtefact(dir, artefact::scope, {itemId, attempt}, toJson(*scope), "worker");
+                recordVerdictInStore(runStore, storeDir, itemId, "", attempt, turn, "scope recorded: " + std::to_string(scope->statements.size()) + " statement(s) in the author's words");
             }
         }
         const auto replyBlocks = parseCanvasReply(reply->content);

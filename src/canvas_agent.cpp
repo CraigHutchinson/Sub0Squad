@@ -215,6 +215,18 @@ std::optional<Canvas> interruptedCanvas(const AttemptContext& a)
     }
     return std::nullopt;
 }
+
+/// Whether any file reads differently from how it did at `before`: an edit that writes what already stands makes a revision and changes nothing.
+bool changedSince(const Canvas& canvas, const Canvas::Mark& before)
+{
+    if (canvas.mark().added > before.added) return true;
+    std::set<std::string> seen;
+    for (std::size_t i = before.log; i < canvas.log().size(); ++i) {
+        const CanvasLogEntry& entry = canvas.log()[i];
+        if (seen.insert(entry.path).second && canvas.text(entry.path) != canvas.textAt(entry.path, entry.revision - 1)) return true;
+    }
+    return false;
+}
 }  // namespace
 
 int runCanvasAttempt(const AttemptContext& a)
@@ -989,7 +1001,7 @@ int runCanvasAttempt(const AttemptContext& a)
         }
 
         // ---- the transaction: every part that applies is applied (one bad edit never costs the good ones beside it), then the cheap check ----
-        Canvas scratch = canvas;
+        const Canvas::Mark before = canvas.mark();
         std::vector<std::string> skipped;
         std::string scopeRefusal;   // FILE over a file that exists and is not a stub, before the scope is widened: refused, nothing applied
         const std::string rangeRefusal = visibleRanges && parsed.error.empty() ? visibleRangeRefusal(parsed, issuedLines) : std::string{};
@@ -998,15 +1010,19 @@ int runCanvasAttempt(const AttemptContext& a)
             for (const auto& [path, body] : parsed.wholeFiles)
                 if (scopeRefusal = scopeRefusalFor(path); !scopeRefusal.empty()) break;
         std::string refusal = scopeRefusal;
-        if (scopeRefusal.empty()) {
-            if (auto applied = applyReply(scratch, parsed, {.allowed = allowed, .by = a.itemId, .partial = true})) skipped = std::move(applied->skipped);
-            else refusal = applied.error();
-        }
         std::string skippedNote;
-        for (const auto& s : skipped) skippedNote += "- " + s + "\n";
-        if (!skippedNote.empty()) skippedNote = "These parts of your reply did not apply (the rest did):\n" + skippedNote;
-        if (refusal.empty() && scratch.files() == canvas.files())
-            refusal = skipped.empty() ? "the transaction changes nothing: the files are exactly as before" : "no part of it applied:\n" + skippedNote;
+        {
+            sub0canvas::CanvasTrial trial(canvas);   // a refused reply leaves the files, their revisions and the log as they were
+            if (scopeRefusal.empty()) {
+                if (auto applied = applyReply(canvas, parsed, {.allowed = allowed, .by = a.itemId, .partial = true})) skipped = std::move(applied->skipped);
+                else refusal = applied.error();
+            }
+            for (const auto& s : skipped) skippedNote += "- " + s + "\n";
+            if (!skippedNote.empty()) skippedNote = "These parts of your reply did not apply (the rest did):\n" + skippedNote;
+            if (refusal.empty() && !changedSince(canvas, before))
+                refusal = skipped.empty() ? "the transaction changes nothing: the files are exactly as before" : "no part of it applied:\n" + skippedNote;
+            if (refusal.empty()) trial.keep();
+        }
         if (!refusal.empty()) {
             const int times = model.refused(modelCall, {.kind = "transaction-refused", .reason = refusal, .reply = text, .same = rangeRefusal.empty() ? errorKey(refusal) : rangeRefusal});
             ++rejects;
@@ -1019,9 +1035,8 @@ int runCanvasAttempt(const AttemptContext& a)
             std::println("canvas turn {}: transaction refused: {}", call, refusal.substr(0, 200));
             continue;
         }
-        for (std::size_t i = canvas.log().size(); i < scratch.log().size(); ++i) { const auto& e = scratch.log()[i]; changedLines += std::max(e.to - e.from + 1, e.to - e.from + 1 + e.delta); }
-        const std::string bad = precheckCanvas(scratch, checks, a.attempt, attemptDir);
-        canvas = std::move(scratch);
+        for (std::size_t i = before.log; i < canvas.log().size(); ++i) { const auto& e = canvas.log()[i]; changedLines += std::max(e.to - e.from + 1, e.to - e.from + 1 + e.delta); }
+        const std::string bad = precheckCanvas(canvas, checks, a.attempt, attemptDir);
         persistCanvas(canvas, attemptDir, attemptLog);
         if (!bad.empty()) {
             const int times = model.refused(modelCall, {.kind = "precheck-failed", .reason = bad, .reply = text, .same = errorKey(bad)});

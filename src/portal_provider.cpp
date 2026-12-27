@@ -1420,7 +1420,7 @@ std::string nodeDetailReply(const RpcRequest& req, const std::vector<WorkflowSou
         const std::string gateText = excerptUtf8(withoutMachinePaths(record.text(artefact::gateText, at), ws->sandbox), 4096);
         const std::string failureText = readSandboxFile(pDir, "failure.json");
         const std::string verdictText = record.text(artefact::verdict, at);
-        const std::string gapText = readSandboxFile(pDir, "gaps.json");
+        const std::string gapText = record.text(artefact::gaps, at);
         w.beginObject().kv("attempt", attempt).kv("gate", gateText);
         if (isValidJson(failureText)) w.kvRaw("failure", failureText);
         else w.key("failure").null();

@@ -120,7 +120,6 @@ int runReplay(const ReplayOptions& o)
     int passed = 0;
     std::println("{:<6} {:<8} {:>5} {:>12} {:>7} {:>8}  {}", "seed", "result", "turns", "completion", "wall s", "concerns", "first failure / note");
     for (const auto& v : vs) {
-        const fs::path attempt = WorkflowLayout{v.dir}.nodeDir(o.node) / WorkflowLayout::passDirName(o.decompose ? 9 : 1);
         const std::string log = sub0platform::readFileText(v.dir / "replay.log");
         int turns = 0;
         const std::string storePrefix = "call/" + o.node + "/a" + std::to_string(o.decompose ? 9 : 1) + "/";
@@ -138,7 +137,7 @@ int runReplay(const ReplayOptions& o)
         }
         std::string result, note;
         if (o.decompose) {
-            const bool ok = fs::exists(attempt / "fragment.json", ec);
+            const bool ok = !readArtefact(v.dir, artefact::fragment, {o.node, 9}).empty();
             result = ok ? "PASS" : "FAIL";
             const auto d = log.find("DECLINED:");
             note = ok ? "a valid division was proposed" : d != std::string::npos ? log.substr(d, log.find('\n', d) - d).substr(0, 140) : "no division";

@@ -131,7 +131,7 @@ int main(int, char** argv)
         // A round that was taken back is reported as that, not as taken up, and is not tried again.
         const std::filesystem::path dir = std::filesystem::temp_directory_path() / ("s0q-rolled-back-" + std::to_string(sub0platform::currentProcess()));
         std::filesystem::create_directories(dir);
-        { std::ofstream f(dir / "enhancement.json", std::ios::binary); f << first.toJson(); }
+        recorded::put(dir / "enhancement.json", first.toJson());
         { std::ofstream f(dir / "report.md", std::ios::binary); f << report; }
         noteEnhancementRolledBack(dir);
         const std::string after = slurp(dir / "report.md");

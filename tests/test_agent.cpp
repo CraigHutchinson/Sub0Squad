@@ -317,10 +317,12 @@ int main()
         CHECK(prompt.find("attempt 2: GATE FAIL: only 6 of 15") != std::string::npos);
         CHECK(prompt.find("pong: movePaddle('left') -> paddle shifted left") != std::string::npos);   // the original worked examples
         CHECK(prompt.find("the harness keeps them") != std::string::npos);
-        const std::string changes = slurp(d / "nodes" / "test-games" / "pass-3" / "card-changes.txt");
+        const std::string said = recallLastConversation(d, "test-games", 200000);
+        const auto at = said.find("The new card does not keep these acceptance lines as written:");
+        CHECK(at != std::string::npos);
+        const std::string changes = at == std::string::npos ? std::string{} : said.substr(at);
         CHECK(changes.find("tests fail against the stub") != std::string::npos);         // dropped, and said so
-        CHECK(changes.find("snake and pong behave as specified") == std::string::npos);   // kept
-        CHECK(recallLastConversation(d, "test-games", 200000).find("does not keep") != std::string::npos);
+        CHECK(changes.find("- snake and pong behave as specified") == std::string::npos);   // kept
         CHECK(coverageOf(d).unaccounted.empty());
     }
     {   // A card of thirty-two acceptance lines at its size limit (calc-haiku-full-4) can be rewritten: the lines are not held to a shorter list than the

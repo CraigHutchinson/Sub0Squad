@@ -112,10 +112,7 @@ std::string Daemon::Impl::answerRequest(const std::string& wfId, const std::stri
         return "request " + rid + " asks you to judge, so the answer must say which: give a resolution, one of " + choices;
     }
     if (req->from == "planner" && req->kind == "clarification" && resolution != "stop") {   // the planning questions: the answer must be one the brief can be made from
-        std::ifstream in(std::filesystem::path{wf->spec.sandboxDir} / "questions.json");
-        std::stringstream ss;
-        ss << in.rdbuf();
-        if (const auto questions = ClarifyPlan::fromJson(ss.str())) if (const auto brief = resolveBrief(*questions, answer); !brief) return brief.error();
+        if (const auto questions = ClarifyPlan::fromJson(readArtefact(wf->spec.sandboxDir, artefact::questions, {}))) if (const auto brief = resolveBrief(*questions, answer); !brief) return brief.error();
     }
     // The engine decides what an answer does to a node (a revised contract is a new revision, a declined one changes nothing): an answer is read by the next
     // pass and never voids an accepted node.

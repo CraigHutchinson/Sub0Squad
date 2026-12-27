@@ -130,10 +130,9 @@ void writeSeen(json::Writer& w, const Seen& seen)
     w.endArray();
 }
 
-/// An `observation-1` file; nullopt when there is none or it cannot be read (it is then observed again).
-[[nodiscard]] std::optional<Seen> readSeen(const fs::path& file, std::vector<std::string>* failing = nullptr)
+/// An `observation-1`; nullopt when there is none or it cannot be read (it is then observed again).
+[[nodiscard]] std::optional<Seen> readSeen(const std::string& text, std::vector<std::string>* failing = nullptr)
 {
-    const std::string text = slurp(file);
     if (text.empty()) return std::nullopt;
     Seen seen;
     std::string schema;
@@ -372,11 +371,10 @@ void stubPromisedNames(const KitManifest& kit, const Plan& plan, const WorkItem&
 [[nodiscard]] std::vector<std::string> lastPassingBefore(const fs::path& workflowDir, const std::string& item, int attempt)
 {
     for (int earlier = attempt - 1; earlier >= 1; --earlier) {
-        const fs::path dir = attemptDirOf(workflowDir, item, earlier);
         const auto verdict = verdictFromJson(readArtefact(workflowDir, artefact::verdict, {item, earlier}));
         if (!verdict || verdict->outcome != Outcome::pass) continue;
         std::vector<std::string> names;
-        if (const auto before = readSeen(dir / "observation.json"); before && before->run)
+        if (const auto before = readSeen(readArtefact(workflowDir, artefact::observation, {item, earlier})); before && before->run)
             for (const auto* t : before->run->leaves())
                 if (t->outcome == TestOutcome::passed) names.push_back(t->name);
         return names;
@@ -491,8 +489,8 @@ void gate(const GateRequest& req, GateOutcome& out, std::unique_ptr<Loaded>& l, 
     std::string key;
     const fs::path attemptDir = attemptDirOf(req.workflowDir, req.itemId, req.attempt);
     std::error_code ec;
-    for (const char* stale : {"mend.json", "observation.json"}) fs::remove(attemptDir / stale, ec);
-    for (const ArtefactKind& stale : {artefact::verdict, artefact::failures, artefact::refusals})   // what an earlier check of this pass said is history
+    fs::remove(attemptDir / "mend.json", ec);
+    for (const ArtefactKind& stale : {artefact::verdict, artefact::failures, artefact::refusals, artefact::observation})   // what an earlier check of this pass said is history
         if (const auto done = withdrawArtefact(req.workflowDir, stale, {req.itemId, req.attempt}, "gate", "the pass is judged again"); !done) std::println(stderr, "gate: {}", done.error());
 
     JudgeRules rules;
@@ -519,7 +517,7 @@ void gate(const GateRequest& req, GateOutcome& out, std::unique_ptr<Loaded>& l, 
     if (req.attempt > 1 && ItemVerdicts{req.workflowDir, req.itemId}.at(req.attempt - 1).current()) {
         const fs::path before = attemptDirOf(req.workflowDir, req.itemId, req.attempt - 1);
         GateObservation::Previous previous;
-        (void)readSeen(before / "observation.json", &previous.failingTests);
+        (void)readSeen(readArtefact(req.workflowDir, artefact::observation, {req.itemId, req.attempt - 1}), &previous.failingTests);
         previous.sameFiles = std::ranges::all_of(item.files, [&](const std::string& f) { return slurp(mine / f) == slurp(before / "out" / f); });
         seen.previous = std::move(previous);
     }
@@ -644,7 +642,7 @@ void gate(const GateRequest& req, GateOutcome& out, std::unique_ptr<Loaded>& l, 
 
     Seen observed;
     events::progress(1, 4, "check");
-    if (auto before = l->runner->reusesObservations() ? readSeen(kept) : std::nullopt) {
+    if (auto before = l->runner->reusesObservations() ? readSeen(slurp(kept)) : std::nullopt) {
         observed = std::move(*before);
         out.reused = true;
     } else {
@@ -680,7 +678,7 @@ void gate(const GateRequest& req, GateOutcome& out, std::unique_ptr<Loaded>& l, 
         w.beginObject().kv("schema", "observation-1").kv("item", req.itemId).kv("attempt", req.attempt).kv("key", key);
         writeSeen(w, observed);
         const std::string text = w.endObject().take() + "\n";
-        writeFile(attemptDir / "observation.json", text);
+        leave(req, artefact::observation, text);
         if (l->runner->reusesObservations() && !out.reused && keepable(observed)) writeFile(kept, text);
     }
     describeSources(l->kit, seen, ws.root, item.gate.tests);

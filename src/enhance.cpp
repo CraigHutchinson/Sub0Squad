@@ -260,14 +260,14 @@ std::string withEnhancementSection(const std::string& report, const Enhancement&
 
 void noteEnhancementRolledBack(const fs::path& sandbox)
 {
-    Enhancement record = Enhancement::fromJson(files::slurp(sandbox / "enhancement.json"));
+    Enhancement record = Enhancement::fromJson(readArtefact(sandbox, artefact::enhancement, {}));
     if (record.latest.empty()) return;
     keepUnlanded(record, record.latest, [](const std::string&) { return true; });
     record.rolledBack.merge(record.latest);
     record.latest.clear();
     record.reopened.clear();
     record.ended = true;
-    files::writeFile(sandbox / "enhancement.json", record.toJson());
+    (void)keepArtefact(sandbox, artefact::enhancement, {}, record.toJson(), "gate");
     if (std::error_code ec; fs::exists(sandbox / "report.md", ec)) files::writeFile(sandbox / "report.md", withEnhancementSection(files::slurp(sandbox / "report.md"), record));
 }
 
@@ -278,9 +278,9 @@ int runEnhance(const std::vector<std::string>& args)
     const int rounds = std::min(scopeLevel(jobArg(args, "scope-level", "")).enhanceRounds, std::max(0, std::atoi(jobArg(args, "rounds", "1").c_str())));
     const int minValue = std::max(1, std::atoi(jobArg(args, "min-value", "1").c_str()));
     const auto acceptedPass = [&](const std::string& node) { return acceptedPassIn(readArtefact(sandbox, artefact::acceptance, {node})); };
-    Enhancement next = nextRound(settledRound(Enhancement::fromJson(files::slurp(sandbox / "enhancement.json")), acceptedPass), registeredFindings(sandbox), rounds, minValue);
+    Enhancement next = nextRound(settledRound(Enhancement::fromJson(readArtefact(sandbox, artefact::enhancement, {})), acceptedPass), registeredFindings(sandbox), rounds, minValue);
     for (const auto& [node, guidance] : next.pending) next.reopened[node] = acceptedPass(node);
-    files::writeFile(sandbox / "enhancement.json", next.toJson());
+    if (!keepArtefact(sandbox, artefact::enhancement, {}, next.toJson(), "enhance")) return 1;
     if (std::error_code ec; fs::exists(sandbox / "report.md", ec)) files::writeFile(sandbox / "report.md", withEnhancementSection(files::slurp(sandbox / "report.md"), next));
     std::println("enhance: {} registered, {} node(s) to improve (round {} of {})", next.registered.size(), next.pending.size(), next.round, rounds);
     return 0;

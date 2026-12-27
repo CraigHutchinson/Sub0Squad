@@ -1,6 +1,6 @@
 #pragma once
 /// @file record_check.hpp
-/// Whether a run's files and its record say the same (docs/sessions/canvas-file-path-audit-2026-12-24.md, section 8): the run store is the one record of
+/// Whether a run's files and its record say the same: the run store is the one record of
 /// run content, and a file beside it is a working copy, so a difference is a fault of the harness (a writer that went round the record). Asked by
 /// `sub0squad project check-record`, and of the golden run by `test_golden_run`.
 

@@ -57,6 +57,18 @@ int main(int argc, char** argv)
         CHECK(!doc.blockIndex().events().empty());
         CHECK(!fs::exists(dir / "lock"));
 
+        {   // A page that cannot be written leaves the canvas as it was: the next commit is the next revision, over the same text.
+            const std::string stood = doc.text();
+            const int revision = doc.view().revision;
+            fs::remove(dir / "page.js");
+            fs::create_directories(dir / "page.js" / "in-the-way");
+            CHECK(!doc.commitRegion("dev-core", "app.core", "function coreFn() { return 9; }", 133).has_value());
+            CHECK(doc.text() == stood && doc.view().revision == revision);
+            fs::remove_all(dir / "page.js");
+            const auto again = doc.commitRegion("dev-core", "app.core", "function coreFn(x) { return x + 1; } // again", 134);
+            CHECK(again.has_value() && again->revision == revision + 1);
+        }
+
         // Expiry / renew / release:
         const auto renewOk = doc.renew("dev-core", "app.core", 200, 300);
         CHECK(renewOk.has_value() && renewOk->expires == 500);

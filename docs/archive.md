@@ -22,6 +22,7 @@ Pre-consolidation flat names (all formerly directly under `docs/`) whose content
 | [sessions/canvas-planning-layers.md](https://github.com/CraigHutchinson/Sub0Squad/blob/0cd50da2/docs/sessions/canvas-planning-layers.md) | Built: planning artefacts as items, plan findings with a lifecycle on the `issues` layer, `project bundle` | [core/status.md](core/status.md) |
 | [sessions/canvas-front-door.md](https://github.com/CraigHutchinson/Sub0Squad/blob/0cd50da2/docs/sessions/canvas-front-door.md) | Built (F1 to F5) | Owner decisions: [core/decisions.md](core/decisions.md) (19); the shell's own work: Sub0Canvas `docs/sessions/canvas-front-door.md` |
 | [sessions/canvas-backbone-adoption.md](https://github.com/CraigHutchinson/Sub0Squad/blob/0cd50da2/docs/sessions/canvas-backbone-adoption.md) | Built but for what the backlog holds; the journal's move to Sub0Fabric dropped | [core/backlog.md](core/backlog.md) (row 13, proofs that need a model), [core/decisions.md](core/decisions.md) (20) |
+| [sessions/canvas-file-path-audit-2026-12-24.md](https://github.com/CraigHutchinson/Sub0Squad/blob/76613b35/docs/sessions/canvas-file-path-audit-2026-12-24.md) | Built: the run's artefacts as items with one writer and one reader | [core/status.md](core/status.md); what stays a file: `run_artefacts.hpp`; what is left: [core/backlog.md](core/backlog.md) (row 12) |
 
 ## 2026-12-11 Consolidation (commit [`9902b38`](https://github.com/CraigHutchinson/Sub0Squad/tree/9902b38/docs))
 

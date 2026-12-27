@@ -1,5 +1,6 @@
 // The workflow engine on the standard process, part of test_workflow.cpp: how a workflow driven by its jobs' exit codes ends: near passes, repeated failures, attribution, engines and the integrator.
 #include "kit_run.hpp"
+#include "recorded.hpp"
 #include "sub0squad/fixtures.hpp"
 #include "workflow_sim.hpp"
 #include "sub0squad/workflow_jobs.hpp"
@@ -357,8 +358,7 @@ int main()
             ContractChange change;
             change.node = "a"; change.pass = 3; change.decision = "revised"; change.answer = "the interface moved";
             change.changes["card.contract"].values = {"the revised contract"};
-            std::filesystem::create_directories(sandbox / "nodes" / "a" / "pass-3");
-            { std::ofstream(sandbox / "nodes" / "a" / "pass-3" / "contract.json") << toJson(change); }
+            recorded::put(sandbox / "nodes" / "a" / "pass-3" / "contract.json", toJson(change));
             drive(s, [&](const JobRecord& j) { return j.spec.role == "gate" && j.spec.attempt <= 2 ? Outcome{JobState::failed, "{\"code\":6}"} : ok; });
             const WorkflowRecord& wf = *s.wfs.find("w-000001");
             CHECK(wf.state == WorkflowState::succeeded);

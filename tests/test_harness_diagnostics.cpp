@@ -195,12 +195,14 @@ int main()
     setDiagnostics(true);
     {   // what makes two refusals the same one can be less than their text (an error that moved down a line), and each section has its own run
         const fs::path d = makeTempDir("diag-same");
-        agent::RefusalRuns runs(d);
-        RunStoreWriter one(RunStoreWriter::segmentPath(d / "store", "one"), "d", "one"), two(RunStoreWriter::segmentPath(d / "store", "two"), "d", "two");
-        CHECK_EQ(runs.refused(one, {.key = "k1", .part = "p", .section = "a"}, {.kind = "k", .reason = "line 1: bad", .same = "bad"}), 1);
-        CHECK_EQ(runs.refused(two, {.key = "k2", .part = "p", .section = "b"}, {.kind = "k", .reason = "line 1: bad", .same = "bad"}), 1);
-        CHECK_EQ(runs.refused(one, {.key = "k3", .part = "p", .section = "a", .turn = 1}, {.kind = "k", .reason = "line 2: bad", .same = "bad"}), 2);
-        CHECK(has(records(d), "repeated-refusal") && has(records(d), "line 2: bad"));
+        {
+            agent::RefusalRuns runs(d);
+            RunStoreWriter one(RunStoreWriter::segmentPath(d / "store", "one"), "d", "one"), two(RunStoreWriter::segmentPath(d / "store", "two"), "d", "two");
+            CHECK_EQ(runs.refused(one, {.key = "k1", .part = "p", .section = "a"}, {.kind = "k", .reason = "line 1: bad", .same = "bad"}), 1);
+            CHECK_EQ(runs.refused(two, {.key = "k2", .part = "p", .section = "b"}, {.kind = "k", .reason = "line 1: bad", .same = "bad"}), 1);
+            CHECK_EQ(runs.refused(one, {.key = "k3", .part = "p", .section = "a", .turn = 1}, {.kind = "k", .reason = "line 2: bad", .same = "bad"}), 2);
+            CHECK(has(records(d), "repeated-refusal") && has(records(d), "line 2: bad"));
+        }
         removeTree(d);
     }
     for (const std::string executor : {"session", "canvas"}) {   // a worker that answers the same way again is stopped long before its turns are spent, and it is said

@@ -111,7 +111,7 @@ int main()
                     if (occurrences(text, literal) > 0) { std::fprintf(stderr, "layout: %s spells the path literal %s: use %s (paths.hpp)\n", fs::relative(e.path(), root).generic_string().c_str(), literal.c_str(), instead.c_str()); CHECK(false); }
             }
     }
-    {   // the record guard (docs/sessions/canvas-file-path-audit-2026-12-24.md): what roles hand each other is read and written through run_artefacts.hpp; its files are
+    {   // the record guard: what roles hand each other is read and written through run_artefacts.hpp; its files are
         // working copies, so a path to one is spelled in that table alone. A reader left on a file is how the layout and its readers drifted apart.
         struct Allowed { const char *file, *name, *why; };
         const std::vector<Allowed> allowed = {

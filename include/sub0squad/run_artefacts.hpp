@@ -1,6 +1,6 @@
 #pragma once
 /// @file run_artefacts.hpp
-/// The run's record of what its roles hand each other (docs/sessions/canvas-file-path-audit-2026-12-24.md, section 4): every artefact a role decides on,
+/// The run's record of what its roles hand each other: every artefact a role decides on,
 /// or that someone may review, is an ITEM of the run store, by layer and kind of content, its text a stored body (`.bodies/<content id>`). A revision is a
 /// new item that `revises` the last, never an overwrite, so the history of a plan, a gate's text or a ruling is the store's. A file of the same name in the
 /// workflow directory is a working copy written from the item (for a compiler, a browser or a person with an editor).
@@ -14,6 +14,10 @@
 ///
 /// Each writer publishes through its own segment, `record-<actor>-<node>` (one process writes one node's artefacts as one actor at a time), and the
 /// reader replays only the `record-` segments: the record of a run is cheap to read whatever its attempt logs hold.
+///
+/// What stays a plain file: what a compiler, a test runner or a browser needs in a folder (`out/`, `ws/`, `product/`) and binary evidence; the records of
+/// a process, read across a crash or by the job that wrote them (`result.json`, `failure.json`, `agent.json`, `fork.json`, `mend.json`, `mends.json`);
+/// raw captures, which may hold headers or tokens and are never published; and what the owner is handed (`report.md`, `deliverables.json`).
 
 #include "sub0squad/run_store.hpp"
 
@@ -50,12 +54,19 @@ inline constexpr ArtefactKind planReview{"planning", "plan-review", "plan-review
 inline constexpr ArtefactKind projectChecks{"planning", "project-checks", "project-checks.json", ArtefactScope::workflow};
 inline constexpr ArtefactKind validationReport{"planning", "validation-report", "validation-report.md", ArtefactScope::workflow};
 inline constexpr ArtefactKind plan{"planning", "plan", "plan.json", ArtefactScope::workflow};
+inline constexpr ArtefactKind questions{"planning", "questions", "questions.json", ArtefactScope::workflow};   ///< what the request leaves open (clarify.hpp)
+inline constexpr ArtefactKind brief{"planning", "brief", "brief.json", ArtefactScope::workflow};               ///< the questions settled
+inline constexpr ArtefactKind designDeficiencies{"planning", "design-deficiencies", "design-deficiencies.txt", ArtefactScope::workflow};
+inline constexpr ArtefactKind fragment{"planning", "fragment", "fragment.json"};                               ///< the division of a node, proposed
+inline constexpr ArtefactKind divisionEvidence{"planning", "division-evidence", "division-evidence.json"};     ///< the accepted tests a flexible division pins
 // What the harness found of a pass.
 inline constexpr ArtefactKind gateText{"gate", "gate-text", "gate.txt"};          ///< the gate's text for the worker
 inline constexpr ArtefactKind verdict{"gate", "verdict", "verdict.json"};
 inline constexpr ArtefactKind failures{"gate", "failures", "failures.txt"};       ///< every failing test, where some failed
 inline constexpr ArtefactKind refusals{"gate", "refusals", "refusals.json"};      ///< the refusing rules, of a tester's pass
 inline constexpr ArtefactKind acceptance{"gate", "acceptance", "accepted.json", ArtefactScope::node};   ///< which pass was accepted, by what gate and with what tests
+inline constexpr ArtefactKind observation{"gate", "observation", "observation.json"};   ///< what the runner saw, before it was judged
+inline constexpr ArtefactKind gaps{"gate", "gaps", "gaps.json"};                         ///< the failing tests a near pass was taken with
 // Who objected to what, and what was ruled.
 inline constexpr ArtefactKind review{"review", "review", "review.json"};
 inline constexpr ArtefactKind secondReview{"review", "review-2", "review-2.json"};
@@ -63,6 +74,9 @@ inline constexpr ArtefactKind settledReview{"review", "review-settled", "review-
 inline constexpr ArtefactKind concerns{"review", "concerns", "concerns.md"};       ///< what the pass's workers objected to, each as it was raised (stance.hpp)
 inline constexpr ArtefactKind arbitration{"review", "arbitration", "arbitration.json"};
 inline constexpr ArtefactKind referee{"review", "referee", "referee.json"};
+inline constexpr ArtefactKind scope{"review", "scope", "scope.json"};                    ///< each statement as its author read it
+inline constexpr ArtefactKind contract{"review", "contract", "contract.json"};           ///< what was decided of a node's contract or card
+inline constexpr ArtefactKind enhancement{"review", "enhancement", "enhancement.json", ArtefactScope::workflow};   ///< the findings kept for later, and which were taken up
 // What a worker is handed beside its card.
 inline constexpr ArtefactKind dispute{"guidance", "dispute", "dispute.txt", ArtefactScope::node};   ///< waiting for the node's next pass
 inline constexpr ArtefactKind disputeGiven{"guidance", "dispute-given", "dispute.txt"};             ///< the one a pass was given
@@ -73,8 +87,9 @@ inline constexpr ArtefactKind ownerRequirements{"guidance", "owner-requirements"
 inline constexpr ArtefactKind drive{"evidence", "drive", "drive.txt", ArtefactScope::workflow};
 inline constexpr ArtefactKind passDrive{"evidence", "pass-drive", "drive.txt"};
 /// The table, for code that goes over every kind (the record check, a node begun again).
-inline constexpr ArtefactKind all[] = {ideation, designVision, designBrief, design, designReview, planCandidate, planReview, plan, projectChecks, validationReport, drive, passDrive,
-                                       gateText, verdict, failures, refusals, acceptance, review, secondReview, settledReview, concerns, arbitration, referee, dispute, disputeGiven, repairGuidance, strategy,
+inline constexpr ArtefactKind all[] = {ideation, designVision, designBrief, design, designReview, planCandidate, planReview, plan, questions, brief, designDeficiencies, fragment,
+                                       divisionEvidence, projectChecks, validationReport, drive, passDrive, gateText, verdict, failures, refusals, acceptance, observation, gaps,
+                                       review, secondReview, settledReview, concerns, arbitration, referee, scope, contract, enhancement, dispute, disputeGiven, repairGuidance, strategy,
                                        ownerRequirements};
 }  // namespace artefact
 

@@ -58,8 +58,9 @@ int main(int argc, char** argv)
             recorded::put(dir / "nodes" / "b" / "pass-1" / "concerns.md",
                 "## CONCERN: spec-gap  (tester, turn 2)\n\nThe parser never says what unary minus binds to.\n\n"
                 "## CONCERN: no-kind  (agent, turn 3)\n\nSecond one.\n\n");
-            std::ofstream(dir / "design-deficiencies.txt", std::ios::binary) << "a: stopped-by-guard design.maxDepth 4\n";
-        }        sub0squad::JobSpec jsA;
+            recorded::put(dir / "design-deficiencies.txt", "a: stopped-by-guard design.maxDepth 4\n");
+        }
+        sub0squad::JobSpec jsA;
         jsA.argv = {"mock-worker"};
         jsA.tool = "mock-agent";
         jsA.workflow = "w-000001";

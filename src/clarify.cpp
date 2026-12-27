@@ -1,13 +1,13 @@
 #include "sub0squad/clarify.hpp"
 
 #include "json_util.hpp"
+#include "sub0squad/run_artefacts.hpp"
 #include "sub0squad/triage.hpp"
 #include "sub0platform/file.hpp"
 
 #include <algorithm>
 #include <cstdio>
 #include <filesystem>
-#include <fstream>
 #include <sstream>
 #include <print>
 
@@ -307,7 +307,7 @@ int runPlanQuestions(const std::vector<std::string>& args)
     const auto facts = ClarifyFacts::fromJson(sub0platform::readFileText(dir / "clarify-input.json"));
     if (!facts) { std::println(stderr, "plan-questions: {}", facts.error()); return 1; }
     const ClarifyPlan plan = clarify(*facts);
-    if (!sub0platform::writeFile(dir / "questions.json", plan.toJson() + "\n")) { std::println(stderr, "plan-questions: cannot write questions.json"); return 1; }
+    if (!keepArtefact(dir, artefact::questions, {}, plan.toJson() + "\n", "plan-questions")) return 1;
     for (const auto& t : plan.settled) std::println("{:<9} {:<10} {}{}{}", t.key, t.source, t.value, t.value.empty() ? "" : ": ", t.note);
     for (const auto& q : plan.questions) std::println("{:<9} ASK        {} (default: {})", q.key, q.question, q.values.front());
     return 0;

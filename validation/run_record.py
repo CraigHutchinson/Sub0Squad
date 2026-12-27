@@ -1,6 +1,6 @@
 """How the Python tools read a run's record: through `sub0squad project items|accepted --json`, never the store's segments, bodies or lists on disk.
 
-Every reader that knew the layout itself drifted from it once (docs/sessions/canvas-file-path-audit-2026-12-24.md, section 1); the program is the one
+Every reader that knew the layout itself drifted from it once; the program is the one
 reader, and this module the one way Python asks it. The run is named by its workflow directory, live or recorded.
 """
 import json

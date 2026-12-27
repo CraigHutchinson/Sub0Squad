@@ -189,10 +189,6 @@ std::vector<sub0canvas::ItemInput> concernItemInputs(const WorkflowRecord& wf)
         while (n > 0 && (static_cast<unsigned char>(s[n]) & 0xC0) == 0x80) --n;   // never inside a UTF-8 sequence
         return s.substr(0, n) + "…";
     };
-    const auto slurpFile = [](const fs::path& p) {
-        std::ifstream in(p, std::ios::binary);
-        return std::string{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
-    };
     const auto add = [&](std::string key, std::string kind, std::string title, std::string detail, std::string item, std::string attempt, std::string who) {
         sub0canvas::ItemInput ii;
         ii.item.layer = "concerns";
@@ -237,7 +233,7 @@ std::vector<sub0canvas::ItemInput> concernItemInputs(const WorkflowRecord& wf)
         }
     }
 
-    const std::string notes = slurpFile(root / "design-deficiencies.txt");
+    const std::string notes = record.text(artefact::designDeficiencies, {});
     std::size_t start = 0, index = 0;
     while (start < notes.size()) {
         const std::size_t eol = std::min(notes.find('\n', start), notes.size());

@@ -1,7 +1,7 @@
 # Run faults as classes: collation, sweep and fixes (2026-12-24)
 
 Status: done for this pass (2026-12-24). Branches `fix/run-classes`, then `fix/run-classes-2` for calc-haiku-8 (section 6) and `fix/run-classes-3` for calc-haiku-full-1 (sections 7 and 8), `-4` (section 9), `-5` (section 10) and `-6` (section 11). It follows the [resilience study](harness-resilience-2026-12-24.md) and the
-[canvas file-path audit](canvas-file-path-audit-2026-12-24.md), and covers the faults that the real runs `calc-14` to `calc-21` and `calc-haiku-1` to
+[canvas file-path audit](https://github.com/CraigHutchinson/Sub0Squad/blob/76613b35/docs/sessions/canvas-file-path-audit-2026-12-24.md), and covers the faults that the real runs `calc-14` to `calc-21` and `calc-haiku-1` to
 `calc-haiku-7` showed (under `out/proving/e2e/`), the [interventions](../proving/interventions.md) rows 175 to 231 and the harness-diagnostics reports
 of `calc-haiku-6` (28) and `calc-haiku-7` (7). Each fault had been patched where it appeared. This pass asks what class each belongs to, sweeps the
 harness (prompts, kit briefs, gates, the drive, bridges, the validator, the planner) for other live instances, and fixes the class, one mechanism per

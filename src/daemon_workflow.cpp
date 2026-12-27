@@ -94,16 +94,13 @@ void Daemon::Impl::executeWorkflowAction(const std::string& wfId, const Workflow
             const WorkflowRecord* wf = wfStore.find(wfId);
             if (!wf) break;
             const std::filesystem::path sandbox{wf->spec.sandboxDir};
-            std::ifstream in(sandbox / "questions.json");
-            std::stringstream ss;
-            ss << in.rdbuf();
-            const auto questions = ClarifyPlan::fromJson(ss.str());
+            const auto questions = ClarifyPlan::fromJson(readArtefact(sandbox, artefact::questions, {}));
             BriefStep step;
             if (!questions) { step.kind = BriefStep::Kind::error; step.error = questions.error(); }
             else step = nextBriefStep(*wf, *questions);
             if (step.kind == BriefStep::Kind::ask) (void)raiseRequest(wfId, step.request);
             else if (step.kind == BriefStep::Kind::brief) {
-                (void)sub0platform::writeFile(sandbox / "brief.json", step.brief.toJson() + "\n");
+                handOver(sandbox, artefact::brief, {}, step.brief.toJson() + "\n");
                 if (const auto keep = step.brief.toRemember(); !keep.empty()) {
                     std::ifstream had(opts.paths.projectAnswersFile());
                     std::stringstream hs;
@@ -125,12 +122,8 @@ void Daemon::Impl::executeWorkflowAction(const std::string& wfId, const Workflow
             const WorkflowRecord* wf = wfStore.find(wfId);
             if (!wf || !wf->plan) break;
             const std::filesystem::path sandbox{wf->spec.sandboxDir};
-            const std::filesystem::path frag = WorkflowLayout{sandbox}.passDir(a.item, a.attempt) / "fragment.json";
-            std::ifstream in(frag);
-            std::stringstream ss;
-            ss << in.rdbuf();
             std::string reason;
-            auto fragment = Plan::fromJson(ss.str());
+            auto fragment = Plan::fromJson(readArtefact(sandbox, artefact::fragment, {a.item, a.attempt}));
             const bool flexible = wf->spec.process.delegate && wf->spec.process.delegate->flexibleDivision;
             std::set<std::string> accepted;
             if (flexible) for (const auto& item : itemStatuses(*wf, store)) if (item.status == "accepted") accepted.insert(item.id);
@@ -138,7 +131,7 @@ void Daemon::Impl::executeWorkflowAction(const std::string& wfId, const Workflow
             if (!fragment) reason = "fragment invalid: " + fragment.error();
             else if (static_cast<int>(std::count(a.item.begin(), a.item.end(), '.')) >= maxDepth) reason = "item '" + a.item + "' is already at the maximum division depth (" + std::to_string(maxDepth) + ")";
             else if (auto merged = flexible ? amendFlexibleDivision(*wf->plan, a.item, *fragment, sandbox,
-                sub0platform::readFileText(frag.parent_path() / "division-evidence.json"), &accepted) : Plan::amended(*wf->plan, a.item, *fragment)) {
+                readArtefact(sandbox, artefact::divisionEvidence, {a.item, a.attempt}), &accepted) : Plan::amended(*wf->plan, a.item, *fragment)) {
                 if (const auto ok = validateAgainstSnapshot(*merged, sandbox); !ok) {
                     record("workflowAmendRejected", wfbody::amendRejected(wfId, a.item, a.attempt, ok.error()));
                     logf("workflow %s: division of '%s' rejected: %s", wfId.c_str(), a.item.c_str(), ok.error().c_str());
@@ -191,7 +184,7 @@ void Daemon::Impl::executeWorkflowAction(const std::string& wfId, const Workflow
             const std::filesystem::path pass = layout.passDir(a.fromItem, a.attempt);
             // "failing": every test the pass's verdict names, when a near pass is taken with gaps; else the ones the blind check settled.
             const auto aside = a.note == "failing" ? failingTestsIn(readArtefact(layout.dir, artefact::verdict, {a.fromItem, a.attempt})) : setAsideIn(readArtefact(layout.dir, artefact::referee, {a.fromItem, a.attempt}));
-            if (a.note == "failing") (void)sub0platform::writeFile(pass / "gaps.json", setAsideJson(aside));
+            if (a.note == "failing") handOver(layout.dir, artefact::gaps, {a.fromItem, a.attempt}, setAsideJson(aside));
             for (const auto& [file, name] : aside) {
                 const std::filesystem::path sandbox{wf->spec.sandboxDir};
                 if (const auto test = acceptedText(sandbox, a.item, file))
@@ -313,10 +306,9 @@ void Daemon::Impl::executeWorkflowAction(const std::string& wfId, const Workflow
             const WorkflowRecord* wf = wfStore.find(wfId);
             if (!wf || !wf->plan) break;
             const std::filesystem::path sandbox{wf->spec.sandboxDir};
-            const std::filesystem::path file = WorkflowLayout{sandbox}.passDir(a.item, a.attempt) / "contract.json";
             std::string reason;
             const WorkItem* before = wf->plan->find(a.item);
-            auto change = contractChangeFromJson(sub0platform::readFileText(file));
+            auto change = contractChangeFromJson(readArtefact(sandbox, artefact::contract, {a.item, a.attempt}));
             if (!before) reason = "no such node: '" + a.item + "'";
             else if (!change) reason = "contract.json: " + change.error();
             else if (change->decision != "revised") reason = "the request was declined";
@@ -400,8 +392,7 @@ void Daemon::Impl::applyEnhancement(const std::string& id)
     for (const auto& job : store.jobs())
         if (job.spec.workflow == id && job.spec.item.empty() && job.spec.role == step->job.step) latest = &job;
     if (!latest || latest->state != JobState::succeeded) return;
-    const std::filesystem::path file = std::filesystem::path{wf->spec.sandboxDir} / "enhancement.json";
-    Enhancement record = Enhancement::fromJson(files::slurp(file));
+    Enhancement record = Enhancement::fromJson(readArtefact(wf->spec.sandboxDir, artefact::enhancement, {}));
     std::map<std::string, std::string> pending = std::move(record.pending);
     std::erase_if(pending, [&](const auto& entry) { return !wf->plan->find(entry.first); });   // a node the plan no longer has
     if (pending.empty()) return;
@@ -437,8 +428,8 @@ void Daemon::Impl::applyEnhancement(const std::string& id)
         return;
     }
     // Taken before the reset, so it cannot be applied twice.
-    if (const std::string refused = writeRefusal(file, record.toJson()); !refused.empty()) {
-        logf("workflow %s: enhancement round %d not applied: %s", id.c_str(), record.round, refused.c_str());
+    if (const auto taken = writeArtefact(wf->spec.sandboxDir, artefact::enhancement, {}, record.toJson(), "daemon"); !taken) {
+        logf("workflow %s: enhancement round %d not applied: %s", id.c_str(), record.round, taken.error().c_str());
         return;
     }
     // An enhancement is a dispute, not a retry: the accepted version stays where it is, and a node whose improved pass cannot be made to work is restored to it.

@@ -269,15 +269,15 @@ std::expected<DocumentCommitResult, std::string> RunDocument::commitRegion(
     op.text = body;
     tx.ops.push_back(std::move(op));
 
-    Canvas scratch = impl_->canvas;
-    const TxResult applied = applyWithinClaims(scratch, tx, impl_->mergedStore, WriterId{"squad", writer}, now, &impl_->blockIndex);
+    CanvasTrial trial(impl_->canvas);   // undone unless the page is on disk
+    const TxResult applied = applyWithinClaims(impl_->canvas, tx, impl_->mergedStore, WriterId{"squad", writer}, now, &impl_->blockIndex);
     if (!applied.ok) return std::unexpected(applied.error);
 
-    const std::string nextText = scratch.text(impl_->docPath);
+    const std::string nextText = text();
     if (!sub0platform::writeFileAtomic(impl_->filePath, nextText)) {
         return std::unexpected("cannot write the page in " + impl_->dir.string());
     }
-    impl_->canvas = std::move(scratch);
+    trial.keep();
 
     const std::size_t prevEvs = impl_->blockIndex.events().size();
     impl_->blockIndex.setTurn(applied.revision);

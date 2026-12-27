@@ -90,7 +90,7 @@ std::string checkedByJson(const std::filesystem::path& workflowDir, const std::s
     json::Writer w;
     w.beginObject().kv("gate", gate).kv("tests", tests);
     if (attempt > 0) {
-        const auto gaps = setAsideIn(fileText(WorkflowLayout{workflowDir}.passDir(item, static_cast<int>(attempt)) / "gaps.json"));
+        const auto gaps = setAsideIn(readArtefact(workflowDir, artefact::gaps, {std::string{item}, static_cast<int>(attempt)}));
         if (!gaps.empty()) {
             w.kv("gapCount", static_cast<std::int64_t>(gaps.size())).key("setAside").beginArray();
             for (const auto& [file, name] : gaps) w.beginObject().kv("file", file).kv("name", name).endObject();

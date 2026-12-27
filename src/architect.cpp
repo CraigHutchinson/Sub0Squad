@@ -196,7 +196,7 @@ std::string arbitrationEvidence(const fs::path& dir, const std::string& itemId, 
     return out;
 }
 
-/// A rewritten card as the contract revision it is: `pass-N/contract.json` (`contract-1`) naming the card fields that change, and no other. The daemon applies it
+/// A rewritten card as the contract revision it is: the pass's `contract` artefact (`contract-1`) naming the card fields that change, and no other. The daemon applies it
 /// with `revisedItem` when the job ends (`reviseContract`), so a card changes in the one way a contract changes and the revision is journalled.
 ContractChange cardRevision(const std::string& itemId, int attempt, std::map<std::string, FieldChange> changes, const std::string& answer)
 {
@@ -260,7 +260,7 @@ int runMockArchitect(const std::vector<std::string>& args)
             change.decision = "declined";
             change.answer = "(mock parent) do what the contract says";
         }
-        if (!writeFile(passDirectory(dir, itemId, attempt) / "contract.json", toJson(change))) return 1;
+        if (!keepArtefact(dir, artefact::contract, {itemId, attempt}, toJson(change), "architect")) return 1;
         if (!publishDecision(change.decision, change.answer)) return 1;
         std::println("mock parent {} the request of '{}'", change.decision, itemId);
         return 0;
@@ -289,7 +289,8 @@ int runMockArchitect(const std::vector<std::string>& args)
         std::vector<std::string> notes = it.card.notes;
         const std::string failure = latestFailure(dir, itemId, attempt);
         notes.push_back("Rewritten after failed attempts" + std::string{failure.empty() ? "" : ": " + fitText(failure, 300)});
-        if (!writeFile(passDirectory(dir, itemId, attempt) / "contract.json", toJson(cardRevision(itemId, attempt, {{"card.notes", FieldChange{notes, true}}}, "(mock architect) the card is rewritten")))) return 1;
+        const ContractChange change = cardRevision(itemId, attempt, {{"card.notes", FieldChange{notes, true}}}, "(mock architect) the card is rewritten");
+        if (!keepArtefact(dir, artefact::contract, {itemId, attempt}, toJson(change), "architect")) return 1;
         events::progress(1, 1, "rewritten");
         std::println("rewrote the card of '{}'", itemId);
         return 0;
@@ -542,8 +543,8 @@ static int llmArchitect(const std::vector<std::string>& args)
                 error = renderPrompt("architect/wrong-import", {{"problems", wrong}});
             else {
                 calls.verdict(call, "accepted: a division into " + std::to_string(fragment->items.size()) + " items");
-                if (flexible && !writeFile(attemptDir / "division-evidence.json", divisionEvidence)) return 1;
-                if (!writeFile(attemptDir / "fragment.json", fragment->toJson())) return 1;
+                if (flexible && !ruled(artefact::divisionEvidence, divisionEvidence)) return 1;
+                if (!ruled(artefact::fragment, fragment->toJson())) return 1;
                 std::println("proposed a division of '{}' into {} items{}", itemId, fragment->items.size(), turn ? (" (after " + std::to_string(turn) + " correction" + (turn > 1 ? "s" : "") + ")").c_str() : "");
                 return 0;
             }
@@ -568,7 +569,7 @@ static int llmArchitect(const std::vector<std::string>& args)
             else {
                 std::string reply = answer;
                 if (include) {
-                    if (!writeFile(attemptDir / "contract.json", toJson(change))) return 1;
+                    if (!ruled(artefact::contract, toJson(change))) return 1;
                     if (const auto contract = changes->find("card.contract"); contract != changes->end()) reply += "\nThe contract is now:\n" + contract->second.values.front();
                 }
                 calls.verdict(call, "accepted: the request is " + decision);
@@ -585,7 +586,7 @@ static int llmArchitect(const std::vector<std::string>& args)
                 change->node = itemId;
                 change->pass = attempt;
                 calls.verdict(call, "accepted: the request is " + change->decision);
-                if (!writeFile(attemptDir / "contract.json", toJson(*change)) || !publishDecision(change->decision, change->answer)) return 1;
+                if (!ruled(artefact::contract, toJson(*change)) || !publishDecision(change->decision, change->answer)) return 1;
                 events::progress(kTurns, kTurns, "answered");
                 std::println("answered '{}': {}", itemId, change->decision);
                 return 0;
@@ -619,13 +620,12 @@ static int llmArchitect(const std::vector<std::string>& args)
                     if (std::find(card.acceptance.begin(), card.acceptance.end(), line) == card.acceptance.end()) dropped += "- " + line + "\n";
                 if (!dropped.empty()) {
                     const std::string report = "The new card does not keep these acceptance lines as written:\n" + dropped;
-                    if (!writeFile(attemptDir / "card-changes.txt", report)) return 1;
                     calls.verdict(call, report);
                     events::note("the rewritten card of " + itemId + " does not keep every acceptance line as written");
                     std::print("{}", report);
                 }
                 calls.verdict(call, "accepted: the card was rewritten");
-                if (!writeFile(attemptDir / "contract.json", toJson(change))) return 1;
+                if (!ruled(artefact::contract, toJson(change))) return 1;
                 events::progress(kTurns, kTurns, "rewritten");
                 std::println("rewrote the card of '{}' (about {} tokens)", itemId, card.estimatedTokens());
                 return 0;

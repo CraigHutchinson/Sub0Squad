@@ -24,7 +24,6 @@
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
-#include <fstream>
 #include <map>
 #include <set>
 #include <sstream>
@@ -76,7 +75,6 @@ int openRoleTarget(const char* tool, const std::vector<std::string>& args, bool 
 
 bool oneOf(std::string_view v, std::initializer_list<std::string_view> allowed) { return std::ranges::find(allowed, v) != allowed.end(); }
 
-bool writeRecord(const fs::path& file, const std::string& text) { return sub0platform::writeFileAtomic(file, text).has_value(); }
 
 }  // namespace
 
@@ -110,8 +108,9 @@ std::string outputTreeId(const fs::path& outDir)
 
 std::optional<Scope> latestScope(const fs::path& workflowDir, std::string_view node, int pass)
 {
+    const RunArtefacts record = RunArtefacts::load(workflowDir, node);
     for (int n = pass; n >= 1; --n) {
-        const std::string text = files::slurp(passDirectory(workflowDir, node, n) / "scope.json");
+        const std::string text = record.text(artefact::scope, {std::string{node}, n});
         if (text.empty()) continue;
         if (auto scope = scopeFromJson(text)) return std::move(*scope);
     }
@@ -244,7 +243,7 @@ int runMockAgent(const std::vector<std::string>& args)
             scope.contractRev = item->rev;
             const auto ids = statementIds(*item);
             for (std::size_t i = 0; i < ids.size(); ++i) scope.statements.emplace_back(ids[i], item->card.acceptance[i]);
-            if (!writeRecord(attemptDir / "scope.json", toJson(scope))) { std::println(stderr, "mock-agent: cannot write scope.json"); return 1; }
+            if (!keepArtefact(dir, artefact::scope, {itemId, attempt}, toJson(scope), "worker")) return 1;
         }
     }
     {   // a mock still reports the metrics the harness KPIs use: all of it is deliverable work, the card is the only input

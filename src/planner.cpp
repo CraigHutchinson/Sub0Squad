@@ -447,7 +447,7 @@ static int llmPlanner(const std::vector<std::string>& args)
     };
 
     // What the owner settled when the planning stage asked (clarify): the platform and the executor are data in the sandbox.
-    std::string answers = slurp(dir / "brief.json");
+    std::string answers = readArtefact(dir, artefact::brief, {});
     std::string user = "Request: " + request + "\n";
     if (!answers.empty()) user += "\nThe owner's answers to the planning questions (settled; follow them):\n" + answers + "\n";
     // Two disciplines, two steps (docs/proving/experiments.md): the planning lead writes the plan in PROSE, a formatter turns the prose into the plan form. The

@@ -563,7 +563,8 @@ static int llmDesigner(const std::vector<std::string>& args)
     }
     std::string notes;
     for (const auto& d : deficiencies) notes += d + "\n";
-    if (!notes.empty()) files::writeFile(dir / "design-deficiencies.txt", notes);
+    if (!notes.empty()) (void)keepArtefact(dir, artefact::designDeficiencies, {}, notes, "designer");
+    else (void)withdrawArtefact(dir, artefact::designDeficiencies, {}, "designer", "the design was made again without any");
     std::print("designed {} module(s) in {} call(s)\n{}", projected->modules.size(), calls, notes);
     return 0;
 }

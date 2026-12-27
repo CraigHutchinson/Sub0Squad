@@ -702,7 +702,7 @@ int main()
             sub0squad::Scope scope;
             scope.node = kItem;
             scope.statements = {{"a1", "all the tests pass"}, {"a2", "only the standard library"}};
-            put(passDir(d, 1) / "scope.json", toJson(scope));
+            recorded::put(passDir(d, 1) / "scope.json", toJson(scope));
             const std::string withScope = "VERDICT: accept\nSTATEMENT | a1 | met |\nSTATEMENT | a2 | met |\nSCOPE | a1 | same\nSCOPE | a2 | different\n";
             fake::Engine engine({{"VERDICT: accept\nSTATEMENT | a1 | met |\nSTATEMENT | a2 | met |\n"}, {withScope}});
             CHECK_EQ(runLlmReviewer(mock(d, 1, {"--engine", engine.profile(), "--scope", "reviewed", "--panel", "2", "--timeout", "30"})), 0);   // no SCOPE lines: sent back
@@ -785,7 +785,7 @@ int main()
             CHECK(coverageOf(d).unaccounted.empty());
         }
         {   // a change to a field no revision may touch is sent back, and a decline is a decision too
-            fs::remove(passDir(d, 2) / "contract.json");
+            CHECK(withdrawArtefact(d, artefact::contract, {kItem, 2}, "test", "asked again").has_value());
             fake::Engine engine({{"{\"decision\":\"revised\",\"answer\":\"x\",\"changes\":{\"files\":[\"a.py\"]}}"}, {"{\"decision\":\"declined\",\"answer\":\"Test only what the contract states.\"}"}});
             CHECK_EQ(asJob(d, result, [&] { return runLlmArchitect({"--mode", "revise", "--workflow-dir", d.string(), "--item", kItem, "--attempt", "2", "--engine", engine.profile(), "--timeout", "30"}); }), 0);
             const auto rq = engine.requests();
@@ -794,7 +794,7 @@ int main()
             CHECK(change && change->decision == "declined" && change->changes.empty() && has(result, "\"decision\":\"declined\""));
         }
         {   // nor may it ask the item for what only another item's test file can hold (calc-haiku-qt-3)
-            fs::remove(passDir(d, 2) / "contract.json");
+            CHECK(withdrawArtefact(d, artefact::contract, {kItem, 2}, "test", "asked again").has_value());
             const auto plan = Plan::fromJson(slurp(d / "plan.json"));
             const std::string tests = plan->find("test-engine")->files.front();
             fake::Engine engine({{"{\"decision\":\"revised\",\"answer\":\"x\",\"changes\":{\"card.acceptance\":[\"" + tests + " checks the modulo\"]}}"}, {revise}});
@@ -803,7 +803,7 @@ int main()
             CHECK(rq.size() == 2 && has(rq[1].last(), "may not change; 'test-engine' writes it"));
         }
         {   // nor may it keep the page from loading a script the item writes: the gate would refuse every pass (calc-haiku-full-9)
-            fs::remove(passDir(d, 2) / "contract.json");
+            CHECK(withdrawArtefact(d, artefact::contract, {kItem, 2}, "test", "asked again").has_value());
             const std::string stood = slurp(d / "plan.json");
             auto plan = Plan::fromJson(stood);
             auto& files = std::ranges::find(plan->items, std::string{kItem}, &WorkItem::id)->files;

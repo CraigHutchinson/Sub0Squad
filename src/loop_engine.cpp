@@ -2,7 +2,6 @@
 #include "sub0squad/prompts.hpp"
 #include "sub0squad/run_artefacts.hpp"
 #include "sub0squad/loop_engine.hpp"
-#include "sub0squad/paths.hpp"
 
 #include "json_util.hpp"
 
@@ -17,7 +16,6 @@
 
 #include <algorithm>
 #include <format>
-#include <fstream>
 #include <map>
 #include <set>
 #include <sstream>
@@ -25,8 +23,6 @@
 namespace sub0squad {
 
 namespace {
-
-namespace fs = std::filesystem;
 
 // ---- the root's steps ------------------------------------------------------------------------------------------------------
 
@@ -69,20 +65,6 @@ struct Derived
 bool asksCritique(const LoopProcess& p)
 {
     return p.critique.reviewer != "none" || p.acceptance.statements != "off" || p.acceptance.reviewer != "none" || p.stop.converged > 0 || p.stop.oscillation > 0 || p.stop.diminishing;
-}
-
-std::string readText(const fs::path& file)
-{
-    std::ifstream in(file, std::ios::binary);
-    std::stringstream ss;
-    ss << in.rdbuf();
-    return ss.str();
-}
-
-/// The directory of one pass of a node (sandbox.hpp's `passDirectory`, which this layer may not include): `nodes/<node>/pass-N/`.
-fs::path passDir(const WorkflowRecord& wf, std::string_view node, int pass)
-{
-    return WorkflowLayout{fs::path{wf.spec.sandboxDir}}.passDir(node, pass);
 }
 
 bool hasAction(const WorkflowRecord& wf, const std::string& node, int pass, std::string_view action)
@@ -559,7 +541,7 @@ Ask askParentFlow(const PassCtx& c, const WorkItem& item, int pass, const std::s
     // and names the others (`--merged`); each of those waits for it and is told its answer. A request raised after the job started is a request of its own.
     if (const MergedJob leader = mergedLeaderOf(c, req->id); leader.found) {
         if (!leader.job || !terminalJob(leader.job) || leader.job->state == JobState::lost || asksAgain(c.st, *leader.job)) return Ask::waiting;   // the job is the first node's: it runs it again if it was lost or stopped
-        const auto settled = contractChangeFromJson(readText(passDir(wf, leader.job->spec.item, static_cast<int>(leader.job->spec.attempt)) / "contract.json"));
+        const auto settled = contractChangeFromJson(readArtefact(wf.spec.sandboxDir, artefact::contract, {leader.job->spec.item, static_cast<int>(leader.job->spec.attempt)}));
         WorkflowAction answer;
         answer.kind = WorkflowAction::Kind::answerRequest;
         answer.request.id = req->id;
@@ -596,7 +578,7 @@ Ask askParentFlow(const PassCtx& c, const WorkItem& item, int pass, const std::s
     if (job->state == JobState::lost && c.process.lostJob == "rerun" &&
         retryLost(wf, id, pass, lostCount(c.mine, "revise", id, pass), "The parent of '" + id + "' cannot answer", "The revise job for pass " + std::to_string(pass) + " was lost twice. Repair the cause, then answer retry; nothing is spent.", begin, c.out))
         return Ask::waiting;
-    const auto change = contractChangeFromJson(readText(passDir(wf, id, pass) / "contract.json"));
+    const auto change = contractChangeFromJson(readArtefact(wf.spec.sandboxDir, artefact::contract, {id, pass}));
     if (job->state == JobState::succeeded && change && change->decision == "revised") {
         WorkflowAction a;
         a.kind = WorkflowAction::Kind::reviseContract;
@@ -894,7 +876,7 @@ std::string critiqueAndDecide(const PassCtx& c, const LoopNode& node)
         for (int k = 1; k <= summaryNow; ++k) { Finding f; f.id = "f" + std::to_string(k); f.text = "(finding " + std::to_string(k) + " of the review: its file is unreadable)"; f.fingerprint = "unreadable-" + std::to_string(k); f.trace = "contract"; findings.push_back(std::move(f)); }
     std::vector<std::string> scopeQuestions;   // what the author's scope left open: a contract request to the parent, not a finding to take
     if (process.critique.scope != "off") {
-        const std::string latest = readText(passDir(wf, id, pass) / "scope.json");   // what the author of THIS pass said it was asked
+        const std::string latest = readArtefact(wf.spec.sandboxDir, artefact::scope, {id, pass});   // what the author of THIS pass said it was asked
         if (!latest.empty()) {   // a node whose author wrote none (canvas, fork) was not asked
             if (const auto scope = scopeFromJson(latest)) {
                 int k = 0;

@@ -5,6 +5,7 @@
 #include "sub0squad/clarify.hpp"
 #include "sub0squad/engine.hpp"
 #include "sub0squad/paths.hpp"
+#include "sub0squad/run_artefacts.hpp"
 #include "sub0squad/run_folder.hpp"
 #include "sub0platform/file.hpp"
 #include "sub0platform/proc.hpp"
@@ -239,10 +240,10 @@ int runWizard(const std::vector<std::string>& args, const std::string& exe, cons
     // The planning question of that process, shown and answered here (the same request `request list` and the portal's inbox show).
     bool settled = false;
     for (int i = 0; i < 200 && !settled; ++i) {
-        if (fs::exists(sandbox / "brief.json")) { settled = true; break; }
+        if (!readArtefact(sandbox, artefact::brief, {}).empty()) { settled = true; break; }
         const Ran inbox = runCommand(exe, {"request", "list", wf});
         if (inbox.out.find("planner") != std::string::npos && inbox.out.find("open") != std::string::npos) {
-            const auto questions = ClarifyPlan::fromJson(sub0platform::readFileText(sandbox / "questions.json"));
+            const auto questions = ClarifyPlan::fromJson(readArtefact(sandbox, artefact::questions, {}));
             if (questions) std::print("\n{}", questions->requestDetail());
             for (int tries = 0; tries < 3 && !settled; ++tries) {
                 const auto answer = w.ask("Your answer", "go");
@@ -254,8 +255,12 @@ int runWizard(const std::vector<std::string>& args, const std::string& exe, cons
         }
         std::this_thread::sleep_for(std::chrono::milliseconds(100));
     }
-    for (int i = 0; i < 100 && !fs::exists(sandbox / "brief.json"); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(100));
-    if (const auto brief = sub0platform::readFileText(sandbox / "brief.json"); !brief.empty()) {
+    std::string brief = readArtefact(sandbox, artefact::brief, {});
+    for (int i = 0; i < 100 && brief.empty(); ++i) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+        brief = readArtefact(sandbox, artefact::brief, {});
+    }
+    if (!brief.empty()) {
         const auto at = brief.find("\"task\":\"");
         std::println("planned as: {}", at == std::string::npos ? "?" : brief.substr(at + 8, brief.find('"', at + 8) - at - 8));
     }

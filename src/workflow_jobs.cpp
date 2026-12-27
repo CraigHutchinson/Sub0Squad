@@ -21,9 +21,7 @@
 #include <set>
 #include <cctype>
 #include <filesystem>
-#include <fstream>
 #include <functional>
-#include <sstream>
 
 namespace sub0squad {
 
@@ -1168,14 +1166,11 @@ void advanceBranch(const NodeCtx& nc, const NodeView& v, std::vector<WorkflowAct
             return;
 }
 
-/// A `rearchitect` or `answer` job that changed the card wrote `pass-N/contract.json`: the daemon applies it (`reviseContract`, which raises the node's revision and
+/// A `rearchitect` or `answer` job that changed the card recorded the pass's `contract`: the daemon applies it (`reviseContract`, which raises the node's revision and
 /// journals it) before the next attempt is built from the plan.
 void reviseCard(const WorkflowRecord& wf, const WorkItem& item, int pass, std::vector<WorkflowAction>& out)
 {
-    std::ifstream in(WorkflowLayout{std::filesystem::path{wf.spec.sandboxDir}}.passDir(item.id, pass) / "contract.json", std::ios::binary);
-    std::stringstream text;
-    text << in.rdbuf();
-    const auto change = contractChangeFromJson(text.str());
+    const auto change = contractChangeFromJson(readArtefact(wf.spec.sandboxDir, artefact::contract, {item.id, pass}));
     if (!change || change->decision != "revised") return;
     WorkflowAction a;
     a.kind = WorkflowAction::Kind::reviseContract;
