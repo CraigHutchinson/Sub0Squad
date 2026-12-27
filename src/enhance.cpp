@@ -6,6 +6,7 @@
 #include "sub0squad/prompts.hpp"
 #include "sub0squad/review.hpp"
 #include "sub0squad/run_artefacts.hpp"
+#include "sub0squad/run_record.hpp"
 #include "sub0squad/stance.hpp"
 
 #include "file_util.hpp"
@@ -151,10 +152,16 @@ std::vector<RegisteredFinding> registeredFindings(const fs::path& sandbox)
     std::set<std::string> seen;
     const auto plan = Plan::fromJson(readArtefact(sandbox, artefact::plan, {}));
     const RunArtefacts record = RunArtefacts::load(sandbox);
-    const auto add = [&](RegisteredFinding found, const ArtefactPlace& raisedAt) {
+    std::set<std::string> repaired;   // the accepted files that are now as the validation left them
+    if (plan)
+        for (const WorkItem& item : plan->items)
+            for (const auto& [path, by] : acceptedBy(sandbox, item.id))
+                if (by == "validator") repaired.insert(path);
+    const auto add = [&](RegisteredFinding found, const ArtefactPlace& raisedAt, bool concern) {
         const int accepted = acceptedPassIn(record.text(artefact::acceptance, {raisedAt.node}));
         found.elsewhere = accepted > 0 && raisedAt.pass != accepted;
         found.files = filesNamed(plan ? &*plan : nullptr, found.text + " " + found.anchor);
+        if (concern && !found.files.empty() && std::ranges::includes(repaired, found.files)) found.elsewhere = true;
         // Said on several passes, it is of the accepted one when any of them is.
         if (seen.insert(found.key).second) out.push_back(std::move(found));
         else if (!found.elsewhere) std::ranges::find(out, found.key, &RegisteredFinding::key)->elsewhere = false;
@@ -170,7 +177,7 @@ std::vector<RegisteredFinding> registeredFindings(const fs::path& sandbox)
             if (!owner && f.proposed != Disposition::registered) continue;
             const std::string node = owner ? *owner : review->node;
             const std::string key = node + "|" + (f.fingerprint.empty() ? f.text : f.fingerprint);
-            add({node, key, f.text, f.anchor, f.value, owner ? review->node : std::string{}}, {review->node, held.place.pass});
+            add({node, key, f.text, f.anchor, f.value, owner ? review->node : std::string{}}, {review->node, held.place.pass}, false);
         }
     }
     // What workers raised on accepted nodes: a concern answered only on a revise or an arbitration would otherwise reach nobody once its node is accepted.
@@ -181,7 +188,7 @@ std::vector<RegisteredFinding> registeredFindings(const fs::path& sandbox)
             const std::string node = concernOwner(plan ? &*plan : nullptr, raiser, c.text);
             const std::string key = node + "|concern-" + fingerprintOf(c.text, "");
             const std::string text = "a worker's concern (" + (c.kind.empty() ? std::string{"no kind"} : c.kind) + "): " + fitText(c.text, kConcernRoom);
-            add({node, key, text, "", kConcernValue, node == raiser ? std::string{} : raiser}, held.place);
+            add({node, key, text, "", kConcernValue, node == raiser ? std::string{} : raiser}, held.place, true);
         }
     }
     std::ranges::sort(out, [](const RegisteredFinding& a, const RegisteredFinding& b) { return a.value != b.value ? a.value > b.value : a.key < b.key; });
@@ -245,7 +252,7 @@ std::string withEnhancementSection(const std::string& report, const Enhancement&
     if (!out.empty() && out.back() != '\n') out += '\n';
     out += std::string{kBegin} + "\n## Registered findings\n\nWhat reviews kept for later, and whether the enhancement stage took it up (" + std::to_string(record.round) + " round(s)).\n\n";
     for (const RegisteredFinding& f : record.registered)
-        out += std::format("- [{}] {} (value {}{}): {}\n", record.rolledBack.contains(f.key) ? "rolled back" : record.taken.contains(f.key) ? "taken up" : f.elsewhere ? "not of the accepted pass" : "open",
+        out += std::format("- [{}] {} (value {}{}): {}\n", record.rolledBack.contains(f.key) ? "rolled back" : record.taken.contains(f.key) ? "taken up" : f.elsewhere ? "not of the accepted work" : "open",
                            f.node.empty() ? std::string{"no node owns it"} : f.node, f.value, f.from.empty() ? std::string{} : ", raised on " + f.from, f.text);
     out += std::string{kEnd} + "\n";
     return out;

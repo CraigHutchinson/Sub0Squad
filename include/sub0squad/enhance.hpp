@@ -5,7 +5,9 @@
 /// nodes with that guidance, which also re-runs integration and validation. No model is called here.
 ///
 /// The rounds end by themselves. Each finding is taken once, and only when it was raised on the pass that was accepted: what an earlier pass said was
-/// answered by those after it, and a pass that was not taken speaks of work that is not there. What a round took up and did not land (the node was put back
+/// answered by those after it, and a pass that was not taken speaks of work that is not there. Nor is a worker's concern taken up when every file it names
+/// has been repaired by the validation since: that is not the work it was said of (calc-haiku-full-10: a page nothing started, repaired, and asked for again
+/// of two nodes). What a round took up and did not land (the node was put back
 /// to the version it had) is not asked of that node again in other words: such a matter is known by the node and the files it names (calc-haiku-full-6:
 /// three rounds re-opened one node for one untestable check, worded anew each time). A round that was taken back, or whose every node was put back, ends
 /// the stage.
@@ -28,7 +30,7 @@ struct RegisteredFinding
     int value = 1;
     std::string from{};
     std::set<std::string> files{};   ///< the plan's files it names: with the node, what the matter is
-    bool elsewhere = false;          ///< raised on a pass that is not the accepted one (replaced, or never taken): reported, never taken up
+    bool elsewhere = false;          ///< raised on work that is not the accepted one (a pass replaced or never taken, files repaired since): reported, never taken up
 };
 
 /// What `enhancement.json` holds: the rounds taken, every finding registered so far, the keys already taken up and the guidance still to apply.
@@ -53,7 +55,7 @@ struct Enhancement
 /// also each finding another node's files are needed for, whatever its reviewer proposed, registered for that node; and each concern a worker raised on an
 /// accepted node (its passes' `concerns.md`), for the node whose file it names, else for the node it was raised on. So nothing a worker said is lost once its
 /// node is accepted: the report lists it, and an enhancement round (none at scope `asked`) gives it to that node, one guidance line of at most half its room.
-/// Each says whether it was raised on another pass than its raiser's accepted one (`elsewhere`), and the plan's files it names.
+/// Each says whether it was raised on work that is not the accepted one (`elsewhere`), and the plan's files it names.
 [[nodiscard]] std::vector<RegisteredFinding> registeredFindings(const std::filesystem::path& sandbox);
 
 /// `record` once its latest round is over: `acceptedPass` gives the pass a node has accepted now (0: not known). A node still at the pass it was re-opened

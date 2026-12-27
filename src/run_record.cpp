@@ -119,6 +119,18 @@ std::expected<void, std::string> amendAccepted(const fs::path& dir, std::string_
     return accept(dir, node, texts, by);
 }
 
+std::map<std::string, std::string> acceptedBy(const fs::path& dir, std::string_view node)
+{
+    std::map<std::string, std::string> out;
+    const fs::path segment = RunStoreWriter::segmentPath(dir / "store", "accept-" + std::string{node});
+    std::error_code ec;
+    if (!fs::is_regular_file(segment, ec)) return out;
+    const LoadedRunStore loaded = loadRunStoreFiles({segment});
+    if (const auto* edits = loaded.store.state().extIf<sub0canvas::CanvasEditsState>())
+        for (const auto& edit : edits->edits) out[edit.path] = edit.by;
+    return out;
+}
+
 std::expected<void, std::string> restoreAccepted(const fs::path& dir, std::string_view node, const fs::path& keptList, const std::string& by)
 {
     ProjectTexts texts;

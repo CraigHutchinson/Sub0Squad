@@ -35,6 +35,8 @@ using ProjectTexts = std::map<std::string, std::string>;
 /// One accepted file of `node` changed (or added) by `by`.
 [[nodiscard]] std::expected<void, std::string> amendAccepted(const std::filesystem::path& workflowDir, std::string_view node, const std::string& path, const std::string& text,
                                                              const std::string& by);
+/// Who made each accepted file of `node` what it is now, by path: the `by` of the last change logged of it.
+[[nodiscard]] std::map<std::string, std::string> acceptedBy(const std::filesystem::path& workflowDir, std::string_view node);
 /// Takes back everything `node` had accepted.
 void withdrawAccepted(const std::filesystem::path& workflowDir, std::string_view node);
 /// Writes what `node` has accepted into `into`.

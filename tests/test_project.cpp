@@ -146,7 +146,7 @@ int main(int, char** argv)
         const RegisteredFinding old{"dev-b", "dev-b|p4", "said of an earlier pass", "", 3, "", {}, true};
         tried = nextRound({}, {page, {"dev-b", "dev-b|p5", "show the total", "", 2}, old}, 3, 1);
         CHECK(tried.taken.size() == 2 && !tried.taken.contains("dev-b|p4"));
-        CHECK(withEnhancementSection("", tried).contains("[not of the accepted pass] dev-b"));
+        CHECK(withEnhancementSection("", tried).contains("[not of the accepted work] dev-b"));
         tried.reopened = {{"dev-a", 4}, {"dev-b", 2}};
         CHECK(settledRound(tried, [](const std::string&) { return 4; }).unlanded.empty());   // not applied yet
         tried.pending.clear();
@@ -201,6 +201,14 @@ int main(int, char** argv)
         CHECK_EQ(ofAccepted.size(), std::size_t{3});
         for (const RegisteredFinding& r : ofAccepted) CHECK(r.elsewhere == !r.text.starts_with("a worker's concern"));
         CHECK(withEnhancementSection("", nextRound({}, withConcerns, 0, 1)).contains("[open] test-parse (value 2, raised on dev-parse): a worker's concern (missing)"));
+        // the validation repaired the file since: the concern is not of the work as it stands, until the node's own author changes the file again
+        const auto guard = [&] {
+            const auto all = registeredFindings(dir);
+            return std::ranges::any_of(all, [](const RegisteredFinding& r) { return r.node == "test-parse" && r.text.contains("the guard belongs") && r.elsewhere; });
+        };
+        CHECK(amendAccepted(dir, "test-parse", "tests/parse.test.mjs", "one\n", "test-parse").has_value() && !guard());
+        CHECK(amendAccepted(dir, "test-parse", "tests/parse.test.mjs", "two\n", "validator").has_value() && guard());
+        CHECK(amendAccepted(dir, "test-parse", "tests/parse.test.mjs", "three\n", "test-parse").has_value() && !guard());
         std::filesystem::remove_all(dir);
     }
     {   // after the build, a finding a reviewer registered re-opens its node once; integration runs again and the workflow succeeds
