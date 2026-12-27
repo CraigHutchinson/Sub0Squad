@@ -22,9 +22,9 @@ each hosted rung needs the owner's go-ahead and cap ([claude endpoint review](..
 
 | Rung | Product | qwen | Claude Haiku 5.5 | Claude Sonnet 5.6 | Gemini (`agy` 1.5.29) |
 |---|---|---|---|---|---|
-| 1 | The tiny calculator (`docs/proving/element-runs/request-calculator-tiny.txt`) | the gate (calc runs) | `asked` scope proven and accepted (`calc-haiku-13`, `-14`); full-polish/ambitious not yet: `calc-haiku-full-10` was built and validated with all 28 items accepted, then paused at the $10 cap in its enhancement round, which had re-opened 10 (2026-12-27); its product fails the usage test: a second ÷ clears the operator | after Haiku (cap $10) | proven: `gemini-4-hydrogen-low` (`asked` + `ambitious`, incl. post-cache-fix `hydrogen-3`/`full-2`: -50–55% input, -39–43% notional USD), `gemini-helium-low`, `gemini-4-neon-medium` ([review](../sessions/gemini-endpoint-review-2026-12-26.md)) |
+| 1 | The tiny calculator (`docs/proving/element-runs/request-calculator-tiny.txt`) | the gate (calc runs) | `asked` scope proven and accepted (`calc-haiku-13`, `-14`); full-polish/ambitious not yet: `calc-haiku-full-10` was built and validated with all 28 items accepted, then paused at the $10 cap in its enhancement round, which had re-opened 10 (2026-12-27); its product fails the usage test: a second ÷ clears the operator | after Haiku (cap $10) | proven: `gemini-4-hydrogen-low` (`asked` + `ambitious` + hardened smoke `calc-gemini-hydrogen-4`: 4/4 first-pass, 0 diagnostics, $0.43 notional), `gemini-helium-low`, `gemini-4-neon-medium` ([review](../sessions/gemini-endpoint-review-2026-12-26.md)) |
 | 1 (windows) | The same calculator as a C++ Qt program (`docs/proving/element-runs/request-calculator-qt.txt`, usage test `calculator-qt.accept.py`) | after its web form | proven and accepted by independent review (`calc-haiku-qt-3`, 2026-12-27) | after Haiku | after its web form |
-| 2 | Lylat Wars | after rung 1 | after rung 1 | after rung 1 | after rung 1 |
+| 2 | Lylat Wars (`docs/requests/lylat-wars-3d.txt`) | after rung 1 | after rung 1 | after rung 1 | `gemini-4-hydrogen-low` proven on `asked` (`lylat-gemini-hydrogen-1`: 22/22 accepted, 68/68 tests, 3/3 journeys, 0 diagnostics, $4.77) and `full-polish --scope ambitious` (`lylat-gemini-hydrogen-full-1`: 20/20 accepted, 61/61 tests, 5/5 journeys, 0 diagnostics, $3.10, one-shot 17m26s); `lylat-gemini-hydrogen-polish-1` (`--polish high`, `28b474dc`) proved `burst` contact sheets + 3D `craft` telemetry then paused in `validate` to preserve last 4% weekly quota; `gemini-4-neon-medium` (`lylat-gemini-neon-1`) completed `design` cleanly and paused in `plan` ready to resume after weekly reset ([review](../sessions/gemini-endpoint-review-2026-12-26.md)) |
 
 **Order of runs on a rung (owner, 2026-12-24).** Haiku-class runs, with `--harness-diagnostics`, until the diagnostics and the clean-run bar are quiet;
 then one Sonnet check and one Opus check, in that order. Larger models get a minimal set of calculator runs unless their findings justify more: the
@@ -70,10 +70,7 @@ It models solids and parts, not organic shapes.
 
 ## Later
 
-- **Polish, ideation & enhancement prompt patterns (owner, 2026-12-26; [issue #16](https://github.com/CraigHutchinson/Sub0Squad/issues/16)):** evaluate snippets and patterns from the verbatim
-  [Anthropic dev polish prompt reference](../tooling/anthropic-dev-polish-prompt.md) (reference-first rough slice, render/zoom/frame-to-frame inspection,
-  rebuild-over-tweak permission, first-draft + fresh picky-expert critique pass, quick preview vs sharp final render, and final weakness/unchecked report)
-  for Sub0Squad's polish, ideation, enhancement, and review workflows.
+- **Polish, ideation & enhancement prompt patterns (owner, 2026-12-26; [issue #16](https://github.com/CraigHutchinson/Sub0Squad/issues/16)):** Phases 1–3 of [polish-enhancement-cycle-design.md](../sessions/polish-enhancement-cycle-design.md) landed in `28b474dc` (decoupled `--polish none|standard|high|max`, Layer 4 active fresh-context craft critic with kit craft rubrics and `REBUILD PERMITTED`, persisted `minor` visual findings, multi-frame `burst` contact sheets + `goto` multi-stage journeys, and 3D `craft` telemetry). Next: complete the paired A/B `enhance` proof (`lylat-gemini-hydrogen-polish-1` vs `lylat-gemini-hydrogen-full-1`) once weekly Gemini quota resets.
 - **Workflow:** carry a slice's findings, decisions and requirements into the next; guidance that changes behaviour amends the card; concerns on a passing
   attempt are read; disputes of one clause are capped; a reply with no file says so on retry; repeated replies are detected and a retry sees a short pass
   history; an end marker may be implied; the planner triages a node that keeps failing.

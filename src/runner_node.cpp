@@ -511,7 +511,8 @@ const captureBurst = async (name, count, intervalMs) => {
     return btoa(text);
   }, frames);
   const sn = String(name).replace(/[^a-zA-Z0-9_-]/g, '-');
-  writeFileSync('drive-' + sn + '-burst.png', Buffer.from(sheetB64, 'base64'));
+  const outName = sn.endsWith('-burst') ? 'drive-' + sn + '.png' : 'drive-' + sn + '-burst.png';
+  writeFileSync(outName, Buffer.from(sheetB64, 'base64'));
 };
 const runStep = async (step, fails, notes) => {
   const act = step.action || '';

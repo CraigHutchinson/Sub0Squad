@@ -162,3 +162,17 @@ Register `hydrogen`, `helium`, `neon`, `plan-hydrogen`, and `plan-neon` against 
 ```
 
 Note on budget caps: `gemini_bridge.py` tracks notional API list price from `prices.json` because `agy` reports tokens rather than billed USD on subscription accounts. Adjust caps accordingly and check `agy usage` between runs.
+
+## Rung 2 Proving & Polish Cycle Addendum (2026-12-27)
+
+After four codebase hardening/DRY audit passes (`d09b43f0`, `acfb91c9`, `c4eabda4` — fixing `openMeasured()` Chrome leak on stub timeout, adding shared `withPage`/`withMeasured`, terminal-workflow store eviction, `onShimStart` cancellation guard, shared `bridge_core.py` helpers, and `removeTree` across NTFS/fuseblk):
+
+| Run | Model | Process / Flags | Result | Key Metrics | Notes |
+|---|---|---|---|---|---|
+| `calc-gemini-hydrogen-4` | `gemini-4-hydrogen-low` | `planned --scope asked` | **PASS** (3m 1s) | 4/4 first-pass (rework 0.0), 19 calls, \$0.43 notional, 0 diagnostics | Hardened-build smoke check on `c4eabda4` |
+| `lylat-gemini-hydrogen-1` | `gemini-4-hydrogen-low` | `planned --scope asked` | **PASS** | 22/22 accepted (20 first-pass), 68/68 tests, 3/3 journeys, 98 calls, \$4.77 notional, 0 diagnostics | Exposed `openMeasured` Chrome leak on `test-app-main` stub run (`d09b43f0`); retry passed cleanly |
+| `lylat-gemini-hydrogen-full-1` | `gemini-4-hydrogen-low` | `full-polish --scope ambitious` | **PASS** (17m 26s, one-shot) | 20/20 accepted (18 first-pass, rework 0.13), 61/61 tests, 5/5 journeys, 77 calls, \$3.10 notional, 0 diagnostics | Control baseline for Polish Cycle A/B; exposed passive `enhance` stub, diagonal starline, smooth icosahedrons |
+| `lylat-gemini-hydrogen-polish-1` | `gemini-4-hydrogen-low` | `full-polish --scope ambitious --polish high` (`28b474dc`) | **Paused in `validate`** (to preserve last 4% weekly quota) | 18/18 accepted, 12 screenshots incl. 3-frame `burst` contact sheets, `measure.json` `craft: {totalMeshes: 94, unsculptedPrimitives: 78, starCollinearity: 0}` | Proved Phase 3 `burst` contact sheets & 3D `craft` telemetry live; resume `w-000001` after quota reset to complete active `enhance` rounds |
+| `lylat-gemini-neon-1` | `gemini-4-neon-medium` | `full-polish --scope ambitious` | **Paused in `plan`** (`design` accepted) | `design.md` 85 KB, `design-vision.md` 11.5 KB, `design-brief.md` 15.4 KB, 0 diagnostics | Preserved cleanly in `out/proving/e2e/lylat-gemini-neon-1`; resume `w-000001` after weekly quota reset (`2027-01-02`) |
+
+Operational note: when starting `gemini_bridge.py` on hosts that have both `/snap/bin/agy` and `~/.local/bin/agy`, pass `--cli ~/.local/bin/agy` (or put `~/.local/bin` first on `PATH`) because snap-confined `/snap/bin/agy` uses a private `/tmp` mount namespace and cannot read `/tmp/s0q-gemini-*/settings.json`.
