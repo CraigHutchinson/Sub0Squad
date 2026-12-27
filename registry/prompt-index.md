@@ -38,6 +38,11 @@ Call sites are by file, not line. This index is not embedded in the binary. The 
 | `scope/ambitious` | How far a run may go: beyond the expected | one paragraph; part of design and polish prompts | `prompts.cpp` | - | none |
 | `designer/polish-system` | Polish pass over a converged design | gaps and depth, and what the design says against the brief; not a redesign | `designer.cpp` | - | none |
 | `designer/system` | Divide ONE module into its parts | module boundaries; writes no code | `designer.cpp`; census | - | none |
+| `enhancer/critique-system` | Fresh-context expert craft critique over rendered screenshots, measurements, and module ownership | structured craft score, targeted tweak/rebuild findings, and honest remaining weaknesses | `enhancer.cpp`; census | - | `rubric` |
+| `enhancer/rubric-web-3d` | 3D WebGL / Three.js craft rubric for active polish critique | geometry, materials, scatter, lighting, motion | `enhancer.cpp`; census | - | none |
+| `enhancer/rubric-web-app` | Web UI craft rubric for active polish critique | hierarchy, affordances, responsiveness | `enhancer.cpp`; census | - | none |
+| `enhancer/rubric-cpp-qt-app` | Native Qt desktop craft rubric for active polish critique | native layout, focus, contrast, resize | `enhancer.cpp`; census | - | none |
+| `enhancer/rubric-default` | Default cross-discipline craft rubric for active polish critique | general polish and fidelity | `enhancer.cpp`; census | - | none |
 | `planner/kit-index` | Kit list and catalogue rules for the planner | which Kit, and inspect before planning | `planner.cpp` | - | `index` |
 | `planner/module-card-system` | Write the test and dev cards for one leaf module | that leaf only; the design is fixed | `planner.cpp` | - | none (includes `planner/module-card-form`) |
 | `planner/module-card-form` | JSON shape of a module's two items | format only, without what the harness sets (`deps`) | - | `planner/module-card-system` | none (partial) |

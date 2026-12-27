@@ -14,6 +14,7 @@
 #include "sub0squad/fixtures.hpp"
 #include "sub0squad/harness_diagnostics.hpp"
 #include "sub0squad/kit_snapshot.hpp"
+#include "sub0squad/prompts.hpp"
 #include "sub0squad/review.hpp"
 
 #include <algorithm>
@@ -1015,7 +1016,8 @@ std::string substituted(std::string arg, const WorkflowRecord& wf, const std::st
 {
     const std::string& request = wf.spec.taskText.empty() ? wf.spec.task : wf.spec.taskText;
     const std::string cap = std::to_string(wf.spec.maxTokensGiven ? wf.spec.maxTokens : 0);   // 0: the run set no cap
-    const std::pair<const char*, const std::string*> names[] = {{"${task}", &wf.spec.task}, {"${sandbox}", &wf.spec.sandboxDir}, {"${workflow}", &wf.id}, {"${engine}", &engineArg}, {"${request}", &request}, {"${maxTokens}", &cap}, {"${scope}", &wf.spec.scope}};
+    const std::string polish = wf.spec.polish.empty() ? polishLevel("", wf.spec.scope).name : wf.spec.polish;
+    const std::pair<const char*, const std::string*> names[] = {{"${task}", &wf.spec.task}, {"${sandbox}", &wf.spec.sandboxDir}, {"${workflow}", &wf.id}, {"${engine}", &engineArg}, {"${request}", &request}, {"${maxTokens}", &cap}, {"${scope}", &wf.spec.scope}, {"${polish}", &polish}};
     for (const auto& [name, value] : names)
         for (std::size_t at = arg.find(name); at != std::string::npos; at = arg.find(name, at + value->size())) arg.replace(at, std::string_view{name}.size(), *value);
     return arg;

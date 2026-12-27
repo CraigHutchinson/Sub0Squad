@@ -54,6 +54,7 @@ Done work lives in `git log`; retired docs live in [archive.md](archive.md).
 | [sessions/kit-modularity-plan-2026-12-24.md](sessions/kit-modularity-plan-2026-12-24.md) | Built: the kits' measured duplication, why parts and generated rules and not inheritance, and what is left |
 | [sessions/requirements-layer-2026-12-24.md](sessions/requirements-layer-2026-12-24.md) | Design: one requirements layer for product and harness rules, each item with an origin, a standing earned from evidence, contests and a record traceable from the canvas; a phased plan |
 | [sessions/visual-evidence.md](sessions/visual-evidence.md) | Design: visual checks with meaning, and a seeing reviewer to keep them honest |
+| [sessions/polish-enhancement-cycle-design.md](sessions/polish-enhancement-cycle-design.md) | Approved design: decoupled `--polish` lever, active fresh-context craft critique, kit craft rubrics, burst capture, worst-first enhancement rounds, and honest weakness report |
 | [sessions/vertical-slices-roadmap.md](sessions/vertical-slices-roadmap.md) | The next phases: plan feedback, then one reviewed vertical slice at a time |
 | [../registry/prompt-index.md](../registry/prompt-index.md) | Purpose, remit and call sites of every prompt file |
 | [architecture/kit-core.md](architecture/kit-core.md) | Build design for the kit core: types, gate flow, judgement and the ordered steps |

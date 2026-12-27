@@ -1346,6 +1346,9 @@ static int llmValidator(const std::vector<std::string>& args)
         if (!finalVis.findings.empty()) reportMd << finalVis.findings;
         reportMd << "\n";
         if (!finalVis.passed && driveStrict) ++unresolvedCount;
+        // Persist any visual findings (including `minor` aesthetic findings from a passing verdict) so the enhancement stage can act on them.
+        if (!finalVis.findings.empty()) (void)files::writeFile(dir / "visual-findings.txt", finalVis.findings);
+        else { std::error_code vec; fs::remove(dir / "visual-findings.txt", vec); }
     }
 
     if (!moduleTests.empty()) {   // the modules' own tests, run once more on the product as delivered: the report says what they did, not what they were meant to do

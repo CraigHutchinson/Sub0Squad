@@ -147,6 +147,85 @@ export async function geometry(page) {
   })()`);
 }
 
+/** 3D point-cloud collinearity (largest covariance eigenvalue / trace, in [1/3, 1]): ~0.33 for isotropic 3D scatter, >0.92 for a degenerate 1D line. */
+export function pointCollinearity(coords) {
+  const n = Math.floor((coords?.length ?? 0) / 3);
+  if (n < 4) return 0;
+  let mx = 0, my = 0, mz = 0;
+  for (let i = 0; i < n; i++) { mx += coords[i * 3]; my += coords[i * 3 + 1]; mz += coords[i * 3 + 2]; }
+  mx /= n; my /= n; mz /= n;
+  let c00 = 0, c01 = 0, c02 = 0, c11 = 0, c12 = 0, c22 = 0;
+  for (let i = 0; i < n; i++) {
+    const x = coords[i * 3] - mx, y = coords[i * 3 + 1] - my, z = coords[i * 3 + 2] - mz;
+    c00 += x * x; c01 += x * y; c02 += x * z; c11 += y * y; c12 += y * z; c22 += z * z;
+  }
+  const trace = c00 + c11 + c22;
+  if (trace <= 1e-12) return 0;
+  let vx = c00 >= c11 && c00 >= c22 ? 1 : 0.3, vy = c11 > c00 && c11 >= c22 ? 1 : 0.4, vz = c22 > c00 && c22 > c11 ? 1 : 0.5;
+  for (let it = 0; it < 16; it++) {
+    const nx = c00 * vx + c01 * vy + c02 * vz;
+    const ny = c01 * vx + c11 * vy + c12 * vz;
+    const nz = c02 * vx + c12 * vy + c22 * vz;
+    const len = Math.hypot(nx, ny, nz);
+    if (len <= 1e-12) break;
+    vx = nx / len; vy = ny / len; vz = nz / len;
+  }
+  const lambda = vx * (c00 * vx + c01 * vy + c02 * vz) + vy * (c01 * vx + c11 * vy + c12 * vz) + vz * (c02 * vx + c12 * vy + c22 * vz);
+  return Math.max(0, Math.min(1, lambda / trace));
+}
+
+/** Scene geometry craft telemetry: mesh/vertex counts, unsculpted low-poly primitive counts, and worst 3D point-cloud collinearity. */
+export async function craft(page) {
+  const raw = await page.eval(`(() => {
+    const m = window.__measure;
+    const PRIMS = new Set(['BoxGeometry', 'SphereGeometry', 'IcosahedronGeometry', 'OctahedronGeometry', 'DodecahedronGeometry', 'TetrahedronGeometry', 'ConeGeometry', 'CylinderGeometry']);
+    let totalMeshes = 0, totalVertices = 0, maxMeshVertices = 0, unsculptedPrimitives = 0, pointsCount = 0;
+    const clouds = [];
+    for (const o of m.subjects(m.scene)) {
+      o.traverse((c) => {
+        if (c.isMesh && c.visible) {
+          totalMeshes++;
+          const pos = c.geometry?.attributes?.position;
+          const verts = pos?.count ?? 0;
+          totalVertices += verts;
+          if (verts > maxMeshVertices) maxMeshVertices = verts;
+          const type = c.geometry?.type ?? '';
+          if (PRIMS.has(type) && verts > 0) {
+            if ((type === 'SphereGeometry' || type === 'IcosahedronGeometry' || type === 'OctahedronGeometry' || type === 'DodecahedronGeometry') && pos?.array) {
+              const step = Math.max(1, Math.floor(verts / 64));
+              let rMin = Infinity, rMax = 0;
+              for (let i = 0; i < verts; i += step) {
+                const r = Math.hypot(pos.array[i * 3], pos.array[i * 3 + 1], pos.array[i * 3 + 2]);
+                if (r < rMin) rMin = r;
+                if (r > rMax) rMax = r;
+              }
+              if (rMax > 0 && (rMax - rMin) / rMax < 0.01) unsculptedPrimitives++;
+            } else if (verts <= 64) {
+              unsculptedPrimitives++;
+            }
+          }
+        }
+        if (c.isPoints && c.visible) {
+          pointsCount++;
+          const pos = c.geometry?.attributes?.position;
+          const count = pos?.count ?? 0;
+          if (count >= 4 && pos?.array) {
+            const step = Math.max(1, Math.floor(count / 300));
+            const sample = [];
+            for (let i = 0; i < count; i += step) sample.push(pos.array[i * 3], pos.array[i * 3 + 1], pos.array[i * 3 + 2]);
+            clouds.push(sample);
+          }
+        }
+      });
+    }
+    return { totalMeshes, totalVertices, maxMeshVertices, unsculptedPrimitives, pointsCount, clouds };
+  })()`);
+  let starCollinearity = 0;
+  for (const sample of raw.clouds ?? []) starCollinearity = Math.max(starCollinearity, pointCollinearity(sample));
+  return { totalMeshes: raw.totalMeshes, totalVertices: raw.totalVertices, maxMeshVertices: raw.maxMeshVertices,
+    unsculptedPrimitives: raw.unsculptedPrimitives, pointsCount: raw.pointsCount, starCollinearity: Number(starCollinearity.toFixed(3)) };
+}
+
 // ---- analyses of sampled frames (pure) ----
 
 const sub = (a, b) => a.map((v, i) => v - b[i]);
@@ -231,6 +310,8 @@ export function judge(m) {
     const level = Math.max(...m.subject.restTurn.map(Math.abs));
     if (level > 0.09) out.push(finding('not-level', 'minor', `${Math.round(level * 57.3)} degrees of turn remain after input stops`, {}));
   }
+  if (m.craft && m.craft.pointsCount > 0 && m.craft.starCollinearity > 0.92)
+    out.push(finding('collinear-points', 'minor', `point cloud / starfield is nearly collinear (linearity ${m.craft.starCollinearity}): distribute points across 3D volume`, m.craft));
   return out;
 }
 
@@ -251,7 +332,7 @@ export async function inspect(page, { start, keys = ['ArrowRight', 'ArrowLeft', 
   if (start) await start(page);
   await wait(1200);
   const cov = await coverage(page);
-  const measured = { visibility: await visibility(page), coverage: cov.cells, surface: cov.surface, subject: null };
+  const measured = { visibility: await visibility(page), coverage: cov.cells, surface: cov.surface, craft: await craft(page), subject: null };
   const idle = await record(page, holdMs);   // before any input: the pose that counts as level and at rest
   let best = null;
   const worked = [];

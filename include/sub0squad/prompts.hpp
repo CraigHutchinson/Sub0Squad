@@ -64,6 +64,21 @@ inline constexpr std::string_view kDefaultScope = "relevant";
 /// The level of that name; the default for "" or an unknown one.
 [[nodiscard]] ScopeLevel scopeLevel(std::string_view name);
 
+/// The polish lever: how deeply a run critiques and refines its validated draft. Orthogonal to `ScopeLevel` (feature breadth).
+/// `none`, `standard`, `high`, or `max`; empty derives from `scopeFallback` for backward compatibility.
+struct PolishLevel
+{
+    std::string name;
+    int critiqueRounds = 0;    ///< active fresh-context craft critique + rebuild cycles after validation
+    int minValue = 2;          ///< minimum finding value (1..3) to act on
+    int maxNodesPerRound = 3;  ///< worst-first blast-radius cap per enhancement round (0 = unlimited)
+    bool allowRebuild = false; ///< permit discarding and rebuilding weak components rather than micro-tweaking
+    bool finalAudit = false;   ///< record honest remaining weaknesses / unchecked areas in report.md
+};
+[[nodiscard]] bool knownPolish(std::string_view name);
+/// Resolves `name` (`none`, `standard`, `high`, `max`); when empty or unknown, derives from `scopeFallback`.
+[[nodiscard]] PolishLevel polishLevel(std::string_view name, std::string_view scopeFallback = kDefaultScope);
+
 /// `text` as it can be shown in about `room` bytes without ending anything part-way. It is returned unchanged if it fits; else trailing space and runs of
 /// blank lines go; else whole lines leave from the middle, so what began and what ended it (a command's error is at either end) stay, and the number left out
 /// is said. A single line longer than the room is cut at a space. The room is a target: the note about what was left out is extra.

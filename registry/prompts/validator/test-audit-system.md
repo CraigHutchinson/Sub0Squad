@@ -32,6 +32,7 @@ Audit the assembled `product/` sources, existing L1 test list, and any browser/r
      - In a `tests/sys-*` file, exercise each viewport size and input method the request or the Kit names; check the visibility, hit targets and bounds of essential controls and information (a journey cannot set a viewport), with the longest value each element can show in place too.
      - Does the app run with zero uncaught exceptions or `console.error` (`page.errors.length === 0`)?
      - Do key end-to-end user journeys work from start to completion/restart?
+     - For animated, 3D, or multi-stage apps, include named `screenshot` steps covering each distinct stage/environment (using `goto` such as `"?stage=2"` or stage controls where supported) and at least one `burst` step during live motion to verify back-to-back frame continuity and catch flicker or Z-fighting.
 {{/window}}
 3. **Obligations**: every requirement of the request has a journey or a sys test that names it. An input effect is asserted in a sys test by reading state before and after the input and comparing it with an idle control of the same length; a changing picture alone also passes on idle animation.
 

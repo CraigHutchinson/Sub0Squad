@@ -447,6 +447,7 @@ int parseWorkflowFlags(int argc, char** argv, int from, WorkflowSpec& spec)
         else if (a == "--harness-diagnostics") spec.harnessDiagnostics = true;
         else if (a == "--executor") spec.executor = val();
         else if (a == "--scope") spec.scope = val();
+        else if (a == "--polish") spec.polish = val();
         else if (a == "--loop-script") {
             const std::string file = val();
             const std::string text = slurpFile(file);

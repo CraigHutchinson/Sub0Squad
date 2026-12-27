@@ -12,7 +12,7 @@ try {
   copyFileSync(new URL('../registry/kits/web/3d@1/files/tests/helpers/measure.mjs', import.meta.url), join(laid, 'measure.mjs'));
   copyFileSync(new URL('../registry/parts/browser/files/tests/helpers/browser.mjs', import.meta.url), join(laid, 'browser.mjs'));
   const measureUrl = pathToFileURL(join(laid, 'measure.mjs')).href;
-  const { kinematics, controlled, settleTime, penetrations, judge, expect } = await import(measureUrl);
+  const { kinematics, controlled, settleTime, penetrations, pointCollinearity, judge, expect } = await import(measureUrl);
   const { findChrome } = await import(pathToFileURL(join(laid, 'browser.mjs')).href);
 
   const frame = (t, objects) => ({ t, objects: Object.fromEntries(Object.entries(objects).map(([id, [x, roll]]) => [id, { p: [x, 0, 0], r: [0, 0, roll] }])) });
@@ -36,6 +36,16 @@ try {
   assert.deepEqual(kinds, ['invisible', 'surface', 'penetration', 'not-level']);
   assert.equal(expect({ subject: { peakSpeed: 5 } }, [{ path: 'subject.peakSpeed', min: 1, max: 10 }]).length, 0);
   assert.equal(expect({ subject: null }, [{ path: 'subject.peakSpeed', min: 1 }]).length, 1, 'nothing measured fails');
+
+  // 3D point-cloud collinearity detects degenerate 1D starlines while passing organic 3D clouds.
+  const lineStars = [];
+  for (let i = 0; i < 60; i++) lineStars.push(i * 2, i * 2, -i * 2);
+  const cloudStars = [];
+  for (let i = 0; i < 60; i++) cloudStars.push(Math.sin(i * 1.7) * 50, Math.cos(i * 2.3) * 50, Math.sin(i * 3.1 + 1) * 50);
+  assert.ok(pointCollinearity(lineStars) > 0.95, `expected collinear line > 0.95, got ${pointCollinearity(lineStars)}`);
+  assert.ok(pointCollinearity(cloudStars) < 0.55, `expected 3D cloud < 0.55, got ${pointCollinearity(cloudStars)}`);
+  assert.ok(judge({ craft: { pointsCount: 1, starCollinearity: 0.99 } }).some((f) => f.kind === 'collinear-points'));
+  assert.ok(!judge({ craft: { pointsCount: 1, starCollinearity: 0.38 } }).some((f) => f.kind === 'collinear-points'));
 
   // A rejecting openMeasured()/withMeasured() (e.g. a TDD stub page with no Three.js scene) or throwing withPage() must close Chrome so node --test exits cleanly.
   if (findChrome()) {

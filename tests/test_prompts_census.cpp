@@ -311,6 +311,11 @@ int main()
     census("architect.rejected-retry", "marked", renderPrompt("architect/rejected-retry", {{"error", "@@error@@"}}));
     census("reviewer.rejected-retry", "marked", renderPrompt("reviewer/rejected-retry", {{"error", "@@error@@"}}));
     census("designer.system", "constant", renderPrompt("designer/system"));
+    census("enhancer.critique-system", "marked", renderPrompt("enhancer/critique-system", {{"rubric", "@@rubric@@"}}));
+    census("enhancer.rubric-web-3d", "constant", renderPrompt("enhancer/rubric-web-3d"));
+    census("enhancer.rubric-web-app", "constant", renderPrompt("enhancer/rubric-web-app"));
+    census("enhancer.rubric-cpp-qt-app", "constant", renderPrompt("enhancer/rubric-cpp-qt-app"));
+    census("enhancer.rubric-default", "constant", renderPrompt("enhancer/rubric-default"));
 
     census("planner.module-card-system", "constant", renderPrompt("planner/module-card-system", {{"cardBudget", "@@cardBudget@@"}}));
     census("planner.revision", "one", renderPrompt("planner/revision", {{"previous", "## dev-a\ncontract: f() returns 1\n"}, {"findings", "- [interface] add g()\n"}}));

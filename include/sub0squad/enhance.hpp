@@ -31,6 +31,18 @@ struct RegisteredFinding
     std::string from{};
     std::set<std::string> files{};   ///< the plan's files it names: with the node, what the matter is
     bool elsewhere = false;          ///< raised on work that is not the accepted one (a pass replaced or never taken, files repaired since): reported, never taken up
+    std::string mode{};              ///< optional craft disposition: "tweak" or "rebuild"
+    std::string screenshot{};        ///< optional rendered frame filename this finding cites
+};
+
+/// Parsed output of a fresh-context craft critique (`enhancer/critique-system`).
+struct CraftCritique
+{
+    int score = 0;                   ///< 1..10 overall craft score, 0 when omitted
+    bool judged = false;             ///< true when a POLISH_VERDICT line was parsed
+    bool converged = false;          ///< true when POLISH_VERDICT: converged
+    std::vector<RegisteredFinding> findings;
+    std::vector<std::string> stillWeak;
 };
 
 /// What `enhancement.json` holds: the rounds taken, every finding registered so far, the keys already taken up and the guidance still to apply.
@@ -44,7 +56,9 @@ struct Enhancement
     std::set<std::string> rolledBack;             ///< taken keys whose round was taken back: not tried again, and reported as that
     std::map<std::string, int> reopened;          ///< the nodes the latest round re-opened, each with the pass it had accepted then
     std::map<std::string, std::set<std::string>> unlanded;   ///< by node, the files named by what was taken up for it and did not land
-    bool ended = false;                           ///< no more rounds: the last one was taken back, or none of its nodes was improved
+    std::vector<int> craftScores;                 ///< round-by-round 1..10 scores from fresh expert critique
+    std::vector<std::string> stillWeak;           ///< honest remaining weaknesses or unchecked areas reported by the latest critique
+    bool ended = false;                           ///< no more rounds: converged, diminishing returns, taken back, or none of its nodes was improved
 
     [[nodiscard]] std::string toJson() const;
     /// An empty record when `text` is not one.
@@ -62,9 +76,17 @@ struct Enhancement
 /// with was put back, so what the round took up for it did not land; when that is every node, the stage ends.
 [[nodiscard]] Enhancement settledRound(Enhancement record, const std::function<int(const std::string&)>& acceptedPass);
 
+/// Parses the structured reply of `enhancer/critique-system` (`CRAFT_SCORE`, `POLISH_VERDICT`, `CRAFT_FINDING`, `STILL_WEAK`).
+[[nodiscard]] CraftCritique parseCraftCritique(std::string_view text, const struct Plan* plan = nullptr);
+
+/// Records a fresh critique's score and remaining weaknesses into `record`, applying progress-based stopping (converged or non-improving score across rounds).
+void applyCritique(Enhancement& record, const CraftCritique& critique);
+
 /// The next round after `previous` (settled): guidance per node for the findings of accepted passes not yet taken whose value is at least `minValue`, but
-/// those whose matter did not land before; nothing once `rounds` have been taken or the stage has ended. A node's guidance stays within `limit` characters (the retry guidance limit); what does not fit waits for a later round.
-[[nodiscard]] Enhancement nextRound(const Enhancement& previous, const std::vector<RegisteredFinding>& found, int rounds, int minValue, std::size_t limit = 4000);
+/// those whose matter did not land before; nothing once `rounds` have been taken or the stage has ended. A node's guidance stays within `limit` characters
+/// (the retry guidance limit); when `maxNodes > 0`, at most `maxNodes` highest-value nodes are re-opened per round; what does not fit waits for a later round.
+[[nodiscard]] Enhancement nextRound(const Enhancement& previous, const std::vector<RegisteredFinding>& found, int rounds, int minValue, std::size_t limit = 4000,
+                                    std::size_t maxNodes = 0, bool allowRebuild = false);
 
 /// The report's section on enhancements: every registered finding and whether it was taken up. Replaces an earlier section of the same report.
 [[nodiscard]] std::string withEnhancementSection(const std::string& report, const Enhancement& record);

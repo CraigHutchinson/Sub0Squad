@@ -18,6 +18,7 @@
 #include <cstdlib>
 #include <format>
 #include <print>
+#include <sstream>
 
 namespace sub0squad {
 
@@ -28,6 +29,7 @@ namespace {
 constexpr std::string_view kBegin = "<!-- sub0squad:enhancements -->";
 constexpr std::string_view kEnd = "<!-- /sub0squad:enhancements -->";
 constexpr std::string_view kAsk = "Improve what the review registered for later, keeping the contract and every passing behaviour:";
+constexpr std::string_view kRebuildNote = "\n[REBUILD PERMITTED: if small tweaks still look weak or primitive, discard and rebuild this component cleanly with higher craft while preserving its public contract and passing tests.]";
 /// What a worker's concern may take of a node's guidance (`nextRound`'s 4000): half, so the review's own findings still fit beside it.
 constexpr std::size_t kConcernRoom = 2000;
 /// A concern is worth more than a finding a review rated 1: a worker stopped short of what it was asked for it, or proposed better.
@@ -81,6 +83,8 @@ std::string Enhancement::toJson() const
             w.endArray();
         }
         if (f.elsewhere) w.kvBool("elsewhere", true);
+        if (!f.mode.empty()) w.kv("mode", f.mode);
+        if (!f.screenshot.empty()) w.kv("screenshot", f.screenshot);
         w.endObject();
     }
     w.endArray().key("taken").beginArray();
@@ -99,7 +103,18 @@ std::string Enhancement::toJson() const
         for (const std::string& file : files) w.str(file);
         w.endArray();
     }
-    w.endObject().kvBool("ended", ended).endObject();
+    w.endObject();
+    if (!craftScores.empty()) {
+        w.key("craftScores").beginArray();
+        for (int s : craftScores) w.num(static_cast<std::int64_t>(s));
+        w.endArray();
+    }
+    if (!stillWeak.empty()) {
+        w.key("stillWeak").beginArray();
+        for (const std::string& s : stillWeak) w.str(s);
+        w.endArray();
+    }
+    w.kvBool("ended", ended).endObject();
     return w.take() + "\n";
 }
 
@@ -122,6 +137,8 @@ Enhancement Enhancement::fromJson(const std::string& text)
                         for (auto file : entry.value().get_array()) files.insert(json::toString(file.value()));
                     }
                 }
+                else if (key == "craftScores") { for (auto s : f.value().get_array()) out.craftScores.push_back(static_cast<int>(static_cast<std::int64_t>(s.value().get_int64()))); }
+                else if (key == "stillWeak") { for (auto s : f.value().get_array()) out.stillWeak.push_back(json::toString(s.value())); }
                 else if (key == "ended") out.ended = f.value().get_bool();
                 else if (key == "registered") {
                     for (auto row : f.value().get_array()) {
@@ -135,6 +152,8 @@ Enhancement Enhancement::fromJson(const std::string& text)
                             else if (k == "from") r.from = json::toString(part.value());
                             else if (k == "files") { for (auto file : part.value().get_array()) r.files.insert(json::toString(file.value())); }
                             else if (k == "elsewhere") r.elsewhere = part.value().get_bool();
+                            else if (k == "mode") r.mode = json::toString(part.value());
+                            else if (k == "screenshot") r.screenshot = json::toString(part.value());
                             else if (k == "value") r.value = static_cast<int>(static_cast<std::int64_t>(part.value().get_int64()));
                         }
                         out.registered.push_back(std::move(r));
@@ -191,8 +210,129 @@ std::vector<RegisteredFinding> registeredFindings(const fs::path& sandbox)
             add({node, key, text, "", kConcernValue, node == raiser ? std::string{} : raiser}, held.place, true);
         }
     }
+    // Persisted visual review findings (including `minor` aesthetic findings from passing validation rounds).
+    if (const std::string visText = files::slurp(sandbox / "visual-findings.txt"); !visText.empty() && plan) {
+        std::istringstream in(visText);
+        for (std::string line; std::getline(in, line);) {
+            const auto b = line.find_first_not_of(" \t-*`");
+            if (b == std::string::npos) continue;
+            line.erase(0, b);
+            if (!line.starts_with("VISUAL_FINDING")) continue;
+            std::vector<std::string> parts;
+            std::istringstream ps(line);
+            for (std::string seg; std::getline(ps, seg, '|');) {
+                const auto f = seg.find_first_not_of(" \t\r");
+                const auto l = seg.find_last_not_of(" \t\r");
+                parts.push_back(f == std::string::npos ? std::string{} : seg.substr(f, l - f + 1));
+            }
+            if (parts.size() < 4 || parts[3].empty()) continue;
+            const std::string& sev = parts[1];
+            const std::string& shot = parts[2];
+            const std::string& desc = parts[3];
+            std::string node = concernOwner(&*plan, "", desc);
+            if (node.empty()) {
+                for (const WorkItem& it : plan->items)
+                    if (workOf(it) == Work::code) node = it.id;   // entry/last code node owns unanchored UI/visual polish
+            }
+            if (node.empty()) continue;
+            const int val = sev == "blocking" ? 3 : sev == "major" ? 3 : 2;
+            const std::string key = node + "|visual-" + fingerprintOf(desc, shot);
+            RegisteredFinding rf{node, key, "visual review (" + sev + ", " + shot + "): " + desc, shot, val, "visual-reviewer", filesNamed(&*plan, desc), false, "tweak", shot};
+            if (seen.insert(rf.key).second) out.push_back(std::move(rf));
+        }
+    }
     std::ranges::sort(out, [](const RegisteredFinding& a, const RegisteredFinding& b) { return a.value != b.value ? a.value > b.value : a.key < b.key; });
     return out;
+}
+
+CraftCritique parseCraftCritique(std::string_view text, const Plan* plan)
+{
+    CraftCritique out;
+    const auto trim = [](std::string_view s) {
+        const auto a = s.find_first_not_of(" \t\r");
+        if (a == std::string_view::npos) return std::string{};
+        const auto b = s.find_last_not_of(" \t\r");
+        return std::string{s.substr(a, b - a + 1)};
+    };
+    const auto lower = [](std::string s) {
+        for (char& c : s) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        return s;
+    };
+    std::istringstream in{std::string{text}};
+    for (std::string line; std::getline(in, line);) {
+        const auto b = line.find_first_not_of(" \t-*`");
+        if (b == std::string::npos) continue;
+        line.erase(0, b);
+        if (line.starts_with("CRAFT_SCORE:")) {
+            const int v = std::atoi(trim(std::string_view{line}.substr(12)).c_str());
+            if (v >= 1 && v <= 10) out.score = v;
+        } else if (line.starts_with("POLISH_VERDICT:")) {
+            const std::string word = lower(trim(std::string_view{line}.substr(15)));
+            if (word.starts_with("converged") || word.starts_with("pass")) { out.judged = true; out.converged = true; }
+            else if (word.starts_with("improve") || word.starts_with("revise") || word.starts_with("fail")) { out.judged = true; out.converged = false; }
+        } else if (line.starts_with("STILL_WEAK")) {
+            const auto bar = line.find('|');
+            const auto colon = line.find(':');
+            const std::size_t sep = bar != std::string::npos ? bar : colon;
+            if (sep != std::string::npos) {
+                const std::string w = trim(std::string_view{line}.substr(sep + 1));
+                if (!w.empty() && lower(w) != "none") out.stillWeak.push_back(w);
+            }
+        } else if (line.starts_with("CRAFT_FINDING")) {
+            // CRAFT_FINDING | <value 1-3> | <cost S|M|L> | <node_id> | <screenshot_file> | <tweak|rebuild> | <description>
+            std::vector<std::string> parts;
+            std::istringstream ps(line);
+            for (std::string seg; std::getline(ps, seg, '|');) parts.push_back(trim(seg));
+            if (parts.size() < 7) continue;
+            const int val = std::clamp(std::atoi(parts[1].c_str()), 1, 3);
+            std::string node = parts[3];
+            const std::string& shot = parts[4];
+            std::string mode = lower(parts[5]);
+            if (mode != "rebuild") mode = "tweak";
+            std::string desc = parts[6];
+            for (std::size_t i = 7; i < parts.size(); ++i) desc += " | " + parts[i];
+            if (desc.empty()) continue;
+            if (plan && !plan->find(node)) {
+                // Fall back to file-named owner when critic named a module instead of item id (e.g. `app.corridor` -> `dev-app-corridor`).
+                const std::string dashed = [&] {
+                    std::string s = node;
+                    for (char& c : s) if (c == '.') c = '-';
+                    return s;
+                }();
+                if (plan->find("dev-" + dashed)) node = "dev-" + dashed;
+                else if (const std::string byFile = concernOwner(plan, "", desc); !byFile.empty()) node = byFile;
+                else continue;
+            }
+            const std::string key = node + "|craft-" + fingerprintOf(desc, shot);
+            RegisteredFinding rf;
+            rf.node = node;
+            rf.key = key;
+            rf.text = "craft critique" + (shot.empty() ? std::string{} : " (" + shot + ")") + ": " + desc;
+            rf.anchor = shot;
+            rf.value = val;
+            rf.from = "craft-critic";
+            rf.files = filesNamed(plan, desc);
+            rf.mode = mode;
+            rf.screenshot = shot;
+            out.findings.push_back(std::move(rf));
+        }
+    }
+    return out;
+}
+
+void applyCritique(Enhancement& record, const CraftCritique& critique)
+{
+    if (critique.score >= 1 && critique.score <= 10) {
+        if (!record.craftScores.empty() && critique.score <= record.craftScores.back())
+            record.ended = true;   // diminishing returns: score did not improve over the previous round
+        record.craftScores.push_back(critique.score);
+    }
+    if (!critique.stillWeak.empty()) record.stillWeak = critique.stillWeak;
+    if (critique.judged && critique.converged) record.ended = true;
+    if (record.ended && record.stillWeak.empty() && !critique.findings.empty()) {
+        for (std::size_t i = 0; i < critique.findings.size() && i < 3; ++i)
+            record.stillWeak.push_back(critique.findings[i].text);
+    }
 }
 
 Enhancement settledRound(Enhancement record, const std::function<int(const std::string&)>& acceptedPass)
@@ -208,13 +348,16 @@ Enhancement settledRound(Enhancement record, const std::function<int(const std::
     return record;
 }
 
-Enhancement nextRound(const Enhancement& previous, const std::vector<RegisteredFinding>& found, int rounds, int minValue, std::size_t limit)
+Enhancement nextRound(const Enhancement& previous, const std::vector<RegisteredFinding>& found, int rounds, int minValue, std::size_t limit,
+                      std::size_t maxNodes, bool allowRebuild)
 {
     Enhancement next;
     next.round = previous.round;
     next.taken = previous.taken;
     next.rolledBack = previous.rolledBack;
     next.unlanded = previous.unlanded;
+    next.craftScores = previous.craftScores;
+    next.stillWeak = previous.stillWeak;
     next.ended = previous.ended;
     next.registered = found;
     for (const RegisteredFinding& f : previous.registered)   // what a rebuilt node's fresh reviews no longer repeat is still on record
@@ -224,13 +367,18 @@ Enhancement nextRound(const Enhancement& previous, const std::vector<RegisteredF
         const auto tried = next.unlanded.find(f.node);
         return tried != next.unlanded.end() && std::ranges::includes(tried->second, f.files);
     };
+    std::set<std::string> rebuildNodes;
     for (const RegisteredFinding& f : found) {
         if (f.node.empty() || f.elsewhere || f.value < minValue || next.taken.contains(f.key) || triedBefore(f)) continue;   // no node owns what it needs: reported, never taken
+        if (maxNodes > 0 && !next.pending.contains(f.node) && next.pending.size() >= maxNodes) continue;   // worst-first blast-radius cap
         std::string& guidance = next.pending[f.node];
+        const bool wantsRebuild = allowRebuild && (f.mode == "rebuild" || previous.reopened.contains(f.node));
         const std::string line = "\n- " + f.text + (f.anchor.empty() ? std::string{} : " (" + f.anchor + ")");
+        const std::size_t extra = (wantsRebuild && !rebuildNodes.contains(f.node)) ? kRebuildNote.size() : 0;
         const std::size_t head = guidance.empty() ? kAsk.size() : guidance.size();
-        if (head + line.size() > limit) continue;
+        if (head + line.size() + extra > limit) continue;
         if (guidance.empty()) guidance = kAsk;
+        if (wantsRebuild && rebuildNodes.insert(f.node).second) guidance += kRebuildNote;
         guidance += line;
         next.taken.insert(f.key);
         next.latest.insert(f.key);
@@ -248,12 +396,22 @@ std::string withEnhancementSection(const std::string& report, const Enhancement&
         const auto to = out.find(kEnd, from);
         out.erase(from, to == std::string::npos ? std::string::npos : to + kEnd.size() + 1 - from);
     }
-    if (record.registered.empty()) return out;
+    if (record.registered.empty() && record.craftScores.empty() && record.stillWeak.empty()) return out;
     if (!out.empty() && out.back() != '\n') out += '\n';
     out += std::string{kBegin} + "\n## Registered findings\n\nWhat reviews kept for later, and whether the enhancement stage took it up (" + std::to_string(record.round) + " round(s)).\n\n";
     for (const RegisteredFinding& f : record.registered)
         out += std::format("- [{}] {} (value {}{}): {}\n", record.rolledBack.contains(f.key) ? "rolled back" : record.taken.contains(f.key) ? "taken up" : f.elsewhere ? "not of the accepted work" : "open",
                            f.node.empty() ? std::string{"no node owns it"} : f.node, f.value, f.from.empty() ? std::string{} : ", raised on " + f.from, f.text);
+    if (!record.craftScores.empty()) {
+        out += "\n### Craft progression\n\n- Scores by round:";
+        for (std::size_t i = 0; i < record.craftScores.size(); ++i)
+            out += (i == 0 ? " " : " -> ") + std::to_string(record.craftScores[i]) + "/10";
+        out += "\n";
+    }
+    if (!record.stillWeak.empty()) {
+        out += "\n### What remains weak or unchecked\n\n";
+        for (const std::string& w : record.stillWeak) out += "- " + w + "\n";
+    }
     out += std::string{kEnd} + "\n";
     return out;
 }
@@ -274,15 +432,18 @@ void noteEnhancementRolledBack(const fs::path& sandbox)
 int runEnhance(const std::vector<std::string>& args)
 {
     const fs::path sandbox = jobArg(args, "workflow-dir", "");
-    if (sandbox.empty()) { std::println(stderr, "usage: enhance --workflow-dir DIR [--rounds N] [--min-value N]"); return 64; }
-    const int rounds = std::min(scopeLevel(jobArg(args, "scope-level", "")).enhanceRounds, std::max(0, std::atoi(jobArg(args, "rounds", "1").c_str())));
-    const int minValue = std::max(1, std::atoi(jobArg(args, "min-value", "1").c_str()));
+    if (sandbox.empty()) { std::println(stderr, "usage: enhance --workflow-dir DIR [--rounds N] [--min-value N] [--polish LEVEL] [--max-nodes-per-round N]"); return 64; }
+    const PolishLevel polish = polishLevel(jobArg(args, "polish", ""), jobArg(args, "scope-level", ""));
+    const int argRounds = std::max(0, std::atoi(jobArg(args, "rounds", std::to_string(polish.critiqueRounds)).c_str()));
+    const int rounds = polish.critiqueRounds == 0 ? 0 : std::min(polish.critiqueRounds, argRounds);
+    const int minValue = std::max(1, std::atoi(jobArg(args, "min-value", std::to_string(polish.minValue)).c_str()));
+    const std::size_t maxNodes = static_cast<std::size_t>(std::max(0, std::atoi(jobArg(args, "max-nodes-per-round", std::to_string(polish.maxNodesPerRound)).c_str())));
     const auto acceptedPass = [&](const std::string& node) { return acceptedPassIn(readArtefact(sandbox, artefact::acceptance, {node})); };
-    Enhancement next = nextRound(settledRound(Enhancement::fromJson(readArtefact(sandbox, artefact::enhancement, {})), acceptedPass), registeredFindings(sandbox), rounds, minValue);
+    Enhancement next = nextRound(settledRound(Enhancement::fromJson(readArtefact(sandbox, artefact::enhancement, {})), acceptedPass), registeredFindings(sandbox), rounds, minValue, 4000, maxNodes, polish.allowRebuild);
     for (const auto& [node, guidance] : next.pending) next.reopened[node] = acceptedPass(node);
     if (!keepArtefact(sandbox, artefact::enhancement, {}, next.toJson(), "enhance")) return 1;
     if (std::error_code ec; fs::exists(sandbox / "report.md", ec)) files::writeFile(sandbox / "report.md", withEnhancementSection(files::slurp(sandbox / "report.md"), next));
-    std::println("enhance: {} registered, {} node(s) to improve (round {} of {})", next.registered.size(), next.pending.size(), next.round, rounds);
+    std::println("enhance: {} registered, {} node(s) to improve (round {} of {}, polish {})", next.registered.size(), next.pending.size(), next.round, rounds, polish.name);
     return 0;
 }
 

@@ -284,6 +284,21 @@ ScopeLevel scopeLevel(std::string_view name)
     return {std::string{level}, renderPrompt("scope/" + std::string{level}), ideation, design, plan, enhance};
 }
 
+bool knownPolish(std::string_view name) { return name == "none" || name == "standard" || name == "high" || name == "max"; }
+
+PolishLevel polishLevel(std::string_view name, std::string_view scopeFallback)
+{
+    std::string_view level = name;
+    if (!knownPolish(level)) {
+        const std::string_view scope = knownScope(scopeFallback) ? scopeFallback : kDefaultScope;
+        level = scope == "asked" ? "none" : scope == "relevant" ? "standard" : "high";
+    }
+    if (level == "none") return {"none", 0, 3, 0, false, false};
+    if (level == "standard") return {"standard", 1, 2, 3, false, true};
+    if (level == "high") return {"high", 3, 2, 3, true, true};
+    return {"max", 5, 2, 3, true, true};
+}
+
 std::size_t windowRoom(int contextTokens, int share)
 {
     return static_cast<std::size_t>(std::max(1500L, static_cast<long>(contextTokens) * 3 / std::max(share, 1)));

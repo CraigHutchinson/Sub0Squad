@@ -9,6 +9,7 @@
 #include "sub0squad/base_product.hpp"
 #include "sub0squad/design.hpp"
 #include "sub0squad/enhance.hpp"
+#include "sub0squad/prompts.hpp"
 #include "sub0squad/plan_checks.hpp"
 #include "sub0squad/loop_process.hpp"
 #include "sub0squad/review.hpp"
@@ -156,6 +157,84 @@ int main(int, char** argv)
         CHECK(next.latest == std::set<std::string>{"dev-a|p3"});
         const Enhancement none = settledRound(tried, [](const std::string& node) { return node == "dev-a" ? 4 : 2; });
         CHECK(none.ended && nextRound(none, {fresh}, 3, 1).pending.empty());
+    }
+    {   // polish levels decouple from scope; craft critique parses, tracks progression, caps nodes per round, enables rebuild, and ingests visual-findings.txt
+        using namespace sub0squad;
+        CHECK(knownPolish("none") && knownPolish("standard") && knownPolish("high") && knownPolish("max") && !knownPolish("ultra"));
+        CHECK_EQ(polishLevel("", "asked").name, std::string{"none"});
+        CHECK_EQ(polishLevel("", "relevant").name, std::string{"standard"});
+        CHECK_EQ(polishLevel("", "ambitious").name, std::string{"high"});
+        CHECK_EQ(polishLevel("max", "asked").critiqueRounds, 5);
+        CHECK(polishLevel("high", "relevant").allowRebuild && !polishLevel("standard", "ambitious").allowRebuild);
+        CHECK_EQ(polishLevel("none", "ambitious").critiqueRounds, 0);
+
+        Plan plan;
+        plan.task = "t";
+        plan.kit = "web/3d@1";
+        WorkItem tests;
+        tests.id = "test-app"; tests.title = "Tests"; tests.goal = "g"; tests.files = {"tests/app.test.mjs"}; tests.gate.tests = {"tests/app.test.mjs"};
+        plan.items.push_back(std::move(tests));
+        for (const auto& [id, file] : std::vector<std::pair<std::string, std::string>>{
+                 {"dev-app-corridor", "src/corridor.js"}, {"dev-app-ship", "src/ship.js"}, {"dev-app-asteroids", "src/asteroids.js"}, {"dev-app-hud", "src/hud.js"}}) {
+            WorkItem it;
+            it.id = id; it.title = id; it.goal = "g"; it.files = {file}; it.deps = {"test-app"}; it.gate.tests = {"tests/app.test.mjs"};
+            plan.items.push_back(std::move(it));
+        }
+
+        const std::string reply =
+            "CRAFT_SCORE: 5\n"
+            "POLISH_VERDICT: IMPROVE\n"
+            "CRAFT_FINDING | 3 | M | app.corridor | drive-stage2.png | rebuild | canyon walls are flat rectangles instead of sculpted rock strata\n"
+            "CRAFT_FINDING | 3 | S | dev-app-asteroids | drive.png | rebuild | asteroids are smooth icosahedrons with no surface displacement\n"
+            "CRAFT_FINDING | 2 | S | dev-app-ship | drive.png | tweak | add subtle panel contrast along the wings\n"
+            "CRAFT_FINDING | 2 | S | dev-app-hud | drive.png | tweak | tighten top bar padding\n"
+            "STILL_WEAK | Stage 3 boss arena was not captured in any screenshot\n";
+        const CraftCritique c1 = parseCraftCritique(reply, &plan);
+        CHECK_EQ(c1.score, 5);
+        CHECK(c1.judged && !c1.converged);
+        CHECK_EQ(c1.findings.size(), std::size_t{4});
+        CHECK_EQ(c1.findings[0].node, std::string{"dev-app-corridor"});   // dotted module id resolved to dev-app-corridor
+        CHECK_EQ(c1.findings[0].mode, std::string{"rebuild"});
+        CHECK_EQ(c1.findings[0].screenshot, std::string{"drive-stage2.png"});
+        CHECK_EQ(c1.stillWeak.size(), std::size_t{1});
+
+        Enhancement e;
+        applyCritique(e, c1);
+        CHECK(!e.ended && e.craftScores == std::vector<int>{5});
+        // Worst-first node cap of 2 picks the two value-3 nodes and emits rebuild guidance.
+        const Enhancement r1 = nextRound(e, c1.findings, 3, 2, 4000, 2, true);
+        CHECK_EQ(r1.round, 1);
+        CHECK_EQ(r1.pending.size(), std::size_t{2});
+        CHECK(r1.pending.contains("dev-app-corridor") && r1.pending.contains("dev-app-asteroids"));
+        CHECK(r1.pending.at("dev-app-corridor").contains("REBUILD PERMITTED"));
+        // JSON round-trip preserves craft progression, stillWeak, mode, and screenshot.
+        Enhancement rt = Enhancement::fromJson(r1.toJson());
+        CHECK(rt.craftScores == std::vector<int>{5});
+        CHECK_EQ(rt.stillWeak.size(), std::size_t{1});
+        CHECK_EQ(rt.registered.front().mode, std::string{"rebuild"});
+        CHECK_EQ(rt.registered.front().screenshot, std::string{"drive-stage2.png"});
+        // Diminishing returns (score 5 -> 5) stops further rounds and renders both report sections.
+        rt.pending.clear();
+        applyCritique(rt, parseCraftCritique("CRAFT_SCORE: 5\nPOLISH_VERDICT: IMPROVE\nSTILL_WEAK | lighting remains flat\n", &plan));
+        CHECK(rt.ended && rt.craftScores == (std::vector<int>{5, 5}));
+        CHECK(nextRound(rt, c1.findings, 3, 2, 4000, 2, true).pending.empty());
+        const std::string rep = withEnhancementSection("# report\n", rt);
+        CHECK(rep.contains("### Craft progression") && rep.contains("5/10 -> 5/10"));
+        CHECK(rep.contains("### What remains weak or unchecked") && rep.contains("lighting remains flat"));
+
+        // Validator persisted minor visual findings are ingested by registeredFindings().
+        const std::filesystem::path dir = std::filesystem::temp_directory_path() / ("s0q-visfind-" + std::to_string(sub0platform::currentProcess()));
+        std::filesystem::create_directories(dir);
+        recorded::put(dir / "plan.json", plan.toJson());
+        recorded::put(dir / "visual-findings.txt", "VISUAL_FINDING | minor | drive.png | starfield points in src/corridor.js form a diagonal line\n");
+        const auto visFound = registeredFindings(dir);
+        CHECK_EQ(visFound.size(), std::size_t{1});
+        if (!visFound.empty()) {
+            CHECK_EQ(visFound.front().node, std::string{"dev-app-corridor"});
+            CHECK_EQ(visFound.front().from, std::string{"visual-reviewer"});
+            CHECK_EQ(visFound.front().value, 2);
+        }
+        std::filesystem::remove_all(dir);
     }
     {   // a finding that needs another node's files is registered for that node, whatever its reviewer proposed, and never re-opens the node it was found on
         using namespace sub0squad;

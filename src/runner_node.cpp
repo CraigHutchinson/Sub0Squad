@@ -471,10 +471,11 @@ const focusNow = (selector) => page.eval((sel) => {
            field: el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName), holds: holds ?? null };
 }, selector ?? null).catch(() => ({ name: 'unknown', field: true, holds: null }));
 const stepText = (step) => {
-  const { action, selector, text, key, x, y, from, to, ms, js, name } = step ?? {};
-  const quoted = [text, key, js].filter((v) => v != null).map((v) => JSON.stringify(v));
+  const { action, selector, text, key, x, y, from, to, ms, js, name, url, path, query, count, intervalMs } = step ?? {};
+  const quoted = [text, key, js, url, path, query].filter((v) => v != null).map((v) => JSON.stringify(v));
   const places = [x != null || y != null ? [x, y] : null, from, to].filter(Boolean).map((v) => JSON.stringify(v));
-  return [action ?? 'step', selector, ...quoted, ...places, ms != null ? ms + ' ms' : null, name].filter((v) => v != null).join(' ').replace(/[\r\n]+/g, ' ').slice(0, 120);
+  const extra = [ms != null ? ms + ' ms' : null, count != null ? count + 'x' + (intervalMs ?? 120) + 'ms' : null, name].filter((v) => v != null);
+  return [action ?? 'step', selector, ...quoted, ...places, ...extra].filter((v) => v != null).join(' ').replace(/[\r\n]+/g, ' ').slice(0, 120);
 };
 const stepLine = (step, n, before, after) => {
   const { action, selector, key } = step ?? {};
@@ -482,10 +483,50 @@ const stepLine = (step, n, before, after) => {
   return '  step ' + n + ': ' + stepText(step) + (before.name === after.name ? '' : ' in ' + before.name) + ' -> ' + after.name +
     (untaken ? ' (no field took it)' : after.holds === null ? '' : ', ' + (selector ?? after.name) + ' holds ' + JSON.stringify(after.holds.slice(0, 80)));
 };
+const startUrl = await page.eval(() => location.href);
+let navigated = false;
+const captureBurst = async (name, count, intervalMs) => {
+  const n = Math.max(2, Math.min(4, Math.round(Number(count) || 3)));
+  const gap = Math.max(40, Math.min(1000, Math.round(Number(intervalMs) || 120)));
+  const frames = [];
+  for (let i = 0; i < n; i++) {
+    frames.push((await page.screenshot()).toString('base64'));
+    if (i + 1 < n) await new Promise((r) => setTimeout(r, gap));
+  }
+  const sheetB64 = await page.eval(async (list) => {
+    const imgs = [];
+    for (const b64 of list) imgs.push(await createImageBitmap(new Blob([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))], { type: 'image/png' })));
+    const tileW = Math.min(480, imgs[0].width);
+    const tileH = Math.max(1, Math.round(imgs[0].height * (tileW / imgs[0].width)));
+    const pad = 4;
+    const canvas = new OffscreenCanvas(tileW * imgs.length + pad * (imgs.length - 1), tileH);
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#111';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    for (let i = 0; i < imgs.length; i++) ctx.drawImage(imgs[i], i * (tileW + pad), 0, tileW, tileH);
+    const blob = await canvas.convertToBlob({ type: 'image/png' });
+    const bytes = new Uint8Array(await blob.arrayBuffer());
+    let text = '';
+    for (let i = 0; i < bytes.length; i += 32768) text += String.fromCharCode(...bytes.subarray(i, i + 32768));
+    return btoa(text);
+  }, frames);
+  const sn = String(name).replace(/[^a-zA-Z0-9_-]/g, '-');
+  writeFileSync('drive-' + sn + '-burst.png', Buffer.from(sheetB64, 'base64'));
+};
 const runStep = async (step, fails, notes) => {
   const act = step.action || '';
   if (act === 'wait') {
     await new Promise((r) => setTimeout(r, Math.min(3000, Number(step.ms) || 300)));
+  } else if (act === 'goto' && (step.url || step.path || step.query)) {
+    const raw = String(step.url || step.path || step.query);
+    if (/^https?:/i.test(raw) && !/^https?:\/\/(127\.0\.0\.1|localhost)(:|\/|$)/i.test(raw)) {
+      fails.push('goto refuses non-local URL: ' + raw);
+    } else {
+      const target = (/^[?#]/.test(raw) && startUrl.startsWith('file:')) ? startUrl.split(/[?#]/)[0] + raw : raw;
+      await page.goto(target);
+      navigated = true;
+      await new Promise((r) => setTimeout(r, 600));
+    }
   } else if ((act === 'click' && step.selector) || (act === 'clickText' && step.text)) {
     const target = step.selector || step.text;
     const point = await reachablePoint(act, target).catch(() => null);
@@ -524,6 +565,8 @@ const runStep = async (step, fails, notes) => {
   } else if (act === 'screenshot' && step.name) {
     const sn = String(step.name).replace(/[^a-zA-Z0-9_-]/g, '-');
     await page.screenshot('drive-' + sn + '.png');
+  } else if (act === 'burst' && step.name) {
+    await captureBurst(step.name, step.count, step.intervalMs);
   } else {
     fails.push('step not understood, so not run: ' + JSON.stringify(step));
   }
@@ -540,7 +583,8 @@ if (projectChecks && Array.isArray(projectChecks.journeys) && projectChecks.jour
     const errsBefore = jIdx > 0 ? page.errors.length : 0;   // counted from before the page is opened for it: an error of the load is the journey's too
     const fresh = jIdx === 0 || j.freshPage !== false;
     if (jIdx > 0 && fresh) {
-      await page.reload();
+      if (navigated) { await page.goto(startUrl); navigated = false; }
+      else await page.reload();
       await new Promise((r) => setTimeout(r, 700));
     }
     const fails = [], trace = [], notes = [];
@@ -550,7 +594,7 @@ if (projectChecks && Array.isArray(projectChecks.journeys) && projectChecks.jour
     if ((j.steps || []).length > 25) fails.push('only the first 25 of ' + j.steps.length + ' steps were run');
     let at = await focusNow();
     for (const step of (j.steps || []).slice(0, 25)) {
-      if (!['wait', 'screenshot'].includes(step?.action)) did.push(stepText(step));
+      if (!['wait', 'screenshot', 'burst'].includes(step?.action)) did.push(stepText(step));
       try { await runStep(step, fails, notes); } finally {   // a step that throws is on the trace too
         const now = await focusNow(step?.selector);
         trace.push(stepLine(step, trace.length + 1, at, now));

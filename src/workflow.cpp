@@ -89,6 +89,7 @@ std::string WorkflowSpec::toJson() const
     if (defaults) w.kvBool("defaults", true);   // written only when set, like `mends`
     if (maxTokensGiven) w.kvBool("maxTokensGiven", true);
     if (scope != "relevant") w.kv("scope", scope);
+    if (!polish.empty()) w.kv("polish", polish);
     if (stance != "baseline") w.kv("stance", stance);   // the same: a baseline spec reads exactly as before stances existed
     if (dataClass != "private") w.kv("dataClass", dataClass);
     if (ladder) w.kvRaw("ladder", ladder->toJson());
@@ -150,6 +151,7 @@ std::expected<WorkflowSpec, std::string> WorkflowSpec::fromJson(std::string_view
                 }
                 else if (k == "maxTokensGiven") s.maxTokensGiven = v.get_bool();
                 else if (k == "scope") s.scope = json::toString(v);
+                else if (k == "polish") s.polish = json::toString(v);
                 else if (k == "loopScript") {
                     std::string_view r = v.raw_json();
                     s.loopScript.assign(r);
@@ -217,6 +219,7 @@ std::expected<WorkflowSpec, std::string> WorkflowSpec::fromJson(std::string_view
     if (!s.executor.empty() && s.executor != "session" && s.executor != "canvas" && s.executor != "fork") return std::unexpected("executor must be session, canvas or fork");
     if (s.maxTokens < 256 || s.maxTokens > 32768) return std::unexpected("maxTokens must be 256..32768");
     if (!knownScope(s.scope)) return std::unexpected("scope must be asked, relevant or ambitious");
+    if (!s.polish.empty() && !knownPolish(s.polish)) return std::unexpected("polish must be none, standard, high or max");
     return s;
 }
 
