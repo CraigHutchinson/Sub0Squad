@@ -440,12 +440,15 @@ struct OverviewItem
     std::vector<std::pair<std::string, std::string>> links;
 };
 
-std::string partOfLink(const OverviewItem& item)
+/// An item key is unique only within its run (`call/planner/a1/t0`, a node id), so what leaves the portal names both: `<run>/<key>`. The run's own item is keyed by
+/// the run's id and stays that.
+std::string qualifiedKey(std::string_view run, std::string_view key)
 {
-    for (const auto& [kind, key] : item.links)
-        if (kind == "partOf") return key;
-    return {};
+    return key == run ? std::string{run} : std::string{run} + "/" + std::string{key};
 }
+
+/// One run's store, by the run's id.
+using RunStores = std::map<std::string, std::unique_ptr<sub0canvas::Store>, std::less<>>;
 
 std::string activeStageSummary(const LiveWorkflowInfo& wf)
 {
@@ -480,18 +483,18 @@ std::string formatLiveNodeDetail(const LiveNodeInfo& nd, const std::string& base
     return out;
 }
 
-std::string overviewTurn(const sub0canvas::Store& merged, std::string_view stateJson)
+std::string overviewTurn(const RunStores& runStores, std::string_view stateJson)
 {
     std::map<std::string, std::vector<OverviewItem>> layers;
-    for (const auto* item : merged.items()) {
+    for (const auto& [run, store] : runStores) for (const auto* item : store->items()) {
         OverviewItem oi;
-        oi.id = item->item.key;
+        oi.id = qualifiedKey(run, item->item.key);
         oi.kind = item->item.kind;
         oi.title = item->item.title;
         oi.detail = item->item.detail;
         oi.state = std::string{sub0canvas::stateName(item->state)};
         if (item->data.starts_with('{')) oi.data = item->data;
-        for (const auto& link : item->links) oi.links.emplace_back(link.kind, link.key);
+        for (const auto& link : item->links) oi.links.emplace_back(link.kind, qualifiedKey(run, link.key));
         layers[item->item.layer].push_back(std::move(oi));
     }
 
@@ -554,20 +557,15 @@ std::string overviewTurn(const sub0canvas::Store& merged, std::string_view state
         // Enrich orchestration items from live loop-core nodes and ladder rungs.
         for (const auto& nd : wf.nodes) {
             const std::string canonicalId = (nd.id.empty() || nd.id == "root") ? "root" : nd.id;
-            auto it = std::find_if(orch.begin(), orch.end(), [&](const OverviewItem& oi) {
-                if (oi.id != canonicalId) return false;
-                const std::string parentWf = partOfLink(oi);
-                return parentWf == wf.id || (parentWf.empty() && live.workflows.size() == 1);
-            });
+            const auto it = std::ranges::find(orch, qualifiedKey(wf.id, canonicalId), &OverviewItem::id);
             if (it != orch.end()) {
                 if (!nd.stage.empty() && !nd.state.empty()) it->kind = nd.stage + " · " + nd.state;
                 else if (!nd.state.empty()) it->kind = nd.state;
                 it->detail = formatLiveNodeDetail(nd, it->detail);
                 if (!nd.state.empty()) it->state = isTerminalStateStr(nd.state) || nd.state == "accepted" ? "done" : "open";
             } else {
-                const bool taken = std::any_of(orch.begin(), orch.end(), [&](const OverviewItem& oi) { return oi.id == canonicalId; });
                 OverviewItem added;
-                added.id = (canonicalId == "root" || taken) ? (wf.id + "/" + canonicalId) : canonicalId;
+                added.id = qualifiedKey(wf.id, canonicalId);
                 added.title = canonicalId == "root" ? (wf.id + " root")
                             : (canonicalId + (nd.work.empty() ? std::string{} : " (" + nd.work + ")"));
                 added.kind = !nd.stage.empty() && !nd.state.empty() ? (nd.stage + " · " + nd.state)
@@ -585,11 +583,7 @@ std::string overviewTurn(const sub0canvas::Store& merged, std::string_view state
         }
         for (const auto& li : wf.items) {
             if (!li.rung.present && li.gaps.empty() && li.status != "failed") continue;
-            auto it = std::find_if(orch.begin(), orch.end(), [&](const OverviewItem& oi) {
-                if (oi.id != li.id) return false;
-                const std::string parentWf = partOfLink(oi);
-                return parentWf == wf.id || (parentWf.empty() && live.workflows.size() == 1);
-            });
+            const auto it = std::ranges::find(orch, qualifiedKey(wf.id, li.id), &OverviewItem::id);
             if (it != orch.end()) {
                 if (li.rung.present) it->detail += "; rung L" + std::to_string(li.rung.level) + " " + li.rung.engineId;
                 if (li.status == "failed") {
@@ -1157,41 +1151,68 @@ std::string pageForLayer(std::string_view layer)
     return "sub0squad/workers";
 }
 
-std::string resolveReply(const RpcRequest& req, const sub0canvas::Store& merged, std::string_view atRaw)
+/// What a request's key names: the run it is of, and the key within that run.
+struct RunItem
+{
+    std::string run;
+    const sub0canvas::Store* store = nullptr;
+    std::string key;
+    const sub0canvas::StoredItem* item = nullptr;
+};
+
+/// The run a request names: its `workflow`, or its `document` when that is a run's id; empty when it names none.
+std::string runOfRequest(const RpcRequest& req, const RunStores& runs)
+{
+    if (!req.workflow.empty()) return req.workflow;
+    return runs.contains(req.document) ? req.document : std::string{};
+}
+
+/// Splits a request's key into its run and the key there. A key says its run (`<run>/<key>`) or the request does; one that says neither is answered only
+/// when there is a single run, because the same key in another run is another item.
+std::expected<RunItem, std::string> runItemOf(const RpcRequest& req, const RunStores& runs)
+{
+    RunItem out{.run = runOfRequest(req, runs), .key = req.key};
+    if (out.run.empty()) {
+        const std::string head = req.key.substr(0, req.key.find('/'));
+        if (runs.contains(head)) out.run = head;
+        else if (runs.size() == 1) out.run = runs.begin()->first;
+        else return std::unexpected("name the run: <run>/<key>, or the workflow member");
+    }
+    if (out.key.starts_with(out.run + "/")) out.key.erase(0, out.run.size() + 1);
+    if (const auto it = runs.find(out.run); it != runs.end()) {
+        out.store = it->second.get();
+        out.item = out.store->state().find(out.key);
+    }
+    return out;
+}
+
+std::string resolveReply(const RpcRequest& req, const RunStores& runs, std::string_view atRaw)
 {
     if (req.key.empty()) return rpcError(req, "bad-request", "key", "resolve requires a key");
-    const sub0canvas::StoredItem* item = merged.state().find(req.key);
+    const auto named = runItemOf(req, runs);
+    if (!named) return rpcError(req, "bad-request", "workflow", named.error());
+    const sub0canvas::StoredItem* item = named->item;
     if (!item || (!req.layer.empty() && item->item.layer != req.layer)) {
         return rpcError(req, "not-found", "key", "item not found in store");
     }
-    std::string doc = req.document;
-    const auto sa = merged.state().sourceAnchors(*item);
-    if (doc.empty() && !sa.empty()) doc = sa.front().document;
-    if (doc.empty()) {
-        for (const auto& lk : item->links) {
-            if (lk.kind == "partOf") { doc = lk.key; break; }
-        }
-    }
-    if (doc.empty() && item->item.layer == "runs") doc = item->item.key;
+    const std::string key = qualifiedKey(named->run, named->key);
     const std::string page = pageForLayer(item->item.layer);
-    std::string route = "?";
-    if (!doc.empty()) route += "doc=" + doc + "&";
-    route += "page=" + page + "&layer=" + item->item.layer + "&key=" + item->item.key;
+    std::string route = "?doc=" + named->run + "&page=" + page + "&layer=" + item->item.layer + "&key=" + key;
     if (req.source == "archive") route += "&archive=1";
 
     json::Writer w;
     w.beginObject().kv("schema", "canvas-event-provider-1").kvBool("ok", true).kv("op", "resolve");
     writeIdField(w, req);
-    w.kvRaw("at", atRaw).kv("key", item->item.key).kv("layer", item->item.layer).kv("kind", item->item.kind)
-        .kv("title", item->item.title).kv("document", doc).kv("page", page).kv("route", route);
+    w.kvRaw("at", atRaw).kv("key", key).kv("layer", item->item.layer).kv("kind", item->item.kind)
+        .kv("title", item->item.title).kv("document", named->run).kv("page", page).kv("route", route);
     w.key("anchors").beginArray();
     for (const auto& a : item->item.anchors) {
         w.beginObject().kv("path", a.path).kv("line", a.line).kv("blockId", a.blockId).endObject();
     }
     w.endArray().key("links").beginArray();
     for (const auto& lk : item->links) {
-        const sub0canvas::StoredItem* target = merged.state().find(lk.key);
-        w.beginObject().kv("kind", lk.kind).kv("key", lk.key);
+        const sub0canvas::StoredItem* target = named->store->state().find(lk.key);
+        w.beginObject().kv("kind", lk.kind).kv("key", qualifiedKey(named->run, lk.key));
         if (target) {
             w.kv("layer", target->item.layer).kv("title", target->item.title).kv("page", pageForLayer(target->item.layer));
         }
@@ -1320,7 +1341,7 @@ PlanNodeMeta readPlanNodeMeta(const fs::path& sandbox, std::string_view nodeId)
     return meta;
 }
 
-std::string resolveNodeStatus(const WorkflowSource& ws, std::string_view nodeId, std::string_view stateJson, const sub0canvas::Store& merged)
+std::string resolveNodeStatus(const WorkflowSource& ws, std::string_view nodeId, std::string_view stateJson, const RunStores& runs)
 {
     const LiveStateSummary live = parseLiveStateSummary(stateJson);
     for (const auto& wf : live.workflows) {
@@ -1335,39 +1356,24 @@ std::string resolveNodeStatus(const WorkflowSource& ws, std::string_view nodeId,
             if (it.id == nodeId && !it.status.empty()) return it.status;
         }
     }
-    if (const auto* item = merged.state().find(ws.id + "/" + std::string{nodeId})) {
-        return !item->item.kind.empty() ? item->item.kind : std::string{sub0canvas::stateName(item->state)};
-    }
-    if (const auto* item = merged.state().find(std::string{nodeId})) {
-        return !item->item.kind.empty() ? item->item.kind : std::string{sub0canvas::stateName(item->state)};
-    }
-    std::error_code ec;
+    if (const auto run = runs.find(ws.id); run != runs.end())
+        if (const auto* item = run->second->state().find(nodeId))
+            return !item->item.kind.empty() ? item->item.kind : std::string{sub0canvas::stateName(item->state)};
     const std::string_view nodeArg = (nodeId == "root") ? std::string_view{} : nodeId;
     if (hasAccepted(ws.sandbox, nodeArg)) return "accepted";
     return "pending";
 }
 
+/// The run a request is about: the one it names, or the only one there is. Null when it names none of several: a node id is unique only within its run.
 const WorkflowSource* findWorkflowForRequest(const RpcRequest& req, const std::vector<WorkflowSource>& sources)
 {
-    if (!req.workflow.empty()) {
-        const auto it = std::find_if(sources.begin(), sources.end(), [&](const WorkflowSource& ws) { return ws.id == req.workflow; });
-        return it == sources.end() ? nullptr : &*it;
-    }
-    if (!req.node.empty()) {
-        const std::string_view nodeArg = (req.node == "root") ? std::string_view{} : std::string_view{req.node};
-        std::error_code ec;
-        for (const auto& ws : sources) {
-            if (readPlanNodeMeta(ws.sandbox, req.node).found || fs::is_directory(WorkflowLayout{ws.sandbox}.nodeDir(nodeArg), ec)) {
-                return &ws;
-            }
-        }
-        if (sources.size() == 1) return &sources.front();
-    }
-    return nullptr;
+    if (req.workflow.empty()) return sources.size() == 1 ? &sources.front() : nullptr;
+    const auto it = std::ranges::find(sources, req.workflow, &WorkflowSource::id);
+    return it == sources.end() ? nullptr : &*it;
 }
 
 std::string nodeDetailReply(const RpcRequest& req, const std::vector<WorkflowSource>& sources, std::string_view stateJson,
-                            const sub0canvas::Store& merged, std::string_view atRaw)
+                            const RunStores& runs, std::string_view atRaw)
 {
     if (req.node.empty()) return rpcError(req, "bad-request", "node", "squad.nodeDetail requires a node id");
     if (!isSafeNodeId(req.node)) return rpcError(req, "bad-request", "node", "invalid node id");
@@ -1378,7 +1384,7 @@ std::string nodeDetailReply(const RpcRequest& req, const std::vector<WorkflowSou
     }
 
     const PlanNodeMeta meta = readPlanNodeMeta(ws->sandbox, req.node);
-    const std::string status = resolveNodeStatus(*ws, req.node, stateJson, merged);
+    const std::string status = resolveNodeStatus(*ws, req.node, stateJson, runs);
 
     const WorkflowLayout layout{ws->sandbox};
     const std::string_view nodeArg = (req.node == "root") ? std::string_view{} : std::string_view{req.node};
@@ -1477,8 +1483,9 @@ std::string artifactsReply(const RpcRequest& req, const std::vector<WorkflowSour
 
 }  // namespace
 
-/// Holds the portal's merged Canvas projection and committed byte cursor for each append-only segment.
-/// A replaced/truncated segment invalidates the projection; partial trailing lines wait for their newline.
+/// Holds one Canvas projection per run, the log of all runs' events, and the committed byte cursor of each append-only segment. Items are looked up in their own
+/// run's projection, because their keys are unique only there; the log keeps no items and serves the reads that cross runs (frontier, changes, activity).
+/// A replaced/truncated segment invalidates everything held; partial trailing lines wait for their newline.
 struct PortalStoreCache
 {
     struct Stamp
@@ -1495,8 +1502,16 @@ struct PortalStoreCache
     };
     using Segment = std::pair<std::string, fs::path>;
 
-    std::unique_ptr<sub0canvas::Store> merged;
+    RunStores runs;
+    std::unique_ptr<sub0canvas::Store> log;
     std::map<Segment, Cursor> cursors;
+
+    [[nodiscard]] static std::unique_ptr<sub0canvas::Store> makeStore(sub0canvas::ReducerRegistry registry)
+    {
+        sub0canvas::StoreOptions options;
+        options.registry = std::move(registry);
+        return std::make_unique<sub0canvas::Store>(std::move(options));
+    }
 
     /// Detects a rewrite at the end of the already-consumed region, including recovery of torn writes.
     [[nodiscard]] static bool boundaryMatches(const fs::path& path, const Cursor& cursor)
@@ -1531,7 +1546,7 @@ struct PortalStoreCache
         if (!in.bad()) cursor.stamp = stamp;
     }
 
-    [[nodiscard]] const sub0canvas::Store& refresh(const std::vector<WorkflowSource>& sources)
+    void refresh(const std::vector<WorkflowSource>& sources)
     {
         std::map<Segment, Stamp> files;
         for (const auto& source : sources) {
@@ -1550,19 +1565,25 @@ struct PortalStoreCache
             if (!cursor.stamp || *cursor.stamp == it->second) return false;
             return it->second.size <= cursor.stamp->size || !boundaryMatches(segment.second, cursor);
         });
-        if (!merged || replaced) {
+        if (!log || replaced) {
             cursors.clear();
-            sub0canvas::StoreOptions opts;
-            opts.registry = fullReducerRegistry();
-            merged = std::make_unique<sub0canvas::Store>(std::move(opts));
+            runs.clear();
+            log = makeStore({});
         }
-        std::vector<sub0canvas::Event> delta;
+        std::erase_if(runs, [&](const auto& run) { return !std::ranges::contains(sources, run.first, &WorkflowSource::id); });
+        for (const auto& source : sources)
+            if (auto& store = runs[source.id]; !store) store = makeStore(fullReducerRegistry());
+        std::map<std::string, std::vector<sub0canvas::Event>> deltas;
         for (const auto& [segment, stamp] : files) {
             auto& cursor = cursors[segment];
-            if (!cursor.stamp || *cursor.stamp != stamp) appendEvents(segment, stamp, cursor, delta);
+            if (!cursor.stamp || *cursor.stamp != stamp) appendEvents(segment, stamp, cursor, deltas[segment.first]);
         }
-        if (!delta.empty()) merged->merge(std::move(delta));
-        return *merged;
+        std::vector<sub0canvas::Event> all;
+        for (auto& [run, delta] : deltas) {
+            all.insert(all.end(), delta.begin(), delta.end());
+            runs.find(run)->second->merge(std::move(delta));
+        }
+        if (!all.empty()) log->merge(std::move(all));
     }
 };
 
@@ -1804,7 +1825,9 @@ std::string handlePortalRpc(std::string_view requestBody, const std::string& sta
     // Reuse the reduced view across RPCs and merge only committed events appended since the previous request.
     std::lock_guard providerLock(live.providerMutex);
     if (!live.providerStore) live.providerStore = std::make_shared<PortalStoreCache>();
-    const auto& merged = live.providerStore->refresh(sources);
+    live.providerStore->refresh(sources);
+    const RunStores& runs = live.providerStore->runs;
+    const sub0canvas::Store& log = *live.providerStore->log;
     std::vector<FeedEntry> allFeeds;
     if (req.op == "manifest" || req.op == "changes" || req.op == "live") {
         for (const auto& ws : sources) {
@@ -1813,7 +1836,7 @@ std::string handlePortalRpc(std::string_view requestBody, const std::string& sta
         }
     }
 
-    const sub0canvas::QueryDocument qDoc(nullptr, &merged);
+    const sub0canvas::QueryDocument qDoc(nullptr, &log);
     // The viewer returns the store's full writer frontier on every changes request.
     // Large workflows need the same request budget as the portal transport.
     sub0canvas::QueryPolicy queryPolicy;
@@ -1831,7 +1854,7 @@ std::string handlePortalRpc(std::string_view requestBody, const std::string& sta
         return atRaw;
     };
 
-    // Handle `peers` (F4 / SQ6): ephemeral local presence (`presence@1`) + live write claims from the unified store.
+    // Handle `peers` (F4 / SQ6): ephemeral local presence (`presence@1`) + live write claims from the runs' stores.
     if (req.op == "peers") {
         const std::int64_t nowSec = epochSeconds(req);
         const std::string doc = req.document.empty() ? "_global" : req.document;
@@ -1856,30 +1879,34 @@ std::string handlePortalRpc(std::string_view requestBody, const std::string& sta
                 for (auto& [docKey, tbl] : gPresence) emitPresence(docKey, tbl);
             }
         }
-        for (const auto& claim : sub0canvas::liveClaims(merged, nowSec)) {
-            const std::string in = claim.kind == sub0canvas::TargetKind::file ? claim.target
-                                   : claim.kind == sub0canvas::TargetKind::region ? claim.target.substr(0, claim.target.find('#'))
-                                   : claim.path;
-            if (!req.path.empty() && in != req.path) continue;
-            w.beginObject().kv("actor", claim.holder.writer).kv("source", "claim")
-                .kv("kind", sub0canvas::targetKindName(claim.kind)).kv("target", claim.target);
-            if (!in.empty()) w.kv("path", in);
-            w.kv("mode", claim.mode).kv("expires", static_cast<std::int64_t>(claim.expires)).endObject();
+        const std::string only = runOfRequest(req, runs);
+        for (const auto& [run, store] : runs) {
+            if (!only.empty() && run != only) continue;
+            for (const auto& claim : sub0canvas::liveClaims(*store, nowSec)) {
+                const std::string in = claim.kind == sub0canvas::TargetKind::file ? claim.target
+                                       : claim.kind == sub0canvas::TargetKind::region ? claim.target.substr(0, claim.target.find('#'))
+                                       : claim.path;
+                if (!req.path.empty() && in != req.path) continue;
+                w.beginObject().kv("actor", claim.holder.writer).kv("source", "claim")
+                    .kv("kind", sub0canvas::targetKindName(claim.kind)).kv("document", run).kv("target", claim.target);
+                if (!in.empty()) w.kv("path", in);
+                w.kv("mode", claim.mode).kv("expires", static_cast<std::int64_t>(claim.expires)).endObject();
+            }
         }
         w.endArray().endObject();
         return w.take();
     }
 
     // Handle `resolve` (F5 / SQ7): cross-layer deep-link lookup.
-    if (req.op == "resolve") return resolveReply(req, merged, currentAtRaw());
+    if (req.op == "resolve") return resolveReply(req, runs, currentAtRaw());
 
     // Handle read-only Work Graph inspector RPCs (`squad.nodeDetail`, `squad.artifacts`).
-    if (req.op == "squad.nodeDetail") return nodeDetailReply(req, sources, stateJson, merged, currentAtRaw());
+    if (req.op == "squad.nodeDetail") return nodeDetailReply(req, sources, stateJson, runs, currentAtRaw());
     if (req.op == "squad.artifacts") return artifactsReply(req, sources, currentAtRaw());
 
     // Handle `document` snapshot requests directly against workflow sandbox/product.
     if (req.op == "document" && req.document == kOverviewDocument) {
-        const std::string turn = overviewTurn(merged, stateJson);
+        const std::string turn = overviewTurn(runs, stateJson);
         const std::string seq = overviewSequence(turn);
         if (!req.sequence.empty() && req.sequence != seq)
             return rpcError(req, "gone", "sequence", "the requested snapshot sequence is no longer current");
@@ -1920,7 +1947,9 @@ std::string handlePortalRpc(std::string_view requestBody, const std::string& sta
     if (req.op == "live") {
         if (isArchive) return rpcError(req, "not-found", "source", "live feeds are unavailable in archive mode");
         if (req.key.empty()) return rpcError(req, "bad-request", "key", "live requires a key");
-        const auto fit = std::find_if(allFeeds.begin(), allFeeds.end(), [&](const FeedEntry& e) { return e.key == req.key; });
+        const auto named = runItemOf(req, runs);
+        if (!named) return rpcError(req, "bad-request", "workflow", named.error());
+        const auto fit = std::ranges::find_if(allFeeds, [&](const FeedEntry& e) { return e.workflowId == named->run && e.key == named->key; });
         if (fit == allFeeds.end()) return rpcError(req, "not-found", "key", "live text feed unavailable");
         const fs::path feedsDir = fit->storeDir / "feeds";
         fs::path tf, af;
@@ -1941,7 +1970,7 @@ std::string handlePortalRpc(std::string_view requestBody, const std::string& sta
         json::Writer w;
         w.beginObject().kv("schema", "canvas-event-provider-1").kvBool("ok", true).kv("op", "live");
         writeIdField(w, req);
-        w.kvRaw("at", atRaw).kv("key", fit->key).kv("phase", fit->phase.empty() ? "waiting" : fit->phase);
+        w.kvRaw("at", atRaw).kv("key", req.key).kv("phase", fit->phase.empty() ? "waiting" : fit->phase);
         writeSlicedChannel(w, "thinking", tSlice);
         writeSlicedChannel(w, "answer", aSlice);
         if (fit->used > 0 || fit->limit > 0) {
@@ -1950,7 +1979,7 @@ std::string handlePortalRpc(std::string_view requestBody, const std::string& sta
         }
         if (fit->phase == "ended" && fit->hasRecord) {
             w.key("record").beginObject().kv("document", fit->recordDoc).kv("layer", fit->recordLayer)
-                .kv("key", fit->recordKey).endObject();
+                .kv("key", fit->recordKey == fit->key ? req.key : qualifiedKey(fit->workflowId, fit->recordKey)).endObject();
         }
         w.kvBool("more", tSlice.more || aSlice.more).endObject();
         return w.take();
@@ -1959,18 +1988,18 @@ std::string handlePortalRpc(std::string_view requestBody, const std::string& sta
     // Handle saved `transcript` paged reads from verified `.bodies/<sha1>`.
     if (req.op == "transcript") {
         if (req.key.empty()) return rpcError(req, "bad-request", "key", "transcript requires a key");
-        const sub0canvas::StoredItem* item = merged.state().find(req.key);
+        const auto named = runItemOf(req, runs);
+        if (!named) return rpcError(req, "bad-request", "workflow", named.error());
+        const sub0canvas::StoredItem* item = named->item;
         if (!item || item->item.layer != "control") return rpcError(req, "not-found", "key", "saved transcript not found");
         std::string thinkingId, answerId;
         extractTextIds(item->data, thinkingId, answerId);
         if (thinkingId.empty() && answerId.empty()) return rpcError(req, "not-available", "key", "transcript holds no captured bodies");
 
         std::optional<std::string> tBody, aBody;
-        for (const auto& ws : sources) {
-            const fs::path storeDir = ws.sandbox / "store";
-            if (!thinkingId.empty() && !tBody) tBody = readBody(storeDir, thinkingId);
-            if (!answerId.empty() && !aBody) aBody = readBody(storeDir, answerId);
-        }
+        const fs::path storeDir = std::ranges::find(sources, named->run, &WorkflowSource::id)->sandbox / "store";
+        if (!thinkingId.empty()) tBody = readBody(storeDir, thinkingId);
+        if (!answerId.empty()) aBody = readBody(storeDir, answerId);
         if (!thinkingId.empty() && !tBody) return rpcError(req, "not-available", "thinking", "thinking body missing or damaged");
         if (!answerId.empty() && !aBody) return rpcError(req, "not-available", "answer", "answer body missing or damaged");
 
@@ -2013,14 +2042,13 @@ std::string handlePortalRpc(std::string_view requestBody, const std::string& sta
             sub0canvas::Query rq;
             rq.layers.insert("runs");
             rq.hiddenTagPrefixes.clear();
-            const auto runItems = merged.items(rq);
             std::uint64_t rev = 0;
             { std::lock_guard lock(live.m); rev = live.revision; }
             json::Writer w;
             w.beginObject().kv("schema", "canvas-event-provider-1").kvBool("ok", true).kv("op", "state");
             writeIdField(w, req);
             w.kvRaw("at", atRaw).kv("name", "runs").kv("revision", static_cast<std::int64_t>(rev)).key("runs").beginArray();
-            for (const auto* ri : runItems) {
+            for (const auto& [run, store] : runs) for (const auto* ri : store->items(rq)) {
                 w.beginObject().kv("id", ri->item.key).kv("state", ri->item.kind).kv("title", ri->item.title)
                     .kv("detail", ri->item.detail);
                 if (!ri->data.empty()) w.kvRaw("data", ri->data);
@@ -2068,7 +2096,7 @@ std::string handlePortalRpc(std::string_view requestBody, const std::string& sta
 
     bool hasNext = false;
     bool qOk = true;
-    std::string frontierJson = merged.frontier().toJson();
+    std::string frontierJson = log.frontier().toJson();
 
     json::Writer out;
     out.beginObject().kv("schema", "canvas-event-provider-1").kv("op", req.op);
@@ -2113,12 +2141,12 @@ std::string handlePortalRpc(std::string_view requestBody, const std::string& sta
     if (req.op == "manifest" || (req.op == "changes" && !hasNext)) {
         // Product files are not listed: they hold no turn, so the viewer can draw nothing of them, and two runs' files share paths. `document` still serves them by id.
         out.key("documents").beginArray();
-        out.beginObject().kv("id", kOverviewDocument).kv("sequence", overviewSequence(overviewTurn(merged, stateJson))).endObject();
+        out.beginObject().kv("id", kOverviewDocument).kv("sequence", overviewSequence(overviewTurn(runs, stateJson))).endObject();
         out.endArray().key("feeds").beginArray();
         if (!isArchive) {
             for (const auto& fe : allFeeds) {
                 if (!needsLiveFeed(fe)) continue;
-                out.beginObject().kv("kind", "text@1").kv("key", fe.key).kv("label", fe.label).endObject();
+                out.beginObject().kv("kind", "text@1").kv("key", qualifiedKey(fe.workflowId, fe.key)).kv("label", fe.workflowId + ": " + fe.label).endObject();
             }
         }
         out.endArray();

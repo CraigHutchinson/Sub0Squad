@@ -188,6 +188,14 @@ vm.runInContext(fs.readFileSync(bootPath, 'utf8'), sandbox, { filename: 'squad-b
     check(selected?.workflow === 'w-000002' && selected.node === 'work-a', 'work item row routes to the selected workflow and node');
   }
 
+  {   // A graph card names its run, so two runs that share a node ID open their own.
+    const card = (id) => ({ closest: selector => selector.startsWith('.graph-node') ? { getAttribute: name => name === 'data-graph-node' ? id : '-1' } : null });
+    const workflows = ['w-000001', 'w-000002'].map(id => ({ id, items: [{ id: 'work-a' }] }));
+    const open = (id) => { const target = controls.extractInspectorTarget(card(id), workflows); return target?.workflow + ' ' + target?.node; };
+    check(open('w-000001/work-a') === 'w-000001 work-a' && open('w-000002/work-a') === 'w-000002 work-a', 'a graph card opens the node of its own run');
+    check(open('w-000002') === 'w-000002 root', 'a run\'s own card opens that run');
+  }
+
   const controlsDoc = { createElement: (tag) => ({
     tag, textContent: '', children: [], attrs: {}, events: {},
     append(...children) { this.children.push(...children); },
@@ -293,8 +301,9 @@ vm.runInContext(fs.readFileSync(bootPath, 'utf8'), sandbox, { filename: 'squad-b
   check(controls.portalInitialHash('#turn=1&centre=issues') === '#turn=1&centre=issues', 'existing Canvas evidence routes remain intact');
   check(controls.portalInitialHash('#turn=1&page=sub0squad%2Fattention') === '#turn=1&page=sub0squad%2Fattention', 'existing workspace route remains intact');
   check(controls.workspaceTableLabels([ext]).includes('aria-label="Work items"] td:nth-child(2)::before { content: "Workflow"; }'), 'mobile table labels follow the manifest columns');
-  check(dl.doc === 'w-000001' && dl.page === 'sub0squad/attention' && dl.layer === 'concerns' && dl.key === 'concern:a:0' && dl.archive === true, 'parseDeepLink reads all params');
-  check(controls.buildDeepLink(dl) === '?doc=w-000001&page=sub0squad%2Fattention&layer=concerns&key=concern%3Aa%3A0&archive=1', 'buildDeepLink round-trips params');
+  check(dl.doc === 'w-000001' && dl.page === 'sub0squad/attention' && dl.layer === 'concerns' && dl.key === 'w-000001/concern:a:0' && dl.archive === true, 'parseDeepLink reads all params');
+  check(controls.buildDeepLink(dl) === '?doc=w-000001&page=sub0squad%2Fattention&layer=concerns&key=w-000001%2Fconcern%3Aa%3A0&archive=1', 'buildDeepLink names the item with its run');
+  check(controls.parseDeepLink(controls.buildDeepLink(dl)).key === dl.key && controls.parseDeepLink('?doc=w-000001&key=w-000001').key === 'w-000001', 'a key that names its run stays as it is');
 
   // 5. Live refresh without reload: in-place control updates preserve input state, SSE triggers provider/control refresh, idle/duplicate revisions are skipped.
   {

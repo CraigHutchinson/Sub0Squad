@@ -622,7 +622,7 @@ int main(int argc, char** argv)
             // F5 cross-layer deep links (`resolve` op) and read-only archive mode (`source: "archive"`).
             const std::string resolved = rpc(R"({"schema":"canvas-event-provider-1","op":"resolve","id":"rs1","key":"call/a/a1/t0"})");
             CHECK(contains(resolved, "\"ok\":true") && contains(resolved, "\"layer\":\"control\"") && contains(resolved, "\"page\":\"sub0squad/workers\"") &&
-                  contains(resolved, "\"route\":\"?page=sub0squad/workers&layer=control&key=call/a/a1/t0\""));
+                  contains(resolved, "\"route\":\"?doc=w-000001&page=sub0squad/workers&layer=control&key=w-000001/call/a/a1/t0\""));
             CHECK(contains(rpc(R"({"schema":"canvas-event-provider-1","op":"resolve","id":"rs2","key":"no-such-key"})"), "\"code\":\"not-found\""));
 
             const std::string archCmds = rpc(R"({"schema":"canvas-event-provider-1","op":"commands","id":"a1","source":"archive"})");
@@ -712,6 +712,71 @@ int main(int argc, char** argv)
               contains(ov, "w-000001/stage/execute") && contains(ov, "w-000002/stage/plan") &&
               contains(ov, "j-000010") && contains(ov, "delegate") && contains(ov, "pass 1/3"));
         removeTree(multiRoot);
+    }
+
+    {   // 4b2. Two runs hold the same keys: each request is answered from the run it names, and one that names none is refused, never answered from the other.
+        const fs::path root = makeTempDir("s0q-portal-shared-keys");
+        const std::string key = "call/planner/a1/t0";
+        std::vector<WorkflowSource> sources;
+        std::string state;
+        for (const std::string id : {"w-000001", "w-000002"}) {
+            const fs::path store = root / id / "store";
+            sources.push_back({id, root / id});
+            RunStoreWriter seg(RunStoreWriter::segmentPath(store, "planner"), id, "planner");
+            sub0canvas::ItemInput turn;
+            turn.item = {"control", 0, "transcript", "turn of " + id, "ok", {}, key};
+            turn.data = R"({"answerTextId":")" + storeBody(store, "answer of " + id) + R"("})";
+            CHECK(seg.putItem("control", "agent", turn).has_value());
+            sub0canvas::ItemInput plan;
+            plan.item = {"planning", 0, "artefact", "plan of " + id, "", {}, "planning/plan@r1"};
+            CHECK(seg.putItem("planning", "agent", plan).has_value());
+            sub0canvas::ItemInput node;
+            node.item = {"orchestration", 0, "status-" + id, "game: of " + id, "", {}, "game"};
+            CHECK(seg.putItem("orchestration", "squad-daemon", node).has_value());
+            CHECK(seg.link("planning/plan@r1", "about", "game", "squad-daemon").has_value());
+            LiveFeedWriter feed(store, "call/plan-reviewer/r1", "reviewer", "control/call/plan-reviewer/r1", 3000);
+            feed.deltaSink()("streaming " + id, "");
+            state += std::string{state.empty() ? "" : ","} + R"({"id":")" + id + R"(","state":"running","nodes":[{"id":"game","stage":"decide","state":"running"}]})";
+        }
+        Live live;
+        const auto rpc = [&](const std::string& members, const std::string& stateJson = "{}") {
+            return handlePortalRpc(R"({"schema":"canvas-event-provider-1",)" + members + "}", stateJson, live, 120, &sources);
+        };
+        for (const auto& source : sources) {
+            const std::string id = source.id, other = id == "w-000001" ? "w-000002" : "w-000001";
+            const std::string offsets = R"(,"offsets":{"thinking":0,"answer":0})";
+            for (const std::string& asked : {R"("key":")" + id + "/" + key + "\"", R"("workflow":")" + id + R"(","key":")" + key + "\""}) {
+                const std::string saved = rpc(R"("op":"transcript",)" + asked + offsets);
+                CHECK(contains(saved, "turn of " + id) && contains(saved, "answer of " + id) && !contains(saved, "of " + other));
+            }
+            CHECK(contains(rpc(R"("op":"transcript","key":")" + id + "/" + key + "\"" + offsets), R"("key":")" + id + "/" + key + "\""));   // the viewer refuses a reply under another key
+            const std::string plan = rpc(R"("op":"resolve","key":")" + id + R"(/planning/plan@r1")");
+            CHECK(contains(plan, "plan of " + id) && contains(plan, "game: of " + id) && contains(plan, R"("key":")" + id + R"(/game")") && !contains(plan, "of " + other));
+            CHECK(contains(rpc(R"("op":"squad.nodeDetail","workflow":")" + id + R"(","node":"game")"), R"("status":"status-)" + id + "\""));
+            CHECK(contains(rpc(R"("op":"live","key":")" + id + R"(/call/plan-reviewer/r1")" + offsets), "streaming " + id));
+        }
+        for (const std::string op : {"transcript", "resolve", "live"})
+            CHECK(contains(rpc(R"("op":")" + op + R"(","key":")" + key + "\""), "\"code\":\"bad-request\""));
+        CHECK(contains(rpc(R"("op":"squad.nodeDetail","node":"game")"), "\"code\":\"bad-request\""));
+
+        // The viewer refuses two feeds with one key, and draws one item where two share an id.
+        const std::string manifest = rpc(R"("op":"manifest")");
+        CHECK(contains(manifest, R"("key":"w-000001/call/plan-reviewer/r1")") && contains(manifest, R"("key":"w-000002/call/plan-reviewer/r1")"));
+        std::string turn;
+        json::withObject(rpc(R"("op":"document","document":"squad-overview")", R"({"workflows":{"workflows":[)" + state + "]}}"), [&](simdjson::ondemand::object& reply) {
+            for (auto f : reply)
+                if (json::keyOf(f) == "entries")
+                    for (auto entry : f.value().get_array())
+                        for (auto member : entry.get_object())
+                            if (json::keyOf(member) == "text") turn = json::toString(member.value());
+        });
+        for (const auto& source : sources)
+            for (const std::string& item : {key, std::string{"planning/plan@r1"}, std::string{"game"}}) {
+                const std::string id = R"("id":")" + source.id + "/" + item + "\"";
+                CHECK(contains(turn, id) && turn.find(id) == turn.rfind(id));   // the live node is the stored one, not a second
+            }
+        CHECK(contains(turn, R"("links":[{"kind":"about","key":"w-000002/game"}])"));
+        removeTree(root);
     }
 
     {   // 4c. Work Graph inspector RPCs: squad.nodeDetail and squad.artifacts.

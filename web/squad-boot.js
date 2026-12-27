@@ -77,21 +77,26 @@
       scope: (text) => call({ op: 'scope', text }),
       presence: (where) => call({ op: 'presence', ...where }),
       peers: (filter = {}) => call({ op: 'peers', ...filter }),
-      resolve: (key, layer = '') => call(layer ? { op: 'resolve', key, layer } : { op: 'resolve', key }),
+      resolve: (key, layer = '') => call(layer ? { op: 'resolve', key, layer } : { op: 'resolve', key }),   // `key` names its run: `<run>/<key>`
       runStatus: () => call({ op: 'squad.runStatus' }),
       nodeDetail: (workflow, node) => call({ op: 'squad.nodeDetail', workflow, node }),
       artifacts: (workflow) => call({ op: 'squad.artifacts', workflow }),
     };
   }
 
-  /** Parses cross-layer deep-link query params (`?doc=...&page=...&layer=...&key=...&archive=1`). */
+  /**
+   * Parses cross-layer deep-link query params (`?doc=...&page=...&layer=...&key=...&archive=1`). A key is unique only within its run, and the overview's ids
+   * are `<run>/<key>`: a key that does not name its run is of the run `doc` names.
+   */
   function parseDeepLink(search) {
     const p = new URLSearchParams(search || '');
+    const doc = p.get('doc') || '';
+    const key = p.get('key') || '';
     return {
-      doc: p.get('doc') || '',
+      doc,
       page: p.get('page') || '',
       layer: p.get('layer') || '',
-      key: p.get('key') || '',
+      key: doc && key && key !== doc && !key.startsWith(doc + '/') ? doc + '/' + key : key,
       archive: p.get('archive') === '1',
     };
   }
@@ -644,25 +649,8 @@ table.view-table[aria-label="Jobs"] tbody tr:hover { background: var(--hover, #2
     if (graphNode) {
       const rawId = String(graphNode.getAttribute('data-graph-node') || '').trim();
       if (!rawId) return null;
-      let workflow = '';
-      let node = rawId;
-      if (rawId.includes('/')) {
-        const idx = rawId.indexOf('/');
-        workflow = rawId.slice(0, idx);
-        node = rawId.slice(idx + 1) || 'root';
-      } else {
-        const parent = String(graphNode.getAttribute('data-parent') || '').trim();
-        if (parent && parent !== '-1' && /^w-[0-9a-zA-Z_-]+$/.test(parent)) {
-          workflow = parent;
-        }
-        if (!workflow && Array.isArray(knownWorkflows) && knownWorkflows.length) {
-          const match = knownWorkflows.find((wf) =>
-            (Array.isArray(wf.nodes) && wf.nodes.some((n) => (n.id || 'root') === node)) ||
-            (Array.isArray(wf.items) && wf.items.some((it) => it.id === node)));
-          workflow = match?.id || knownWorkflows[0]?.id || '';
-        }
-      }
-      return { workflow, node, defaultTab: 'node' };
+      const [workflow, ...node] = rawId.split('/');   // `<run>/<node>`; a run's own item is its id alone
+      return { workflow, node: node.join('/') || 'root', defaultTab: 'node' };
     }
 
     const row = targetEl.closest('table.view-table tbody tr');
