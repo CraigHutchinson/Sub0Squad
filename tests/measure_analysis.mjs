@@ -37,16 +37,24 @@ try {
   assert.equal(expect({ subject: { peakSpeed: 5 } }, [{ path: 'subject.peakSpeed', min: 1, max: 10 }]).length, 0);
   assert.equal(expect({ subject: null }, [{ path: 'subject.peakSpeed', min: 1 }]).length, 1, 'nothing measured fails');
 
-  // A rejecting openMeasured() (e.g. a TDD stub page with no Three.js scene) must close the page it opened so Chrome does not keep node --test alive until timeout.
+  // A rejecting openMeasured()/withMeasured() (e.g. a TDD stub page with no Three.js scene) or throwing withPage() must close Chrome so node --test exits cleanly.
   if (findChrome()) {
     const child = spawnSync(process.execPath, [
       '--input-type=module',
       '-e',
-      `import { openMeasured } from ${JSON.stringify(measureUrl)};
-       try { await openMeasured({ html: '<p>stub</p>' }); process.exitCode = 2; }
-       catch (e) { if (!/not true within 1000 ms/.test(String(e))) { console.error(e); process.exitCode = 3; } }`,
-    ], { env: { ...process.env, S0Q_STUB_RUN: '1' }, timeout: 15000, encoding: 'utf8' });
-    assert.equal(child.signal, null, `openMeasured leak hung child process: ${child.stderr}`);
+      `import { openMeasured, withMeasured } from ${JSON.stringify(measureUrl)};
+       import { withPage } from ${JSON.stringify(pathToFileURL(join(laid, 'browser.mjs')).href)};
+       for (const run of [
+         () => openMeasured({ html: '<p>stub</p>' }),
+         () => withMeasured({ html: '<p>stub</p>' }, () => {}),
+       ]) {
+         try { await run(); process.exitCode = 2; }
+         catch (e) { if (!/not true within 1000 ms/.test(String(e))) { console.error(e); process.exitCode = 3; } }
+       }
+       try { await withPage({ html: '<p>ok</p>' }, async () => { throw new Error('cb-fail'); }); process.exitCode = 4; }
+       catch (e) { if (!/cb-fail/.test(String(e))) { console.error(e); process.exitCode = 5; } }`,
+    ], { env: { ...process.env, S0Q_STUB_RUN: '1' }, timeout: 20000, encoding: 'utf8' });
+    assert.equal(child.signal, null, `page leak hung child process: ${child.stderr}`);
     assert.equal(child.status, 0, `unexpected exit ${child.status}: ${child.stderr}`);
   }
   console.log('measurement analyses hold');

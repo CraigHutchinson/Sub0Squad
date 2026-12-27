@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { mkdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { openPage } from '../registry/parts/browser/files/tests/helpers/browser.mjs';
+import { withPage } from '../registry/parts/browser/files/tests/helpers/browser.mjs';
 import { createPortal, createSampler } from '../web/remote-portal/server.mjs';
 import { fixtureProvider, listen } from './remote-portal-fixture.mjs';
 
@@ -19,8 +19,7 @@ const portal = await createPortal(sampler);
 const url = `http://127.0.0.1:${await listen(portal)}/`;
 try {
   for (const [width, height] of [[390, 844], [1440, 900]]) {
-    const page = await openPage({ url, width, height });
-    try {
+    await withPage({ url, width, height }, async (page) => {
       await page.waitFor(() => document.querySelector('#run-title').textContent === 'Flight test');
       const initial = await page.eval(() => ({
         overflow: document.documentElement.scrollWidth > innerWidth,
@@ -47,12 +46,11 @@ try {
       if (screenshots) await page.screenshot(join(screenshots, `attention-${width}.png`));
       assert.deepEqual(page.errors, []);
       console.log(`Remote portal ${width}×${height}: project switch, duplicate workflow identity, attention, no overflow`);
-    } finally { await page.close(); }
+    });
   }
   const root = fileURLToPath(new URL('../web/remote-portal/', import.meta.url));
   const html = (await readFile(join(root, 'index.html'), 'utf8')).replace('<body>', '<body data-demo="true">');
-  const demo = await openPage({ root, html, width: 390, height: 844 });
-  try {
+  await withPage({ root, html, width: 390, height: 844 }, async (demo) => {
     await demo.waitFor(() => document.querySelector('#run-title').textContent === 'Flight demo');
     const before = await demo.eval(() => ({ tokens: document.querySelector('#tokens-out').textContent, progress: document.querySelector('.job-progress').value }));
     await demo.waitFor(previous => document.querySelector('#tokens-out').textContent !== previous.tokens && document.querySelector('.job-progress').value > previous.progress, { args: [before], timeout: 5000 });
@@ -63,7 +61,7 @@ try {
     assert.equal(await demo.eval(() => document.querySelector('#tokens-out').textContent), before.tokens);
     assert.deepEqual(demo.errors, []);
     console.log('Android demo: token counter and job progress visibly advance');
-  } finally { await demo.close(); }
+  });
 } finally {
   sampler.stop();
   portal.close();

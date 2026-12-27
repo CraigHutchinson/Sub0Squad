@@ -425,7 +425,7 @@ void markBroken(const Loaded& l, const GateRequest& req, RunRequest run, GateObs
     run.ws = GateWorkspace{attemptDirOf(req.workflowDir, req.itemId, req.attempt) / kWithoutWorkspace, {}};
     const RemovedAtEnd cleanup{run.ws.root};
     std::error_code ec;
-    fs::remove_all(run.ws.root, ec);
+    (void)sub0platform::removeTree(run.ws.root);
     if (!buildWorkspace(l.kit, l.plan, req.itemId, req.workflowDir, run.ws)) return;
     run.deadline = run.deadline.share(0.5, std::chrono::seconds(5));
     std::vector<std::string> planFiles = seen.files, rest;
@@ -545,7 +545,7 @@ void gate(const GateRequest& req, GateOutcome& out, std::unique_ptr<Loaded>& l, 
     }
 
     const GateWorkspace ws{attemptDir / "ws", {}};
-    fs::remove_all(ws.root, ec);
+    (void)sub0platform::removeTree(ws.root);
     if (const auto built = buildWorkspace(l->kit, l->plan, req.itemId, req.workflowDir, ws); !built) {
         seen.precheck = {finding(FailureClass::workspaceCorrupt, built.error())};
         return done();
@@ -618,7 +618,7 @@ void gate(const GateRequest& req, GateOutcome& out, std::unique_ptr<Loaded>& l, 
     const RemovedAtEnd baseCleanup{baseWs.root};
     std::optional<ScratchDir> baseScratch;
     if (!baselineTests.empty()) {
-        fs::remove_all(baseWs.root, ec);
+        (void)sub0platform::removeTree(baseWs.root);
         if (const auto built = buildBaseline(l->kit, l->plan, req.itemId, req.workflowDir, mine, seen.ownTests, baseWs); !built) {
             seen.precheck = {finding(FailureClass::workspaceCorrupt, built.error())};
             return done();
@@ -822,7 +822,7 @@ template <class Check, class Refused>
     std::error_code ec;
     if (!fs::exists(files, ec)) return refused(finding(FailureClass::formatError, "there are no files to check"));
     const GateWorkspace ws{attemptDir / "ws-pre", {}};
-    fs::remove_all(ws.root, ec);
+    (void)sub0platform::removeTree(ws.root);
     const RemovedAtEnd scratchWorkspace{ws.root};
     if (const auto built = buildWorkspace(l.kit, l.plan, req.itemId, req.workflowDir, ws); !built) return refused(finding(FailureClass::workspaceCorrupt, built.error()));
     if (const auto copied = copyTree(files, ws.root); !copied) return refused(finding(FailureClass::workspaceCorrupt, copied.error()));
@@ -983,7 +983,7 @@ int runIntegrate(const std::filesystem::path& workflowDir, std::chrono::millisec
     const Loaded& l = **loaded;
     const fs::path project = WorkflowLayout{workflowDir}.productDir();
     std::error_code ec;
-    fs::remove_all(project, ec);
+    (void)sub0platform::removeTree(project);
     events::progress(0, 3, "merge");
     if (auto written = writeFiles(startingFiles(l.kit, l.plan), project); !written) return fail(written.error());
     for (const auto& it : l.plan.items)
@@ -1021,13 +1021,13 @@ int runIntegrate(const std::filesystem::path& workflowDir, std::chrono::millisec
             if (const auto restored = restoreAccepted(workflowDir, it->path().filename().string(), it->path(), "enhancement rolled back"); !restored)
                 return fail("the enhancement could not be taken back (what had passed is listed under enhancement-base): " + restored.error());
         }
-        fs::remove_all(base, ec);
+        (void)sub0platform::removeTree(base);
         noteEnhancementRolledBack(workflowDir);
         std::println("ENHANCEMENT ROLLED BACK: the improved whole did not integrate ({}): {}", done.failed,
                      done.problems.empty() ? std::string{} : done.problems.front().message);
         return runIntegrate(workflowDir, budget, drive, driveStrict);
     }
-    fs::remove_all(base, ec);
+    (void)sub0platform::removeTree(base);
     if (!done.ok) {
         if (done.failed == "build") return fail("the merged project does not build:\n" + done.buildLog);
         std::string why = done.failed + ": " + (done.problems.empty() ? std::string{"the delivery checks did not finish"} : done.problems.front().message);
@@ -1087,9 +1087,9 @@ std::expected<void, std::string> keepValidated(const fs::path& workflowDir, cons
     }
     // Staged and swapped: a validator killed while copying must not leave half a product to be put back as the validated one.
     const fs::path staged = workflowDir / "validated-product.next";
-    fs::remove_all(staged, ec);
+    (void)sub0platform::removeTree(staged);
     if (auto copied = copyTree(project, staged); !copied) return copied;
-    fs::remove_all(workflowDir / "validated-product", ec);
+    (void)sub0platform::removeTree(workflowDir / "validated-product");
     fs::rename(staged, workflowDir / "validated-product", ec);
     if (ec) return std::unexpected("cannot keep the validated product: " + ec.message());
     fs::remove(workflowDir / kEnhancementUnproved, ec);
@@ -1103,10 +1103,10 @@ std::expected<bool, std::string> restoreValidated(const fs::path& workflowDir, c
     if (!fs::exists(workflowDir / kEnhancementUnproved, ec) || !fs::exists(kept, ec)) return false;
     const fs::path project = WorkflowLayout{workflowDir}.productDir();
     if (!keepAs.empty()) {
-        fs::remove_all(workflowDir / keepAs, ec);
+        (void)sub0platform::removeTree(workflowDir / keepAs);
         if (auto copied = copyTree(project, workflowDir / keepAs); !copied) return std::unexpected(copied.error());
     }
-    fs::remove_all(project, ec);
+    (void)sub0platform::removeTree(project);
     if (auto copied = copyTree(kept, project); !copied) return std::unexpected(copied.error());
     for (const auto& [path, file] : acceptedFiles(plan, workflowDir))
         if (fs::is_regular_file(kept / path, ec) && file.text != slurp(kept / path))

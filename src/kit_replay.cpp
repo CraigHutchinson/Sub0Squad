@@ -115,7 +115,7 @@ struct Command
     if (const auto missing = runner.probe(kit); !missing.empty()) return missing.front().message;
     const auto began = std::chrono::steady_clock::now();
     const fs::path root = scratch / "ws";
-    fs::remove_all(root, ec);
+    (void)sub0platform::removeTree(root);
     fs::create_directories(root, ec);
     for (fs::directory_iterator it(kept, ec), end; !ec && it != end; it.increment(ec)) {
         const std::string name = it->path().filename().string();
@@ -141,7 +141,7 @@ struct Command
     seen.scope = std::move(now.missing);
     seen.run = std::move(now.run);
     describeSources(kit, seen, root, item.gate.tests);
-    (void)fs::remove_all(root, ec);
+    (void)sub0platform::removeTree(root);
     return {};
 }
 

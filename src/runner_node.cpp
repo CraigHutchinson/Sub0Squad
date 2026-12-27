@@ -166,8 +166,9 @@ void checkPage(const RunRequest& req, const std::string& rel, std::vector<CheckF
 // a stub, and the tests are not served. Script and style bodies and comments are cut first, so markup written inside them is not taken for a reference.
 constexpr const char* kServeCheck = R"JS(import { startServer } from './serve.mjs';
 const s = await startServer(0);
-const base = 'http://127.0.0.1:' + s.address().port + '/';
 const bad = [];
+try {
+const base = 'http://127.0.0.1:' + s.address().port + '/';
 const page = await fetch(base);
 const html = page.status === 200 ? await page.text() : '';
 if (page.status !== 200) bad.push('/ -> ' + page.status);
@@ -201,7 +202,7 @@ while (queue.length) {
 for (const test of process.argv.slice(1)) {
   if ((await fetch(base + test)).status !== 404) bad.push('tests are served: ' + test);
 }
-s.close();
+} finally { s.close(); }
 if (bad.length) { console.log(bad.join('; ')); process.exit(1); }
 console.log('served ok');
 )JS";
@@ -276,7 +277,7 @@ console.log('assembled ' + Object.keys(map).length + ' module(s)');
 constexpr const char* kDrive = R"JS(import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { posix, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { findChrome, openPage } from './tests/helpers/browser.mjs';
+import { findChrome, withPage } from './tests/helpers/browser.mjs';
 const journeyLines = [];   // what each journey run so far did and showed
 let doing = 'opening the page';
 // The page was not checked to its end: why, and the journeys that were run before that.
@@ -338,7 +339,9 @@ const watchdog = setTimeout((s) => notChecked('it did not finish in ' + s + ' s;
 watchdog.unref();
 // The page as it is delivered: the one file, from disk; a page that has none is served.
 const delivered = () => (existsSync('standalone.html') ? { url: pathToFileURL(resolve('standalone.html')).href } : { path: '/index.html' });
-const page = await openPage(delivered());
+let canvasCount = 0;
+let lines = [];
+await withPage(delivered(), async (page) => {
 const opened = await page.eval(() => location.pathname.split('/').pop() + ' (' + location.protocol + ')');
 page.dialogAnswer = { accept: false };
 await new Promise((r) => setTimeout(r, 900));
@@ -697,7 +700,8 @@ await new Promise((r) => setTimeout(r, 700));
 await compare();
 const textAfter = await page.eval(() => (document.body?.innerText || '').trim());
 await page.screenshot('drive.png');
-const lines = ['drive: opened ' + opened, 'drive: errors: ' + page.errors.length + ', canvases: ' + before.length + ', buttons clicked: ' + buttonsClicked + ', domChanged: ' + (textAfter !== textBefore)];
+lines = ['drive: opened ' + opened, 'drive: errors: ' + page.errors.length + ', canvases: ' + before.length + ', buttons clicked: ' + buttonsClicked + ', domChanged: ' + (textAfter !== textBefore)];
+canvasCount = before.length;
 before.forEach((b, i) => {
   const c = canvases[i];
   const lowRes = c && c.shown && c.rw >= 200 && c.rh >= 200 && (c.cw < c.rw * 0.5 || c.ch < c.rh * 0.5);
@@ -709,17 +713,17 @@ before.forEach((b, i) => {
 for (const jl of journeyLines) lines.push(jl);
 if (deadModules.length) lines.push('WARNING: unreachable/dead modules: ' + deadModules.join(', '));
 for (const e of [...new Set(page.errors)].slice(0, 10)) lines.push('error: ' + e);
-await page.close();
+});
 clearTimeout(watchdog);
 reported = true;
 doing = 'measuring the scene';
 console.log(lines.join('\n'));   // what was seen is said before the measuring, which can take what time is left
 // Measurements of the running scene (the kit's measure helper, where it ships one): what is in the scene and never drawn, what passes through what,
 // whether the surface is filled. `measured major:` lines are defects; the visual review is asked to confirm each against the screenshots.
-if (before.length && existsSync('tests/helpers/measure.mjs')) {
+if (canvasCount && existsSync('tests/helpers/measure.mjs')) {
   const measuring = Math.min(90000, timeLeft());
   try {
-    const { openMeasured, inspect } = await import('./tests/helpers/measure.mjs');
+    const { withMeasured, inspect } = await import('./tests/helpers/measure.mjs');
     const start = async (p) => {
       const at = await p.eval(() => {
         const b = [...document.querySelectorAll('button, [role=button]')].find((e) => /start|play|launch|begin/i.test(e.textContent || e.id) && e.getBoundingClientRect().width > 0);
@@ -731,13 +735,13 @@ if (before.length && existsSync('tests/helpers/measure.mjs')) {
       else { await p.keyDown('Enter'); await p.keyUp('Enter'); }
     };
     let late;
-    const measure = async () => {
-      const measuredPage = await openMeasured(delivered());
-      try { return await inspect(measuredPage, { start }); }
-      finally { await measuredPage.close().catch(() => {}); }
-    };
-    const report = await Promise.race([measure(), new Promise((_, no) => { late = setTimeout(() => no(new Error('it did not finish in ' + Math.round(measuring / 1000) + ' s')), measuring); })]);
-    clearTimeout(late);
+    let report;
+    try {
+      report = await Promise.race([
+        withMeasured(delivered(), (measuredPage) => inspect(measuredPage, { start })),
+        new Promise((_, no) => { late = setTimeout(() => no(new Error('it did not finish in ' + Math.round(measuring / 1000) + ' s')), measuring); }),
+      ]);
+    } finally { clearTimeout(late); }
     writeFileSync('measure.json', JSON.stringify(report, null, 1));
     for (const f of report.findings) console.log('measured ' + f.severity + ': ' + f.message);
   } catch (e) {

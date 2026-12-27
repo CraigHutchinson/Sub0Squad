@@ -64,6 +64,14 @@ export async function openMeasured(options = {}) {
   }
 }
 
+/** Opens a measured page for `fn(page)` and closes it afterwards. */
+export async function withMeasured(options, fn) {
+  if (typeof options === 'function') [options, fn] = [{}, options];
+  const page = await openMeasured(options);
+  try { return await fn(page); }
+  finally { await page.close().catch(() => {}); }
+}
+
 /** `{ frames, info }`: the frames drawn while `during()` runs (or for `during` ms), which kinematics and its like take, and what each object is, by id. */
 export async function record(page, during) {
   await page.eval(() => { window.__measure.frames = []; });

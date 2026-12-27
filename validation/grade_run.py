@@ -60,16 +60,22 @@ def find_scaffold(wf):
 def accepted_or_best(wf, item, rel):
     text = run_record.accepted(wf, item).get(item, {}).get(rel)
     if text is not None:
-        kept = os.path.join(tempfile.mkdtemp(prefix="grade-accepted-"), os.path.basename(rel))
-        with open(kept, "w", encoding="utf-8", newline="") as out: out.write(text)
-        return kept, "accepted"
+        return ("text", text), "accepted"
     best = None
     d = os.path.join(wf, "nodes", item)
     if os.path.isdir(d):
         for a in sorted(os.listdir(d)):
             f = os.path.join(d, a, "out", rel)
             if a.startswith("pass-") and os.path.exists(f): best = f
-    return best, "last attempt" if best else None
+    return (("path", best), "last attempt") if best else (None, None)
+
+
+def write_source(src, dest):
+    kind, val = src
+    if kind == "text":
+        with open(dest, "w", encoding="utf-8", newline="") as out: out.write(val)
+    else:
+        shutil.copy(val, dest)
 
 
 def grade(wf):
@@ -77,25 +83,25 @@ def grade(wf):
     if not scaffold: return {"error": "no workspace scaffold found in the run"}
     res = {}
     for label, item, rel, target in (("engine", "test-engine", "tests/eval.test.cpp", "test_eval"), ("app", "test-app", "tests/cli.test.cpp", "test_cli")):
-        f, how = accepted_or_best(wf, item, rel)
-        if not f: res["tests-vs-reference:" + label] = {"skipped": "no tests were written"}; continue
+        src, how = accepted_or_best(wf, item, rel)
+        if not src: res["tests-vs-reference:" + label] = {"skipped": "no tests were written"}; continue
         with tempfile.TemporaryDirectory() as tmp:
             ws = os.path.join(tmp, "ws"); shutil.copytree(scaffold, ws, ignore=shutil.ignore_patterns("build"))
             shutil.copy(os.path.join(REF, "src", "calc.cpp"), os.path.join(ws, "src", "calc.cpp"))
             shutil.copy(os.path.join(REF, "src", "main.cpp"), os.path.join(ws, "src", "main.cpp"))
             os.makedirs(os.path.join(ws, "tests"), exist_ok=True)
             for old in [x for x in os.listdir(os.path.join(ws, "tests")) if x.endswith(".test.cpp")]: os.remove(os.path.join(ws, "tests", old))
-            shutil.copy(f, os.path.join(ws, rel))
+            write_source(src, os.path.join(ws, rel))
             r = run_target(ws, target); r["source"] = how
             r["verdict"] = "WRONG TESTS" if r.get("built") and r.get("fail") else ("tests do not build against the reference" if not r.get("built") else "agree")
             res["tests-vs-reference:" + label] = r
     for label, item, rel, refTests, target in (("engine", "dev-engine", "src/calc.cpp", "eval.test.cpp", "test_eval"), ("app", "dev-app", "src/main.cpp", "cli.test.cpp", "test_cli")):
-        f, how = accepted_or_best(wf, item, rel)
-        if not f: res["product-vs-reference:" + label] = {"skipped": "no product was written"}; continue
+        src, how = accepted_or_best(wf, item, rel)
+        if not src: res["product-vs-reference:" + label] = {"skipped": "no product was written"}; continue
         with tempfile.TemporaryDirectory() as tmp:
             ws = os.path.join(tmp, "ws"); shutil.copytree(scaffold, ws, ignore=shutil.ignore_patterns("build"))
             for rr in ("src/calc.cpp", "src/main.cpp"): shutil.copy(os.path.join(REF, rr), os.path.join(ws, rr))
-            shutil.copy(f, os.path.join(ws, rel))  # the product replaces the reference's file
+            write_source(src, os.path.join(ws, rel))  # the product replaces the reference's file
             for old in [x for x in os.listdir(os.path.join(ws, "tests")) if x.endswith(".test.cpp")]: os.remove(os.path.join(ws, "tests", old))
             shutil.copy(os.path.join(REF, "tests", refTests), os.path.join(ws, "tests", refTests))
             r = run_target(ws, target); r["source"] = how

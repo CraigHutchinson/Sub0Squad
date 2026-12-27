@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
-import { openPage } from '../registry/parts/browser/files/tests/helpers/browser.mjs';
+import { withPage } from '../registry/parts/browser/files/tests/helpers/browser.mjs';
 
 const url = new URL(process.argv[2] || 'http://127.0.0.1:8784/');
 const screenshots = process.argv[3];
@@ -52,8 +52,7 @@ async function overview(page, phone) {
   console.log(`${phone ? 'phone' : 'desktop'} Overview`, layout);
 }
 
-const phone = await openPage({ url: url.href, width: 390, height: 844 });
-try {
+await withPage({ url: url.href, width: 390, height: 844 }, async (phone) => {
   await ready(phone);
   await overview(phone, true);
   await phone.eval(() => { document.documentElement.dataset.theme = 'dark'; });
@@ -73,21 +72,19 @@ try {
   await phone.waitFor(() => document.getElementById('squad-inspector-drawer').hidden);
   await phone.eval(() => [...document.querySelectorAll('.bar button')].find(button => button.textContent === 'Canvas tools').click());
   assert.notEqual(await phone.eval(() => getComputedStyle(document.querySelector('.layers')).display), 'none');
-} finally { await phone.close(); }
+});
 
 const old = new URL(url);
 old.hash = 'turn=1&centre=issues';
-const evidence = await openPage({ url: old.href, width: 390, height: 844 });
-try {
+await withPage({ url: old.href, width: 390, height: 844 }, async (evidence) => {
   await ready(evidence);
   assert.ok(await evidence.eval(() => location.hash.includes('centre=issues')));
   await selectPage(evidence, 'Overview');
   await overview(evidence, true);
-} finally { await evidence.close(); }
+});
 
-const desktop = await openPage({ url: url.href, width: 1440, height: 900 });
-try {
+await withPage({ url: url.href, width: 1440, height: 900 }, async (desktop) => {
   await ready(desktop);
   await overview(desktop, false);
   await capture(desktop, 'desktop-overview');
-} finally { await desktop.close(); }
+});

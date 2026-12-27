@@ -192,6 +192,7 @@ export async function openPage({ root = process.cwd(), path = '/', html, url, wi
     ({ targetId } = await browser.send('Target.createTarget', { url: 'about:blank', browserContextId, newWindow: true, width, height }));
     ({ sessionId: session } = await browser.send('Target.attachToTarget', { targetId, flatten: true }));
   } catch (e) {
+    if (browserContextId) await browser.send('Target.disposeBrowserContext', { browserContextId }).catch(() => {});
     server?.close();
     release();
     throw infra('Chrome did not open a page: ' + e.message);
@@ -504,4 +505,12 @@ export async function openPage({ root = process.cwd(), path = '/', html, url, wi
     else await page.goto(path);
   } catch (e) { await page.close().catch(() => {}); throw e; }
   return page;
+}
+
+/** Opens a page for `fn(page)` and closes it afterwards. */
+export async function withPage(options, fn) {
+  if (typeof options === 'function') [options, fn] = [{}, options];
+  const page = await openPage(options);
+  try { return await fn(page); }
+  finally { await page.close().catch(() => {}); }
 }
