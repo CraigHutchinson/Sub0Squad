@@ -83,3 +83,4 @@ Call sites are by file, not line. This index is not embedded in the binary. The 
 | `planner/card-rejected` | Re-prompt a module author whose cards were refused, after its own reply | quotes the refusal; changes nothing else | `planner.cpp` | - | `error` |
 | `planner/revision` | What a module author is given when a plan review sends its cards back | the previous items and stubs whole, and the findings; a card field, a stub or a file left out is unchanged, and one is taken away only by a `REMOVE FILE` line; findings outrank the design of the module, and the brief is already amended | `planner_modules.cpp` | - | `previous`, `findings` |
 | `planner/hollow-acceptance` | Why a module card whose acceptance names nothing observable is sent back | one rejection line | `planner.cpp` | - | none |
+| `planner/unloaded-script` | Why a page card that keeps the page from loading its own script is sent back | one rejection line | `planner_modules.cpp` | - | none |

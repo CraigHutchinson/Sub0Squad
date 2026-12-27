@@ -169,6 +169,7 @@ std::string revisionProblem(const Plan& plan, const fs::path& dir, const std::st
     Plan candidate = plan;
     for (auto& item : candidate.items) if (item.id == itemId) item = *revised;
     if (const auto ok = candidate.validate(); !ok) return ok.error();
+    if (const std::string script = unloadedScript(candidate, *revised); !script.empty()) return unloadedScriptText(script, itemId);
     if (const auto held = validateAgainstSnapshot(candidate, dir); !held) return held.error();
     return {};
 }

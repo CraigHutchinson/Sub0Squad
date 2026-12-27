@@ -61,6 +61,13 @@ struct OpenedPage
 /// graded by, and is none. nullptr when the line is not such a one. Kept to by `mendPlan` for a new plan and by the architect for a revised card.
 [[nodiscard]] const WorkItem* demandOnTests(const Plan& plan, const std::string& id, std::string_view line);
 
+/// The script `item` writes beside the page that its own card keeps the page from loading: the card names what `index.html` loads, all of it other items' scripts, never
+/// says that this one is loaded or imported, and no other item that writes code waits for `item` or names the script or what it exports. The gate refuses such a script whatever the worker writes, and tests that use
+/// it do not count (calc-haiku-full-9: 17 passes). "" when there is none, or the card does not say what the page loads.
+[[nodiscard]] std::string unloadedScript(const Plan& plan, const WorkItem& item);
+/// The sentence that refuses a card for it: what is wrong and that the page can load it. The caller adds what else its reader can do.
+[[nodiscard]] std::string unloadedScriptText(const std::string& script, const std::string& item);
+
 /// Why a tester's file can never pass: it opens a page of the project (`pagesOpened`) to grade an item, and the page is written only after that
 /// item is done (rule `page-later`), or it reads the page's HTML into a document of its own (rule `page-copy`, row 187). nullopt when it can. Seen on a hosted
 /// run: a keyboard module's tests drove the placeholder page until its passes were spent.

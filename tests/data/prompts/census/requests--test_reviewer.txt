@@ -21,6 +21,8 @@ STATEMENT | a2 | met |
 === MESSAGE assistant ===
 {"decision":"revised","answer":"x","changes":{"card.acceptance":["tests/eval_test.py checks the modulo"]}}
 === MESSAGE assistant ===
+{"decision":"revised","answer":"x","changes":{"card.contract":"index.html loads only src/entry.js; src/page.js is for tests"}}
+=== MESSAGE assistant ===
 {"decision":"revised","answer":"x","changes":{"files":["a.py"]}}
 === MESSAGE system ===
 ## ROLE
@@ -5545,6 +5547,31 @@ The contract asks for no network and for a download.
 
 
 Answer it.
+=== MESSAGE user ===
+The request of the whole project: calculator-py
+Item 'dev-engine' (code): Implement the engine so the provided tests pass
+Files: calc/engine.py, index.html, src/page.js
+Context: Replace the stub calc/engine.py with a real implementation; the tests below are the specification.
+Contract:
+Implement evaluate(expr, degrees=False) -> float in calc/engine.py (a plain module-level function). Operators: + - * / % ^ (right associative; binds tighter than unary minus, so -2^2 is -4), postfix ! (factorial), parentheses, unary + and -. Numbers: 12, 1.5, .5, 1.5e2. Constants: pi e tau. One-argument functions: sin cos tan asin acos atan sinh cosh tanh ln log (base 10) log2 sqrt cbrt abs exp floor ceil round fact. Two-argument functions: pow min max. degrees=true makes sin cos tan take degrees and asin acos atan return degrees. Raise ValueError with a clear message on any invalid input (Invalid input raises the error: division or modulo by zero, unknown names or functions, wrong argument count, sqrt of a negative, unbalanced parentheses, a trailing operator, unexpected characters.)
+Acceptance:
+- every test in tests/eval_test.py passes
+- Python 3, standard library only
+Notes:
+- A small recursive descent parser works well: expression -> term -> unary -> postfix -> primary
+- Output only calc/engine.py
+Complexity: 3
+Gate: at least 8 test(s) of tests/eval_test.py
+
+The node asks:
+## CONCERN: contradictory  (dev-engine, turn 0)
+
+The contract asks for no network and for a download.
+
+
+Answer it.
+=== MESSAGE user ===
+Your reply was rejected: 'dev-engine' writes src/page.js, and by its card index.html loads other scripts only: the gate refuses a script that the page does not load, whatever the card says, and tests that use it do not count. Let the page load it (its own module script, or an import from a script the page loads) and say so in the card. Reply again with the corrected JSON object only, changing just what the error names.
 === MESSAGE user ===
 Your reply was rejected: a revise verdict needs a finding proposed now. Reply again with the corrected lines only.
 === MESSAGE user ===

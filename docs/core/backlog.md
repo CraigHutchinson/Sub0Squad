@@ -79,6 +79,9 @@ It models solids and parts, not organic shapes.
   files, writers, reason, the gate's located errors) that may change only the scaffold files at fault and add edges; the plan's own checks judge the amended
   plan, it is journalled like `workflowPlanWaits`, the plan-tier `fail` is voided and the held items' gates run again at the same pass. One repair per fault;
   a second meeting of the same fault stops as now. Accepted items whose closure includes a changed file are judged again.
+- **A card against its gate (from calc-haiku-full-9):** the worker reported the contradiction on nearly every pass and three planner jobs could not settle it: a
+  revision cannot change an item's `files`, and nothing stops a node whose same files meet the same refusal again. Next: let a revision drop a file no other item
+  needs, and end the ladder early on an unchanged draft that was refused for the same reason.
 - **Tooling:** `sub0squad metrics`, `--json` on `project wait`, agents raising inbox requests; a portal view for the human-engine inbox; remote portal remainder.
 - **Capability:** drive and look at a running app during review; a sandboxed browser distribution; an asset library; the
   [tool box](../architecture/tool-box.md); the [prompt composer](../architecture/prompt-composer.md) (awaits the owner).

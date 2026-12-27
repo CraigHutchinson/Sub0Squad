@@ -111,6 +111,37 @@ int main()
         (void)mendPlan(plan);
         CHECK(plan.items[1].card.acceptance == std::vector<std::string>{"every test in tests/app-a.test.mjs passes"} && plan.items[0].card.acceptance.size() == 3);
     }
+    {   // a script written beside the page that the card keeps the page from loading: the gate refuses it whatever the worker writes (calc-haiku-full-9: 17 passes)
+        Plan plan;
+        plan.kit = "web/app@1";
+        WorkItem entry, page;
+        entry.id = "dev-app-entry"; entry.files = {"src/app-entry.js"};
+        page.id = "dev-app-page"; page.files = {"index.html", "src/app-page.js"}; page.deps = {"dev-app-entry"};
+        const auto script = [&](const std::string& contract, const std::string& context = {}) {
+            page.card.contract = contract;
+            page.card.context = context;
+            plan.items = {entry, page};
+            return unloadedScript(plan, plan.items[1]);
+        };
+        const std::string only = "index.html: <main>, then <script type='module' src='./src/app-entry.js'></script>. ", ids = "src/app-page.js: export function pageIds() returns the ids.";
+        CHECK_EQ(script(only + ids), std::string{"src/app-page.js"});
+        CHECK_EQ(script(only + ids + "\nindex.html must not import src/app-page.js; the tests import pageIds from './src/app-page.js'"), std::string{"src/app-page.js"});
+        CHECK_EQ(script("index.html loads only ./src/app-entry.js and never loads ./src/app-page.js"), std::string{"src/app-page.js"});
+        CHECK_EQ(script(ids, "a single module script, ./src/app-entry.js"), std::string{"src/app-page.js"});
+        CHECK(script(ids).empty());                                                                          // the card does not say what the page loads
+        CHECK(script(only + ids + " index.html loads src/app-page.js too").empty());
+        CHECK(script("<script type=\"module\" src=\"./src/app-page.js\"></script>; it imports start from './src/app-entry.js'").empty());
+        CHECK(script("index.html loads src/app-entry.js, which imports pageIds from './src/app-page.js'").empty());
+        CHECK(!script(only + ids).empty() && checkWebModules(plan).contains("the gate refuses a script that the page does not load"));
+        plan.items[0].deps = {"dev-app-page"};                                                               // another module is built with it
+        CHECK(unloadedScript(plan, plan.items[1]).empty());
+        entry.card.contract = "src/app-entry.js imports pageIds from './app-page.js'";                       // its script loads it (calc-haiku-full-8)
+        CHECK(script(only + ids).empty());
+        entry.card.contract.clear();
+        CHECK(!script(only + ids).empty());
+        page.files = {"index.html"};
+        CHECK(script(only).empty());
+    }
     {   // the verdict comes from the findings; a reply that was cut off judged nothing
         CHECK_EQ(readPlanReply("PASS 1\nFINDING | interface | dev-a | blocking | x\n").verdict, std::string{"revise"});
         CHECK_EQ(readPlanReply("FINDING | interface | dev-a | major | x\nVERDICT: accept\n").verdict, std::string{"revise"});

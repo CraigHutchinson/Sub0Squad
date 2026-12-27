@@ -430,6 +430,11 @@ int planPerModule(PlanningRun& run)
             pair.items = {ti, di};
             for (auto& item : pair.items) std::erase_if(item.deps, [&](const std::string& d) { return d != testId; });
             if (const auto ok = pair.validate(); !ok) return std::unexpected(ok.error());
+            const bool usedByOthers = std::ranges::any_of(design->modules, [&](const DesignModule& other) {
+                return other.id != m.id && std::ranges::any_of(other.needs, [&](const std::string& need) { return need == m.id || m.id.starts_with(need + "."); }); });
+            pair.scaffold = stubs;
+            if (const std::string script = isWebApp && !usedByOthers ? unloadedScript(pair, pair.items[1]) : std::string{}; !script.empty())
+                return std::unexpected(renderPrompt("planner/unloaded-script", {{"problem", unloadedScriptText(script, devId)}, {"script", script}}));
             return ModuleCards{std::move(ti), std::move(di), std::move(stubs)};
         };
         const auto keep = [&](ModuleCards cards) {

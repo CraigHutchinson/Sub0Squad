@@ -272,6 +272,40 @@ int main()
         CHECK(asked.contains("# Obligations it meets\n- R1: the page is styled with CSS\n") && !asked.contains("# Obligations it meets\n- R2"));
         removeTree(d);
     }
+    {   // the design gives the page a function only tests would call: a card that writes a script for it and keeps the page from loading it is refused, with the way out
+        // (calc-haiku-full-9), when first written and when a review asks for it
+        const fs::path d = makeTempDir("module-cards-page-helper");
+        const auto page = [](const std::string& files, const std::string& contract, const std::string& stub) {
+            const std::string card = "\"complexity\":1,\"card\":{\"context\":\"c\",\"contract\":\"" + contract + "\",\"acceptance\":[\"the page shows #a\"],\"examples\":[\"#a is empty\",\"#result is blank\",\"one script\"]},"
+                                     "\"gate\":{\"tests\":[\"tests/app-page.test.mjs\"]}}";
+            return "{\"items\":[{\"id\":\"test-app-page\",\"title\":\"t\",\"goal\":\"g\",\"files\":[\"tests/app-page.test.mjs\"],\"deps\":[]," + card +
+                   ",{\"id\":\"dev-app-page\",\"title\":\"t\",\"goal\":\"g\",\"files\":[" + files + "],\"deps\":[]," + card + "]}\n" + stub;
+        };
+        const std::string helper = page("\"index.html\",\"src/app-page.js\"", "index.html has #a and its only script is src='./src/app-beta.js'. src/app-page.js: pageIds() returns the ids, for tests only",
+                                        "=== FILE: src/app-page.js ===\nexport function pageIds() { return {}; }\n=== END FILE ===\n");
+        const std::string plain = page("\"index.html\"", "index.html has #a and its only script is src='./src/app-beta.js'", "");
+        std::vector<std::string> asked;
+        std::atomic<int> reviews{0};
+        fake::Engine engine([&](const fake::Request& r, int) {
+            if (about(r, "app.alpha")) return fake::Reply{alpha};
+            if (about(r, "app.beta")) return fake::Reply{beta};
+            if (!about(r, "app.page")) return fake::Reply{reviews++ == 0 ? "FINDING | interface | dev-app-page | blocking | give the tests `pageIds`\nVERDICT: revise\n" : "VERDICT: accept\n"};
+            asked.push_back(r.last());
+            return fake::Reply{asked.size() % 2 == 1 ? helper : plain};
+        });
+        auto a = args(d, engine);
+        recorded::put(d / "design.md", "## app\nA counter page.\nSplit: divide\n\n## app.alpha\nProvides: alpha(n)\nCheck: x\nSplit: write\n\n## app.page\nProvides: index.html with #a and no logic; pageIds()\n"
+                                       "Check: x\nSplit: write\n\n## app.beta\nProvides: beta(n)\nNeeds: app.alpha\nCheck: x\nSplit: write\n");
+        a.push_back("--plan-review");
+        CHECK_EQ(runLlmPlanner(a), 0);
+        CHECK_EQ(asked.size(), std::size_t{4});
+        for (const std::size_t refusal : {std::size_t{1}, std::size_t{3}})
+            CHECK(refusal < asked.size() && asked[refusal].contains("the page does not load") && asked[refusal].contains("=== REMOVE FILE: src/app-page.js ==="));
+        const auto plan = Plan::fromJson(slurp(d / "plan.json"));
+        CHECK(plan && plan->find("dev-app-page") && plan->find("dev-app-page")->files == std::vector<std::string>{"index.html"});
+        CHECK(plan && std::ranges::none_of(plan->scaffold, [](const PlanFile& f) { return f.path == "src/app-page.js"; }));
+        removeTree(d);
+    }
     {   // the same for a program with windows: the module that wires the others writes src/main.cpp too, which starts it, and the names of the kit's helpers and
         // of its toolkit need no header of the project's
         const auto window = [](const std::string& name, const std::string& needs, const std::string& contract) {

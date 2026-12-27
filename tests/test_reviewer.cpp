@@ -802,6 +802,21 @@ int main()
             const auto rq = engine.requests();
             CHECK(rq.size() == 2 && has(rq[1].last(), "may not change; 'test-engine' writes it"));
         }
+        {   // nor may it keep the page from loading a script the item writes: the gate would refuse every pass (calc-haiku-full-9)
+            fs::remove(passDir(d, 2) / "contract.json");
+            const std::string stood = slurp(d / "plan.json");
+            auto plan = Plan::fromJson(stood);
+            auto& files = std::ranges::find(plan->items, std::string{kItem}, &WorkItem::id)->files;
+            files.push_back("index.html");
+            files.push_back("src/page.js");
+            for (WorkItem& other : plan->items) std::erase(other.deps, std::string{kItem});   // nothing else is built with it
+            recorded::put(d / "plan.json", plan->toJson());
+            fake::Engine engine({{"{\"decision\":\"revised\",\"answer\":\"x\",\"changes\":{\"card.contract\":\"index.html loads only src/entry.js; src/page.js is for tests\"}}"}, {revise}});
+            CHECK_EQ(asJob(d, result, [&] { return runLlmArchitect({"--mode", "revise", "--workflow-dir", d.string(), "--item", kItem, "--attempt", "2", "--engine", engine.profile(), "--timeout", "30"}); }), 0);
+            const auto rq = engine.requests();
+            CHECK(rq.size() == 2 && has(rq[1].last(), "writes src/page.js, and by its card index.html loads other scripts only"));
+            recorded::put(d / "plan.json", stood);
+        }
         {   // no request, no job
             fake::Engine engine({{revise}});
             CHECK_EQ(runLlmArchitect({"--mode", "revise", "--workflow-dir", d.string(), "--item", kItem, "--attempt", "7", "--engine", engine.profile(), "--timeout", "30"}), 1);

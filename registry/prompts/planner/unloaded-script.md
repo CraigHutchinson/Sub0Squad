@@ -1,0 +1,1 @@
+{{problem}}. When only tests would use it, leave it out: no FILE block for it (in a revision, the line `=== REMOVE FILE: {{script}} ===`), "files" without it, and neither card names it or its functions; the tests hold what they check themselves

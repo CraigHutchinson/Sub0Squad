@@ -747,6 +747,56 @@ std::vector<std::string> checkPlan(const Plan& plan, const KitManifest* kit)
     return problems;
 }
 
+std::string unloadedScript(const Plan& plan, const WorkItem& item)
+{
+    const auto isScript = [](const std::string& f) { return f.starts_with("src/") && (f.ends_with(".js") || f.ends_with(".mjs")); };
+    if (!writesCode(workOf(item)) || !std::ranges::contains(item.files, "index.html") || std::ranges::none_of(item.files, isScript)) return {};
+    if (std::ranges::any_of(plan.items, [&](const WorkItem& other) { return other.id != item.id && writesCode(workOf(other)) && std::ranges::contains(other.deps, item.id); })) return {};
+    std::string card = item.card.context + "\n" + item.card.contract;
+    for (const auto* lines : {&item.card.acceptance, &item.card.notes})
+        for (const std::string& line : *lines) card += "\n" + line;
+    // A file or another developer's card that names one of its scripts, or a function that one exports, may be what loads it: nothing is said against such a plan.
+    static const std::regex exported(R"(\bexport\s+(?:async\s+)?(?:function\*?|class|const|let)\s+(\w+))");
+    std::vector<std::string> names;
+    for (const std::string& f : item.files)
+        if (isScript(f)) names.push_back(f.substr(f.rfind('/') + 1));
+    for (const PlanFile& f : plan.scaffold)
+        if (isScript(f.path) && std::ranges::contains(item.files, f.path))
+            for (std::sregex_iterator it(f.content.begin(), f.content.end(), exported), end; it != end; ++it) names.push_back((*it)[1].str() + "(");
+    const auto namesOne = [&](const std::string& text) { return std::ranges::any_of(names, [&](const std::string& name) { return text.contains(name); }); };
+    for (const auto* list : {&plan.scaffold, &plan.given, &plan.base})
+        if (std::ranges::any_of(*list, [&](const PlanFile& f) { return (f.path == "index.html" || !std::ranges::contains(item.files, f.path)) && namesOne(f.content); })) return {};
+    if (std::ranges::any_of(plan.items, [&](const WorkItem& other) { return other.id != item.id && writesCode(workOf(other)) && namesOne(other.card.context + "\n" + other.card.contract); })) return {};
+    // "src='./src/a.js'", "loads only ./src/a.js", "a module script, ./src/a.js", "imports start from './src/a.js'"
+    static const std::regex said(R"re(\b(src|loads?|loading|script|scripts|imports?|importing|from|runs?)\b([^\n.;:]{0,60}?)[`'"(\s=]\.?/?(src/[\w./-]+\.m?js)\b)re", std::regex::icase);
+    static const std::regex byTests(R"(\btests?\b)", std::regex::icase);
+    std::set<std::string> loaded;
+    bool pageLoads = false;
+    for (std::sregex_iterator it(card.begin(), card.end(), said), end; it != end; ++it) {
+        const std::string path = (*it)[3].str();
+        const std::string_view before = std::string_view{card}.substr(0, static_cast<std::size_t>(it->position(0)));
+        std::string_view toPath = std::string_view{card}.substr(0, static_cast<std::size_t>(it->position(3)));
+        while (toPath.ends_with('.') || toPath.ends_with('/')) toPath.remove_suffix(1);
+        if (deniedAfter(before) || deniedAfter(toPath)) continue;
+        std::string word = (*it)[1].str();
+        std::ranges::transform(word, word.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+        const bool byPage = word == "src" || word.starts_with("load") || word.starts_with("script");
+        const std::size_t line = before.find_last_of("\n;"), sentence = before.rfind(". ");
+        const std::size_t from = std::max(line == std::string_view::npos ? 0 : line, sentence == std::string_view::npos ? 0 : sentence);
+        if (!byPage && std::regex_search(std::string{before.substr(from)}, byTests)) continue;   // what a test imports, the page does not
+        loaded.insert(path);
+        pageLoads = pageLoads || byPage;
+    }
+    if (!pageLoads || std::ranges::any_of(item.files, [&](const std::string& f) { return loaded.contains(f); })) return {};
+    return *std::ranges::find_if(item.files, isScript);
+}
+
+std::string unloadedScriptText(const std::string& script, const std::string& item)
+{
+    return "'" + item + "' writes " + script + ", and by its card index.html loads other scripts only: the gate refuses a script that the page does not load, whatever the card says, and "
+           "tests that use it do not count. Let the page load it (its own module script, or an import from a script the page loads) and say so in the card";
+}
+
 std::string checkWebModules(const Plan& plan)
 {
     std::string missing;
@@ -792,6 +842,9 @@ std::string checkWebModules(const Plan& plan)
             }
         }
     }
+    for (const auto& item : plan.items)
+        if (const std::string script = unloadedScript(plan, item); !script.empty())
+            missing += unloadedScriptText(script, item.id) + ", or take the file out of the item and the functions only tests call out of its card\n";
     for (const auto& problem : checkWebScaffoldImports(plan)) missing += problem + "\n";
     return missing;
 }
