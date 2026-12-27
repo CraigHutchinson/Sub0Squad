@@ -21,7 +21,7 @@ each hosted rung needs the owner's go-ahead and cap ([claude endpoint review](..
 
 | Rung | Product | qwen | Claude Haiku 5.5 | Claude Sonnet 5.6 | Gemini (`agy` 1.5.29) |
 |---|---|---|---|---|---|
-| 1 | The tiny calculator (`docs/proving/element-runs/request-calculator-tiny.txt`) | the gate (calc runs) | `asked` scope proven and accepted (`calc-haiku-13`, `-14`); full-polish/ambitious not yet: `calc-haiku-full-10` paused at the $10 cap, 18 items accepted, 10 pending (2026-12-27) | after Haiku (cap $10) | proven: `gemini-4-hydrogen-low` (`asked` + `ambitious`, incl. post-cache-fix `hydrogen-3`/`full-2`: -50–55% input, -39–43% notional USD), `gemini-helium-low`, `gemini-4-neon-medium` ([review](../sessions/gemini-endpoint-review-2026-12-26.md)) |
+| 1 | The tiny calculator (`docs/proving/element-runs/request-calculator-tiny.txt`) | the gate (calc runs) | `asked` scope proven and accepted (`calc-haiku-13`, `-14`); full-polish/ambitious not yet: `calc-haiku-full-10` was built and validated with all 28 items accepted, then paused at the $10 cap in its enhancement round, which had re-opened 10 (2026-12-27); its product fails the usage test: a second ÷ clears the operator | after Haiku (cap $10) | proven: `gemini-4-hydrogen-low` (`asked` + `ambitious`, incl. post-cache-fix `hydrogen-3`/`full-2`: -50–55% input, -39–43% notional USD), `gemini-helium-low`, `gemini-4-neon-medium` ([review](../sessions/gemini-endpoint-review-2026-12-26.md)) |
 | 1 (windows) | The same calculator as a C++ Qt program (`docs/proving/element-runs/request-calculator-qt.txt`, usage test `calculator-qt.accept.py`) | after its web form | proven and accepted by independent review (`calc-haiku-qt-3`, 2026-12-27) | after Haiku | after its web form |
 | 2 | Lylat Wars | after rung 1 | after rung 1 | after rung 1 | after rung 1 |
 
@@ -82,6 +82,16 @@ It models solids and parts, not organic shapes.
 - **A card against its gate (from calc-haiku-full-9):** the worker reported the contradiction on nearly every pass and three planner jobs could not settle it: a
   revision cannot change an item's `files`, and nothing stops a node whose same files meet the same refusal again. Next: let a revision drop a file no other item
   needs, and end the ladder early on an unchanged draft that was refused for the same reason.
+- **A concern about accepted work (from calc-haiku-full-10):** a worker said on six passes that `src/app-main.js`, another item's accepted file, was at fault; the
+  `answer` job may change only the asker's own card, so it declined twice and the ladder went on. Next: a developer's concern that names a source file of an
+  accepted item it depends on, and that the planner declined, disputes that item once per pair (`disputed`, as `reviseTests` does for tests); the asker
+  waits, and its draft is judged again at the same pass.
+- **A design's extras against the request (from calc-haiku-full-10):** an expansion made the same operator button clear the choice, so dividing twice running
+  answers `choose an operator`; no review and no journey does the request's main action twice on one page. Next: a journey that repeats it with new values,
+  and a review question whether an expansion changes what the request's own steps do; both are prompt changes, to be proved in paired iterations.
+- **Items per module (from calc-haiku-full-10):** 28 items for 12 kB of source: the ambitious scope added 17 obligations, the designer's rule `MUST say divide,
+  however small you estimate it` made five modules of a 1,200-token one, and each module is a test item and a code item. Owner decision: weigh the rule against
+  the module's size, or keep it. Reviewers also ask for tests of a source's wording (imports, names absent), which the testers' own rule forbids.
 - **Tooling:** `sub0squad metrics`, `--json` on `project wait`, agents raising inbox requests; a portal view for the human-engine inbox; remote portal remainder.
 - **Capability:** drive and look at a running app during review; a sandboxed browser distribution; an asset library; the
   [tool box](../architecture/tool-box.md); the [prompt composer](../architecture/prompt-composer.md) (awaits the owner).
