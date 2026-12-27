@@ -393,6 +393,13 @@ Split: write
         fake::Engine cut({{child("app.shell", ""), "length"}, {child("app.shell", "") + child("app.view", "")}});
         CHECK_EQ(runLlmDesigner({"--workflow-dir", d6.string(), "--engine", cut.profile(), "--request", "x", "--timeout", "30"}), 0);
         CHECK(cut.requestCount() == 2 && cut.requests()[1].last().contains("cut off at its limit") && slurp(d6 / "design.md").contains("## app.view"));
+        // What the retry leaves out and the refusal did not name was forgotten: it stands. What was named is the retry's to leave out.
+        const fs::path d8 = makeTempDir("designer-forgotten");
+        fake::Engine forgets({{child("app.shell", "") + child("app.view", "app.nothing") + child("app.clock", "")}, {child("app.shell", "")}});
+        CHECK_EQ(runLlmDesigner({"--workflow-dir", d8.string(), "--engine", forgets.profile(), "--request", "x", "--timeout", "30"}), 0);
+        const std::string kept = slurp(d8 / "design.md");
+        CHECK(kept.contains("## app.shell") && kept.contains("## app.clock") && !kept.contains("## app.view"));
+        CHECK(slurp(d8 / "design-deficiencies.txt").contains("app.clock: left out of the second reply"));
         // Nor is a design brief.
         const fs::path d7 = makeTempDir("designer-brief-cut");
         fake::Engine half({{"## Kit Selection\nKit: web/app@1\n", "length"}});

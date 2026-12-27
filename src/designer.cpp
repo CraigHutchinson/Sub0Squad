@@ -47,6 +47,28 @@ std::string leafNameOf(const std::string& id)
     return dot == std::string::npos ? id : id.substr(dot + 1);
 }
 
+/// What stands before the list of the modules there are, in a refusal that names one there is not.
+constexpr std::string_view kModulesThere = ". The modules are: ";
+
+/// A refusal without that list, which names modules that have no fault.
+std::string faultsOf(std::string refusal)
+{
+    if (const auto from = refusal.find(kModulesThere); from != std::string::npos) refusal.erase(from, refusal.find(". ", from + kModulesThere.size()) - from);
+    return refusal;
+}
+
+/// Whether `text` names the module `id`, not only one under it or one whose name begins with it.
+bool saysId(std::string_view text, std::string_view id)
+{
+    const auto part = [](char c) { return std::isalnum(static_cast<unsigned char>(c)) != 0 || c == '_' || c == '-'; };
+    for (auto at = text.find(id); at != std::string_view::npos; at = text.find(id, at + 1)) {
+        const std::string_view rest = text.substr(at + id.size());
+        const bool goesOn = !rest.empty() && (part(rest[0]) || (rest[0] == '.' && rest.size() > 1 && part(rest[1])));
+        if (!goesOn && (at == 0 || (!part(text[at - 1]) && text[at - 1] != '.'))) return true;
+    }
+    return false;
+}
+
 /// Everything wrong with the children as a set: a heading a level too deep, a sibling duplicate, a need nothing answers, a loop of needs. Empty: nothing.
 /// All of it at once, with the names that would be right: a division has one retry, so a fault it is not told of is the end of the run (calc-haiku-full-3:
 /// eight modules missing, one named on each of the two tries).
@@ -82,7 +104,7 @@ std::vector<std::string> slipsIn(const std::string& reply, const Section& parent
         for (const auto& id : known)
             if (id != "app" && !siblings.contains(id)) there += (there.empty() ? "" : ", ") + id;
         for (const auto& [id, by] : missing) slips.push_back(by + (by.contains(',') ? " need " : " needs ") + id + ", which is no module");
-        slips.back() += ". The modules are: " + there + ". Write the section of each that is missing, or take its id out of the Needs line";
+        slips.back() += std::string{kModulesThere} + there + ". Write the section of each that is missing, or take its id out of the Needs line";
     }
     std::set<std::string> clear;
     while (clear.size() < siblings.size()) {
@@ -324,14 +346,14 @@ static int llmDesigner(const std::vector<std::string>& args)
         (void)keepArtefact(dir, artefact::designBrief, {}, brief + "\n", "designer", vision.empty() ? std::string{} : latestKey(dir, artefact::designVision));
     }
     // Only a kit whose pages are built as modules has markup and styling that are no module of their own.
-    const std::vector<Obligation> obligations = obligationsOf(brief);   // each is owned by a module at the root (`Covers:`), and its leaves carry it
+    const std::vector<Obligation> obligations = obligationsOf(brief);   // each is owned by a module at the root (`Covers:`), and its parts carry it unless it is built itself
     const KitManifest* designKit = builtinKits().find(kitOfDesign(brief, request, builtinKits()));
     const bool webPages = designKit && designKit->planRules == "web-modules";
     while (!toDivide.empty()) {
         const Section parent = std::move(toDivide.front());
         toDivide.pop_front();
         std::string problem, refused;
-        std::vector<Section> children;
+        std::vector<Section> children, before;   // `before`: the parts of the reply that was refused
         for (int attempt = 0; attempt < 2 && children.empty() && (maxCalls <= 0 || calls < maxCalls); ++attempt) {
             events::progress(calls, maxCalls > 0 ? maxCalls : calls + static_cast<int>(toDivide.size()) + 1, "designing " + parent.id);
             std::string user = "Request: " + request + "\n";
@@ -370,6 +392,13 @@ static int llmDesigner(const std::vector<std::string>& args)
                 deficiencies.push_back(c.id + ": left out, tests are not a module");
                 return true;
             });
+            // The retry is told to send every section again and change what the refusal names. One it leaves out that nothing was said about was forgotten, not
+            // taken away: it stands as it was.
+            for (std::size_t i = 0; i < before.size() && !children.empty(); ++i) {
+                if (std::ranges::contains(children, before[i].id, &Section::id) || saysId(faultsOf(problem), before[i].id)) continue;
+                deficiencies.push_back(before[i].id + ": left out of the second reply without a word, so it stands as first written");
+                children.insert(children.begin() + static_cast<std::ptrdiff_t>(std::min(i, children.size())), before[i]);
+            }
             // Every fault of the division is said at once: it has one retry.
             std::vector<std::string> slips;
             if (reply->finishReason == "length") slips.push_back("it was cut off at its limit, so its last sections are missing: say less about each module");
@@ -395,10 +424,13 @@ static int llmDesigner(const std::vector<std::string>& args)
             }
             // A page cut into its markup, its styles and its behaviour has parts nothing can test as a page: asked once, and below the root refused until the
             // page is kept whole (a refused division is built whole).
-            if (problem.empty() && webPages && (attempt == 0 || parent.id != "app"))
+            if (problem.empty() && webPages && (attempt == 0 || parent.id != "app")) {
+                std::string pieces;   // all of them: the retry may leave out only what is named
                 for (const auto& c : children)
                     if (const std::string name = leafNameOf(c.id); name == "markup" || name == "styles" || name == "style" || name == "css" || name == "html" || name == "template")
-                        problem = c.id + ": a page's markup and styling are not modules. Keep them in the module that owns the page";
+                        pieces += (pieces.empty() ? "" : ", ") + c.id;
+                if (!pieces.empty()) problem = pieces + ": a page's markup and styling are not modules. Keep them in the module that owns the page";
+            }
             if (problem.empty() && parent.id == "app") {
                 const std::set<std::string> existing = baseModules(dir);
                 std::vector<std::pair<std::string, std::vector<std::string>>> wiring;
@@ -430,7 +462,8 @@ static int llmDesigner(const std::vector<std::string>& args)
             }
             if (!problem.empty()) {
                 refused = reply->content;
-                children.clear();
+                if (reply->finishReason == "length" && !children.empty()) children.pop_back();   // the one it was cut off in
+                before = std::exchange(children, {});
                 if (model.refused(call, {.kind = "design-refused", .reason = problem, .reply = reply->content}) >= agent::kRefusalsToStop) break;
             }
             else if (!said.empty()) {
