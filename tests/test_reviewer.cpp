@@ -786,6 +786,15 @@ int main()
             const auto change = contractChangeFromJson(slurp(passDir(d, 2) / "contract.json"));
             CHECK(change && change->decision == "declined" && change->changes.empty() && has(result, "\"decision\":\"declined\""));
         }
+        {   // nor may it ask the item for what only another item's test file can hold (calc-haiku-qt-3)
+            fs::remove(passDir(d, 2) / "contract.json");
+            const auto plan = Plan::fromJson(slurp(d / "plan.json"));
+            const std::string tests = plan->find("test-engine")->files.front();
+            fake::Engine engine({{"{\"decision\":\"revised\",\"answer\":\"x\",\"changes\":{\"card.acceptance\":[\"" + tests + " checks the modulo\"]}}"}, {revise}});
+            CHECK_EQ(asJob(d, result, [&] { return runLlmArchitect({"--mode", "revise", "--workflow-dir", d.string(), "--item", kItem, "--attempt", "2", "--engine", engine.profile(), "--timeout", "30"}); }), 0);
+            const auto rq = engine.requests();
+            CHECK(rq.size() == 2 && has(rq[1].last(), "may not change; 'test-engine' writes it"));
+        }
         {   // no request, no job
             fake::Engine engine({{revise}});
             CHECK_EQ(runLlmArchitect({"--mode", "revise", "--workflow-dir", d.string(), "--item", kItem, "--attempt", "7", "--engine", engine.profile(), "--timeout", "30"}), 1);

@@ -93,6 +93,24 @@ int main()
         (void)mendPlan(plan);
         CHECK(plan.items[0].card.acceptance.size() == 1 && plan.dependencyClosure("dev-app-main").contains("dev-app-page"));
     }
+    {   // what a developer's card asks of its tests' file is asked of the item that writes it (calc-haiku-qt-3: reviewers held a developer to what a test checks)
+        Plan plan;
+        plan.kit = "web/app@1";
+        WorkItem test, dev;
+        test.id = "test-app-a"; test.files = {"tests/app-a.test.mjs"}; test.card.acceptance = {"it fails against the stub"};
+        dev.id = "dev-app-a"; dev.files = {"src/app-a.js"}; dev.deps = {"test-app-a"}; dev.gate.tests = test.files;
+        dev.card.acceptance = {"every test in tests/app-a.test.mjs passes", "tests/app-a.test.mjs passes", "`tests/app-a.test.mjs` (unchanged) builds", "tests/app-a.test.mjs checks the title is Home",
+                               "- `tests/app-a.test.mjs`: the count starts empty", "the title is Home (checked in tests/app-a.test.mjs)", "tests/app-a.test.mjs passes no option to run()"};
+        plan.items = {test, dev};
+        CHECK(demandOnTests(plan, "dev-app-a", dev.card.acceptance[3]) == &plan.items[0] && !demandOnTests(plan, "test-app-a", dev.card.acceptance[3]));
+        const auto mends = mendPlan(plan);
+        CHECK_EQ(std::ranges::count_if(mends, [](const std::string& m) { return m.contains("about a test file it does not write moved to 'test-app-a'"); }), std::ptrdiff_t{2});
+        CHECK_EQ(plan.items[1].card.acceptance.size(), std::size_t{5});
+        CHECK(plan.items[0].card.acceptance.size() == 3 && plan.items[0].card.acceptance[1] == "tests/app-a.test.mjs checks the title is Home");
+        plan.items[1].card.acceptance = {"tests/app-a.test.mjs checks the title is Home"};
+        (void)mendPlan(plan);
+        CHECK(plan.items[1].card.acceptance == std::vector<std::string>{"every test in tests/app-a.test.mjs passes"} && plan.items[0].card.acceptance.size() == 3);
+    }
     {   // the verdict comes from the findings; a reply that was cut off judged nothing
         CHECK_EQ(readPlanReply("PASS 1\nFINDING | interface | dev-a | blocking | x\n").verdict, std::string{"revise"});
         CHECK_EQ(readPlanReply("FINDING | interface | dev-a | major | x\nVERDICT: accept\n").verdict, std::string{"revise"});

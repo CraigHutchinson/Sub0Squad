@@ -26,7 +26,8 @@ inline constexpr int kMinWorkedExamples = 3;
 /// The slips a plan can be mended from without asking the model again (each costs a repair turn, and on a slow engine a turn is half an hour): a gate that
 /// is not strict enough or asks for more tests than the examples can give, a developer not tied to the tester whose tests it is graded by (when exactly one
 /// tester item owns those tests), a command-line program's `src/main.cpp` with no stub, a check
-/// on a page that is written only after the item it is to grade (it goes to the page's own items). Returns one sentence per mend made.
+/// on a page that is written only after the item it is to grade (it goes to the page's own items), an acceptance line on what another item's test file holds
+/// (`demandOnTests`: it goes to that item). Returns one sentence per mend made.
 /// `kit` is the plan's root kit (its test suffix and plan rules); nullptr: the built-in kit the plan names.
 [[nodiscard]] std::vector<std::string> mendPlan(Plan& plan, const KitManifest* kit = nullptr);
 
@@ -54,6 +55,11 @@ struct OpenedPage
 /// The item outside `id`'s dependency closure that writes `path`: a test of `id` that needs the file meets the stub of it, whatever `id` writes. nullptr when
 /// `id` writes it itself, waits for its writer, or no item writes it. The one rule for what tests open, on a card (`mendPlan`) and in a test (the gate).
 [[nodiscard]] const WorkItem* ownerOutside(const Plan& plan, const std::string& id, const std::string& path);
+
+/// The tester item whose test file the acceptance line `line` of `id` is about ("tests/a.test.mjs checks the title is Home"), when `id` does not write that file:
+/// nothing `id` may change can meet the line, and its reviewers hold it to it all the same (calc-haiku-qt-3). That the tests build or pass is what `id` is
+/// graded by, and is none. nullptr when the line is not such a one. Kept to by `mendPlan` for a new plan and by the architect for a revised card.
+[[nodiscard]] const WorkItem* demandOnTests(const Plan& plan, const std::string& id, std::string_view line);
 
 /// Why a tester's file can never pass: it opens a page of the project (`pagesOpened`) to grade an item, and the page is written only after that
 /// item is done (rule `page-later`), or it reads the page's HTML into a document of its own (rule `page-copy`, row 187). nullopt when it can. Seen on a hosted

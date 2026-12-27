@@ -219,6 +219,23 @@ const WorkItem* ownerOutside(const Plan& plan, const std::string& id, const std:
     return owner;
 }
 
+const WorkItem* demandOnTests(const Plan& plan, const std::string& id, std::string_view line)
+{
+    const std::size_t from = line.find_first_not_of(" \t-*`'\"");
+    if (from == std::string_view::npos) return nullptr;
+    line.remove_prefix(from);
+    for (const WorkItem& item : plan.items) {
+        if (item.id == id || workOf(item) != Work::tests) continue;
+        for (const std::string& file : item.files) {
+            if (!line.starts_with(file)) continue;
+            static const std::regex outcome(R"(^[`'"]?\s*(?:\([^)]*\)\s*)?(?:(?:still|all|must|should|now|then)\s+)*(?:pass|passes|build|builds|compile|compiles|link|links|run|runs|exit|exits|succeed|succeeds|is green|stays green)\b)");
+            const std::string rest{line.substr(file.size())};
+            return std::regex_search(rest, outcome) ? nullptr : &item;
+        }
+    }
+    return nullptr;
+}
+
 std::optional<Refusal> unpassablePageTest(const Plan& plan, const std::string& testFile, std::string_view source)
 {
     // What the test does is read from its syntax tree (code_names.hpp): a call, an assignment or a file name in a comment is not the test's.
@@ -358,6 +375,24 @@ void moveLaterPageChecks(Plan& plan, std::vector<std::string>& mends)
     }
 }
 
+/// What a developer's card asks of the test file that grades it is asked of the item that writes it.
+void moveTestDemands(Plan& plan, std::vector<std::string>& mends)
+{
+    for (WorkItem& dev : plan.items) {
+        if (!writesCode(workOf(dev))) continue;
+        const bool asked = !dev.card.acceptance.empty();
+        std::erase_if(dev.card.acceptance, [&](const std::string& line) {
+            const WorkItem* owner = demandOnTests(plan, dev.id, line);
+            if (!owner) return false;
+            auto& lines = std::ranges::find(plan.items, owner->id, &WorkItem::id)->card.acceptance;
+            if (std::ranges::find(lines, line) == lines.end()) lines.push_back(line);
+            mends.push_back("item '" + dev.id + "': an acceptance line about a test file it does not write moved to '" + owner->id + "': " + line);
+            return true;
+        });
+        if (asked && dev.card.acceptance.empty()) dev.card.acceptance.push_back(dev.gate.tests.empty() ? "each worked example of the contract holds" : "every test in " + dev.gate.tests.front() + " passes");
+    }
+}
+
 }  // namespace
 
 std::vector<std::string> mendPlan(Plan& plan, const KitManifest* kit)
@@ -484,6 +519,7 @@ std::vector<std::string> mendPlan(Plan& plan, const KitManifest* kit)
         if (wantsMain && !hasMain) { plan.scaffold.push_back({"src/main.cpp", "int main() { return 0; }\n"}); mends.push_back("scaffold: stub src/main.cpp added (an empty main)"); }
     }
     for (auto& wait : waitForNamedModules(plan)) mends.push_back(std::move(wait));
+    moveTestDemands(plan, mends);
     moveLaterPageChecks(plan, mends);   // once every dependency is known
     return mends;
 }

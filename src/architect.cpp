@@ -162,6 +162,10 @@ std::string revisionProblem(const Plan& plan, const fs::path& dir, const std::st
     if (!before) return "the plan has no item '" + itemId + "'";
     auto revised = revisedItem(*before, changes);
     if (!revised) return revised.error();
+    if (changes.contains("card.acceptance"))
+        for (const std::string& line : revised->card.acceptance)
+            if (const WorkItem* owner = demandOnTests(plan, itemId, line))
+                return "the acceptance line \"" + line + "\" is about a test file that '" + itemId + "' may not change; '" + owner->id + "' writes it. Leave the line out, or say what '" + itemId + "' itself must do";
     Plan candidate = plan;
     for (auto& item : candidate.items) if (item.id == itemId) item = *revised;
     if (const auto ok = candidate.validate(); !ok) return ok.error();
