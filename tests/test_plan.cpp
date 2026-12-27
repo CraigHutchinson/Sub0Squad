@@ -427,11 +427,14 @@ int main()
         CHECK(unpassablePageTest(plan, "tests/keys.test.mjs", "page = await openPage();").value_or(Refusal{}).message.contains("dev-page"));
         CHECK(!unpassablePageTest(plan, "tests/keys.test.mjs", "page = await openPage({ html });"));
         for (const char* opens : {"const page = await openPage({ path: 'index.html' });", "openPage({ width: 300 })", "openPage({ path: '/' })", "openPage({ url: 'http://localhost:8080/index.html?x=1' })",
-                                  "const page = await openPage({ html });\nawait page.goto('/index.html');"}) {
+                                  "const page = await openPage({ html });\nawait page.goto('/index.html');",
+                                  "async function withPage(run, options = {}) { const page = await openPage(options); await run(page); }\nwithPage(check, { width: 300 });",
+                                  "openPage({ ...size })", "const open = () => openPage(size);"}) {
             const auto refused = unpassablePageTest(plan, "tests/keys.test.mjs", opens);
             CHECK(refused && refused->rule == "page-later" && refused->message.contains("index.html, which 'dev-page'"));
         }
-        for (const char* own : {"openPage({ html: '<a, path: b>' })", "openPage({ path: 'other.html' })", "openPage({ path })", "openPage(options)", "openPage({ html: OWN_PAGE, width: 3 })"})
+        for (const char* own : {"openPage({ html: '<a, path: b>' })", "openPage({ path: 'other.html' })", "openPage({ path })", "const withPage = (options) => openPage(options);\nwithPage({ html: OWN_PAGE });",
+                                "options.url = address;\nawait openPage(options);", "openPage({ ...{ html: OWN_PAGE } })", "function openPage(options) { return own(options); }\nopenPage(size);", "openPage({ html: OWN_PAGE, width: 3 })"})
             CHECK(!unpassablePageTest(plan, "tests/keys.test.mjs", own));
         plan.items[2].deps.clear();   // the page does not wait for the module: the module can wait for it
         CHECK(!unpassablePageTest(plan, "tests/keys.test.mjs", "openPage()"));

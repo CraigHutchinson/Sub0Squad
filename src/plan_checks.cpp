@@ -154,18 +154,32 @@ std::optional<std::string> pageOf(std::string_view quoted)
     return path.empty() || path.ends_with('/') ? std::string{path} + "index.html" : std::string{path};
 }
 
-/// The page `openPage(args)` opens; nullopt when it is one of the test's own, or named by a variable.
-std::optional<std::string> pageOpenedWith(std::string_view args)
+/// Whether `text` gives a page a name or a content other than in the braces of an `openPage` call (`{ html }` passed to a helper, `options.url = ...`): what a
+/// variable given to `openPage` may then hold cannot be read. `calls`: where the arguments of those calls stand.
+bool namesPageElsewhere(std::string_view text, const std::vector<std::string_view>& calls)
 {
+    std::string rest{text};
+    for (const std::string_view args : calls)
+        if (const auto from = args.find_first_not_of(" \t\r\n"); from != std::string_view::npos && args[from] == '{' && !args.contains("..."))   // what is spread in may be written out there
+            std::fill_n(rest.begin() + (args.data() - text.data()), args.size(), ' ');
+    static const std::regex names(R"([{,]\s*(?:html|url|path)\s*[:,}]|\.(?:html|url|path)\s*=(?!=))");
+    return std::regex_search(rest, names);
+}
+
+/// The page `openPage(args)` opens: `index.html` unless it is given another. nullopt when it is one of the test's own, or named by a variable; `elsewhere`
+/// (`namesPageElsewhere`): what `args` passes on may name one.
+std::optional<std::string> pageOpenedWith(std::string_view args, bool elsewhere)
+{
+    const auto byDefault = elsewhere ? std::nullopt : std::optional<std::string>{"index.html"};
     const auto from = args.find_first_not_of(" \t\r\n");
     if (from == std::string_view::npos) return "index.html";
-    if (args[from] != '{') return std::nullopt;
+    if (args[from] != '{') return byDefault;
     const auto members = membersOf(args.substr(from));
     for (const char* own : {"url", "path"}) {   // the helper's own order: an address, then a page of the test's own, then a path
         if (const auto it = members.find(own); it != members.end()) return pageOf(it->second);
         if (members.contains("html")) return std::nullopt;
     }
-    return std::ranges::any_of(members, [](const auto& m) { return m.first.starts_with("..."); }) ? std::nullopt : std::optional<std::string>{"index.html"};
+    return std::ranges::any_of(members, [](const auto& m) { return m.first.starts_with("..."); }) ? byDefault : std::optional<std::string>{"index.html"};
 }
 
 /// The end of the call whose parenthesis opens at `open`, past its closing one; npos when it is not closed.
@@ -183,10 +197,18 @@ std::size_t callEnd(std::string_view text, std::size_t open)
 
 std::vector<OpenedPage> pagesOpened(const std::string& file, std::string_view text)
 {
-    std::vector<OpenedPage> out;
+    struct Call { std::size_t at = 0, nameSize = 0; std::string_view args; bool opens = false; };
+    std::vector<Call> found;
+    bool ownHelper = false;   // the text defines an `openPage` itself: what that does with its argument is its own
     const auto add = [&](std::size_t at, std::size_t nameSize, std::string_view args, bool opens) {
+        const std::size_t after = text.find_first_not_of(" \t\r\n", static_cast<std::size_t>(args.data() + args.size() - text.data()) + 1);
+        if (!file.empty() && after != std::string_view::npos && text[after] == '{') ownHelper = ownHelper || opens;   // a definition, not a call
+        else found.push_back({at, nameSize, args, opens});
+    };
+    const auto resolve = [&](const Call& call, bool elsewhere, std::vector<OpenedPage>& out) {
+        const auto& [at, nameSize, args, opens] = call;
         const auto first = args.find_first_not_of(" \t\r\n");
-        const auto page = opens ? pageOpenedWith(args) : first == std::string_view::npos ? std::nullopt : pageOf(args.substr(first, args.find_last_not_of(" \t\r\n") - first + 1));
+        const auto page = opens ? pageOpenedWith(args, elsewhere) : first == std::string_view::npos ? std::nullopt : pageOf(args.substr(first, args.find_last_not_of(" \t\r\n") - first + 1));
         if (page) out.push_back({*page, at, nameSize + args.size() + 2});
     };
     const std::pair<std::string, bool> calls[] = {{"openPage", true}, {"goto", false}};
@@ -202,6 +224,11 @@ std::vector<OpenedPage> pagesOpened(const std::string& file, std::string_view te
                 const std::size_t open = at + name.size(), end = callEnd(text, open);
                 if (end != std::string_view::npos && (at == 0 || std::isalnum(static_cast<unsigned char>(text[at - 1])) == 0)) add(at, name.size(), text.substr(open + 1, end - open - 2), opens);
             }
+    std::vector<std::string_view> opened;
+    for (const Call& call : found) if (call.opens) opened.push_back(call.args);
+    const bool elsewhere = ownHelper || namesPageElsewhere(text, opened);
+    std::vector<OpenedPage> out;
+    for (const Call& call : found) resolve(call, elsewhere, out);
     std::ranges::sort(out, {}, &OpenedPage::at);
     return out;
 }

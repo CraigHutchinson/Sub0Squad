@@ -47,8 +47,8 @@ struct OpenedPage
     std::size_t at = 0;
     std::size_t length = 0;   ///< of the call as it is written (`openPage({ path: 'index.html' })`)
 };
-/// The project's pages `text` opens: `openPage()` and every form of it that names no page of the test's own (`{ path }`, `{ url }`, only a size: the default is
-/// `index.html`), and `goto('/about.html')` after it. A page named by a variable is not resolved. `file` says how to read `text`: as that test file's code
+/// The project's pages `text` opens: `openPage()` and every form of it that names no page of the test's own (`{ path }`, `{ url }`, only a size or a variable: the default is
+/// `index.html`), and `goto('/about.html')` after it. A page named by a variable is not resolved, nor is a variable where the text names a page to pass on. `file` says how to read `text`: as that test file's code
 /// (a call in a comment or a string is none), or, "", as the words of a card.
 [[nodiscard]] std::vector<OpenedPage> pagesOpened(const std::string& file, std::string_view text);
 
