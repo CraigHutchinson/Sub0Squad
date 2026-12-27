@@ -185,11 +185,78 @@ std::string make(Parts& parts, const Edit& edit)
     return {};
 }
 
+/// What the harness and the rest of the design read of each module by its place in a line, and the request the design opens with: what no edit may change.
+std::vector<std::string> factsOf(std::string_view design)
+{
+    std::vector<std::string> out;
+    bool request = false;
+    std::istringstream lines{std::string{design}};
+    for (std::string line; std::getline(lines, line);) {
+        if (line.starts_with('#')) request = line == "## app";
+        const auto says = [&](std::string_view key) { return line.starts_with(key); };
+        if (request || line.starts_with('#') || says("Needs:") || says("Provides:") || says("Covers:") || says("Split:") || says("Size:") || says("Directive:")) out.push_back(line);
+        else if (says("Observable:") || says("Check:")) out.push_back(line.substr(0, line.find(':')));
+    }
+    return out;
+}
+
+/// The values `text` states: its numbers, and what it puts in quotation marks or backticks.
+std::vector<std::string> valuesOf(const std::string& text)
+{
+    static const std::regex value(R"re(`([^`\n]+)`|"([^"\n]+)"|(?:^|[^\w])'([^'\n]+)'(?!\w)|(\b\d+(?:\.\d+)?)\b)re");
+    std::vector<std::string> out;
+    for (std::sregex_iterator it(text.begin(), text.end(), value), end; it != end; ++it)
+        for (std::size_t group = 1; group < it->size(); ++group)
+            if ((*it)[group].matched) out.push_back((*it)[group].str());
+    return out;
+}
+
 }  // namespace
 
-std::string amendBrief(std::string_view brief, std::vector<PlanFinding>& findings)
+DesignAmendment amendDesign(std::string_view design, std::string_view brief, const std::vector<std::string>& edits)
 {
-    Parts parts = partsOf(brief);
+    DesignAmendment out{.design = std::string{design}, .made = {}, .refused = {}};
+    const auto apply = [&](const Edit& edit) -> std::string {
+        if (edit.from.empty()) return "it is not `<old words> | <new words>`";
+        const auto places = placesToEdit(out.design, edit);
+        if (places.empty()) return "its quote is not in the design";
+        if (places.size() > 1) return "its quote is in the design more than once";
+        for (const std::string& value : valuesOf(edit.to))
+            if (placesOf(brief, value).empty() && placesOf(edit.from, value).empty()) return "the design brief does not state `" + value + "`";
+        std::string next = out.design;
+        next.replace(places[0].first, places[0].second, edit.to);
+        if (factsOf(next) != factsOf(out.design)) return "it would change a module's heading or facts, or the request";
+        out.design = std::move(next);
+        return {};
+    };
+    for (const std::string& said : edits) {
+        const Edit edit = editOf(said, out.design);
+        if (const std::string refused = apply(edit); refused.empty()) out.made.push_back(edit.to);
+        else out.refused.push_back(trim(said) + ": " + refused);
+    }
+    return out;
+}
+
+std::vector<std::string> takeEdits(std::string& reply)
+{
+    std::vector<std::string> out;
+    std::string rest;
+    for (std::size_t at = 0; at < reply.size();) {
+        const std::size_t end = std::min(reply.find('\n', at), reply.size() - 1) + 1;
+        const std::string line = reply.substr(at, end - at);
+        at = end;
+        const std::string said = trim(line);
+        if (const auto bar = said.find('|'); said.starts_with("REPLACE") && bar != std::string::npos && said.find_first_not_of(' ', 7) == bar) out.push_back(said.substr(bar + 1));
+        else rest += line;
+    }
+    if (!out.empty()) reply = rest.substr(std::min(rest.find_first_not_of(" \t\r\n"), rest.size()));
+    return out;
+}
+
+DesignTexts amendTexts(const DesignTexts& held, std::vector<PlanFinding>& findings)
+{
+    Parts parts = partsOf(held.brief);
+    std::string design = held.design;
     std::vector<std::string> notes;
     for (PlanFinding& finding : findings) {
         if (finding.severity == "overruled") continue;
@@ -198,6 +265,11 @@ std::string amendBrief(std::string_view brief, std::vector<PlanFinding>& finding
         for (const std::string& said : finding.replaces) {
             const Edit edit = editOf(said, textOf(parts));
             const std::string refused = make(parts, edit);
+            if (DesignAmendment amended = amendDesign(design, textOf(parts), {said}); !amended.made.empty()) {
+                design = std::move(amended.design);
+                tell("the module design now says: " + amended.made.front());
+                if (!refused.empty()) continue;
+            }
             if (refused.empty()) tell("the Design Brief now says: " + edit.to);
             else if (!placesOf(textOf(parts), edit.to).empty()) tell("the Design Brief already says: " + edit.to);
             else if (noted) {
@@ -211,8 +283,10 @@ std::string amendBrief(std::string_view brief, std::vector<PlanFinding>& finding
         }
     }
     addRules(parts.overrides, notes);
-    return textOf(parts);
+    return {.brief = textOf(parts), .design = std::move(design)};
 }
+
+std::string amendBrief(std::string_view brief, std::vector<PlanFinding>& findings) { return amendTexts({.brief = std::string{brief}, .design = {}}, findings).brief; }
 
 std::string decideInBrief(std::string_view brief, const std::vector<std::string>& rules)
 {

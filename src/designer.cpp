@@ -3,6 +3,7 @@
 #include "sub0squad/run_artefacts.hpp"
 #include "sub0squad/designer.hpp"
 
+#include "sub0squad/brief_amend.hpp"
 #include "sub0squad/design.hpp"
 #include "sub0squad/kit.hpp"
 #include "sub0squad/triage.hpp"
@@ -538,19 +539,26 @@ static int llmDesigner(const std::vector<std::string>& args)
             const auto pReply = model.ask(*engine, pMsgs, {std::format("call/designer/polish/r{}", pr), std::format("designer polish r{}", pr), "designer",
                                                            std::format("polish-r{}", pr), "designer", 1, calls}, replyLimit(pMsgs), timeoutSec);
             if (!pReply || pReply->content.empty() || pReply->finishReason == "length") break;   // a cut revision would pass for a shorter brief
-            const std::string trimmed = pReply->content;
+            std::string trimmed = pReply->content;
             allReviews += (allReviews.empty() ? "" : "\n\n---\n\n") + trimmed + "\n";
             (void)keepArtefact(dir, artefact::designReview, {}, allReviews, "designer-polish", latestKey(dir, artefact::design));
-            if (trimmed.find("NONE") == 0 || trimmed.find("CONVERGED") == 0 || trimmed.size() <= 16) break;
-            // The brief is revised, not appended to: it goes whole to every author. A revision that loses a heading, a name or a number is not used.
-            const std::string revised = ownNames(trimmed);
-            if (const auto lost = lostByRevision(brief, revised); !lost.empty()) {
-                std::println(stderr, "llm-designer: polish {}: lost {} ({})", pr, lost.size(), lost.front());
-                break;
+            // What the design says against the brief is put right in the design: this is its author's last sight of it, and every later role reads both.
+            const std::vector<std::string> edits = takeEdits(trimmed);
+            const std::string before = brief;
+            if (!trimmed.starts_with("NONE") && !trimmed.starts_with("CONVERGED") && trimmed.size() > 16) {
+                // The brief is revised, not appended to: it goes whole to every author. A revision that loses a heading, a name or a number is not used.
+                const std::string revised = ownNames(trimmed);
+                if (const auto lost = lostByRevision(brief, revised); !lost.empty()) std::println(stderr, "llm-designer: polish {}: lost {} ({})", pr, lost.size(), lost.front());
+                else brief = revised;
             }
-            if (revised == brief) break;
-            brief = revised;
-            (void)keepArtefact(dir, artefact::designBrief, {}, brief, "designer-polish", latestKey(dir, artefact::designReview));
+            if (brief != before) (void)keepArtefact(dir, artefact::designBrief, {}, brief, "designer-polish", latestKey(dir, artefact::designReview));
+            const DesignAmendment amended = amendDesign(design, brief, edits);   // against the brief as it now reads
+            for (const std::string& refused : amended.refused) deficiencies.push_back("design.md: an amendment was not made: " + refused);
+            if (!amended.made.empty()) {
+                design = amended.design;
+                (void)keepArtefact(dir, artefact::design, {}, design, "designer-polish", latestKey(dir, artefact::designReview));
+            }
+            if (brief == before) break;
         }
     }
     std::string notes;

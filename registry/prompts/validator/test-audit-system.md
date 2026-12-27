@@ -36,8 +36,10 @@ Audit the assembled `product/` sources, existing L1 test list, and any browser/r
 3. **Obligations**: every requirement of the request has a journey or a sys test that names it. An input effect is asserted in a sys test by reading state before and after the input and comparing it with an idle control of the same length; a changing picture alone also passes on idle animation.
 
 ## OUTPUT FORMAT
+- Where an observable says something else than the Design Brief (another message, value, key or step for the same thing), the brief holds and the observable is wrong: begin the reply with one line for each, the words copied exactly from the observable (not its `o` number or module). The design is corrected with it; cover the observable as it then reads.
+REPLACE | <the wrong words of the observable> | <the words as the brief has them>
 - If a prior round already covered all meaningful L2 integration, L3 system, and UI/visual blind spots (and `drive.txt` + visual review are clean), reply with ONLY: `CONVERGED`
-- Otherwise, reply with **ONLY** file blocks (no prose outside the blocks, no markdown fences):
+- Otherwise, reply with **ONLY** file blocks after any such lines (no prose outside the blocks, no markdown fences):
   1. For interactive web/UI apps, on Round 1 (or whenever `project-checks.json` is missing or needs new journeys), include a scriptable `=== FILE: project-checks.json ===` (`project-checks-1`) tailored to this specific project's user journeys, UI selectors, visual invariants, and `visualRubric`. The current file, when there is one, is shown whole. Yours replaces it: keep each current journey, correcting one that is wrong; one you leave out that covers what no new journey covers is kept as it was. When nothing in it changes, leave the block out:
 
 === FILE: project-checks.json ===

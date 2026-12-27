@@ -150,6 +150,47 @@ int main()
         CHECK(plan.find("returns n + 1") != std::string::npos && plan.find("one hundred") == std::string::npos);
         removeTree(d);
     }
+    {   // ... and one that is kept leaves its corrections in the brief and the design, as every round does (calc-haiku-qt-3: they were recorded and never made)
+        const fs::path d = makeTempDir("module-cards-polished-edits");
+        const std::string brief = "Kit: web/app@1\n\n## Obligations\n- R1: alpha adds two\n- R2: beta makes it 2 times as much\n";
+        std::atomic<int> reviews{0}, polishes{0};
+        fake::Engine engine([&](const fake::Request& r, int) {
+            if (about(r, "app.alpha")) return fake::Reply{alpha};
+            if (about(r, "app.beta")) return fake::Reply{beta};
+            if (r.all().contains("# Accepted Plan"))
+                return fake::Reply{polishes++ == 0 ? "FINDING | testability | dev-app-alpha | major | name the result\nVERDICT: revise\n" : "VERDICT: accept\n"};
+            return fake::Reply{reviews++ == 0 ? "VERDICT: accept\n"
+                                              : "FINDING | brief-errata | brief | minor | alpha adds one\nREPLACE | alpha adds two | alpha adds one\nREPLACE | beta doubles | beta makes it 2 times as much\n"
+                                                "VERDICT: accept\n"};
+        });
+        auto a = args(d, engine);
+        recorded::put(d / "design-brief.md", brief);
+        a.insert(a.end(), {"--plan-review", "--plan-polish"});
+        CHECK_EQ(runLlmPlanner(a), 0);
+        CHECK_EQ(reviews.load(), 2);
+        CHECK(slurp(d / "design-brief.md").contains("- R1: alpha adds one\n") && slurp(d / "design.md").contains("Observable: beta makes it 2 times as much\n"));
+        CHECK(slurp(d / "plan-review.json").contains("the Design Brief now says: alpha adds one") && slurp(d / "plan-review.json").contains("the module design now says: beta makes it"));
+        removeTree(d);
+    }
+    {   // an edit of the design is what the authors of the next round are told: the module's observable, not the words it replaced
+        const fs::path d = makeTempDir("module-cards-design-edit");
+        std::atomic<int> reviews{0};
+        fake::Engine engine([&](const fake::Request& r, int) {
+            if (about(r, "app.alpha")) return fake::Reply{alpha};
+            if (about(r, "app.beta")) return fake::Reply{beta};
+            return fake::Reply{reviews++ == 0 ? "FINDING | brief-errata | brief | major | `app.beta` says another rule than the brief\nREPLACE | beta doubles | beta makes it 2 times as much\nVERDICT: revise\n"
+                                              : "VERDICT: accept\n"};
+        });
+        auto a = args(d, engine);
+        recorded::put(d / "design-brief.md", "Kit: web/app@1\n\n## Obligations\n- R1: beta makes it 2 times as much\n");
+        a.push_back("--plan-review");
+        CHECK_EQ(runLlmPlanner(a), 0);
+        std::vector<std::string> told;
+        for (const auto& r : engine.requests()) if (about(r, "app.beta")) told.push_back(r.last());
+        CHECK(told.size() == 2 && told[0].contains("Observable: beta doubles") && told[1].contains("Observable: beta makes it 2 times as much") && !told[1].contains("Observable: beta doubles"));
+        CHECK(!slurp(d / "design-brief.md").contains("## Overrides"));   // the brief was right: nothing is noted above it
+        removeTree(d);
+    }
     {   // a review that asks for a module no card has gets one, authored like the others
         const fs::path d = makeTempDir("module-cards-added");
         std::atomic<int> reviews{0};

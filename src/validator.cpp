@@ -5,6 +5,7 @@
 #include "sub0squad/validator.hpp"
 
 #include "sub0squad/canvas.hpp"
+#include "sub0squad/brief_amend.hpp"
 #include "sub0squad/composer.hpp"
 #include "sub0squad/base_product.hpp"
 #include "sub0squad/design.hpp"
@@ -655,16 +656,22 @@ static int llmValidator(const std::vector<std::string>& args)
     std::vector<std::pair<std::string, std::string>> moduleTests;   // the modules with observables, and the test file of the tester item of each
     const std::vector<Obligation> obligations = obligationsOf(brief);
     std::vector<DesignModule> modules;
-    if (const auto design = projectDesign(readArtefact(dir, artefact::design, {}), {}, baseModules(dir))) modules = modulesBuilt(*design, *plan);
-    for (const DesignModule& module : modules) {
-        const WorkItem* tester = plan->find("test-" + moduleSlug(module.id));
-        const std::string testFile = tester && !tester->gate.tests.empty() ? tester->gate.tests.front() : std::string{};
-        if (!module.observable.empty() && !testFile.empty()) moduleTests.emplace_back(module.id, testFile);
-        for (const auto& one : module.observable) {
-            observables.push_back(module.id + ": " + one);
-            numbered.push_back("- o" + std::to_string(observables.size()) + " " + observables.back());
+    std::string designText = readArtefact(dir, artefact::design, {});
+    std::vector<std::string> contradictions;   // what a judge found the design to say against the brief and that could not be put right in it
+    const auto readDesign = [&] {
+        observables.clear(); numbered.clear(); moduleTests.clear();
+        if (const auto design = projectDesign(designText, {}, baseModules(dir))) modules = modulesBuilt(*design, *plan);
+        for (const DesignModule& module : modules) {
+            const WorkItem* tester = plan->find("test-" + moduleSlug(module.id));
+            const std::string testFile = tester && !tester->gate.tests.empty() ? tester->gate.tests.front() : std::string{};
+            if (!module.observable.empty() && !testFile.empty()) moduleTests.emplace_back(module.id, testFile);
+            for (const auto& one : module.observable) {
+                observables.push_back(module.id + ": " + one);
+                numbered.push_back("- o" + std::to_string(observables.size()) + " " + observables.back());
+            }
         }
-    }
+    };
+    readDesign();
 
     std::ostringstream reportMd;
     reportMd << "# Post-Build Integration & System Validation Report\n\n";
@@ -923,10 +930,27 @@ static int llmValidator(const std::vector<std::string>& args)
                 (void)runStore->putItem("planning", "validator", in);
             }
 
-            convergedAudit = (round > 1 && auditReply->content.find("CONVERGED") == 0);
             std::string rest;
             std::vector<std::string> cut;
-            auto blocks = convergedAudit ? std::vector<PlanFile>{} : extractFileBlocks(auditReply->content, rest, &cut);
+            auto blocks = extractFileBlocks(auditReply->content, rest, &cut);
+            // An observable the brief contradicts is settled where it is written: every reader was held to both, and a journey can show only one (calc-haiku-qt-3).
+            const std::vector<std::string> edits = takeEdits(rest);
+            if (DesignAmendment amended = amendDesign(designText, brief, edits); !edits.empty()) {
+                for (const std::string& refused : amended.refused) {
+                    (void)recordDropped(dir, "validator", std::format("audit r{}", round), "design.md", "an amendment was not made: " + refused);
+                    if (!std::ranges::contains(contradictions, refused)) contradictions.push_back(refused);
+                }
+                if (!amended.made.empty()) {
+                    designText = std::move(amended.design);
+                    (void)keepArtefact(dir, artefact::design, {}, designText, "validator", latestKey(dir, artefact::designBrief));
+                    readDesign();
+                    reportMd << "The module design was amended where the design brief contradicts it (round " << round << "); it now says:\n\n";
+                    for (const std::string& now : amended.made) reportMd << "- " << now << "\n";
+                    reportMd << "\n";
+                }
+            }
+            convergedAudit = round > 1 && rest.starts_with("CONVERGED");
+            if (convergedAudit) blocks.clear();
             // A block the reply never ended is half a test, which is not written.
             const auto leftOut = [&](const PlanFile& b, const std::string& why) { (void)recordDropped(dir, "validator", std::format("audit r{}", round), b.path, why); };
             std::erase_if(blocks, [&](const PlanFile& b) {
@@ -1330,6 +1354,11 @@ static int llmValidator(const std::vector<std::string>& args)
             if (fs::exists(project / file) && !std::ranges::contains(files, file)) files.push_back(file);
         const RunReport moduleRun = files.empty() ? RunReport{} : runSuite(files);
         for (auto& [module, file] : moduleTests) file = std::ranges::contains(files, file) ? testFileReading(moduleRun, file) : file + ": not in the product";
+    }
+    if (!contradictions.empty()) {
+        reportMd << "## Contradictions left in the design\n\nFor the design's owner: the validation found the module design to say something else than the design brief here, and the change it asked for was not made.\n\n";
+        for (const std::string& one : contradictions) reportMd << "- " << one << "\n";
+        reportMd << "\n";
     }
     reportMd << observableTable(observables, finalDrive, moduleTests);
     reportMd << obligationTable(obligations, modules);

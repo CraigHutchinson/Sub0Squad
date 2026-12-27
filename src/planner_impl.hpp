@@ -82,7 +82,7 @@ struct PlanningRun
     int& planReviewsDone;
     bool& unmetCallsShown;
     std::string& designBriefText;
-    const std::string& designDocText;
+    std::string& designDocText;
     std::optional<DesignProjection>& design;
     const int slots;
     const double bar;
@@ -162,9 +162,9 @@ struct ReviewRequest
 /// A plan reviewer's or polisher's reply, read (`readPlanReply`). One without a verdict judged nothing: it is recorded as refused, for every path alike.
 [[nodiscard]] PlanReply planReviewReply(agent::ModelCalls& model, const agent::ModelCall& call, const ChatResult& reply);
 
-/// Makes `brief` the run's design brief: the next revision in its record, `derivedFrom` the review that changed it. Returns the revision's key; "" when
-/// the brief is as it was.
-std::string keepBrief(PlanningRun& run, std::string brief, const std::string& derivedFrom);
+/// Makes `left` the run's design brief and module design, each that changed the next revision in its record, `derivedFrom` the review that changed it; what the
+/// modules' authors are told of them follows. Returns the key of the brief's revision; "" when the brief is as it was.
+std::string keepTexts(PlanningRun& run, DesignTexts left, const std::string& derivedFrom);
 
 // Shared reading of replies and plans (planner.cpp).
 [[nodiscard]] std::string layoutJson(const std::string& text);

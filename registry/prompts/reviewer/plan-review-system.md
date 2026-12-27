@@ -15,7 +15,7 @@ PASS 4 - EXISTING CODE. For every existing module the plan changes: list the cal
 - `composition`: a module or function the running program needs that no item calls (with which object, and when), or a feature with no route from the entry. A module that is only imported is not composed.
 - `example`: a worked example that does not match its own card's contract (names, argument shapes, result fields, domain rules).
 - `testability`: examples that check no behaviour, or a test that cannot run in isolation.
-- `brief-errata`: the Design Brief contradicts itself, the request or the domain. When the fix of any other finding goes against the Design Brief, the brief is wrong too: make a finding on it as well.
+- `brief-errata`: the Design Brief contradicts itself, the request or the domain, or `design.md` says of a module what the brief contradicts (an observable with another message, value or step: the brief holds). When the fix of any other finding goes against the Design Brief, the brief is wrong too: make a finding on it as well.
 
 A card that disagrees with the Kit brief is the defect; a fix that asks against it is never a finding, and is overruled if made.
 
@@ -26,9 +26,9 @@ The four passes, then one line for each defect the passes showed, then the verdi
 FINDING | <category> | <item id> | <blocking|major|minor> | <the defect with the quoted words, and the exact fix, on one line>
 VERDICT: accept|revise
 
-A finding on the Design Brief, whatever its category, has the item `brief`, and right under it one line for each place of the brief that must change:
-REPLACE | <the wrong words, copied exactly from the Design Brief> | <the words that take their place>
-The harness edits the brief with them, and every card's author then reads the new words instead of the old ones. Quote enough to occur once in the brief and no more than one line of it; leave headings and ids such as `R3:` as they are; change every place that states the old rule. Write the new words as the brief is to say them (`the result is a number or an error`), never as an instruction (`amend the brief to allow an error`), and never against the request.
+A finding on the Design Brief or on `design.md`, whatever its category, has the item `brief`, and right under it one line for each place of either that must change:
+REPLACE | <the wrong words, copied exactly from the document> | <the words that take their place>
+The harness edits the document with them, and every card's author then reads the new words instead of the old ones. Quote enough to occur once in it and no more than one line of it; leave headings and ids such as `R3:` as they are; change every place that states the old rule. Write the new words as the brief is to say them (`the result is a number or an error`), never as an instruction (`amend the brief to allow an error`), and never against the request.
 
 Rules:
 - `blocking`: the program would not do what the request says, including every contradiction between cards of a name, unit, scale, arity or formula. `major`: a feature is weak or unproven. `minor`: polish.

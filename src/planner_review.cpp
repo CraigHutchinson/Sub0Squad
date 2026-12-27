@@ -3,6 +3,7 @@
 
 #include "file_util.hpp"
 #include "json_util.hpp"
+#include "sub0squad/base_product.hpp"
 #include "sub0squad/prompts.hpp"
 
 #include <algorithm>
@@ -88,14 +89,37 @@ PlanReply planReviewReply(agent::ModelCalls& model, const agent::ModelCall& call
     return said;
 }
 
-std::string keepBrief(PlanningRun& run, std::string brief, const std::string& derivedFrom)
+namespace {
+
+/// The modules of `held` with what the amended design says of each now. What is built and in what order stays: no amendment changes that.
+void restate(DesignProjection& held, const DesignProjection& now)
 {
-    if (brief == run.designBriefText) return {};
-    run.designBriefText = std::move(brief);
-    writeFile(run.dir / "planner" / "brief-as-left.md", run.designBriefText);
-    const auto key = writeArtefact(run.dir, artefact::designBrief, {}, run.designBriefText, "plan-reviewer", derivedFrom);
-    if (!key) std::println(stderr, "llm-planner: {}", key.error());
-    return key.value_or(std::string{});
+    for (auto* list : {&held.modules, &held.divided})
+        for (DesignModule& module : *list)
+            for (const auto* said : {&now.modules, &now.divided})
+                if (const auto at = std::ranges::find(*said, module.id, &DesignModule::id); at != said->end()) {
+                    module.observable = at->observable;
+                    module.prose = at->prose;
+                    module.check = at->check;
+                }
+}
+
+}  // namespace
+
+std::string keepTexts(PlanningRun& run, DesignTexts left, const std::string& derivedFrom)
+{
+    const auto keep = [&](std::string& held, std::string& next, const ArtefactKind& kind, const char* copy) -> std::string {
+        if (next == held) return {};
+        held = std::move(next);
+        writeFile(run.dir / "planner" / copy, held);
+        const auto key = writeArtefact(run.dir, kind, {}, held, "plan-reviewer", derivedFrom);
+        if (!key) std::println(stderr, "llm-planner: {}", key.error());
+        return key.value_or(std::string{});
+    };
+    const std::string brief = keep(run.designBriefText, left.brief, artefact::designBrief, "brief-as-left.md");
+    if (keep(run.designDocText, left.design, artefact::design, "design-as-left.md").empty() || !run.design) return brief;
+    if (const auto now = projectDesign(run.designDocText, {}, baseModules(run.dir))) restate(*run.design, *now);
+    return brief;
 }
 
 void PlanPublisher::publishPlan(const std::string& planJson, const std::string& derivedFrom)
@@ -181,11 +205,12 @@ bool reviewModulePlan(PlanningRun& run, ModuleSet& modules, PlanPublisher& publi
                 if (std::ranges::none_of(rr.findings, [](const PlanFinding& f) { return f.needsWork(); }) && rr.verdict == "revise") rr.verdict = "accept";
             }
             writeFile(dir / ("plan-trace-r" + std::to_string(r) + ".md"), revReply->content + "\n");   // what was traced, for whoever checks the review
-            // What the findings change in the brief is changed there, before anyone is sent it again.
-            std::string amended = rr.verdict == "none" ? designBriefText : amendBrief(designBriefText, rr.findings);
+            // What the findings change in the brief and the design is changed there, before anyone is sent them again.
+            const DesignTexts held{designBriefText, designDocText};
+            DesignTexts amended = rr.verdict == "none" ? held : amendTexts(held, rr.findings);
             planReviewRounds.push_back(rr);
             writePlanReview(publisher.planKey);
-            const std::string briefKey = keepBrief(run, std::move(amended), latestKey(dir, artefact::planReview));
+            const std::string briefKey = keepTexts(run, std::move(amended), latestKey(dir, artefact::planReview));
 
             if (rr.verdict == "none") {
                 std::println(stderr, "llm-planner: plan-review round {} gave no verdict", r);
@@ -289,7 +314,7 @@ bool reviewModulePlan(PlanningRun& run, ModuleSet& modules, PlanPublisher& publi
                         decides = model.refused(decideCall, {.kind = "decision-refused", .reason = "the reply holds no `DECISION |` line", .reply = decided->content}) < agent::kRefusalsToStop;
                     else {
                         model.accepted(decideCall);
-                        (void)keepBrief(run, decideInBrief(designBriefText, rules), latestKey(dir, artefact::planReview));
+                        (void)keepTexts(run, {decideInBrief(designBriefText, rules), designDocText}, latestKey(dir, artefact::planReview));
                         for (Topic* t : due) t->decided = true;
                         std::println(stderr, "llm-planner: plan-review: settled {} recurring disagreement(s)", due.size());
                         for (const std::string& rule : rules) std::println(stderr, "-{}", rule);
@@ -402,12 +427,20 @@ bool reviewModulePlan(PlanningRun& run, ModuleSet& modules, PlanPublisher& publi
                 ++totalCalls;
                 const agent::ModelCall call{"call/plan-reviewer/polished", "plan-reviewer after polish", "plan-reviewer", "", "reviewer", round, totalCalls};
                 const auto reply = model.ask(reviewEngine, msgs, call, b.tokens, timeoutSec);
-                const PlanReply said = reply ? planReviewReply(model, call, *reply) : PlanReply{};
+                PlanReply said = reply ? planReviewReply(model, call, *reply) : PlanReply{};
+                const bool putBack = !reply || said.verdict == "none" || std::ranges::any_of(said.findings, [](const PlanFinding& f) { return f.blocks() || (f.needsWork() && f.saysGateCannotPass()); });
+                // What it changes in the brief and the design is changed there as in any round, for the workers are judged by them (calc-haiku-qt-3: exact new
+                // lines were given and only recorded). One that puts the plan back was about cards nobody will build.
+                DesignTexts left{designBriefText, designDocText};
+                if (!putBack) left = amendTexts(left, said.findings);
                 if (reply) {
                     planReviewRounds.push_back({.round = round, .turn = totalCalls, .verdict = said.verdict, .raw = reply->content, .findings = said.findings, .dropped = said.dropped});
                     writePlanReview(publisher.planKey);
                 }
-                if (!reply || said.verdict == "none" || std::ranges::any_of(said.findings, [](const PlanFinding& f) { return f.blocks() || (f.needsWork() && f.saysGateCannotPass()); })) {
+                (void)keepTexts(run, std::move(left), latestKey(dir, artefact::planReview));
+                for (const auto& f : said.findings)
+                    if (!f.outcome.empty()) std::println(stderr, "llm-planner: plan-review after polish: {}", f.outcome);
+                if (putBack) {
                     std::println(stderr, "llm-planner: the polished plan {}: the plan as it stood before polish is kept", !reply || said.verdict == "none" ? "was not judged" : "has blocking findings");
                     finalPlan = unpolished;
                     publisher.publishPlan(finalPlan.toJson());

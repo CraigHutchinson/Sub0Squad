@@ -5,6 +5,10 @@
 /// (no quote, or one that is not there) is said ABOVE the brief, as is what a recurring disagreement was settled to. The history is the run record's: each
 /// amended brief is a new revision of the artefact (run_artefacts.hpp).
 ///
+/// The module design (`design.md`) is amended the same way: what a module's section says against the brief was read by its authors, its tests and the
+/// validation as a rule of its own, reported by each of them and settled by none (calc-haiku-qt-3: `invalid input` in one observable, `enter two numbers`
+/// in the brief). The brief is the one that holds.
+///
 /// A brief that has something above it reads: `## Decisions (...)`, `## Overrides (...)`, each a list, then `## Brief` and the brief itself.
 
 #include "sub0squad/plan_checks.hpp"
@@ -19,6 +23,31 @@ namespace sub0squad {
 /// quote is not in the brief or is there more than once, or when it would lose what the harness reads there: a heading, an obligation's id, the kit. A
 /// finding on a card may carry an edit too, which is made or dropped; an overruled finding changes nothing, and a minor one is never noted.
 [[nodiscard]] std::string amendBrief(std::string_view brief, std::vector<PlanFinding>& findings);
+
+/// The two documents the plan is written to.
+struct DesignTexts
+{
+    std::string brief, design;
+};
+
+/// `amendBrief`, and an edit that quotes the module design is made there too (`amendDesign`), against the brief as it then stands. One made in the design
+/// alone is not noted above the brief, which was right.
+[[nodiscard]] DesignTexts amendTexts(const DesignTexts& held, std::vector<PlanFinding>& findings);
+
+/// The module design as `<old> | <new>` edits leave it, and what became of each.
+struct DesignAmendment
+{
+    std::string design;
+    std::vector<std::string> made;      ///< the new words of each edit that was made
+    std::vector<std::string> refused;   ///< `<the edit as asked>: <why it was not made>`
+};
+/// `design` with `edits` (each `<old> | <new>`, as a `REPLACE` line gives them). One is refused when its quote is not there exactly once, when it would change
+/// what the harness reads of a module (its heading, needs, provisions, coverage, size, how many observables it has) or the request the design opens with, and
+/// when it states a value, a number or quoted words, that neither the brief nor the words it replaces hold: a contradiction is settled by the brief, not by
+/// whoever noticed it.
+[[nodiscard]] DesignAmendment amendDesign(std::string_view design, std::string_view brief, const std::vector<std::string>& edits);
+/// The edits a reply gives as `REPLACE | <old> | <new>` lines of their own, which are taken out of `reply`: for a role whose reply is something else.
+[[nodiscard]] std::vector<std::string> takeEdits(std::string& reply);
 
 /// `brief` with `rules` (one line each) among its decisions. An earlier decision about the same names as one of them is superseded, and goes.
 [[nodiscard]] std::string decideInBrief(std::string_view brief, const std::vector<std::string>& rules);

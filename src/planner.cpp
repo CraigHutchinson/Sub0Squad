@@ -538,15 +538,19 @@ static int llmPlanner(const std::vector<std::string>& args)
     int planReviewsDone = 0;
     bool unmetCallsShown = false;
     std::string designBriefText = readArtefact(dir, artefact::designBrief, {});
-    // The plan review writes what it settles into the brief. A planning job repeating one that lost a call starts from the brief that job was given, or none of
+    // The plan review writes what it settles into the brief and the design. A planning job repeating one that lost a call starts from those it was given, or none of
     // the cards and replies already paid for would answer its requests.
-    const fs::path briefGiven = dir / "planner" / "brief-as-given.md", briefLeft = dir / "planner" / "brief-as-left.md";
-    if (model.resuming() && fs::exists(briefLeft) && fs::exists(briefGiven) && slurp(briefLeft) == designBriefText) {
-        designBriefText = slurp(briefGiven);
-        (void)keepArtefact(dir, artefact::designBrief, {}, designBriefText, "planner");
-    }
-    if (!designBriefText.empty()) writeFile(briefGiven, designBriefText);
-    const std::string designDocText = readArtefact(dir, artefact::design, {});
+    std::string designDocText = readArtefact(dir, artefact::design, {});
+    const auto asGiven = [&](std::string& text, const ArtefactKind& kind, const std::string& name) {
+        const fs::path given = dir / "planner" / (name + "-as-given.md"), left = dir / "planner" / (name + "-as-left.md");
+        if (model.resuming() && fs::exists(left) && fs::exists(given) && slurp(left) == text) {
+            text = slurp(given);
+            (void)keepArtefact(dir, kind, {}, text, "planner");
+        }
+        if (!text.empty()) writeFile(given, text);
+    };
+    asGiven(designBriefText, artefact::designBrief, "brief");
+    asGiven(designDocText, artefact::design, "design");
     // A module design (--design, written by an earlier stage): the planner is told what it has built and the plan is held to them.
     std::optional<DesignProjection> design;
     if (std::find(args.begin(), args.end(), "--design") != args.end()) {

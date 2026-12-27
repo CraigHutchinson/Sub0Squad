@@ -419,6 +419,18 @@ Split: write
             CHECK(rq[i].last().contains(builtinKit(i < 3 ? "web/app@1" : "web/3d@1").brief));
         }
     }
+    {   // The polish puts right what the design says against the brief: it saw such a line and could only revise the brief (calc-haiku-qt-3).
+        const fs::path d = makeTempDir("designer-polish-design");
+        const std::string brief = "## Kit Selection\nKit: web/app@1\nA page that shows `enter two numbers` for a wrong field.\n";
+        fake::Engine engine({{brief}, {"## app.page\nProvides: index.html\nObservable: a wrong field shows `invalid input`\nCheck: x\nSplit: write\n"},
+                             {"REPLACE | shows `invalid input` | shows `enter two numbers`\nREPLACE | Check: x | Check: 99 times\nNONE"}});
+        CHECK_EQ(runLlmDesigner({"--workflow-dir", d.string(), "--engine", engine.profile(), "--request", "a calculator web page", "--timeout", "30", "--frame", "--design-polish",
+                                 "--scope-level", "ambitious"}), 0);
+        CHECK_EQ(engine.requestCount(), std::size_t{3});
+        const std::string design = slurp(d / "design.md");
+        CHECK(design.contains("Observable: a wrong field shows `enter two numbers`\nCheck: x\n") && slurp(d / "design-brief.md").starts_with(brief));
+        CHECK(slurp(d / "design-deficiencies.txt").contains("the design brief does not state `99`"));
+    }
     {   // A part that only tests is left out without asking again; a refusal is answered from the reply it refused, so its good parts are not lost.
         const auto part = [](const std::string& id, const std::string& needs) {
             return "## " + id + "\nProvides: " + id + "()\n" + (needs.empty() ? std::string{} : "Needs: " + needs + "\n") + "Check: unit tests\nSplit: write\n\n";

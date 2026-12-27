@@ -287,10 +287,11 @@ int planAsDocument(PlanningRun& run)
                         const auto revReply = model.ask(reviewEngine, revMsgs, revCall, revBudget.tokens, timeoutSec);
                         if (!revReply) { std::println(stderr, "llm-planner: plan-review round {} failed: {}", planReviewsDone, revReply.error()); continue; }
                         PlanReply said = planReviewReply(model, revCall, *revReply);
-                        const std::string amended = said.verdict == "none" ? designBriefText : amendBrief(designBriefText, said.findings);
+                        const DesignTexts held{designBriefText, designDocText};
+                        DesignTexts amended = said.verdict == "none" ? held : amendTexts(held, said.findings);
                         planReviewRounds.push_back({.round = planReviewsDone, .turn = turn, .verdict = said.verdict, .raw = revReply->content, .findings = said.findings, .dropped = said.dropped});
                         writePlanReview({});
-                        (void)keepBrief(run, amended, latestKey(dir, artefact::planReview));
+                        (void)keepTexts(run, std::move(amended), latestKey(dir, artefact::planReview));
                         std::println(stderr, "llm-planner: plan-review round {}: {} ({} finding(s))", planReviewsDone, said.verdict, said.findings.size());
                         if (said.verdict == "none") { reviewEngine.thinking = false; continue; }   // the reply did not fit: the same request again would be cut off the same way
                         judged = true;

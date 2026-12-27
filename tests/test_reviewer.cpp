@@ -202,9 +202,12 @@ int main()
         fs::remove_all(product);
         fs::copy(attemptDir(d, 1) / "ws", product, fs::copy_options::recursive);
         const int line = lineOf(defective(), "v = v / d");
+        recorded::put(d / "design-brief.md", "## Obligations\n- R1: a wrong input shows `error`\n");
+        recorded::put(d / "design.md", "## app\nWrite a calculator\nCheck: it works\n\n## app.engine\nProvides: evaluate(text)\nObservable: a wrong input shows `bad input`\nObservable: the sum is shown\nCheck: x\nSplit: write\n");
         fake::Engine engine([&](const fake::Request& r, int) -> fake::Reply {
             const std::string all = r.all();
-            if (!all.contains("REPAIR ENGINEER")) return {"CONVERGED\n"};
+            if (!all.contains("REPAIR ENGINEER"))   // an observable the brief contradicts is settled in the design; what cannot be is its owner's, by the report (calc-haiku-qt-3)
+                return {"REPLACE | shows `bad input` | shows `error`\nREPLACE | the sum is shown | the sum is shown in `green`\nCONVERGED\n"};
             if (!all.contains("Zoomed-In Source Lines")) return {std::string{"=== READ: "} + kFile + " SYMBOL term ===\n"};
             return {std::string{"=== EDIT: "} + kFile + " LINES " + std::to_string(line) + " ===\n                v = v % d\n=== END EDIT ===\n"};
         });
@@ -212,6 +215,10 @@ int main()
                                              "--repair-attempts", "1", "--drive-strict", "0", "--max-tokens", "8000"}), 0);
         for (const auto& rq : engine.requests()) CHECK(rq.maxTokens > 40000);   // the run's cap is a worker's: a judge or a repair reasons past it (calc-8)
         CHECK(slurp(product / kFile).contains("v = v % d"));
+        CHECK(slurp(d / "design.md").contains("Observable: a wrong input shows `error`\nObservable: the sum is shown\n"));
+        const std::string report = slurp(d / "validation-report.md");
+        CHECK(report.contains("it now says:\n\n- shows `error`\n") && report.contains("| o1 | app.engine: a wrong input shows `error` |"));
+        CHECK(report.contains("## Contradictions left in the design") && report.contains("the design brief does not state `green`"));
         std::vector<std::string> repairs;
         for (const auto& rq : engine.requests()) if (rq.all().contains("REPAIR ENGINEER")) repairs.push_back(rq.last());
         CHECK_EQ(repairs.size(), std::size_t{2});

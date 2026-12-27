@@ -97,6 +97,37 @@ static void amended()
     CHECK(both1.findings[0].replaces.size() == 1 && both1.findings[1].replaces.empty());
 }
 
+// The module design is amended by the brief: one place, no fact of a module and no request changed, and no value the brief does not state (calc-haiku-qt-3).
+static void designAmended()
+{
+    const std::string brief = "## Obligations\n- R1: a field that is no number shows `enter two numbers`\n- R2: at most 12 rows\n";
+    const std::string design = "## app\na page with 3 rows\nCheck: it works\n\n## app.run\nProvides: run(a, b)\nObservable: with `abc` in a field, it shows `invalid input`\nObservable: it keeps 3 rows\n"
+                               "Check: tests of the shown text\nSplit: write\nA wrong field shows `invalid input`, a right one the sum.\n";
+    const DesignAmendment done = amendDesign(design, brief, {" in a field, it shows `invalid input` | in a field, it shows `enter two numbers`", "keeps 3 rows | keeps 12 rows"});
+    CHECK(done.made.size() == 2 && done.refused.empty());
+    CHECK(contains(done.design, "Observable: with `abc` in a field, it shows `enter two numbers`\nObservable: it keeps 12 rows\n") && contains(done.design, "A wrong field shows `invalid input`"));
+    for (const auto& [edit, why] : std::vector<std::pair<std::string, std::string>>{{"`invalid input` | `enter two numbers`", "more than once"},
+                                                                                     {"shows `no such text` | shows `enter two numbers`", "not in the design"},
+                                                                                     {"it keeps 3 rows | it keeps 7 rows", "does not state `7`"},
+                                                                                     {"abc` in a field | abc` in a field with \"some words\"", "does not state `some words`"},
+                                                                                     {"run(a, b) | run(a)", "heading or facts"},
+                                                                                     {"a page with 3 rows | a page with 12 rows", "the request"},
+                                                                                     {"Observable: it keeps 3 rows | it keeps 3 rows", "heading or facts"},
+                                                                                     {"no bar", "it is not"}}) {
+        const DesignAmendment refused = amendDesign(design, brief, {edit});
+        CHECK(refused.design == design && refused.made.empty() && refused.refused.size() == 1 && contains(refused.refused[0], why));
+    }
+    // A finding's edit is made in whichever document it quotes, in both where both say it; one made in the design is not noted above the brief, which was right.
+    std::vector<PlanFinding> found{{"brief-errata", "brief", "major", "the design's message is not the brief's", {"it shows `invalid input` | it shows `enter two numbers`"}}};
+    const DesignTexts left = amendTexts({brief, design}, found);
+    CHECK(left.brief == brief && contains(left.design, "it shows `enter two numbers`") && contains(found[0].outcome, "the module design now says"));
+    std::vector<PlanFinding> both{{"brief-errata", "brief", "major", "one word for it", {"a field | an input"}}};
+    const DesignTexts twice = amendTexts({"- R1: a field is read\n", "## app\nx\n## app.run\nObservable: a field is read\n"}, both);
+    CHECK(contains(twice.brief, "R1: an input is read") && contains(twice.design, "Observable: an input is read"));
+    std::string reply = "REPLACE | a | b\n- REPLACE is a word\nREPLACE | c | d\n\nNONE\n";
+    CHECK(takeEdits(reply) == (std::vector<std::string>{" a | b", " c | d"}) && reply == "- REPLACE is a word\n\nNONE\n");
+}
+
 // A polish round adds only what has not been said; a distinct point about the same thing is kept.
 static void repeated()
 {
@@ -146,6 +177,7 @@ int main()
         CHECK_EQ(withModuleFiles("src/arith.cpp and tests/arith_test.cpp", design, "src/{module}.cpp", "_test.cpp"), std::string("src/app-arith.cpp and tests/app-arith_test.cpp"));
     }
     uncalled();
+    designAmended();
     repeated();
     amended();
     {   // racer-tree-projects-leaves

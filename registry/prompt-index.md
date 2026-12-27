@@ -36,7 +36,7 @@ Call sites are by file, not line. This index is not embedded in the binary. The 
 | `scope/asked` | How far a run may go: only what was asked | one paragraph; part of design and polish prompts | `prompts.cpp` | - | none |
 | `scope/relevant` | How far a run may go: what this kind of product is expected to have (default) | one paragraph; part of design and polish prompts | `prompts.cpp` | - | none |
 | `scope/ambitious` | How far a run may go: beyond the expected | one paragraph; part of design and polish prompts | `prompts.cpp` | - | none |
-| `designer/polish-system` | Polish pass over a converged design | gaps and depth; not a redesign | `designer.cpp` | - | none |
+| `designer/polish-system` | Polish pass over a converged design | gaps and depth, and what the design says against the brief; not a redesign | `designer.cpp` | - | none |
 | `designer/system` | Divide ONE module into its parts | module boundaries; writes no code | `designer.cpp`; census | - | none |
 | `planner/kit-index` | Kit list and catalogue rules for the planner | which Kit, and inspect before planning | `planner.cpp` | - | `index` |
 | `planner/module-card-system` | Write the test and dev cards for one leaf module | that leaf only; the design is fixed | `planner.cpp` | - | none (includes `planner/module-card-form`) |
@@ -44,7 +44,7 @@ Call sites are by file, not line. This index is not embedded in the binary. The 
 | `planner/prose` | Plan in plain prose before formatting | what to build and how to split; no JSON | `planner.cpp` | - | `discovery`, `kitIndex`, `oneSlot`, `projects`, `slots` |
 | `planner/system` | Turn a request into an executable plan-4 | the whole plan and its limitations | `planner.cpp` | - | `specialist`, `discovery`, `kits`, `kitIndex`, `slots`, `oneSlot` (+ partial tags). Note: `planner/prose.md` writes `{{!}}`, which the renderer reads as an empty authoring note, so it has no visible effect |
 | `reviewer/plan-polish-system` | Improvement pass on an already accepted plan | finish quality and blind spots; not correctness gating | `planner.cpp` | - | none (includes `common/gap-polish-framework`) |
-| `reviewer/plan-review-system` | Independent audit of a candidate plan before work starts | judges the plan, never writes it; amends the design brief by quoted edits | `planner.cpp` | - | none |
+| `reviewer/plan-review-system` | Independent audit of a candidate plan before work starts | judges the plan, never writes it; amends the design brief and the module design by quoted edits | `planner.cpp` | - | none |
 | `reviewer/rejected-retry` | Re-prompt after an unreadable review reply | corrected lines only | `reviewer.cpp`; census | - | `error` |
 | `reviewer/system` | Review one node's files against its contract and evidence | findings only; does not edit | `reviewer.cpp`; test `tests/test_reviewer.cpp` | - | none (includes `common/gap-polish-framework`) |
 | `stance/concern-syntax` | CONCERN block form | format only | `stance.cpp` | `stance/push-back` | none |
@@ -61,7 +61,7 @@ Call sites are by file, not line. This index is not embedded in the binary. The 
 | `validator/repair-system` | Repair integration defects in the merged product | product code; never the L1 tests | `validator.cpp` | - | `window` (a window is driven, not a page: `surfaceValues()`) (includes `worker/canvas/fold-description`, `search-replace-syntax`, `worker/file-syntax`) |
 | `validator/repair-facts-stand` | Answer to a repair that changed nothing while tests or drive checks fail | the next repair turn's note | `validator.cpp` | - | none |
 | `validator/repair-findings-stand` | Answer to a repair that changed nothing when the visual review, asked again, keeps its findings | the next repair turn's note | `validator.cpp` | - | none |
-| `validator/test-audit-system` | Author integration and system tests for the merged product | tests and journeys; fixes nothing | `validator.cpp` | - | `window` (a window is driven, not a page: `surfaceValues()`) |
+| `validator/test-audit-system` | Author integration and system tests for the merged product | tests and journeys; fixes nothing but an observable the brief contradicts, by quoted edits | `validator.cpp` | - | `window` (a window is driven, not a page: `surfaceValues()`) |
 | `validator/visual-review-system` | Judge screenshots of the driven product | visual and UX findings only | `validator.cpp` | - | `window` (a window is driven, not a page: `surfaceValues()`) |
 | `worker/after-read` | What follows the lines a read asked for: edit now, or that the read showed nothing new | - | `canvas_agent.cpp`, `llm_agent.cpp` | - | `fresh`, `costs`, `repeat` |
 | `worker/superseded-verdict` | Heads a gate's text whose tests have changed since it was written | says it is history and what changed; judges nothing | `last_verdict.cpp`, `agent_card.cpp` | - | `pass`, `changed` |
