@@ -167,6 +167,31 @@ int main()
         CHECK(accept != nullptr && !hasDecision(acts, "revise"));
         CHECK(accept && accept->decisionJson.contains("\"fp\":\"fp-f1\",\"for\":\"\""));
     }
+    {   // what a pass is sent back for is what its next one is told: the decision carries the review as it settled it, and an extra never reopens a node,
+        // whatever its reviewer called it (calc-haiku-qt-3: two accepted nodes were reopened for remarks to be registered, and their authors were told nothing)
+        SCENARIO("loop-settled-review");
+        Sandbox sb;
+        Sim s = startLoop(sb, process, planOf());
+        auto acts = authorAndGate(s, "a", 1);
+        Finding demoted = finding("f1", "the sum is not rounded", 2), extra = finding("f2", "a fixed window size may clip text");
+        demoted.proposed = extra.proposed = Disposition::registered;
+        extra.question = Question::wrong;
+        extra.trace = "extra";
+        acts = reviewed(s, sb, acts, reviewOfPass("a", 1, "fresh-context", {demoted, extra}));
+        const WorkflowAction* revise = decisionOf(acts, "revise");
+        CHECK(revise != nullptr);
+        const auto settled = revise ? reviewFromJson(revise->settledReview) : std::expected<Review, std::string>{std::unexpected(std::string{})};
+        CHECK(settled && settled->verdict == "revise" && settled->node == "a" && settled->pass == 1);
+        CHECK(settled && settled->findings.size() == 1 && settled->findings[0].id == "f1" && settled->findings[0].proposed == Disposition::now);
+        acts = authorAndGate(s, "a", 2, s.run(acts));
+        Review clean = reviewOfPass("a", 2, "fresh-context", {extra}, "tree-2");
+        clean.verdict = "accept";
+        acts = reviewed(s, sb, acts, clean);
+        const WorkflowAction* accept = decisionOf(acts, "accept");
+        CHECK(accept != nullptr && !hasDecision(acts, "revise"));
+        const auto nothing = accept ? reviewFromJson(accept->settledReview) : std::expected<Review, std::string>{std::unexpected(std::string{})};
+        CHECK(nothing && nothing->verdict == "accept" && nothing->findings.empty());
+    }
     {   // 12.5: a contract that changes after a dependant was accepted: the author reopens, the dependant is judged again (no pass spent), or reopens if that fails
         for (const bool regatePasses : {true, false}) {
             SCENARIO(regatePasses ? "loop-stale-regate-passes" : "loop-stale-regate-fails");

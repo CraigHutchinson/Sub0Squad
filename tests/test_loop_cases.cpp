@@ -4,6 +4,8 @@
 // argv[1] is the program.
 #include "daemon_cases.hpp"
 #include "sub0platform/proc.hpp"
+#include "sub0squad/review.hpp"
+#include "sub0squad/run_artefacts.hpp"
 
 #include <fstream>
 
@@ -175,6 +177,8 @@ int main(int, char** argv)
         const DecisionLine* revise = s.find("dev-engine", 1, "revise");
         CHECK(revise != nullptr);
         if (revise) CHECK(revise->json.find("\"take\":[\"f1\",\"f2\"]") != std::string::npos);
+        const auto settled = reviewFromJson(readArtefact(sq.home() / "state" / "workflows" / wf, artefact::settledReview, {"dev-engine", 1}));   // and that is on the record
+        CHECK(settled && settled->findings.size() == 2);
         CHECK(s.find("dev-engine", 2, "accept") != nullptr);
         CHECK(s.node("dev-ui") && s.node("dev-ui")->pass == 1 && s.node("dev-ui")->state == "accepted");
         CHECK(std::ranges::none_of(jobs, [](const JobLine& j) { return j.tool.starts_with("llm"); }));

@@ -63,10 +63,9 @@ void Daemon::Impl::executeWorkflowAction(const std::string& wfId, const Workflow
             break;
         }
         case WorkflowAction::Kind::recordDecision:
-            if (!a.note.empty()) {
-                if (const auto* wf = wfStore.find(wfId)) {
-                    handOver(wf->spec.sandboxDir, artefact::repairGuidance, {a.item, a.attempt}, a.note);
-                }
+            if (const auto* wf = wfStore.find(wfId)) {
+                if (!a.note.empty()) handOver(wf->spec.sandboxDir, artefact::repairGuidance, {a.item, a.attempt}, a.note);
+                if (!a.settledReview.empty()) handOver(wf->spec.sandboxDir, artefact::settledReview, {a.item, a.attempt}, a.settledReview);
             }
             record("workflowDecision", wfbody::decision(wfId, a.item, a.attempt, a.decisionAction, a.decisionTier, a.decisionJson));
             logf("workflow %s: decision for '%s' attempt %d: %s %s", wfId.c_str(), a.item.c_str(), a.attempt, a.decisionAction.c_str(), a.decisionTier.c_str());

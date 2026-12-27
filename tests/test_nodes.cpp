@@ -552,9 +552,11 @@ static Finding finding(const std::string& id, Question q, const std::string& tra
 
 static void guardAndScope()
 {
-    // constraint and wrong are always now, whatever they cost and whatever is left
+    // constraint and wrong are now, whatever they cost and whatever is left, unless nothing asked for them: then the reviewer's proposal stands (calc-haiku-qt-3)
     CHECK(guardDisposition(finding("f1", Question::constraint, "contract", 'L'), 0, false, false) == Disposition::now);
-    CHECK(guardDisposition(finding("f1", Question::wrong, "extra", 'L', 1, Disposition::declined), 0, true, true) == Disposition::now);
+    CHECK(guardDisposition(finding("f1", Question::wrong, "a1", 'L', 1, Disposition::declined), 0, true, true) == Disposition::now);
+    for (const Disposition proposed : {Disposition::now, Disposition::registered, Disposition::declined})
+        CHECK(guardDisposition(finding("f1", Question::wrong, "extra", 'S', 1, proposed), 100, false, false) == proposed);
     // traced findings: now when the cost fits what is left of the tokens (S 10, M 25, L 50), else ask the parent
     for (const char* trace : {"a3", "R1", "contract"}) {
         CHECK(guardDisposition(finding("f2", Question::gap, trace, 'S'), 10, false, false) == Disposition::now);

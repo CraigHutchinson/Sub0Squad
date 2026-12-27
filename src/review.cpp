@@ -426,9 +426,21 @@ MergedFindings mergeFindings(std::span<const Finding> findings)
     return out;
 }
 
+Review settledReview(Review review, const std::string& node, int pass, std::vector<Finding> taken)
+{
+    std::ranges::stable_sort(taken, std::ranges::greater{}, &Finding::value);
+    if (taken.size() > kMaxFindings) taken.resize(kMaxFindings);   // the most a review holds: the rest are raised again by the next one
+    for (Finding& f : taken) f.proposed = Disposition::now;
+    review.node = node;
+    review.pass = pass;
+    review.verdict = taken.empty() ? "accept" : "revise";
+    review.findings = std::move(taken);
+    return review;
+}
+
 Disposition guardDisposition(const Finding& f, int tokensLeftPercent, bool extraTakenThisPass, bool changesOtherContract)
 {
-    if (f.question == Question::constraint || f.question == Question::wrong) return Disposition::now;
+    if (f.question == Question::constraint || f.question == Question::wrong) return f.trace == "extra" ? f.proposed : Disposition::now;
     if (f.trace != "extra" && validTrace(f.trace)) {
         const int needs = f.cost == 'L' ? 50 : f.cost == 'M' ? 25 : 10;
         return tokensLeftPercent >= needs ? Disposition::now : Disposition::askParent;

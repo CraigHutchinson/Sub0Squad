@@ -159,6 +159,11 @@ int main()
         CHECK(refused.text.find("refused: 'dev-b' is not part of your build") != std::string::npos && refused.text.find("CONCERN") != std::string::npos);
         CHECK(refused.text.find("41") == std::string::npos);
         CHECK(project.at("@findings/dev-a.md").text.find("the sum is wrong") != std::string::npos);
+        Review settled = settledReview(earlier, "dev-a", 1, {{"F2", "the sum is not rounded", "dev-a.py:1", "a1", "", Question::gap}});
+        recorded::put(dir / "nodes/dev-a/pass-1/review-settled.json", toJson(settled));   // what the decision took is what the next pass reads, wherever it reads it
+        const auto told = agent::projectFiles({}, plan, dir, "dev-a");
+        CHECK(told.at("@findings/dev-a.md").text.contains("the sum is not rounded") && !told.at("@findings/dev-a.md").text.contains("the sum is wrong"));
+        CHECK(agent::reviewFindingsFor(dir, "dev-a", 2).contains("the sum is not rounded") && !agent::reviewFindingsFor(dir, "dev-a", 2).contains("the sum is wrong"));
         const auto judging = agent::projectFiles({}, plan, dir, "dev-a", "reviewer");
         CHECK(judging.at("@findings/dev-a.md").text.find("not shown: a review judges the work afresh") != std::string::npos);
         CHECK(agent::resolveRead({"@findings/dev-a.md", 1, 2, {}}, {}, judging, 20000).text.find("refused:") != std::string::npos);

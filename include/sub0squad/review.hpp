@@ -191,11 +191,16 @@ struct MergedFindings
 [[nodiscard]] MergedFindings mergeFindings(std::span<const Finding> findings);
 
 /// The scope guard (the design's section 6): what the decide stage does with a finding, whatever the reviewer proposed.
-/// `constraint` and `wrong` are always `now`. A finding traced to a statement, a root clause or `contract` is `now` when its cost fits what is left of the
+/// `constraint` and `wrong` are always `now`, unless the reviewer traced them to `extra`: what nothing asked for is what its reviewer proposed, whatever it
+/// is called (calc-haiku-qt-3: a remark worth 1, to be registered, was called `wrong` after a refused word, and reopened an accepted node). A finding traced to a statement, a root clause or `contract` is `now` when its cost fits what is left of the
 /// token envelope (`tokensLeftPercent`: S needs 10, M 25, L 50), else `askParent`. Anything else (`extra`, or a trace that names nothing) is `registered`
 /// (`declined` when the reviewer proposed so), except one per pass that costs S, is worth 3, with more than half the budget left, that changes no contract
 /// outside the node: that one is `now`. No idea is dropped: registered and declined findings are recorded in the decision.
 [[nodiscard]] Disposition guardDisposition(const Finding& finding, int tokensLeftPercent, bool extraTakenThisPass, bool changesOtherContract);
+
+/// The review of `node`'s pass as the decide stage settled it: its findings are those the next pass takes (`taken`), each `now`. It is kept beside the review
+/// as the reviewer wrote it (`artefact::settledReview`), and is what the node's author is told: the guard is asked once, by whoever decides.
+[[nodiscard]] Review settledReview(Review review, const std::string& node, int pass, std::vector<Finding> taken);
 
 /// Whose files a finding of `item`'s review needs changed when `item` may not change them: the id of the item that owns them, or "" when none does (the
 /// plan's scaffold or given files); nullopt when the change is `item`'s own to make. A finding anchored in another item's file, or in a supplied one, needs

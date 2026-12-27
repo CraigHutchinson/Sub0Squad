@@ -213,6 +213,7 @@ struct WorkflowAction
     std::string item;                                  ///< recordDecision; reviseContract: the node whose `contract.json` of pass `attempt` the daemon validates, writes into `plan.json` and journals
     int attempt = 0;                                   ///< recordDecision, reviseContract
     std::string decisionAction, decisionTier, decisionJson;  ///< recordDecision
+    std::string settledReview;                         ///< recordDecision of a reviewed pass: the review as this decision settled it, kept for the node's next pass (`settledReview`, review.hpp)
     RequestRecord request;                             ///< raiseRequest (the daemon assigns the id); answerRequest: its id and the answer; settleRequest: its id and why the harness closes it (no node reads that as guidance)
     std::string fromItem;                              ///< writeDispute: the item whose failure disputes `item`'s output (attempt is that item's attempt)
     WorkflowState finalState = WorkflowState::failed;  ///< finish

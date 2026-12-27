@@ -674,6 +674,16 @@ int main()
             CHECK(review && review->verdict == "revise");
             fs::remove(passDir(d, 1) / "review.json");
         }
+        {   // `extra` in the question's place says nothing asked for it: it is read as that, never refused for a graver word (calc-haiku-qt-3); one proposed now keeps its trace
+            fake::Engine engine({{"VERDICT: accept\nSTATEMENT | a1 | met |\nSTATEMENT | a2 | met |\nFINDING | extra | contract | 1 | S | register | | name the helper\n"
+                                  "FINDING | extra | a2 | 2 | S | now | | the import is not used\n"}});
+            CHECK_EQ(runLlmReviewer(mock(d, 1, {"--engine", engine.profile(), "--timeout", "30"})), 0);
+            CHECK_EQ(engine.requestCount(), static_cast<std::size_t>(1));
+            const auto review = reviewFromJson(slurp(passDir(d, 1) / "review.json"));
+            CHECK(review && review->findings.size() == 2 && review->findings[0].question == Question::more && review->findings[0].trace == "extra" &&
+                  review->findings[0].proposed == Disposition::registered && review->findings[1].trace == "a2");
+            fs::remove(passDir(d, 1) / "review.json");
+        }
         {   // a failing engine is exit 2; a pass with no output is exit 1; a bad independence is usage
             fake::Engine engine({{"engine down", "stop", "", 48, 0, 0, 500}});
             CHECK_EQ(runLlmReviewer(mock(d, 1, {"--engine", engine.profile(), "--timeout", "30"})), 2);

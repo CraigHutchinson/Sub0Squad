@@ -114,7 +114,7 @@ std::map<std::string, ProjectFile> projectFiles(const std::map<std::string, std:
             const ArtefactPlace at{mine->id, pass};
             const GateVerdict said = verdicts.at(pass);
             files["@gate/" + mine->id + ".txt"] = {said.told(), "what the harness found at pass " + std::to_string(pass) + (said.current() ? "" : ", under tests that have changed since")};
-            if (const auto review = reviewFromJson(record.text(artefact::review, at)))
+            if (const auto review = findingsOf(record, mine->id, pass))
                 files["@findings/" + mine->id + ".md"] = {findingsGuidance(*review), "the reviewer's findings on pass " + std::to_string(pass)};
         }
     }

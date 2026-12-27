@@ -60,6 +60,7 @@ inline constexpr ArtefactKind acceptance{"gate", "acceptance", "accepted.json", 
 // Who objected to what, and what was ruled.
 inline constexpr ArtefactKind review{"review", "review", "review.json"};
 inline constexpr ArtefactKind secondReview{"review", "review-2", "review-2.json"};
+inline constexpr ArtefactKind settledReview{"review", "review-settled", "review-settled.json"};   ///< the review with the findings the decision took, for the next pass (review.hpp)
 inline constexpr ArtefactKind concerns{"review", "concerns", "concerns.md"};       ///< what the pass's workers objected to, each as it was raised (stance.hpp)
 inline constexpr ArtefactKind arbitration{"review", "arbitration", "arbitration.json"};
 inline constexpr ArtefactKind referee{"review", "referee", "referee.json"};
@@ -74,7 +75,7 @@ inline constexpr ArtefactKind drive{"evidence", "drive", "drive.txt", ArtefactSc
 inline constexpr ArtefactKind passDrive{"evidence", "pass-drive", "drive.txt"};
 /// The table, for code that goes over every kind (the record check, a run recorded before the record).
 inline constexpr ArtefactKind all[] = {ideation, designVision, designBrief, design, designReview, planCandidate, planReview, plan, projectChecks, validationReport, drive, passDrive,
-                                       gateText, verdict, failures, refusals, acceptance, review, secondReview, concerns, arbitration, referee, dispute, disputeGiven, repairGuidance, strategy,
+                                       gateText, verdict, failures, refusals, acceptance, review, secondReview, settledReview, concerns, arbitration, referee, dispute, disputeGiven, repairGuidance, strategy,
                                        ownerRequirements};
 }  // namespace artefact
 

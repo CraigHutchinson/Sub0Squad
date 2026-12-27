@@ -497,10 +497,12 @@ The pass limit is `envelope.passes`, or `envelope.ceiling` once an arbitrator's 
 On a failing gate the moves decide (section 9); their `budget-spent` is rule 2 for that path. Without an arbitrator (`decide.arbitrator`
 false) rules 3 and 4 accept with deficiencies `converged` or `oscillating`.
 
-**The scope guard** (`guardDisposition`, pure, the design's section 6): `constraint` and `wrong` are always `now`; a finding traced to a
+**The scope guard** (`guardDisposition`, pure, the design's section 6): `constraint` and `wrong` are always `now` (one traced to `extra` is what its
+reviewer proposed); a finding traced to a
 statement, a root clause or `contract` is `now` when its cost fits `budget.left(tokens)` (S ≥ 10 %, M ≥ 25 %, L ≥ 50 %), else an
 `askParent` contract request; an `extra` finding is `register`, except one per pass with cost S, value 3, more than half the budget left
-and no change to a contract outside the node. Duplicate fingerprints within a node merge (the register-flood rule's first line).
+and no change to a contract outside the node. It is asked once: what the decision took is kept as the pass's `review-settled.json` (`settledReview`),
+and the next pass is told that, never the reviewer's proposals. Duplicate fingerprints within a node merge (the register-flood rule's first line).
 
 ### 5.9 Budgets
 
@@ -956,10 +958,9 @@ host. New behaviour is reachable only with `--loop-core` until step 9; `iterativ
    the pass's files (7,000 characters each, 28,000 in all), the gate's text and the verdict's passing tests, and the author's `scope.json` under `--scope`: never `conversation*`, the
    replies or `concerns.md` (asserted by content). Its reply is lines (`VERDICT:`, `STATEMENT | a1 | met | test:NAME`, `SCOPE | a1 | same`, `FINDING | question | trace | value | cost |
    proposed | anchor | text`), not "one line per question": the question is a field of each finding line. It is sent back once with the reason (a missing verdict or statement, a
-   `revise` with nothing proposed `now`, an `accept` with one); the second failure exits 3, which the engine turns into a mechanical critique. (5) The next pass is told the review's
-   `now`-proposed findings by `findingsGuidance` (`briefing.cpp`) read through `agent::reviewFindingsFor` (`agent_card.cpp`, the nearest earlier `review.json`), appended after the gate
-   text by `llm-agent`, the canvas guidance and the fork card; the guard's own decisions (demotions, `askParent`) are not known to the author, so step 6 may instead write the guard's
-   take into `dispute.txt`, the guidance channel that already exists (`takeDispute` now reads it for `llm-agent` and `llm-fork`, one place). (6) `--scope echo|reviewed` on `llm-agent`
+   `revise` with nothing proposed `now`, an `accept` with one); the second failure exits 3, which the engine turns into a mechanical critique. (5) The next pass is told the
+   findings the decision took (the nearest earlier `review-settled.json`) by `findingsGuidance` (`briefing.cpp`) read through `agent::reviewFindingsFor` (`agent_card.cpp`), appended
+   after the gate text by `llm-agent`, the canvas guidance and the fork card. (6) `--scope echo|reviewed` on `llm-agent`
    (session executor only; the canvas and fork executors do not write a scope, so under `iterative` their nodes need the echo check to treat a missing scope as not asked) asks for a
    `=== SCOPE ===` block (`scopeSyntax`, `takeScope`) once per contract revision; `mock-agent --scope` writes an echo of each statement under the same rule (`latestScope`).
    (7) `mock-agent`: `bug` is never applied on the frontier-stub tier, and `same` needs an earlier pass. The loop script is read from `<sandbox>/loop-script.json` (`readLoopScript`).

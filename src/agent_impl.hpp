@@ -36,11 +36,13 @@ bool writeFile(const std::filesystem::path& p, const std::string& text);
 /// The guidance note for this attempt (`artefact::dispute`: a disputed test, a send-down, the manager's), consumed once: the
 /// pass keeps it as its own (`artefact::disputeGiven`), so the same pass run again is told the same.
 [[nodiscard]] std::string takeDispute(const std::filesystem::path& dir, const std::string& itemId, int attempt);
-/// What the last review of the node found, as the next pass is told it (`findingsGuidance`): from the nearest earlier pass that has a `review.json`; "" when none does.
+/// What the last review of the node found, as the next pass is told it (`findingsGuidance`): from the nearest earlier pass that was reviewed; "" when none was.
 [[nodiscard]] std::string reviewFindingsFor(const std::filesystem::path& dir, const std::string& itemId, int attempt);
 /// The files pass `pass` of the item left in its `out/`, by path.
 [[nodiscard]] std::map<std::string, std::string> passFiles(const std::filesystem::path& dir, const std::string& itemId, int pass);
-/// The latest review before `attempt` that has findings, and the files it reviewed (that pass's `out/`); nullopt when none has.
+/// The review a pass of `itemId` hands to the next: as the decision settled it, else (none was made yet, or the run is from before) as its reviewer proposed.
+[[nodiscard]] std::optional<Review> findingsOf(const RunArtefacts& record, const std::string& itemId, int pass);
+/// The latest review before `attempt` (`findingsOf`), and the files it reviewed (that pass's `out/`); nullopt when none has.
 [[nodiscard]] std::optional<std::pair<Review, std::map<std::string, std::string>>> latestFindings(const std::filesystem::path& dir, const std::string& itemId, int attempt);
 
 /// The files of an item as its earlier passes left them at their best, and what the gate said of them.

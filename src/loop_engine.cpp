@@ -928,6 +928,14 @@ std::string critiqueAndDecide(const PassCtx& c, const LoopNode& node)
         else askParent.push_back(f);
     }
 
+    // Every decision of this pass carries what was settled here: the next pass is told the findings that are taken, whatever the reviewer proposed for them.
+    const std::string settled = review.verdict.empty() && now.empty() ? std::string{} : toJson(settledReview(review, id, pass, now));
+    const auto decideWith = [&](std::string action, std::string tier, std::string json) {
+        WorkflowAction a = record(id, pass, std::move(action), std::move(tier), std::move(json));
+        a.settledReview = settled;
+        c.out.push_back(std::move(a));
+    };
+
     // ---- the parent: what the guard or the scope cannot settle goes to the parent as a contract request -------------------------------
     std::string declinedRid;
     if (env.lifetime > 0 && spent.lifetime >= env.lifetime) {   // a revised contract would need a pass the node no longer has: what was to be asked is registered
@@ -955,7 +963,7 @@ std::string critiqueAndDecide(const PassCtx& c, const LoopNode& node)
                 for (const auto& f : now) w.beginObject().kv("fp", f.fingerprint).kv("value", f.value).endObject();
                 for (const auto& f : askParent) w.beginObject().kv("fp", f.fingerprint).kv("value", f.value).endObject();
                 w.endArray().key("reasons").beginArray().str("the parent revised the contract of '" + id + "' (" + rid + ")").endArray().endObject();
-                c.out.push_back(record(id, pass, "revise", "local", w.take()));
+                decideWith("revise", "local", w.take());
                 c.out.push_back(start(agentJob(wf, c.st, item, pass + 1, "local", c.rules.author, c.rules.wall)));
                 return {};
             }
@@ -1096,7 +1104,7 @@ std::string critiqueAndDecide(const PassCtx& c, const LoopNode& node)
         w.kv("stop", verdict.kind == StopKind::none ? std::string{"floor"} : std::string{toString(verdict.kind)});
         reasons(w, verdict.kind == StopKind::none ? std::vector<std::string>{"nothing is left to take now"} : std::vector<std::string>{});
         w.endObject();
-        c.out.push_back(record(id, pass, "accept", review.independence, w.take()));
+        decideWith("accept", review.independence, w.take());
         return {};
     }
     if (action == StopAction::arbitrate) {
@@ -1110,7 +1118,7 @@ std::string critiqueAndDecide(const PassCtx& c, const LoopNode& node)
         w.endArray();
         reasons(w, {});
         w.endObject();
-        c.out.push_back(record(id, pass, "arbitrate", "arbitrator", w.take()));
+        decideWith("arbitrate", "arbitrator", w.take());
         c.out.push_back(start(arbitrateJob(wf, c.st, id, pass, question, c.rules.wall)));
         return {};
     }
@@ -1125,7 +1133,7 @@ std::string critiqueAndDecide(const PassCtx& c, const LoopNode& node)
     findingsOut(w, {});
     reasons(w, {});
     w.endObject();
-    c.out.push_back(record(id, pass, verdict.continued ? "continue" : "revise", "local", w.take()));
+    decideWith(verdict.continued ? "continue" : "revise", "local", w.take());
     c.out.push_back(start(agentJob(wf, c.st, item, pass + 1, "local", c.rules.author, c.rules.wall)));
     return {};
 }

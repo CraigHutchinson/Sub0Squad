@@ -208,8 +208,12 @@ std::expected<Review, std::string> readReply(const std::string& reply, const Pla
             bool known = false;
             for (const Question q : {Question::gap, Question::depth, Question::more, Question::constraint, Question::wrong, Question::evidence})
                 if (toString(q) == p[1]) { f.question = q; known = true; }
-            if (!known) return std::unexpected("finding " + f.id + ": '" + p[1] + "' is not one of gap, depth, more, constraint, wrong, evidence");
-            f.trace = p[2];
+            // `extra` says what kind of finding it is, one word early: more than was asked. Refusing the word had the reviewer pick a graver one (calc-haiku-qt-3).
+            const bool extra = p[1] == "extra";
+            if (extra) f.question = Question::more;
+            if (!known && !extra)
+                return std::unexpected("finding " + f.id + ": '" + p[1] + "' is not one of gap, depth, more, constraint, wrong, evidence (change that word only: the finding is worth what it was)");
+            f.trace = extra && p[5] != "now" ? "extra" : p[2];
             const bool statement = f.trace.size() >= 2 && (f.trace[0] == 'a' || f.trace[0] == 'R') && std::ranges::all_of(f.trace.substr(1), [](char c) { return c >= '0' && c <= '9'; });
             if (!statement && f.trace != "contract" && f.trace != "extra") return std::unexpected("finding " + f.id + ": the trace '" + f.trace + "' must be a statement (a1), a clause (R1), contract or extra");
             if (p[3].size() != 1 || p[3][0] < '1' || p[3][0] > '3') return std::unexpected("finding " + f.id + ": the value must be 1, 2 or 3");

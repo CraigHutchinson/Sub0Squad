@@ -401,13 +401,19 @@ std::map<std::string, std::string> passFiles(const fs::path& dir, const std::str
     return files;
 }
 
+std::optional<Review> findingsOf(const RunArtefacts& record, const std::string& itemId, int pass)
+{
+    for (const ArtefactKind& kind : {artefact::settledReview, artefact::review})
+        if (auto review = reviewFromJson(record.text(kind, {itemId, pass}))) return std::move(*review);
+    return std::nullopt;
+}
+
 std::optional<std::pair<Review, std::map<std::string, std::string>>> latestFindings(const fs::path& dir, const std::string& itemId, int attempt)
 {
     const RunArtefacts record = RunArtefacts::load(dir, itemId);
     for (int n = attempt - 1; n >= 1; --n) {
-        const std::string text = record.text(artefact::review, {itemId, n});
-        if (text.empty()) continue;
-        auto review = reviewFromJson(text);
+        if (record.text(artefact::review, {itemId, n}).empty() && record.text(artefact::settledReview, {itemId, n}).empty()) continue;
+        auto review = findingsOf(record, itemId, n);
         if (!review) return std::nullopt;
         return std::pair{std::move(*review), passFiles(dir, itemId, n)};
     }
