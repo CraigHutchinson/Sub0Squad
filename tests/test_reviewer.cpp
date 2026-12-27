@@ -134,6 +134,20 @@ int main()
         const std::string owned = sub0squad::obligationTable(sub0squad::obligationsOf("## Obligations\n- R1: styled with CSS\n- R2: adds\n- R3: remembers\n"), {page, calc});
         CHECK(owned.contains("| R1 | styled with CSS | app.page |") && owned.contains("| R2 | adds | app.page, app.calc |") && owned.contains("| R3 | remembers | no module |"));
         CHECK(sub0squad::obligationTable({}, {page}).empty());
+        // A module the plan review added is in no design: its card says what can be seen and what it covers. A divided one keeps what the design says of it.
+        sub0squad::DesignProjection design;
+        design.modules = {calc};
+        design.divided = {page};
+        design.divided[0].observable = {"the page opens"};
+        sub0squad::Plan plan;
+        for (const char* id : {"test-app-page", "dev-app-page", "dev-app-calc", "dev-app-calc.sum", "dev-app-log"}) plan.items.emplace_back().id = id;
+        plan.items[1].card.acceptance = {"the page opens", "a click adds"};
+        plan.items[4].card.contract = "log(text) keeps what was said, by R3";
+        plan.items[4].card.acceptance = {"a line is kept"};
+        const auto built = sub0squad::modulesBuilt(design, plan);
+        CHECK(built.size() == 3 && built[0].id == "app.calc" && built[1].id == "app.page" && built[2].id == "app-log");
+        CHECK(built.size() == 3 && built[1].observable == (std::vector<std::string>{"the page opens", "a click adds"}) && built[2].observable.size() == 1);
+        CHECK(sub0squad::obligationTable(sub0squad::obligationsOf("## Obligations\n- R1: styled\n- R3: remembers\n"), built).contains("| R3 | remembers | app-log |"));
     }
     {   // sources are ranked by what failures name and by who imports whom, never by a past project's file names
         const std::map<std::string, std::string> sources{{"index.html", "<script type=\"module\" src=\"src/start.js\"></script>\n"},

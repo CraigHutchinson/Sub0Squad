@@ -6,6 +6,7 @@
 
 #include "sub0squad/canvas.hpp"
 #include "sub0squad/composer.hpp"
+#include "sub0squad/base_product.hpp"
 #include "sub0squad/design.hpp"
 #include "sub0squad/drive_report.hpp"
 #include "sub0squad/sandbox.hpp"
@@ -210,14 +211,35 @@ std::vector<RankedSource> rankSources(const std::map<std::string, std::string>& 
     return out;
 }
 
-std::string obligationTable(const std::vector<Obligation>& obligations, const std::vector<DesignModule>& leaves)
+std::vector<DesignModule> modulesBuilt(const DesignProjection& design, const Plan& plan)
+{
+    std::vector<DesignModule> out = design.modules;
+    for (const WorkItem& item : plan.items) {
+        if (!item.id.starts_with("dev-") || item.id.contains('.')) continue;   // a dot: a part of an item that was divided, whose module is there
+        const std::string slug = item.id.substr(4);
+        if (std::ranges::contains(design.modules, slug, [](const DesignModule& m) { return moduleSlug(m.id); })) continue;
+        const auto designed = std::ranges::find(design.divided, slug, [](const DesignModule& m) { return moduleSlug(m.id); });
+        DesignModule added;
+        if (designed != design.divided.end()) added = *designed;
+        else added.id = slug;
+        for (const std::string& line : item.card.acceptance) {
+            if (!std::ranges::contains(added.observable, line)) added.observable.push_back(line);
+            added.covers += (added.covers.empty() ? "" : " ") + line;
+        }
+        added.covers += " " + item.card.contract;
+        out.push_back(std::move(added));
+    }
+    return out;
+}
+
+std::string obligationTable(const std::vector<Obligation>& obligations, const std::vector<DesignModule>& modules)
 {
     if (obligations.empty()) return {};
     std::string out = "## Obligations\n\n| id | obligation | met by |\n|---|---|---|\n";
     for (const Obligation& o : obligations) {
         std::string owners;
-        for (const DesignModule& leaf : leaves)
-            if (std::ranges::contains(coveredIds(leaf.covers), o.id)) owners += (owners.empty() ? "" : ", ") + leaf.id;
+        for (const DesignModule& module : modules)
+            if (std::ranges::contains(coveredIds(module.covers), o.id)) owners += (owners.empty() ? "" : ", ") + module.id;
         out += std::format("| {} | {} | {} |\n", o.id, o.text, owners.empty() ? "no module" : owners);
     }
     return out + "\n";
@@ -645,16 +667,14 @@ static int llmValidator(const std::vector<std::string>& args)
     std::vector<std::string> observables, numbered;   // the design's, in its order: what the report gives a row each
     std::vector<std::pair<std::string, std::string>> moduleTests;   // the modules with observables, and the test file of the tester item of each
     const std::vector<Obligation> obligations = obligationsOf(brief);
-    std::vector<DesignModule> leaves;
-    if (const auto design = projectDesign(readArtefact(dir, artefact::design, {}))) leaves = design->modules;
-    for (const DesignModule& leaf : leaves) {
-        std::string slug = leaf.id;
-        for (char& ch : slug) ch = ch == '.' ? '-' : static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
-        const WorkItem* tester = plan->find("test-" + slug);
+    std::vector<DesignModule> modules;
+    if (const auto design = projectDesign(readArtefact(dir, artefact::design, {}), {}, baseModules(dir))) modules = modulesBuilt(*design, *plan);
+    for (const DesignModule& module : modules) {
+        const WorkItem* tester = plan->find("test-" + moduleSlug(module.id));
         const std::string testFile = tester && !tester->gate.tests.empty() ? tester->gate.tests.front() : std::string{};
-        if (!leaf.observable.empty() && !testFile.empty()) moduleTests.emplace_back(leaf.id, testFile);
-        for (const auto& one : leaf.observable) {
-            observables.push_back(leaf.id + ": " + one);
+        if (!module.observable.empty() && !testFile.empty()) moduleTests.emplace_back(module.id, testFile);
+        for (const auto& one : module.observable) {
+            observables.push_back(module.id + ": " + one);
             numbered.push_back("- o" + std::to_string(observables.size()) + " " + observables.back());
         }
     }
@@ -1325,7 +1345,7 @@ static int llmValidator(const std::vector<std::string>& args)
         for (auto& [module, file] : moduleTests) file = std::ranges::contains(files, file) ? testFileReading(moduleRun, file) : file + ": not in the product";
     }
     reportMd << observableTable(observables, finalDrive, moduleTests);
-    reportMd << obligationTable(obligations, leaves);
+    reportMd << obligationTable(obligations, modules);
     // A page nobody checked is neither passed nor failed: when nothing else stands against the product, the run is paused for the harness's or the host's repair,
     // and when the browser could not start, whatever else was found is not the product's either.
     const bool noBrowser = driveText.contains("S0Q-INFRA:");

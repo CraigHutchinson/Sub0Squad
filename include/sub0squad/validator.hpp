@@ -6,6 +6,7 @@
 /// integration defects in `product/` while protecting L1 unit tests, and re-delivers `standalone.html`.
 
 #include "sub0squad/design.hpp"
+#include "sub0squad/plan.hpp"
 #include "sub0squad/surface.hpp"
 #include "sub0squad/test_report.hpp"
 
@@ -25,8 +26,12 @@ struct RepairEdits
     bool hasEdits = false;   ///< the reply held an edit or file block at all (false: it was reads or prose)
 };
 
-/// One row for each obligation of the design brief (`obligationsOf`) with the leaves whose `Covers` name it, or "no module": the report shows what nothing owns.
-[[nodiscard]] std::string obligationTable(const std::vector<Obligation>& obligations, const std::vector<DesignModule>& leaves);
+/// The modules a run was built from: what `design` has built and, from its card, each developer item of `plan` the design does not have (a module the plan
+/// review added): what its acceptance says can be seen, and the obligations its card names. The design document alone has no word of those.
+[[nodiscard]] std::vector<DesignModule> modulesBuilt(const DesignProjection& design, const Plan& plan);
+
+/// One row for each obligation of the design brief (`obligationsOf`) with the modules whose `Covers` name it, or "no module": the report shows what nothing owns.
+[[nodiscard]] std::string obligationTable(const std::vector<Obligation>& obligations, const std::vector<DesignModule>& modules);
 
 /// The drive's screenshots in `project` for the visual review, as (file name, data URI): `drive.png` first, then every `drive-*.png` by name, all of them.
 [[nodiscard]] std::vector<std::pair<std::string, std::string>> collectDriveImages(const std::filesystem::path& project);
