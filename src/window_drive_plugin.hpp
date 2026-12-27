@@ -366,7 +366,7 @@ QJsonObject expectOf(const QJsonValue& raw)
         const QString shape = kExpect.value(field);
         if (shape.isEmpty()) record("fail", u"check not understood: no expect field %1 (the fields are %2)"_s.arg(quoted(field), QStringList{kExpect.keys()}.join(u", "_s)));
         else if (shape == u"list") out[field] = value.isArray() ? value : QJsonValue{QJsonArray{value}};
-        else if ((shape == u"number" && value.isDouble()) || (shape == u"boolean" && value.isBool())) out[field] = value;
+        else if ((shape == u"number" && value.isDouble()) || (shape == u"boolean" && value.isBool()) || (shape == u"string" && value.isString())) out[field] = value;
         else record("fail", u"check not understood: %1 takes a %2, not %3"_s.arg(field, shape, compact(value)));
     }
     return out;
@@ -398,6 +398,22 @@ void judge(const QJsonObject& expect, int errorsBefore)
         if (!shown.contains(text)) record("fail", u"text missing: %1 in %2%3"_s.arg(text, where, of.isEmpty() ? QString{} : u" (it shows %1)"_s.arg(quoted(shown.left(80)))));
         else if (text.trimmed().isEmpty()) record("aside", where + u" was asked for no text"_s);
         else record("held", where + u" holds "_s + quoted(text));
+    }
+    for (const QJsonValue entry : expect["domTextIs"].toArray()) {   // the whole of what one widget shows: only this says that it is empty, or that nothing else is there
+        if (!entry["selector"].isString() || !entry["text"].isString()) {
+            record("fail", u"check not understood: domTextIs takes {selector, text}, not "_s + compact(entry));
+            continue;
+        }
+        const QString of = entry["selector"].toString(), whole = entry["text"].toString().trimmed();
+        // null: no such widget is shown. An empty text is not null.
+        const QString shown = ask<QString>([of] { const QWidget* it = w::named(nameOf(of)); return it && w::visible(it) ? w::textOf(it).append(u""_s).trimmed().append(u""_s) : QString{}; });
+        if (shown.isNull()) record("fail", u"no widget %1 is shown, whose text is to be %2"_s.arg(of, quoted(whole)));
+        else if (shown != whole) record("fail", u"%1 holds %2, not exactly %3"_s.arg(of, quoted(shown.left(80)), quoted(whole)));
+        else record("held", whole.isEmpty() ? of + u" is empty"_s : of + u" holds exactly "_s + quoted(whole));
+    }
+    if (const QString of = expect["focused"].toString(); !of.isEmpty()) {
+        const bool there = ask<bool>([of] { const QWidget* it = w::named(nameOf(of)); return it && it == QApplication::focusWidget(); });
+        record(there ? "held" : "fail", there ? of + u" has the focus"_s : u"the focus is on %1, not on %2"_s.arg(focusNow({}).name, of));
     }
     if (expect["maxErrors"].isDouble()) {
         const int made = errors - errorsBefore;

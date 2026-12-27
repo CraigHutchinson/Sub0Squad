@@ -369,7 +369,7 @@ bool isCheckFile(const std::string& path)
 std::size_t checkCount(std::string_view text)
 {
     // What a check file holds that can fail: assertions in a test file, expectations in a project-checks file.
-    static constexpr std::string_view kMarks[] = {"assert", "expect(", "CHECK", "REQUIRE", "test(", "\"domTextContains\"", "\"mustShow\"", "\"mustHide\"", "\"canvas", "\"maxErrors\""};
+    static constexpr std::string_view kMarks[] = {"assert", "expect(", "CHECK", "REQUIRE", "test(", "\"domTextContains\"", "\"domTextIs\"", "\"focused\"", "\"mustShow\"", "\"mustHide\"", "\"canvas", "\"maxErrors\""};
     std::size_t n = 0;
     for (const std::string_view mark : kMarks)
         for (auto at = text.find(mark); at != std::string_view::npos; at = text.find(mark, at + mark.size())) ++n;

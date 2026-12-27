@@ -145,7 +145,8 @@ struct Record
 
 const std::vector<std::pair<std::string, std::string>>& windowExpectFields()
 {
-    static const std::vector<std::pair<std::string, std::string>> fields = {{"mustHide", "list"}, {"mustShow", "list"}, {"domTextContains", "list"}, {"maxErrors", "number"}};
+    static const std::vector<std::pair<std::string, std::string>> fields = {
+        {"mustHide", "list"}, {"mustShow", "list"}, {"domTextContains", "list"}, {"domTextIs", "list"}, {"focused", "string"}, {"maxErrors", "number"}};
     return fields;
 }
 

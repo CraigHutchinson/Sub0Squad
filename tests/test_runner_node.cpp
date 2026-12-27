@@ -377,7 +377,10 @@ $('b').addEventListener('input', (e) => { $('out').textContent = 'b holds ' + e.
           {"id":"nothing","covers":["o1"],"steps":[],"expect":{"maxErrors":0}},
           {"id":"unmatched","steps":[],"expect":{"mustHide":["#gone"],"domTextContains":[{"selector":"#out","text":""}]}},
           {"id":"onload","steps":[],"expect":{"mustShow":["#out"]}},
-          {"id":"marked","steps":[{"action":"type","selector":"#n","text":"0.5"}],"expect":{"mustShow":["#n"]}}
+          {"id":"marked","steps":[{"action":"type","selector":"#n","text":"0.5"}],"expect":{"mustShow":["#n"]}},
+          {"id":"exact","steps":[{"action":"press","key":"Tab"}],"expect":{"domTextIs":[{"selector":"#n","text":""},{"selector":"#out","text":"10"}],"focused":"#n"}},
+          {"id":"inexact","steps":[{"action":"type","selector":"#n","text":"1e999"}],"expect":{"domTextIs":[{"selector":"#n","text":""},{"selector":"#out","text":"1"},{"selector":"#gone","text":""},"10"],"focused":"#out"}},
+          {"id":"nowhere","steps":[],"expect":{"focused":["#n"]}}
         ]})json");
         const Delivery shown = ws.runner->deliver(drive);
         if (!shown.driven.contains("check marked: PASS")) std::fprintf(stderr, "%s\n", shown.driven.c_str());
@@ -385,6 +388,11 @@ $('b').addEventListener('input', (e) => { $('out').textContent = 'b holds ' + e.
         CHECK(shown.driven.contains("check unmatched: PASS\n  did: nothing, the page as it opened\n  held: nothing on the page was checked, nothing matches #gone"));
         CHECK(shown.driven.contains("check onload: PASS\n  did: nothing, the page as it opened\n  held: #out is shown\n"));
         CHECK(shown.driven.contains("  note: the browser marks #n invalid after \"0.5\" was typed (stepMismatch"));
+        // The whole text, the empty field and the focus are facts of their own; a field whose text the browser cannot read is not empty (calc-haiku-qt-3).
+        CHECK(shown.driven.contains("  held: #n is empty, #out holds exactly \"10\", #n has the focus\n"));
+        CHECK(shown.driven.contains("check inexact: FAIL (#n holds \"(text the field cannot read)\", not exactly \"\"; #out holds \"10\", not exactly \"1\"; nothing matches #gone, whose text is to be \"\"; "
+                                    "check not understood: domTextIs takes {selector, text}, not \"10\"; the focus is on input#n, not on #out)"));
+        CHECK(shown.driven.contains("check nowhere: FAIL (check not understood: focused takes a string"));
         // A page that cannot be one file is driven as it is delivered, served; the one file of an earlier version is not opened for it.
         ws.put("index.html", "<!doctype html><title>x</title><p id=\"out\">10</p><script>fetch('src/a.js');</script>\n");
         const Delivery servedOnly = ws.runner->deliver(drive);

@@ -202,11 +202,13 @@ void checkDrive()
  {"id":"afresh","steps":[{"action":"click","selector":"add"}],"expect":{"domTextContains":[{"selector":"count","text":"1"}]}},
  {"id":"wrong","covers":["o2"],"steps":[{"action":"click","selector":"add"},{"action":"click","selector":"nobody"},{"action":"eval","js":"1"}],
   "expect":{"domTextContains":[{"selector":"count","text":"7"}],"canvasMustAnimate":true}},
- {"id":"claims","covers":["o3"],"steps":[],"expect":{"maxErrors":0}}])");
+ {"id":"claims","covers":["o3"],"steps":[],"expect":{"maxErrors":0}},
+ {"id":"exact","steps":[{"action":"click","selector":"add"},{"action":"press","key":"Tab"}],"expect":{"domTextIs":[{"selector":"count","text":"1"}],"focused":"reset"}},
+ {"id":"inexact","steps":[{"action":"click","selector":"add"}],"expect":{"domTextIs":[{"selector":"count","text":""},{"selector":"nobody","text":""},"1"],"focused":"count"}}])");
     const DriveReading seen = readDrive(report);
     CHECK(seen.driven && seen.notChecked.empty() && seen.opened.contains("app (window \"Counter\""));
-    CHECK_EQ(seen.journeys.size(), std::size_t{5});
-    if (seen.journeys.size() != 5) { std::fprintf(stderr, "%s\n", report.c_str()); return; }
+    CHECK_EQ(seen.journeys.size(), std::size_t{7});
+    if (seen.journeys.size() != 7) { std::fprintf(stderr, "%s\n", report.c_str()); return; }
     CHECK(seen.journeys[0].passed && seen.journeys[0].lookedAtPage && seen.journeys[0].covers == std::vector<std::string>{"o1"});
     CHECK_EQ(seen.journeys[0].did, std::string{"click #add, clickText \"add\", press \"+\""});
     holds(seen.journeys[0].held, "count holds \"3\"", "what held");
@@ -216,6 +218,10 @@ void checkDrive()
     for (const char* line : {"text missing: 7 in count (it shows \"1\")", "click target missing or not reachable: nobody", "step not understood, so not run", "no expect field \"canvasMustAnimate\"",
                              "  step 1: click add", "-> QPushButton#add"})
         holds(report, line, "a failing journey");
+    CHECK(seen.journeys[5].passed && !seen.journeys[6].passed);
+    CHECK_EQ(seen.journeys[5].held, std::string{"count holds exactly \"1\", reset has the focus"});
+    for (const char* line : {"count holds \"1\", not exactly \"\"", "no widget nobody is shown, whose text is to be \"\"", "domTextIs takes {selector, text}", "the focus is on QPushButton#add, not on count"})
+        holds(report, line, "what is not exactly so");
     CHECK_EQ(std::string{seen.verdict()}, std::string{"FAIL"});
     for (const char* shot : {"drive.png", "drive-counts.png", "drive-three.png", "drive-wrong.png"}) CHECK(fs::exists(ws.root / shot) && fs::file_size(ws.root / shot) > 100);
 

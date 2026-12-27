@@ -92,6 +92,13 @@ int main()
         CHECK(table.contains("| o5 | e saves | claimed by `old` (the report does not say what it did) |") && !table.contains("proved"));
         CHECK(table.contains("\n- m: tests/m.test.mjs: 2 pass\n"));   // a module's test file is no evidence for one observable, so it is in no row
         CHECK(sub0squad::observableTable({}, drive).empty());
+        {   // that something is on the page shows no more than that (calc-haiku-qt-3: "the focus is on the first field" was shown by "the fields are shown")
+            const auto visible = readDrive("drive: errors: 0, canvases: 0\ncheck v [o1,o2]: PASS\n  did: press \"Tab\"\n  held: a is shown, b is hidden, new errors: 0\n"
+                                           "check f [o3]: PASS\n  did: press \"Tab\"\n  held: a is shown, b has the focus\ncheck q [o4]: PASS\n  did: x\n  held: a holds \"it, now, is shown\"\n");
+            const std::string rows = sub0squad::observableTable({"Tab puts the focus on b", "the menu opens", "Tab puts the focus on b", "a says it"}, visible);
+            CHECK(rows.contains("| o1 | Tab puts the focus on b | claimed by `v` (only visibility was checked; did: press \"Tab\"; held: a is shown, b is hidden, new errors: 0) |"));
+            CHECK(rows.contains("| o2 | the menu opens | shown by `v`") && rows.contains("| o3 | Tab puts the focus on b | shown by `f`") && rows.contains("| o4 | a says it | shown by `q`"));
+        }
 
         // PASS is said only of a page checked to its end: a drive that could not run, or stopped part-way, found nothing wrong because it did not look
         CHECK(readDrive("").verdict() == "no drive" && readDrive("drive: errors: 0, canvases: 0\n").verdict() == "PASS");

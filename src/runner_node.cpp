@@ -598,6 +598,27 @@ if (projectChecks && Array.isArray(projectChecks.journeys) && projectChecks.jour
       else if (needle.trim() === '') aside.push((sel ?? 'the page') + ' was asked for no text');   // every text holds the empty one
       else held.push((sel ?? 'the page') + ' holds ' + JSON.stringify(needle));
     }
+    // The whole of what one element shows, or a field holds: only this says that something is empty, or that nothing else is there.
+    for (const entry of (exp.domTextIs || [])) {
+      if (typeof entry?.selector !== 'string' || typeof entry?.text !== 'string') {
+        fails.push('check not understood: domTextIs takes {selector, text}, not ' + JSON.stringify(entry));
+        continue;
+      }
+      const { selector: sel, text: whole } = entry;
+      const txt = await page.eval((s) => {
+        const el = document.querySelector(s);
+        if (!el) return null;
+        if (el.validity?.badInput) return '(text the field cannot read)';   // such a field gives its value as empty
+        return String(/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) ? el.value : el.innerText ?? el.textContent).trim();
+      }, sel);
+      if (txt === null) fails.push('nothing matches ' + sel + ', whose text is to be ' + JSON.stringify(whole));
+      else if (txt !== whole.trim()) fails.push(sel + ' holds ' + JSON.stringify(txt.slice(0, 80)) + ', not exactly ' + JSON.stringify(whole));
+      else held.push(txt === '' ? sel + ' is empty' : sel + ' holds exactly ' + JSON.stringify(txt));
+    }
+    if (exp.focused) {
+      if (await page.eval((s) => document.activeElement !== null && document.activeElement === document.querySelector(s), exp.focused)) held.push(exp.focused + ' has the focus');
+      else fails.push('the focus is on ' + (await focusNow()).name + ', not on ' + exp.focused);
+    }
     if (typeof exp.maxErrors === 'number' && (page.errors.length - errsBefore) > exp.maxErrors) {
       fails.push('new runtime errors: ' + (page.errors.length - errsBefore));
     } else if (typeof exp.maxErrors === 'number') aside.push('new errors: ' + (page.errors.length - errsBefore));
@@ -978,7 +999,7 @@ const std::vector<std::pair<std::string, std::string>>& journeyExpectFields()
 {
     static const std::vector<std::pair<std::string, std::string>> fields = {
         {"mustHide", "list"}, {"mustShow", "list"}, {"canvasUnobscured", "boolean"}, {"canvasMinUniqueColors", "number"},
-        {"canvasMustAnimate", "boolean"}, {"domTextContains", "list"}, {"maxErrors", "number"}};
+        {"canvasMustAnimate", "boolean"}, {"domTextContains", "list"}, {"domTextIs", "list"}, {"focused", "string"}, {"maxErrors", "number"}};
     return fields;
 }
 

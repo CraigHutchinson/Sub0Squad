@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cstdlib>
 #include <format>
+#include <regex>
 #include <sstream>
 
 namespace sub0squad {
@@ -70,8 +71,33 @@ constexpr std::string_view kOpened = "drive: opened ", kNotChecked = "drive: not
     return out;
 }
 
-/// What the drive saw of the observable `id`.
-[[nodiscard]] std::string seenOf(const std::string& id, const DriveReading& drive)
+/// Whether all that `held` says of the page is that things are on it or off it. A fact ends at a comma outside quoted text.
+[[nodiscard]] bool visibilityOnly(std::string_view held)
+{
+    static constexpr std::string_view kOther[] = {"new errors: ", "nothing matches ", "no canvas is "};   // what the drive adds that no element was looked at for
+    bool quoted = false;
+    std::size_t from = 0;
+    for (std::size_t i = 0; i <= held.size(); ++i) {
+        if (i < held.size() && held[i] == '\\' && quoted) { ++i; continue; }
+        if (i < held.size() && held[i] == '"') quoted = !quoted;
+        if (i < held.size() && (quoted || !held.substr(i).starts_with(", "))) continue;
+        const std::string_view fact = held.substr(from, i - from);
+        from = i + 2;
+        const bool other = std::ranges::any_of(kOther, [&](std::string_view start) { return fact.starts_with(start); }) || fact.ends_with(" was asked for no text");
+        if (!other && !fact.ends_with(" is shown") && !fact.ends_with(" is hidden")) return false;
+    }
+    return true;
+}
+
+/// Whether an observable is about what is there to be seen, not about what it says or does: "shows" tells of a value more often than of a thing.
+[[nodiscard]] bool aboutVisibility(const std::string& observable)
+{
+    static const std::regex words(R"(\b(?:visible|invisible|hidden|hides?|shown|displayed|appears?|disappears?|present|opens?|closes?|dismissed|on screen|exists?)\b)", std::regex::icase);
+    return std::regex_search(observable, words);
+}
+
+/// What the drive saw of the observable `id`, which reads `observable`.
+[[nodiscard]] std::string seenOf(const std::string& id, const std::string& observable, const DriveReading& drive)
 {
     std::string failed, shown, claimed;
     const auto add = [](std::string& to, const std::string& one) { to += (to.empty() ? "" : "; ") + one; };
@@ -79,6 +105,7 @@ constexpr std::string_view kOpened = "drive: opened ", kNotChecked = "drive: not
         if (!std::ranges::contains(j.covers, id)) continue;
         const std::string name = "`" + j.id + "`";
         if (!j.passed) add(failed, name);
+        else if (j.lookedAtPage && visibilityOnly(j.held) && !aboutVisibility(observable)) add(claimed, std::format("{} (only visibility was checked; did: {}; held: {})", name, j.did, j.held));
         else if (j.lookedAtPage) add(shown, std::format("{} (did: {}; held: {})", name, j.did, j.held));
         else if (j.held.empty()) add(claimed, name + " (the report does not say what it did)");
         else add(claimed, std::format("{} (did: {}; {})", name, j.did, j.held));
@@ -135,7 +162,7 @@ std::string observableTable(const std::vector<std::string>& observables, const D
     out += "A journey names the observables it is for; what it did and what then held is beside each.\n\n| id | observable | by the drive |\n|---|---|---|\n";
     for (std::size_t i = 0; i < observables.size(); ++i) {
         const std::string id = "o" + std::to_string(i + 1);
-        out += std::format("| {} | {} | {} |\n", id, cell(observables[i]), cell(seenOf(id, drive)));
+        out += std::format("| {} | {} | {} |\n", id, cell(observables[i]), cell(seenOf(id, observables[i], drive)));
     }
     if (!moduleTests.empty()) {
         out += "\nThe modules' own test files, run whole on the product as delivered (no test is matched to one observable):\n\n";
