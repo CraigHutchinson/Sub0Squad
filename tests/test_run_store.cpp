@@ -1,5 +1,6 @@
 #include "check.hpp"
 #include "sub0squad/run_artefacts.hpp"
+#include "sub0squad/run_record.hpp"
 #include "sub0squad/run_store.hpp"
 #include "sub0canvas/content_id.hpp"
 #include "sub0platform/proc.hpp"
@@ -178,17 +179,18 @@ int main()
         CHECK(withdrawNode(run, "app", "daemon", "retried").has_value());
         CHECK(RunArtefacts::load(run).passes(artefact::gateText, "app").empty() && RunArtefacts::load(run).passes(artefact::gateText, "dev-app") == std::vector<int>{1});
         CHECK_EQ(readArtefact(run, artefact::ownerRequirements, {"app"}), std::string{"keep it small"});
-        // A run recorded before the record: its files are read as first revisions and left alone, and the first artefact published takes them in.
-        const fs::path older = makeTempDir("run-artefacts-older");
+        // A run from before the record is refused by name, and its files are not read as if they were one; a run handed only a plan is not such a run.
+        const fs::path older = makeTempDir("run-artefacts-older"), handed = makeTempDir("run-artefacts-handed");
         const auto put = [](const fs::path& at, const std::string& text) { fs::create_directories(at.parent_path()); std::ofstream(at, std::ios::binary) << text; };
         put(older / "plan.json", "{}");
+        CHECK(checkRecorded(older).empty());
         put(older / artefactPath(artefact::gateText, {"app", 1}), "GATE FAIL: 1 of 3 tests failed");
-        CHECK_EQ(readArtefact(older, artefact::gateText, {"app", 1}), std::string{"GATE FAIL: 1 of 3 tests failed"});
-        CHECK(!fs::exists(older / "store"));
-        CHECK(*writeArtefact(older, artefact::gateText, {"app", 1}, "GATE PASS", "gate") == "gate/app/p1/gate-text@r2");
-        const auto resumed = RunArtefacts::load(older).history(artefact::gateText, {"app", 1});
-        CHECK(resumed.size() == 2 && resumed[0].text.starts_with("GATE FAIL") && RunArtefacts::load(older).text(artefact::plan, {}) == "{}");
-        for (const fs::path& done : {run, blocked, older}) fs::remove_all(done);
+        CHECK(checkRecorded(older).contains(older.string()) && checkRecorded(older).contains("run the workflow again"));
+        CHECK(readArtefact(older, artefact::gateText, {"app", 1}).empty() && !fs::exists(older / "store"));
+        put(handed / "nodes" / "app" / "accepted" / "a.js", "let a;");   // how accepted work was kept then
+        CHECK(!checkRecorded(handed).empty() && !hasAccepted(handed, "app"));
+        CHECK(writeArtefact(handed, artefact::plan, {}, "{}", "daemon").has_value() && checkRecorded(handed).empty() && checkRecorded(run).empty());
+        for (const fs::path& done : {run, blocked, older, handed}) fs::remove_all(done);
     }
 
     std::error_code ec;

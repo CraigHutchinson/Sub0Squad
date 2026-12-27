@@ -1,6 +1,7 @@
 // The loop engine's own scenarios (docs/architecture/loop-core.md 12.1 to 12.6, 12.8 to 12.13): the Sim over a journal held in memory, with the reviews written
 // into a real sandbox as the review tool writes them. No model runs. Goldens: tests/data/loop-actions/<scenario>.ndjson.
 #include "workflow_sim.hpp"
+#include "recorded.hpp"
 
 #include "sub0squad/review.hpp"
 #include "sub0squad/verdict.hpp"
@@ -18,9 +19,7 @@ struct Sandbox
     ~Sandbox() { removeTree(dir); }
     void write(const std::string& node, int pass, const std::string& file, const std::string& text) const
     {
-        const fs::path d = dir / "nodes" / node / ("pass-" + std::to_string(pass));
-        fs::create_directories(d);
-        std::ofstream{d / file, std::ios::binary | std::ios::trunc} << text;
+        recorded::put(dir / "nodes" / node / ("pass-" + std::to_string(pass)) / file, text);
     }
 };
 

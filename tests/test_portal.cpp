@@ -782,17 +782,17 @@ int main(int argc, char** argv)
     {   // 4c. Work Graph inspector RPCs: squad.nodeDetail and squad.artifacts.
         const fs::path sb = makeTempDir("s0q-portal-inspector");
         const WorkflowLayout layout{sb};
-        put(sb / "plan.json",
+        recorded::put(sb / "plan.json",
             R"JSON({"schema":"plan-4","task":"build retro game","kit":"web/app@1","project":"retro","items":[{"id":"engine","title":"Game engine","goal":"Implement physics loop","kit":"web/library@1","files":["src/engine.js"],"deps":["types"],"card":{"context":"Core update loop","contract":"export function step(dt)","acceptance":["runs at 60fps","no NaN positions"]}}]})JSON");
-        put(layout.passDir("engine", 1) / "gate.txt", "GATE FAIL\nmissing step export\n");
+        recorded::put(layout.passDir("engine", 1) / "gate.txt", "GATE FAIL\nmissing step export\n");
         put(layout.passDir("engine", 1) / "failure.json", R"({"schema":"attempt-failure-1","kind":"gate","reason":"missing step export"})");
-        put(layout.passDir("engine", 1) / "verdict.json", R"({"status":"fail","passed":0,"failed":1})");
-        put(layout.passDir("engine", 2) / "gate.txt", "GATE PASS\n2/2 tests passed\n");
-        put(layout.passDir("engine", 2) / "verdict.json", R"({"status":"pass","passed":2,"failed":0})");
+        recorded::put(layout.passDir("engine", 1) / "verdict.json", R"({"status":"fail","passed":0,"failed":1})");
+        recorded::put(layout.passDir("engine", 2) / "gate.txt", "GATE PASS\n2/2 tests passed\n");
+        recorded::put(layout.passDir("engine", 2) / "verdict.json", R"({"status":"pass","passed":2,"failed":0})");
         put(layout.passDir("engine", 2) / "gaps.json", R"({"setAside":[{"file":"tests/engine.test.mjs","name":"exact frame timing"}]})");
-        put(sb / "drive.txt", "PASS 3/3 journeys\n");
-        put(sb / "validation-report.md", "# Validation Report\nAll visual checks passed.\n");
-        put(sb / "project-checks.json", R"({"checks":[{"id":"boot","pass":true}]})");
+        recorded::put(sb / "drive.txt", "PASS 3/3 journeys\n");
+        recorded::put(sb / "validation-report.md", "# Validation Report\nAll visual checks passed.\n");
+        recorded::put(sb / "project-checks.json", R"({"checks":[{"id":"boot","pass":true}]})");
         put(layout.productDir() / "project-checks.json", R"({"checks":[{"id":"stale-working-copy","pass":false}]})");   // the runner's copy: never the record
         put(layout.productDir() / "drive.png", "\x89PNG\r\n\x1a\n");
         put(layout.productDir() / "drive-gameplay.png", "\x89PNG\r\n\x1a\n");
@@ -842,11 +842,11 @@ int main(int argc, char** argv)
               contains(arts, "\"screenshots\":[\"drive.png\",\"drive-gameplay.png\"]") &&
               contains(arts, "\"hasStandalone\":true") && !contains(arts, "stale-working-copy"));
         {   // a drive report exists only where its writer puts it, the workflow directory: a file of that name in the product is not read in its place
-            fs::remove(sb / "drive.txt");
+            CHECK(withdrawArtefact(sb, artefact::drive, {}, "test", "taken back").has_value());
             put(layout.productDir() / "drive.txt", "PRODUCT COPY\n");
             const std::string noDrive = handlePortalRpc(R"({"schema":"canvas-event-provider-1","op":"squad.artifacts","id":"ar3","workflow":"w-000001"})", stateJson, live);
             CHECK(contains(noDrive, "\"ok\":true") && !contains(noDrive, "PRODUCT COPY"));
-            // Once a run has a record that is what is shown: a working copy changed behind it is not, and no text names this machine's directories.
+            // The record is what is shown: a working copy changed behind it is not, and no text names this machine's directories.
             recorded::put(sb / "validation-report.md", "# Recorded in " + sb.generic_string() + "/product\n");
             put(sb / "validation-report.md", "# Changed behind the record\n");
             const std::string recordedReply = handlePortalRpc(R"({"schema":"canvas-event-provider-1","op":"squad.artifacts","id":"ar4","workflow":"w-000001"})", stateJson, live);
@@ -975,10 +975,10 @@ int main(int argc, char** argv)
 
                 // Safe read-only GET /artifacts/<workflowId>/<filename> route.
                 const WorkflowLayout artLayout{artWf};
-                put(artWf / "drive.txt", "DRIVE OK\n");
-                put(artWf / "validation-report.md", "# Report\n");
+                recorded::put(artWf / "drive.txt", "DRIVE OK\n");
+                recorded::put(artWf / "validation-report.md", "# Report\n");
                 put(artLayout.productDir() / "drive.png", "\x89PNG\r\n\x1a\n");
-                put(artWf / "project-checks.json", "{\"ok\":true}");
+                recorded::put(artWf / "project-checks.json", "{\"ok\":true}");
                 put(artLayout.productDir() / "project-checks.json", "{\"stale\":true}");   // the runner's working copy is not served for the record
                 put(artLayout.productDir() / "standalone.html", "<!doctype html><html><body>hi</body></html>");
                 put(home / "elsewhere" / "secret.txt", "nope");

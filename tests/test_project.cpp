@@ -773,9 +773,14 @@ int main(int, char** argv)
         CHECK(all.find(sq.home().string()) == std::string::npos);
         const std::string node = sq.cli({"project", "bundle", wfDir.string(), "--scope", "node:app"}).out;
         CHECK(node.find("fault of app") != std::string::npos && node.find("fault of dev-app") == std::string::npos);
-        // A run from before the record says so, rather than that nothing was found.
-        CHECK(sq.cli({"project", "items", wfDir.string()}, true).out.find("before its artefacts were recorded") != std::string::npos);
-        CHECK(sq.cli({"project", "items", wfDir.string(), "--json"}).out.find("\"recorded\":false") != std::string::npos);
+        // A run from before the record is refused by name, rather than shown as one in which nothing was found.
+        const auto older = sq.home() / "w-000008";
+        std::filesystem::create_directories(older / "nodes" / "app" / "accepted");
+        for (const std::string command : {"items", "accepted", "bundle", "check-record"}) {
+            const Result refused = sq.cli({"project", command, older.string()}, true);
+            CHECK(refused.exitCode != 0 && refused.out.find(older.string()) != std::string::npos && refused.out.find("old runs are not converted") != std::string::npos);
+        }
+        CHECK_EQ(sq.cli({"project", "items", wfDir.string()}).exitCode, 0);
         // Any reader outside the program asks for the record by layer, kind and node; what names this machine is counted, and shown only when asked for.
         recorded::put(wfDir / "nodes" / "app" / "pass-1" / "gate.txt", "GATE FAIL: 1 of 2 tests failed\n");
         recorded::put(wfDir / "nodes" / "app" / "pass-1" / "gate.txt", "GATE FAIL in " + wfDir.string() + "/ws\n");

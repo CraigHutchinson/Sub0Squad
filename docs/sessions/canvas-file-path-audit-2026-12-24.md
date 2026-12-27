@@ -206,7 +206,7 @@ How to use it, for the next layer (the requirements layer of [requirements-layer
   `planning/plan@r3`. A requirement links to one with the library's typed links (`tests`, `derived-from`, `contests`), and `project show` lists the links both ways.
 - **A run's store has everything the library offers an item**: state, transitions with their actor and reason, tags, links and backlinks. Nothing was missing
   in Sub0Canvas and nothing was changed there. `putItem` on a layer of its own, with a segment of its own, is all a new layer needs.
-- **A run recorded before the record** is read from its files (source `import`), and the first artefact published to it takes them in, so a paused run goes on.
+- **A run recorded before the record** is refused by name (since 2026-12-27; `checkRecorded`).
 
 ## 9. Decisions (provisional, taken as recommended; the owner may change any)
 

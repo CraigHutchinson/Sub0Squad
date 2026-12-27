@@ -526,6 +526,7 @@ std::string Daemon::Impl::doWorkflowSubmit(const std::string& specJson)
     {   // an older layout is refused before anything is written into it; a fresh or current one is marked
         const WorkflowLayout layout{spec->sandboxDir};
         if (const std::string refused = layout.checkFormat(); !refused.empty()) return errorReply(refused);
+        if (const std::string refused = checkRecorded(layout.dir); !refused.empty()) return errorReply(refused);
         if (const std::string failed = layout.stampFormat(); !failed.empty()) return errorReply(failed);
     }
     {   // every installed kit, before there is a plan: gates read these files, never the live catalogue
@@ -692,6 +693,7 @@ std::string Daemon::Impl::doWorkflowResume(const std::string& id, const std::str
     const WorkflowRecord* wf = wfStore.find(id);
     if (!wf) return errorReply("no such workflow: " + id);
     if (const auto refusal = verbRefusal(id, wf->state, WorkflowVerb::resume); !refusal.empty()) return errorReply(refusal);
+    if (const std::string refused = checkRecorded(wf->spec.sandboxDir); !refused.empty()) return errorReply(refused);
     if (wf->awaitedPlan && !wf->plan) return errorReply("workflow " + id + " was waiting for a plan that never came; submit it again with its plan (`project plan` only answers an awaiting-plan workflow)");
     std::string stopAfter;
     if (!specJson.empty()) {
@@ -727,6 +729,7 @@ std::string Daemon::Impl::doWorkflowRetry(const std::string& id, const std::stri
     const WorkflowRecord* wf = wfStore.find(id);
     if (!wf) return errorReply("no such workflow: " + id);
     if (const auto refusal = harness ? std::string{} : verbRefusal(id, wf->state, WorkflowVerb::retry); !refusal.empty()) return errorReply(refusal);
+    if (const std::string refused = checkRecorded(wf->spec.sandboxDir); !refused.empty()) return errorReply(refused);
     if (wf->awaitedPlan && !wf->plan) return errorReply("workflow " + id + " was waiting for a plan that never came; submit it again with its plan");
     std::vector<std::string> requested;
     std::map<std::string, std::string> guidance;

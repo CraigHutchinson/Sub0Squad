@@ -50,31 +50,18 @@ std::map<std::string, std::string> readList(const fs::path& file)
     return out;
 }
 
-/// A run recorded before 2026-12-24 keeps its accepted work as a folder: it is taken into the record the first time it is read, so the run can go on.
-void importFolder(const fs::path& dir, std::string_view node)
-{
-    const fs::path folder = WorkflowLayout{dir}.nodeDir(node) / "accepted";
-    std::error_code ec;
-    if (!fs::is_directory(folder, ec) || fs::exists(acceptedList(dir, node), ec)) return;
-    ProjectTexts texts;
-    for (const std::string& path : files::filesUnder(folder)) texts[path] = files::slurp(folder / path);
-    if (accept(dir, node, texts, std::string{node})) fs::remove_all(folder, ec);
-}
-
 }  // namespace
 
 fs::path acceptedList(const fs::path& dir, std::string_view node) { return WorkflowLayout{dir}.nodeDir(node) / "accepted.files"; }
 
 bool hasAccepted(const fs::path& dir, std::string_view node)
 {
-    importFolder(dir, node);
     std::error_code ec;
     return fs::exists(acceptedList(dir, node), ec);
 }
 
 ProjectTexts acceptedTexts(const fs::path& dir, std::string_view node)
 {
-    importFolder(dir, node);
     ProjectTexts out;
     for (const auto& [path, id] : readList(acceptedList(dir, node)))
         if (auto text = readBody(dir / "store", id)) out.emplace(path, std::move(*text));
@@ -83,7 +70,6 @@ ProjectTexts acceptedTexts(const fs::path& dir, std::string_view node)
 
 std::optional<std::string> acceptedText(const fs::path& dir, std::string_view node, std::string_view path)
 {
-    importFolder(dir, node);
     const auto list = readList(acceptedList(dir, node));
     const auto at = list.find(std::string{path});
     return at == list.end() ? std::nullopt : readBody(dir / "store", at->second);
@@ -146,7 +132,6 @@ void withdrawAccepted(const fs::path& dir, std::string_view node)
 {
     std::error_code ec;
     fs::remove(acceptedList(dir, node), ec);
-    fs::remove_all(WorkflowLayout{dir}.nodeDir(node) / "accepted", ec);
 }
 
 std::expected<void, std::string> writeAccepted(const fs::path& dir, std::string_view node, const fs::path& into)

@@ -3,6 +3,7 @@
 // and the README's commands have their own tests (test_scenarios, test_e2e, test_readme). argv[1] is the program.
 #include "e2e.hpp"
 #include "kit_run.hpp"
+#include "recorded.hpp"
 
 #include "sub0squad/run_record.hpp"
 #include "sub0squad/fixtures.hpp"
@@ -129,7 +130,7 @@ struct Case
 
     Case(const char* kitId, const std::string& planJson) : kit(builtinKit(kitId))
     {
-        write("plan.json", planJson);
+        recorded::put(dir / "plan.json", planJson);
         CHECK(snapshotKits(builtinKits(), dir).has_value());
     }
     Case(const Case&) = delete;

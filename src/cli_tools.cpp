@@ -217,7 +217,6 @@ int cmdReplay(const RuntimePaths& paths, int argc, char** argv)
     const auto folder = runFolder(paths, argv[2]);
     if (!folder) { std::println(stderr, "replay: {}", folder.error()); return 2; }
     ro.sandbox = folder->string();
-    if (const std::string refused = WorkflowLayout{ro.sandbox}.checkFormat(); !refused.empty()) { std::println(stderr, "replay: {}", refused); return 1; }
     if (ro.engineProfile.empty()) ro.engineProfile = firstEngine;
     {
         const auto self = sub0platform::selfExecutable();
@@ -256,7 +255,6 @@ int cmdRecall(const RuntimePaths& paths, int argc, char** argv)
     }
     const auto sandbox = runFolder(paths, argv[2]);
     if (!sandbox) { std::println(stderr, "recall: {}", sandbox.error()); return 1; }
-    if (const std::string refused = WorkflowLayout{*sandbox}.checkFormat(); !refused.empty()) { std::println(stderr, "recall: {}", refused); return 1; }
     const auto hits = recallSearch(*sandbox, query, limit, item);
     for (const auto& h : hits) std::println("{:<12} {}:{}  {}", h.kind, h.path, h.line, h.text);
     if (hits.empty()) std::println("nothing matched");

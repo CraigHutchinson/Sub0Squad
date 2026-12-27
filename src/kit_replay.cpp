@@ -410,6 +410,9 @@ int runKitReplay(const std::vector<std::string>& args)
     }
     for (const fs::path& dir : options.dirs)
         if (const std::string refused = WorkflowLayout::checkTree(dir); !refused.empty()) { std::println(stderr, "kit replay: {}", refused); return 1; }
+    for (const fs::path& dir : options.dirs)
+        for (const fs::path& workflow : workflowsUnder(dir))
+            if (const std::string refused = checkRecorded(workflow); !refused.empty()) { std::println(stderr, "kit replay: {}", refused); return 1; }
     const ReplayReport report = replayRuns(options);
     std::print("{}", asJson ? replayJson(report) : replayText(report));
     return report.rows.empty() ? 1 : 0;

@@ -1,16 +1,13 @@
 #include "sub0squad/run_artefacts.hpp"
 
-#include "file_util.hpp"
+#include "sub0platform/file.hpp"
 #include "json_util.hpp"
-#include "sub0canvas/content_id.hpp"
 #include "sub0squad/paths.hpp"
 
 #include <algorithm>
 #include <charconv>
-#include <chrono>
 #include <cstdlib>
 #include <format>
-#include <functional>
 #include <mutex>
 #include <print>
 #include <set>
@@ -101,74 +98,6 @@ sub0canvas::ItemInput revisionItem(const ArtefactKind& kind, const ArtefactPlace
     return in;
 }
 
-/// One working copy of a run that has no record.
-struct Found
-{
-    const ArtefactKind* kind;
-    ArtefactPlace place;
-    std::string text;
-};
-
-/// Every working copy under `dir`, in the order of the table, node and pass.
-std::vector<Found> workingCopies(const fs::path& dir)
-{
-    std::vector<Found> out;
-    std::error_code ec;
-    const WorkflowLayout layout{dir};
-    std::vector<std::string> nodes;
-    if (fs::is_directory(layout.nodeDir(""), ec)) nodes.emplace_back();
-    for (const auto& entry : fs::directory_iterator(layout.nodesDir(), ec))
-        if (entry.is_directory(ec)) nodes.push_back(entry.path().filename().string());
-    std::ranges::sort(nodes);
-    const auto take = [&](const ArtefactKind& kind, const ArtefactPlace& place) {
-        const fs::path copy = dir / artefactPath(kind, place);
-        if (fs::is_regular_file(copy, ec)) out.push_back({&kind, place, files::slurp(copy)});
-    };
-    for (const ArtefactKind& kind : artefact::all)
-        if (kind.scope == ArtefactScope::workflow) take(kind, {});
-    for (const std::string& node : nodes) {
-        std::vector<int> passes;
-        for (const auto& entry : fs::directory_iterator(layout.nodeDir(node), ec))
-            if (const int pass = WorkflowLayout::passOfDirName(entry.path().filename().string()); pass > 0) passes.push_back(pass);
-        std::ranges::sort(passes);
-        for (const ArtefactKind& kind : artefact::all) {
-            if (kind.scope == ArtefactScope::node) take(kind, {node, 0});
-            else if (kind.scope == ArtefactScope::pass)
-                for (const int pass : passes) take(kind, {node, pass});
-        }
-    }
-    return out;
-}
-
-/// The segment that takes the working copies of an older run into the record: complete when it appears (it is moved into place), so two jobs that meet the
-/// run at once leave one import.
-constexpr std::string_view kImportWriter = "record-import";
-
-std::expected<void, std::string> importOlderRun(const fs::path& dir)
-{
-    const fs::path storeDir = dir / "store";
-    if (!recordSegments(storeDir).empty()) return {};
-    const std::vector<Found> found = workingCopies(dir);
-    if (found.empty()) return {};
-    const fs::path segment = RunStoreWriter::segmentPath(storeDir, kImportWriter);
-    fs::path partial = segment;
-    partial += std::format(".{}.part", std::hash<std::string>{}(std::format("{}-{}", static_cast<const void*>(&found), std::chrono::steady_clock::now().time_since_epoch().count())));
-    {
-        RunStoreWriter writer(partial, dir.filename().string(), std::string{kImportWriter});
-        for (const Found& f : found) {
-            const std::string bodyId = storeBody(storeDir, f.text);
-            if (bodyId.empty()) return std::unexpected("cannot store the text of '" + artefactPath(*f.kind, f.place) + "' under '" + storeDir.generic_string() + "'");
-            const auto in = revisionItem(*f.kind, f.place, 1, bodyId, f.text.size(), false);
-            if (const auto put = writer.putItem(in.item.layer, "import", in); !put) return std::unexpected("cannot import '" + in.item.key + "': " + put.error());
-            if (namesMachinePath(f.text, dir)) (void)writer.store().tag(in.item.key, kMachinePathTag, "import");
-        }
-    }
-    std::error_code ec;
-    fs::rename(partial, segment, ec);
-    if (ec) return std::unexpected("cannot take the run's files into its record: " + ec.message());
-    return {};
-}
-
 }  // namespace
 
 std::string artefactKey(const ArtefactKind& kind, const ArtefactPlace& place, int revision) { return std::format("{}@r{}", artefactBase(kind, place), revision); }
@@ -191,8 +120,7 @@ std::expected<std::string, std::string> publishRevision(const fs::path& dir, con
     static std::mutex publishing;   // a segment has one writer at a time, also among the threads of one job
     std::lock_guard lock{publishing};
     const fs::path storeDir = dir / "store";
-    // Only what is recorded is a prior revision: an older run's files are in the record by now, and this artefact's own copy is not one.
-    const auto prior = recordSegments(storeDir).empty() ? std::nullopt : RunArtefacts::load(dir, place.node).last(kind, place);
+    const auto prior = RunArtefacts::load(dir, place.node).last(kind, place);
     if (withdrawn && (!prior || prior->withdrawn)) return std::string{};
     if (!withdrawn && prior && !prior->withdrawn && prior->text == text) return prior->key;
     const int revision = prior ? prior->revision + 1 : 1;
@@ -213,14 +141,12 @@ std::expected<std::string, std::string> publishRevision(const fs::path& dir, con
 std::expected<std::string, std::string> publishArtefact(const fs::path& dir, const ArtefactKind& kind, const ArtefactPlace& place, std::string_view text,
                                                        const std::string& actor, const std::string& derivedFrom)
 {
-    if (const auto taken = importOlderRun(dir); !taken) return std::unexpected(taken.error());
     return publishRevision(dir, kind, place, text, actor, derivedFrom, false);
 }
 
 std::expected<std::string, std::string> writeArtefact(const fs::path& dir, const ArtefactKind& kind, const ArtefactPlace& place, std::string_view text,
                                                      const std::string& actor, const std::string& derivedFrom)
 {
-    if (const auto taken = importOlderRun(dir); !taken) return std::unexpected(taken.error());   // before the copy that would be taken for the older run's
     // The working copy first: an artefact that cannot be written where its readers look is never recorded as if it had been handed on.
     const fs::path copy = dir / artefactPath(kind, place);
     if (const auto written = sub0platform::writeFile(copy, text); !written)
@@ -241,7 +167,23 @@ std::string latestKey(const fs::path& dir, const ArtefactKind& kind)
     return held ? held->key : std::string{};
 }
 
-bool hasRecord(const fs::path& dir) { return !recordSegments(dir / "store").empty(); }
+std::string checkRecorded(const fs::path& dir)
+{
+    if (!recordSegments(dir / "store").empty()) return {};
+    std::error_code ec;
+    const WorkflowLayout layout{dir};
+    const auto judged = [&](const fs::path& node) {   // nothing is judged or accepted without a record since there is one
+        if (fs::is_directory(node / "accepted", ec)) return true;
+        for (const auto& entry : fs::directory_iterator(node, ec))
+            if (WorkflowLayout::isPassDirName(entry.path().filename().string()) && fs::is_regular_file(entry.path() / artefact::gateText.file, ec)) return true;
+        return false;
+    };
+    bool old = judged(layout.nodeDir(""));
+    for (const auto& entry : fs::directory_iterator(layout.nodesDir(), ec)) old = old || judged(entry.path());
+    if (!old) return {};
+    return "the run in " + dir.string() + " is from before a run's artefacts were recorded in its store (2026-12-24): its plan, gate findings and accepted work are "
+           "only files, which this build does not read; run the workflow again, or read it with the build that ran it; old runs are not converted";
+}
 
 std::string withoutMachinePaths(std::string text, const fs::path& dir)
 {
@@ -263,7 +205,6 @@ std::expected<std::string, std::string> appendArtefact(const fs::path& dir, cons
 
 std::expected<void, std::string> withdrawArtefact(const fs::path& dir, const ArtefactKind& kind, const ArtefactPlace& place, const std::string& actor, const std::string& reason)
 {
-    if (const auto taken = importOlderRun(dir); !taken) return std::unexpected(taken.error());
     if (const auto key = publishRevision(dir, kind, place, reason, actor, {}, true); !key) return std::unexpected(key.error());
     std::error_code ec;
     fs::remove(dir / artefactPath(kind, place), ec);
@@ -288,17 +229,7 @@ RunArtefacts RunArtefacts::loadSegments(const fs::path& dir, const std::vector<f
 {
     RunArtefacts out;
     out.storeDir_ = dir / "store";
-    if (!segments.empty() || !recordSegments(out.storeDir_).empty()) {
-        out.loaded_ = loadRunStoreFiles(segments);
-        return out;
-    }
-    for (Found& f : workingCopies(dir)) {
-        const std::string id = sub0canvas::contentId(f.text);
-        const auto in = revisionItem(*f.kind, f.place, 1, id, f.text.size(), false);
-        (void)out.loaded_.store.putItem(in.item.layer, "import", in);
-        if (namesMachinePath(f.text, dir)) (void)out.loaded_.store.tag(in.item.key, kMachinePathTag, "import");
-        out.unstored_.emplace(id, std::move(f.text));
-    }
+    out.loaded_ = loadRunStoreFiles(segments);
     return out;
 }
 
@@ -308,7 +239,7 @@ RunArtefacts RunArtefacts::load(const fs::path& dir, std::string_view node)
 {
     std::vector<fs::path> segments = recordSegments(dir / "store");
     const std::string end = "-" + safeSegmentName(nodeName(node));   // `dev-app` is read with `app`: more than asked for, never less
-    std::erase_if(segments, [&](const fs::path& p) { const std::string stem = p.stem().string(); return !stem.ends_with(end) && stem != kImportWriter; });
+    std::erase_if(segments, [&](const fs::path& p) { return !p.stem().string().ends_with(end); });
     return loadSegments(dir, segments);
 }
 
@@ -316,8 +247,7 @@ ArtefactRevision RunArtefacts::revisionOfItem(const sub0canvas::StoredItem& item
 {
     const Said said = saidBy(item);
     ArtefactRevision out{item.item.key, {}, revision, item.updated.writer.writer, said.place, said.withdrawn};
-    if (const auto held = unstored_.find(said.bodyId); held != unstored_.end()) out.text = held->second;
-    else if (auto text = said.withdrawn ? std::nullopt : readBody(storeDir_, said.bodyId)) out.text = std::move(*text);
+    if (auto text = said.withdrawn ? std::nullopt : readBody(storeDir_, said.bodyId)) out.text = std::move(*text);
     return out;
 }
 

@@ -443,7 +443,7 @@ def build_fixture(squad: Squad, dest: Path) -> Path:
         if done.returncode != 0:
             raise Refused(f"the fixture workflow did not start: {done.stdout} {done.stderr}")
         squad.run("project", "wait", "w-000001", "--timeout", "120", timeout=150)
-        shutil.copytree(workflow_dir(squad.home), dest, ignore=shutil.ignore_patterns("store", ".bodies"))
+        shutil.copytree(workflow_dir(squad.home), dest)   # with its store: the tools read the recorded plan and verdicts
     finally:
         squad.run("down", timeout=60)
     return dest

@@ -128,19 +128,20 @@ bool publishResult(std::string_view json)
 // ---- planner --------------------------------------------------------------------------------------------------------
 int runMockPlanner(const std::vector<std::string>& args)
 {
-    const std::string task = jobArg(args, "task"), out = jobArg(args, "out");
-    if (task.empty() || out.empty()) { std::println(stderr, "mock-planner: --task and --out are required"); return 64; }
+    const std::string task = jobArg(args, "task"), file = jobArg(args, "plan"), out = jobArg(args, "out");
+    if (task.empty() == file.empty() || out.empty()) { std::println(stderr, "mock-planner: --out and one of --task and --plan are required"); return 64; }
     events::progress(0, 1, "planning");
-    if (const KitFixture* fixture = findFixture(task)) {
-        // The hand-written blueprint stands in for a frontier architect: validated like any other plan.
-        auto parsed = Plan::fromJson(fixture->plan);
-        if (!parsed) { std::println(stderr, "mock-planner: blueprint invalid: {}", parsed.error()); return 1; }
+    const KitFixture* fixture = file.empty() ? findFixture(task) : nullptr;
+    if (fixture || !file.empty()) {
+        // The hand-written blueprint, or the plan in a file, stands in for a frontier architect: validated like any other plan.
+        auto parsed = Plan::fromJson(fixture ? fixture->plan : sub0platform::readFileText(file));
+        if (!parsed) { std::println(stderr, "mock-planner: the plan is refused: {}", parsed.error()); return 1; }
         events::metric("plan.items", static_cast<double>(parsed->items.size()));
         const fs::path plan{out};   // the workflow's plan: recorded in its run store, plan.json written from the record
         if (plan.filename() != artefact::plan.file) { std::println(stderr, "mock-planner: --out must name a workflow's {}, not {}", artefact::plan.file, out); return 64; }
         if (const auto written = writeArtefact(plan.parent_path(), artefact::plan, {}, parsed->toJson(), "mock-planner"); !written) { std::println(stderr, "mock-planner: {}", written.error()); return 1; }
         events::progress(1, 1, "planned");
-        std::println("planned {} item(s) for {} from the blueprint", parsed->items.size(), task);
+        std::println("planned {} item(s) from {}", parsed->items.size(), fixture ? "the blueprint of " + task : file);
         return 0;
     }
     std::string known;

@@ -10,7 +10,7 @@ HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
 sys.path.insert(0, str(HERE.parent / "mesh_asset"))
 
-from prove_kit import invoke, write_json
+from prove_kit import invoke, record_plan, write_json
 
 
 def sha256(path):
@@ -40,6 +40,7 @@ def prove(binary, output):
                             "acceptance": ["All reviewed Chrome and engine tests pass."]},
                    "gate": {"tests": [test["path"] for test in tests], "minTests": 26}}],
     })
+    record_plan(binary, output)
     attempt = output / "nodes" / "page" / "pass-1" / "out"
     attempt.mkdir(parents=True)
     shutil.copyfile(fixture / "index.html", attempt / "index.html")

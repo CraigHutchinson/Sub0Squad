@@ -251,6 +251,8 @@ def selftest():
             (run / "sandbox/nodes" / item).mkdir(parents=True)
             (run / "sandbox/nodes" / item / "accepted.files").write_text("e69de29bb2d1d6434b8b29ae775ad8c2e48c5391\ta.py\n")
         (run / "sandbox/store/.bodies").mkdir(parents=True)
+        (run / "sandbox/store/segments").mkdir()
+        (run / "sandbox/store/segments/record-gate-test-a.ndjson").write_text("")   # a run with a record; without one it is refused as too old
         (run / "sandbox/store/.bodies/e69de29bb2d1d6434b8b29ae775ad8c2e48c5391").write_text("")
         assert shared_paths(run) == {"a.py": ["one", "two"]}, shared_paths(run)
         assert "Paths accepted by two or more items: 1" in render_findings(reads_of(run), blind_failures(run), shared_paths(run))

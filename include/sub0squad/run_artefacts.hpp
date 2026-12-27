@@ -19,7 +19,6 @@
 
 #include <expected>
 #include <filesystem>
-#include <map>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -73,7 +72,7 @@ inline constexpr ArtefactKind ownerRequirements{"guidance", "owner-requirements"
 // What running the product showed.
 inline constexpr ArtefactKind drive{"evidence", "drive", "drive.txt", ArtefactScope::workflow};
 inline constexpr ArtefactKind passDrive{"evidence", "pass-drive", "drive.txt"};
-/// The table, for code that goes over every kind (the record check, a run recorded before the record).
+/// The table, for code that goes over every kind (the record check, a node begun again).
 inline constexpr ArtefactKind all[] = {ideation, designVision, designBrief, design, designReview, planCandidate, planReview, plan, projectChecks, validationReport, drive, passDrive,
                                        gateText, verdict, failures, refusals, acceptance, review, secondReview, settledReview, concerns, arbitration, referee, dispute, disputeGiven, repairGuidance, strategy,
                                        ownerRequirements};
@@ -118,8 +117,9 @@ bool keepArtefact(const std::filesystem::path& workflowDir, const ArtefactKind& 
                   const std::string& derivedFrom = {});
 /// The key of the latest revision of a workflow's artefact, "" when there is none: what another is `derivedFrom`.
 [[nodiscard]] std::string latestKey(const std::filesystem::path& workflowDir, const ArtefactKind& kind);
-/// Whether the run has a record: false for one from before it, whose artefacts are files until the first is published to it.
-[[nodiscard]] bool hasRecord(const std::filesystem::path& workflowDir);
+/// Why the run in `workflowDir` cannot be read, naming it: it is from before a run's artefacts were recorded (something in it was judged or accepted, and
+/// nothing is recorded). Empty for a run with a record and for one that has judged nothing yet.
+[[nodiscard]] std::string checkRecorded(const std::filesystem::path& workflowDir);
 /// `text` as it may leave the machine: paths inside the workflow directory relative to it, the user's home as `~`.
 [[nodiscard]] std::string withoutMachinePaths(std::string text, const std::filesystem::path& workflowDir);
 /// Adds `text` to the end of an artefact: a revision that holds all said before it. Threads of one job may add to the same one.
@@ -135,9 +135,7 @@ std::expected<void, std::string> withdrawNode(const std::filesystem::path& workf
 /// The latest text of one artefact, "" when there is none in force: `RunArtefacts::text` for a reader that asks once.
 [[nodiscard]] std::string readArtefact(const std::filesystem::path& workflowDir, const ArtefactKind& kind, const ArtefactPlace& place);
 
-/// The one reader of the record: loaded once (the `record-` segments only), asked many times. A run recorded before the record existed has no such segment:
-/// its working copies are read as each artefact's first revision (source `import`), and the first artefact published to it takes them into the record, so a
-/// paused run goes on and a recorded one can be read.
+/// The one reader of the record: loaded once (the `record-` segments only), asked many times. A working copy with nothing recorded of it is not read.
 class RunArtefacts
 {
 public:
@@ -169,7 +167,6 @@ private:
 
     std::filesystem::path storeDir_;
     LoadedRunStore loaded_;
-    std::map<std::string, std::string> unstored_;   ///< by content id, the texts of a run with no record, which no body holds yet
 };
 
 }  // namespace sub0squad

@@ -400,7 +400,6 @@ int main()
         CHECK(!hasAccepted(dir, "dev-a"));
         CHECK(accept(dir, "dev-a", {{"src/a.js", "one\n"}, {"src/b.js", "two\n"}}, "dev-a").has_value());
         CHECK(amendAccepted(dir, "dev-a", "src/a.js", "ONE\n", "harness").has_value());
-        CHECK(!fs::exists(dir / "nodes/dev-a/accepted"));
         CHECK_EQ(acceptedText(dir, "dev-a", "src/a.js").value_or(""), std::string{"ONE\n"});
         const std::string log = slurp(dir / "store/segments/accept-dev-a.ndjson");
         CHECK(log.find("canvas.edit@1") != std::string::npos && log.find("harness") != std::string::npos);
@@ -408,10 +407,6 @@ int main()
         CHECK(!acceptedText(dir, "dev-a", "src/a.js"));
         withdrawAccepted(dir, "dev-a");
         CHECK(!hasAccepted(dir, "dev-a"));
-        fs::create_directories(dir / "nodes/dev-old/accepted/src");
-        std::ofstream(dir / "nodes/dev-old/accepted/src/old.js") << "old\n";
-        CHECK_EQ(acceptedText(dir, "dev-old", "src/old.js").value_or(""), std::string{"old\n"});
-        CHECK(hasAccepted(dir, "dev-old") && !fs::exists(dir / "nodes/dev-old/accepted"));
         fs::remove_all(dir);
     }
     {   // A project read is as large as the model can take, not a fixed cut: a long file is whole in a wide window and folded in a narrow one.

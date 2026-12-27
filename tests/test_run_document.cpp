@@ -1,6 +1,7 @@
 #include "kit_run.hpp"
 #include "check.hpp"
 #include "e2e.hpp"
+#include "recorded.hpp"
 
 #include "sub0squad/client.hpp"
 #include "sub0squad/design.hpp"
@@ -8,6 +9,7 @@
 #include "sub0squad/paths.hpp"
 #include "sub0squad/plan.hpp"
 #include "sub0squad/run_document.hpp"
+#include "sub0squad/run_record.hpp"
 #include "sub0squad/run_store.hpp"
 
 #include <filesystem>
@@ -207,7 +209,7 @@ int main(int argc, char** argv)
         removeTree(dir);
     }
 
-    {   // 2c. K3 revision-based acceptance: shared-document region item records {revision, region, document} in accepted.json without copying files into accepted/.
+    {   // 2c. K3 revision-based acceptance: shared-document region item records {revision, region, document} in accepted.json.
         const fs::path dir = makeTempDir("sub0squad-k3-acceptance");
         sub0squad::Plan p;
         p.task = "custom";
@@ -231,12 +233,11 @@ int main(int argc, char** argv)
         dev.deps = {"test-core"};
         dev.gate = {{"tests/core.test.mjs"}, 1};
         p.items = {t, dev};
-        fs::create_directories(dir / "nodes" / "test-core" / "accepted" / "tests");
         fs::create_directories(dir / "nodes" / "dev-core" / "pass-1" / "out" / "src");
         fs::create_directories(dir / "product");
-        std::ofstream(dir / "plan.json") << p.toJson();
-        std::ofstream(dir / "nodes" / "test-core" / "accepted" / "tests" / "core.test.mjs")
-            << "import test from 'node:test';\nimport assert from 'node:assert/strict';\ntest('passes', () => { assert.equal(1 + 1, 2); });\n";
+        recorded::put(dir / "plan.json", p.toJson());
+        CHECK(sub0squad::accept(dir, "test-core", {{"tests/core.test.mjs",
+            "import test from 'node:test';\nimport assert from 'node:assert/strict';\ntest('passes', () => { assert.equal(1 + 1, 2); });\n"}}, "test-core").has_value());
         std::ofstream(dir / "nodes" / "dev-core" / "pass-1" / "out" / "src" / "page.js") << "// #region app.core\nexport const x = 1;\n// #endregion\n";
         std::ofstream(dir / "nodes" / "dev-core" / "pass-1" / "canvas.json") << R"({"files":{"src/page.js":4}})";
 
@@ -245,7 +246,6 @@ int main(int argc, char** argv)
         CHECK_EQ(rc, 0);
         const std::string accJson = e2e::slurp(dir / "nodes" / "dev-core" / "accepted.json");
         CHECK(contains(accJson, "\"document\":\"shared\"") && contains(accJson, "\"region\":\"app.core\"") && contains(accJson, "\"revision\":4"));
-        CHECK(!fs::exists(dir / "nodes" / "dev-core" / "accepted" / "src" / "page.js"));
         removeTree(dir);
     }
 

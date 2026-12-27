@@ -27,6 +27,11 @@ def invoke(binary, *args, expect=0):
     return result.stdout
 
 
+def record_plan(binary, output):
+    """Make the staged plan the run's own: a gate reads the recorded plan, not the file."""
+    invoke(binary, "mock-planner", "--plan", output / "plan.json", "--out", output / "plan.json")
+
+
 def stage(output, item, title, contract, board):
     kit = output / "kits" / "3d" / "mesh@1"
     shutil.copytree(KIT, kit)
@@ -125,6 +130,7 @@ def prove(binary, output, racket=False):
         board = None
     contract = json.loads(contract_path.read_text(encoding="utf-8"))
     stage(output, item, title, contract, board)
+    record_plan(binary, output)
     recipe = json.loads(recipe_path.read_text(encoding="utf-8"))
     invalid = {**recipe, "command": "unexpected field"}
     if racket:

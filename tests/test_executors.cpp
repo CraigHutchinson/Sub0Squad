@@ -3,6 +3,7 @@
 // must be accepted on what the executor itself produced (a stub could rescue nothing), and the integrated project must run. This is the test that was missing:
 // the executors had only been driven by the agents' own unit tests, never as a workflow's jobs.
 #include "agent_bench.hpp"
+#include "recorded.hpp"
 #include "sub0squad/run_record.hpp"
 #include "sub0squad/fixtures.hpp"
 #include "sub0squad/coverage.hpp"
@@ -286,7 +287,7 @@ int main(int, char** argv)
         adoptKits(dir);
         const KitFixture& fixture = *findFixture("calculator-py");
         const Plan plan = *Plan::fromJson(fixture.plan);
-        CHECK(sub0platform::writeFile(dir / "plan.json", plan.toJson()).has_value());
+        recorded::put(dir / "plan.json", plan.toJson());
         for (const char* id : {"test-engine", "dev-engine", "test-app", "dev-app"}) {
             for (const auto& file : plan.find(id)->files) CHECK(sub0platform::writeFile(dir / "nodes" / id / "pass-1" / "out" / file, fixture.file(file, false)).has_value());
             GateRequest gate;

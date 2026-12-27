@@ -1,5 +1,6 @@
 #include "check.hpp"
 #include "e2e.hpp"
+#include "recorded.hpp"
 
 #include "sub0canvas/inbox.hpp"
 #include "sub0squad/job_store.hpp"
@@ -54,10 +55,9 @@ int main(int argc, char** argv)
 
         sub0squad::JobStore jobs;
         {   // F2/SQ4: a raised concern and a design deficiency reach the `concerns` layer, linked `about` their work item.
-            fs::create_directories(dir / "nodes" / "b" / "pass-1");
-            std::ofstream(dir / "nodes" / "b" / "pass-1" / "concerns.md", std::ios::binary)
-                << "## CONCERN: spec-gap  (tester, turn 2)\n\nThe parser never says what unary minus binds to.\n\n"
-                << "## CONCERN: no-kind  (agent, turn 3)\n\nSecond one.\n\n";
+            recorded::put(dir / "nodes" / "b" / "pass-1" / "concerns.md",
+                "## CONCERN: spec-gap  (tester, turn 2)\n\nThe parser never says what unary minus binds to.\n\n"
+                "## CONCERN: no-kind  (agent, turn 3)\n\nSecond one.\n\n");
             std::ofstream(dir / "design-deficiencies.txt", std::ios::binary) << "a: stopped-by-guard design.maxDepth 4\n";
         }        sub0squad::JobSpec jsA;
         jsA.argv = {"mock-worker"};

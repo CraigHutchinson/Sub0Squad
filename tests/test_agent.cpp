@@ -59,7 +59,7 @@ int main()
         {   // the report names what left the machine: it reads agent.json of the accepted attempt
             const std::filesystem::path wfDir = d / "report-offmachine";
             std::filesystem::create_directories(wfDir / "nodes" / "x" / "pass-1");
-            (void)sub0platform::writeFileAtomic(wfDir / "nodes" / "x" / "accepted.json", "{\"item\":\"x\",\"attempt\":1}");
+            recorded::put(wfDir / "nodes" / "x" / "accepted.json", "{\"item\":\"x\",\"attempt\":1}");
             (void)sub0platform::writeFileAtomic(wfDir / "nodes" / "x" / "pass-1" / "agent.json", "{\"engine\":\"h\",\"offMachine\":true}");
             Plan pl; pl.task = "t"; pl.kit = "web/app@1";
             WorkItem w; w.id = "x"; w.title = "x"; w.goal = "g"; w.files = {"a.js"};

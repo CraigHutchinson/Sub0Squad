@@ -3,6 +3,7 @@
 // own gate with feedback that names the failing test and the values, and a file that does not compile or parse is reported with its location.
 #include "check.hpp"
 #include "kit_run.hpp"
+#include "recorded.hpp"
 #include "page_syntax.hpp"
 #include "sub0squad/run_record.hpp"
 #include "sub0squad/fixtures.hpp"
@@ -306,7 +307,7 @@ int main()
             + item("test-page", "tests/page.test.mjs", "") + "," + item("dev-page", "index.html", "\"test-page\"") + "]}";
         const auto integrate = [&](const std::string& page) {
             const fs::path d = makeTempDir("platform-web-page");
-            put(d / "plan.json", planJson);
+            recorded::put(d / "plan.json", planJson);
             adoptKits(d);
             CHECK(sub0squad::amendAccepted(d, "test-page", "tests/page.test.mjs", "import test from 'node:test';\ntest('t', () => {});\n", "test").has_value());
             CHECK(sub0squad::amendAccepted(d, "dev-page", "index.html", page, "test").has_value());
@@ -367,7 +368,7 @@ int main()
         CHECK_EQ(integrate("<!doctype html><title>os</title><style>body{}</style><script>const a = '<img src=\"x.png\">';</script>\n"), 0);
         {   // A page and its modules open from disk as ONE file: the integrator inlines them (a browser refuses a module loaded from file://).
             const fs::path d = makeTempDir("platform-web-one-file");
-            put(d / "plan.json", planJson);
+            recorded::put(d / "plan.json", planJson);
             adoptKits(d);
             CHECK(sub0squad::amendAccepted(d, "test-page", "tests/page.test.mjs", "import test from 'node:test';\ntest('t', () => {});\n", "test").has_value());
             CHECK(sub0squad::amendAccepted(d, "dev-page", "index.html", "<!doctype html><title>os</title><link rel=\"stylesheet\" href=\"style.css\"><script type=\"module\">import { a } from './src/a.js'; a();</script>\n", "test").has_value());
@@ -383,7 +384,7 @@ int main()
         CHECK_EQ(integrate("<!doctype html><title>os</title><script>fetch('style.css');</script>\n"), 0);
         {   // defer keeps its meaning only on a script with a src.
             const fs::path d = makeTempDir("platform-web-defer");
-            put(d / "plan.json", planJson);
+            recorded::put(d / "plan.json", planJson);
             adoptKits(d);
             CHECK(sub0squad::amendAccepted(d, "test-page", "tests/page.test.mjs", "import test from 'node:test';\ntest('t', () => {});\n", "test").has_value());
             CHECK(sub0squad::amendAccepted(d, "dev-page", "index.html", "<!doctype html><title>os</title><script defer src=\"late.js\"></script>\n", "test").has_value());
@@ -395,7 +396,7 @@ int main()
             // under input is said to be static; one that answers a key is not. It never changes the exit code. Without Chrome it says "not checked".
             const auto driven = [&](const std::string& script, bool drive = false) {
                 const fs::path d = makeTempDir("platform-web-drive");
-                put(d / "plan.json", planJson);
+                recorded::put(d / "plan.json", planJson);
                 adoptKits(d);
                 CHECK(sub0squad::amendAccepted(d, "test-page", "tests/page.test.mjs", "import test from 'node:test';\ntest('t', () => {});\n", "test").has_value());
                 CHECK(sub0squad::amendAccepted(d, "dev-page", "index.html", "<!doctype html><title>os</title><canvas width=50 height=50></canvas><script>const c = document.querySelector('canvas').getContext('2d'); c.fillRect(0, 0, 10, 10); " + script + "</script>\n", "test").has_value());
@@ -413,7 +414,7 @@ int main()
                 // A page that never finishes was not checked: asked for strictly, that is no pass; asked for as a report, it is said and costs nothing.
                 const auto hangs = [&](const std::string& strict) {
                     const fs::path d = makeTempDir("platform-web-drive");
-                    put(d / "plan.json", planJson);
+                    recorded::put(d / "plan.json", planJson);
                     adoptKits(d);
                     CHECK(sub0squad::amendAccepted(d, "test-page", "tests/page.test.mjs", "import test from 'node:test';\ntest('t', () => {});\n", "test").has_value());
                     CHECK(sub0squad::amendAccepted(d, "dev-page", "index.html", "<!doctype html><title>os</title><script>for (;;) ;</script>\n", "test").has_value());

@@ -10,7 +10,7 @@ sys.path.insert(0, str(HERE.parent / "mesh_asset"))
 
 import mesh_tools  # Locate the registered mesh instruments.
 from consumer import load_prop
-from prove_kit import invoke, scripted_author, stage, write_json
+from prove_kit import invoke, record_plan, scripted_author, stage, write_json
 
 GRIP_PATH = "src/grip.texture.json"
 
@@ -54,6 +54,7 @@ def prove(binary, baseline, output):
                           "complexity": 1, "files": [GRIP_PATH], "deps": [],
                           "gate": parent["gate"], "card": {"acceptance": parent["card"]["acceptance"]}})
     write_json(plan_file, plan)
+    record_plan(binary, output)
     invoke(binary, "kit-gate", "--workflow-dir", output, "--item", "racket", "--attempt", 1, expect=1)
     verdict = json.loads((output / "nodes" / "racket" / "pass-1" / "verdict.json").read_bytes())
     if verdict["outcome"] != "fail":

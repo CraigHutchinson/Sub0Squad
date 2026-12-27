@@ -245,7 +245,7 @@ SectionRun runSections(const char* tag, bool withRunTest, const std::function<st
     for (const char* t : {kTests, kRunTests}) {
         if (std::string{t} == kRunTests && !withRunTest) continue;
         const std::string id = std::string{t} == kTests ? "test-page" : "test-run";
-        bench::put(d / "nodes" / id / "accepted" / t, data(std::string{t} == kTests ? "page.test.mjs" : "page-run.test.mjs"));
+        CHECK(sub0squad::accept(d, id, {{t, data(std::string{t} == kTests ? "page.test.mjs" : "page-run.test.mjs")}}, id).has_value());
         recorded::put(d / "nodes" / id / "accepted.json", "{\"item\":\"" + id + "\",\"attempt\":1}");
     }
     const Expanded stub = expandedPage(fork.outline, "outline.js");

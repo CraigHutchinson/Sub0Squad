@@ -602,7 +602,7 @@ Split: write
     }
     {   // With --design the planner is told the design's modules, and a plan that leaves one without its items goes back.
         const fs::path d = makeTempDir("planner-design");
-        put(d / "design.md", "## wc\n\n## wc.count\nProvides: countWords(text)\nObservable: two words count as 2\nCheck: unit tests\n");
+        recorded::put(d / "design.md", "## wc\n\n## wc.count\nProvides: countWords(text)\nObservable: two words count as 2\nCheck: unit tests\n");
         fake::Engine engine({{good}, {good}});
         auto args = plannerArgs(d, engine, 2);
         args.push_back("--design");

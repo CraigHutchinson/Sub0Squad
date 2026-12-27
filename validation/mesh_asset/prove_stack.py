@@ -8,7 +8,7 @@ from pathlib import Path
 import subprocess
 import time
 
-from prove_kit import invoke, stage, write_json
+from prove_kit import invoke, record_plan, stage, write_json
 
 
 def fixture(with_capsule=False):
@@ -82,6 +82,7 @@ def verify_delivery(output):
 
 def scripted(binary, output):
     stage_stack(output, with_capsule=True)
+    record_plan(binary, output)
     good = reference_recipe(with_capsule=True)
     malformed = deepcopy(good)
     malformed["capsules"][0]["height"] = .2

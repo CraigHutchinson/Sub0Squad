@@ -93,9 +93,10 @@ def source(plan):
     return next(f["content"] for f in plan["scaffold"] if f["path"] == SOURCE)
 
 
-def materialize(plan, path, candidate):
+def materialize(exe, plan, path, candidate):
     path.mkdir(parents=True)
     save(path / "plan.json", plan)
+    require(run([exe, "mock-planner", "--plan", path / "plan.json", "--out", path / "plan.json"], path, path / "plan.log"))   # a gate reads the recorded plan
     shutil.copytree(ROOT / "registry/kits/cpp/app@1", path / "kits/cpp/app@1")   # the workflow's kit snapshot: the gate reads only this
     output = path / "nodes/app/pass-1/out" / SOURCE
     output.parent.mkdir(parents=True)
@@ -112,14 +113,14 @@ def preflight(exe, plan, reference, private):
     log = private / "preflight.log"
     for name, data in (("seed", source(plan).encode()), ("known-good", reference.encode())):
         folder = private / name
-        materialize(plan, folder, data)
+        materialize(exe, plan, folder, data)
         result, message = gate(exe, folder, log)
         if name == "seed" and (not result.returncode or not re.search(r"end of (input|file)", message, re.I)):
             raise RuntimeError("seed did not fail at end of input; inspect private preflight log")
         if name == "known-good" and (result.returncode or "(16 tests," not in message):
             raise RuntimeError("known-good completion failed the unchanged 16-test gate")
     folder = private / "out-of-scope"
-    materialize(plan, folder, reference.encode())
+    materialize(exe, plan, folder, reference.encode())
     attempt = folder / "nodes/app/pass-1/out"
     (attempt / "outside.txt").write_text("must be refused", encoding="utf-8")
     result, message = gate(exe, folder, log)
@@ -150,7 +151,7 @@ def owner_test_count(plan):
 
 def check_t1_seed(exe, plan, private):
     folder = private / "seed"
-    materialize(plan, folder, source(plan).encode())
+    materialize(exe, plan, folder, source(plan).encode())
     result, message = gate(exe, folder, private / "seed.log")
     expected = owner_test_count(plan)
     match = re.match(r"GATE FAIL: ([1-9]\d*) of (\d+) tests failed", message)
@@ -194,7 +195,7 @@ def private_check(exe, plan, ref, trial, private, seed, prompt, before, manifest
         if request["messages"][0] != initial["messages"][0]:
             return "REJECT", "system message changed inside the trial"
     folder = private / "accepted"
-    materialize(plan, folder, artifact)
+    materialize(exe, plan, folder, artifact)
     log = private / "checker.log"
     result, msg = gate(exe, folder, log)
     if result.returncode or f"({owner_test_count(plan)} tests," not in msg:
