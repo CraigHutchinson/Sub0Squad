@@ -316,54 +316,37 @@ export async function openPage({ root = process.cwd(), path = '/', html, url, wi
   page.setContent = (content) => { pages.set('/__page.html', content); return page.goto('/__page.html'); };
   page.reload = () => loaded(() => send('Page.reload', { ignoreCache: true }));
 
+  // The element a selector names, the one way every method looks one up. `text=<label>` is the control or box with that text, else whatever else shows it (a
+  // paragraph, a heading, a notice), the innermost, else a control whose text holds it.
+  const FIND = `(s) => {
+    if (!s.startsWith('text=')) return document.querySelector(s);
+    const needle = s.slice(5).trim().toLowerCase();
+    const text = (e) => (e.innerText || '').trim().toLowerCase();
+    const shown = (e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
+    const same = (e) => shown(e) && text(e) === needle;
+    const first = (list, fits) => [...document.querySelectorAll(list)].find(fits);
+    let e = first('button, [role="button"], a, [onclick], div, span, li', same);
+    if (e) return e;
+    for (let inner = first('body *', same); inner; inner = [...inner.children].find(same)) e = inner;
+    return e ?? first('button, [role="button"], a', (c) => shown(c) && text(c).includes(needle)) ?? null;
+  }`;
+  const onFound = (selector, then) => `(${then})((${FIND})(${JSON.stringify(selector)}))`;
   /** Where an element is on screen, after real layout; { x, y, width, height }, or null when it is missing or takes no space. Supports CSS selectors and `text=<label>`. */
-  page.box = (selector) => run((s) => {
-    let e = null;
-    if (s.startsWith('text=')) {
-      const needle = s.slice(5).trim().toLowerCase();
-      for (const cand of document.querySelectorAll('button, [role="button"], a, [onclick], div, span, li')) {
-        const r = cand.getBoundingClientRect();
-        if (r.width > 0 && r.height > 0 && (cand.innerText || '').trim().toLowerCase() === needle) { e = cand; break; }
-      }
-      if (!e) {
-        for (const cand of document.querySelectorAll('button, [role="button"], a')) {
-          const r = cand.getBoundingClientRect();
-          if (r.width > 0 && r.height > 0 && (cand.innerText || '').toLowerCase().includes(needle)) { e = cand; break; }
-        }
-      }
-    } else {
-      e = document.querySelector(s);
-    }
+  page.box = (selector) => run(onFound(selector, (e) => {
     if (!e) return null;
     e.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     const r = e.getBoundingClientRect();
     return r.width && r.height ? { x: r.x, y: r.y, width: r.width, height: r.height } : null;
-  }, selector);
+  }));
   const point = async (at) => {
     if (typeof at !== 'string') return at;
     // A position is read only after the browser has drawn: just after a change of viewport or layout the old hit areas are still in force, and a click
     // sent then lands elsewhere. A correct page failed that way whenever the machine was quick.
     await run(() => new Promise((drawn) => requestAnimationFrame(() => requestAnimationFrame(drawn))));
-    const { late } = await until((s) => {
-      let e = null;
-      if (s.startsWith('text=')) {
-        const needle = s.slice(5).trim().toLowerCase();
-        for (const cand of document.querySelectorAll('button, [role="button"], a, [onclick], div, span, li')) {
-          const r = cand.getBoundingClientRect();
-          if (r.width > 0 && r.height > 0 && (cand.innerText || '').trim().toLowerCase() === needle) { e = cand; break; }
-        }
-        if (!e) {
-          for (const cand of document.querySelectorAll('button, [role="button"], a')) {
-            const r = cand.getBoundingClientRect();
-            if (r.width > 0 && r.height > 0 && (cand.innerText || '').toLowerCase().includes(needle)) { e = cand; break; }
-          }
-        }
-      } else {
-        e = document.querySelector(s);
-      }
+    const { late } = await until(onFound(at, (e) => {
       const r = e?.getBoundingClientRect();
       return !!r && r.width > 0 && r.height > 0;
-    }, undefined, [at]);
+    }), undefined, []);
     if (late) throw new Error(`nothing visible matches ${at}` + await pageLine('', [at]));   // the selector, not this helper's own code, is what the reader can act on
     const b = await page.box(at);
     return { x: b.x + b.width / 2, y: b.y + b.height / 2 };

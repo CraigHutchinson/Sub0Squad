@@ -55,6 +55,21 @@ if (findChrome()) {
     assert.match(line, /^the page: \/__page\.html; page errors: wrong .* and 6 more; console: wrong /);
     assert.ok(line.length < 1000, `${line.length}`);
   }
+  // a text is found in whatever shows it, a control before anything else; the notice of a page without scripts too (calc-haiku-full-9: a correct page was refused)
+  await page.setContent('<h1>Title</h1><button id="b"><span>Go</span></button><p>Go</p><section><p id="n">A <b>bold</b> note</p></section><p hidden>Gone</p>');
+  const same = async (text, css) => assert.deepEqual(await page.box('text=' + text), await page.box(css));
+  await same('title', 'h1');
+  await same('Go', '#b');
+  await same('a bold note', '#n');
+  assert.equal(await page.box('text=Gone'), null);
+  await page.click('text=Title');
+  await page.setContent('<main>x</main><noscript><p>Needs JavaScript.</p></noscript>');
+  assert.equal(await page.box('text=Needs JavaScript.'), null);
+  await page.send('Emulation.setScriptExecutionDisabled', { value: true });
+  await page.reload();
+  assert.ok((await page.box('text=Needs JavaScript.')).height > 0);
+  await page.send('Emulation.setScriptExecutionDisabled', { value: false });
+  await page.setContent('<p id="p">x</p>');
   // the names a key is often called by reach the page as the key
   await page.eval(() => { window.keys = []; addEventListener('keydown', (e) => window.keys.push([e.key, e.ctrlKey, e.keyCode])); });
   for (const chord of ['Esc', 'Ctrl+k', 'Space', 'F5', '+']) await page.press(chord);
