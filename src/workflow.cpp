@@ -464,6 +464,7 @@ void WorkflowStore::apply(const JournalRecord& rec)
                 }
             });
         } catch (const simdjson::simdjson_error&) {}   // a decision with no object says neither
+        d.seq = rec.seq;
         w->decisions.push_back(std::move(d));
     }
     else if (rec.type == "workflowRequestRaised") { rq.attempt = static_cast<int>(attempt); rq.raisedAt = rec.ts; w->requests.push_back(std::move(rq)); }

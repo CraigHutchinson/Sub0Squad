@@ -192,6 +192,31 @@ int main()
         const auto nothing = accept ? reviewFromJson(accept->settledReview) : std::expected<Review, std::string>{std::unexpected(std::string{})};
         CHECK(nothing && nothing->verdict == "accept" && nothing->findings.empty());
     }
+    {   // accepted code facing rewritten tests is judged by them: it stands with no pass on a pass, and is disputed and written again on a fail
+        for (const bool retestPasses : {true, false}) {
+            SCENARIO(retestPasses ? "loop-retest-passes" : "loop-retest-fails");
+            Sandbox sb;
+            Plan plan = simPlan({{"a", "A", "goal a", {"src/calc.js"}, {}, 1}, {"b", "B", "goal b", {"src/ui.js"}, {"a"}, 1}});
+            Sim s = startLoop(sb, process, plan);
+            s.run(authorAndGate(s, "a", 1));
+            s.run(authorAndGate(s, "b", 1));
+            s.feed("workflowDecision", wfbody::decision("w-000001", "b", 1, "retest", "local", R"({"action":"retest"})"));
+            auto acts = s.step();
+            CHECK(acts.size() == 1 && acts[0].job.role == "regate" && acts[0].job.item == "b" && std::ranges::contains(acts[0].job.argv, std::string{"--accepted"}));
+            if (acts.empty()) continue;
+            const auto ids = s.run(acts);
+            s.finishJob(ids[0], retestPasses ? JobState::succeeded : JobState::failed);
+            acts = s.step();
+            if (retestPasses) {
+                CHECK(acts.size() == 1 && acts[0].job.role == "integrator");
+            } else {
+                CHECK(hasDecision(acts, "disputed"));
+                s.run(acts);
+                acts = s.step();
+                CHECK(acts.size() == 1 && acts[0].job.role == "agent" && acts[0].job.item == "b" && acts[0].job.attempt == 2);
+            }
+        }
+    }
     {   // 12.5: a contract that changes after a dependant was accepted: the author reopens, the dependant is judged again (no pass spent), or reopens if that fails
         for (const bool regatePasses : {true, false}) {
             SCENARIO(regatePasses ? "loop-stale-regate-passes" : "loop-stale-regate-fails");

@@ -600,6 +600,8 @@ int main()
             CHECK(has(prompt, plan->task) && has(prompt, item.goal) && has(prompt, item.card.contract.substr(0, 40)));     // the contract
             CHECK(has(prompt, "a1: every test in tests/eval_test.py passes") && has(prompt, "a2: Python 3, standard library only"));
             CHECK(has(prompt, "=== FILE: calc/engine.py ===") && has(prompt, ref.substr(0, 60)));                           // the pass's files
+            const std::string testFile = plan->find("test-engine")->files.front();                                          // and the bodies of the tests it is judged by
+            CHECK(has(prompt, "# The tests it is judged by\n") && has(prompt, "=== FILE: " + testFile + " ===\n" + slurp(d / "nodes" / "test-engine" / "pass-1" / "out" / testFile)));
             CHECK(has(prompt, "GATE PASS"));                                                                                  // the harness's evidence
             CHECK(!has(prompt, "# What the project type supplies"));                                                          // nothing in the pass uses it
             CHECK(!has(prompt, secret) && !has(prompt, "conversation") && !has(prompt, "reply.txt") && !has(prompt, "notes.txt"));   // never the author's words

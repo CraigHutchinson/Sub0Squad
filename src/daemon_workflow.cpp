@@ -407,13 +407,16 @@ void Daemon::Impl::applyEnhancement(const std::string& id)
     std::erase_if(pending, [&](const auto& entry) { return !wf->plan->find(entry.first); });   // a node the plan no longer has
     if (pending.empty()) return;
     record.pending.clear();
-    // Rewritten tests change what the code built against them must do: those items are redone with them.
+    // Rewritten tests change what the code built against them must do. Accepted code is judged by them before anyone is asked to write (`retest`, the node
+    // loop's re-gate); an item with nothing accepted is told.
+    std::vector<std::string> retest;
     std::map<std::string, std::string> consumers;
     for (const WorkItem& it : wf->plan->items) {
         if (pending.contains(it.id) || workOf(it) == Work::compose) continue;
         for (const std::string& dep : it.deps)
             if (const WorkItem* on = wf->plan->find(dep); on && pending.contains(dep) && workOf(*on) == Work::tests) {
-                consumers[it.id] = "\n- The tests you are built against ('" + dep + "') are being rewritten: make them pass.";
+                if (hasAccepted(wf->spec.sandboxDir, it.id)) retest.push_back(it.id);
+                else consumers[it.id] = "\n- The tests you are built against ('" + dep + "') are being rewritten: make them pass.";
                 break;
             }
     }
@@ -423,7 +426,9 @@ void Daemon::Impl::applyEnhancement(const std::string& id)
     const std::filesystem::path base = std::filesystem::path{wf->spec.sandboxDir} / kEnhancementBase;
     std::error_code ec;
     (void)files::resetDir(base);
-    for (const auto& [node, guidance] : pending) {
+    std::vector<std::string> redone = retest;
+    for (const auto& [node, guidance] : pending) redone.push_back(node);
+    for (const std::string& node : redone) {
         if (!hasAccepted(wf->spec.sandboxDir, node)) continue;   // nothing accepted yet: nothing to take back
         if (!ec) std::filesystem::copy_file(acceptedList(wf->spec.sandboxDir, node), base / node, ec);
     }
@@ -451,8 +456,16 @@ void Daemon::Impl::applyEnhancement(const std::string& id)
     w.endArray().endObject();
     for (const auto& [node, guidance] : pending)   // disputed first: the reset moves the workflow on at once, and it must not find the node still accepted
         applyGuidance(*wfStore.find(id), {node}, guidance, true, "The harness's enhancement request");
+    for (const std::string& node : retest) {
+        int attempt = 1;
+        for (const auto& j : store.jobs()) if (j.spec.workflow == id && j.spec.item == node) attempt = std::max<int>(attempt, static_cast<int>(j.spec.attempt));
+        json::Writer decision;
+        decision.beginObject().kv("action", "retest").key("reasons").beginArray().str("the tests '" + node + "' is built against are being rewritten: what it had accepted is judged by them").endArray()
+            .key("inputs").beginObject().kv("item", node).kv("attempt", attempt).endObject().endObject();
+        this->record("workflowDecision", wfbody::decision(id, node, attempt, "retest", "local", decision.take()));
+    }
     const std::string reply = doWorkflowRetry(id, w.take(), true);
-    logf("workflow %s: enhancement round %d disputes %zu node(s): %s", id.c_str(), record.round, pending.size(), reply.c_str());
+    logf("workflow %s: enhancement round %d disputes %zu node(s) and re-tests %zu: %s", id.c_str(), record.round, pending.size(), retest.size(), reply.c_str());
 }
 
 std::string Daemon::Impl::recheckEngine(const Request& req)

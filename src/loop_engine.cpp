@@ -81,6 +81,18 @@ const DecisionRecord* lastLoopDecision(const WorkflowRecord& wf, const std::stri
     return last;
 }
 
+/// The `retest` decision that holds pass `pass` of `node`: none once the node has been disputed since.
+const DecisionRecord* retestOf(const WorkflowRecord& wf, const std::string& node, int pass)
+{
+    const DecisionRecord* held = nullptr;
+    for (const auto& d : wf.decisions) {
+        if (d.item != node) continue;
+        if (d.action == "retest") held = &d;
+        else if (d.action == "disputed") held = nullptr;
+    }
+    return held && held->attempt == pass ? held : nullptr;
+}
+
 // ---- nodes as the loop sees them ------------------------------------------------------------------------------------------
 
 /// A node and what only the loop reads of it: which pass counts, whether the pass is settled, whether a revision of a contract reopens or stales it.
@@ -93,6 +105,7 @@ struct LoopNode
     bool stale = false;                      ///< a contract it consumed was revised since it was accepted, and its accepted output has not been re-gated
     std::uint64_t staleSeq = 0;              ///< the journal sequence of the latest such revision
     const JobRecord* regate = nullptr;       ///< the latest `regate` job submitted since
+    bool retest = false;                     ///< stale because the tests it is built against were rewritten: it is disputed only if it fails them
 };
 
 /// The latest revision (by journal sequence) after `since` of a contract `node` consumed: its own, every ancestor's and its direct dependencies'.
@@ -137,6 +150,17 @@ std::vector<LoopNode> nodesOf(const WorkflowRecord& wf, const Mine& mine, bool a
                         break;
                     }
                 }
+            }
+        }
+        // Accepted work that has to face rewritten tests (`applyEnhancement`) is accepted again when its gate passes, with no author.
+        if (const DecisionRecord* retest = v.accepted ? retestOf(wf, it.id, v.maxAttempt) : nullptr) {
+            const JobRecord* regate = nullptr;
+            for (const JobRecord* j : mine.of(it.id)) if (j->spec.role == "regate" && j->submittedSeq > retest->seq) regate = j;
+            if (!(regate && regate->state == JobState::succeeded)) {
+                v.accepted = false;
+                n.stale = n.retest = true;
+                n.passed = retest->attempt;
+                n.regate = regate;
             }
         }
         nodes.push_back(std::move(n));
@@ -1268,11 +1292,17 @@ bool delegate(const PassCtx& c, const std::vector<LoopNode>& nodes, bool anyActi
         const std::string tier = v.latestTier.empty() ? std::string{"local"} : v.latestTier;
         if (n.reopen) {   // its own contract changed after it was accepted: it works again, and the revision is its feedback
             c.out.push_back(start(agentJob(wf, c.st, *v.item, n.passed + 1, "local", c.rules.author, c.rules.wall)));
-        } else if (n.stale) {   // a contract it consumed changed: its accepted output is judged again, and it reopens only if that fails
+        } else if (n.stale) {   // a contract it consumed or the tests it is built against changed: its accepted output is judged again, and it reopens only if that fails
             const long lost = n.regate && n.regate->state == JobState::lost ? lostCount(c.mine, "regate", v.item->id, n.passed) : 0;
             const auto regate = [&] { return start(gateJob(wf, c.st, *v.item, n.passed, tier, c.rules.wall.gate, "regate")); };
             if (!n.regate) c.out.push_back(regate());
             else if (lost > 0) { if (!retryLost(wf, v.item->id, n.passed, lost, "The re-gate of '" + v.item->id + "' cannot run", "The accepted output of '" + v.item->id + "' could not be judged again twice. Repair the cause, then answer retry; nothing is spent.", regate, c.out)) failedNode = v.item->id; }
+            else if (n.retest) {   // what had passed fails the new tests: disputed as any accepted work is, so it can be restored
+                json::Writer w;
+                w.beginObject().kv("action", "disputed").key("reasons").beginArray().str("what '" + v.item->id + "' had accepted fails the rewritten tests: it is redone").endArray()
+                    .key("inputs").beginObject().kv("item", v.item->id).kv("attempt", n.passed).endObject().endObject();
+                c.out.push_back(record(v.item->id, n.passed, "disputed", "local", w.take()));
+            }
             else c.out.push_back(start(agentJob(wf, c.st, *v.item, n.passed + 1, "local", c.rules.author, c.rules.wall)));   // the re-gate failed: the node reopens at the next pass
         } else if (asks && n.passed) {
             if (const std::string failed = critiqueAndDecide(c, n); !failed.empty()) failedNode = failed;

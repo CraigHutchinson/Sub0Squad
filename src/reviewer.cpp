@@ -16,6 +16,7 @@
 #include "sub0squad/node.hpp"
 #include "sub0squad/plan.hpp"
 #include "sub0squad/run_artefacts.hpp"
+#include "sub0squad/run_record.hpp"
 #include "sub0squad/review.hpp"
 #include "sub0squad/reviewer.hpp"
 #include "sub0squad/run_store.hpp"
@@ -58,24 +59,21 @@ std::string changedLines(const std::string& path, const std::string& before, con
     return out;
 }
 
-/// The pass's files for a reviewer: whole when they fit `room` characters together; else one change view of them, folded from the changed lines and what
-/// the harness named, over the project they are built on. `folded` says which it is.
-std::string filesShown(const fs::path& dir, const Plan& plan, const WorkItem& item, const fs::path& out, std::size_t room, const std::string& gate, bool& folded)
+/// Files for a reviewer: whole when they fit `room` characters together; else one change view of them, folded from the changed lines and what `focusText`
+/// names, over the project they are built on. `folded` says which it is.
+std::string filesShown(const fs::path& dir, const Plan& plan, const WorkItem& item, const std::map<std::string, std::string>& texts, std::size_t room,
+                       const std::string& focusText, bool& folded)
 {
-    std::map<std::string, std::string> texts;
-    std::error_code ec;
-    if (fs::exists(out, ec))
-        for (const auto& name : files::filesUnder(out)) texts[name] = slurp(out / name);
     std::size_t total = 0;
     for (const auto& [name, text] : texts) total += text.size();
     folded = total > room;
     std::string shown;
     if (!folded) {
         for (const auto& [name, text] : texts) shown += "=== FILE: " + name + " ===\n" + text + "\n=== END FILE ===\n";
-        return texts.empty() ? std::string{"(the pass wrote no files)\n"} : shown;
+        return shown;
     }
     agent::ViewInput input;
-    std::string focus = gate + "\n";
+    std::string focus = focusText + "\n";
     for (const auto& [name, entry] : agent::projectFiles({}, plan, dir, item.id, "reviewer")) {
         if (const auto mine = texts.find(name); mine != texts.end()) focus += changedLines(name, entry.text, mine->second);
         else input.project[name] = entry.text;
@@ -86,6 +84,16 @@ std::string filesShown(const fs::path& dir, const Plan& plan, const WorkItem& it
     const auto view = agent::renderView(input, {focus, {}}, {0, scale.tokens(std::string(room, ' ')), scale});
     for (const auto& [name, rows] : view.own) shown += "=== FILE: " + name + " (folded) ===\n" + rows + "=== END FILE ===\n";
     return shown;
+}
+
+/// The accepted files of the tests the pass is built with: what its passing tests actually check.
+std::map<std::string, std::string> testsOf(const fs::path& dir, const Plan& plan, const WorkItem& item)
+{
+    std::map<std::string, std::string> texts;
+    for (const std::string& id : plan.dependencyClosure(item.id))
+        if (const WorkItem* tests = plan.find(id); tests && workOf(*tests) == Work::tests)
+            texts.merge(acceptedTexts(dir, id));
+    return texts;
 }
 
 /// What the kit supplies, when a file of the pass names one of its files: a call to a helper can only be judged against what the helper offers. "" else.
@@ -124,7 +132,17 @@ std::string reviewPrompt(const fs::path& dir, const Plan& plan, const WorkItem& 
 
     const std::string gate = readArtefact(dir, artefact::gateText, {item.id, pass});
     bool folded = false;
-    o << "\n# The files of this pass\n" << filesShown(dir, plan, item, passDir / "out", room, gate, folded);
+    std::map<std::string, std::string> written;
+    if (std::error_code ec; fs::exists(passDir / "out", ec))
+        for (const auto& name : files::filesUnder(passDir / "out")) written[name] = slurp(passDir / "out" / name);
+    const std::string shown = written.empty() ? std::string{"(the pass wrote no files)\n"} : filesShown(dir, plan, item, written, room, gate, folded);
+    o << "\n# The files of this pass\n" << shown;
+    // The tests take what the files left of the room, and never less than a quarter of it.
+    if (const auto tests = testsOf(dir, plan, item); !tests.empty()) {
+        const std::size_t left = std::max(room / 4, room - std::min(room, shown.size()));
+        bool testsFolded = false;
+        o << "\n# The tests it is judged by\n" << filesShown(dir, plan, item, tests, left, gate, testsFolded);
+    }
 
     if (const std::string supplied = suppliedTo(dir, plan, item, passDir / "out"); !supplied.empty()) o << "\n# What the project type supplies\n" << supplied;
 

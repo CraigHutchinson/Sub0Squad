@@ -117,6 +117,7 @@ struct DecisionRecord
     std::string json;        ///< the whole decision as journalled
     std::string why = {};    ///< `askParent`: why it asked ("failed", ...)
     int rev = 0;             ///< `askParent`: the contract revision it asked at
+    std::uint64_t seq = 0;   ///< the journal's, comparable with a job's `submittedSeq`
 };
 
 /// A request: something a node, the engine or the owner raises that needs a decision or a clarification, and what became of it. Kinds:

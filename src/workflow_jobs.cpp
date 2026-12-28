@@ -652,6 +652,7 @@ JobSpec gateJob(const WorkflowRecord& wf, const WorkflowSettings& st, const Work
     s.item = it.id;
     s.attempt = attempt;
     s.argv = {st.exe, "kit-gate", "--workflow-dir", wf.spec.sandboxDir, "--item", it.id, "--attempt", std::to_string(attempt), "--budget-ms", budgetArg(wallSeconds)};
+    if (role == "regate") s.argv.insert(s.argv.end(), {"--accepted", "1"});   // judged again: what is accepted, a validator's repairs included, not the pass's output
     return s;
 }
 
