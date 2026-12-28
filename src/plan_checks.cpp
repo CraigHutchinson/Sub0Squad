@@ -917,8 +917,11 @@ std::vector<std::string> checkWebScaffoldImports(const Plan& plan)
                 "for (", "for(", "while (", "while(", "switch (", "switch(",
                 "new Map(", "new Set(", "addEventListener(", "requestAnimationFrame("
             };
+            // An empty collection is a declared shape, not logic: `new Map()` and `new Set()` are allowed, one that is filled is not.
+            static const std::regex emptyCollection{R"(\bnew\s+(?:Map|Set)\(\s*\))"};
             static const std::regex comment{R"((^|[^:'"])//[^\n]*|/\*[\s\S]*?\*/)"};
-            const std::string code = std::regex_replace(f.content, comment, "$1");   // a comment that says "for (each) ..." is not a loop
+            const std::string code = std::regex_replace(std::regex_replace(f.content, comment, "$1"),   // a comment that says "for (each) ..." is not a loop
+                                                        emptyCollection, "null");
             for (const std::string_view marker : kImplMarkers) {
                 if (code.find(marker) != std::string::npos) {
                     problems.push_back("scaffold '" + f.path + "' contains implementation logic ('" + std::string{marker} + "'): keep stubs non-functional (exported declarations with neutral returns only) so intent:new tests fail against the stub");

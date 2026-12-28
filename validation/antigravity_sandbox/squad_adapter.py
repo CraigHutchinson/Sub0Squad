@@ -173,7 +173,8 @@ def http_failure(error):
             code = None
     if error.code == 402 or code in ("insufficient_quota", "quota_exhausted"):
         return "quota_exhausted"
-    return {429: "rate_limited", 401: "auth_required", 403: "auth_required", 504: "engine_timeout"}.get(error.code, "engine_unavailable")
+    return {429: "rate_limited", 401: "auth_required", 403: "auth_required", 422: "provider_refused",
+            504: "engine_timeout"}.get(error.code, "engine_unavailable")
 
 
 BUSY_WAIT = 600  # seconds one job waits in total for a free bridge slot

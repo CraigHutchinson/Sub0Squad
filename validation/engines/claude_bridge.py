@@ -204,8 +204,10 @@ def handler_for(bridge):
                               listUsd=result["listUsd"], seconds=result["seconds"], turns=result["turns"], denied=result["denied"],
                               systemChars=result["systemChars"], messageChars=result["messageChars"])
             except claude_cli.ClaudeError as error:
-                charge = claude_cli.charge_of({"usage": error.usage, "listUsd": claude_cli.prices.cost(bridge.model_of(request), error.usage)}) if error.usage else None
-                record.update(error=error.kind, detail=str(error)[:300])
+                listed = claude_cli.prices.cost(bridge.model_of(request), error.usage) if error.usage else 0.0
+                charge = claude_cli.charge_of({"usage": error.usage, "costUsd": error.cost, "listUsd": listed}) if error.usage or error.cost else None
+                record.update(error=error.kind, detail=str(error)[:300], **error.usage, costUsd=error.cost, listUsd=listed,
+                              chargedUsd=charge["usd"] if charge else 0.0)
                 failed = (STATUS.get(error.kind, 502), {"error": f"{error.kind}: {error}"})
             finally:
                 bridge.meter.end(charge)   # charged before the answer goes out: whoever reads the budget next sees this call

@@ -36,6 +36,7 @@ TASK_FAULTS: frozenset[str] = frozenset({
 HARNESS_FAULTS: frozenset[str] = frozenset({
     "harness_defect",
     "workspace_corrupt",
+    "provider_refused",
 })
 
 ALL_FAILURE_CLASSES: frozenset[str] = PROVIDER_FAULTS | TASK_FAULTS | HARNESS_FAULTS

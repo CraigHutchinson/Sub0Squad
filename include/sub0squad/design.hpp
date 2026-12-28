@@ -88,8 +88,29 @@ struct Obligation
 /// restates the last one adds nothing. Every distinct point is kept whole. A reply with no list entries is returned as it is.
 [[nodiscard]] std::string unsaidPoints(std::string_view already, std::string_view round);
 
-/// What a revision of a document loses of it: its headings, names in backticks and numbers that `revised` no longer holds, one per entry. Empty: nothing is
-/// lost, so the revision may replace the document.
+/// What a revision of a document loses of it, one entry each: a heading or a number that `revised` no longer holds, and a span in backticks one of whose
+/// identifiers stands nowhere in it (a span with none: the span itself). Empty: nothing is lost, so the revision may replace the document.
 [[nodiscard]] std::vector<std::string> lostByRevision(std::string_view document, std::string_view revised);
+
+/// A revision of a document, taken section by section (a section: a heading and what stands under it, up to the next heading).
+struct Revision
+{
+    std::string text;                // the revision, with each section that lost something put back as the document had it
+    std::vector<std::string> lost;   // what was lost (lostByRevision's entries), section by section; empty: the revision stands whole
+};
+
+/// `revised` with the sections of `document` that it lost something of put back: a heading that is gone, or a name in backticks or a number that stands
+/// nowhere in `revised`. A heading renamed in place is replaced by the section it was. A reply that keeps fewer than half the headings is no revision of
+/// the document: `document` is returned.
+[[nodiscard]] Revision keepRevision(std::string_view document, std::string_view revised);
+
+/// The reply of a division of `parent` with each id written too deep (`app.input.desktop` under `app`) made a child of it (`app.desktop`), in headings and
+/// `Needs:` lines and prose alike. An id stays as written, for the refusal to name, where its short name is another module's (of this reply or `known`) or
+/// the reply writes the level between as a module too. Test ids are left for the division to drop.
+[[nodiscard]] std::string flattenedIds(std::string_view reply, const std::string& parent, const std::set<std::string>& known);
+
+/// Where a module other than `modules[owner]` is said by the design to own or write `entryFile`, its section of `document` and its prose are told who does.
+/// An earlier such note is replaced. Returns whether anything changed.
+bool notePageOwner(std::string& document, std::vector<DesignModule>& modules, std::size_t owner, std::string_view entryFile);
 
 }  // namespace sub0squad

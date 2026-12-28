@@ -35,10 +35,10 @@ CUT_OFF = "output token maximum"
 
 class ClaudeError(RuntimeError):
     """A call that gave no reply: `kind` is the squad's failure class (quota_exhausted, rate_limited, auth_required, engine_timeout,
-    engine_unavailable), `usage` what it may still have cost."""
-    def __init__(self, kind, detail, usage=None):
+    engine_unavailable, provider_refused), `usage` and `cost` (the command line's own figure) what it may still have cost."""
+    def __init__(self, kind, detail, usage=None, cost=0.0):
         super().__init__(detail)
-        self.kind, self.usage = kind, usage or {}
+        self.kind, self.usage, self.cost = kind, usage or {}, cost
 
 
 # A subscription's spent allowance, in the command line's words ("You've hit your 5-hour limit · resets 12:30am", weekly and per-model alike): waiting for
@@ -46,8 +46,16 @@ class ClaudeError(RuntimeError):
 SPENT_LIMIT = re.compile(r"(hit|reached|exceeded) your .{0,40}limit|(hour|weekly|daily|session|usage|opus|sonnet|haiku) limit\b.{0,40}(reset|reached)|out of .{0,20}usage")
 
 
+# The provider declining the request under its usage policy ("API Error: <model> can't help with this. ... https://www.anthropic.com/legal/aup"): the same
+# request draws the same answer, so it is neither a passing fault nor to be asked again (lylat-haiku-full-1: a dozen calls were).
+REFUSAL = "anthropic.com/legal/aup"
+REFUSED = "the model's provider refused this request under its usage policy; it is not asked again"
+
+
 def kind_of(text):
     lower = text.lower()
+    if REFUSAL in lower:
+        return "provider_refused"
     if SPENT_LIMIT.search(lower):
         return "quota_exhausted"
     return next((kind for word, kind in FAILURES if word in lower), "engine_unavailable")
@@ -175,8 +183,12 @@ def call(cli, model, system, prompt, *, images=(), effort=None, max_output=None,
                 "listUsd": listed, "seconds": round(time.monotonic() - began, 2), "turns": reply.get("num_turns"), "denied": 0,
                 "models": sorted(reply.get("modelUsage") or {})}
     if reply.get("is_error") or not isinstance(reply.get("result"), str):
-        detail = f"claude reported an error: {str(reply.get('subtype') or '')} {str(reply.get('result') or '')[:400]}".strip()
-        raise ClaudeError(kind_of(detail), detail, usage)
+        said = str(reply.get("result") or "")
+        detail = f"claude reported an error: {str(reply.get('subtype') or '')} {said[:400]}".strip()
+        kind = "provider_refused" if reply.get("stop_reason") == "refusal" else kind_of(detail)
+        if kind == "provider_refused":
+            detail = f"{REFUSED}: {said[:400]}"
+        raise ClaudeError(kind, detail, usage, reply.get("total_cost_usd") or 0.0)
     return {"text": text or reply["result"], "stop": reply.get("stop_reason"), "finish": finish_of(reply.get("stop_reason")), "usage": usage,
             "costUsd": reply.get("total_cost_usd") or 0.0, "listUsd": listed, "seconds": round(time.monotonic() - began, 2),
             "turns": reply.get("num_turns"), "denied": len(reply.get("permission_denials") or []), "models": sorted(reply.get("modelUsage") or {})}

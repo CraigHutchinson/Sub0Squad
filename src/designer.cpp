@@ -383,7 +383,8 @@ static int llmDesigner(const std::vector<std::string>& args)
             const auto reply = model.ask(*engine, msgs, call, replyLimit(msgs), timeoutSec);
             if (!reply) { std::println(stderr, "llm-designer: {}: {}", parent.id, reply.error()); return 2; }
             files::writeFile(dir / "designer" / std::format("call-{}.md", calls), reply->content + "\n");
-            children = childrenIn(reply->content, parent.id);
+            const std::string division = flattenedIds(reply->content, parent.id, known);   // a dotted short name is mended here, not asked again
+            children = childrenIn(division, parent.id);
             // Tests are not a module (every module is tested by its own card). A part that only tests is dropped where it stands: nothing has to be
             // asked again, unless a sibling needs it, which makes it something other than tests.
             std::erase_if(children, [&](const Section& c) {
@@ -409,7 +410,7 @@ static int llmDesigner(const std::vector<std::string>& args)
                     slips.push_back(c.id + " restates its parent: its Provides and Observable lines are the same. Give each child a part of the work");
             if (coreFirst && !children.empty())
                 for (auto& slip : coreSlips(parent.id, children)) slips.push_back(std::move(slip));
-            for (auto& slip : slipsIn(reply->content, parent, children, known)) slips.push_back(std::move(slip));
+            for (auto& slip : slipsIn(division, parent, children, known)) slips.push_back(std::move(slip));
             problem.clear();
             for (const auto& slip : slips) problem += (problem.empty() ? "" : "; ") + slip;
             if (problem.empty() && parent.id == "app" && !obligations.empty()) {
@@ -462,7 +463,7 @@ static int llmDesigner(const std::vector<std::string>& args)
                 }
             }
             if (!problem.empty()) {
-                refused = reply->content;
+                refused = division;
                 if (reply->finishReason == "length" && !children.empty()) children.pop_back();   // the one it was cut off in
                 before = std::exchange(children, {});
                 if (model.refused(call, {.kind = "design-refused", .reason = problem, .reply = reply->content}) >= agent::kRefusalsToStop) break;
@@ -546,10 +547,10 @@ static int llmDesigner(const std::vector<std::string>& args)
             const std::vector<std::string> edits = takeEdits(trimmed);
             const std::string before = brief;
             if (!trimmed.starts_with("NONE") && !trimmed.starts_with("CONVERGED") && trimmed.size() > 16) {
-                // The brief is revised, not appended to: it goes whole to every author. A revision that loses a heading, a name or a number is not used.
-                const std::string revised = ownNames(trimmed);
-                if (const auto lost = lostByRevision(brief, revised); !lost.empty()) std::println(stderr, "llm-designer: polish {}: lost {} ({})", pr, lost.size(), lost.front());
-                else brief = revised;
+                // The brief is revised, not appended to: it goes whole to every author. A section that loses a heading, a name or a number stays as it was.
+                const Revision revision = keepRevision(brief, ownNames(trimmed));
+                if (!revision.lost.empty()) std::println(stderr, "llm-designer: polish {}: lost {} ({}), its section stays", pr, revision.lost.size(), revision.lost.front());
+                brief = revision.text;
             }
             if (brief != before) (void)keepArtefact(dir, artefact::designBrief, {}, brief, "designer-polish", latestKey(dir, artefact::designReview));
             const DesignAmendment amended = amendDesign(design, brief, edits);   // against the brief as it now reads

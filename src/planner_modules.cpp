@@ -175,6 +175,7 @@ int planPerModule(PlanningRun& run)
     auto& storeDir = run.storeDir;
     auto& designBriefText = run.designBriefText;
     auto& design = run.design;
+    auto& designDocText = run.designDocText;
     auto& slots = run.slots;
     auto& lintText = run.lintText;
     auto& problemsByTurn = run.problemsByTurn;
@@ -195,6 +196,11 @@ int planPerModule(PlanningRun& run)
     struct ModuleCards { WorkItem testItem, devItem; std::vector<PlanFile> stubs; };
     std::vector<ModuleCards> authored(design->modules.size());
     std::size_t entryLeaf = entryModule(design->modules, entryFile);   // from the design; only a design with no module that wires anything can lose it to an added one
+    /// The design may give the page to another module than the one chosen to write it: its text is put right, so no card is written against it.
+    const auto settlePage = [&] {
+        if (notePageOwner(designDocText, design->modules, entryLeaf, entryFile)) (void)keepArtefact(dir, artefact::design, {}, designDocText, "planner");
+    };
+    settlePage();
     /// The file each module is known by, stated once for every prompt: an owner of the page that the design gives no function is known by index.html alone.
     const auto fileOf = [&](std::size_t idx) {
         const DesignModule& m = design->modules[idx];
@@ -642,6 +648,7 @@ int planPerModule(PlanningRun& run)
                                   std::erase_if(authored[was].stubs, [&](const PlanFile& stub) { return stub.path == entryFile; });
                               }
                               std::println(stderr, "llm-planner: {} moves from {} to {}", entryFile, design->modules[was].id, design->modules[entry].id);
+                              settlePage();
                               return std::optional<std::size_t>{was};
                           },
                       .revise = runBatch,

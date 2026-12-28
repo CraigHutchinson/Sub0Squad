@@ -177,6 +177,51 @@ static void repeated()
     }
 }
 
+// A polished brief is taken section by section: a reworded span keeps every identifier and loses nothing; only a section that lost something is put back.
+static void revised()
+{
+    const std::string brief = "# Brief\n## Shapes\n- HUD: `{score, mode, paused}`; 60 fps.\n## Input\n- `onKey` pauses.\n## Audio\n- `beep` at 440 Hz.\n";
+    const std::string reworded = "# Brief\n## Shapes\n- HUD: `{score, mode:'mission'|'demo', paused}`; 60 fps.\n## Input\n- `onKey` pauses and resumes.\n## Audio\n- `beep` at 440 Hz.\n";
+    const Revision whole = keepRevision(brief, reworded);
+    CHECK(whole.lost.empty());
+    CHECK_EQ(whole.text, reworded);
+
+    const Revision part = keepRevision(brief, "# Brief\n## Shapes\n- HUD: `{score, mode, paused}` at 60 fps, shown top left.\n## Input\n- the key pauses.\n");
+    CHECK_EQ(part.text, std::string{"# Brief\n## Shapes\n- HUD: `{score, mode, paused}` at 60 fps, shown top left.\n## Input\n- `onKey` pauses.\n## Audio\n- `beep` at 440 Hz.\n"});
+    CHECK_EQ(part.lost, (std::vector<std::string>{"`onKey`", "## Audio", "`beep`", "440"}));
+
+    const Revision renamed = keepRevision(brief, "# Brief\n## Shapes\n- HUD: `{score, mode, paused}`; 60 fps.\n## Controls\n- `onKey` pauses.\n## Audio\n- `beep` at 440 Hz.\n");
+    CHECK_EQ(renamed.text, brief);
+
+    const Revision unrelated = keepRevision(brief, "## Design Polish\n- clarify `onKey`\n");
+    CHECK_EQ(unrelated.text, brief);
+    CHECK(!unrelated.lost.empty());
+}
+
+// An id written too deep is made a child where its short name is free; the page's owner is put right in the design once the entry is chosen.
+static void mended()
+{
+    const std::string reply = "## app.input.desktop\nNeeds: app.input.touch.\n## app.input.touch\nx\n## app.ai.pilot\nx\n## app.pilot\nx\n## app.hud\nx\n## app.hud.bar\nNeeds: app.input.desktop\n## app.x.test\nx\n";
+    CHECK_EQ(flattenedIds(reply, "app", {"app"}),
+             std::string{"## app.desktop\nNeeds: app.touch.\n## app.touch\nx\n## app.ai.pilot\nx\n## app.pilot\nx\n## app.hud\nx\n## app.hud.bar\nNeeds: app.desktop\n## app.x.test\nx\n"});
+    CHECK_EQ(flattenedIds("## app.input.desktop\n", "app", {"app", "app.desktop"}), std::string{"## app.input.desktop\n"});
+
+    std::string document = "## app.page\nOwns the page: index.html and its styles.\nProvides: mountPage(doc)\n## app.main\nThe entry. index.html loads it.\nProvides: boot()\n";
+    std::vector<DesignModule> modules(2);
+    modules[0].id = "app.page";
+    modules[0].prose = "Owns the page: index.html and its styles.";
+    modules[1].id = "app.main";
+    modules[1].prose = "The entry. index.html loads it.";
+    CHECK(notePageOwner(document, modules, 1, "index.html"));
+    CHECK(contains(document, "## app.page\nPage owner: index.html is written by app.main, not by app.page.") && contains(modules[0].prose, "Page owner: "));
+    CHECK(!contains(modules[1].prose, "Page owner: "));
+    const std::string noted = document;
+    CHECK(!notePageOwner(document, modules, 1, "index.html"));
+    CHECK_EQ(document, noted);
+    CHECK(notePageOwner(document, modules, 0, "index.html"));   // the page moves: the earlier note goes
+    CHECK(!contains(document, "Page owner: ") && !contains(modules[0].prose, "Page owner: "));
+}
+
 static void uncalled()
 {
     const std::set<std::string> existing{"app.loop", "app.state"};
@@ -209,6 +254,8 @@ int main()
         CHECK_EQ(withModuleFiles("src/arith.cpp and tests/arith_test.cpp", design, "src/{module}.cpp", "_test.cpp"), std::string("src/app-arith.cpp and tests/app-arith_test.cpp"));
     }
     uncalled();
+    revised();
+    mended();
     designAmended();
     repeated();
     amended();
