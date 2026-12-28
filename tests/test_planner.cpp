@@ -353,7 +353,8 @@ int main()
         CHECK_EQ(runLlmDesigner({"--workflow-dir", d3.string(), "--engine", raised.profile() + ",offmachine=1", "--request", "write a browser desktop with a racing game", "--timeout", "30"}), 0);
         CHECK_EQ(raised.requestCount(), static_cast<std::size_t>(3));   // the first division is the one already paid for
     }
-    {   // What the first real trial did: an id a level too deep (dropped silently, then needed by others) and two modules needing each other. Both go back.
+    {   // What the first real trial did: an id a level too deep (dropped silently, then needed by others) and two modules needing each other. Both go back; a
+        // deep id whose short name is free is mended where it stands, one whose name another module has cannot be.
         const auto child = [](const std::string& id, const std::string& needs) {
             return "## " + id + R"(
 Provides: )" + id + "()" + (needs.empty() ? std::string{} : R"(
@@ -364,7 +365,7 @@ Split: write
 )";
         };
         const fs::path d = makeTempDir("designer-slips");
-        fake::Engine engine({{child("app.shell", "") + child("app.games.core", "")}, {child("app.shell", "app.core") + child("app.core", "app.shell")}});
+        fake::Engine engine({{child("app.shell", "") + child("app.core", "") + child("app.games.core", "")}, {child("app.shell", "app.core") + child("app.core", "app.shell")}});
         CHECK_EQ(runLlmDesigner({"--workflow-dir", d.string(), "--engine", engine.profile(), "--request", "x", "--timeout", "30"}), 1);
         const auto rq = engine.requests();
         CHECK(rq.size() == 2 && rq[1].last().find("app.games.core") != std::string::npos && rq[1].last().find("one level") != std::string::npos);

@@ -45,6 +45,10 @@ if 'HOURS' in prompt or 'WEEKLY' in prompt:
     print(json.dumps({'type': 'result', 'is_error': True, 'subtype': 'success', 'result': said})); sys.exit(1)
 if 'LIMIT' in prompt:
     print('Claude AI usage limit reached'); sys.exit(1)
+if 'POLICY' in prompt:
+    print(json.dumps({'type': 'result', 'is_error': True, 'subtype': 'success', 'usage': usage, 'total_cost_usd': 0.25,
+                      'result': "API Error: the model can't help with this. Learn more: https://www.anthropic.com/legal/aup Details: `[general_harms]`"}))
+    sys.exit(1)
 stop = 'refusal' if 'REFUSE' in prompt else 'max_tokens' if 'LONG' in prompt else 'end_turn'
 print(json.dumps({'type': 'system'}))
 if 'TURNS' in prompt:
@@ -267,6 +271,16 @@ class BridgeTest(Served):
         self.assertEqual(self.refusal({"messages": [{"role": "user", "content": "HOURS"}]}), 402)   # a spent subscription limit pauses a run, as a used-up cap does
         self.assertEqual(self.meter.report()["tokens_cached"], 3000)
         self.assertEqual(json.loads((self.root / "calls.jsonl").read_text().splitlines()[-1])["error"], "quota_exhausted")
+
+    def test_a_providers_refusal_is_its_own_status_and_is_logged_with_what_it_cost(self):
+        self.assertEqual(self.refusal({"messages": [{"role": "user", "content": "POLICY"}]}), 422)
+        row = json.loads((self.root / "calls.jsonl").read_text().splitlines()[-1])
+        self.assertEqual((row["error"], row["input"], row["cacheWrite"], row["cacheRead"], row["output"]), ("provider_refused", 1000, 2000, 3000, 400))
+        self.assertIn("provider refused", row["detail"])
+        self.assertAlmostEqual(row["listUsd"], ONE_CALL)
+        self.assertEqual((row["costUsd"], row["chargedUsd"]), (0.25, 0.25))   # the higher figure, as for a reply
+        self.assertEqual(self.meter.report()["usd"], 0.25)
+        self.assertEqual(self.made(), 1)
 
     def test_the_status_pages_the_squad_reads(self):
         with urllib.request.urlopen(self.url + "/props", timeout=10) as response:

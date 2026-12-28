@@ -699,6 +699,14 @@ int main()
         p.scaffold[0].content = largeFacade;
         CHECK(checkWebScaffoldImports(p).empty());
 
+        // An empty collection declares a shape; a filled one is data a stub has no business holding.
+        p.scaffold[0].content = "export const COURT_WIDTH = undefined;\nexport const byId = new Map();\nexport const seen = new Set( );\nexport function getBounds() { return {}; }\n";
+        CHECK(checkWebScaffoldImports(p).empty());
+        for (const char* filled : {"new Map([[1, 2]])", "new Set(COURT_WIDTH)"}) {
+            p.scaffold[0].content = std::string{"export const COURT_WIDTH = [];\nexport const byId = new Map();\nexport const held = "} + filled + ";\nexport function getBounds() { return {}; }\n";
+            CHECK(!checkWebScaffoldImports(p).empty());
+        }
+
         // Structural implementation logic inside a stub (even short or single-line minified) MUST be refused
         p.scaffold[0].content = "export const COURT_WIDTH = undefined;\nexport function getBounds() { const m = new Map(); for (let i = 0; i < 3; ++i) m.set(i, i); return m; }\n";
         const auto implProbs = checkWebScaffoldImports(p);

@@ -33,7 +33,7 @@ DIVIDING RULES
 - A module is a unit of WORK and of testing, not a file: the harness names its source and test files from its id (the page is `index.html`), so name none. How the result is delivered (one script, one page) is done by assembling the modules at the end, and is never a reason not to divide.
 - A module that holds more than one responsibility a person could test on its own MUST say divide, however small you estimate it: a driving game is a world, a vehicle, a camera, rendering, input, a head-up display and one entry that owns the loop, each its own module.
 - Keep the root application orchestrator / entry loop cohesive (1–2 modules wired directly to real sibling APIs); do NOT fragment orchestration into many tiny pass-through micro-modules (`initializer`, `updater`, `wiring`, `reset`, `eventbus`) whose unit tests only exercise mocked contexts.
-- In `Provides:`, be explicit about parameter object shapes (flat vs nested properties, array `[x,y,z]` vs `{x,y,z}`) so callers and implementations never drift across module boundaries.
+- In `Provides:`, be explicit about object shapes, taken and returned (flat vs nested properties, array `[x,y,z]` vs `{x,y,z}`): a returned record lists every field by name (`-> {items, selected}`), because a caller knows no more of it than that line says.
 - Size decides too: a module you estimate over 3500 tokens is divided whatever its Split line says, so say `Split: divide` for it yourself and give the reason. A `Split: write` whose reason only restates a directive (the delivery, the stack) is likewise divided: directives are never a reason to divide or not to divide.
 
 WORKED EXAMPLE

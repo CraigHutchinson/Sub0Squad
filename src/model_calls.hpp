@@ -32,7 +32,8 @@ struct ModelCall
     int attempt = 1, turn = 0;
 };
 
-/// A provider that stopped answering this job (`providerStop`: a used-up cap, quota or subscription limit, a refused key) is the end of the job, whatever
+/// A provider that stopped answering this job (`providerStop`: a used-up cap, quota or subscription limit, a refused key, or a request refused under its
+/// usage policy) is the end of the job, whatever
 /// the role made of it: a reviewer's "not reviewed", a loop's "no corrections" or a file kept from an earlier turn is not a judgement. One owner for every
 /// role: `noteEngineError` remembers the first such error, no call is made after it, and `providerBound`, around each role's whole run, ends the job as
 /// stopped (exit 2, the class in its result), so the workflow pauses and the resumed job runs again with the replies it had

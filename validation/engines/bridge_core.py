@@ -19,7 +19,7 @@ SOCKET_TIMEOUT = 600
 COUNTERS = ("calls", "tokens_in", "tokens_out", "tokens_cached", "tokens_cache_write")
 LOOPBACK_HOSTS = ("127.0.0.1", "localhost")
 MAX_BODY = 8 * 1024 * 1024
-STATUS = {"quota_exhausted": 402, "rate_limited": 429, "auth_required": 401, "engine_timeout": 504}
+STATUS = {"quota_exhausted": 402, "rate_limited": 429, "auth_required": 401, "engine_timeout": 504, "provider_refused": 422}
 DATA_URI = re.compile(r"^data:(image/(?:png|jpeg|gif|webp));base64,([A-Za-z0-9+/=]+)$")
 CONTINUE_PROMPT = (
     "Your last reply above is unfinished. Output only what comes next, starting exactly where it stops: "

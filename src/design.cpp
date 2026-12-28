@@ -396,38 +396,219 @@ std::vector<std::string> uncalledNewModules(const std::vector<std::pair<std::str
     return out;
 }
 
-std::vector<std::string> lostByRevision(std::string_view document, std::string_view revised)
+namespace {
+
+struct TextSection
 {
-    std::set<std::string> held;
-    std::istringstream lines{std::string{document}};
-    for (std::string line; std::getline(lines, line);)
-        if (line.starts_with("#")) held.insert(line.substr(0, line.find_last_not_of(" \t\r") + 1));
-    for (std::size_t open = document.find('`'); open != std::string_view::npos;) {
-        const std::size_t close = document.find('`', open + 1);
-        if (close == std::string_view::npos) break;
-        if (close > open + 1 && document.substr(open, close - open).find('\n') == std::string_view::npos) held.insert(std::string{document.substr(open, close - open + 1)});
-        open = document.find('`', close + 1);
+    std::string heading, text;   // the heading line without trailing blanks ("" before the first one); the whole section, heading included
+};
+
+/// `text` cut at its headings. A `#` line inside a code fence is none.
+std::vector<TextSection> sectionsOf(std::string_view text)
+{
+    std::vector<TextSection> out{{}};
+    bool fenced = false;
+    for (std::size_t start = 0; start < text.size();) {
+        const auto end = std::min(text.find('\n', start), text.size());
+        const std::string_view line = text.substr(start, end - start);
+        start = end + 1;
+        if (trimmed(line).starts_with("```")) fenced = !fenced;
+        else if (!fenced && line.starts_with("#")) out.push_back({std::string{line.substr(0, line.find_last_not_of(" \t\r") + 1)}, {}});
+        out.back().text += std::string{line} + "\n";
     }
-    const auto numbers = [](std::string_view text) {
-        std::set<std::string> out;
-        std::string run;
-        for (const char c : std::string{text} + " ") {
-            if (std::isdigit(static_cast<unsigned char>(c)) != 0 || (c == '.' && !run.empty())) run += c;
-            else {
-                while (!run.empty() && run.back() == '.') run.pop_back();
-                if (!run.empty()) out.insert(run);
-                run.clear();
-            }
-        }
-        return out;
+    return out;
+}
+
+/// The identifiers of `text`.
+std::set<std::string> identifiersOf(std::string_view text)
+{
+    std::set<std::string> out;
+    std::string word;
+    const auto take = [&] {
+        if (!word.empty() && std::isdigit(static_cast<unsigned char>(word.front())) == 0) out.insert(word);
+        word.clear();
     };
+    for (const char c : text) {
+        if (std::isalnum(static_cast<unsigned char>(c)) != 0 || c == '_' || c == '$') word += c;
+        else take();
+    }
+    take();
+    return out;
+}
+
+/// The numbers of `text`.
+std::set<std::string> numbersOf(std::string_view text)
+{
+    std::set<std::string> out;
+    std::string run;
+    for (const char c : std::string{text} + " ") {
+        if (std::isdigit(static_cast<unsigned char>(c)) != 0 || (c == '.' && !run.empty())) run += c;
+        else {
+            while (!run.empty() && run.back() == '.') run.pop_back();
+            if (!run.empty()) out.insert(run);
+            run.clear();
+        }
+    }
+    return out;
+}
+
+/// What `part` of a document holds that `revised` does not.
+std::vector<std::string> missingFrom(std::string_view part, std::string_view revised)
+{
+    std::set<std::string> headings, spans;
+    for (const TextSection& s : sectionsOf(part))
+        if (!s.heading.empty()) headings.insert(s.heading);
+    for (std::size_t open = part.find('`'); open != std::string_view::npos;) {
+        const std::size_t close = part.find('`', open + 1);
+        if (close == std::string_view::npos) break;
+        if (close > open + 1 && part.substr(open, close - open).find('\n') == std::string_view::npos) spans.insert(std::string{part.substr(open, close - open + 1)});
+        open = part.find('`', close + 1);
+    }
     std::vector<std::string> lost;
-    for (const auto& item : held)
-        if (revised.find(item) == std::string_view::npos) lost.push_back(item);
-    const auto kept = numbers(revised);
-    for (const auto& number : numbers(document))
+    for (const auto& heading : headings)
+        if (revised.find(heading) == std::string_view::npos) lost.push_back(heading);
+    const auto named = identifiersOf(revised);
+    for (const auto& span : spans) {
+        const auto inside = identifiersOf(span);
+        const bool gone = inside.empty() ? revised.find(span) == std::string_view::npos
+                                         : std::ranges::any_of(inside, [&](const std::string& name) { return !named.contains(name); });
+        if (gone) lost.push_back(span);
+    }
+    const auto kept = numbersOf(revised);
+    for (const auto& number : numbersOf(part))
         if (!kept.contains(number)) lost.push_back(number);
     return lost;
+}
+
+}  // namespace
+
+std::vector<std::string> lostByRevision(std::string_view document, std::string_view revised) { return missingFrom(document, revised); }
+
+Revision keepRevision(std::string_view document, std::string_view revised)
+{
+    const std::vector<TextSection> was = sectionsOf(document);
+    std::vector<TextSection> now = sectionsOf(revised);
+    const auto in = [](const std::vector<TextSection>& sections, const std::string& heading) {
+        return std::ranges::find(sections, heading, &TextSection::heading) - sections.begin();
+    };
+    const auto has = [&](const std::vector<TextSection>& sections, const std::string& heading) { return in(sections, heading) < std::ssize(sections); };
+    std::size_t headings = 0, stand = 0;
+    for (const TextSection& s : was)
+        if (!s.heading.empty()) {
+            ++headings;
+            stand += has(now, s.heading) ? 1 : 0;
+        }
+    if (stand * 2 < headings) return {std::string{document}, missingFrom(document, revised)};
+    Revision out;
+    std::vector<bool> takenBack(was.size(), false);
+    for (std::size_t i = 0; i < was.size(); ++i) {
+        const auto lost = missingFrom(was[i].text, revised);
+        if (lost.empty()) continue;
+        out.lost.insert(out.lost.end(), lost.begin(), lost.end());
+        takenBack[i] = true;
+    }
+    if (out.lost.empty()) return {std::string{revised}, {}};
+    std::ptrdiff_t after = 0;   // where in `now` the section after the last one of `was` belongs
+    for (std::size_t i = 0; i < was.size(); ++i) {
+        const auto at = in(now, was[i].heading);
+        if (at < std::ssize(now)) {
+            if (takenBack[i]) now[static_cast<std::size_t>(at)].text = was[i].text;
+            after = at + 1;
+            continue;
+        }
+        if (!takenBack[i]) continue;   // the preamble of a reply that has none of its own
+        // One new heading where this one was, and the next is where the next was: it was renamed, and gives its place back.
+        const bool renamed = after < std::ssize(now) && !has(was, now[static_cast<std::size_t>(after)].heading) &&
+                             (i + 1 == was.size() ? after + 1 == std::ssize(now) : after + 1 < std::ssize(now) && now[static_cast<std::size_t>(after + 1)].heading == was[i + 1].heading);
+        if (renamed) now[static_cast<std::size_t>(after)] = was[i];
+        else now.insert(now.begin() + after, was[i]);
+        ++after;
+    }
+    for (const TextSection& s : now) {
+        if (!out.text.empty() && !out.text.ends_with('\n')) out.text += '\n';
+        out.text += s.text;
+    }
+    if (!revised.ends_with('\n') && out.text.ends_with('\n')) out.text.pop_back();
+    return out;
+}
+
+std::string flattenedIds(std::string_view reply, const std::string& parent, const std::set<std::string>& known)
+{
+    std::set<std::string> written;
+    for (const DesignModule& m : parseModules(reply)) written.insert(m.id);
+    const auto shortName = [](const std::string& id) { return id.substr(id.rfind('.') + 1); };
+    std::map<std::string, std::string> renamed;
+    for (const std::string& id : written) {
+        if (!id.starts_with(parent + ".") || id.find(' ') != std::string::npos || id.find('.', parent.size() + 1) == std::string::npos) continue;
+        const std::string name = shortName(id), flat = parent + "." + name;
+        if (name == "test" || name == "tests") continue;
+        bool taken = known.contains(flat) || std::ranges::any_of(written, [&](const std::string& other) { return other != id && shortName(other) == name; });
+        for (std::string between = parentOf(id); between != parent; between = parentOf(between)) taken = taken || written.contains(between) || known.contains(between);
+        if (!taken) renamed.emplace(id, flat);
+    }
+    const auto part = [](char c) { return std::isalnum(static_cast<unsigned char>(c)) != 0 || c == '_' || c == '-' || c == '.'; };
+    std::string out;
+    for (std::size_t at = 0; at < reply.size();) {
+        if (!part(reply[at])) { out += reply[at++]; continue; }
+        std::size_t end = at;
+        while (end < reply.size() && part(reply[end])) ++end;
+        std::string token{reply.substr(at, end - at)}, after;
+        while (token.ends_with('.')) { after += '.'; token.pop_back(); }
+        const auto found = renamed.find(token);
+        out += (found == renamed.end() ? token : found->second) + after;
+        at = end;
+    }
+    return out;
+}
+
+bool notePageOwner(std::string& document, std::vector<DesignModule>& modules, std::size_t owner, std::string_view entryFile)
+{
+    static constexpr std::string_view kMark = "Page owner: ";
+    const auto unmarked = [](std::string_view text) {
+        std::string out;
+        for (std::size_t start = 0; start < text.size();) {
+            const auto end = std::min(text.find('\n', start), text.size());
+            if (const std::string_view line = text.substr(start, end - start); !line.starts_with(kMark))
+                out += std::string{line} + (end < text.size() ? "\n" : "");
+            start = end + 1;
+        }
+        while (out.ends_with('\n') && !text.ends_with('\n')) out.pop_back();
+        return out;
+    };
+    // A sentence that names the file and says who owns or writes it.
+    const auto claims = [&](std::string_view text) {
+        static const std::regex owning(R"(\b(?:owns?|owned|owner|writes?|written)\b)", std::regex::icase);
+        for (std::size_t start = 0; start < text.size();) {
+            std::size_t end = start;
+            while (end < text.size() && text[end] != '\n' && !((text[end] == '.' || text[end] == ';') && (end + 1 == text.size() || text[end + 1] == ' '))) ++end;
+            const std::string sentence{text.substr(start, end - start)};
+            if (sentence.find(entryFile) != std::string::npos && std::regex_search(sentence, owning)) return true;
+            start = end + 1;
+        }
+        return false;
+    };
+    if (entryFile.empty() || owner >= modules.size()) return false;
+    const std::string was = document;
+    bool changed = false;
+    document = unmarked(document);
+    for (std::size_t i = 0; i < modules.size(); ++i) {
+        DesignModule& m = modules[i];
+        const std::string prose = unmarked(m.prose);
+        std::string note;
+        if (i != owner && (claims(prose) || claims(m.provides)))
+            note = std::string{kMark} + std::string{entryFile} + " is written by " + modules[owner].id + ", not by " + m.id +
+                   ". What this section says of that file is what " + m.id + " builds and exports for " + modules[owner].id + " to put there.";
+        const std::string told = note.empty() ? prose : prose + "\n" + note;
+        changed = changed || told != m.prose;
+        m.prose = told;
+        if (note.empty()) continue;
+        const std::string heading = "## " + m.id + "\n";
+        std::size_t at = document.starts_with(heading) ? 0 : document.find("\n" + heading);
+        if (at == std::string::npos) continue;
+        at += document[at] == '\n' ? 1 : 0;
+        document.insert(at + heading.size(), note + "\n");
+    }
+    return changed || document != was;
 }
 
 std::string unsaidPoints(std::string_view already, std::string_view round)

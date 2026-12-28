@@ -107,7 +107,9 @@ int providerBound(const std::function<int()>& role)
     const int code = role();
     const auto stopped = providerStopped();
     if (!stopped) return code;
-    std::println(stderr, "the provider stopped answering, so this job judged nothing: {}", providerStopError());
+    std::println(stderr, "{}, so this job judged nothing: {}",
+                 *stopped == FailureClass::providerRefused ? "the provider refused a request under its usage policy, which is not asked again" : "the provider stopped answering",
+                 providerStopError());
     (void)publishResult(std::format("{{\"failureClass\":\"{}\"}}", toString(*stopped)));
     return 2;
 }

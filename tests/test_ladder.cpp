@@ -185,6 +185,18 @@ int main(int argc, char** argv)
         CHECK_EQ(flaky.requestCount(), static_cast<std::size_t>(1));
         CHECK(!fs::exists(d502 / "plan.json"));
     }
+    {   // A provider's refusal (the bridge's 422) is not a passing fault: a hosted engine is asked once, where a 502 would be asked three times.
+        const fs::path dRefused = makeTempDir("ladder-l0-refused");
+        adoptKits(dRefused);
+        fake::Reply no;
+        no.status = 422;
+        no.content = "provider_refused: the model's provider refused this request under its usage policy";
+        fake::Engine refusing({no, {recorded}});
+        const int rc = runLlmPlanner({"--workflow-dir", dRefused.string(), "--engine", refusing.profile() + ",offmachine=1", "--request", "write a hello world program in C++", "--max-turns", "4", "--timeout", "30"});
+        CHECK_EQ(rc, 2);
+        CHECK_EQ(refusing.requestCount(), static_cast<std::size_t>(1));
+        CHECK(!fs::exists(dRefused / "plan.json"));
+    }
     if (argc > 1) { rungsUnderBothEngines(argv[1]); helloCostsWhatItDoes(argv[1]); }
     return finish();
 }

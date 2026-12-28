@@ -43,6 +43,7 @@ enum class FailureClass
     workspaceCorrupt,
     toolMissing,
     gateLost,
+    providerRefused,   // the model's provider declined the request under its usage policy: asking again cannot help (harness axis: the owner decides)
 };
 
 /// Maps a failure class to its broad routing axis.
@@ -61,11 +62,12 @@ enum class FailureClass
 [[nodiscard]] std::optional<FailureClass> parseFailureClass(std::string_view text) noexcept;
 
 /// What an engine's or provider's error text says went wrong: a rate limit, a used-up quota (a subscription's spent 5-hour or weekly limit included), a
-/// refused key, or an engine that is down.
+/// refused key, a request the provider refused under its usage policy, or an engine that is down.
 [[nodiscard]] FailureClass classifyProviderError(std::string_view message);
 
-/// The class of an engine error that only the owner or time can cure (`quotaExhausted`, `authRequired`): every later call would meet it too. nullopt for any
-/// other error. HTTP 402 is a cap or quota, 401 and 403 a refused key; a spent limit is known by its words, whatever status carried them.
+/// The class of an engine error that ends the job's calls, since only the owner or time can cure it: `quotaExhausted` and `authRequired`, which every later
+/// call would meet too, and `providerRefused`, which the same request would meet again. nullopt for any other error. HTTP 402 is a cap or quota, 401 and
+/// 403 a refused key; a spent limit and a refusal are known by their words, whatever status carried them.
 [[nodiscard]] std::optional<FailureClass> providerStop(std::string_view error);
 
 }  // namespace sub0squad

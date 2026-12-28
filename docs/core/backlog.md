@@ -44,9 +44,9 @@ run, calc-haiku-full-12/13/14 (US$1.15 / 0.66 / 0.85). No measurable time gain o
 - C. Reorder prompts within roles so stable text comes first: at most US$0.05 beyond B, days of work and the prompts proved again. Qwen already reuses 95 to 99%.
 - D. Messages API with the tail left uncached: at most US$0.08 beyond B, plan calls only; needs a new transport and an API key.
 
-**A refused engine call reads as a failed plan** (lylat-haiku-full-1, 2026-12-28): Haiku's safety check refused the plan review twice (`general_harms`, HTTP 502
-from the bridge). The planner held the plan, said "unresolved blocking findings" though no review had run, and the plan was written again. Say that the review was
-refused, and do not rewrite a plan nobody judged. Do not reword prompts to get past the check without the owner.
+**A refused plan review still prints as a held plan** (lylat-haiku-full-1): the job now ends as `provider_refused`, nothing is asked again and the workflow pauses,
+but `planner_review.cpp` still says "unresolved blocking findings" first though no review ran. Say that the review was refused. Do not reword prompts to get past
+the check without the owner.
 
 ## Proofs that need a model (each on the owner's request)
 

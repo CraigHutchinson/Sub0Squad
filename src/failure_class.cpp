@@ -17,7 +17,7 @@ struct FailureClassMeta
     FailureCategory category;
 };
 
-constexpr std::array<FailureClassMeta, 23> kFailureTable{{
+constexpr std::array<FailureClassMeta, 24> kFailureTable{{
     {FailureClass::quotaExhausted, "quota_exhausted", FailureCategory::provider},
     {FailureClass::rateLimited, "rate_limited", FailureCategory::provider},
     {FailureClass::authRequired, "auth_required", FailureCategory::provider},
@@ -41,6 +41,7 @@ constexpr std::array<FailureClassMeta, 23> kFailureTable{{
     {FailureClass::workspaceCorrupt, "workspace_corrupt", FailureCategory::harness},
     {FailureClass::toolMissing, "tool_missing", FailureCategory::harness},
     {FailureClass::gateLost, "gate_lost", FailureCategory::harness},
+    {FailureClass::providerRefused, "provider_refused", FailureCategory::harness},
 }};
 
 const FailureClassMeta& metaFor(FailureClass fc) noexcept
@@ -63,6 +64,9 @@ bool hasAny(const std::string& text, std::initializer_list<std::string_view> nee
     return std::ranges::any_of(needles, [&](std::string_view needle) { return text.contains(needle); });
 }
 
+/// A provider declining a request under its usage policy: the bridge's own class word, or the link the provider's message carries.
+bool policyRefusal(const std::string& lower) { return hasAny(lower, {"provider_refused", "anthropic.com/legal/aup"}); }
+
 /// A subscription's spent allowance, as the providers' command lines say it ("You've hit your 5-hour limit · resets 12:30am", "weekly limit reached").
 bool spentLimit(const std::string& lower)
 {
@@ -76,6 +80,7 @@ bool spentLimit(const std::string& lower)
 FailureClass classifyProviderError(std::string_view message)
 {
     const std::string lower = lowered(message);
+    if (policyRefusal(lower)) return FailureClass::providerRefused;
     if (spentLimit(lower)) return FailureClass::quotaExhausted;
     if (hasAny(lower, {"rate_limit", "rate limit", "429", "too many requests"})) return FailureClass::rateLimited;
     if (hasAny(lower, {"quota", "credit", "billing", "resource_exhausted"})) return FailureClass::quotaExhausted;
@@ -86,6 +91,7 @@ FailureClass classifyProviderError(std::string_view message)
 std::optional<FailureClass> providerStop(std::string_view error)
 {
     const std::string lower = lowered(error);
+    if (policyRefusal(lower)) return FailureClass::providerRefused;
     if (hasAny(lower, {"http 402", "quota", "resource_exhausted"}) || spentLimit(lower)) return FailureClass::quotaExhausted;
     if (hasAny(lower, {"http 401", "http 403"})) return FailureClass::authRequired;
     return std::nullopt;

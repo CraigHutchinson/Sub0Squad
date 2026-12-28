@@ -20,8 +20,14 @@ int main()
         for (const char* text : {"engine returned HTTP 502: bad gateway", "engine returned HTTP 429: all bridge slots busy", "the reply reached its token limit", "rate limit, try later", ""})
             CHECK(!sub0squad::providerStop(text));
         CHECK(sub0squad::classifyProviderError("429 rate limit") == FailureClass::rateLimited);
+        // The provider's refusal is its own class, ends the job's calls and is no passing fault, however it is worded or carried.
+        for (const char* text : {"engine returned HTTP 422: {\"error\": \"provider_refused: the model's provider refused this request\"}",
+                                 "API Error: the model can't help with this.\n\nLearn more: https://www.anthropic.com/legal/aup"}) {
+            CHECK(sub0squad::providerStop(text) == FailureClass::providerRefused);
+            CHECK(sub0squad::classifyProviderError(text) == FailureClass::providerRefused);
+        }
     }
-    constexpr std::array<FailureClass, 23> kAllClasses{{
+    constexpr std::array<FailureClass, 24> kAllClasses{{
         FailureClass::quotaExhausted,
         FailureClass::rateLimited,
         FailureClass::authRequired,
@@ -45,6 +51,7 @@ int main()
         FailureClass::sameFailures,
         FailureClass::toolMissing,
         FailureClass::gateLost,
+        FailureClass::providerRefused,
     }};
 
     for (const FailureClass fc : kAllClasses) {
@@ -78,6 +85,7 @@ int main()
     CHECK(burnsTaskAttempt(FailureClass::sameFailures));
     CHECK(failureCategory(FailureClass::toolMissing) == FailureCategory::harness);
     CHECK(failureCategory(FailureClass::gateLost) == FailureCategory::harness);
+    CHECK(failureCategory(FailureClass::providerRefused) == FailureCategory::harness);
     CHECK(!burnsTaskAttempt(FailureClass::toolMissing) && !burnsTaskAttempt(FailureClass::gateLost));
 
     // The test-intent rule's refusal is the worker's: a test that does not do what it says spends a pass.

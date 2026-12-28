@@ -164,7 +164,7 @@ Separating **why the engine failed** from **why the work failed** is the foundat
 |---|---|---|---|
 | **Provider Fault** | `quota_exhausted`, `rate_limited`, `auth_required`, `engine_unavailable`, `engine_timeout`, `protocol_error`, `adapter_missing` | **No** (bounded by a separate `maxProviderRetries` guard) | Update `EngineHealthStore` (`cooldown` on `rate_limited`/`unavailable`, `exhausted` on `quota_exhausted`/`auth_required`); select next healthy sibling in the same rung; if none remain, check lower-cost/fallback rung or **pause** (GW13) with an owner inbox request. |
 | **Task Fault** | `compile_error`, `test_failure`, `interface_gap`, `near_pass`, `stuck_near_pass`, `oversize`, `format_error`, `scope_violation`, `unaccepted_section` | **Yes** | Standard Squad self-healing ladder: mend → local retry → `think` / `sections` / `decompose` → `reviseTests` / `rearchitect` → **vertical escalation** to next rung (if allowed). |
-| **Harness Fault** | `harness_defect`, `workspace_corrupt` | **No** | Loud failure / pause for owner; never silently retried on a more expensive frontier engine. |
+| **Harness Fault** | `harness_defect`, `workspace_corrupt`, `provider_refused` (the request was refused under the provider's usage policy: not asked again, no engine penalty) | **No** | Loud failure / pause for owner; never silently retried on a more expensive frontier engine. |
 
 ### 5.2 Engine Ladder Configuration (`ladder-1`)
 
