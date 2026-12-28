@@ -740,6 +740,8 @@ const compare = async () => {
     }
   }
 };
+// A focused text field would take these keys as typing, and the screenshot would show it: they are for what the page itself listens to.
+await page.eval(() => { const field = document.activeElement; if (field?.matches('input, textarea, select, [contenteditable]')) field.blur(); });
 for (const key of ['ArrowUp', 'ArrowRight', ' ', 'w', 'd']) { await page.keyDown(key); await new Promise((r) => setTimeout(r, 100)); await compare(); await page.keyUp(key); }
 await new Promise((r) => setTimeout(r, 700));
 await compare();

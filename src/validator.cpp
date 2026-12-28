@@ -748,6 +748,8 @@ static int llmValidator(const std::vector<std::string>& args)
     };
 
     // `disputed`: the findings of an earlier review, with why the repair engineer found nothing to repair in them; the reviewer judges again knowing both.
+    std::string judged;                 // what the last verdict was given on: the turn and every screenshot
+    VisualReviewOutcome judgedOutcome;
     const auto runVisualReview = [&](const std::string& tag, const std::string& disputed = {}) -> VisualReviewOutcome {
         VisualReviewOutcome out;
         const auto imgs = collectDriveImages(project);
@@ -770,6 +772,10 @@ static int llmValidator(const std::vector<std::string>& args)
             uris.push_back(uri);
         }
         if (!disputed.empty()) vu << "\n" << disputed;
+        // The same page shown the same way is not judged again: a second opinion on it is noise, and one failed a finished run on it (calc-haiku-full-12).
+        std::string shown = vu.str();
+        for (const std::string& uri : uris) shown += uri;
+        if (shown == judged) return judgedOutcome;
         ++calls;
         const std::vector<ChatMessage> msgs{
             {"system", renderPrompt("validator/visual-review-system", surfaceWords)},
@@ -801,6 +807,8 @@ static int llmValidator(const std::vector<std::string>& args)
             (void)runStore->putItem("issues", "visual-reviewer", iss);
             (void)runStore->setState(vik, sub0canvas::ItemState::open, "visual-reviewer", "visual review found blocking/major defects");
         }
+        judged = std::move(shown);
+        judgedOutcome = out;
         return out;
     };
 
