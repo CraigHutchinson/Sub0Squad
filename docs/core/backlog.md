@@ -32,6 +32,9 @@ each hosted rung needs the owner's go-ahead and cap ([claude endpoint review](..
 then one Sonnet check and one Opus check, in that order. Larger models get a minimal set of calculator runs unless their findings justify more: the
 cheaper model weeds out the harness's faults first. Every run is still reviewed by us, as before ([run fault classes](../sessions/run-fault-classes-2026-12-24.md)).
 
+**Parked by the owner (2026-12-28): a reasoning-effort lever**, set by task and role (card drafting and audits are the candidates: hidden reasoning is about
+three quarters of output tokens on Haiku, and `claude_bridge.py` ignores `enable_thinking: false`). Not before the current variables settle.
+
 ## Proofs that need a model (each on the owner's request)
 
 A module-planned run since the planner changes of 2026-12-23; qwen elements E2 to E7 ([qwen-element-tests](../proving/qwen-element-tests.md)); real `iterative`
