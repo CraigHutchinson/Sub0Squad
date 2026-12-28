@@ -515,6 +515,13 @@ int main()
         for (const char* own : {"openPage({ html: '<a, path: b>' })", "openPage({ path: 'other.html' })", "openPage({ path })", "const withPage = (options) => openPage(options);\nwithPage({ html: OWN_PAGE });",
                                 "options.url = address;\nawait openPage(options);", "openPage({ ...{ html: OWN_PAGE } })", "function openPage(options) { return own(options); }\nopenPage(size);", "openPage({ html: OWN_PAGE, width: 3 })"})
             CHECK(!unpassablePageTest(plan, "tests/keys.test.mjs", own));
+        // The kits' helpers over openPage open the same page, where the file imports them.
+        for (const char* helper : {"openMeasured", "withMeasured", "withPage"}) {
+            const std::string name = helper, imported = "import { " + name + " } from './helpers/measure.mjs';\n";
+            const auto refused = unpassablePageTest(plan, "tests/keys.test.mjs", imported + "await " + name + "({ width: 300 });");
+            CHECK(refused && refused->rule == "page-later");
+            CHECK(!unpassablePageTest(plan, "tests/keys.test.mjs", imported + "await " + name + "({ path: 'other.html' });"));
+        }
         plan.items[2].deps.clear();   // the page does not wait for the module: the module can wait for it
         CHECK(!unpassablePageTest(plan, "tests/keys.test.mjs", "openPage()"));
         CHECK_EQ(testImportWaits(plan, "dev-keys", {"await openPage({ path: 'index.html' });"}), std::vector<std::string>{"dev-page"});

@@ -77,8 +77,8 @@ static void amended()
     const std::string lockBrief = "getLockOnTarget() returns {id, progress, targetPosition} for the HUD.\n";
     const std::string lockDesign = "## app\nGame\n## app.weapons\nProvides: getLockOnTarget() -> {id, progress}|null;\n";
     const DesignTexts lockAmended = amendTexts({lockBrief, lockDesign}, lock);
-    CHECK(contains(lockAmended.brief, "- getLockOnTarget() -> {id, progress, targetPosition}|null;\n"));
-    CHECK(!contains(lockAmended.brief, "null; | getLockOnTarget()"));
+    CHECK(contains(lockAmended.design, "Provides: getLockOnTarget() -> {id, progress, targetPosition}|null;\n"));   // the signature is corrected where it is stated
+    CHECK(lockAmended.brief == lockBrief);                                                                          // and not noted a second time above the brief
     CHECK(!contains(lock[0].outcome, "null; | getLockOnTarget()"));
 
     auto ambiguous = finding("brief", "major", {"absent | unknown | something"});
@@ -130,13 +130,18 @@ static void designAmended()
                                                                                      {"shows `no such text` | shows `enter two numbers`", "not in the design"},
                                                                                      {"it keeps 3 rows | it keeps 7 rows", "does not state `7`"},
                                                                                      {"abc` in a field | abc` in a field with \"some words\"", "does not state `some words`"},
-                                                                                     {"run(a, b) | run(a)", "heading or facts"},
+                                                                                     {"run(a, b) | walk(a, b)", "heading or facts"},
                                                                                      {"a page with 3 rows | a page with 12 rows", "the request"},
                                                                                      {"Observable: it keeps 3 rows | it keeps 3 rows", "heading or facts"},
                                                                                      {"no bar", "it is not"}}) {
         const DesignAmendment refused = amendDesign(design, brief, {edit});
         CHECK(refused.design == design && refused.made.empty() && refused.refused.size() == 1 && contains(refused.refused[0], why));
     }
+    // A signature may be corrected, in every place that states it; what a module offers may not change (lylat-qwen-max-polish-1: the review's corrections).
+    const std::string offers = "## app.a\nProvides: get() -> {id, at}|null; set(v)\n## app.b\nIt calls get() -> {id, at}|null each frame.\n";
+    const DesignAmendment corrected = amendDesign(offers, brief, {"get() -> {id, at}|null | get() -> {id, at, to}|null"});
+    CHECK(corrected.made.size() == 1 && corrected.design == "## app.a\nProvides: get() -> {id, at, to}|null; set(v)\n## app.b\nIt calls get() -> {id, at, to}|null each frame.\n");
+    for (const char* other : {"set(v) | set(v); reset()", "; set(v) | ", "set(v) | put(v)"}) CHECK(amendDesign(offers, brief, {other}).design == offers);
     // A finding's edit is made in whichever document it quotes, in both where both say it; one made in the design is not noted above the brief, which was right.
     std::vector<PlanFinding> found{{"brief-errata", "brief", "major", "the design's message is not the brief's", {"it shows `invalid input` | it shows `enter two numbers`"}}};
     const DesignTexts left = amendTexts({brief, design}, found);

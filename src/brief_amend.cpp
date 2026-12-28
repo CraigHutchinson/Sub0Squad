@@ -2,6 +2,7 @@
 
 #include "sub0squad/design.hpp"
 
+#include <ranges>
 #include <algorithm>
 #include <cctype>
 #include <format>
@@ -203,6 +204,29 @@ std::string make(Parts& parts, const Edit& edit)
     return {};
 }
 
+/// The names a `Provides:` line offers: the first of each entry and every one that is called. An entry's parameters and result are not among them, so a
+/// review may correct a signature; adding, renaming or removing what a module offers changes its facts.
+std::string offeredBy(std::string_view line)
+{
+    std::set<std::string, std::less<>> names;
+    std::string word;
+    int depth = 0;
+    bool entry = true;   // the next word opens an entry
+    for (std::size_t i = line.find(':') + 1; i <= line.size(); ++i) {
+        const char c = i < line.size() ? line[i] : ';';
+        if (std::isalnum(static_cast<unsigned char>(c)) != 0 || c == '_') { word += c; continue; }
+        if (!word.empty() && (c == '(' || (entry && depth == 0))) names.insert(word);
+        if (!word.empty() && depth == 0) entry = false;
+        word.clear();
+        if (c == '(' || c == '{' || c == '[') ++depth;
+        else if (c == ')' || c == '}' || c == ']') --depth;
+        else if (depth <= 0 && (c == ';' || c == ',')) entry = true;
+    }
+    std::string out = "Provides:";
+    for (const std::string& name : names) out += ' ' + name;
+    return out;
+}
+
 /// What the harness and the rest of the design read of each module by its place in a line, and the request the design opens with: what no edit may change.
 std::vector<std::string> factsOf(std::string_view design)
 {
@@ -212,7 +236,8 @@ std::vector<std::string> factsOf(std::string_view design)
     for (std::string line; std::getline(lines, line);) {
         if (line.starts_with('#')) request = line == "## app";
         const auto says = [&](std::string_view key) { return line.starts_with(key); };
-        if (request || line.starts_with('#') || says("Needs:") || says("Provides:") || says("Covers:") || says("Split:") || says("Size:") || says("Directive:")) out.push_back(line);
+        if (request || line.starts_with('#') || says("Needs:") || says("Covers:") || says("Split:") || says("Size:") || says("Directive:")) out.push_back(line);
+        else if (says("Provides:")) out.push_back(offeredBy(line));
         else if (says("Observable:") || says("Check:")) out.push_back(line.substr(0, line.find(':')));
     }
     return out;
@@ -235,11 +260,13 @@ std::string makeDesign(std::string& design, std::string_view brief, const Edit& 
     if (edit.from.empty()) return "it is not an unambiguous `<old words> | <new words>`";
     const auto places = placesToEdit(design, edit);
     if (places.empty()) return "its quote is not in the design";
-    if (places.size() > 1) return "its quote is in the design more than once";
+    // A whole signature stated in several places is one fact: every statement of it changes together.
+    static const std::regex signature(R"(^`?[A-Za-z_]\w*\(.*)");
+    if (places.size() > 1 && !std::regex_match(edit.from, signature)) return "its quote is in the design more than once";
     for (const std::string& value : valuesOf(edit.to))
         if (placesOf(brief, value).empty() && placesOf(edit.from, value).empty()) return "the design brief does not state `" + value + "`";
     std::string next = design;
-    next.replace(places[0].first, places[0].second, edit.to);
+    for (const auto& [at, size] : std::views::reverse(places)) next.replace(at, size, edit.to);
     if (factsOf(next) != factsOf(design)) return "it would change a module's heading or facts, or the request";
     design = std::move(next);
     return {};

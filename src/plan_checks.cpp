@@ -212,13 +212,17 @@ std::vector<OpenedPage> pagesOpened(const std::string& file, std::string_view te
         const auto page = opens ? pageOpenedWith(args, elsewhere) : first == std::string_view::npos ? std::nullopt : pageOf(args.substr(first, args.find_last_not_of(" \t\r\n") - first + 1));
         if (page) out.push_back({*page, at, nameSize + args.size() + 2});
     };
-    const std::pair<std::string, bool> calls[] = {{"openPage", true}, {"goto", false}};
+    // The kits' own helpers over `openPage` take its options and open the same page; in a file they are theirs only where it imports them.
+    const std::pair<std::string, bool> calls[] = {{"openPage", true}, {"withPage", true}, {"openMeasured", true}, {"withMeasured", true}, {"goto", false}};
     if (!file.empty()) {
         CodeNames code{file, text};
-        for (const auto& [name, opens] : calls)
-            for (const CodeNames::Site& s : code.of(name))
+        for (const auto& [name, opens] : calls) {
+            const auto sites = code.of(name);
+            if (opens && name != "openPage" && std::ranges::none_of(sites, [](const CodeNames::Site& s) { return s.import; })) continue;
+            for (const CodeNames::Site& s : sites)
                 if (!s.import)
                     if (const auto args = code.argumentsAfter(s.at + name.size())) add(s.at, name.size(), *args, opens);
+        }
     } else
         for (const auto& [name, opens] : calls)
             for (std::size_t at = text.find(name + "("); at != std::string_view::npos; at = text.find(name + "(", at + 1)) {
