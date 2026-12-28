@@ -35,6 +35,19 @@ cheaper model weeds out the harness's faults first. Every run is still reviewed 
 **Parked by the owner (2026-12-28): a reasoning-effort lever**, set by task and role (card drafting and audits are the candidates: hidden reasoning is about
 three quarters of output tokens on Haiku, and `claude_bridge.py` ignores `enable_thinking: false`). Not before the current variables settle.
 
+**Prompt cache layout on the Claude bridge** (Opus design review, 2026-12-28; owner: backlog, not now). Savings are the CLI's API-equivalent US$ per calculator
+run, calc-haiku-full-12/13/14 (US$1.15 / 0.66 / 0.85). No measurable time gain on Claude.
+- A. Five-minute cache lifetime: the CLI writes with a one-hour lifetime (US$0.20/M, not the 0.125 in `prices.json`). Set `FORCE_PROMPT_CACHING_5M=1` in
+  `claude_cli.py` `call()`, assert it in the stand-in CLI test, and warn when `costUsd` and `listUsd` differ by over 2%. Saves 14 to 18%. Probed with three calls:
+  billed equals list price with it set, and later calls still read the cache. Confirm on a Haiku run that reads do not fall by role.
+- B. The harness tells the bridge where the stable text ends (today `Prefixes` learns it from the second call): at most US$0.07. About a day. Revisit after a Sonnet run.
+- C. Reorder prompts within roles so stable text comes first: at most US$0.05 beyond B, days of work and the prompts proved again. Qwen already reuses 95 to 99%.
+- D. Messages API with the tail left uncached: at most US$0.08 beyond B, plan calls only; needs a new transport and an API key.
+
+**A refused engine call reads as a failed plan** (lylat-haiku-full-1, 2026-12-28): Haiku's safety check refused the plan review twice (`general_harms`, HTTP 502
+from the bridge). The planner held the plan, said "unresolved blocking findings" though no review had run, and the plan was written again. Say that the review was
+refused, and do not rewrite a plan nobody judged. Do not reword prompts to get past the check without the owner.
+
 ## Proofs that need a model (each on the owner's request)
 
 A module-planned run since the planner changes of 2026-12-23; qwen elements E2 to E7 ([qwen-element-tests](../proving/qwen-element-tests.md)); real `iterative`
