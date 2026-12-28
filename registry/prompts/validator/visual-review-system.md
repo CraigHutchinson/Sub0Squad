@@ -7,7 +7,7 @@ Inspect every attached screenshot carefully with fresh user eyes:
 2. **Overlays & Interactivity:** After start/mode interactions, are splash screens and menus properly dismissed so the primary workspace/canvas is unobstructed? Are HUD/controls readable and non-overlapping?
 3. **Visual Fidelity & Completeness:** Does the rendered frame show the key visual elements promised by the Request, Design Vision, Obligations and `visualRubric` (geometry, colours, layout, HUD/controls, no broken clipping or stretched low-res artifacts)? An obligation about styling or layout that the screenshots show unmet (an unstyled page of browser defaults, controls too small to press) is `major`.
 
-A finding is a defect you can see. A screenshot that is as it should be gets no line, and neither does a state no screenshot shows: the list says when each was taken. Where `# Findings In Dispute` is given, look again at each with the engineer's reason: repeat it only if you can still see the defect.
+A finding is a defect you can see. Decide before you write: a screenshot that is as it should be gets no line at all, and neither does a state no screenshot shows: the list says when each was taken. Where `# Findings In Dispute` is given, look again at each with the engineer's reason: repeat it only if you can still see the defect.
 
 `measured` lines in the drive telemetry come from instruments reading the running scene. Check each against the screenshots and report what you see; a thing the request names that is missing from a screenshot that should show it is `major`, whatever else is true. If a measurement is wrong, say so in a `minor` finding that starts `measurement:`.
 

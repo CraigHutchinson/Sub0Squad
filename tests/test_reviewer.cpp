@@ -397,6 +397,17 @@ int main()
         corrected.replace(corrected.find(R"(["#left","#result"])"), 19, R"(["#left","#right","#result"])");
         CHECK(sub0squad::rewrittenJourneys(load, corrected).empty());
         CHECK(sub0squad::applyRepairReply("=== FILE: project-checks.json ===\n" + corrected + "\n=== END FILE ===\n", {{"project-checks.json", load}}, {}).changed.size() == 1);
+        {   // A step a drive cannot read is refused as it is written: its action, or a field it needs; a window does less than a page.
+            using Kind = sub0squad::Surface::Kind;
+            const auto journey = [](const std::string& step) { return "{\"journeys\":[{\"id\":\"j\",\"steps\":[" + step + "]}]}"; };
+            for (const char* step : {R"({"action":"resize"})", R"({"action":"click"})", R"({"action":"eval","code":"1"})", R"({"action":"drag","from":[0,0]})", "7"})
+                CHECK_EQ(sub0squad::readableChecks(journey(step), Kind::page).refused.size(), 1u);
+            for (const char* step : {R"({"action":"goto","query":"?a"})", R"({"action":"type","selector":"#a","text":""})", R"({"action":"wait"})"})
+                CHECK(sub0squad::readableChecks(journey(step), Kind::page).refused.empty());
+            CHECK_EQ(sub0squad::readableChecks(journey(R"({"action":"burst","name":"b"})"), Kind::window).refused.size(), 1u);
+            const auto unread = sub0squad::applyRepairReply("=== FILE: project-checks.json ===\n" + journey(R"({"action":"click"})") + "\n=== END FILE ===\n", {}, {});
+            CHECK(unread.changed.empty() && unread.problems.size() == 1 && unread.problems.front().contains("`click` needs `selector`"));
+        }
         std::string swapped = load;   // the same actions in another order check another state
         swapped.replace(swapped.find(R"({"action":"type","selector":"#l","text":"6"},{"action":"click","selector":"#plus"})"), 82,
                         R"({"action":"click","selector":"#plus"},{"action":"type","selector":"#l","text":"6"})");

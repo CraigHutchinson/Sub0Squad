@@ -53,7 +53,18 @@ struct RankedSource
 /// A repair reply read by the library's parser (every reply form it reads) and applied part by part to `files`: a part that cannot apply never costs the ones beside it.
 /// Files in `protectedFiles` (the accepted unit tests) and paths that leave the product are refused, and so is an edit that leaves a validation check file with less
 /// to fail, project checks that cover less (`droppedCoverage`) or a journey whose actions change (`rewrittenJourneys`).
-[[nodiscard]] RepairEdits applyRepairReply(const std::string& reply, const std::map<std::string, std::string>& files, const std::set<std::string>& protectedFiles);
+/// So are project checks that gain a step the `surface`'s drive cannot read (`readableChecks`).
+[[nodiscard]] RepairEdits applyRepairReply(const std::string& reply, const std::map<std::string, std::string>& files, const std::set<std::string>& protectedFiles,
+                                           Surface::Kind surface = Surface::Kind::page);
+
+/// Project checks as they may be written: `text` without the journeys that hold a step the drive of `surface` cannot read (`journeyActions`), and why
+/// each was refused. Text that is not a checks object is left as it is.
+struct ReadableChecks
+{
+    std::string text;
+    std::vector<std::string> refused;
+};
+[[nodiscard]] ReadableChecks readableChecks(std::string_view checks, Surface::Kind surface);
 
 /// A check validation wrote itself (a `sys-*` test or `project-checks.json`): the only files a wrong expectation may be corrected in.
 [[nodiscard]] bool isCheckFile(const std::string& path);

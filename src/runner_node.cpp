@@ -381,6 +381,11 @@ if (checkPath) {   // a check file the drive cannot read fails, named: it is nev
 }
 // What a journey's `expect` may hold, and the shape of each: filled in from journeyExpectFields() (runner.hpp), the one statement of them. A list given as one value is a list of one; any other field or shape fails its journey, named.
 const EXPECT = /*EXPECT*/{};
+// The actions a step may name and the fields each needs: filled in from journeyActions() (runner.hpp), the one statement of them.
+const STEPS = /*STEPS*/{};
+const SHAPES = { string: (v) => typeof v === 'string' && v !== '', number: (v) => typeof v === 'number', array: Array.isArray, value: (v) => v != null };
+const understood = (step) => Object.hasOwn(STEPS, step?.action) &&
+  Object.entries(STEPS[step.action]).every(([names, shape]) => names.split('|').some((name) => SHAPES[shape](step[name])));
 const expectOf = (raw, fails) => {
   const exp = {};
   if (raw === undefined || raw === null) return exp;
@@ -515,10 +520,12 @@ const captureBurst = async (name, count, intervalMs) => {
   writeFileSync(outName, Buffer.from(sheetB64, 'base64'));
 };
 const runStep = async (step, fails, notes) => {
-  const act = step.action || '';
+  const unread = () => fails.push('step not understood, so not run: ' + JSON.stringify(step));
+  if (!understood(step)) { unread(); return; }
+  const act = step.action;
   if (act === 'wait') {
     await new Promise((r) => setTimeout(r, Math.min(3000, Number(step.ms) || 300)));
-  } else if (act === 'goto' && (step.url || step.path || step.query)) {
+  } else if (act === 'goto') {
     const raw = String(step.url || step.path || step.query);
     if (/^https?:/i.test(raw) && !/^https?:\/\/(127\.0\.0\.1|localhost)(:|\/|$)/i.test(raw)) {
       fails.push('goto refuses non-local URL: ' + raw);
@@ -528,7 +535,7 @@ const runStep = async (step, fails, notes) => {
       navigated = true;
       await new Promise((r) => setTimeout(r, 600));
     }
-  } else if ((act === 'click' && step.selector) || (act === 'clickText' && step.text)) {
+  } else if (act === 'click' || act === 'clickText') {
     const target = step.selector || step.text;
     const point = await reachablePoint(act, target).catch(() => null);
     if (!point) {
@@ -538,38 +545,38 @@ const runStep = async (step, fails, notes) => {
       buttonsClicked++;
       await new Promise((r) => setTimeout(r, 150));
     }
-  } else if (act === 'clickAt' && typeof step.x === 'number' && typeof step.y === 'number') {
+  } else if (act === 'clickAt') {
     buttonsClicked++;
     await page.click(await toViewportPt(step.x, step.y));
     await new Promise((r) => setTimeout(r, 150));
-  } else if (act === 'move' && typeof step.x === 'number' && typeof step.y === 'number') {
+  } else if (act === 'move') {
     await page.move(await toViewportPt(step.x, step.y));
     await new Promise((r) => setTimeout(r, 80));
-  } else if (act === 'drag' && Array.isArray(step.from) && Array.isArray(step.to)) {
+  } else if (act === 'drag') {
     const a = await toViewportPt(Number(step.from[0]), Number(step.from[1]));
     const b = await toViewportPt(Number(step.to[0]), Number(step.to[1]));
     await page.drag(a, b, { steps: Math.min(20, Number(step.steps) || 8) });
     await new Promise((r) => setTimeout(r, 150));
-  } else if (act === 'press' && step.key) {
+  } else if (act === 'press') {
     await page.keyDown(step.key);
     await new Promise((r) => setTimeout(r, 80));
     await page.keyUp(step.key);
-  } else if (act === 'hold' && step.key) {
+  } else if (act === 'hold') {
     await page.keyDown(step.key);
     await new Promise((r) => setTimeout(r, Math.min(2000, Number(step.ms) || 250)));
     await page.keyUp(step.key);
-  } else if ((act === 'type' || act === 'fill') && step.selector && step.text != null) {   // 'fill' is the test helper's word for it
+  } else if (act === 'type' || act === 'fill') {
     const refused = await typeInto(step.selector, String(step.text), notes);
     if (refused) fails.push(refused);
-  } else if (act === 'eval' && step.js) {
+  } else if (act === 'eval') {
     await page.eval((code) => { (new Function(code))(); }, step.js);
-  } else if (act === 'screenshot' && step.name) {
+  } else if (act === 'screenshot') {
     const sn = String(step.name).replace(/[^a-zA-Z0-9_-]/g, '-');
     await page.screenshot('drive-' + sn + '.png');
-  } else if (act === 'burst' && step.name) {
+  } else if (act === 'burst') {
     await captureBurst(step.name, step.count, step.intervalMs);
   } else {
-    fails.push('step not understood, so not run: ' + JSON.stringify(step));
+    unread();
   }
 };
 let traceRoom = 200;   // lines, over all failing journeys: a runaway ceiling, so a check file that fails throughout does not bury the report
@@ -1029,6 +1036,15 @@ register('data:text/javascript,' + encodeURIComponent(loader), import.meta.url);
                 std::string src = kDrive;
                 const std::string mark = "/*EXPECT*/{}";
                 src.replace(src.find(mark), mark.size(), fields + "}");
+                std::string actions = "{";
+                for (const JourneyAction& action : journeyActions(Surface::Kind::page)) {
+                    actions += (actions.size() > 1 ? ", " : "") + action.name + ": {";
+                    for (std::size_t i = 0; i < action.needs.size(); ++i)
+                        actions += (i ? ", '" : "'") + action.needs[i].first + "': '" + action.needs[i].second + "'";
+                    actions += "}";
+                }
+                const std::string steps = "/*STEPS*/{}";
+                src.replace(src.find(steps), steps.size(), actions + "}");
                 return src;
             }();
             const ProcResult driven = script(req, scratch, d, "drive", drive.c_str(), req.perCheck * 3 / 2 + req.perCheck * static_cast<long>(readProjectChecks(req.ws.root).journeys.size()), false);

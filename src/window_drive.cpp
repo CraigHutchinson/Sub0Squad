@@ -117,6 +117,14 @@ struct Record
     std::string source = kWindowDrivePlugin;
     const std::string mark = "/*EXPECT*/";
     source.replace(source.find(mark), mark.size(), fields);
+    std::string actions;
+    for (const JourneyAction& action : journeyActions(Surface::Kind::window)) {
+        std::string needs;
+        for (const auto& [name, shape] : action.needs) needs += std::format("{}{{\"{}\", \"{}\"}}", needs.empty() ? "" : ", ", name, shape);
+        actions += std::format("{}{{\"{}\", {{{}}}}}", actions.empty() ? "" : ", ", action.name, needs);
+    }
+    const std::string steps = "/*STEPS*/";
+    source.replace(source.find(steps), steps.size(), actions);
     if (!sub0platform::writeFile(dir / "drive.cpp", source) || !sub0platform::writeFile(dir / "drive.json", "{ \"Keys\": [ \"window-drive\" ] }\n") ||
         !sub0platform::writeFile(dir / "CMakeLists.txt", kWindowDriveCMake))
         return "its plugin could not be written";

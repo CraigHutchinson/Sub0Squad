@@ -28,6 +28,32 @@ std::vector<std::unique_ptr<IRunner>>& runners()
 
 // ---- the registry -------------------------------------------------------------------------------------------------------------------
 
+const std::vector<JourneyAction>& journeyActions(Surface::Kind surface)
+{
+    static const std::vector<JourneyAction> page = {
+        {"wait", {}},
+        {"goto", {{"url|path|query", "string"}}},
+        {"click", {{"selector", "string"}}},
+        {"clickText", {{"text", "string"}}},
+        {"clickAt", {{"x", "number"}, {"y", "number"}}},
+        {"move", {{"x", "number"}, {"y", "number"}}},
+        {"drag", {{"from", "array"}, {"to", "array"}}},
+        {"press", {{"key", "string"}}},
+        {"hold", {{"key", "string"}}},
+        {"type", {{"selector", "string"}, {"text", "value"}}},
+        {"fill", {{"selector", "string"}, {"text", "value"}}},   // the test helper's word for `type`
+        {"eval", {{"js", "string"}}},
+        {"screenshot", {{"name", "string"}}},
+        {"burst", {{"name", "string"}}},
+    };
+    static const std::vector<JourneyAction> window = [] {   // what a window has no way to do is left out, as is the page helper's `fill`
+        std::vector<JourneyAction> out = page;
+        std::erase_if(out, [](const JourneyAction& a) { return a.name == "goto" || a.name == "fill" || a.name == "eval" || a.name == "burst"; });
+        return out;
+    }();
+    return surface == Surface::Kind::window ? window : page;
+}
+
 void registerRunner(std::unique_ptr<IRunner> runner)
 {
     if (runner && !findRunner(runner->id())) runners().push_back(std::move(runner));
