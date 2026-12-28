@@ -82,7 +82,7 @@ std::string planReviewRequest(const ReviewRequest& ask, const EngineProfile& eng
 
 bool providerRefusedRequest(std::string_view error)
 {
-    return error.contains("anthropic.com/legal/aup") || error.contains("declined the request (refusal)");
+    return error.contains("provider_refused") || error.contains("anthropic.com/legal/aup") || error.contains("declined the request (refusal)");
 }
 
 PlanReply planReviewReply(agent::ModelCalls& model, const agent::ModelCall& call, const ChatResult& reply)
