@@ -1,4 +1,7 @@
-Build a hyper-realistic 3D Lylat Wars / Star Fox style space-and-canyon rail-shooter web game in the browser with an AI pilot mode (autonomous flying & evasive maneuvering) and player targeting/combat.
+Build Emberwake, a hyper-realistic 3D space-and-canyon rail-shooter web game in the browser with an AI pilot mode (autonomous flying & evasive maneuvering) and player targeting/combat.
+
+Emberwake is an original game. Give it its own characters, ship and enemy designs, level layouts, story, radio lines, sound and music. Do not copy or name the
+characters, craft, places or music of any existing game, film or other work.
 
 Core gameplay & controls:
 - **AI Pilot + Player Gunner / Hybrid Flight:**
