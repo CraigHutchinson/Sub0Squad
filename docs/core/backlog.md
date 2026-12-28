@@ -19,7 +19,7 @@ Before adding a rule, find the cause in the run's evidence and ask whether an ex
 
 ## Proving ladder (goal state)
 
-The owner set this goal on 2026-12-24: one product proven on three models, then a larger one. Each run is compared with `validation/run_kpis.py`, and
+The owner set this goal on 2026-12-24: one product proven on three models, then a larger one. Each run is compared with `validation/run_kpis.py` (keep the usage test's output as `accept.txt` in the run folder), and
 each hosted rung needs the owner's go-ahead and cap ([claude endpoint review](../sessions/claude-endpoint-review-2026-12-24.md)).
 
 | Rung | Product | qwen | Claude Haiku 5.5 | Claude Sonnet 5.6 | Gemini (`agy` 1.5.29) |

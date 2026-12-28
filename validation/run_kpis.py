@@ -4,7 +4,12 @@
   run_kpis.py RUN_DIR [RUN_DIR ...] [--json]   RUN_DIR holds `home/state` (the journal and jobs) and `sandbox` (the store and the nodes)
   run_kpis.py selftest
 
+Per run: how the workflow ended and why, the build that ran it, the hours a job was running (a pause is not counted), the usage test's result (RUN_DIR/accept.txt, lines naming PASS or FAIL,
+when the driver kept one), the largest memory, thread and process counts any one job reached, and for each stage (the command its jobs ran) the jobs,
+job hours and US dollars.
+
 Per run and per engine (with the model each engine named):
+  speed    reply tokens per second of job time (jobs also build and test, so it is below the model's own decode rate).
   spend    tokens in and out, the prompt tokens read from and written to a prompt cache and the cache share, US dollars, calls, replies cut off at
            the reply limit, replies the provider declined, replies given again after a lost call. Dollars are what a priced bridge said; where an
            engine said none (a local engine, or a run from before it was recorded) they are what its tokens cost at validation/engines/prices.json,
@@ -151,20 +156,79 @@ def recurring(results):
     return sorted((row for row in seen.values() if len(row["runs"]) > 1), key=lambda row: (-len(row["runs"]), -row["calls"]))
 
 
+def summary(run, records, models):
+    """How the run ended, which build ran it, what it took of the host, and where its time and money went by stage."""
+    end, build, started, spans, stage_of = {}, "", {}, [], {}
+    for entry in journal(run):
+        d = entry.get("d", {})
+        if entry.get("type") == "workflowFinished":
+            end = d
+        elif entry.get("type") == "jobStarted":
+            started[d.get("id")] = entry.get("ts", 0)
+        elif entry.get("type") == "jobFinished" and d.get("id") in started:
+            spans.append((started.pop(d.get("id")), entry.get("ts", 0)))
+        elif entry.get("type") == "jobSubmitted":
+            argv = d.get("spec", {}).get("argv") or []
+            stage_of[d.get("id")] = argv[1] if len(argv) > 1 else "?"
+    try:
+        build = json.loads((run / "home/state/run-info.json").read_text()).get("build", "")
+    except (OSError, ValueError):
+        pass
+    busy, reached = 0.0, 0.0
+    for first, last in sorted(spans):   # jobs overlap: a second is counted once
+        busy += max(0.0, last - max(first, reached))
+        reached = max(reached, last)
+    stages = {}
+    for record in records:
+        row = stages.setdefault(stage_of.get(record.get("job"), "?"), {"jobs": set(), "hours": 0.0, "usd": 0.0})
+        row["jobs"].add(record.get("job"))
+        row["hours"] += (record.get("durationSec") or 0) / 3600
+        row["usd"] += next(iter(spend([record], models).values()))["usd"]
+    peak = {"peakRssMiB": 0, "peakThreads": 0, "peakProcesses": 0}
+    for path in run.glob("home/state/jobs/*/*/footprint.json"):
+        try:
+            said = json.loads(path.read_text())
+        except (OSError, ValueError):
+            continue
+        peak = {key: max(value, said.get(key) or 0) for key, value in peak.items()}
+    usage = None
+    try:
+        verdicts = [line.split() for line in (run / "accept.txt").read_text(errors="replace").splitlines()]
+        passed = sum("PASS" in words for words in verdicts)
+        failed = [words[0] for words in verdicts if "FAIL" in words]
+        usage = {"passed": passed, "failed": failed} if passed or failed else None
+    except OSError:
+        pass
+    return {"state": end.get("state", "unfinished"), "note": end.get("note", ""), "build": build,
+            "busyHours": round(busy / 3600, 2) if spans else None, "usage": usage, "peak": peak,
+            "stages": {name: {"jobs": len(row["jobs"]), "hours": round(row["hours"], 2), "usd": round(row["usd"], 4)} for name, row in sorted(stages.items())}}
+
+
 def report(run):
     models = models_of(run)
-    engines = spend(ledger(run), models)
+    records = ledger(run)
+    engines = spend(records, models)
     total = engines.pop("all", dict.fromkeys(USAGE, 0.0) | {"usd": 0.0, "hours": 0.0, "jobs": 0})
-    return {"run": run.name, "engines": engines, "total": total, "outcome": outcome(run, total["usd"], total["hours"]), "harness": harness(run) | {"diagnostics": diagnostics(run)}}
+    for row in engines.values():
+        row["outPerSec"] = round(row["tokensOut"] / (row["hours"] * 3600), 1) if row["hours"] and row["tokensOut"] else None
+    return {"run": run.name, "summary": summary(run, records, models), "engines": engines, "total": total, "outcome": outcome(run, total["usd"], total["hours"]), "harness": harness(run) | {"diagnostics": diagnostics(run)}}
 
 
 def render(result):
-    lines = [f"run {result['run']}"]
+    m = result["summary"]
+    lines = [f"run {result['run']}",
+             f"  result     {m['state']}" + (f" ({m['note']})" if m["note"] else "") + f"  running {m['busyHours']} h  build {m['build'] or '-'}"]
+    if m["usage"]:
+        lines.append(f"  usage test {m['usage']['passed']} passed, {len(m['usage']['failed'])} failed {' '.join(m['usage']['failed'])}".rstrip())
+    if m["peak"]["peakRssMiB"]:
+        lines.append(f"  peak job   {m['peak']['peakRssMiB']} MiB, {m['peak']['peakThreads']} threads, {m['peak']['peakProcesses']} processes")
+    lines += [f"  stage      {name:<16} jobs {row['jobs']:>4}  job hours {row['hours']:>5.2f}  US${row['usd']:.4f}" for name, row in m["stages"].items()]
     for name, row in sorted(result["engines"].items()):
         cache = f"{row['cacheShare']:.0%}" if row["cacheShare"] is not None else "-"
         mark = " at list price" if row["usdAtListPrice"] else ""
         lines.append(f"  {name:<10} {row['model'] or '-':<22} jobs {row['jobs']:>4}  calls {row['calls']:>5.0f}  in {row['tokensIn']:>10,.0f}  out {row['tokensOut']:>9,.0f}"
                      f"  cache read {cache:>4} write {row['tokensCacheWrite']:>8,.0f}  US${row['usd']:.4f}{mark}"
+                     f"  out/s {row['outPerSec'] or '-'}"
                      f"  cut off {row['cutOff']:.0f} declined {row['refused']:.0f} replayed {row['replayed']:.0f}")
     o, t = result["outcome"], result["total"]
     lines.append(f"  total      jobs {t['jobs']}  hours {t['hours']:.1f}  US${t['usd']:.4f}")
@@ -214,7 +278,20 @@ def selftest():
             if accepted_at:
                 (run / f"sandbox/nodes/{item}/accepted.json").write_text(json.dumps({"attempt": accepted_at}))
         (run / "sandbox/nodes/dev-c/pass-1/outcome.json").write_text(json.dumps({"concerns": [{"kind": "need-tool", "text": "a browser"}, {"kind": "wrong"}]}))
+        (run / "home/state/jobs/j-1/run-1").mkdir(parents=True)
+        (run / "home/state/jobs/j-1/run-1/footprint.json").write_text(json.dumps({"peakProcesses": 3, "peakThreads": 9, "peakRssMiB": 70}))
+        (run / "home/state/run-info.json").write_text(json.dumps({"build": "v1"}))
+        (run / "accept.txt").write_text("C1 two fields PASS\nC3 divide by zero FAIL \"x\"\n")
+        with (run / "home/state/journal/journal-000002.ndjson").open("w") as f:
+            for at, kind, d in ((10, "jobSubmitted", {"id": "j-1", "spec": {"argv": ["sq", "llm-planner"]}}), (10, "jobStarted", {"id": "j-1"}),
+                                (10, "jobStarted", {"id": "j-2"}), (1810, "jobFinished", {"id": "j-2"}), (3610, "jobFinished", {"id": "j-1"}),
+                                (9999, "workflowFinished", {"state": "failed", "note": "why"})):
+                f.write(json.dumps({"ts": at, "type": kind, "d": d}) + "\n")
         result = report(run)
+        m = result["summary"]
+        assert (m["state"], m["note"], m["build"], m["busyHours"], m["peak"]["peakRssMiB"]) == ("failed", "why", "v1", 1.0, 70), m
+        assert m["usage"] == {"passed": 1, "failed": ["C3"]} and m["stages"]["llm-planner"] == {"jobs": 1, "hours": 1.0, "usd": 0.5}, m
+        assert "failed (why)" in render(result) and "1 passed, 1 failed C3" in render(result)
         plan, qwen = result["engines"]["plan"], result["engines"]["qwen"]
         assert (plan["model"], plan["calls"], plan["cacheShare"], plan["usd"], plan["usdAtListPrice"]) == ("claude-haiku-5-5", 4, 0.6, 0.5, False), plan
         assert qwen["usdAtListPrice"] and abs(qwen["usd"] - 0.10) < 1e-9 and qwen["tokensIn"] == 1_000_000, qwen   # priced at the list, once
