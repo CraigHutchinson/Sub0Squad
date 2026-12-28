@@ -34,6 +34,8 @@ using namespace Qt::StringLiterals;
 
 // What a journey's `expect` may hold, and the shape of each: windowExpectFields() (runner.hpp), the one statement of them.
 const QMap<QString, QString> kExpect{/*EXPECT*/};
+// The actions a step may name and the fields each needs: journeyActions() (runner.hpp), the one statement of them.
+const QMap<QString, QMap<QString, QString>> kSteps{/*STEPS*/};
 
 // ---- the record -----------------------------------------------------------------------------------------------------------------------
 
@@ -312,27 +314,48 @@ QString stepText(const QJsonObject& step)
 
 QString fileName(QString name) { return name.replace(QRegularExpression{u"[^a-zA-Z0-9_-]"_s}, u"-"_s); }
 
+bool shaped(const QJsonValue& value, const QString& shape)
+{
+    if (shape == u"string") return value.isString() && !value.toString().isEmpty();
+    if (shape == u"number") return value.isDouble();
+    if (shape == u"array") return value.isArray();
+    return !value.isUndefined() && !value.isNull();
+}
+
+bool understood(const QJsonObject& step)
+{
+    const auto action = kSteps.constFind(step["action"].toString());
+    if (action == kSteps.constEnd()) return false;
+    for (auto need = action->constBegin(); need != action->constEnd(); ++need) {
+        const QStringList names = need.key().split(u'|');
+        if (std::none_of(names.begin(), names.end(), [&](const QString& name) { return shaped(step[name], need.value()); })) return false;
+    }
+    return true;
+}
+
 /// Do one step; returns why it could not be done, or "".
 QString runStep(const QJsonObject& step)
 {
+    const QString unread = u"step not understood, so not run: "_s + compact(step);
+    if (!understood(step)) return unread;
     const QString what = step["action"].toString(), selector = step["selector"].toString(), text = step["text"].toString();
     const auto number = [&](const char* field) { return step[QLatin1StringView{field}].toDouble(); };
     const auto at = [&](const char* field) { const QJsonArray p = step[QLatin1StringView{field}].toArray(); return QPointF{p.at(0).toDouble(), p.at(1).toDouble()}; };
     const auto pointer = [](std::function<void(QWidget*)> move) { act([move] { if (QWidget* top = front()) move(top); }, 80); };
     if (what == u"wait") {
         QThread::msleep(static_cast<unsigned long>(qBound(0, step["ms"].toInt(300), 3000)));
-    } else if (what == u"click" && !selector.isEmpty()) {
+    } else if (what == u"click") {
         if (const QString why = clickTarget([selector] { return byName(selector); }); !why.isEmpty()) return u"click target missing or not reachable: %1 (it %2)"_s.arg(selector, why);
-    } else if (what == u"clickText" && !text.isEmpty()) {
+    } else if (what == u"clickText") {
         if (const QString why = clickTarget([text] { return byText(text); }); !why.isEmpty()) return u"clickText target missing or not reachable: %1 (%2)"_s.arg(text, why);
-    } else if (what == u"clickAt" && step["x"].isDouble() && step["y"].isDouble()) {
+    } else if (what == u"clickAt") {
         record("clicked");
         const double x = number("x"), y = number("y");
         pointer([x, y](QWidget* top) { w::clickAt(top, place(top, x, y)); });
-    } else if (what == u"move" && step["x"].isDouble() && step["y"].isDouble()) {
+    } else if (what == u"move") {
         const double x = number("x"), y = number("y");
         pointer([x, y](QWidget* top) { QTest::mouseMove(top->windowHandle(), place(top, x, y)); });
-    } else if (what == u"drag" && step["from"].isArray() && step["to"].isArray()) {
+    } else if (what == u"drag") {
         const QPointF from = at("from"), to = at("to");
         pointer([from](QWidget* top) { QTest::mousePress(top->windowHandle(), Qt::LeftButton, {}, place(top, from.x(), from.y())); });
         for (int i = 1; i <= 8; ++i)
@@ -341,14 +364,14 @@ QString runStep(const QJsonObject& step)
                 QTest::mouseMove(top->windowHandle(), (a + (b - a) * i / 8.0).toPoint());
             });
         pointer([to](QWidget* top) { QTest::mouseRelease(top->windowHandle(), Qt::LeftButton, {}, place(top, to.x(), to.y())); });
-    } else if ((what == u"press" || what == u"hold") && !step["key"].toString().isEmpty()) {
+    } else if (what == u"press" || what == u"hold") {
         return key(step["key"].toString(), what == u"hold" ? qBound(0, step["ms"].toInt(250), 2000) : 80);
-    } else if (what == u"type" && !selector.isEmpty() && step.contains("text")) {
+    } else if (what == u"type") {
         if (const QString why = typeInto(selector, step["text"].isString() ? text : compact(step["text"])); !why.isEmpty()) return u"type: %1: %2"_s.arg(selector, why);
-    } else if (what == u"screenshot" && !step["name"].toString().isEmpty()) {
+    } else if (what == u"screenshot") {
         shoot(u"drive-"_s + fileName(step["name"].toString()) + u".png"_s);
     } else {
-        return u"step not understood, so not run: "_s + compact(step);
+        return unread;
     }
     return {};
 }

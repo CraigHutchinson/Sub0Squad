@@ -1,0 +1,153 @@
+// Validation of an enhanced product and what it writes, over a fake engine and a node runner whose drive is scripted (no browser): the checks of the validated
+// version are carried over, so the first round may say nothing is missing; a stale one is corrected by the judge; a journey with a step the drive cannot read
+// is not written; and a product that has not changed is not driven again.
+#include "fake_engine.hpp"
+#include "kit_run.hpp"
+#include "recorded.hpp"
+#include "sub0platform/file.hpp"
+#include "sub0squad/plan.hpp"
+#include "sub0squad/runner.hpp"
+#include "sub0squad/validator.hpp"
+
+using namespace sub0squad;
+namespace fs = std::filesystem;
+
+namespace {
+
+int gDrives = 0;
+
+/// The node runner, but for delivery: every check passes, and a drive leaves one screenshot and is counted.
+class ScriptedDrive final : public IRunner
+{
+public:
+    std::string_view id() const override { return node_->id(); }
+    std::span<const std::string_view> tools() const override { return node_->tools(); }
+    std::vector<CheckFault> check(const RunRequest& req, std::span<const std::string> files, bool partial) const override { return node_->check(req, files, partial); }
+    std::string faultText(std::span<const CheckFault> faults) const override { return node_->faultText(faults); }
+    std::string_view faultSummary() const override { return node_->faultSummary(); }
+    Execution execute(const RunRequest& req) const override { return node_->execute(req); }
+    Delivery deliver(const RunRequest& req) const override
+    {
+        Delivery done;
+        done.ok = true;
+        done.passed = 1;
+        if (req.drive) {
+            ++gDrives;
+            CHECK(sub0platform::writeFile(req.ws.root / "drive.png", "picture").has_value());
+            done.driven = "drive: opened standalone.html (file:)\ndrive: errors: 0, canvases: 0, buttons clicked: 1, domChanged: true\n";
+        }
+        return done;
+    }
+
+private:
+    std::unique_ptr<IRunner> node_ = makeNodeRunner();
+};
+
+const std::string kPlan = R"J({"schema":"plan-4","task":"a page that says one","kit":"web/app@1","project":"one",
+"items":[{"id":"dev-one","title":"code","goal":"say one","files":["src/one.js"],"deps":[],"complexity":1,
+  "card":{"context":"c","contract":"one() returns 1","acceptance":["tests pass"],"include":[],"notes":[],"examples":["one() = 1","one() + 0 = 1","one() * 1 = 1"]},
+  "gate":{"minTests":1,"tests":["tests/one.test.mjs"]}}]})J";
+
+std::string nodeTest(const std::string& expected)
+{
+    return "import test from 'node:test';\nimport assert from 'node:assert/strict';\nimport { one } from '../src/one.js';\ntest('one', () => assert.equal(one(), " +
+           expected + "));\n";
+}
+
+const std::string kChecks = R"J({"schema":"project-checks-1","journeys":[{"id":"opens","steps":[{"action":"clickText","text":"One"}],"expect":{"maxErrors":0}}]})J";
+
+/// A workflow as integration leaves an enhanced one: the product built from the items, and beside it the version that had passed, with what validation wrote.
+fs::path enhanced(const std::string& staleExpected)
+{
+    const fs::path d = makeTempDir("validator");
+    adoptKits(d);
+    recorded::put(d / "plan.json", kPlan);
+    for (const fs::path& root : {d / "product", d / "validated-product"}) {
+        recorded::put(root / "index.html", "<!doctype html><title>one</title><button>One</button>\n");
+        recorded::put(root / "src/one.js", "export function one() { return 1; }\n");
+        recorded::put(root / "tests/one.test.mjs", nodeTest("1"));
+    }
+    recorded::put(d / "validated-product/project-checks.json", kChecks);
+    recorded::put(d / "validated-product/tests/sys-e2e-r1.test.mjs", nodeTest(staleExpected));
+    return d;
+}
+
+int validate(const fs::path& d, fake::Engine& engine, const char* rounds)
+{
+    gDrives = 0;
+    return runLlmValidator({"--workflow-dir", d.string(), "--request", "a page that says one", "--engine", engine.profile() + ",ctx=65536",
+                            "--validation-rounds", rounds, "--repair-attempts", "1", "--timeout", "30"});
+}
+
+}  // namespace
+
+int main()
+{
+    registerRunner(std::make_unique<ScriptedDrive>());
+    registerBuiltinRunners();
+
+    {   // Carried over: the first round may answer CONVERGED, and the one drive of the unchanged product serves the delivery too.
+        const fs::path d = enhanced("1");
+        std::string audited;
+        fake::Engine engine([&](const fake::Request& r, int) -> fake::Reply {
+            if (r.all().contains("VISUAL & UX REVIEWER")) return {"VISUAL_VERDICT: pass\n"};
+            audited = r.all();
+            return {"CONVERGED"};
+        });
+        CHECK_EQ(validate(d, engine, "3"), 0);
+        CHECK(audited.contains("tests/sys-e2e-r1.test.mjs") && audited.contains("\"id\":\"opens\""));
+        CHECK_EQ(sub0platform::readFileText(d / "product/project-checks.json"), kChecks);
+        CHECK(sub0platform::readFileText(d / "validation-report.md").contains("## Round 1\n- Status: **CONVERGED**"));
+        CHECK_EQ(gDrives, 1);
+        removeTree(d);
+    }
+    {   // A carried check the enhancement made stale is the check judge's to correct.
+        const fs::path d = enhanced("2");
+        std::string judged;
+        fake::Engine engine([&](const fake::Request& r, int) -> fake::Reply {
+            if (r.all().contains("VISUAL & UX REVIEWER")) return {"VISUAL_VERDICT: pass\n"};
+            if (r.all().contains("CHECK JUDGE")) {
+                judged = r.all();
+                return {"=== EDIT: tests/sys-e2e-r1.test.mjs ===\n<<<<<<< SEARCH\nassert.equal(one(), 2)\n=======\nassert.equal(one(), 1)\n>>>>>>> REPLACE\n=== END EDIT ===\n"};
+            }
+            return {"CONVERGED"};
+        });
+        CHECK_EQ(validate(d, engine, "1"), 0);
+        CHECK(judged.contains("sys-e2e-r1"));
+        CHECK(sub0platform::readFileText(d / "product/tests/sys-e2e-r1.test.mjs").contains("one(), 1)"));
+        removeTree(d);
+    }
+    {   // A visual finding withdrawn on dispute changed nothing: the page is not driven again, in the round or at delivery.
+        const fs::path d = enhanced("1");
+        int reviews = 0;
+        fake::Engine engine([&](const fake::Request& r, int) -> fake::Reply {
+            if (r.all().contains("VISUAL & UX REVIEWER"))
+                return ++reviews == 1 ? fake::Reply{"VISUAL_VERDICT: fail\nVISUAL_FINDING | major | drive.png | the button is missing\n"} : fake::Reply{"VISUAL_VERDICT: pass\n"};
+            return {"The button is there; nothing to repair."};
+        });
+        CHECK_EQ(validate(d, engine, "1"), 0);
+        CHECK_EQ(reviews, 2);
+        CHECK(sub0platform::readFileText(d / "validation-report.md").contains("withdrew its findings"));
+        CHECK_EQ(gDrives, 1);
+        removeTree(d);
+    }
+    {   // A journey with a step the drive cannot read is not written, and the next audit is told why.
+        const fs::path d = enhanced("1");
+        std::string second;
+        int audits = 0;
+        const std::string unread = R"J({"schema":"project-checks-1","journeys":[{"id":"opens","steps":[{"action":"clickText","text":"One"}],"expect":{"maxErrors":0}},)J"
+                                   R"J({"id":"resized","steps":[{"action":"resize","width":300}],"expect":{"maxErrors":0}}]})J";
+        fake::Engine engine([&](const fake::Request& r, int) -> fake::Reply {
+            if (r.all().contains("VISUAL & UX REVIEWER")) return {"VISUAL_VERDICT: pass\n"};
+            if (++audits == 1) return {"=== FILE: project-checks.json ===\n" + unread + "\n=== END FILE ===\n"};
+            second = r.all();
+            return {"CONVERGED"};
+        });
+        CHECK_EQ(validate(d, engine, "2"), 0);
+        const std::string written = sub0platform::readFileText(d / "product/project-checks.json");
+        CHECK(written.contains("\"opens\"") && !written.contains("resized"));
+        CHECK(second.contains("journey `resized`, step 1: there is no action `resize`"));
+        removeTree(d);
+    }
+    return finish();
+}

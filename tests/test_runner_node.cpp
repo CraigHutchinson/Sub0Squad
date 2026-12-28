@@ -293,6 +293,7 @@ void checkDeliver()
           {"id":"covered","steps":[{"action":"click","selector":"#covered"}]},
           {"id":"live","steps":[{"action":"clickText","text":"Activate"}],"expect":{"domTextContains":["Activated"]}},
           {"id":"misspelt","steps":[{"action":"eval","code":"1"}]},
+          {"id":"unknown","steps":[{"action":"resize"}]},
           {"id":"element","steps":[],"expect":{"domTextContains":[{"selector":"#covered","text":"Covered"}]}},
           {"id":"elsewhere","steps":[],"expect":{"domTextContains":[{"selector":"#covered","text":"Activate"}]}},
           {"id":"shapeless","steps":[],"expect":{"domTextContains":[7]}},
@@ -304,6 +305,7 @@ void checkDeliver()
         CHECK(journeys.driven.find("check covered: FAIL") != std::string::npos);
         CHECK(journeys.driven.find("check live: PASS") != std::string::npos);
         CHECK(journeys.driven.find("check misspelt: FAIL (step not understood") != std::string::npos);
+        CHECK(journeys.driven.find("check unknown: FAIL (step not understood") != std::string::npos);
         CHECK(journeys.driven.find("buttons clicked: 1,") != std::string::npos);
         CHECK(journeys.driven.find("check element: PASS") != std::string::npos);
         CHECK(journeys.driven.find("check elsewhere: FAIL (DOM missing text: Activate in #covered") != std::string::npos);
@@ -428,6 +430,12 @@ $('b').addEventListener('input', (e) => { $('out').textContent = 'b holds ' + e.
         std::size_t named = 0;
         for (const auto& [name, shape] : journeyExpectFields()) { CHECK(fieldsLine.contains("`" + name + "`")); ++named; }
         CHECK(named == static_cast<std::size_t>(std::ranges::count(fieldsLine, '`')) / 2 - 2);   // the field names, beside `expect` and `{"selector","text"}`
+        // ...and every action of each surface's drive (`fill` is read, not asked for)
+        for (const auto& [surface, window] : {std::pair{Surface::Kind::page, false}, std::pair{Surface::Kind::window, true}}) {
+            const std::string prose = renderPrompt("validator/journey-steps", {{"window", window}});
+            for (const JourneyAction& action : journeyActions(surface))
+                if (action.name != "fill") CHECK(prose.contains("`" + action.name + "`"));
+        }
 
     }
 

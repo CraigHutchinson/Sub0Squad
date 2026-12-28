@@ -7,6 +7,7 @@
 /// Each question has two answers. `check` and `execute` give what the programs wrote; `precheck` and `run` give the same as data (Diagnostic,
 /// RunReport). The old harnesses word their messages from the first, kit_gate judges the second, and the programs are started in one place.
 
+#include "sub0squad/surface.hpp"
 #include "sub0squad/kit.hpp"
 #include "sub0squad/kit_process.hpp"
 #include "sub0squad/test_report.hpp"
@@ -223,6 +224,16 @@ void registerBuiltinRunners();
 [[nodiscard]] const std::vector<std::pair<std::string, std::string>>& journeyExpectFields();
 /// The same of the window drive (window_drive.cpp).
 [[nodiscard]] const std::vector<std::pair<std::string, std::string>>& windowExpectFields();
+/// One action a journey step may name, and the fields it needs, each with its shape: `string` (not empty), `number`, `array`, `value` (anything but null).
+/// A field written `a|b` is any one of them.
+struct JourneyAction
+{
+    std::string name;
+    std::vector<std::pair<std::string, std::string>> needs;
+};
+/// The actions the drive of a surface does: the one statement of them. Both drives refuse a step by it, validation refuses to write one, and
+/// validator/journey-steps.md names exactly these.
+[[nodiscard]] const std::vector<JourneyAction>& journeyActions(Surface::Kind surface);
 [[nodiscard]] std::unique_ptr<IRunner> makeCtestRunner();     ///< runner_ctest.cpp
 [[nodiscard]] std::unique_ptr<IRunner> makeUnittestRunner();  ///< runner_unittest.cpp
 [[nodiscard]] std::unique_ptr<IRunner> makeMeshRunner();      ///< runner_mesh.cpp

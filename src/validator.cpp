@@ -49,6 +49,7 @@
 #include <utility>
 #include <vector>
 #include <print>
+#include <ranges>
 
 namespace sub0squad {
 
@@ -158,6 +159,24 @@ void forProductFiles(const fs::path& project, Fn&& fn)
         os << report.note.substr(0, std::min<std::size_t>(report.note.size(), 2500)) << "\n";
     }
     return os.str();
+}
+
+/// An enhancement's integration builds the product again from the items, which hold none of what validation wrote: the journeys and system tests of the
+/// version that had passed (`validated-product`) are laid over a product that lacks them. True when there are such checks.
+[[nodiscard]] bool carryValidatedChecks(const fs::path& workflowDir)
+{
+    const fs::path project = WorkflowLayout{workflowDir}.productDir();
+    bool held = false;
+    std::error_code ec;
+    forProductFiles(workflowDir / "validated-product", [&](const std::string& rel, const fs::path& path) {
+        if (rel != artefact::projectChecks.file && !(rel.starts_with("tests/") && isCheckFile(rel))) return;
+        held = true;
+        if (fs::exists(project / rel, ec)) return;
+        const std::string text = files::slurp(path);
+        files::writeFile(project / rel, text);
+        if (rel == artefact::projectChecks.file) (void)keepArtefact(workflowDir, artefact::projectChecks, {}, text, "validator");
+    });
+    return held;
 }
 
 struct VisualReviewOutcome
@@ -306,7 +325,8 @@ std::vector<std::string> answerProductReads(const std::string& reply, const std:
     return answers;
 }
 
-RepairEdits applyRepairReply(const std::string& reply, const std::map<std::string, std::string>& files, const std::set<std::string>& protectedFiles)
+RepairEdits applyRepairReply(const std::string& reply, const std::map<std::string, std::string>& files, const std::set<std::string>& protectedFiles,
+                             Surface::Kind surface)
 {
     RepairEdits out;
     const sub0canvas::CanvasReply parsed = sub0canvas::parseCanvasReply(reply, {}, files);
@@ -334,6 +354,16 @@ RepairEdits applyRepairReply(const std::string& reply, const std::map<std::strin
     for (const auto& [path, text] : canvas.files()) {
         const auto before = files.find(path);
         if (before != files.end() && before->second == text) continue;
+        if (path == "project-checks.json") {   // a step the drive cannot read is refused as it is written, not found when it is driven
+            const auto held = before == files.end() ? std::vector<std::string>{} : readableChecks(before->second, surface).refused;
+            std::string unread;
+            for (const std::string& why : readableChecks(text, surface).refused)
+                if (!std::ranges::contains(held, why)) unread += (unread.empty() ? "" : "; ") + why;
+            if (!unread.empty()) {
+                out.problems.push_back(path + ": refused, the drive cannot read " + unread);
+                continue;
+            }
+        }
         // A wrong check is corrected, never emptied: a repair that leaves a check file covering less, or with less to fail, is refused.
         if (path == "project-checks.json" && before != files.end())
             if (const auto dropped = droppedCoverage(before->second, text); !dropped.empty()) {
@@ -383,6 +413,7 @@ struct CheckJourney
 {
     std::string raw, id;
     std::set<std::string> covers;
+    std::vector<std::string> steps;     ///< each step as written
     std::vector<std::string> actions;   ///< what a person does, in order: each step's `action` but `wait` and `screenshot`, which do nothing to the page
 };
 
@@ -409,7 +440,7 @@ struct ChecksFile
                 if (value.get_array().get(list)) continue;   // not a list: nothing a runner drives
                 for (auto element : list) {
                     simdjson::ondemand::value journey = element.value();
-                    out.journeys.push_back({std::string{journey.raw_json().value()}, {}, {}, {}});
+                    out.journeys.push_back({std::string{journey.raw_json().value()}, {}, {}, {}, {}});
                 }
             }
         });
@@ -430,10 +461,12 @@ struct ChecksFile
                         else if (key == "steps") {
                             simdjson::ondemand::array steps;
                             if (value.get_array().get(steps)) continue;
-                            for (auto step : steps) {
-                                simdjson::ondemand::object one;
+                            for (auto element : steps) {
+                                simdjson::ondemand::value step = element.value();
+                                journey.steps.emplace_back(std::string_view{step.raw_json().value()});
+                                simdjson::dom::parser parser;
                                 std::string_view action;
-                                if (step.get_object().get(one) || one["action"].get_string().get(action)) {
+                                if (parser.parse(journey.steps.back())["action"].get_string().get(action)) {
                                     journey.actions.emplace_back("?");   // a step of another shape is a step all the same
                                     continue;
                                 }
@@ -447,6 +480,43 @@ struct ChecksFile
         }
     } catch (const simdjson::simdjson_error&) { return std::nullopt; }
     return out;
+}
+
+[[nodiscard]] std::string writeChecks(const ChecksFile& checks, const std::vector<std::string>& journeys)
+{
+    json::Writer w;
+    w.beginObject();
+    for (const auto& [key, raw] : checks.fields) w.kvRaw(key, raw);
+    w.key("journeys").beginArray();
+    for (const std::string& raw : journeys) w.raw(raw);
+    w.endArray().endObject();
+    return w.take();
+}
+
+/// Why the drive of `surface` cannot read the step `raw`; empty when it can.
+[[nodiscard]] std::string stepFault(const std::string& raw, Surface::Kind surface)
+{
+    simdjson::dom::parser parser;
+    simdjson::dom::object step;
+    std::string_view name;
+    if (parser.parse(raw).get_object().get(step) || step["action"].get_string().get(name)) return "it is not an object with an `action`";
+    const auto& actions = journeyActions(surface);
+    const auto action = std::ranges::find(actions, name, &JourneyAction::name);
+    if (action == actions.end()) return std::format("there is no action `{}`", name);
+    for (const auto& [names, shape] : action->needs) {
+        bool held = false;
+        for (const auto part : std::views::split(names, '|')) {
+            simdjson::dom::element value;
+            if (step[std::string_view{part.begin(), part.end()}].get(value)) continue;
+            std::string_view text;
+            if (shape == "string") held = held || (!value.get_string().get(text) && !text.empty());
+            else if (shape == "number") held = held || value.is_number();
+            else if (shape == "array") held = held || value.is_array();
+            else held = held || !value.is_null();
+        }
+        if (!held) return std::format("`{}` needs `{}` ({})", name, names, shape);
+    }
+    return {};
 }
 
 [[nodiscard]] std::set<std::string> coverageOf(const ChecksFile& checks)
@@ -516,14 +586,24 @@ std::string keepCoverage(std::string_view before, std::string_view after, std::v
         journeys.push_back(journey.raw);
         carried.push_back(journey.id);
     }
-    if (carried.empty()) return std::string{after};
-    json::Writer w;
-    w.beginObject();
-    for (const auto& [key, raw] : later->fields) w.kvRaw(key, raw);
-    w.key("journeys").beginArray();
-    for (const std::string& raw : journeys) w.raw(raw);
-    w.endArray().endObject();
-    return w.take();
+    return carried.empty() ? std::string{after} : writeChecks(*later, journeys);
+}
+
+ReadableChecks readableChecks(std::string_view checks, Surface::Kind surface)
+{
+    ReadableChecks out{std::string{checks}, {}};
+    const auto read = readChecks(checks);
+    if (!read) return out;
+    std::vector<std::string> kept;
+    for (const CheckJourney& journey : read->journeys) {
+        std::string fault;
+        for (std::size_t i = 0; i < journey.steps.size() && fault.empty(); ++i)
+            if (const std::string why = stepFault(journey.steps[i], surface); !why.empty()) fault = std::format("step {}: {}", i + 1, why);
+        if (fault.empty()) kept.push_back(journey.raw);
+        else out.refused.push_back("journey `" + journey.id + "`, " + fault);
+    }
+    if (!out.refused.empty()) out.text = writeChecks(*read, kept);
+    return out;
 }
 
 std::string visualFindingSeverity(const std::string& line)
@@ -714,7 +794,28 @@ static int llmValidator(const std::vector<std::string>& args)
             if (prev && path == artefact::projectChecks.file) (void)keepArtefact(dir, artefact::projectChecks, {}, *prev, "validator");
         }
     };
-    const auto refreshDrive = [&]() {
+    // What the drive sees of the product: every file but its tests and what a drive or a delivery writes. While it is the same, the last drive that checked it
+    // stands.
+    const auto productState = [&] {
+        std::map<std::string, std::string> held;
+        forProductFiles(project, [&](const std::string& rel, const fs::path& path) {
+            if (rel != "standalone.html" && !rel.starts_with("tests/") && !(rel.starts_with("drive") && rel.ends_with(".png"))) held.emplace(rel, files::slurp(path));
+        });
+        std::string all;
+        for (const auto& [rel, body] : held) all += std::format("{}\n{}\n{}", rel, body.size(), body);
+        return all;
+    };
+    std::string drivenOn;   // the product `driveText` was seen on, when this run drove it
+    const auto driveStands = [&] { return !drivenOn.empty() && drivenOn == productState() && readDrive(driveText).notChecked.empty(); };
+    const auto takeDrive = [&](const std::string& driven) {
+        if (driven.empty()) return;
+        driveText = driven;
+        drivenOn = productState();
+        (void)keepArtefact(dir, artefact::drive, {}, driveText, "validator");
+    };
+    const auto refreshDrive = [&] {
+        if (driveStands()) return;
+        drivenOn.clear();
         // Remove stale per-journey screenshots so visual review only inspects screenshots from this drive run.
         for (fs::directory_iterator it(project, ec), end; !ec && it != end; it.increment(ec)) {
             const std::string fn = it->path().filename().string();
@@ -730,12 +831,7 @@ static int llmValidator(const std::vector<std::string>& args)
         dReq.perCheck = seconds{30};
         dReq.network = false;
         dReq.drive = true;
-        const Delivery done = runner->deliver(dReq);
-        if (!done.driven.empty()) {
-            driveText = done.driven;
-            (void)keepArtefact(dir, artefact::drive, {}, driveText, "validator");
-        }
-        return done;
+        takeDrive(runner->deliver(dReq).driven);
     };
     // What the drive holds against the product, for the repair to act on. A drive that did not check the page has nothing to repair, and takes back nothing
     // either: what `stood` before it still stands.
@@ -771,11 +867,12 @@ static int llmValidator(const std::vector<std::string>& args)
             vu << "- " << fn << ": " << shotMoment(fn, surface) << "\n";
             uris.push_back(uri);
         }
-        if (!disputed.empty()) vu << "\n" << disputed;
         // The same page shown the same way is not judged again: a second opinion on it is noise, and one failed a finished run on it (calc-haiku-full-12).
         std::string shown = vu.str();
         for (const std::string& uri : uris) shown += uri;
-        if (shown == judged) return judgedOutcome;
+        // A dispute asks again, and a withdrawal stands for that page: it is not put to the question once more without the reason.
+        if (disputed.empty() && shown == judged) return judgedOutcome;
+        if (!disputed.empty()) vu << "\n" << disputed;
         ++calls;
         const std::vector<ChatMessage> msgs{
             {"system", renderPrompt("validator/visual-review-system", surfaceWords)},
@@ -807,7 +904,7 @@ static int llmValidator(const std::vector<std::string>& args)
             (void)runStore->putItem("issues", "visual-reviewer", iss);
             (void)runStore->setState(vik, sub0canvas::ItemState::open, "visual-reviewer", "visual review found blocking/major defects");
         }
-        judged = std::move(shown);
+        judged = disputed.empty() || out.passed ? std::move(shown) : std::string{};
         judgedOutcome = out;
         return out;
     };
@@ -840,7 +937,7 @@ static int llmValidator(const std::vector<std::string>& args)
             return {};
         }
 
-        const RepairEdits repair = applyRepairReply(reply->content, readRepairFiles(project), l1Tests);
+        const RepairEdits repair = applyRepairReply(reply->content, readRepairFiles(project), l1Tests, surface.kind);
         checksRefused.clear();
         for (const auto& problem : repair.problems) checksRefused += "- " + problem + "\n";
         // The count is not read: the judge is asked once a round, about checks that may be new.
@@ -863,6 +960,10 @@ static int llmValidator(const std::vector<std::string>& args)
     std::istringstream earlier(files::slurp(repairedList));
     for (std::string line; std::getline(earlier, line);) repaired.insert(line);
     int idleRounds = 0;   // unresolved rounds in a row that improved nothing
+    // An enhanced product is validated again from the checks it passed with: the first round adds only what is missing and may say nothing is.
+    const bool revalidating = carryValidatedChecks(dir);
+    if (revalidating) refreshDrive();
+    std::string journeysRefused;   // what the last audit wrote that no drive could read: the next is told
     for (int round = 1; round <= validationRounds; ++round) {
         events::progress(round - 1, validationRounds + 1, std::format("integration/system test audit (round {})", round));
         const auto sources = readProductSources(project, kit.testSuffix);
@@ -900,6 +1001,8 @@ static int llmValidator(const std::vector<std::string>& args)
                     middle += "\n";
                 }
                 if (!driveText.empty()) middle += "# " + std::string{surface.drive} + " Drive Report (drive.txt)\n" + driveText + "\n\n";
+                if (!journeysRefused.empty())
+                    middle += "# Journeys Not Written Last Round (the drive cannot read a step of each: write them again in the form given)\n" + journeysRefused + "\n";
                 middle += "# Existing Test Files\n";
                 for (const auto& t : allTestsNow) middle += "- " + t + "\n";
                 middle += "\n";
@@ -957,7 +1060,8 @@ static int llmValidator(const std::vector<std::string>& args)
                     reportMd << "\n";
                 }
             }
-            convergedAudit = round > 1 && rest.starts_with("CONVERGED");
+            convergedAudit = (round > 1 || revalidating) && rest.starts_with("CONVERGED");
+            journeysRefused.clear();
             if (convergedAudit) blocks.clear();
             // A block the reply never ended is half a test, which is not written.
             const auto leftOut = [&](const PlanFile& b, const std::string& why) { (void)recordDropped(dir, "validator", std::format("audit r{}", round), b.path, why); };
@@ -970,8 +1074,13 @@ static int llmValidator(const std::vector<std::string>& args)
                 if (l1Tests.contains(b.path)) { leftOut(b, "the audit rewrote a module's own test, which only its item may change"); continue; }
                 if (b.path == "project-checks.json") {
                     // A later version keeps what the earlier covered: the journeys the audit left out that covered something no new one does stay.
+                    const ReadableChecks readable = readableChecks(b.content, surface.kind);
+                    for (const std::string& why : readable.refused) {
+                        leftOut(b, "a step the drive cannot read: " + why);
+                        journeysRefused += "- " + why + "\n";
+                    }
                     std::vector<std::string> carried;
-                    const std::string checks = keepCoverage(files::slurp(project / "project-checks.json"), b.content, carried);
+                    const std::string checks = keepCoverage(files::slurp(project / "project-checks.json"), readable.text, carried);
                     if (!carried.empty()) {
                         keptJourneys.insert(keptJourneys.end(), carried.begin(), carried.end());
                         std::println(stderr, "llm-validate: the audit's project checks dropped {} journey(s) that covered what no new one does; kept", carried.size());
@@ -995,7 +1104,7 @@ static int llmValidator(const std::vector<std::string>& args)
             }
         }
 
-        if (updatedProjectChecks) (void)refreshDrive();
+        if (updatedProjectChecks) refreshDrive();
 
         RunReport rep = runSuite(listTests(project, kit.testSuffix));
         const auto clean = [](const RunReport& r) { return r.complete && r.leafFailed() == 0 && r.loadErrors.empty() && r.buildErrors.empty() && r.leafCount() > 0; };
@@ -1007,7 +1116,7 @@ static int llmValidator(const std::vector<std::string>& args)
             if (!driveText.empty()) failures += "\n# " + std::string{surface.drive} + " Drive Report\n" + driveText;
             correctedChecks = correctChecks(round, failures);
             if (!correctedChecks.empty()) {
-                (void)refreshDrive();
+                refreshDrive();
                 rep = runSuite(listTests(project, kit.testSuffix));
                 initDriveDefects = openDriveDefects(std::move(initDriveDefects));
             }
@@ -1152,7 +1261,7 @@ static int llmValidator(const std::vector<std::string>& args)
                 return 2;
             }
 
-            const RepairEdits repair = applyRepairReply(repReply->content, readRepairFiles(project), l1Tests);
+            const RepairEdits repair = applyRepairReply(repReply->content, readRepairFiles(project), l1Tests, surface.kind);
             // A retry is shown what it replied, what became of it (else its text reads as part of the sources shown), and which parts of it were not applied.
             previousReply = repReply->content;
             previousFate = "it held no edit";
@@ -1256,7 +1365,7 @@ static int llmValidator(const std::vector<std::string>& args)
             std::vector<std::string> curDriveDefects = initDriveDefects;
             VisualReviewOutcome curVis = visInit;
             if (testsClean || !initDriveDefects.empty() || !visInit.passed) {
-                (void)refreshDrive();
+                refreshDrive();
                 curDriveDefects = openDriveDefects(std::move(curDriveDefects));
                 if (curDriveDefects.empty() || testsClean) curVis = runVisualReview(std::format("r{}-a{}", round, attempt));
                 if (agent::providerStopped()) break;
@@ -1313,7 +1422,7 @@ static int llmValidator(const std::vector<std::string>& args)
                             "opposite things, no repair satisfies both:\n```\n" << undoneFor << "```\n\n";
         }
         if (fixed || bestFailed < initialFailed) {
-            (void)refreshDrive();
+            refreshDrive();
         }
         idleRounds = !fixed && bestFailed >= initialFailed ? idleRounds + 1 : 0;
         if (idleRounds == 2) {
@@ -1333,12 +1442,9 @@ static int llmValidator(const std::vector<std::string>& args)
     delivReq.perTest = seconds{60};
     delivReq.perCheck = seconds{30};
     delivReq.network = false;
-    delivReq.drive = true;
+    delivReq.drive = !driveStands();
     const Delivery done = runner->deliver(delivReq);
-    if (!done.driven.empty()) {
-        driveText = done.driven;
-        (void)keepArtefact(dir, artefact::drive, {}, driveText, "validator");
-    }
+    takeDrive(done.driven);
     if (done.ok) writeReport(*plan, kit, done, dir);
 
     const DriveReading finalDrive = readDrive(driveText);
