@@ -396,7 +396,7 @@ add_test(NAME test_measure COMMAND ${SUB0SQUAD_NODE} ${CMAKE_SOURCE_DIR}/tests/m
 set_tests_properties(test_measure PROPERTIES TIMEOUT 30)
 if(Python3_Interpreter_FOUND)
   add_test(NAME test_cli_docs COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/validation/antigravity_sandbox/check_cli_docs.py)
-  set_tests_properties(test_cli_docs PROPERTIES TIMEOUT 30)
+  set_tests_properties(test_cli_docs PROPERTIES TIMEOUT 300)   # it reads every tracked file: minutes from a cold NTFS cache
   add_test(NAME test_context_report COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/validation/context_report.py selftest)
   add_test(NAME test_run_kpis COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/validation/run_kpis.py selftest)
   # The run the real writer wrote (test_readme's) against tests/data/golden-run, which the Python readers' tests read.
