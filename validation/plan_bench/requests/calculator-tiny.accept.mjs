@@ -76,9 +76,10 @@ const tag = (p) => p.eval(() => {
   inputs.slice(0, 2).forEach((e, i) => { e.dataset.t = 'n' + i; });
   const names = { add: /^(\+|plus|add)$/i, sub: /^(-|−|–|minus|subtract)$/i, mul: /^(×|\*|x|times|multiply)$/i, div: /^(÷|\/|divide)$/i };
   const buttons = [...document.querySelectorAll('button, input[type=button], input[type=submit], [role=button]')].filter(shown);
+  const spoken = (e) => { const copy = e.cloneNode(true); copy.querySelectorAll('[aria-hidden=true]').forEach((x) => x.remove()); return copy.textContent; };   // "+ Add" with a decorative sign is named "Add"
   const found = {};
   for (const [op, re] of Object.entries(names)) {
-    const b = buttons.find((e) => [e.textContent, e.value, e.getAttribute('aria-label'), e.title].some((s) => s && re.test(s.trim())));
+    const b = buttons.find((e) => [e.textContent, spoken(e), e.value, e.getAttribute('aria-label'), e.title].some((s) => s && re.test(s.trim())));
     if (b) { b.dataset.t = op; found[op] = true; }
   }
   const result = document.querySelector('output, #result, [id*=result i], [class*=result i], [aria-live]');
