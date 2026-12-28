@@ -903,7 +903,7 @@ std::string critiqueAndDecide(const PassCtx& c, const LoopNode& node)
             registered.push_back(f);
             continue;
         }
-        const Disposition d = guardDisposition(f, tokensLeft, extraTaken, false);
+        const Disposition d = guardDisposition(f, tokensLeft, extraTaken, false, review.verdict == "accept");
         if (d == Disposition::now) { now.push_back(f); extraTaken = extraTaken || f.trace == "extra"; }
         else if (d == Disposition::registered) registered.push_back(f);
         else if (d == Disposition::declined) declined.push_back(f);

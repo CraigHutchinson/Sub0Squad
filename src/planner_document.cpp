@@ -278,14 +278,18 @@ int planAsDocument(PlanningRun& run)
                                                                   reviewEngine, renderPrompt("reviewer/plan-review-system"), dir, planReviewsDone + 1,
                                                                   "\nAudit this plan before workers start.");
                     const std::vector<ChatMessage> revMsgs{{"system", renderPrompt("reviewer/plan-review-system")}, {"user", revUser}};
-                    bool judged = false;
-                    for (int tries = 0; tries < 2 && !judged; ++tries) {
+                    bool judged = false, refused = false;
+                    for (int tries = 0; tries < 2 && !judged && !refused; ++tries) {
                         const ReplyBudget revBudget = replyBudget(reviewEngine, revMsgs, maxTokensArg);
                         ++planReviewsDone;
                         const agent::ModelCall revCall{"call/plan-reviewer/r" + std::to_string(planReviewsDone) + "/t" + std::to_string(turn), "plan-reviewer r" + std::to_string(planReviewsDone),
                                                        "plan-reviewer", "", "reviewer", planReviewsDone, turn};
                         const auto revReply = model.ask(reviewEngine, revMsgs, revCall, revBudget.tokens, timeoutSec);
-                        if (!revReply) { std::println(stderr, "llm-planner: plan-review round {} failed: {}", planReviewsDone, revReply.error()); continue; }
+                        if (!revReply) {
+                            std::println(stderr, "llm-planner: plan-review round {} failed: {}", planReviewsDone, revReply.error());
+                            refused = providerRefusedRequest(revReply.error());
+                            continue;
+                        }
                         PlanReply said = planReviewReply(model, revCall, *revReply);
                         const DesignTexts held{designBriefText, designDocText};
                         DesignTexts amended = said.verdict == "none" ? held : amendTexts(held, said.findings);
@@ -300,7 +304,7 @@ int planAsDocument(PlanningRun& run)
                                 if (f.needsWork()) problems.push_back("[plan-review] " + f.item + ": " + f.told());
                     }
                     if (!judged) {
-                        std::println(stderr, "llm-planner: the plan as it stands was not reviewed: it is held");
+                        std::println(stderr, "llm-planner: {}the plan as it stands was not reviewed: it is held", refused ? "the provider refused the plan review: " : "");
                         (void)keepArtefact(dir, artefact::planCandidate, {}, plan->toJson(), "planner");
                         record(false, turn);
                         return 1;

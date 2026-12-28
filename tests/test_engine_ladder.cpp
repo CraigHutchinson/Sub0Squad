@@ -91,7 +91,7 @@ int main()
         auto roles = *parsed;
         roles.roles["planner"] = roles.roles["author"];
         roles.roles["default"] = {roles.roles["author"].front()};
-        for (const char* chat : {"designer", "validator", "architect", "arbitrator", "reviewer"}) CHECK(roles.rungsOf(chat) == roles.rungsFor("planner"));
+        for (const char* chat : {"designer", "validator", "architect", "arbitrator", "reviewer", "enhancer"}) CHECK(roles.rungsOf(chat) == roles.rungsFor("planner"));
         CHECK(roles.rungsOf("test-author") == roles.rungsFor("default"));
         CHECK(roles.rungsOf("author") == roles.rungsFor("author"));
     }
@@ -127,7 +127,7 @@ int main()
             CHECK_EQ(LadderSpec::rungAfter(*workers, 9), std::size_t{2});
         }
         CHECK(geminiLadder->rungsOf("test-author") == geminiLadder->rungsFor("default"));
-        for (const char* chat : {"designer", "planner", "validator", "architect", "arbitrator", "reviewer"})
+        for (const char* chat : {"designer", "planner", "validator", "architect", "arbitrator", "reviewer", "enhancer"})
             CHECK(geminiLadder->rungsOf(chat) == geminiLadder->rungsFor("planner"));
         OffMachineAuthorization geminiAuth;
         geminiAuth.policy = OffMachinePolicy::ownerApprovedRun;

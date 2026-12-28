@@ -16,6 +16,8 @@
 #include <fstream>
 #include <map>
 #include <set>
+#include <utility>
+#include <vector>
 #include <sstream>
 
 using namespace sub0squad;
@@ -147,9 +149,53 @@ int main()
         auto a = args(d, engine);
         a.insert(a.end(), {"--plan-review", "--plan-polish"});
         CHECK_EQ(runLlmPlanner(a), 0);
-        CHECK_EQ(reviews.load(), 2);
+        CHECK_EQ(reviews.load(), 3);   // its cards were revised and reviewed once more, and the finding stayed
         const std::string plan = slurp(d / "plan.json");
         CHECK(plan.find("returns n + 1") != std::string::npos && plan.find("one hundred") == std::string::npos);
+        removeTree(d);
+    }
+    {   // ... and one whose revision puts it right is kept, polish and all
+        const fs::path d = makeTempDir("module-cards-polished-revised");
+        const std::string worse = cards("app-alpha", "dev-app-alpha", "[]", "alpha(n) returns n plus one hundred");
+        const std::string better = cards("app-alpha", "dev-app-alpha", "[]", "alpha(n) returns n + 1, the result");
+        std::atomic<int> alphaAsked{0}, reviews{0}, polishes{0};
+        fake::Engine engine([&](const fake::Request& r, int) {
+            if (about(r, "app.alpha")) return fake::Reply{r.all().contains("one hundred is not one") ? better : alphaAsked++ == 0 ? alpha : worse};
+            if (about(r, "app.beta")) return fake::Reply{beta};
+            if (r.all().contains("# Accepted Plan"))
+                return fake::Reply{polishes++ == 0 ? "FINDING | testability | dev-app-alpha | major | name the result\nVERDICT: revise\n" : "VERDICT: accept\n"};
+            return fake::Reply{reviews++ == 1 ? "FINDING | domain | dev-app-alpha | blocking | one hundred is not one\nVERDICT: revise\n" : "VERDICT: accept\n"};
+        });
+        auto a = args(d, engine);
+        a.insert(a.end(), {"--plan-review", "--plan-polish"});
+        CHECK_EQ(runLlmPlanner(a), 0);
+        CHECK_EQ(reviews.load(), 3);
+        CHECK(slurp(d / "plan.json").contains("returns n + 1, the result"));
+        removeTree(d);
+    }
+    // Polish goes on only while its major findings fall: none, or no fewer than the round before, ends it without another revision.
+    for (const auto& [rounds, expected] : {std::pair<std::vector<std::string>, int>{{"minor"}, 1},
+                                           {{"major", "major", "major"}, 2},
+                                           {{"major major", "major", "minor"}, 3}}) {
+        const fs::path d = makeTempDir("module-cards-polish-stops");
+        std::atomic<int> polishes{0}, revisions{0};
+        fake::Engine engine([&, &said = rounds](const fake::Request& r, int) {
+            if (r.all().contains("# Accepted Plan")) {
+                const int n = polishes++;
+                std::istringstream severities(said[std::min<std::size_t>(static_cast<std::size_t>(n), said.size() - 1)]);
+                std::string reply;
+                for (std::string severity; severities >> severity;) reply += "FINDING | testability | dev-app-alpha | " + severity + " | name the result\n";
+                return fake::Reply{reply + "VERDICT: revise\n"};
+            }
+            if (about(r, "app.alpha")) { if (r.all().contains("[polish:")) ++revisions; return fake::Reply{alpha}; }
+            if (about(r, "app.beta")) return fake::Reply{beta};
+            return fake::Reply{"VERDICT: accept\n"};
+        });
+        auto a = args(d, engine);
+        a.insert(a.end(), {"--plan-review", "--plan-polish-rounds", "6", "--scope-level", "ambitious"});
+        CHECK_EQ(runLlmPlanner(a), 0);
+        CHECK_EQ(polishes.load(), expected);
+        CHECK_EQ(revisions.load() > 0, expected > 1);
         removeTree(d);
     }
     // A blocking finding on words that an earlier plan, found clean, has too: that plan is not taken for it (calc-haiku-full-10: nothing called `start`, said in
@@ -414,6 +460,23 @@ int main()
         a.insert(a.end(), {"--plan-review", "--plan-polish"});
         CHECK_EQ(runLlmPlanner(a), 0);
         CHECK_EQ(reviews.load(), 5);
+        removeTree(d);
+    }
+    {   // a review the provider refuses is not asked again: the plan is held as not reviewed (lylat-haiku-full-1)
+        const fs::path d = makeTempDir("module-cards-review-refused");
+        std::atomic<int> reviews{0};
+        fake::Engine engine([&](const fake::Request& r, int) {
+            if (about(r, "app.alpha")) return fake::Reply{alpha};
+            if (about(r, "app.beta")) return fake::Reply{beta};
+            ++reviews;
+            fake::Reply refused{"{\"error\": \"engine_unavailable: API Error: the model can't help with this. https://www.anthropic.com/legal/aup\"}"};
+            refused.status = 502;
+            return refused;
+        });
+        auto a = args(d, engine);
+        a.push_back("--plan-review");
+        CHECK(runLlmPlanner(a) != 0);
+        CHECK_EQ(reviews.load(), 1);
         removeTree(d);
     }
     {   // a revision is shown its whole items and stubs, and a card field it leaves out stays as it was; an empty list clears one

@@ -1463,7 +1463,8 @@ void advanceLeaf(const NodeCtx& nc, const NodeView& v, std::vector<WorkflowActio
             for (const JobRecord* j : v.attempts) if (j->spec.tool == "llm-fork") ctx.forked = true;
             ctx.decomposeTried = v.decomposeTried;
             ctx.rearchitectTried = v.rearchitectTried;
-            for (const auto& dd : wf.decisions) if (dd.item == v.item->id && dd.action == "reviseTests" && dd.attempt > v.settledAt) ctx.reviseTried = true;
+            const auto sentBack = std::ranges::count_if(wf.decisions, [&](const DecisionRecord& dd) { return dd.item == v.item->id && dd.action == "reviseTests" && dd.attempt > v.settledAt; });
+            ctx.reviseTried = sentBack > 0;
             {   // Did any of this item's tests ever fail? Only gates that say so count; one that does not say leaves the ladder as it was.
                 bool reported = false, failedOnce = false;
                 for (const JobRecord* g : v.gates)
@@ -1479,6 +1480,12 @@ void advanceLeaf(const NodeCtx& nc, const NodeView& v, std::vector<WorkflowActio
             const WorkItem* tester = nullptr;
             for (const auto& depId : v.item->deps) { const WorkItem* dep = plan.find(depId); if (dep && workOf(*dep) == Work::tests) { tester = dep; ctx.hasTestDep = true; break; } }
             if (tester && role == "agent" && rules.requests) ctx.concernDisputesTests = concernDisputesTests(latest->exitJson, tester->files);
+            // Tests sent back once and rewritten (not put back as they were) are new tests: a fault a worker finds in them is heard too, once.
+            if (ctx.concernDisputesTests && sentBack == 1) {
+                const Disputed redone = disputedOf(wf, tester->id);
+                ctx.testsRewritten = redone.at > 0 && !redone.restored &&
+                    std::ranges::any_of(views, [&](const NodeView& x) { return x.item->id == tester->id && x.accepted; });
+            }
             const std::array infrastructureMoves{Move::pauseHarness, Move::failoverProvider};
             const bool infrastructure = ctx.failureClass && !burnsTaskAttempt(*ctx.failureClass);
             Decision dec = infrastructure ? chooseMove(ctx, infrastructureMoves) : chooseMove(ctx, rules.moves);

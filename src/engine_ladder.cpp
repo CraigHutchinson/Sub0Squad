@@ -139,7 +139,8 @@ bool OffMachineAuthorization::permits(std::string_view engineId, bool offMachine
 
 bool completesChat(std::string_view role) noexcept
 {
-    return role == "designer" || role == "planner" || role == "validator" || role == "architect" || role == "arbitrator" || role == "reviewer";
+    return role == "designer" || role == "planner" || role == "validator" || role == "architect" || role == "arbitrator" || role == "reviewer" ||
+           role == "enhancer";
 }
 
 const std::vector<LadderRung>* LadderSpec::rungsFor(std::string_view role) const noexcept

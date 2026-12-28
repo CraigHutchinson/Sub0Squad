@@ -174,7 +174,6 @@ planner_document|\nThe read allowance is spent. Return the plan o
 planner_document|\n\nAn earlier reply was refused for these reaso
 planner_document|\n\nYou wrote the plan below (as files; `N| ` is
 planner_document|llm-planner: {} s of the wall budget left, too l
-planner_document|llm-planner: the plan as it stands was not revie
 planner_document|llm-planner: turn {}: answered {} read request(s
 planner_document|llm-planner: turn {}: the JSON was mended (quote
 planner_document|llm-planner: turn {}: valid, but {:.2f}x is belo
@@ -186,17 +185,14 @@ planner_document|the reply was cut off at the token limit: reply
 planner_modules|index.html, which you stub; a script of its own,
 planner_modules|llm-planner: per-module '{}': the dependency on 
 planner_modules|llm-planner: per-module '{}': acceptance taken f
-planner_modules|llm-planner: per-module plan held with unresolve
 planner_modules|llm-planner: pre-review static check found {} is
 planner_modules|planned {} item(s) per-module for '{}' on kit {}
 planner_review|llm-planner: plan-review round {} asked a tester
 planner_review|llm-planner: plan-review: a settled disagreement
 planner_review|llm-planner: plan-review: no fewer blocking find
 planner_review|llm-planner: taking the plan of review round {},
-planner_review|llm-planner: the plan as it stands was not revie
 planner_review|llm-planner: the polished plan {}: the plan as i
 planner_review|llm-planner: plan-review round {}: {} blocking f
-planner_review|llm-planner: the plan before polish had what blo
 planner_review|llm-planner: a blocking finding holds for the pl
 planner_review|llm-planner: the review asks for a module no car
 planner|llm-planner: plan-review: a finding line could n
@@ -204,7 +200,11 @@ planner|\nThe planning lead inspected these kits in the
 architect|llm-architect: engine '{}' is a command-line wor
 designer| in the Needs line of the part that uses it, and
 planner_document|llm-planner: turn {} was refused for the same re
+planner_document|llm-planner: {}the plan as it stands was not rev
 planner_review|llm-planner: plan-review round {}: a finding the
 planner_review|llm-planner: plan-review: {} {} is overruled: it
+planner_review|want of a review: the provider refused it, so th
+planner_review|llm-planner: {}the plan as it stands was not rev
+planner_review|llm-planner: {} finding(s) block the polished pl
 planner_modules|llm-planner: taking the last plan that passed it
 designer|: left out of the second reply without a word, s

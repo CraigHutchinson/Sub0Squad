@@ -6,6 +6,7 @@
 #include "sub0squad/engine.hpp"
 #include "sub0squad/enhance.hpp"
 #include "sub0squad/gate_records.hpp"
+#include "sub0squad/harness_diagnostics.hpp"
 #include "sub0squad/node.hpp"
 #include "sub0squad/paths.hpp"
 #include "sub0squad/plan.hpp"
@@ -165,9 +166,16 @@ int runEnhancer(const std::vector<std::string>& args)
         const auto reply = model.ask(*engine, msgs, {"call/enhancer/critique/" + tag, "craft critic " + tag, "craft-critic", tag, "reviewer", settled.round + 1, 1},
                                      budget, std::min(timeoutSec, 240));
         if (agent::providerStopped()) return 2;
+        // A critique that judged nothing leaves the product unexamined: a fault of the harness, on record where its faults are (calc-haiku-full-12 to 14: every
+        // call failed for want of a completion engine, and only standard error said so).
+        const auto uncritiqued = [&](const std::string& why) {
+            std::println(stderr, "enhance: craft critique ({}) skipped: {}", tag, why);
+            (void)recordDropped(sandbox, "craft-critic", "call/enhancer/critique/" + tag, "craft critique", "the product was not critiqued: " + why);
+        };
         if (reply) {
             const CraftCritique critique = parseCraftCritique(reply->content, &*plan);
             applyCritique(settled, critique);
+            if (!critique.judged) uncritiqued("the reply gave no judgement: " + fitText(reply->content, 300));
             if (!wantFinalAudit) {
                 std::set<std::string> seenKeys;
                 for (const RegisteredFinding& f : found) seenKeys.insert(f.key);
@@ -186,9 +194,7 @@ int runEnhancer(const std::vector<std::string>& args)
             }
             std::println("enhance: craft critique ({}) score={}/10 verdict={} findings={} stillWeak={}",
                          tag, critique.score, critique.converged ? "converged" : "improve", critique.findings.size(), critique.stillWeak.size());
-        } else {
-            std::println(stderr, "enhance: craft critique ({}) skipped: {}", tag, reply.error());
-        }
+        } else uncritiqued(reply.error());
     }
 
     Enhancement next = nextRound(settled, found, rounds, minValue, 4000, maxNodes, polish.allowRebuild);

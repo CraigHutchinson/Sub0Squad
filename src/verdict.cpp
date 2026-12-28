@@ -9,6 +9,7 @@
 #include <cstdlib>
 #include <format>
 #include <map>
+#include <regex>
 #include <sstream>
 
 namespace sub0squad {
@@ -473,6 +474,110 @@ enum class Before { passed, assertion, crashed, absent, neutral };
     return t.file.empty() || seen.ownTests.empty() || std::ranges::find(seen.ownTests, t.file) != seen.ownTests.end();
 }
 
+/// `source` with comments and strings blanked: the code a name can be used in. A quoted string ends with its line at the latest, so a quote the scan misreads
+/// blanks no more than that.
+[[nodiscard]] std::string codeOnly(const std::string& source)
+{
+    std::string out = source;
+    for (std::size_t i = 0; i < source.size();) {
+        const char c = source[i];
+        const char next = i + 1 < source.size() ? source[i + 1] : '\0';
+        std::size_t end = i + 1;
+        if (c == '/' && next == '/') end = std::min(source.find('\n', i), source.size());
+        else if (c == '/' && next == '*') {
+            const auto close = source.find("*/", i + 2);
+            end = close == std::string::npos ? source.size() : close + 2;
+        }
+        else if (c == '\'' || c == '"' || c == '`') {
+            while (end < source.size() && source[end] != c && (c == '`' || source[end] != '\n')) end += source[end] == '\\' ? 2 : 1;
+            end = std::min(end + 1, source.size());
+        }
+        else { ++i; continue; }
+        std::fill(out.begin() + static_cast<std::ptrdiff_t>(i), out.begin() + static_cast<std::ptrdiff_t>(end), ' ');
+        i = end;
+    }
+    return out;
+}
+
+/// Whether `source` may bind `name` somewhere: a declaration, an assignment, an import, a parameter or a destructuring pattern. It errs towards yes.
+[[nodiscard]] bool mayBind(const std::string& source, const std::string& code, const std::string& name)
+{
+    std::string word;
+    for (const char c : name) {
+        if (c == '$') word += '\\';
+        word += c;
+    }
+    const std::regex declared{std::format(
+        R"((\b(const|let|var|function\*?|class|def|as|for|import|catch\s*\()\s*{0}(?![\w$]))|((^|[^\w$.]){0}\s*(=(?![=>])|=>))|(\b(globalThis|window|global)\.{0}(?![\w$]))|(\b(const|let|var)\s[^;\n]*,\s*{0}\s*([,;=]|$)))", word)};
+    if (std::regex_search(source, declared)) return true;
+    // A name inside brackets that are then assigned, iterated or given a body is a pattern or a parameter.
+    const std::regex use{std::format(R"((^|[^\w$.]){}(?![\w$]))", word)};
+    for (std::sregex_iterator it{code.begin(), code.end(), use}, end; it != end; ++it) {
+        int depth = 0;
+        for (std::size_t i = static_cast<std::size_t>(it->position() + it->length()); i < code.size(); ++i) {
+            const char c = code[i];
+            if (c == '(' || c == '[' || c == '{') ++depth;
+            else if (c == ')' || c == ']' || c == '}') {
+                if (depth > 0) { --depth; continue; }
+                const auto next = code.find_first_not_of(" \t\r\n", i + 1);
+                if (next == std::string::npos) break;
+                const std::string_view rest = std::string_view{code}.substr(next);
+                if ((rest.starts_with("=") && !rest.starts_with("==")) || rest.starts_with("of ") || rest.starts_with("in ") || rest.starts_with("from ")) return true;
+                if (c == ')' && (rest.starts_with("{") || rest.starts_with(":"))) return true;
+            }
+        }
+    }
+    return false;
+}
+
+/// The name a failure says is not defined; empty unless that is all the message says (a page's own errors come with the call that met them).
+[[nodiscard]] std::string undefinedName(const std::string& message)
+{
+    static const std::regex kUndefined{R"(^(?:ReferenceError: )?([A-Za-z_$][\w$]*) is not defined(?:\n|$)|^(?:NameError: )?name '(\w+)' is not defined(?:\n|$))"};
+    std::smatch m;
+    if (!std::regex_search(message, m, kUndefined)) return {};
+    return m[1].matched ? m[1].str() : m[2].str();
+}
+
+/// The tests that no program can pass, by what their own files say: one that fails on a name its file uses and never defines, and an assertion that an
+/// expression differs from itself. Nothing else is judged here.
+[[nodiscard]] std::vector<Diagnostic> impossibleTests(const GateObservation& seen)
+{
+    std::vector<Diagnostic> out;
+    const auto refuseOne = [&](std::string test, std::string file, int line, std::string why) {
+        Diagnostic d;
+        d.cls = FailureClass::formatError;
+        d.test = std::move(test);
+        d.file = std::move(file);
+        d.line = line;
+        d.message = std::move(why);
+        out.push_back(std::move(d));
+    };
+    std::vector<std::pair<std::string, std::string>> sources;   // each test source as written, and its code alone
+    for (const auto& source : seen.testSources) sources.emplace_back(source, codeOnly(source));
+    // A file imported for its effects alone may define globals.
+    static const std::regex kEffects{R"((^|\n)\s*import\s*['"])"};
+    for (const TestResult* t : failedLeaves(*seen.run)) {
+        const std::string name = undefinedName(t->message);
+        if (name.empty() || name == "document" || name == "window" || name == "navigator" || !owns(seen, *t)) continue;
+        std::string word;
+        for (const char c : name) {
+            if (c == '$') word += '\\';
+            word += c;
+        }
+        const std::regex used{std::format(R"((^|[^\w$.]){}(?![\w$]))", word)};
+        const bool inTests = std::ranges::any_of(sources, [&](const auto& s) { return std::regex_search(s.second, used); });
+        const bool bound = std::ranges::any_of(sources, [&](const auto& s) { return std::regex_search(s.first, kEffects) || mayBind(s.first, s.second, name); });
+        if (inTests && !bound) refuseOne(t->name, t->file, t->line, std::format("'{}' uses `{}`, which its file never defines or imports", t->name, name));
+    }
+    // Operands without a call, an assignment or a step: the same text is then the same value.
+    static const std::regex kItself{R"((\b(?:notEqual|notStrictEqual|notDeepEqual|notDeepStrictEqual|assertNotEqual|CHECK_NE))\s*\(\s*([A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*|\[\w+\])*)\s*,\s*\2\s*(?=[,)]))"};
+    for (const auto& [source, code] : sources)
+        for (std::sregex_iterator it{code.begin(), code.end(), kItself}, end; it != end; ++it)
+            refuseOne({}, {}, 0, std::format("`{}({}, {})` compares an expression with itself, so it can never hold", (*it)[1].str(), (*it)[2].str(), (*it)[2].str()));
+    return out;
+}
+
 /// Row 9 for `intent`: each test the node wrote this pass against what it says it is for. A tester's tests are judged on the stub run (they have no code to run
 /// against: the node that consumes them is judged on them after); a node that wrote tests and code is judged on the baseline run too. Empty when every test does what it says.
 /// A `new` test that passes before the change proves nothing but harms nothing (a stub's neutral value often answers a negative case): it goes to `unproven`. The
@@ -620,6 +725,11 @@ void judgeRun(Verdict& v, const GateObservation& seen, const JudgeRules& rules)
             std::vector<Diagnostic> misuse(1);
             misuse[0].message = "a test calls a test helper wrongly";
             return refuse(v, FailureClass::formatError, std::move(misuse), "a test calls a test helper wrongly", said, "call the helper as its message says.");
+        }
+        if (std::vector<Diagnostic> impossible = impossibleTests(seen); !impossible.empty()) {
+            std::string said;
+            for (std::size_t i = 0; i < impossible.size() && i < kShownFindings; ++i) said += impossible[i].message + "\n";
+            return refuse(v, FailureClass::formatError, std::move(impossible), "a test that cannot pass", said, "change each test named so that a correct program passes it.");
         }
         std::size_t judged = 0;
         std::vector<Diagnostic> found = intentMismatches(seen, judged, static_cast<std::size_t>(required), v.unproven);

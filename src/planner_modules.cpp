@@ -650,8 +650,8 @@ int planPerModule(PlanningRun& run)
                       .cleared = keepIfSound,
                       .refusedRevisions = [&] { const std::scoped_lock lk(sharedMu); return refusedRevisions; },
                       .disputes = [&] { const std::scoped_lock lk(sharedMu); return disputes; }};
-    if (reviewModulePlan(run, modules, publisher, finalPlan)) {
-        std::println(stderr, "llm-planner: per-module plan held with unresolved blocking findings (see plan-review.json)");
+    if (const std::string held = reviewModulePlan(run, modules, publisher, finalPlan); !held.empty()) {
+        std::println(stderr, "llm-planner: per-module plan held for {}", held);
         record(false, totalCalls);
         return 1;
     }
