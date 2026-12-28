@@ -418,6 +418,10 @@ export async function openPage({ root = process.cwd(), path = '/', html, url, wi
     // Said in words: a selector that matches nothing is most often the test's, and the reader has to see which fields there are.
     if (missed !== null) throw new Error(`page.fill: nothing matches ${selector}; the page has ${missed}` + await pageLine('', [selector]));
     if (text === '') await page.press('Delete'); else await page.type(text);
+    // A number field drops some keys without a sign ("2,5" becomes "25"): a test that goes on would check a sum nobody typed.
+    const kept = await run((s) => { const el = document.querySelector(s); return el?.type === 'number' ? el.value : ''; }, selector);
+    if (kept !== '' && kept !== String(text))
+      throw new Error(`S0Q-MISUSE: page.fill: the number field ${selector} keeps ${JSON.stringify(kept)} of ${JSON.stringify(String(text))}: no one can type that text into it`);
   };
 
   page.screenshot = async (file) => {

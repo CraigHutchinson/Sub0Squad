@@ -446,7 +446,7 @@ const typeInto = async (selector, text, notes) => {
   if (!field) return 'type target missing: ' + selector;
   if (!field.picked && !field.typed) return 'type: ' + selector + ' is no field that takes text';
   if (!field.focused) return 'type: ' + selector + ' did not take the focus (it is hidden or disabled, or the page moved the focus on)';
-  if (field.typed) await page.fill(selector, text);
+  if (field.typed) await page.fill(selector, text).catch((e) => { if (!String(e.message).startsWith('S0Q-MISUSE')) throw e; });   // said below, as what the field holds
   else await page.eval((sel, value) => {   // no keys fill a list, a slider or a picker: it is set, and says so as it does when a person picks
     const el = document.querySelector(sel);
     el.value = value;
@@ -558,7 +558,7 @@ const runStep = async (step, fails, notes) => {
     await page.keyDown(step.key);
     await new Promise((r) => setTimeout(r, Math.min(2000, Number(step.ms) || 250)));
     await page.keyUp(step.key);
-  } else if (act === 'type' && step.selector && step.text != null) {
+  } else if ((act === 'type' || act === 'fill') && step.selector && step.text != null) {   // 'fill' is the test helper's word for it
     const refused = await typeInto(step.selector, String(step.text), notes);
     if (refused) fails.push(refused);
   } else if (act === 'eval' && step.js) {

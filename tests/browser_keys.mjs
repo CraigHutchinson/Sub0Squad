@@ -22,6 +22,10 @@ if (findChrome()) {
     await assert.rejects(page.fill('#nope', '1'), /nothing matches #nope; the page has input#a/);
     await page.fill('#a', '');
     assert.equal(await page.eval(() => document.querySelector('#a').value), '');
+    await page.setContent('<input id="a"><input id="n" type="number">');
+    await assert.rejects(page.fill('#n', '2,5'), /S0Q-MISUSE: page\.fill: the number field #n keeps "25" of "2,5"/);
+    await page.fill('#n', '2e');   // bad input, which a person can type: the field holds no value and that is what a test is after
+    await page.fill('#n', '2.5');
     // goto takes what a link takes; a change of the fragment alone keeps the page, as a browser does (calc-haiku-full-4: a bare '#...' failed twelve attempts)
     await page.setContent('<title>one</title><p id="p">x</p>');
     await page.eval(() => { window.kept = true; });
