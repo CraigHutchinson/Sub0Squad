@@ -8,6 +8,8 @@
 #include "fake_engine.hpp"
 #include "sub0squad/design.hpp"
 #include "sub0squad/designer.hpp"
+#include "sub0squad/enhancer.hpp"
+#include "sub0squad/harness_diagnostics.hpp"
 #include "sub0squad/runner.hpp"
 #include "sub0squad/kit_snapshot.hpp"
 #include "sub0squad/plan.hpp"
@@ -1180,6 +1182,21 @@ Split: write
             CHECK(prompt.find("minTests") == std::string::npos);   // the harness's own count: no model is asked for it
             CHECK(prompt.find("\"blocking\":true") == std::string::npos);
         }
+    }
+    {   // A craft critique that could not be had is a fault on the harness's record, not silence.
+        const fs::path d = makeTempDir("uncritiqued");
+        Plan plan;
+        plan.task = "t"; plan.kit = "web/app@1";
+        WorkItem item;
+        item.id = "dev-app"; item.title = "App"; item.goal = "g"; item.files = {"src/app.js"}; item.gate.tests = {"tests/app.test.mjs"};
+        plan.items = {item};
+        recorded::put(d / "plan.json", plan.toJson());
+        CHECK_EQ(runEnhancer({"--workflow-dir", d.string(), "--engine", "worker=/bin/false,kind=cli-adapter", "--polish", "high"}), 0);
+        const auto faults = harnessReportGroups(d);
+        CHECK(std::ranges::any_of(faults, [](const HarnessReportGroup& g) {
+            return g.subject == "craft critique" && g.roles.contains("craft-critic") && !g.texts.empty() && g.texts.front().contains("the product was not critiqued");
+        }));
+        removeTree(d);
     }
     return finish();
 }

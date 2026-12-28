@@ -157,7 +157,9 @@ int main()
         CHECK(decide(c).action == Action::reviseTests);
         c.reviseTried = true;
         CHECK(decide(c).action == Action::think);
-        c.concernDisputesTests = c.reviseTried = false;
+        c.testsRewritten = true;   // the tests were written again since: a fault in the new ones is heard too
+        CHECK(decide(c).action == Action::reviseTests && toJson(c, decide(c)).contains("\"testsRewritten\":true"));
+        c.concernDisputesTests = c.reviseTried = c.testsRewritten = false;
         c.localAttempts = 3; c.thinkTried = true;   // thought once: the near-pass allowance, then the ordinary ladder
         CHECK(decide(c).action == Action::retry);
         c.localAttempts = 4;
@@ -232,7 +234,7 @@ int main()
         const Flag flags[] = {&DecisionContext::splittable, &DecisionContext::hasTestDep, &DecisionContext::concernDisputesTests, &DecisionContext::repeatedFailure, &DecisionContext::oversize,
                               &DecisionContext::frontierHasReference, &DecisionContext::interfaceGap, &DecisionContext::nearPass, &DecisionContext::stuckNearPass, &DecisionContext::thinkTried,
                               &DecisionContext::unacceptedSection, &DecisionContext::unacceptedBefore, &DecisionContext::decomposeTried, &DecisionContext::reviseTried,
-                              &DecisionContext::rearchitectTried, &DecisionContext::testsNeverFailed, &DecisionContext::testsAllPass, &DecisionContext::divideBySections, &DecisionContext::sectionsTried, &DecisionContext::forked};
+                              &DecisionContext::testsRewritten, &DecisionContext::rearchitectTried, &DecisionContext::testsNeverFailed, &DecisionContext::testsAllPass, &DecisionContext::divideBySections, &DecisionContext::sectionsTried, &DecisionContext::forked};
         struct Rung { std::initializer_list<std::string_view> moves; Action action; };
         const Rung rungs[] = {{{"divide-if-oversize", "divide"}, Action::decompose}, {{"sections-if-oversize", "sections"}, Action::sections},
                               {{"tests-disputed", "tests-repeat", "revise-tests"}, Action::reviseTests}, {{"interface-gap", "rearchitect"}, Action::rearchitect},

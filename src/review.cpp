@@ -438,8 +438,9 @@ Review settledReview(Review review, const std::string& node, int pass, std::vect
     return review;
 }
 
-Disposition guardDisposition(const Finding& f, int tokensLeftPercent, bool extraTakenThisPass, bool changesOtherContract)
+Disposition guardDisposition(const Finding& f, int tokensLeftPercent, bool extraTakenThisPass, bool changesOtherContract, bool reviewAccepted)
 {
+    if (reviewAccepted && f.value == 1 && f.proposed != Disposition::now && f.trace != "extra") return Disposition::registered;   // polish on accepted work
     if (f.question == Question::constraint || f.question == Question::wrong) return f.trace == "extra" ? f.proposed : Disposition::now;
     if (f.trace != "extra" && validTrace(f.trace)) {
         const int needs = f.cost == 'L' ? 50 : f.cost == 'M' ? 25 : 10;

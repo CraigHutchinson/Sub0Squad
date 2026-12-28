@@ -196,7 +196,10 @@ struct MergedFindings
 /// token envelope (`tokensLeftPercent`: S needs 10, M 25, L 50), else `askParent`. Anything else (`extra`, or a trace that names nothing) is `registered`
 /// (`declined` when the reviewer proposed so), except one per pass that costs S, is worth 3, with more than half the budget left, that changes no contract
 /// outside the node: that one is `now`. No idea is dropped: registered and declined findings are recorded in the decision.
-[[nodiscard]] Disposition guardDisposition(const Finding& finding, int tokensLeftPercent, bool extraTakenThisPass, bool changesOtherContract);
+/// Ahead of all of that, a finding worth 1 that a review which accepted the work (`reviewAccepted`) did not propose `now` is `registered`: it does not turn the
+/// accept into another pass.
+[[nodiscard]] Disposition guardDisposition(const Finding& finding, int tokensLeftPercent, bool extraTakenThisPass, bool changesOtherContract,
+                                           bool reviewAccepted = false);
 
 /// The review of `node`'s pass as the decide stage settled it: its findings are those the next pass takes (`taken`), each `now`. It is kept beside the review
 /// as the reviewer wrote it (`artefact::settledReview`), and is what the node's author is told: the guard is asked once, by whoever decides.

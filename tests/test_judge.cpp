@@ -1014,6 +1014,37 @@ void stubRejectsBrokenTests()
     }
 }
 
+/// A test that no program can pass is refused at the tests gate (calc-haiku-full-12: `OK6 is not defined`, accepted and then three passes of its developer).
+void impossibleTestsAreRefused()
+{
+    const auto run = [](const std::string& message, const std::string& source) {
+        GateObservation seen = seenAs(Role::tests, report(3, 3, message));
+        seen.testSources = {source};
+        return judged(seen);
+    };
+    const std::string uses = "import { pick } from '../src/pick.js';\ntest('t1', () => { pick(field(OK6)); });\n";
+    const Verdict undefined = run("OK6 is not defined", uses);
+    EXPECT_CLASS(undefined, formatError);
+    CHECK(undefined.forWorker.contains("uses `OK6`, which its file never defines or imports"));
+    EXPECT_CLASS(run("ReferenceError: OK6 is not defined", uses), formatError);
+    EXPECT_CLASS(run("NameError: name 'OK6' is not defined", "def test_t1():\n    pick(OK6)\n"), formatError);
+    // Bound somewhere, never used by the test's code, said by the page, or maybe defined by an import: none of them is judged.
+    for (const std::string& source : {std::string{"const OK6 = ok(6);\n"} + uses, std::string{"let a = 1, OK6;\n"} + uses, std::string{"const { OK6 } = make();\n"} + uses,
+                                      std::string{"import { OK6 } from './fixtures.js';\n"} + uses, std::string{"const f = (x, OK6) => x;\n"} + uses,
+                                      std::string{"for (const [k, OK6] of all) {}\n"} + uses, std::string{"import '../src/globals.js';\n"} + uses,
+                                      std::string{"test('t1', () => { pick('OK6'); });  // OK6\n"}})
+        CHECK(run("OK6 is not defined", source).outcome == Outcome::pass);
+    CHECK(run("page.evaluate: ReferenceError: OK6 is not defined", uses).outcome == Outcome::pass);
+
+    for (const char* itself : {"assert.notEqual(x, x);", "assert.notStrictEqual(a.b[0], a.b[0], 'differ');", "self.assertNotEqual(y, y)"}) {
+        const Verdict v = run("1 !== 2", std::string{"test('t1', () => { "} + itself + " });\n");
+        EXPECT_CLASS(v, formatError);
+        CHECK(v.forWorker.contains("compares an expression with itself"));
+    }
+    for (const char* holds : {"assert.notEqual(next(), next());", "assert.notEqual(x, y);", "assert.notEqual(x, x.y);", "assert.equal(x, x);", "const s = 'notEqual(x, x)';"})
+        CHECK(run("1 !== 2", std::string{"test('t1', () => { "} + holds + " });\n").outcome == Outcome::pass);
+}
+
 }  // namespace
 
 int main()
@@ -1030,5 +1061,6 @@ int main()
     statementsAreEvidenced();
     firstCauseIsTheUnwrittenSection();
     stubRejectsBrokenTests();
+    impossibleTestsAreRefused();
     return finish();
 }

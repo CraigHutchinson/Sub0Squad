@@ -135,8 +135,12 @@ struct ModuleSet
     std::function<std::string()> disputes = [] { return std::string{}; };
 };
 
-/// The review and polish rounds over `plan`, which they revise. True when it is held: blocking findings stand.
-[[nodiscard]] bool reviewModulePlan(PlanningRun& run, ModuleSet& modules, PlanPublisher& publisher, Plan& plan);
+/// Whether an engine's error says the provider refused the request for what it holds. Asking again cannot help, and no prompt is reworded to get past it.
+/// Read from the words of the error until refusals have a failure class of their own.
+[[nodiscard]] bool providerRefusedRequest(std::string_view error);
+
+/// The review and polish rounds over `plan`, which they revise. Returns why the plan is held, in words that end "the plan is held for ..."; "" when it is not.
+[[nodiscard]] std::string reviewModulePlan(PlanningRun& run, ModuleSet& modules, PlanPublisher& publisher, Plan& plan);
 
 /// The request a plan reviewer reads.
 struct ReviewRequest

@@ -577,6 +577,14 @@ static void guardAndScope()
     CHECK(guardDisposition(finding("f3", Question::more, "extra", 'S', 2), 100, false, false) == Disposition::registered);
     CHECK(guardDisposition(finding("f3", Question::more, "extra", 'S', 1, Disposition::declined), 100, false, false) == Disposition::declined);
     CHECK(guardDisposition(finding("f3", Question::more, "nonsense"), 100, false, false) == Disposition::registered);   // a trace that names nothing is not in scope
+    // An accepted review stays accepted: a finding worth 1 that it did not ask for now is registered, whatever it is traced to or called.
+    for (const Question q : {Question::gap, Question::wrong}) {
+        const Finding polish = finding("f4", q, "contract", 'S', 1, Disposition::registered);
+        CHECK(guardDisposition(polish, 100, false, false, true) == Disposition::registered);
+        CHECK(guardDisposition(polish, 100, false, false, false) == Disposition::now);
+    }
+    CHECK(guardDisposition(finding("f4", Question::gap, "a1", 'S', 2, Disposition::registered), 100, false, false, true) == Disposition::now);   // worth more than polish
+    CHECK(guardDisposition(finding("f4", Question::gap, "contract"), 100, false, false, true) == Disposition::now);                              // the harness's own, proposed now
     CHECK_EQ(std::string(toString(Disposition::askParent)), std::string("ask-parent"));
     CHECK_EQ(std::string(toString(Question::evidence)), std::string("evidence"));
 

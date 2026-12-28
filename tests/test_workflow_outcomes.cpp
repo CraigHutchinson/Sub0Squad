@@ -258,6 +258,21 @@ int main()
             const auto& raised = s.wfs.find("w-000001")->requests;   // and the concern is closed as soon as the tests are written again and pass
             CHECK(raised.size() == 1 && raised[0].status == "answered" && raised[0].answeredBy == "harness" && raised[0].answer.contains("written again"));
         }
+        {   // Tests written again after a dispute may be disputed once more, and no more than that
+            SCENARIO("concern-disputes-rewritten-tests");
+            Plan p;
+            p.task = "t"; p.kit = "web/app@1";
+            WorkItem t; t.id = "t"; t.title = "Tests"; t.goal = "g"; t.files = {"tests/e.test.mjs"}; t.gate = gate("tests/e.test.mjs");
+            WorkItem a; a.id = "a"; a.title = "Work"; a.goal = "g"; a.files = {"src/e.js"}; a.deps = {"t"}; a.gate = gate("tests/e.test.mjs");
+            p.items = {t, a};
+            LoopProcess withRequests = builtinProcess("standard");
+            withRequests.decide.requests = true;
+            Sim s = startSim(2, OffMachinePolicy::off, false, withRequests);
+            s.feed("workflowPlanned", wfbody::planned("w-000001", p));
+            const std::string concern = "{\"schema\":\"exit-1\",\"outcome\":\"exited\",\"code\":3,\"result\":{\"concerns\":[{\"kind\":\"wrong\",\"text\":\"tests/e.test.mjs builds a RegExp that throws\"}]}}";
+            drive(s, [&](const JobRecord& j) { return j.spec.role == "agent" && j.spec.item == "a" && j.spec.attempt <= 3 ? Outcome{JobState::failed, concern} : ok; });
+            CHECK_EQ(count(s, "reviseTests"), 2);
+        }
         {   // A dispute gives a new brief, never a new life: at the node's lifetime what had passed stands, and no pass is started (calc-haiku-full-6)
             SCENARIO("disputed-at-its-lifetime");
             const Plan p = simPlan({{"a", "Work", "g", {"src/calc.js"}, {}, 1}, {"b", "Later", "g", {"src/ui.js"}, {"a"}, 1}});
