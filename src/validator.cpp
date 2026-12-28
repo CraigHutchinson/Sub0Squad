@@ -1078,6 +1078,7 @@ static int llmValidator(const std::vector<std::string>& args)
         // What stands open: `factsOpen`, a failed test or drive check, which was run and is no opinion; `openVis`, a reviewer's findings, which can be wrong.
         bool factsOpen = !testsPassedInitial || !initDriveDefects.empty(), visualDisputed = false;
         VisualReviewOutcome openVis = visInit;
+        std::string undoneFor;   // what the last undone edit broke of the protected unit tests
         std::vector<std::string> zoomedReads;   // whole answers, oldest first
         std::set<std::string> seenReads;
         int readRounds = 0;
@@ -1213,6 +1214,7 @@ static int llmValidator(const std::vector<std::string>& args)
             // Undone and refused; true when it broke the same tests as the reply before it, which ends the round's repairs.
             const auto rollBack = [&](const std::string& broke, const RunReport& run) {
                 putBack(snapshot);
+                undoneFor = formatFailureSummary(run);
                 previousFate = "rolled back: it broke the unit tests, the files shown are without it";
                 extraNote = "Rolled back: edit regressed " + broke + ":\n" + formatFailureSummary(run);
                 return model.refused(asked, {.kind = "repair-rolled-back", .reason = extraNote, .reply = repReply->content}) >= agent::kRefusalsToStop;
@@ -1298,6 +1300,9 @@ static int llmValidator(const std::vector<std::string>& args)
             for (const auto& [path, body] : bestSources) files::writeFile(project / path, body);
             ++unresolvedCount;
             reportMd << "- **UNRESOLVED** after " << attemptsMade << " repair attempt(s) (best score: " << bestFailed << " remaining, down from " << initialFailed << "):\n```\n" << lastSummary << "```\n\n";
+            if (!undoneFor.empty())
+                reportMd << "An edit was undone because it broke a module's own tests, which a repair may not change. If such a test and a failing check ask "
+                            "opposite things, no repair satisfies both:\n```\n" << undoneFor << "```\n\n";
         }
         if (fixed || bestFailed < initialFailed) {
             (void)refreshDrive();

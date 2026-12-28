@@ -205,8 +205,8 @@ std::string make(Parts& parts, const Edit& edit)
 }
 
 /// The names a `Provides:` line offers: the first of each entry and every one that is called. An entry's parameters and result are not among them, so a
-/// review may correct a signature; adding, renaming or removing what a module offers changes its facts.
-std::string offeredBy(std::string_view line)
+/// review may correct a signature or add to what a module offers; renaming or removing an offered name is not an edit's to make.
+std::set<std::string, std::less<>> offeredBy(std::string_view line)
 {
     std::set<std::string, std::less<>> names;
     std::string word;
@@ -222,9 +222,7 @@ std::string offeredBy(std::string_view line)
         else if (c == ')' || c == '}' || c == ']') --depth;
         else if (depth <= 0 && (c == ';' || c == ',')) entry = true;
     }
-    std::string out = "Provides:";
-    for (const std::string& name : names) out += ' ' + name;
-    return out;
+    return names;
 }
 
 /// What the harness and the rest of the design read of each module by its place in a line, and the request the design opens with: what no edit may change.
@@ -237,10 +235,30 @@ std::vector<std::string> factsOf(std::string_view design)
         if (line.starts_with('#')) request = line == "## app";
         const auto says = [&](std::string_view key) { return line.starts_with(key); };
         if (request || line.starts_with('#') || says("Needs:") || says("Covers:") || says("Split:") || says("Size:") || says("Directive:")) out.push_back(line);
-        else if (says("Provides:")) out.push_back(offeredBy(line));
+        else if (says("Provides:")) out.emplace_back("Provides:");
         else if (says("Observable:") || says("Check:")) out.push_back(line.substr(0, line.find(':')));
     }
     return out;
+}
+
+/// Whether `next` keeps what `design` states: every fact, every name a module offers where it offers it, and no name offered that another line already does.
+bool keepsFacts(std::string_view design, std::string_view next)
+{
+    if (factsOf(next) != factsOf(design)) return false;
+    const auto offers = [](std::string_view text) {
+        std::vector<std::set<std::string, std::less<>>> out;
+        std::istringstream lines{std::string{text}};
+        for (std::string line; std::getline(lines, line);)
+            if (line.starts_with("Provides:")) out.push_back(offeredBy(line));
+        return out;
+    };
+    const auto before = offers(design), after = offers(next);
+    for (std::size_t at = 0; at < before.size(); ++at) {
+        if (!std::ranges::includes(after[at], before[at])) return false;
+        for (const std::string& name : after[at])
+            if (!before[at].contains(name) && std::ranges::any_of(before, [&](const auto& other) { return other.contains(name); })) return false;
+    }
+    return true;
 }
 
 /// The values `text` states: its numbers, and what it puts in quotation marks or backticks.
@@ -267,7 +285,7 @@ std::string makeDesign(std::string& design, std::string_view brief, const Edit& 
         if (placesOf(brief, value).empty() && placesOf(edit.from, value).empty()) return "the design brief does not state `" + value + "`";
     std::string next = design;
     for (const auto& [at, size] : std::views::reverse(places)) next.replace(at, size, edit.to);
-    if (factsOf(next) != factsOf(design)) return "it would change a module's heading or facts, or the request";
+    if (!keepsFacts(design, next)) return "it would change a module's heading or facts, or the request";
     design = std::move(next);
     return {};
 }

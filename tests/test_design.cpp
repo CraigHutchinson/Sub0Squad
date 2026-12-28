@@ -81,6 +81,13 @@ static void amended()
     CHECK(lockAmended.brief == lockBrief);                                                                          // and not noted a second time above the brief
     CHECK(!contains(lock[0].outcome, "null; | getLockOnTarget()"));
 
+    // A review may add to what a module offers; it may not rename or remove an offered name, or offer one a second module already does.
+    const std::string offers = "## app\nGame\n## app.a\nProvides: step(s);\n## app.b\nProvides: draw(s);\n";
+    const auto amendedBy = [&](std::string edit) { return amendDesign(offers, "", {std::move(edit)}); };
+    CHECK(contains(amendedBy("Provides: step(s); | Provides: step(s); steer(s);").design, "Provides: step(s); steer(s);\n"));
+    CHECK_EQ(amendedBy("Provides: step(s); | Provides: tick(s);").design, offers);
+    CHECK_EQ(amendedBy("Provides: step(s); | Provides: step(s); draw(s);").design, offers);
+
     auto ambiguous = finding("brief", "major", {"absent | unknown | something"});
     CHECK_EQ(amendBrief(brief, ambiguous), brief);
     CHECK(contains(ambiguous[0].outcome, "ambiguous"));
@@ -137,11 +144,11 @@ static void designAmended()
         const DesignAmendment refused = amendDesign(design, brief, {edit});
         CHECK(refused.design == design && refused.made.empty() && refused.refused.size() == 1 && contains(refused.refused[0], why));
     }
-    // A signature may be corrected, in every place that states it; what a module offers may not change (lylat-qwen-max-polish-1: the review's corrections).
+    // A signature may be corrected, in every place that states it; what a module offers may grow, never lose or rename a name (lylat-qwen-max-polish-1: the review's corrections).
     const std::string offers = "## app.a\nProvides: get() -> {id, at}|null; set(v)\n## app.b\nIt calls get() -> {id, at}|null each frame.\n";
     const DesignAmendment corrected = amendDesign(offers, brief, {"get() -> {id, at}|null | get() -> {id, at, to}|null"});
     CHECK(corrected.made.size() == 1 && corrected.design == "## app.a\nProvides: get() -> {id, at, to}|null; set(v)\n## app.b\nIt calls get() -> {id, at, to}|null each frame.\n");
-    for (const char* other : {"set(v) | set(v); reset()", "; set(v) | ", "set(v) | put(v)"}) CHECK(amendDesign(offers, brief, {other}).design == offers);
+    for (const char* other : {"; set(v) | ", "set(v) | put(v)"}) CHECK(amendDesign(offers, brief, {other}).design == offers);
     // A finding's edit is made in whichever document it quotes, in both where both say it; one made in the design is not noted above the brief, which was right.
     std::vector<PlanFinding> found{{"brief-errata", "brief", "major", "the design's message is not the brief's", {"it shows `invalid input` | it shows `enter two numbers`"}}};
     const DesignTexts left = amendTexts({brief, design}, found);
