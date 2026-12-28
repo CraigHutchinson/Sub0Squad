@@ -33,6 +33,8 @@ struct RegisteredFinding
     bool elsewhere = false;          ///< raised on work that is not the accepted one (a pass replaced or never taken, files repaired since): reported, never taken up
     std::string mode{};              ///< optional craft disposition: "tweak" or "rebuild"
     std::string screenshot{};        ///< optional rendered frame filename this finding cites
+    bool joins = false;              ///< may join a round that other findings open, and opens none (missing test evidence on a test item)
+    std::string recordOnly{};        ///< why it is on record and never work, empty when it may be work
 };
 
 /// Parsed output of a fresh-context craft critique (`enhancer/critique-system`).

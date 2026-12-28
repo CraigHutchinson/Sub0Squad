@@ -31,6 +31,7 @@ struct GateRequest
     int attempt = 1;
     bool publish = true;    ///< false: an agent's self-check or the optimiser (nothing is accepted, no result.json)
     bool ratchet = false;   ///< a test name once accepted must pass again
+    bool accepted = false;  ///< judge what the item has accepted, not the pass's output; nothing is accepted anew
     std::optional<std::filesystem::path> candidateDir{};   ///< precheck only: files not yet the attempt's output
     bool partial = false;   ///< precheck only: a file still being written in sections
     std::chrono::milliseconds budget{110'000};           ///< what the caller can wait; the job passes its wall minus 10 s

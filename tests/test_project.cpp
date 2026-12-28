@@ -158,6 +158,59 @@ int main(int, char** argv)
         const Enhancement none = settledRound(tried, [](const std::string& node) { return node == "dev-a" ? 4 : 2; });
         CHECK(none.ended && nextRound(none, {fresh}, 3, 1).pending.empty());
     }
+    {   // what only joins a round opens none, and what is on record only is never work
+        using namespace sub0squad;
+        RegisteredFinding evidence{"test-a", "test-a|1", "no test checks the exports", "", 3};
+        evidence.joins = true;
+        RegisteredFinding recorded{"dev-a", "dev-a|2", "nothing to raise", "", 3};
+        recorded.recordOnly = "it says nothing is wrong";
+        const RegisteredFinding real{"dev-a", "dev-a|3", "handle the empty case", "", 2};
+        CHECK(nextRound({}, {evidence, recorded}, 2, 1).pending.empty());
+        const Enhancement joined = nextRound({}, {evidence, recorded, real}, 2, 1);
+        CHECK(joined.taken == (std::set<std::string>{"test-a|1", "dev-a|3"}));
+        const Enhancement read = Enhancement::fromJson(joined.toJson());
+        CHECK(read.registered[0].joins && read.registered[1].recordOnly == recorded.recordOnly);
+        CHECK(withEnhancementSection("", read).contains("[on record: it says nothing is wrong] dev-a"));
+    }
+    {   // which findings and concerns of a run are work: evidence asked of a test item only joins; a concern is work when its kind is listed, it raises
+        // something, and it is not the accepted pass's author talking of its own files
+        using namespace sub0squad;
+        const std::filesystem::path dir = std::filesystem::temp_directory_path() / ("s0q-intake-" + std::to_string(sub0platform::currentProcess()));
+        std::filesystem::remove_all(dir);
+        std::filesystem::create_directories(dir);
+        Plan plan;
+        plan.task = "t";
+        plan.kit = "py/app@1";
+        WorkItem tests, dev;
+        tests.id = "test-a"; tests.title = "T"; tests.goal = "g"; tests.files = {"tests/a_test.py"}; tests.gate.tests = tests.files;
+        dev.id = "dev-a"; dev.title = "D"; dev.goal = "g"; dev.files = {"src/a.py"}; dev.deps = {"test-a"}; dev.gate.tests = tests.files;
+        plan.items = {tests, dev};
+        recorded::put(dir / "plan.json", plan.toJson());
+        for (const char* node : {"test-a", "dev-a"}) recorded::put(dir / "nodes" / node / "accepted.json", "{\"attempt\":1}");
+        Review review;
+        review.node = "test-a";
+        review.pass = 1;
+        review.reviewer = "reviewer:test";
+        Finding finding;
+        finding.id = "f1"; finding.text = "no test checks the exports"; finding.question = Question::evidence; finding.trace = "extra"; finding.value = 2;
+        finding.proposed = Disposition::registered;
+        review.findings = {finding};
+        recorded::put(dir / "nodes" / "test-a" / "pass-1" / "review.json", toJson(review));
+        CHECK(recordConcerns(dir, "dev-a", 1, "dev-a", 1, {{"wrong", "src/a.py keeps a trailing space"}, {"need-tool", "Nothing I could not do without a tool."},
+                                                          {"missing", "Nothing is wrong with the contract."}, {"wrong", "tests/a_test.py asserts 2 where the contract says 3"}}));
+        const auto found = registeredFindings(dir);
+        const auto of = [&](std::string_view text) {
+            const auto at = std::ranges::find_if(found, [&](const RegisteredFinding& f) { return f.text.contains(text); });
+            CHECK(at != found.end());
+            return at == found.end() ? RegisteredFinding{} : *at;
+        };
+        CHECK(of("exports").joins && of("exports").recordOnly.empty());
+        CHECK_EQ(of("trailing space").recordOnly, std::string{"raised by the author of the accepted pass about its own work"});
+        CHECK_EQ(of("without a tool").recordOnly, std::string{"not a kind of concern"});
+        CHECK_EQ(of("Nothing is wrong").recordOnly, std::string{"it says nothing is wrong"});
+        CHECK(of("asserts 2").recordOnly.empty() && of("asserts 2").node == "test-a");
+        std::filesystem::remove_all(dir);
+    }
     {   // polish levels decouple from scope; craft critique parses, tracks progression, caps nodes per round, enables rebuild, and ingests visual-findings.txt
         using namespace sub0squad;
         CHECK(knownPolish("none") && knownPolish("standard") && knownPolish("high") && knownPolish("max") && !knownPolish("ultra"));
@@ -262,7 +315,10 @@ int main(int, char** argv)
         for (const char* node : {"dev-parse", "test-parse"}) recorded::put(dir / "nodes" / node / "accepted.json", "{}");
         const auto found = registeredFindings(dir);
         CHECK(found.size() == 1 && found.front().node == "test-parse" && found.front().from == "dev-parse");
-        const Enhancement round = nextRound({}, found, 1, 1);
+        CHECK(nextRound({}, found, 1, 1).pending.empty());   // missing test evidence opens no round of its own
+        std::vector<RegisteredFinding> opened = found;
+        opened.push_back({"dev-other", "dev-other|1", "show the total", "", 1});
+        const Enhancement round = nextRound({}, opened, 1, 1);
         CHECK(round.pending.contains("test-parse") && !round.pending.contains("dev-parse"));
         CHECK(withEnhancementSection("", round).contains("test-parse (value 2, raised on dev-parse)"));
         { const Enhancement back = Enhancement::fromJson(round.toJson()); CHECK_EQ(back.registered.front().from, std::string("dev-parse")); }
@@ -332,6 +388,45 @@ int main(int, char** argv)
         CHECK(std::filesystem::exists(dir / "nodes" / "dev-engine" / "pass-2"));   // the node was built again
         CHECK(std::filesystem::exists(dir / "nodes" / "dev-engine" / "pass-1") && !std::filesystem::exists(dir / "nodes" / "dev-engine" / "prior-retry-1"));   // beside the accepted pass, not in its place
         CHECK(slurp(dir / "report.md").find("[taken up] dev-engine") != std::string::npos);
+    }
+
+    {   // a finding that rewrites a test item: the code built against it is judged by the new tests as it stands, and no author is asked for it
+        Squad sq(exe, "projretest");
+        sub0squad::LoopProcess p = sub0squad::builtinProcess("standard");
+        p.name = "mock-enhanced";
+        sub0squad::RootStep enhance = p.root.back();
+        enhance.name = "enhance";
+        enhance.stage = sub0squad::LoopStage::integrate;
+        enhance.when = "stage.integrate.done";
+        enhance.done = "job(enhancer).succeeded";
+        enhance.job = {"enhancer", "enhancement", "enhance", {"--workflow-dir", "${sandbox}", "--rounds", "1"}, "stub", 60, 0, "enhance"};
+        p.root.push_back(enhance);
+        std::filesystem::create_directories(sq.home() / "state" / "processes");
+        { std::ofstream f(sq.home() / "state" / "processes" / "mock-enhanced.json", std::ios::binary); f << p.toJson(); }
+        sq.startDaemon(4);
+        const Result sent = sq.cli({"project", "submit", "--task", "calculator-py", "--process", "mock-enhanced", "--stop-after", "build"}, true);
+        CHECK_EQ(sent.exitCode, 0);
+        const std::string wf = sent.out.substr(0, 8);
+        CHECK(waitWorkflow(sq, wf, "paused", 120000));
+        const auto dir = sq.home() / "state" / "workflows" / wf;
+        sub0squad::Review review;
+        review.node = "test-engine";
+        review.reviewer = "reviewer:test";
+        review.scripted = true;
+        sub0squad::Finding finding;
+        finding.id = "f1";
+        finding.text = "cover the empty expression";
+        finding.trace = "extra";
+        finding.value = 2;
+        finding.proposed = sub0squad::Disposition::registered;
+        review.findings.push_back(finding);
+        recorded::put(dir / "nodes" / "test-engine" / "pass-1" / "review.json", sub0squad::toJson(review));
+        CHECK_EQ(sq.cli({"project", "resume", wf}, true).exitCode, 0);
+        CHECK(waitWorkflow(sq, wf, "succeeded", 240000));
+        CHECK(std::filesystem::exists(dir / "nodes" / "test-engine" / "pass-2"));
+        CHECK(!std::filesystem::exists(dir / "nodes" / "dev-engine" / "pass-2"));
+        CHECK(std::filesystem::exists(dir / "nodes" / "dev-engine" / "pass-1" / "accepted"));   // the re-gate judged what was accepted
+        CHECK(wfStatus(sq, wf).find("\"action\":\"retest\"") != std::string::npos);
     }
 
     { // The headline scenario, started by TASK NAME with no plan supplied: a blueprint of a registered harness loads itself. Parallel fan-out, a retry

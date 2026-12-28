@@ -252,7 +252,8 @@ void conclude(const GateRequest& req, const Loaded* l, const GateObservation& se
     if (v.outcome == Outcome::fail && developer && v.failed != 0 && v.cls != FailureClass::interfaceGap && seen.run) leave(req, artefact::failures, std::format("{} of {} tests failed\n{}", v.failed, v.tests, allFailuresText(*seen.run)));
 
     if (!req.publish) return;
-    if (v.outcome == Outcome::pass && l) {
+    if (v.outcome == Outcome::pass && req.accepted) clearAttemptFailure(attemptDir);
+    else if (v.outcome == Outcome::pass && l) {
         if (const auto stored = publishAccepted(l->plan, *l->item, req.attempt, req.workflowDir, v.tests, v.failed, {{"kit", l->kit.id.str()}, {"kitHash", l->kit.contentHash}, {"gate", l->kit.runner}}); !stored) {
             v.outcome = Outcome::infra;   // nothing was wrong with the work
             v.cls = FailureClass::workspaceCorrupt;
@@ -512,7 +513,14 @@ void gate(const GateRequest& req, GateOutcome& out, std::unique_ptr<Loaded>& l, 
     rules = l->kit.judge;
     seen = observationOf(item, req.attempt, attemptDir);
     seen.item = req.itemId;
-    const fs::path mine = attemptDir / "out";
+    const fs::path mine = attemptDir / (req.accepted ? "accepted" : "out");
+    if (req.accepted) {
+        (void)sub0platform::removeTree(mine);
+        if (const auto written = writeAccepted(req.workflowDir, req.itemId, mine); !written) {
+            seen.precheck = {finding(FailureClass::workspaceCorrupt, written.error())};
+            return done();
+        }
+    }
     // What failed under other tests is no sign that a repair changed nothing.
     if (req.attempt > 1 && ItemVerdicts{req.workflowDir, req.itemId}.at(req.attempt - 1).current()) {
         const fs::path before = attemptDirOf(req.workflowDir, req.itemId, req.attempt - 1);
@@ -1125,10 +1133,11 @@ int runKitGate(const std::vector<std::string>& args)
     req.attempt = std::atoi(jobArg(args, "attempt", "1").c_str());
     req.publish = jobArg(args, "no-publish").empty();
     req.ratchet = jobArg(args, "ratchet") == "1";
+    req.accepted = jobArg(args, "accepted") == "1";
     if (const std::string budget = jobArg(args, "budget-ms"); !budget.empty()) req.budget = milliseconds{std::atoll(budget.c_str())};
     req.runDir = sub0platform::getEnvironment("SUB0SQUAD_RUN_DIR").value_or("");
     if (req.workflowDir.empty() || req.itemId.empty()) {
-        std::println("usage: sub0squad kit-gate --workflow-dir D --item I --attempt N [--no-publish 1] [--ratchet 1] [--budget-ms B]");
+        std::println("usage: sub0squad kit-gate --workflow-dir D --item I --attempt N [--no-publish 1] [--ratchet 1] [--accepted 1] [--budget-ms B]");
         return 1;
     }
     const GateOutcome out = runGate(req);

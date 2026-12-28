@@ -19,6 +19,7 @@
 #include <cstdlib>
 #include <format>
 #include <print>
+#include <regex>
 #include <sstream>
 
 namespace sub0squad {
@@ -43,6 +44,19 @@ constexpr int kConcernValue = 2;
         for (const WorkItem& item : plan->items)
             if (item.id != raiser && std::ranges::any_of(item.files, [&](const std::string& file) { return text.contains(file); })) return item.id;
     return raiser;
+}
+
+/// Whether a concern opens by saying that there is nothing to raise (beyond the bare "none" `saysNothing` reads).
+[[nodiscard]] bool saysNothingWrong(std::string_view text)
+{
+    if (saysNothing(text)) return true;
+    static const std::regex opening{R"(^\W*(nothing (i could not|(is )?(wrong|to (report|raise|flag|add|declare|change))|needs? (a )?(change|changing|fix))|)"
+                                    R"((none|no (concern|issue|problem|blocker|objection|change)s?( (to (report|raise|flag|declare)|found|needed|is needed))?) *([.;:!\n]|$)))",
+                                    std::regex::icase | std::regex::optimize};
+    const std::string_view first = text.substr(0, text.find_first_of(".;\n"));
+    for (const std::string_view but : {" but ", " however", " except", " apart from", " other than"})
+        if (first.contains(but)) return false;
+    return std::regex_search(text.begin(), text.end(), opening);
 }
 
 /// The files of `plan` that `text` names, by path or by file name as a whole word.
@@ -86,6 +100,8 @@ std::string Enhancement::toJson() const
         if (f.elsewhere) w.kvBool("elsewhere", true);
         if (!f.mode.empty()) w.kv("mode", f.mode);
         if (!f.screenshot.empty()) w.kv("screenshot", f.screenshot);
+        if (f.joins) w.kvBool("joins", true);
+        if (!f.recordOnly.empty()) w.kv("recordOnly", f.recordOnly);
         w.endObject();
     }
     w.endArray().key("taken").beginArray();
@@ -155,6 +171,8 @@ Enhancement Enhancement::fromJson(const std::string& text)
                             else if (k == "elsewhere") r.elsewhere = part.value().get_bool();
                             else if (k == "mode") r.mode = json::toString(part.value());
                             else if (k == "screenshot") r.screenshot = json::toString(part.value());
+                            else if (k == "joins") r.joins = part.value().get_bool();
+                            else if (k == "recordOnly") r.recordOnly = json::toString(part.value());
                             else if (k == "value") r.value = static_cast<int>(static_cast<std::int64_t>(part.value().get_int64()));
                         }
                         out.registered.push_back(std::move(r));
@@ -182,9 +200,20 @@ std::vector<RegisteredFinding> registeredFindings(const fs::path& sandbox)
         found.elsewhere = accepted > 0 && raisedAt.pass != accepted;
         found.files = filesNamed(plan ? &*plan : nullptr, found.text + " " + found.anchor);
         if (concern && !found.files.empty() && std::ranges::includes(repaired, found.files)) found.elsewhere = true;
+        // The author of the accepted pass had the files in hand and delivered them: what it says of them is no second request for them.
+        const WorkItem* own = plan ? plan->find(found.node) : nullptr;
+        if (concern && found.recordOnly.empty() && found.node == raisedAt.node && accepted > 0 && raisedAt.pass == accepted && own &&
+            std::ranges::all_of(found.files, [&](const std::string& file) { return std::ranges::contains(own->files, file); }))
+            found.recordOnly = "raised by the author of the accepted pass about its own work";
         // Said on several passes, it is of the accepted one when any of them is.
-        if (seen.insert(found.key).second) out.push_back(std::move(found));
-        else if (!found.elsewhere) std::ranges::find(out, found.key, &RegisteredFinding::key)->elsewhere = false;
+        if (seen.insert(found.key).second) { out.push_back(std::move(found)); return; }
+        if (found.elsewhere) return;
+        RegisteredFinding& had = *std::ranges::find(out, found.key, &RegisteredFinding::key);
+        if (had.elsewhere) had = std::move(found);
+        else {
+            if (found.recordOnly.empty()) had.recordOnly.clear();
+            had.joins = had.joins && found.joins;
+        }
     };
     for (const ArtefactRevision& held : record.everything(artefact::review)) {
         const auto review = reviewFromJson(held.text);
@@ -197,7 +226,10 @@ std::vector<RegisteredFinding> registeredFindings(const fs::path& sandbox)
             if (!owner && f.proposed != Disposition::registered) continue;
             const std::string node = owner ? *owner : review->node;
             const std::string key = node + "|" + (f.fingerprint.empty() ? f.text : f.fingerprint);
-            add({node, key, f.text, f.anchor, f.value, owner ? review->node : std::string{}}, {review->node, held.place.pass}, false);
+            RegisteredFinding found{node, key, f.text, f.anchor, f.value, owner ? review->node : std::string{}};
+            const WorkItem* on = plan ? plan->find(node) : nullptr;
+            found.joins = f.question == Question::evidence && on && workOf(*on) == Work::tests;
+            add(std::move(found), {review->node, held.place.pass}, false);
         }
     }
     // What workers raised on accepted nodes: a concern answered only on a revise or an arbitration would otherwise reach nobody once its node is accepted.
@@ -208,7 +240,10 @@ std::vector<RegisteredFinding> registeredFindings(const fs::path& sandbox)
             const std::string node = concernOwner(plan ? &*plan : nullptr, raiser, c.text);
             const std::string key = node + "|concern-" + fingerprintOf(c.text, "");
             const std::string text = "a worker's concern (" + (c.kind.empty() ? std::string{"no kind"} : c.kind) + "): " + fitText(c.text, kConcernRoom);
-            add({node, key, text, "", kConcernValue, node == raiser ? std::string{} : raiser}, held.place, true);
+            RegisteredFinding found{node, key, text, "", kConcernValue, node == raiser ? std::string{} : raiser};
+            if (!std::ranges::contains(concernKinds(), c.kind)) found.recordOnly = "not a kind of concern";
+            else if (saysNothingWrong(c.text)) found.recordOnly = "it says nothing is wrong";
+            add(std::move(found), held.place, true);
         }
     }
     // Persisted visual review findings (including `minor` aesthetic findings from passing validation rounds).
@@ -360,21 +395,26 @@ Enhancement nextRound(const Enhancement& previous, const std::vector<RegisteredF
         return tried != next.unlanded.end() && std::ranges::includes(tried->second, f.files);
     };
     std::set<std::string> rebuildNodes;
-    for (const RegisteredFinding& f : found) {
-        if (f.node.empty() || f.elsewhere || f.value < minValue || next.taken.contains(f.key) || triedBefore(f)) continue;   // no node owns what it needs: reported, never taken
-        if (maxNodes > 0 && !next.pending.contains(f.node) && next.pending.size() >= maxNodes) continue;   // worst-first blast-radius cap
+    const auto take = [&](const RegisteredFinding& f) {
+        if (f.node.empty() || f.elsewhere || !f.recordOnly.empty() || f.value < minValue || next.taken.contains(f.key) || triedBefore(f)) return;   // no node owns what it needs: reported, never taken
+        if (maxNodes > 0 && !next.pending.contains(f.node) && next.pending.size() >= maxNodes) return;   // worst-first blast-radius cap
         std::string& guidance = next.pending[f.node];
         const bool wantsRebuild = allowRebuild && (f.mode == "rebuild" || previous.reopened.contains(f.node));
         const std::string line = "\n- " + f.text + (f.anchor.empty() ? std::string{} : " (" + f.anchor + ")");
         const std::size_t extra = (wantsRebuild && !rebuildNodes.contains(f.node)) ? kRebuildNote.size() : 0;
         const std::size_t head = guidance.empty() ? kAsk.size() : guidance.size();
-        if (head + line.size() + extra > limit) continue;
+        if (head + line.size() + extra > limit) return;
         if (guidance.empty()) guidance = kAsk;
         if (wantsRebuild && rebuildNodes.insert(f.node).second) guidance += kRebuildNote;
         guidance += line;
         next.taken.insert(f.key);
         next.latest.insert(f.key);
-    }
+    };
+    for (const RegisteredFinding& f : found)
+        if (!f.joins) take(f);
+    if (!next.pending.empty())   // a finding that only joins is taken with a round the others open
+        for (const RegisteredFinding& f : found)
+            if (f.joins) take(f);
     std::erase_if(next.pending, [](const auto& entry) { return entry.second.empty(); });
     if (!next.pending.empty()) ++next.round;
     return next;
@@ -392,7 +432,7 @@ std::string withEnhancementSection(const std::string& report, const Enhancement&
     if (!out.empty() && out.back() != '\n') out += '\n';
     out += std::string{kBegin} + "\n## Registered findings\n\nWhat reviews kept for later, and whether the enhancement stage took it up (" + std::to_string(record.round) + " round(s)).\n\n";
     for (const RegisteredFinding& f : record.registered)
-        out += std::format("- [{}] {} (value {}{}): {}\n", record.rolledBack.contains(f.key) ? "rolled back" : record.taken.contains(f.key) ? "taken up" : f.elsewhere ? "not of the accepted work" : "open",
+        out += std::format("- [{}] {} (value {}{}): {}\n", record.rolledBack.contains(f.key) ? std::string{"rolled back"} : record.taken.contains(f.key) ? "taken up" : f.elsewhere ? std::string{"not of the accepted work"} : f.recordOnly.empty() ? std::string{"open"} : "on record: " + f.recordOnly,
                            f.node.empty() ? std::string{"no node owns it"} : f.node, f.value, f.from.empty() ? std::string{} : ", raised on " + f.from, f.text);
     if (!record.craftScores.empty()) {
         out += "\n### Craft progression\n\n- Scores by round:";
