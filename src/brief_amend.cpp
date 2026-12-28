@@ -5,7 +5,6 @@
 #include <algorithm>
 #include <cctype>
 #include <format>
-#include <optional>
 #include <regex>
 #include <set>
 #include <sstream>
@@ -107,23 +106,42 @@ std::vector<std::pair<std::size_t, std::size_t>> placesToEdit(std::string_view t
     return places;
 }
 
-/// The edit a `REPLACE` line's `<old> | <new>` asks for. Either side may hold a bar of its own (a table's row), so the old words are the most of the line that
-/// `holds` them; quotation marks put round both sides are not part of them.
-Edit editOf(std::string_view said, const std::string& holds)
+/// The edit a `REPLACE` line's `<old> | <new>` asks for. Prefer the longest old quote the documents hold. A new quote that contains every occurrence
+/// of that old prefix is evidence of an already-made edit. Otherwise a single space-delimited bar separates the sides; refuse an unresolved split.
+Edit editOf(std::string_view said, std::string_view holds, std::string_view other = {})
 {
-    std::optional<Edit> first;
-    for (std::size_t bar = said.rfind('|'); bar != std::string_view::npos; bar = bar == 0 ? std::string_view::npos : said.rfind('|', bar - 1)) {
-        Edit edit{trim(said.substr(0, bar)), trim(said.substr(bar + 1))};
-        if (edit.from.empty() || edit.to.empty()) continue;
-        if (!placesOf(holds, edit.from).empty()) return edit;
+    std::vector<std::size_t> candidates;
+    std::vector<std::size_t> separated;
+    const auto split = [&](std::size_t bar) { return Edit{trim(said.substr(0, bar)), trim(said.substr(bar + 1))}; };
+    const auto held = [&](const std::string& words) { return !placesOf(holds, words).empty() || !placesOf(other, words).empty(); };
+    const auto unquote = [&](Edit edit) {
         const auto quoted = [](const std::string& s) { return s.size() > 2 && s.front() == s.back() && (s.front() == '"' || s.front() == '\'' || s.front() == '`'); };
-        if (quoted(edit.from) && quoted(edit.to)) {
+        if (quoted(edit.from) && quoted(edit.to) && !held(edit.from)) {
             Edit bare{edit.from.substr(1, edit.from.size() - 2), edit.to.substr(1, edit.to.size() - 2)};
-            if (!placesOf(holds, bare.from).empty() || !placesOf(holds, bare.to).empty()) return bare;
+            if (held(bare.from) || held(bare.to)) return bare;
         }
-        first = std::move(edit);
+        return edit;
+    };
+    for (std::size_t bar = said.rfind('|'); bar != std::string_view::npos; bar = bar == 0 ? std::string_view::npos : said.rfind('|', bar - 1)) {
+        if ((bar == 0 || isSpace(said[bar - 1])) && (bar + 1 == said.size() || isSpace(said[bar + 1]))) separated.push_back(bar);
+        if (trim(said.substr(0, bar)).empty() || trim(said.substr(bar + 1)).empty()) continue;
+        candidates.push_back(bar);
     }
-    return first.value_or(Edit{});
+    const Edit framed = separated.size() == 1 ? unquote(split(separated.front())) : Edit{};
+    if (separated.size() == 1 && (framed.from.empty() || framed.to.empty())) return {};
+    if (candidates.size() == 1) return unquote(split(candidates.front()));
+    Edit oldMatch, newMatch;
+    for (const std::size_t bar : candidates) {
+        const Edit edit = unquote(split(bar));
+        if (edit.from.size() > oldMatch.from.size() && held(edit.from)) oldMatch = edit;
+        if (edit.to.size() > newMatch.to.size() && held(edit.to) && placesToEdit(holds, edit).empty() && placesToEdit(other, edit).empty()) newMatch = edit;
+    }
+    if (oldMatch.from.empty()) return separated.size() == 1 ? framed : newMatch;
+    // A later replay of a table-row edit may find its shorter unchanged prefix as the old quote. Only prefer the new quote when it accounts
+    // for every occurrence of that prefix; another copy of the new text elsewhere must never displace an actual old quote.
+    const Edit already{oldMatch.from, newMatch.to};
+    if (newMatch.to.size() > oldMatch.from.size() && placesToEdit(holds, already).empty() && placesToEdit(other, already).empty()) return newMatch;
+    return oldMatch;
 }
 
 /// What the harness reads in a brief by its place in a line: the headings, the ids of the obligations and the kit.
@@ -211,27 +229,30 @@ std::vector<std::string> valuesOf(const std::string& text)
     return out;
 }
 
+/// Amend one quote in the design while keeping its module facts and the request intact.
+std::string makeDesign(std::string& design, std::string_view brief, const Edit& edit)
+{
+    if (edit.from.empty()) return "it is not an unambiguous `<old words> | <new words>`";
+    const auto places = placesToEdit(design, edit);
+    if (places.empty()) return "its quote is not in the design";
+    if (places.size() > 1) return "its quote is in the design more than once";
+    for (const std::string& value : valuesOf(edit.to))
+        if (placesOf(brief, value).empty() && placesOf(edit.from, value).empty()) return "the design brief does not state `" + value + "`";
+    std::string next = design;
+    next.replace(places[0].first, places[0].second, edit.to);
+    if (factsOf(next) != factsOf(design)) return "it would change a module's heading or facts, or the request";
+    design = std::move(next);
+    return {};
+}
+
 }  // namespace
 
 DesignAmendment amendDesign(std::string_view design, std::string_view brief, const std::vector<std::string>& edits)
 {
     DesignAmendment out{.design = std::string{design}, .made = {}, .refused = {}};
-    const auto apply = [&](const Edit& edit) -> std::string {
-        if (edit.from.empty()) return "it is not `<old words> | <new words>`";
-        const auto places = placesToEdit(out.design, edit);
-        if (places.empty()) return "its quote is not in the design";
-        if (places.size() > 1) return "its quote is in the design more than once";
-        for (const std::string& value : valuesOf(edit.to))
-            if (placesOf(brief, value).empty() && placesOf(edit.from, value).empty()) return "the design brief does not state `" + value + "`";
-        std::string next = out.design;
-        next.replace(places[0].first, places[0].second, edit.to);
-        if (factsOf(next) != factsOf(out.design)) return "it would change a module's heading or facts, or the request";
-        out.design = std::move(next);
-        return {};
-    };
     for (const std::string& said : edits) {
         const Edit edit = editOf(said, out.design);
-        if (const std::string refused = apply(edit); refused.empty()) out.made.push_back(edit.to);
+        if (const std::string refused = makeDesign(out.design, brief, edit); refused.empty()) out.made.push_back(edit.to);
         else out.refused.push_back(trim(said) + ": " + refused);
     }
     return out;
@@ -263,11 +284,14 @@ DesignTexts amendTexts(const DesignTexts& held, std::vector<PlanFinding>& findin
         const bool noted = onBrief(finding) && finding.needsWork();
         const auto tell = [&](const std::string& what) { finding.outcome += (finding.outcome.empty() ? "" : "; ") + what; };
         for (const std::string& said : finding.replaces) {
-            const Edit edit = editOf(said, textOf(parts));
+            const Edit edit = editOf(said, textOf(parts), design);
+            if (edit.from.empty()) {
+                tell("the replacement is ambiguous or lacks one of its sides");
+                continue;
+            }
             const std::string refused = make(parts, edit);
-            if (DesignAmendment amended = amendDesign(design, textOf(parts), {said}); !amended.made.empty()) {
-                design = std::move(amended.design);
-                tell("the module design now says: " + amended.made.front());
+            if (makeDesign(design, textOf(parts), edit).empty()) {
+                tell("the module design now says: " + edit.to);
                 if (!refused.empty()) continue;
             }
             if (refused.empty()) tell("the Design Brief now says: " + edit.to);

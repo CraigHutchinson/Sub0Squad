@@ -187,7 +187,7 @@ int main(int, char** argv)
             "CRAFT_FINDING | 3 | M | app.corridor | drive-stage2.png | rebuild | canyon walls are flat rectangles instead of sculpted rock strata\n"
             "CRAFT_FINDING | 3 | S | dev-app-asteroids | drive.png | rebuild | asteroids are smooth icosahedrons with no surface displacement\n"
             "CRAFT_FINDING | 2 | S | dev-app-ship | drive.png | tweak | add subtle panel contrast along the wings\n"
-            "CRAFT_FINDING | 2 | S | dev-app-hud | drive.png | tweak | tighten top bar padding\n"
+            "CRAFT_FINDING | 2 | S | dev-app-hud | drive.png | tweak | tighten top bar padding; retain `a|b`\n"
             "STILL_WEAK | Stage 3 boss arena was not captured in any screenshot\n";
         const CraftCritique c1 = parseCraftCritique(reply, &plan);
         CHECK_EQ(c1.score, 5);
@@ -196,6 +196,7 @@ int main(int, char** argv)
         CHECK_EQ(c1.findings[0].node, std::string{"dev-app-corridor"});   // dotted module id resolved to dev-app-corridor
         CHECK_EQ(c1.findings[0].mode, std::string{"rebuild"});
         CHECK_EQ(c1.findings[0].screenshot, std::string{"drive-stage2.png"});
+        CHECK(c1.findings[3].text.contains("`a|b`"));
         CHECK_EQ(c1.stillWeak.size(), std::size_t{1});
 
         Enhancement e;
@@ -226,13 +227,14 @@ int main(int, char** argv)
         const std::filesystem::path dir = std::filesystem::temp_directory_path() / ("s0q-visfind-" + std::to_string(sub0platform::currentProcess()));
         std::filesystem::create_directories(dir);
         recorded::put(dir / "plan.json", plan.toJson());
-        recorded::put(dir / "visual-findings.txt", "VISUAL_FINDING | minor | drive.png | starfield points in src/corridor.js form a diagonal line\n");
+        recorded::put(dir / "visual-findings.txt", "VISUAL_FINDING | minor | drive.png | display a|b in src/corridor.js\n");
         const auto visFound = registeredFindings(dir);
         CHECK_EQ(visFound.size(), std::size_t{1});
         if (!visFound.empty()) {
             CHECK_EQ(visFound.front().node, std::string{"dev-app-corridor"});
             CHECK_EQ(visFound.front().from, std::string{"visual-reviewer"});
             CHECK_EQ(visFound.front().value, 2);
+            CHECK(visFound.front().text.contains("a|b in src/corridor.js"));
         }
         std::filesystem::remove_all(dir);
     }

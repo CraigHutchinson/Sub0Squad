@@ -11,6 +11,7 @@
 
 #include "file_util.hpp"
 #include "json_util.hpp"
+#include "model_rows.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -218,13 +219,7 @@ std::vector<RegisteredFinding> registeredFindings(const fs::path& sandbox)
             if (b == std::string::npos) continue;
             line.erase(0, b);
             if (!line.starts_with("VISUAL_FINDING")) continue;
-            std::vector<std::string> parts;
-            std::istringstream ps(line);
-            for (std::string seg; std::getline(ps, seg, '|');) {
-                const auto f = seg.find_first_not_of(" \t\r");
-                const auto l = seg.find_last_not_of(" \t\r");
-                parts.push_back(f == std::string::npos ? std::string{} : seg.substr(f, l - f + 1));
-            }
+            const auto parts = splitBars(line, 4);
             if (parts.size() < 4 || parts[3].empty()) continue;
             const std::string& sev = parts[1];
             const std::string& shot = parts[2];
@@ -280,17 +275,14 @@ CraftCritique parseCraftCritique(std::string_view text, const Plan* plan)
             }
         } else if (line.starts_with("CRAFT_FINDING")) {
             // CRAFT_FINDING | <value 1-3> | <cost S|M|L> | <node_id> | <screenshot_file> | <tweak|rebuild> | <description>
-            std::vector<std::string> parts;
-            std::istringstream ps(line);
-            for (std::string seg; std::getline(ps, seg, '|');) parts.push_back(trim(seg));
+            const auto parts = splitBars(line, 7);
             if (parts.size() < 7) continue;
             const int val = std::clamp(std::atoi(parts[1].c_str()), 1, 3);
             std::string node = parts[3];
             const std::string& shot = parts[4];
             std::string mode = lower(parts[5]);
             if (mode != "rebuild") mode = "tweak";
-            std::string desc = parts[6];
-            for (std::size_t i = 7; i < parts.size(); ++i) desc += " | " + parts[i];
+            const std::string& desc = parts[6];
             if (desc.empty()) continue;
             if (plan && !plan->find(node)) {
                 // Fall back to file-named owner when critic named a module instead of item id (e.g. `app.corridor` -> `dev-app-corridor`).

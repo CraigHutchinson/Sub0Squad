@@ -285,3 +285,56 @@ full-1's planner fixture, and the six input-type runs.
    the span, carried as fixed to the next run of the same request: a narrow, early slice of phase 4, worth taking with phase 1.
 5. *The `(proposed)` marker is not evidence.* It appears in 2 of 32 runs (the latest two); the 484 additions at `relevant` scope carry no
    mark. Defaulting an unquoted line to proposed, as the design does, is confirmed; nothing should read the marker as standing.
+
+## 12. Lylat Qwen evidence (2026-12-28)
+
+Run `out/proving/e2e/lylat-qwen-max-polish-1`, Squad `e00a1b4e`, Canvas `73873bbc`, `qwen4-35b-a3b`,
+`--process full-polish --scope ambitious --polish max --harness-diagnostics`.
+The run was still planning when inspected. The first planner job's immutable `home/state/jobs/j-000003/run-1/model-calls.ndjson` holds
+review rounds 1–5 at calls 22, 38, 56, 72 and 88 respectively. In plan review round 1 the reviewer requested:
+
+```text
+REPLACE | getLockOnTarget() -> {id, progress}|null; | getLockOnTarget() -> {id, progress, targetPosition}|null;
+```
+
+`brief_amend.cpp` searched the brief for the old signature, which was in the module design instead. Its fallback split at the first union
+bar and published `- null; | getLockOnTarget() -> {id, progress, targetPosition}|null;` above the brief. Round 2's reasoning explicitly
+called it a mangled replacement. That round used 50,497 input tokens (10,496 cached), 32,849 output tokens and 312 seconds. The captured
+user message was 199,554 bytes, including 117,145 bytes of candidate plan, 34,487 of module design and 28,112 of the main brief body.
+This measures the affected call, not the cost attributable to the malformed line alone.
+
+The same review found three stale `Provides:` contracts (`createEnemyState`/`createProjectileState`, `updateAIGunner`, `getLockOnTarget`).
+All were placed in Overrides because `amendDesign` protects the whole `Provides:` line. A fourth finding corrected prose about
+`showAnimatedStartScreen(demoUpdate)` but left its zero-argument `Provides:` signature. The next reviewer reconsidered all four even
+though the cards had adopted the corrected signatures. The existing guard protects module ownership and dependencies. A later change
+must retain those protections while allowing evidence-backed interface revisions to propagate to each reader of the contract.
+
+The following two rounds also used reordered finding columns. In the first planning job's recorded review, all 17 retained round-2 findings lost their item and category.
+All 16 round-3 findings lost their category and 14 lost their item. Their owners and `unowned:` markers were relegated to the body text. A general
+reader of the row must recover the known field orders and preserve quotes exactly. The prior-findings projection in `planner_review.cpp` uses a
+severity-first heading even though the reply grammar is category/item/severity; test aligning those forms separately with the small model.
+Two round-2 brief errata also omitted severity and were dropped along with the adjacent replacement rows. The camera planner then reported a
+weapons finding in its own briefing as wasted work. A separately scoped Sol diagnostic review reproduced both parsing faults.
+
+The existing requirements census finds 45 obligations (35 marked proposed, no request quotes, no unmarked unanchored obligations) and
+three binding lines. Thus marking has improved, while the append blocks and signature conflicts still cost reasoning. Phase 1 remains
+relevant. The existing Canvas store states, typed links and anchored items can carry each requirement and its revision; first prove the
+projection of those items before considering any library schema change.
+
+**Small-model proving candidates**, in order, using identical recorded inputs and independent calls on each side of a pair:
+
+1. The corrected override against the same mangled line. Measure correct recognition of the nullable return and whether the prior finding
+   is reopened, input/output tokens and time.
+2. A single current interface contract, linked to its source and superseded revision, against the brief/override/Provides/card copies.
+   Measure correct identification of ownership, arity, return shape and the readers needing revision. Preserve the module graph and check
+   that a real mismatch is still found.
+3. The requirement item projection with fixed/proposed standing, against the current brief with appended decisions. Reuse the calculator
+   input-type and kit-format cases and a Lylat interface case. Measure correct conflict disposition, coverage, dropped requirements and
+   reasoning tokens. Use at least three distinct paired fixtures per prompt change; retain the rendered messages and results.
+
+These are provisional experiments on the way to phase 1. The complete Lylat run is a later sweep after the isolated changes are proven.
+
+**Run outcome:** the second planning attempt also held its plan after five rounds. The final workflow failed at 00:56 UTC, with zero accepted items,
+197 calls, 3,018,441 input tokens and 669,755 output tokens. The independent candidate review found unresolved scene, combat, control, boss and browser
+journey contracts across the 15 modules. The retained second candidate is content-identical to `planning/plan@r6`, but its `derived-from` link names
+`planning/plan@r10`; the preceding held candidate has the same mismatch (`r1` body, `r5` link). The first job's raw records and design are kept.

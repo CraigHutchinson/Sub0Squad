@@ -159,14 +159,42 @@ int main()
         // the severity and the text in one column (calc-haiku-full-10: five of seven findings dropped); a colon in the text is only a colon
         const auto joined = readPlanReply("FINDING | interface | dev-a | major: no export `a|b`\nFINDING | domain | dev-b | **Blocking:** wrong sign\nFINDING | domain | dev-c | minor | unit: px\n");
         CHECK(joined.dropped.empty() && joined.findings.size() == 3 && joined.verdict == "revise");
-        CHECK(joined.findings.size() == 3 && joined.findings[0].severity == "major" && joined.findings[0].item == "dev-a" && joined.findings[0].text == "no export `a | b`");
+        CHECK(joined.findings.size() == 3 && joined.findings[0].severity == "major" && joined.findings[0].item == "dev-a" && joined.findings[0].text == "no export `a|b`");
         CHECK(joined.findings.size() == 3 && joined.findings[1].blocks() && joined.findings[1].text == "wrong sign" && joined.findings[2].text == "unit: px");
+        // The plan reviewer also writes severity first or between category and item. Its structured routing fields and quoted payload must survive.
+        const auto transposed = readPlanReply("FINDING | blocking | composition | dev-app-a | unowned: nothing calls `dev-app-extra`\n"
+                                              "FINDING | example | minor | dev-b | the example says `a|b` but the contract says `a||b`\n"
+                                              "FINDING | dev-c | major | the example uses `a|b`\nVERDICT: accept\n");
+        CHECK(transposed.verdict == "revise" && transposed.dropped.empty() && transposed.findings.size() == 3);
+        if (transposed.findings.size() == 3) {
+            CHECK(transposed.findings[0].category == "composition" && transposed.findings[0].item == "dev-app-a" && transposed.findings[0].blocks());
+            CHECK(transposed.findings[0].text == "unowned: nothing calls `dev-app-extra`");
+            CHECK(unownedNewModules(transposed.findings[0], {"app.a"}) == std::vector<std::string>{"app.extra"});
+            CHECK(transposed.findings[1].category == "example" && transposed.findings[1].item == "dev-b" && transposed.findings[1].severity == "minor");
+            CHECK(transposed.findings[1].text == "the example says `a|b` but the contract says `a||b`");
+            CHECK(transposed.findings[2].category.empty() && transposed.findings[2].item == "dev-c" && transposed.findings[2].text == "the example uses `a|b`");
+        }
+        // Missing severity is actionable at the conservative default, and its quoted amendment stays attached to the brief.
+        const auto omitted = readPlanReply("FINDING | brief-errata | brief | wrong nullable contract\nREPLACE | returns a|null | returns b|null\nVERDICT: accept\n");
+        CHECK(omitted.verdict == "revise" && omitted.dropped.empty() && omitted.findings.size() == 1);
+        if (!omitted.findings.empty()) {
+            CHECK(onBrief(omitted.findings[0]) && omitted.findings[0].severity == "major" && omitted.findings[0].text == "wrong nullable contract");
+            CHECK(omitted.findings[0].replaces == std::vector<std::string>{" returns a|null | returns b|null"});
+        }
+        const auto malformed = readPlanReply("FINDING | interface | dev-a | blocking\nFINDING | major | composition | dev-a\nFINDING | brief-errata | brief |\n");
+        CHECK(malformed.findings.empty() && malformed.dropped.size() == 3 && malformed.verdict == "none");
+        const auto labelInText = readPlanReply("FINDING | dev-a | major | blocking: no export\nVERDICT: accept\n");
+        CHECK(labelInText.findings.size() == 1 && labelInText.findings[0].category.empty() && labelInText.findings[0].item == "dev-a"
+            && labelInText.findings[0].severity == "major" && labelInText.findings[0].text == "blocking: no export");
+        const auto ownerless = readPlanReply("FINDING | blocking: missing setup\nVERDICT: accept\n");
+        CHECK(ownerless.verdict == "revise" && ownerless.findings.size() == 1 && ownerless.findings[0].item.empty()
+            && ownerless.findings[0].category.empty() && ownerless.findings[0].text == "missing setup");
     }
     {   // a finding on words an earlier plan has too was missed there; one on words written since, or that quotes no card, may be new
         Plan earlier;
         WorkItem page, entry;
         page.id = "dev-page"; page.card.contract = "loads ./src/main.js";
-        entry.id = "dev-main"; entry.card.contract = "start(doc) -> void";
+        entry.id = "dev-main"; entry.card.contract = "start(doc) -> void\nread() -> string|null";
         earlier.items = {page, entry};
         Plan judged = earlier;
         judged.items[1].card.acceptance = {"start is the only export"};
@@ -174,6 +202,8 @@ int main()
         CHECK(stands("`start(doc) -> void` is exported and `./src/main.js` calls nothing. Fix: `start(document)` at load"));
         CHECK(!stands("`start(doc) -> void` is never called: \"start is the only export\""));
         CHECK(!stands("nothing starts the page") && !stands("add `boot()`"));
+        const auto parsed = readPlanReply("FINDING | interface | dev-main | blocking | `read() -> string|null` is contradicted\nVERDICT: revise\n");
+        CHECK(parsed.findings.size() == 1 && standsIn(parsed.findings[0], judged, earlier));
     }
     {   // the same disagreement, told twice in other words
         const auto first = findingNames("`SPAWN_Z` is negative and `fireEnemyBolt(slot, at)` aims at `+Z` from `app.bolts`");

@@ -63,12 +63,14 @@ if [ -z "${SUB0PERF_LEASE:-}" ] && [ -f "$lease" ] && grep -q 'lease run' "$leas
 fi
 
 log="$(mktemp)"
+testroot=""
 trap 'rm -f "$log"' EXIT
 step() {   # step NAME COMMAND...: quiet on success, the tail of its output on failure
     local name="$1"; shift
     echo "verify: $name..."
     if ! "$@" >"$log" 2>&1; then
         tail -n 60 "$log"
+        if [ -n "$testroot" ]; then echo "verify: retained test artefacts in $testroot" >&2; fi
         echo "verify: $name FAILED" >&2
         exit 1
     fi
@@ -84,11 +86,19 @@ if [ "$configured" -eq 0 ]; then
     step "configuring $builddir" cmake --preset default -B "$builddir" -G Ninja -DCMAKE_C_COMPILER=gcc -DCMAKE_CXX_COMPILER=g++ "${options[@]}"
 fi
 step "building" cmake --build "$builddir"
+# Preflight enumerates sibling homes. Give this verification a fresh fixture root so past runs do not make the scan progressively slower.
+# A failed verification retains its fixtures for diagnosis; clean up only this run's own root on success.
+if [ -z "${SUB0SQUAD_TEST_TMP:-}" ]; then
+    mkdir -p "$builddir/test-tmp"
+    testroot="$(mktemp -d "$builddir/test-tmp/verify.XXXXXX")"
+    export SUB0SQUAD_TEST_TMP="$(cd "$testroot" && pwd)"
+fi
 if [ "$tier" = quick ]; then
     step "testing (quick tier)" ctest --preset quick --test-dir "$builddir" -j2   # test_e2e failed one run in three at -j8
 else
     step "testing (every test)" ctest --preset full --test-dir "$builddir" -j2
 fi
 tail -n 3 "$log"
+if [ -n "$testroot" ]; then rm -rf -- "$testroot"; fi
 if [ "$clean" -eq 1 ]; then echo "$tier $key" >>"$record"; fi
 echo "verify: passed ($tier)"

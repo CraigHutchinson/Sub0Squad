@@ -64,6 +64,29 @@ static void amended()
     CHECK_EQ(amendBrief(above, unquoted), above);
     auto table = finding("brief", "major", {"| a | b | | | a | c |"});   // a quote may hold bars
     CHECK_EQ(amendBrief("| a | b |\n", table), std::string{"| a | c |\n"});
+    CHECK_EQ(amendBrief("| a | c |\n", table), std::string{"| a | c |\n"});   // the same edit is already made
+    auto mixedSpacing = finding("brief", "major", {"old | text|new"});
+    CHECK_EQ(amendBrief("old | text\n", mixedSpacing), std::string{"new\n"});   // the old quote identifies an unpadded separator
+    auto unrelatedNew = finding("brief", "major", {"A|B | C"});
+    CHECK_EQ(amendBrief("A|B\nB | C\n", unrelatedNew), std::string{"C\nB | C\n"});   // an unrelated held new quote cannot displace the old one
+    auto replay = finding("brief", "major", {"A|B | keep A|B"});
+    CHECK_EQ(amendBrief("A\nB | keep A|B\n", replay), std::string{"A\nB | keep A|B\n"});   // an already-made edit never mutates a separate prefix
+
+    // Lylat Qwen's plan reviewer quoted the stale Provides signature. Its union bars belong to the signatures, not to the edit.
+    auto lock = finding("brief", "major", {"getLockOnTarget() -> {id, progress}|null; | getLockOnTarget() -> {id, progress, targetPosition}|null;"});
+    const std::string lockBrief = "getLockOnTarget() returns {id, progress, targetPosition} for the HUD.\n";
+    const std::string lockDesign = "## app\nGame\n## app.weapons\nProvides: getLockOnTarget() -> {id, progress}|null;\n";
+    const DesignTexts lockAmended = amendTexts({lockBrief, lockDesign}, lock);
+    CHECK(contains(lockAmended.brief, "- getLockOnTarget() -> {id, progress, targetPosition}|null;\n"));
+    CHECK(!contains(lockAmended.brief, "null; | getLockOnTarget()"));
+    CHECK(!contains(lock[0].outcome, "null; | getLockOnTarget()"));
+
+    auto ambiguous = finding("brief", "major", {"absent | unknown | something"});
+    CHECK_EQ(amendBrief(brief, ambiguous), brief);
+    CHECK(contains(ambiguous[0].outcome, "ambiguous"));
+    auto incomplete = finding("brief", "major", {"oldType|null |"});
+    CHECK_EQ(amendBrief(brief, incomplete), brief);
+    CHECK(contains(incomplete[0].outcome, "lacks one of its sides"));
 
     // A later decision on the same names supersedes the earlier one; a note the brief comes to say itself goes.
     CHECK(decisionsOf(brief).empty());

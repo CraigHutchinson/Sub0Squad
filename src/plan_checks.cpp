@@ -1,5 +1,6 @@
 #include "sub0squad/plan_checks.hpp"
 #include "code_names.hpp"
+#include "model_rows.hpp"
 #include "sub0squad/stubs.hpp"
 #include "sub0squad/node.hpp"
 
@@ -1147,39 +1148,68 @@ namespace {
 /// three, is judged all the same: the severity is taken from wherever it stands, and is `major` when the reviewer gave another.
 std::optional<PlanFinding> findingIn(std::string_view line)
 {
-    std::vector<std::string> parts;
-    for (std::size_t from = 0;;) {
-        const std::size_t bar = line.find('|', from);
-        const std::string_view part = line.substr(from, bar == std::string_view::npos ? bar : bar - from);
-        const auto first = part.find_first_not_of(" \t\r");
-        parts.emplace_back(first == std::string_view::npos ? std::string_view{} : part.substr(first, part.find_last_not_of(" \t\r") - first + 1));
-        if (bar == std::string_view::npos) break;
-        from = bar + 1;
-    }
-    const auto severity = [](std::string s) {
-        std::erase_if(s, [](char c) { return c == '*' || c == '`'; });
-        for (char& c : s) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-        return s == "blocking" || s == "major" || s == "minor" ? s : std::string{};
+    const auto parts = splitBars(line, 5);
+    if (parts.size() < 2) return std::nullopt;
+    const auto severity = [&](std::size_t field) {
+        if (field >= parts.size()) return std::string{};
+        std::string word = parts[field].substr(0, parts[field].find(':'));
+        std::erase_if(word, [](char c) { return c == '*' || c == '`'; });
+        for (char& c : word) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        return word == "blocking" || word == "major" || word == "minor" ? word : std::string{};
     };
-    // `| major: the text` in one column is a severity and its text as well (calc-haiku-full-10: five of a round's seven findings were dropped for it).
-    for (std::size_t i = 1; i < parts.size() && severity(parts[i]).empty(); ++i)
-        if (const std::size_t colon = parts[i].find(':'); colon != std::string::npos && !severity(parts[i].substr(0, colon)).empty()) {
-            const std::size_t text = parts[i].find_first_not_of(" \t*`", colon + 1);
-            parts.insert(parts.begin() + static_cast<std::ptrdiff_t>(i) + 1, text == std::string::npos ? std::string{} : parts[i].substr(text));
-            parts[i].resize(colon);
-            break;
-        }
-    std::size_t graded = std::min<std::size_t>(3, parts.size());
-    if (graded == parts.size() || severity(parts[graded]).empty())
-        for (graded = 1; graded < parts.size() && severity(parts[graded]).empty();) ++graded;
+    const auto joined = [&](std::size_t field) { return parts[field].contains(':'); };
+    // The category vocabulary only disambiguates missing versus transposed fields. The usual order still accepts novel categories.
+    const auto knownCategory = [](std::string_view field) {
+        constexpr std::string_view categories[] = {"coverage", "interface", "domain", "composition", "example", "testability", "brief-errata", "polish", "edge-case", "observability"};
+        return std::ranges::find(categories, field) != std::ranges::end(categories);
+    };
+    const auto namedItem = [](std::string_view field) {
+        return !field.empty() && std::ranges::all_of(field, [](char c) {
+            return std::isalnum(static_cast<unsigned char>(c)) || c == '-' || c == '_' || c == '.';
+        });
+    };
+    const auto roleItem = [&](std::string_view field) {
+        return namedItem(field) && (field.starts_with("dev-") || field.starts_with("test-") || field.starts_with("int-") || field == "brief" || field == "design-brief.md");
+    };
+    const auto categoryAndItem = [&](std::size_t category, std::size_t item) {
+        return parts.size() > item && namedItem(parts[item]) && (knownCategory(parts[category]) || (!roleItem(parts[category]) && roleItem(parts[item])));
+    };
+    const auto tail = [&](std::size_t field) {
+        auto fields = splitBars(line, field + 1);
+        return fields.size() > field ? std::move(fields.back()) : std::string{};
+    };
     PlanFinding out;
-    std::size_t textFrom = graded + 1;
-    if (graded < parts.size()) out.severity = severity(parts[graded]);
-    else if (parts.size() >= 5) { graded = 3; textFrom = 3; out.severity = "major"; }   // its own word for the severity stays in the text
-    else return std::nullopt;
-    if (graded > 1) out.item = parts[graded - 1];
-    if (graded > 2) out.category = parts[graded - 2];
-    for (std::size_t i = textFrom; i < parts.size(); ++i) out.text += (i == textFrom ? "" : " | ") + parts[i];
+    std::size_t graded = 0;
+    std::size_t textFrom = 0;
+    // A severity-like label in the payload must not displace a severity already present in a shortened row.
+    const bool earlierSeverity = !severity(1).empty() || !severity(2).empty();
+    const bool omittedCategory = parts.size() > 2 && roleItem(parts[1]) && !severity(2).empty();
+    if (!severity(3).empty() && !omittedCategory && (!joined(3) || !earlierSeverity)) {
+        graded = 3; textFrom = 4;
+        out.category = parts[1]; out.item = parts[2];
+    } else if (!severity(1).empty()) {
+        graded = 1; textFrom = 2;
+        if (!joined(1) && categoryAndItem(2, 3)) { out.category = parts[2]; out.item = parts[3]; textFrom = 4; }
+        else if (!joined(1) && parts.size() >= 4 && namedItem(parts[2]) && !knownCategory(parts[2])) { out.item = parts[2]; textFrom = 3; }
+    } else if (!severity(2).empty()) {
+        graded = 2; textFrom = 3;
+        if (!joined(2) && categoryAndItem(1, 3)) { out.category = parts[1]; out.item = parts[3]; textFrom = 4; }
+        else out.item = parts[1];
+    } else if (parts.size() == 5 || categoryAndItem(1, 2)) {
+        out.category = parts[1]; out.item = parts[2];
+        out.severity = "major"; textFrom = 3;   // an omitted or unrecognised severity cannot erase the finding
+    } else return std::nullopt;
+    if (graded != 0) out.severity = severity(graded);
+    if (graded != 0 && joined(graded)) {
+        // A reviewer may put the severity and its description in one column. Remove only their separator and any unmatched markup around the severity.
+        const std::string combined = tail(graded);
+        const auto colon = combined.find(':');
+        const std::string_view label = std::string_view{combined}.substr(0, colon);
+        const std::string_view marks = label.substr(0, label.find_first_not_of("*`"));
+        std::string_view rest = std::string_view{combined}.substr(colon + 1);
+        if (!marks.empty() && !label.ends_with(marks) && rest.starts_with(marks)) rest.remove_prefix(marks.size());
+        out.text = trimRowField(rest);
+    } else out.text = tail(textFrom);
     if (out.text.find_first_not_of(" |") == std::string::npos) return std::nullopt;
     return out;
 }

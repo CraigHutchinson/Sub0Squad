@@ -254,6 +254,39 @@ nothing directly. It stops rows 174 and 195 coming back, and it puts the owner's
 Each step lands with an interventions-style regression fixture, as the self-mending rule requires. Each Phase 1 and 2 step also lands with
 a list of the special rules it lets go, and removes them in the same change.
 
+### Independent harness reviewer (owner, 2026-12-28; provisional)
+
+The product squad remains responsible for its own files and fixes. The harness reviewer investigates common rules, projections, prompts,
+protocols and inefficient work from the evidence of one or more runs. The worker diagnostics above describe what each worker can see.
+An independent reviewer (small Qwen for isolated cases, optionally Codex Terra or Sol for cross-call diagnosis) can trace failures across
+roles, compare what one role wrote with what another received and suggest a general regression fixture. Its findings are advisory harness
+items and cannot settle a product finding or change an acceptance.
+
+Reuse the recorded `control`, `bench`, `harness`, `planning` and `issues` items and their bodies via `project items` and `project show`.
+The selection starts with a named stage, node, call or recurring fault, and opens adjacent evidence on demand. The submission records the
+source revisions and links, model, effort, tokens and wall time. An off-machine packet must use an explicitly authorised engine and data class,
+exclude private items and contain only the selected approved evidence. `validation/run_record.py` currently requests private items by default,
+so it cannot be reused as an off-machine packet builder without an explicit public projection.
+
+The Codex path has a [Terra CLI shootout](../proving/shootout/runners/codex-cli.md), a supervised process primitive and
+`parseCodexJsonl` in `cli_backend.cpp`. The parser accounts usage and failures but does not extract the final agent message and complete turn.
+The ordinary CLI worker path is for product file edits; completion roles require a chat engine. A separate read-only observer should use the
+existing engine consent, limits and ledger, and the Codex JSON event reader and supervision. Require a complete successful response and a
+validated evidence reference for each finding. Invoke an explicitly selected installed model with its reasoning effort, without inferring a
+provider model id from a display name. Publish through `publishHarnessReports` on the existing layer, with source call/revision links.
+
+Prove the increment offline on recorded paired original/corrected projections: private evidence never appears in a public packet, malformed
+or interrupted replies cannot publish a finding, repeated audits deduplicate, and product records and verdicts are untouched. Then compare
+bounded Qwen and an owner-approved Terra or Sol audit on a few distinct synthetic/recorded harness faults. Record findings verified by replay,
+missed faults, false attributions, tokens, calls and time. A useful finding gets an interventions regression and a general fix, reviewed and
+proved in isolation before the next full product run.
+
+**Read-only pilot (2026-12-28):** a separate `gpt-6.2-sol` Codex session received the Lylat run's plan review traces, findings, brief and design
+revisions and harness diagnostics. It independently identified the mangled nullable-signature override and the reordered finding columns,
+and additionally traced two omitted-severity findings whose amendments had been dropped. It correctly attributed the underlying movement,
+camera and weapon wiring contradictions to product planning. No product files were edited. This validates the usefulness of scoped diagnostic
+evidence for this case. CLI launch, automated packet selection, event accounting and comparative model performance remain open.
+
 ### How to tell the harness has become more resilient
 
 Measure on every run with `run_kpis.py`, adding the first two figures to it.

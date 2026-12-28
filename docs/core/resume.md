@@ -2,6 +2,12 @@
 
 Current state and immediate priorities. **Done work is in `git log`.** Direction: [project.md](project.md) · Rules & open decisions: [status.md](status.md) · Open work: [backlog.md](backlog.md).
 
+## Latest proving handover (2026-12-28)
+
+- Squad `e00a1b4e`, Canvas `73873bbc`: the Gemini Hydrogen requested and ambitious Lylat runs passed. The high-polish Hydrogen run paused in validation when approaching its quota, and Neon paused in planning ([proving ladder](backlog.md#proving-ladder-goal-state)). The latest Squad repair protects controlled-subject telemetry from newly spawned scene objects.
+- The owner-approved hosted Qwen run `out/proving/e2e/lylat-qwen-max-polish-1`, workflow `w-000001`, finished failed at 00:56 UTC on 2026-12-28 (`planner failed twice`, no accepted plan or items). Flags `--process full-polish --scope ambitious --polish max --harness-diagnostics`; shared bridge port 8095, epoch 6, $5 cap and 3,000 calls. `j-000003` and `j-000004` each held a candidate after five review rounds. The retained 30-item candidate is the second planner's initial proposal, earlier than its last reviewed one. The local `independent-plan-review.md` beside the sandbox records a full card review and concrete harness gaps. Isolate further proofs at the plan stage or by recorded call before a fresh sweep.
+- The [requirements-layer evidence](../sessions/requirements-layer-2026-12-24.md#12-lylat-qwen-evidence-2026-12-28) records a malformed override, stale interface facts and misrouted findings. The [harness-reviewer brief](../sessions/harness-resilience-2026-12-24.md#independent-harness-reviewer-owner-2026-12-28-provisional) owns the Terra/Sol diagnostic path. Both are generic harness work.
+
 ## Next Priorities
 
 Ordered pointers; each brief owns its detail, and [backlog.md](backlog.md) owns the full queue.

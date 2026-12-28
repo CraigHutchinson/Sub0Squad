@@ -4,6 +4,7 @@
 #include "job_args.hpp"
 #include "agent_impl.hpp"
 #include "model_calls.hpp"
+#include "model_rows.hpp"
 #include "view.hpp"
 #include "sub0squad/composer.hpp"
 #include "sub0squad/prompts.hpp"
@@ -157,24 +158,6 @@ std::string reviewPrompt(const fs::path& dir, const Plan& plan, const WorkItem& 
     }
     o << "\nReview the pass.";
     return o.str();
-}
-
-std::vector<std::string> splitBars(const std::string& line, std::size_t most)
-{
-    std::vector<std::string> parts;
-    std::size_t from = 0;
-    while (parts.size() + 1 < most) {
-        const auto bar = line.find('|', from);
-        if (bar == std::string::npos) break;
-        parts.push_back(line.substr(from, bar - from));
-        from = bar + 1;
-    }
-    parts.push_back(line.substr(from));
-    for (auto& p : parts) {
-        p.erase(0, p.find_first_not_of(" \t"));
-        while (!p.empty() && (p.back() == ' ' || p.back() == '\t' || p.back() == '\r')) p.pop_back();
-    }
-    return parts;
 }
 
 /// The reply as a review (identity fields are the caller's), or what is wrong with it.
