@@ -1,0 +1,9 @@
+{
+  "schema": "finding-type-1", "name": "failing-test", "version": 1,
+  "subject": "test-id",
+  "restsOn": ["card-line", "kit-facts", "observed-values"],
+  "holders": ["author", "referee", "tests-author", "contract-owner", "owner"],
+  "closedBy": ["test-passed", "ruled-test-replaced"],
+  "mayAmend": ["test", "card"],
+  "shownAs": "finding/failing-test"
+}

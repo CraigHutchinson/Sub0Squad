@@ -10,6 +10,7 @@
 #include "sub0squad/paths.hpp"
 #include "json_util.hpp"
 #include "sub0squad/daemon.hpp"
+#include "sub0squad/finding_replay.hpp"
 #include "sub0squad/frame.hpp"
 #include "sub0squad/plan_lint.hpp"
 #include "sub0squad/portal.hpp"
@@ -24,6 +25,7 @@
 #include "sub0squad/triage.hpp"
 #include "sub0squad/workflow.hpp"
 #include "sub0squad/workflow_status.hpp"
+#include "sub0platform/file.hpp"
 #include "sub0platform/proc.hpp"
 #include <chrono>
 #include <cstdio>
@@ -170,9 +172,30 @@ int cmdPortal(const RuntimePaths& paths, int argc, char** argv)
     }, portFile, workRegistry, bindHost);
 }
 
+/// sub0squad replay findings WF|FILE [--extract OUT]: what a finished run raised, who was asked, and what the findings core would have refused. Reads only.
+static int replayRunFindings(const RuntimePaths& paths, int argc, char** argv)
+{
+    std::string target, extract;
+    for (int i = 3; i < argc; ++i) {
+        const std::string a = argv[i];
+        if (a == "--extract" && i + 1 < argc) extract = argv[++i];
+        else if (target.empty() && !a.starts_with("--")) target = a;
+        else { std::println(stderr, "replay findings takes a workflow, its directory or a run-history-1 file, and [--extract FILE]; not '{}'", a); return 2; }
+    }
+    if (target.empty()) { std::println(stderr, "replay findings: name a workflow, its directory or a run-history-1 file"); return 2; }
+    std::error_code ec;
+    const auto history = std::filesystem::is_regular_file(target, ec) ? historyFromNdjson(slurpFile(target)) : readHistory(paths, target);
+    if (!history) { std::println(stderr, "replay findings: {}", history.error()); return 2; }
+    if (!extract.empty())
+        if (const auto done = sub0platform::writeFile(extract, toNdjson(*history)); !done) { std::println(stderr, "replay findings: {}: {}", extract, done.error().what()); return 1; }
+    std::print("{}", toText(replayFindings(*history)));
+    return 0;
+}
+
 /// sub0squad replay WF NODE [--seeds 1,2,3] [--think] [--decompose] [--engine PROFILE] [--max-tokens N] [--repair-turns N]
 int cmdReplay(const RuntimePaths& paths, int argc, char** argv)
 {
+    if (argc > 2 && std::string_view{argv[2]} == "findings") return replayRunFindings(paths, argc, argv);
     if (argc < 4) { std::fputs(kUsage, stderr); return 2; }
     sub0squad::ReplayOptions ro;
     ro.node = argv[3];
