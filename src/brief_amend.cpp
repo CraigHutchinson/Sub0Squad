@@ -1,3 +1,4 @@
+#include "text_util.hpp"
 #include "sub0squad/brief_amend.hpp"
 
 #include "sub0squad/design.hpp"
@@ -19,7 +20,7 @@ constexpr std::string_view kDecisions = "## Decisions (binding: they override th
 constexpr std::string_view kOverrides = "## Overrides (each overrides what the brief below says)\n";
 constexpr std::string_view kBody = "## Brief\n";
 
-bool isSpace(char c) { return std::isspace(static_cast<unsigned char>(c)) != 0; }
+using text::isSpace;
 bool isWord(char c) { return std::isalnum(static_cast<unsigned char>(c)) != 0 || c == '_'; }
 
 std::string trim(std::string_view s)
@@ -405,8 +406,6 @@ DesignTexts amendTexts(const DesignTexts& held, std::vector<PlanFinding>& findin
     addRules(parts.overrides, notes);
     return {.brief = textOf(parts), .design = std::move(design)};
 }
-
-std::string amendBrief(std::string_view brief, std::vector<PlanFinding>& findings) { return amendTexts({.brief = std::string{brief}, .design = {}}, findings).brief; }
 
 std::string decideInBrief(std::string_view brief, const std::vector<std::string>& rules)
 {

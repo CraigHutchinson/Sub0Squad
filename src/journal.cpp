@@ -10,15 +10,15 @@
 
 namespace sub0squad {
 
-namespace {
-
-constexpr const char* kSegment = "journal-000001.ndjson";
-
 double wallNow()
 {
     using namespace std::chrono;
     return duration<double>(system_clock::now().time_since_epoch()).count();
 }
+
+namespace {
+
+constexpr const char* kSegment = "journal-000001.ndjson";
 
 bool parseLine(std::string_view line, JournalRecord& out)
 {

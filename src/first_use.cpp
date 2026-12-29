@@ -1,3 +1,4 @@
+#include "text_util.hpp"
 #include "job_args.hpp"
 #include "first_use.hpp"
 #include "cli_impl.hpp"
@@ -161,12 +162,6 @@ bool isLoopbackHost(std::string_view host)
     return lower == "127.0.0.1" || lower == "localhost" || lower == "::1" || lower == "[::1]";
 }
 
-std::string urlHost(std::string_view host)
-{
-    if (host.find(':') != std::string_view::npos && !host.starts_with('[')) return "[" + std::string{host} + "]";
-    return std::string{host};
-}
-
 }  // namespace
 
 std::string resolveProgram(const char* argv0)
@@ -217,7 +212,7 @@ int runUp(const std::vector<std::string>& args, const std::string& exe)
     else {
         const int port = portalPort(args);   // 0: the system picks a free pair, so parallel instances never collide
         const std::string& bindHost = *host;
-        const std::string displayHost = (bindHost == "0.0.0.0" || bindHost == "::" || bindHost == "[::]") ? std::string{"127.0.0.1"} : urlHost(bindHost);
+        const std::string displayHost = (bindHost == "0.0.0.0" || bindHost == "::" || bindHost == "[::]") ? std::string{"127.0.0.1"} : text::urlHost(bindHost);
         if (port != 0 && portInUse(bindHost, port))
             std::println("portal: port {} is already in use; open http://{}:{}/ (or pick another with --portal-port N)", port, displayHost, port);
         else {
@@ -403,7 +398,7 @@ std::vector<DoctorCheck> doctorChecks(const std::vector<std::string>& args, cons
     const std::string pHost = parsePortalHost(args).value_or("127.0.0.1");
     if (port == 0) ok("ports", "portal port 0: the system picks a free one when the portal starts");
     else if (portInUse(pHost, port)) note("ports", "port " + std::to_string(port) + " is in use (a portal is probably running: http://" +
-                                              ((pHost == "0.0.0.0" || pHost == "::" || pHost == "[::]") ? std::string{"127.0.0.1"} : urlHost(pHost)) + ":" + std::to_string(port) + "/)");
+                                              ((pHost == "0.0.0.0" || pHost == "::" || pHost == "[::]") ? std::string{"127.0.0.1"} : text::urlHost(pHost)) + ":" + std::to_string(port) + "/)");
     else ok("ports", "portal port " + std::to_string(port) + " is free");
 
     for (const auto& engine : engineArgs(args)) {

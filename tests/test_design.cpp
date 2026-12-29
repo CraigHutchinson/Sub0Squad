@@ -47,6 +47,9 @@ static void ruled()
     CHECK_EQ(plan.items.back().card.acceptance.front(), std::string{"1e400 reads `not a number`"});
 }
 
+// The brief alone, as the findings on it leave it.
+static std::string amendBrief(std::string_view brief, std::vector<PlanFinding>& findings) { return amendTexts({.brief = std::string{brief}, .design = {}}, findings).brief; }
+
 // A finding on the brief changes what the brief says, so that no reader is told a rule and its correction; what cannot be edited in stands above it.
 static void amended()
 {
@@ -192,9 +195,9 @@ static void repeated()
     CHECK_EQ(unsaidPoints(said, "prose only"), std::string{"prose only"});
     {   // A revision replaces the brief only when it keeps every heading, name and number.
         const std::string brief = "# Brief\n## Input\n- `onKey` listens on window; 60 fps, 1.5 s delay.\n";
-        CHECK(lostByRevision(brief, "# Brief\n## Input\n- `onKey` listens on window at 60 fps and waits 1.5 s. Escape pauses.\n## Audio\n- beep\n").empty());
-        CHECK_EQ(lostByRevision(brief, "# Brief\n## Input\n- the key handler listens on window; 60 fps, 1.5 s delay.\n"), (std::vector<std::string>{"`onKey`"}));
-        CHECK_EQ(lostByRevision(brief, "## Design Polish\n- clarify `onKey`\n").size(), static_cast<std::size_t>(4));
+        CHECK(keepRevision(brief, "# Brief\n## Input\n- `onKey` listens on window at 60 fps and waits 1.5 s. Escape pauses.\n## Audio\n- beep\n").lost.empty());
+        CHECK_EQ(keepRevision(brief, "# Brief\n## Input\n- the key handler listens on window; 60 fps, 1.5 s delay.\n").lost, (std::vector<std::string>{"`onKey`"}));
+        CHECK_EQ(keepRevision(brief, "## Design Polish\n- clarify `onKey`\n").lost.size(), static_cast<std::size_t>(4));
     }
 }
 

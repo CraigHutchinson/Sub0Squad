@@ -1,4 +1,5 @@
 // The portal's HTTP server: Sub0Canvas shell, embedded viewer assets, generated site origin, /healthz, and POST /rpc (`canvas-event-provider-1`).
+#include "text_util.hpp"
 #include "portal_impl.hpp"
 #include "sub0squad/paths.hpp"
 #include "sub0squad/run_artefacts.hpp"
@@ -65,12 +66,6 @@ std::string toLowerAscii(std::string_view s)
     std::string out{s};
     std::transform(out.begin(), out.end(), out.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
     return out;
-}
-
-std::string urlHost(std::string_view host)
-{
-    if (host.find(':') != std::string_view::npos && !host.starts_with('[')) return "[" + std::string{host} + "]";
-    return std::string{host};
 }
 
 bool validHostHeader(std::string_view host, int port)
@@ -336,11 +331,11 @@ int servePortal(int port, const std::function<std::string()>& state, const std::
     };
 
     if (loopbackOnly)
-        std::println(stderr, "portal: http://{}:{}/  (Sub0Canvas Front Door, loopback only; Ctrl-C to stop)", urlHost(host), port);
+        std::println(stderr, "portal: http://{}:{}/  (Sub0Canvas Front Door, loopback only; Ctrl-C to stop)", text::urlHost(host), port);
     else if (host == "0.0.0.0" || host == "::" || host == "[::]")
         std::println(stderr, "portal: http://127.0.0.1:{}/  (Sub0Canvas Front Door, bound to {}, LAN-accessible; Ctrl-C to stop)", port, host);
     else
-        std::println(stderr, "portal: http://{}:{}/  (Sub0Canvas Front Door, LAN-accessible; Ctrl-C to stop)", urlHost(host), port);
+        std::println(stderr, "portal: http://{}:{}/  (Sub0Canvas Front Door, LAN-accessible; Ctrl-C to stop)", text::urlHost(host), port);
     for (;;) {
         const auto ready = sub0platform::waitForConnection(listeners);
         if (!ready) continue;

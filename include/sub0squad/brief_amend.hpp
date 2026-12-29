@@ -19,19 +19,17 @@
 
 namespace sub0squad {
 
-/// `brief` as the findings on it leave it, the outcome of each written to its `outcome`. An edit is refused, and what it says noted above the brief, when its
-/// quote is not in the brief or is there more than once, or when it would lose what the harness reads there: a heading, an obligation's id, the kit. A
-/// finding on a card may carry an edit too, which is made or dropped; an overruled finding changes nothing, and a minor one is never noted.
-[[nodiscard]] std::string amendBrief(std::string_view brief, std::vector<PlanFinding>& findings);
-
 /// The two documents the plan is written to.
 struct DesignTexts
 {
     std::string brief, design;
 };
 
-/// `amendBrief`, and an edit that quotes the module design is made there too (`amendDesign`), against the brief as it then stands. One made in the design
-/// alone is not noted above the brief, which was right.
+/// The documents as the findings on the brief leave them, the outcome of each written to its `outcome`. An edit is refused, and what it says noted above the
+/// brief, when its quote is not in the brief or is there more than once, or when it would lose what the harness reads there: a heading, an obligation's id,
+/// the kit. A finding on a card may carry an edit too, which is made or dropped; an overruled finding changes nothing, and a minor one is never noted. An
+/// edit that quotes the module design is made there too (`amendDesign`), against the brief as it then stands; one made in the design alone is not noted
+/// above the brief, which was right.
 [[nodiscard]] DesignTexts amendTexts(const DesignTexts& held, std::vector<PlanFinding>& findings);
 
 /// The module design as `<old> | <new>` edits leave it, and what became of each.

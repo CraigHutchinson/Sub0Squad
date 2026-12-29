@@ -2,6 +2,8 @@
 /// @file text_util.hpp
 /// The small text operations several units share. No project includes, so any layer may use them.
 
+#include <cctype>
+#include <cstdlib>
 #include <sstream>
 #include <string>
 #include <string_view>
@@ -23,6 +25,39 @@ namespace sub0squad::text {
 {
     const auto a = l.find_first_not_of(" \t");
     return a == std::string::npos ? std::string{} : l.substr(a, l.find_last_not_of(" \t") - a + 1);
+}
+
+/// `text` without the spaces, tabs and carriage returns at either end: one line, however it ended.
+[[nodiscard]] inline std::string_view trimmedLine(std::string_view text)
+{
+    const auto from = text.find_first_not_of(" \t\r");
+    return from == std::string_view::npos ? std::string_view{} : text.substr(from, text.find_last_not_of(" \t\r") - from + 1);
+}
+
+/// `text` without the spaces, tabs and line ends at either end.
+[[nodiscard]] inline std::string_view trimmedBlock(std::string_view text)
+{
+    const auto from = text.find_first_not_of(" \t\r\n");
+    return from == std::string_view::npos ? std::string_view{} : text.substr(from, text.find_last_not_of(" \t\r\n") - from + 1);
+}
+
+[[nodiscard]] inline bool isSpace(char c) { return std::isspace(static_cast<unsigned char>(c)) != 0; }
+
+/// A character of a JavaScript identifier: a letter, a digit, `_` or `$`.
+[[nodiscard]] inline bool isIdentifier(char c) { return std::isalnum(static_cast<unsigned char>(c)) != 0 || c == '_' || c == '$'; }
+
+/// The number written after the first `key` in `text`; 0 when `key` is not there.
+[[nodiscard]] inline double numberAfter(const std::string& text, std::string_view key)
+{
+    const auto at = text.find(key);
+    return at == std::string::npos ? 0.0 : std::atof(text.c_str() + at + key.size());
+}
+
+/// `host` as a URL writes it: an IPv6 address in brackets.
+[[nodiscard]] inline std::string urlHost(std::string_view host)
+{
+    if (host.find(':') != std::string_view::npos && !host.starts_with('[')) return "[" + std::string{host} + "]";
+    return std::string{host};
 }
 
 /// The last part of a qualified name (`ns::Class.member` is `member`).

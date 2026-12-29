@@ -1,4 +1,5 @@
 // The stance of a worker's system block and the CONCERN channel (include/sub0squad/stance.hpp, docs/tooling/prompts.md).
+#include "text_util.hpp"
 #include "sub0squad/stance.hpp"
 #include "sub0squad/run_artefacts.hpp"
 #include "sub0squad/node.hpp"
@@ -149,13 +150,6 @@ namespace {
     return blocks;
 }
 
-[[nodiscard]] std::string_view trimmed(std::string_view text)
-{
-    const auto from = text.find_first_not_of(" \t\r\n");
-    if (from == std::string_view::npos) return {};
-    return text.substr(from, text.find_last_not_of(" \t\r\n") - from + 1);
-}
-
 }  // namespace
 
 std::vector<Concern> recordedConcerns(std::string_view concernsMd)
@@ -165,10 +159,10 @@ std::vector<Concern> recordedConcerns(std::string_view concernsMd)
     for (const std::string_view block : concernBlocks(concernsMd)) {
         const std::size_t body = block.find('\n');
         const std::string_view heading = block.substr(12, body == std::string_view::npos ? std::string_view::npos : body - 12);   // after "## CONCERN: "
-        const std::string_view text = trimmed(body == std::string_view::npos ? std::string_view{} : block.substr(body));
+        const std::string_view text = text::trimmedBlock(body == std::string_view::npos ? std::string_view{} : block.substr(body));
         if (text.empty() || !said.insert(text).second) continue;
         std::string_view kind = heading.substr(0, heading.find("  ("));
-        out.push_back({std::string{kind == "(no kind)" ? std::string_view{} : trimmed(kind)}, std::string{text}});
+        out.push_back({std::string{kind == "(no kind)" ? std::string_view{} : text::trimmedBlock(kind)}, std::string{text}});
     }
     return out;
 }

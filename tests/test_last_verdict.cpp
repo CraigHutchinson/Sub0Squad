@@ -44,7 +44,7 @@ int main()
         const auto hits = recallSearch(d, "tests failed", 40, kItem);
         CHECK(std::ranges::any_of(hits, [](const RecallHit& h) { return h.kind == "superseded gate"; }));
         CHECK(std::ranges::none_of(hits, [](const RecallHit& h) { return h.kind == "gate"; }));
-        withdrawAccepted(d, "test-engine");
+        std::filesystem::remove(acceptedList(d, "test-engine"));
         CHECK(ItemVerdicts(d, kItem).at(1).changed.contains("is being written again"));
         acceptTests(d, tests);
         CHECK(ItemVerdicts(d, kItem).at(1).current());   // the tests it was judged by are back

@@ -1,3 +1,4 @@
+#include "text_util.hpp"
 #include "sub0squad/test_report.hpp"
 
 #include "report_json.hpp"
@@ -17,13 +18,6 @@ namespace {
 constexpr std::size_t kMessageMax = 300, kValueMax = 120, kDiffMax = 2000, kNoteMax = 700, kPageMax = 1000;
 constexpr std::string_view kInfra = "S0Q-INFRA:";
 constexpr std::string_view kCancelled = "test did not finish before its parent and was cancelled";
-
-[[nodiscard]] std::string_view trimmed(std::string_view text)
-{
-    const auto from = text.find_first_not_of(" \t\r");
-    if (from == std::string_view::npos) return {};
-    return text.substr(from, text.find_last_not_of(" \t\r") - from + 1);
-}
 
 /// At most `max` bytes of `text`, never ending inside a UTF-8 character.
 [[nodiscard]] std::string clip(std::string_view text, std::size_t max)
@@ -91,7 +85,7 @@ struct Place
 /// `path:line` or `path:line:column`.
 [[nodiscard]] Place placeOf(std::string_view text, std::string_view root)
 {
-    text = trimmed(text);
+    text = text::trimmedLine(text);
     int numbers[2] = {0, 0};
     int found = 0;
     while (found < 2) {
@@ -180,14 +174,14 @@ using Yaml = std::map<std::string, std::string, std::less<>>;
     for (++at; at < lines.size(); ++at) {
         const std::string_view line = lines[at];
         const std::size_t indent = indentOf(line);
-        const std::string_view text = trimmed(line);
+        const std::string_view text = text::trimmedLine(line);
         if (indent == base && text == "...") break;
         if (indent <= base && !text.empty()) {
             if (indent < base) { --at; break; }   // the block was never closed
             const auto colon = text.find(':');
             if (colon == std::string_view::npos) continue;
             key = std::string{text.substr(0, colon)};
-            const std::string_view value = trimmed(text.substr(colon + 1));
+            const std::string_view value = text::trimmedLine(text.substr(colon + 1));
             block = value == "|-" || value == "|" || value == "|+" || value == ">-" || value == ">";
             out[key] = block ? std::string{} : unquoted(value);
         } else if (!key.empty() && !text.empty()) {
@@ -206,7 +200,7 @@ using Yaml = std::map<std::string, std::string, std::less<>>;
     std::string out, page;
     int kept = 0;
     for (const auto line : splitLines(error)) {
-        const std::string_view text = trimmed(line);
+        const std::string_view text = text::trimmedLine(line);
         if (text.starts_with(kPageLine)) { page = " | " + clip(text, kPageMax); continue; }
         if (text.empty() || kept == 4) continue;
         if (kept++) out += " | ";
@@ -219,7 +213,7 @@ using Yaml = std::map<std::string, std::string, std::less<>>;
 [[nodiscard]] std::string errorLine(const std::vector<std::string_view>& lines)
 {
     for (const auto line : lines) {
-        const std::string_view text = trimmed(line);
+        const std::string_view text = text::trimmedLine(line);
         if (text.starts_with("at ") || text.starts_with("throw ")) continue;
         const auto at = text.find("Error");
         const auto colon = text.find(": ");
@@ -293,7 +287,7 @@ struct Point
     const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), p.number);
     if (error != std::errc{}) return std::nullopt;
     text.remove_prefix(static_cast<std::size_t>(end - text.data()));
-    text = trimmed(text);
+    text = text::trimmedLine(text);
     if (text.starts_with("- ")) text.remove_prefix(2);
     p.outcome = p.ok ? TestOutcome::passed : TestOutcome::failed;
     for (std::size_t at = text.find(" # "); at != std::string_view::npos; at = text.find(" # ", at + 1)) {
@@ -304,7 +298,7 @@ struct Point
         text = text.substr(0, at);
         break;
     }
-    p.name = unescaped(trimmed(text));
+    p.name = unescaped(text::trimmedLine(text));
     return p;
 }
 
@@ -347,7 +341,7 @@ RunReport parseTap(std::string_view output, std::string_view root, std::span<con
         const std::size_t indent = indentOf(lines[at]);
         const std::string_view text = lines[at].substr(indent);
         if (text.starts_with("# Subtest: ")) {
-            running.push_back(unescaped(trimmed(text.substr(11))));
+            running.push_back(unescaped(text::trimmedLine(text.substr(11))));
             continue;
         }
         if (indent == 0 && (text.starts_with("# tests ") || (text.starts_with("1..") && text.size() > 3))) { summary = true; continue; }
@@ -358,7 +352,7 @@ RunReport parseTap(std::string_view output, std::string_view root, std::span<con
         ++points;
         if (const auto it = std::find(running.rbegin(), running.rend(), point->name); it != running.rend()) running.erase(std::next(it).base());
         Yaml yaml;
-        if (at + 1 < lines.size() && trimmed(lines[at + 1]) == "---" && indentOf(lines[at + 1]) > indent) {
+        if (at + 1 < lines.size() && text::trimmedLine(lines[at + 1]) == "---" && indentOf(lines[at + 1]) > indent) {
             ++at;
             yaml = readYaml(lines, at);
         }

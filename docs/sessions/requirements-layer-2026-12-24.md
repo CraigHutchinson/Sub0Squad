@@ -1,7 +1,7 @@
 # Requirements layer: standing earned from evidence (2026-12-24)
 
 Status: design, open (2026-12-24). Nothing built, run or called. Provisional decisions are marked; the owner may change any. Companions:
-[harness resilience](harness-resilience-2026-12-24.md) (M1 refusals on trial, M5 the obligation register), [run fault classes](run-fault-classes-2026-12-24.md)
+[harness resilience](harness-resilience-2026-12-24.md) (M1 refusals on trial, M5 the obligation register), [run fault classes](https://github.com/CraigHutchinson/Sub0Squad/blob/4d4bdec0/docs/sessions/run-fault-classes-2026-12-24.md)
 (K8, K9, K10), [canvas file-path audit](https://github.com/CraigHutchinson/Sub0Squad/blob/76613b35/docs/sessions/canvas-file-path-audit-2026-12-24.md) (one record, layers by kind of content),
 [development evidence](../architecture/development-evidence.md) (fact, inference and unknown; "agent confidence never upgrades evidence").
 

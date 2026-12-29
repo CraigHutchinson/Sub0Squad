@@ -10,7 +10,7 @@ Before adding a rule, find the cause in the run's evidence and ask whether an ex
 
 | # | Change | Why | Proof | Needs |
 |---|---|---|---|---|
-| 7 | **What is left of language and project rules as kit data:** `checkWebScaffoldImports` (web-only plan check); supplied page-opening helpers (`pagesOpened` recognises `openPage` and `goto` but misses the measuring/scoped helpers); JavaScript mend patterns (G13: no web mend has fired, and `add-section` is unproven on JavaScript); the overseer's fatal signs and guidance (L21: only under `--ask`); the web kits' style preferences (K04: a prompt experiment, needs a model) | A new language still needs C++ for these; a tester using the shipped measuring helper can open a later node's stub before it renders | Kit fixtures; census; real-helper default and isolated-page calls in `test_plan` and `test_kit_gate` | — |
+| 7 | **What is left of language and project rules as kit data:** `checkWebScaffoldImports` (web-only plan check); JavaScript mend patterns (G13: no web mend has fired, and `add-section` is unproven on JavaScript); the overseer's fatal signs and guidance (L21: only under `--ask`); the web kits' style preferences (K04: a prompt experiment, needs a model) | A new language still needs C++ for these | Kit fixtures; census | — |
 | 10 | **Requirements and module contracts:** phase 1 of the [requirements layer](../sessions/requirements-layer-2026-12-24.md#8-phased-plan), including [Lylat Qwen's override and stale interface evidence](../sessions/requirements-layer-2026-12-24.md#12-lylat-qwen-evidence-2026-12-28), effective-card handoff after assembly mends and evidence-backed dependency revisions under the graph owner's checks | One current contract and traceable standing prevent contradictory copies from being reconsidered in every review; repeated normalisation and impossible dependency changes are settled once | Recorded calculator and Lylat fixtures, then paired Qwen element calls | — |
 | 11 | **Close the [adoption programme](../sessions/canvas-view-adoption.md#what-is-left)**: read a paired model run of the one view (executors, validator, reviewer) | Tokens, turns and repairs under the views are unproven | The paired run's `run_kpis.py` and `context_report.py` | A model run the owner approves |
 | 12 | **What is left of the run's record**: the bundle as a rendering of a Canvas export (`layered-doc-1` holds items and not their bodies, so an export alone would lose the texts); role handover by inbox subscription; screenshots as items with their content id; the Python tools that still open a working copy (`gate.txt`, `verdict.json`, `plan.json`, `observation.json`, `contract.json`) asking `run_record.py` instead | One record of a run, findable by everyone who may read it; what stays a file is listed in `run_artefacts.hpp` | `test_project`, `test_golden_run`, `test_element_run` | Bodies in Sub0Canvas's export, for the bundle |
@@ -31,7 +31,7 @@ each hosted rung needs the owner's go-ahead and cap ([claude endpoint review](..
 
 **Order of runs on a rung (owner, 2026-12-24).** Haiku-class runs, with `--harness-diagnostics`, until the diagnostics and the clean-run bar are quiet;
 then one Sonnet check and one Opus check, in that order. Larger models get a minimal set of calculator runs unless their findings justify more: the
-cheaper model weeds out the harness's faults first. Every run is still reviewed by us, as before ([run fault classes](../sessions/run-fault-classes-2026-12-24.md)).
+cheaper model weeds out the harness's faults first. Every run is still reviewed by us, as before ([run faults as classes](#left-from-the-run-fault-classes)).
 
 **Parked by the owner (2026-12-28): a reasoning-effort lever**, set by task and role (card drafting and audits are the candidates: hidden reasoning is about
 three quarters of output tokens on Haiku, and `claude_bridge.py` ignores `enable_thinking: false`). Not before the current variables settle.
@@ -45,13 +45,30 @@ run, calc-haiku-full-12/13/14 (US$1.15 / 0.66 / 0.85). No measurable time gain o
 - C. Reorder prompts within roles so stable text comes first: at most US$0.05 beyond B, days of work and the prompts proved again. Qwen already reuses 95 to 99%.
 - D. Messages API with the tail left uncached: at most US$0.08 beyond B, plan calls only; needs a new transport and an API key.
 
-**A refused plan review still prints as a held plan** (lylat-haiku-full-1): the job now ends as `provider_refused`, nothing is asked again and the workflow pauses,
-but `planner_review.cpp` still says "unresolved blocking findings" first though no review ran. Say that the review was refused. Do not reword prompts to get past
-the check without the owner.
-
 **Minor, from the review of calc-haiku-full-15** (2026-12-29): the craft critic scores states no screenshot shows (hover, inset shadow), and that score then ended polish
 (`enhancer.cpp`: give it the styles, or bar findings on uncaptured states); the review after plan polish amended the brief without the card that implements it
 (`planner_review.cpp`: apply such an amendment only with its card revision). The dark and narrow captures (rows 336 to 338) are not yet proved against a real judge.
+
+## Left from the run-fault classes
+
+Recorded 2026-12-24 and 2026-12-25 with their evidence and the case for and against ([the brief](https://github.com/CraigHutchinson/Sub0Squad/blob/4d4bdec0/docs/sessions/run-fault-classes-2026-12-24.md)); not re-checked
+since, so check the code first.
+
+- **One reader of source text** (from the syntax tree) for the checks that still match regular expressions over model-written code: the drive's dead-module
+  check, scaffold imports and the stub guard, test-import waits, `mendPlan`, `importsOf`, the referee's test locator, gate-text scanners, `contractNames`
+  and `contradictedExample`. Each rule moved to it joins `checkCorpus`.
+- **Silent drops at boundaries:** an unreadable or large screenshot; fields the qwen bridge does not forward; file blocks and EDIT hunks `squad_adapter.py`
+  drops; ignored store writes. `Plan::read`, the designer's section reader and the repair-review proposal ignore unknown keys.
+- **Drive strictness:** `domTextContains` with a selector is a substring test; `mustHide` passes when its selector matches nothing.
+- **Judged nothing:** the visual review's `NOT REVIEWED` does not count as unresolved; a failed check judge or referee leaves no trace in the record.
+- **A test that weakens after it earned credit** (`covers:` credit, `intent: guard`, audit `sys-*` tests replaced without comparison).
+- **Roles not shown the kit brief or signatures:** the node reviewer and the architect's arbitrate, answer and revise modes; brief errata and binding
+  decisions are appended unchecked.
+- **Refusals:** fork section workers and `llm_agent` write refusals directly and do not stop on a repeat; several readers stop at the first fault.
+- **No form to disagree:** a rewritten card cannot keep the card; a worker cannot dispute a failed gate by finding; a designer division has no "do not divide".
+- **Smaller:** enhancement routes a concern to the first plan file it mentions; a design `Check:` line can ask a module for a test of the page another item
+  writes; the reset time of a spent subscription limit is not read; finding caps in the plan prompts are not enforced; concerns by an accepted code's author
+  only reach the inbox.
 
 ## Proofs that need a model (each on the owner's request)
 
@@ -74,7 +91,7 @@ Kits are data over built-in runners ([kit-core.md](../architecture/kit-core.md),
 kits and parts (per node, reusing work); a terminal app kit (pseudo-terminal, with the OS sandbox and `cpp/library`); more web app kits;
 kit versions side by side. External kits and parts need an explicit flag and user-defined trust
 ([rules](../architecture/tool-box.md#in-house-first-owner-2026-12-14)). Then: [Windows verification](../sessions/windows-verification.md) and the
-[kit designer](../architecture/kit-designer.md) follow-ons; the Three.js names in the `es-module` part's `hostCalls` ([why they stayed](../sessions/kit-modularity-plan-2026-12-24.md#7-outcome-2026-12-25)).
+[kit designer](../architecture/kit-designer.md) follow-ons; the Three.js names in the `es-module` part's `hostCalls` (moving them to `web/3d` alters what `web/app` resolves to, so it needs a replay of the calculator corpus's plans of its own).
 
 **A contrast helper for page tests** (from intervention 355). The drive measures a text's contrast with every translucent layer composited and gives none over an
 image or gradient (`controlsAt`, `runner_node.cpp`); a test that wants the number writes its own arithmetic and can drop the alpha. Supply that one measure
@@ -97,7 +114,7 @@ It models solids and parts, not organic shapes.
 
 ## Later
 
-- **Polish, ideation & enhancement prompt patterns (owner, 2026-12-26; [issue #16](https://github.com/CraigHutchinson/Sub0Squad/issues/16)):** Phases 1–3 of [polish-enhancement-cycle-design.md](../sessions/polish-enhancement-cycle-design.md) landed in `28b474dc` (decoupled `--polish none|standard|high|max`, Layer 4 active fresh-context craft critic with kit craft rubrics and `REBUILD PERMITTED`, persisted `minor` visual findings, multi-frame `burst` contact sheets + `goto` multi-stage journeys, and 3D `craft` telemetry). Next: complete the paired A/B `enhance` proof (`lylat-gemini-hydrogen-polish-1` vs `lylat-gemini-hydrogen-full-1`) once weekly Gemini quota resets.
+- **Polish, ideation & enhancement prompt patterns (owner, 2026-12-26; [issue #16](https://github.com/CraigHutchinson/Sub0Squad/issues/16)):** Phases 1–3 of [polish-enhancement-cycle-design.md](../sessions/polish-enhancement-cycle-design.md) landed in `28b474dc` (decoupled `--polish none|standard|high|max`, Layer 4 active fresh-context craft critic with kit craft rubrics and `REBUILD PERMITTED`, persisted `minor` visual findings, multi-frame `burst` contact sheets + `goto` multi-stage journeys, and 3D `craft` telemetry). Next: a paired A/B `enhance` proof on Emberwake (the Lylat Wars runs used the brief it replaced, so none of them is a baseline).
 - **Workflow:** carry a slice's findings, decisions and requirements into the next; guidance that changes behaviour amends the card; concerns on a passing
   attempt are read; disputes of one clause are capped; a reply with no file says so on retry; repeated replies are detected and a retry sees a short pass
   history; an end marker may be implied; the planner triages a node that keeps failing.
@@ -106,8 +123,7 @@ It models solids and parts, not organic shapes.
   plan, it is journalled like `workflowPlanWaits`, the plan-tier `fail` is voided and the held items' gates run again at the same pass. One repair per fault;
   a second meeting of the same fault stops as now. Accepted items whose closure includes a changed file are judged again.
 - **A card against its gate (from calc-haiku-full-9):** the worker reported the contradiction on nearly every pass and three planner jobs could not settle it: a
-  revision cannot change an item's `files`, and nothing stops a node whose same files meet the same refusal again. Next: let a revision drop a file no other item
-  needs, and end the ladder early on an unchanged draft that was refused for the same reason.
+  revision cannot change an item's `files`. Next: let a revision drop a file no other item needs.
 - **A concern about accepted work (from calc-haiku-full-10):** a worker said on six passes that `src/app-main.js`, another item's accepted file, was at fault; the
   `answer` job may change only the asker's own card, so it declined twice and the ladder went on. Next: a developer's concern that names a source file of an
   accepted item it depends on, and that the planner declined, disputes that item once per pair (`disputed`, as `reviseTests` does for tests); the asker

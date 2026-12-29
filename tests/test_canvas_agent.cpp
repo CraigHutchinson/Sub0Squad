@@ -408,7 +408,7 @@ int main()
         CHECK(log.find("canvas.edit@1") != std::string::npos && log.find("harness") != std::string::npos);
         CHECK(accept(dir, "dev-a", {{"src/b.js", "two\n"}}, "dev-a").has_value());   // what an attempt no longer writes is no longer accepted
         CHECK(!acceptedText(dir, "dev-a", "src/a.js"));
-        withdrawAccepted(dir, "dev-a");
+        std::filesystem::remove(acceptedList(dir, "dev-a"));
         CHECK(!hasAccepted(dir, "dev-a"));
         fs::remove_all(dir);
     }

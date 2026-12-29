@@ -1201,8 +1201,6 @@ std::string deficiencyNote(const WorkflowRecord& wf)
     return note.empty() ? note : "; accepted with deficiencies: " + note;
 }
 
-bool inSubtreeOf(const std::string& node, const std::string& item) { return node.empty() || item == node || (item.size() > node.size() && item.starts_with(node) && item[node.size()] == '.'); }
-
 bool decided(const WorkflowRecord& wf, const std::string& node, std::string_view action)
 {
     return std::ranges::any_of(wf.decisions, [&](const DecisionRecord& d) { return d.item == node && d.action == action; });
@@ -1216,24 +1214,24 @@ WorkflowAction handUp(const WorkflowRecord& wf, const Mine& mine, const Workflow
     std::vector<std::string> deficiencies;
     int registered = 0, statementsTotal = 0, statementsMet = 0, withDeficiencies = 0;
     for (const auto& [item, list] : acceptedWith(wf)) {
-        if (!inSubtreeOf(node, item) || item == node) continue;
+        if (!inSubtree(node, item) || item == node) continue;
         for (const auto& x : list) deficiencies.push_back(item + ":" + x);
         withDeficiencies += list.empty() ? 0 : 1;
     }
     for (const auto& d : wf.decisions)
-        if (d.action == "accept" && inSubtreeOf(node, d.item) && d.item != node) { const PassFacts f = passFactsOf(d); registered += static_cast<int>(f.registered.size()); statementsMet += f.met; }
+        if (d.action == "accept" && inSubtree(node, d.item) && d.item != node) { const PassFacts f = passFactsOf(d); registered += static_cast<int>(f.registered.size()); statementsMet += f.met; }
     int children = 0;
     if (wf.plan) {
         for (const auto& it : wf.plan->items) {
-            if (!inSubtreeOf(node, it.id) || it.id == node) continue;
+            if (!inSubtree(node, it.id) || it.id == node) continue;
             statementsTotal += static_cast<int>(statementIds(it).size());
             if (parentOf(it.id) == node) ++children;
         }
     }
     int requests = 0;
-    for (const auto& r : wf.requests) if (r.kind == "proposal" && r.title.starts_with("contract request") && inSubtreeOf(node, r.from)) ++requests;
+    for (const auto& r : wf.requests) if (r.kind == "proposal" && r.title.starts_with("contract request") && inSubtree(node, r.from)) ++requests;
     std::vector<const JobRecord*> jobs;
-    for (const JobRecord* j : mine.all) if (inSubtreeOf(node, j->spec.item)) jobs.push_back(j);
+    for (const JobRecord* j : mine.all) if (inSubtree(node, j->spec.item)) jobs.push_back(j);
     const Spend spent = spendOf(node, settings.ledger, std::span<const JobRecord* const>{jobs}, pass);
     json::Writer w;
     w.beginObject().kv("action", "handUp").kv("node", node).kv("pass", pass).kv("outcome", failed ? "failed" : deficiencies.empty() ? "accepted" : "accepted-with-deficiencies").key("deficiencies").beginArray();
@@ -1290,7 +1288,7 @@ bool delegate(const PassCtx& c, const std::vector<LoopNode>& nodes, bool anyActi
     const auto isAccepted = [&](const std::string& id) { for (const auto& v : views) if (v.item->id == id) return v.accepted; return false; };
     for (const LoopNode& n : nodes) {
         const NodeView& v = n.view;
-        const auto below = [&](const std::string& id) { return std::ranges::all_of(views, [&](const NodeView& x) { return !inSubtreeOf(id, x.item->id) || x.item->id == id || x.accepted; }); };
+        const auto below = [&](const std::string& id) { return std::ranges::all_of(views, [&](const NodeView& x) { return !inSubtree(id, x.item->id) || x.item->id == id || x.accepted; }); };
         if (asks && v.accepted && !v.active && workOf(*v.item) == Work::compose && below(v.item->id) && !decided(wf, v.item->id, "handUp")) {   // a branch whose round passed, and all below it, hands up
             int round = 1;
             for (const JobRecord* g : v.gates) round = std::max<int>(round, static_cast<int>(g->spec.attempt));
@@ -1479,7 +1477,7 @@ std::vector<NodeStatus> nodeStatuses(const WorkflowRecord& wf, const JobStore& s
     const Envelope rootEnvelope = wf.spec.rootBudget;
     const auto fill = [&](NodeStatus& s, int pass) {   // the budget side of a node, read as the decide stage reads it: the ledger's tokens and cost, the jobs' wall time
         std::vector<const JobRecord*> jobs;
-        for (const JobRecord* j : mine.all) if (inSubtreeOf(s.id, j->spec.item)) jobs.push_back(j);
+        for (const JobRecord* j : mine.all) if (inSubtree(s.id, j->spec.item)) jobs.push_back(j);
         const Spend spent = spendOf(s.id, settings.ledger, std::span<const JobRecord* const>{jobs}, pass);
         s.tokens = spent.tokens; s.costUnits = spent.costUnits; s.wallSeconds = spent.wallSeconds;
     };

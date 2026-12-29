@@ -211,7 +211,7 @@ void flow(const fs::path& base, const fs::path& exe)
     CHECK(gate(dir, "dev-engine", 5).verdict.cls == FailureClass::formatError);
 
     // a self-check publishes nothing
-    withdrawAccepted(dir, "dev-engine");
+    std::filesystem::remove(acceptedList(dir, "dev-engine"));
     CHECK(withdrawArtefact(dir, artefact::acceptance, {"dev-engine"}, "test", "to be accepted again").has_value());
     writeAttempt(dir, "dev-engine", 6, fixture, plan);
     CHECK(gate(dir, "dev-engine", 6, false).verdict.outcome == Outcome::pass);
@@ -300,7 +300,7 @@ void flow(const fs::path& base, const fs::path& exe)
             CHECK(acceptedTexts(dir, "dev-app") == before);
         }
     }
-    withdrawAccepted(dir, "dev-app");
+    std::filesystem::remove(acceptedList(dir, "dev-app"));
     CHECK_EQ(runIntegrate(dir, std::chrono::seconds(120)), 1);
 
     // no snapshot: the workspace cannot be what the workflow said

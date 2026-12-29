@@ -1,3 +1,4 @@
+#include "text_util.hpp"
 #include "sub0squad/referee.hpp"
 
 #include "file_util.hpp"
@@ -28,13 +29,10 @@ namespace {
 
 namespace fs = std::filesystem;
 
-[[nodiscard]] bool isSpace(char c) { return std::isspace(static_cast<unsigned char>(c)) != 0; }
-[[nodiscard]] bool isWord(char c) { return std::isalnum(static_cast<unsigned char>(c)) != 0 || c == '_' || c == '$'; }
 
 [[nodiscard]] std::string trimmedValue(std::string_view v)
 {
-    const auto from = v.find_first_not_of(" \t\r\n"), to = v.find_last_not_of(" \t\r\n");
-    v = from == std::string_view::npos ? std::string_view{} : v.substr(from, to - from + 1);
+    v = text::trimmedBlock(v);
     if (v.size() >= 2 && v.front() == v.back() && (v.front() == '\'' || v.front() == '"' || v.front() == '`')) v = v.substr(1, v.size() - 2);
     return std::string{v};
 }
@@ -59,7 +57,7 @@ namespace fs = std::filesystem;
 [[nodiscard]] std::string spaceless(std::string_view text)
 {
     std::string out;
-    std::ranges::copy_if(text, std::back_inserter(out), [](char c) { return !isSpace(c); });
+    std::ranges::copy_if(text, std::back_inserter(out), [](char c) { return !text::isSpace(c); });
     return out;
 }
 
@@ -97,7 +95,7 @@ void codeIn(std::string_view source, Each&& each)
         const bool string = c == '\'' || c == '"' || c == '`';
         const std::size_t end = string ? endOfString(source, i) : i + 1;
         each(source.substr(i, end - i), i, string);
-        lineStart = c == '\n' || (lineStart && isSpace(c));
+        lineStart = c == '\n' || (lineStart && text::isSpace(c));
         i = end;
     }
 }
@@ -144,20 +142,20 @@ struct Opening
     for (const std::string_view word : {"async def ", "def "})
         if (source.substr(at).starts_with(word)) {
             o.titleFrom = o.titleTo = at + word.size();
-            while (o.titleTo < source.size() && isWord(source[o.titleTo])) ++o.titleTo;
+            while (o.titleTo < source.size() && text::isIdentifier(source[o.titleTo])) ++o.titleTo;
             o.title = source.substr(o.titleFrom, o.titleTo - o.titleFrom);
             o.calleeTo = o.titleFrom;
             o.indented = true;
             return o.title.starts_with("test") ? std::optional{o} : std::nullopt;
         }
     std::size_t to = at;
-    while (to < source.size() && (isWord(source[to]) || source[to] == '.')) ++to;
+    while (to < source.size() && (text::isIdentifier(source[to]) || source[to] == '.')) ++to;
     if (to == at || to >= source.size()) return std::nullopt;
     const std::string_view callee = source.substr(at, to - at);
     o.calleeTo = to;
-    while (to < source.size() && isSpace(source[to])) ++to;
+    while (to < source.size() && text::isSpace(source[to])) ++to;
     if (to >= source.size() || source[to] != '(') return std::nullopt;
-    for (++to; to < source.size() && isSpace(source[to]); ++to) {}
+    for (++to; to < source.size() && text::isSpace(source[to]); ++to) {}
     o.titleFrom = to;
     if (callee.starts_with("TEST")) {
         const auto close = source.find(')', to);
@@ -174,7 +172,7 @@ struct Opening
         o.title += source[to];
     }
     o.titleTo = std::min(to + 1, source.size());
-    for (to = o.titleTo; to < source.size() && isSpace(source[to]); ++to) {}
+    for (to = o.titleTo; to < source.size() && text::isSpace(source[to]); ++to) {}
     if (to >= source.size() || source[to] != ',') return std::nullopt;
     for (const std::string_view group : {"describe", "suite", "context"}) if (callee == group || callee.starts_with(std::string{group} + ".")) return std::nullopt;
     o.call = true;
@@ -228,7 +226,7 @@ struct Statement
     const auto& lines = source.text;
     std::vector<Statement> out;
     for (std::size_t i = 0; i < lines.size();) {
-        if (source.quoted[i] || lines[i].empty() || isSpace(lines[i].front()) || whatItDoes(lines[i]).empty()) { ++i; continue; }
+        if (source.quoted[i] || lines[i].empty() || text::isSpace(lines[i].front()) || whatItDoes(lines[i]).empty()) { ++i; continue; }
         const bool python = lines[i].ends_with(":") && (lines[i].starts_with("def ") || lines[i].starts_with("async def ") || lines[i].starts_with("class "));
         Statement s{i, endOfStatement(source, i, python), {}, {}, false};
         s.text = joined(lines, s.from, s.to);
@@ -237,9 +235,9 @@ struct Statement
         if (std::regex_search(s.text, m, kImports)) { bound = m[1].str() + m[2].str() + m[3].str(); s.import = true; }
         else if (std::regex_search(lines[i], m, kBinds)) { bound = m[1].str(); bound.resize(std::min(bound.find_first_of("=("), bound.size())); }
         for (std::size_t at = 0; at < bound.size();) {
-            if (!isWord(bound[at])) { ++at; continue; }
+            if (!text::isIdentifier(bound[at])) { ++at; continue; }
             std::size_t end = at;
-            while (end < bound.size() && isWord(bound[end])) ++end;
+            while (end < bound.size() && text::isIdentifier(bound[end])) ++end;
             s.names.push_back(bound.substr(at, end - at));
             at = end;
         }
@@ -252,7 +250,7 @@ struct Statement
 [[nodiscard]] bool usesWord(std::string_view text, std::string_view word)
 {
     for (auto at = text.find(word); at != std::string_view::npos; at = text.find(word, at + 1))
-        if ((at == 0 || !isWord(text[at - 1])) && (at + word.size() >= text.size() || !isWord(text[at + word.size()]))) return true;
+        if ((at == 0 || !text::isIdentifier(text[at - 1])) && (at + word.size() >= text.size() || !text::isIdentifier(text[at + word.size()]))) return true;
     return false;
 }
 
@@ -425,7 +423,7 @@ bool SetAside::meantBy(std::string_view text, bool ofItsFile) const
     if (text.contains(name)) return true;
     const auto saysNumber = [&](std::string_view before, auto&& holds) {
         for (auto at = text.find(before); at != std::string_view::npos; at = text.find(before, at + 1)) {
-            if (at > 0 && isWord(text[at - 1])) continue;
+            if (at > 0 && text::isIdentifier(text[at - 1])) continue;
             std::size_t digit = at + before.size();
             while (digit < text.size() && (text[digit] == ' ' || text[digit] == '#')) ++digit;
             std::size_t value = 0, end = digit;
@@ -758,7 +756,7 @@ namespace {
     std::vector<std::string> out;
     for (std::sregex_token_iterator at{text.begin(), text.end(), kQuoted, 1}, end; at != end; ++at) {
         std::string code = spaceless(at->str());
-        if (std::ranges::any_of(code, isWord) && code.find_first_of("([.") != std::string::npos) out.push_back(std::move(code));
+        if (std::ranges::any_of(code, text::isIdentifier) && code.find_first_of("([.") != std::string::npos) out.push_back(std::move(code));
     }
     return out;
 }

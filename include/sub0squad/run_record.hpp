@@ -37,8 +37,6 @@ using ProjectTexts = std::map<std::string, std::string>;
                                                              const std::string& by);
 /// Who made each accepted file of `node` what it is now, by path: the `by` of the last change logged of it.
 [[nodiscard]] std::map<std::string, std::string> acceptedBy(const std::filesystem::path& workflowDir, std::string_view node);
-/// Takes back everything `node` had accepted.
-void withdrawAccepted(const std::filesystem::path& workflowDir, std::string_view node);
 /// Writes what `node` has accepted into `into`.
 [[nodiscard]] std::expected<void, std::string> writeAccepted(const std::filesystem::path& workflowDir, std::string_view node, const std::filesystem::path& into);
 /// The file that lists what `node` has accepted: what an enhancement keeps a copy of so that it can be taken back.

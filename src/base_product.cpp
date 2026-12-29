@@ -1,3 +1,4 @@
+#include "text_util.hpp"
 #include "sub0squad/base_product.hpp"
 
 #include "sub0squad/plan_checks.hpp"
@@ -28,21 +29,13 @@ std::map<std::string, std::string> staged(const fs::path& sandbox)
     return out;
 }
 
-bool wordChar(char c) { return std::isalnum(static_cast<unsigned char>(c)) != 0 || c == '_' || c == '$'; }
-
-std::string trim(std::string_view s)
-{
-    const auto a = s.find_first_not_of(" \t\r\n"), b = s.find_last_not_of(" \t\r\n");
-    return a == std::string_view::npos ? std::string{} : std::string{s.substr(a, b - a + 1)};
-}
-
 /// `name(a, b)` from the text between a definition's parentheses, default values dropped.
 std::string signatureOf(const std::string& name, std::string_view params)
 {
     std::string out = name + "(";
     for (std::size_t from = 0; from <= params.size();) {
         const std::size_t to = std::min(params.find(',', from), params.size());
-        const std::string one = trim(params.substr(from, std::min(params.substr(from, to - from).find('='), to - from)));
+        const std::string one{text::trimmedBlock(params.substr(from, std::min(params.substr(from, to - from).find('='), to - from)))};
         if (!one.empty()) out += (out.back() == '(' ? "" : ", ") + one;
         from = to + 1;
     }
@@ -87,7 +80,7 @@ std::vector<ChangedSignature> changedSignatures(const Plan& plan)
                 const std::string name = signature.substr(0, open), params = signature.substr(open + 1, signature.size() - open - 2);
                 bool kept = false;
                 for (std::size_t at = contract.find(name + "("); !kept && at != std::string::npos; at = contract.find(name + "(", at + 1)) {
-                    if (at > 0 && wordChar(contract[at - 1])) continue;
+                    if (at > 0 && text::isIdentifier(contract[at - 1])) continue;
                     const std::size_t close = contract.find(')', at);
                     if (close == std::string::npos) break;
                     const std::string said = signatureOf(name, std::string_view{contract}.substr(at + name.size() + 1, close - at - name.size() - 1));

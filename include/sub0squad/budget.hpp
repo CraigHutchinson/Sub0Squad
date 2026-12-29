@@ -17,6 +17,9 @@
 
 namespace sub0squad {
 
+/// True when `item` is `node` or lies below it (ids are dotted paths); every item lies below the root, "".
+[[nodiscard]] bool inSubtree(std::string_view node, std::string_view item);
+
 /// What a node may use. 0: unlimited. Passes are per node kind and never divided; tokens, cost and wall time are divided among children.
 struct Envelope
 {

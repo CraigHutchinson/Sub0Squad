@@ -128,12 +128,6 @@ std::expected<void, std::string> restoreAccepted(const fs::path& dir, std::strin
     return accept(dir, node, texts, by);
 }
 
-void withdrawAccepted(const fs::path& dir, std::string_view node)
-{
-    std::error_code ec;
-    fs::remove(acceptedList(dir, node), ec);
-}
-
 std::expected<void, std::string> writeAccepted(const fs::path& dir, std::string_view node, const fs::path& into)
 {
     for (const auto& [path, text] : acceptedTexts(dir, node))

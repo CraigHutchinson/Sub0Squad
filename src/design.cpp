@@ -1,3 +1,4 @@
+#include "text_util.hpp"
 #include "sub0squad/design.hpp"
 
 #include <algorithm>
@@ -13,19 +14,12 @@ namespace sub0squad {
 
 namespace {
 
-std::string_view trimmed(std::string_view s)
-{
-    const auto first = s.find_first_not_of(" \t\r");
-    if (first == std::string_view::npos) return {};
-    return s.substr(first, s.find_last_not_of(" \t\r") - first + 1);
-}
-
 /// One line of a section: a fact of the closed list, or prose.
 void readLine(DesignModule& m, std::string_view line)
 {
     const auto colon = line.find(':');
     const std::string_view key = colon == std::string_view::npos ? std::string_view{} : line.substr(0, colon);
-    const std::string_view value = colon == std::string_view::npos ? std::string_view{} : trimmed(line.substr(colon + 1));
+    const std::string_view value = colon == std::string_view::npos ? std::string_view{} : text::trimmedLine(line.substr(colon + 1));
     if (key == "Provides") m.provides = value;
     else if (key == "Check") m.check = value;
     else if (key == "Split") m.split = value;
@@ -35,12 +29,12 @@ void readLine(DesignModule& m, std::string_view line)
     else if (key == "Needs") {
         for (std::string_view rest = value; !rest.empty();) {
             const auto comma = rest.find(',');
-            if (const auto need = trimmed(rest.substr(0, comma)); !need.empty()) m.needs.emplace_back(need);
+            if (const auto need = text::trimmedLine(rest.substr(0, comma)); !need.empty()) m.needs.emplace_back(need);
             rest = comma == std::string_view::npos ? std::string_view{} : rest.substr(comma + 1);
         }
-    } else if (!trimmed(line).empty()) {
+    } else if (!text::trimmedLine(line).empty()) {
         if (!m.prose.empty()) m.prose += '\n';
-        m.prose += trimmed(line);
+        m.prose += text::trimmedLine(line);
     }
 }
 
@@ -51,7 +45,7 @@ std::vector<DesignModule> parseModules(std::string_view text)
         const auto end = std::min(text.find('\n', start), text.size());
         const std::string_view line = text.substr(start, end - start);
         start = end + 1;
-        if (line.starts_with("## ")) modules.emplace_back().id = trimmed(line.substr(3));
+        if (line.starts_with("## ")) modules.emplace_back().id = text::trimmedLine(line.substr(3));
         else if (!modules.empty()) readLine(modules.back(), line);
     }
     return modules;
@@ -409,9 +403,9 @@ std::vector<Obligation> obligationsOf(std::string_view brief)
     std::vector<Obligation> out;
     for (std::size_t start = 0; start < brief.size();) {
         const auto end = std::min(brief.find('\n', start), brief.size());
-        std::string_view line = trimmed(brief.substr(start, end - start));
+        std::string_view line = text::trimmedLine(brief.substr(start, end - start));
         start = end + 1;
-        if (line.starts_with("- ") || line.starts_with("* ")) line = trimmed(line.substr(2));
+        if (line.starts_with("- ") || line.starts_with("* ")) line = text::trimmedLine(line.substr(2));
         while (line.starts_with("*") || line.starts_with("`")) line.remove_prefix(1);   // **R1:** or `R1`:
         if (line.size() < 3 || line[0] != 'R' || !std::isdigit(static_cast<unsigned char>(line[1]))) continue;
         std::size_t digits = 1;
@@ -420,10 +414,10 @@ std::vector<Obligation> obligationsOf(std::string_view brief)
         std::string_view rest = line.substr(digits);
         while (rest.starts_with("*") || rest.starts_with("`")) rest.remove_prefix(1);
         if (!rest.starts_with(":")) continue;
-        rest = trimmed(rest.substr(1));
+        rest = text::trimmedLine(rest.substr(1));
         while (rest.starts_with("*")) rest.remove_prefix(1);
-        if (trimmed(rest).empty() || std::ranges::contains(out, id, &Obligation::id)) continue;
-        out.push_back({std::move(id), std::string{trimmed(rest)}});
+        if (text::trimmedLine(rest).empty() || std::ranges::contains(out, id, &Obligation::id)) continue;
+        out.push_back({std::move(id), std::string{text::trimmedLine(rest)}});
     }
     return out;
 }
@@ -487,7 +481,7 @@ std::vector<TextSection> sectionsOf(std::string_view text)
         const auto end = std::min(text.find('\n', start), text.size());
         const std::string_view line = text.substr(start, end - start);
         start = end + 1;
-        if (trimmed(line).starts_with("```")) fenced = !fenced;
+        if (text::trimmedLine(line).starts_with("```")) fenced = !fenced;
         else if (!fenced && line.starts_with("#")) out.push_back({std::string{line.substr(0, line.find_last_not_of(" \t\r") + 1)}, {}});
         out.back().text += std::string{line} + "\n";
     }
@@ -556,8 +550,6 @@ std::vector<std::string> missingFrom(std::string_view part, std::string_view rev
 }
 
 }  // namespace
-
-std::vector<std::string> lostByRevision(std::string_view document, std::string_view revised) { return missingFrom(document, revised); }
 
 Revision keepRevision(std::string_view document, std::string_view revised)
 {

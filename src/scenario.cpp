@@ -1,3 +1,4 @@
+#include "text_util.hpp"
 #include "sub0squad/run_record.hpp"
 #include "sub0squad/scenario.hpp"
 #include "sub0squad/paths.hpp"
@@ -206,7 +207,6 @@ double changedShare(const std::map<std::string, std::string>& draft, const fs::p
 
 struct Trial { bool generated = false, passed = false; double seconds = 0, tokensIn = 0, tokensOut = 0, changed = -1; };
 
-double numberAfter(const std::string& text, const char* key) { const auto p = text.find(key); return p == std::string::npos ? 0.0 : std::atof(text.c_str() + p + std::string{key}.size()); }
 
 }  // namespace
 
@@ -341,8 +341,8 @@ int runScenarioCommand(const std::vector<std::string>& args)
                     if (t.generated) t.passed = judge(fx, d, item, attempt);
                     t.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - began).count();
                     const std::string metrics = slurp(WorkflowLayout{dir}.passDir(item, attempt) / "agent.json");
-                    t.tokensIn = numberAfter(metrics, "\"tokensIn\":");
-                    t.tokensOut = numberAfter(metrics, "\"tokensOut\":");
+                    t.tokensIn = text::numberAfter(metrics, "\"tokensIn\":");
+                    t.tokensOut = text::numberAfter(metrics, "\"tokensOut\":");
                     if (t.generated && d.start != Start::empty) t.changed = changedShare(draft, WorkflowLayout{dir}.passDir(item, attempt) / "out", *it);
                 }
             };

@@ -96,15 +96,13 @@ struct Obligation
 /// restates the last one adds nothing. Every distinct point is kept whole. A reply with no list entries is returned as it is.
 [[nodiscard]] std::string unsaidPoints(std::string_view already, std::string_view round);
 
-/// What a revision of a document loses of it, one entry each: a heading or a number that `revised` no longer holds, and a span in backticks one of whose
-/// identifiers stands nowhere in it (a span with none: the span itself). Empty: nothing is lost, so the revision may replace the document.
-[[nodiscard]] std::vector<std::string> lostByRevision(std::string_view document, std::string_view revised);
-
 /// A revision of a document, taken section by section (a section: a heading and what stands under it, up to the next heading).
 struct Revision
 {
     std::string text;                // the revision, with each section that lost something put back as the document had it
-    std::vector<std::string> lost;   // what was lost (lostByRevision's entries), section by section; empty: the revision stands whole
+    /// What was lost, section by section, one entry each: a heading or a number the revision no longer holds, and a span in backticks one of whose identifiers
+    /// stands nowhere in it (a span with none: the span itself). Empty: the revision stands whole.
+    std::vector<std::string> lost;
 };
 
 /// `revised` with the sections of `document` that it lost something of put back: a heading that is gone, or a name in backticks or a number that stands

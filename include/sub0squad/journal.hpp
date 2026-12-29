@@ -14,6 +14,9 @@
 
 namespace sub0squad {
 
+/// Wall-clock UTC seconds: the time of a record.
+[[nodiscard]] double wallNow();
+
 /// One replayed record. `body` is the raw JSON object stored under `d`.
 struct JournalRecord
 {

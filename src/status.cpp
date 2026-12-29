@@ -2,15 +2,10 @@
 
 #include "json_util.hpp"
 #include "sub0platform/proc.hpp"
+#include "sub0squad/journal.hpp"
 #include "sub0squad/progress.hpp"
 
-#include <chrono>
-
 namespace sub0squad {
-
-namespace {
-double wallNow() { using namespace std::chrono; return duration<double>(system_clock::now().time_since_epoch()).count(); }
-}  // namespace
 
 JobState stateFromExit(const ExitRecord& exit, std::string& note, bool cancelRequested)
 {

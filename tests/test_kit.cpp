@@ -159,7 +159,7 @@ void checkBuiltins()
 }
 
 /// A rule has one home: no built-in manifest restates a value the kit has without it (the judge's rules and `divideBySections` live in the code,
-/// docs/sessions/kit-modularity-plan-2026-12-24.md phase 0), and the check names what does.
+/// one source for defaults), and the check names what does.
 void checkOneSource()
 {
     std::size_t kits = 0;
@@ -710,7 +710,7 @@ void checkKitTexts()
     CHECK(briefs >= 2);   // the C++ and Python calculators
 
     // What a plan's items wait for is told only where a planner decides it: the per-module path derives items and dependencies from the design, and the card
-    // author, told `planBrief` alone, was given a second statement of them (K2, docs/sessions/run-fault-classes-2026-12-24.md).
+    // author, told `planBrief` alone, was given a second statement of them (K2, one fact in two texts).
     for (const KitManifest& kit : builtinKits().all()) {
         for (const char* order : {"depends on", "depending on", "comes first, then"}) CHECK(!kit.planBrief.contains(order));
         CHECK(kit.planItems.empty() || describeKit(kit).contains("Its items: " + kit.planItems));

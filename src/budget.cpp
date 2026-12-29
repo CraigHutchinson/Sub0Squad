@@ -36,12 +36,12 @@ Envelope rootOf(const LoopProcess& process, const Envelope& root)
     return e;
 }
 
+}  // namespace
+
 bool inSubtree(std::string_view node, std::string_view item)
 {
     return node.empty() || item == node || (item.size() > node.size() && item.starts_with(node) && item[node.size()] == '.');
 }
-
-}  // namespace
 
 Envelope envelopeOf(const LoopProcess& process, const Plan& plan, std::string_view node, const Envelope& root)
 {

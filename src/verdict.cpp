@@ -1,3 +1,4 @@
+#include "text_util.hpp"
 #include "sub0squad/verdict.hpp"
 
 #include "report_json.hpp"
@@ -81,14 +82,6 @@ constexpr std::size_t kShownFindings = 12, kShownFailures = 6, kShownBytes = 130
     return notes;
 }
 
-[[nodiscard]] std::string trimmed(std::string text)
-{
-    const auto first = text.find_first_not_of(" \t\r");
-    text = first == std::string::npos ? std::string{} : text.substr(first);
-    while (!text.empty() && (text.back() == ' ' || text.back() == '\t' || text.back() == '\r')) text.pop_back();
-    return text;
-}
-
 /// The text after `marker` up to `stop` (or the end of the line); nullopt when the line has no marker.
 [[nodiscard]] std::optional<std::string> textAfter(const std::string& line, std::string_view marker, std::string_view stop = {})
 {
@@ -97,7 +90,7 @@ constexpr std::size_t kShownFindings = 12, kShownFailures = 6, kShownBytes = 130
     std::string rest = line.substr(at + marker.size());
     if (!stop.empty())
         if (const auto cut = rest.find(stop); cut != std::string::npos) rest.erase(cut);
-    return trimmed(std::move(rest));
+    return std::string{text::trimmedLine(rest)};
 }
 
 /// The intent a block of comment lines declares.
@@ -109,14 +102,14 @@ constexpr std::size_t kShownFindings = 12, kShownFailures = 6, kShownBytes = 130
         if (const auto said = textAfter(line, "intent:", "covers:"); said && intent.kind == IntentKind::unstated && intent.problem.empty()) {
             const auto end = said->find_first_not_of("abcdefghijklmnopqrstuvwxyz-");
             const std::string word = said->substr(0, end);
-            std::string rest = end == std::string::npos ? std::string{} : trimmed(said->substr(end));
+            std::string rest = end == std::string::npos ? std::string{} : std::string{text::trimmedLine(std::string_view{*said}.substr(end))};
             if (word == "new") intent.kind = IntentKind::fresh;
             else if (word == "preserve") intent.kind = IntentKind::preserve;
             else if (word == "fix") intent.kind = IntentKind::fix;
             else if (word == "guard") intent.kind = IntentKind::guard;
             else intent.problem = word.empty() ? std::string{"`intent:` names nothing"} : std::format("`intent: {}` is not an intent", word);
             if (intent.kind == IntentKind::guard) {
-                if (rest.starts_with(':')) intent.reason = trimmed(rest.substr(1));
+                if (rest.starts_with(':')) intent.reason = text::trimmedLine(std::string_view{rest}.substr(1));
                 if (intent.reason.empty()) intent.problem = "a `guard` says why the test rightly passes before the change: write `intent: guard: <reason>`";
             }
         }

@@ -1,4 +1,5 @@
 // Harness diagnostics, the developer option (include/sub0squad/harness_diagnostics.hpp).
+#include "text_util.hpp"
 #include "sub0squad/harness_diagnostics.hpp"
 #include "sub0squad/prompts.hpp"
 #include "json_util.hpp"
@@ -25,21 +26,14 @@ namespace {
 
 constexpr std::string_view kCategories[] = {"missing", "contradictory", "refused", "wasted", "other"};
 
-[[nodiscard]] std::string_view trimmed(std::string_view text)
-{
-    const auto from = text.find_first_not_of(" \t\r\n");
-    if (from == std::string_view::npos) return {};
-    return text.substr(from, text.find_last_not_of(" \t\r\n") - from + 1);
-}
-
 /// Where the subject ends and the evidence starts: the first ` - ` (or an en or em dash between spaces).
 [[nodiscard]] std::pair<std::string_view, std::string_view> splitSubject(std::string_view rest)
 {
     std::size_t at = std::string_view::npos, width = 0;
     for (const std::string_view dash : {std::string_view{" - "}, std::string_view{" \u2013 "}, std::string_view{" \u2014 "}})
         if (const auto p = rest.find(dash); p != std::string_view::npos && p < at) { at = p; width = dash.size(); }
-    if (at == std::string_view::npos) return {{}, trimmed(rest)};
-    return {trimmed(rest.substr(0, at)), trimmed(rest.substr(at + width))};
+    if (at == std::string_view::npos) return {{}, text::trimmedBlock(rest)};
+    return {text::trimmedBlock(rest.substr(0, at)), text::trimmedBlock(rest.substr(at + width))};
 }
 
 /// The files and items a report names (`src/app-page.js`, `index.html`, `dev-app-page`): what the harness itself has names for, so reports worded apart meet.
@@ -111,13 +105,13 @@ std::vector<HarnessReport> parseHarnessReports(std::string_view block)
     std::vector<HarnessReport> out;
     for (std::size_t at = 0; at < block.size();) {
         const std::size_t end = std::min(block.find('\n', at), block.size());
-        std::string_view line = trimmed(block.substr(at, end - at));
+        std::string_view line = text::trimmedBlock(block.substr(at, end - at));
         at = end + 1;
-        while (line.starts_with("- ") || line.starts_with("* ")) line = trimmed(line.substr(2));   // a list the model made of its lines
+        while (line.starts_with("- ") || line.starts_with("* ")) line = text::trimmedBlock(line.substr(2));   // a list the model made of its lines
         if (line.empty()) continue;
         std::string category;
         if (const auto colon = line.find(':'); colon != std::string_view::npos) {
-            std::string word{trimmed(line.substr(0, colon))};
+            std::string word{text::trimmedBlock(line.substr(0, colon))};
             std::ranges::transform(word, word.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
             if (std::ranges::find(kCategories, word) != std::end(kCategories)) { category = word; line = line.substr(colon + 1); }
         }

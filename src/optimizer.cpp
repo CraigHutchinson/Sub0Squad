@@ -1,6 +1,7 @@
 // `optimize-job`: take ONE job in isolation (its inputs fixed: the accepted outputs of its dependencies) and spin on the input. Each prompt
 // treatment is tried for a number of rounds; every attempt goes through the same trusted gate (without publishing), and the report compares
 // pass rate, failing tests, tokens and time, so the input that works best on the current weak model is chosen from data (OPTIMIZATION.md (archived: docs/archive.md)).
+#include "text_util.hpp"
 #include "job_args.hpp"
 #include "json_util.hpp"
 #include "sub0squad/kit_gate.hpp"
@@ -23,11 +24,6 @@ namespace sub0squad {
 namespace fs = std::filesystem;
 
 namespace {
-double numberAfter(const std::string& text, const char* key)
-{
-    const auto p = text.find(key);
-    return p == std::string::npos ? 0.0 : std::atof(text.c_str() + p + std::string{key}.size());
-}
 struct Row { std::string treatment; int attempt = 0; bool generated = false, passed = false; int failing = -1, tests = -1; double tokensIn = 0, tokensOut = 0, seconds = 0; };
 }  // namespace
 
@@ -65,8 +61,8 @@ int runOptimizeJob(const std::vector<std::string>& args)
                 else if (row.passed) { row.failing = 0; }
             }
             const std::string metrics = sub0platform::readFileText(WorkflowLayout{dir}.passDir(item, attempt) / "agent.json");
-            row.tokensIn = numberAfter(metrics, "\"tokensIn\":");
-            row.tokensOut = numberAfter(metrics, "\"tokensOut\":");
+            row.tokensIn = text::numberAfter(metrics, "\"tokensIn\":");
+            row.tokensOut = text::numberAfter(metrics, "\"tokensOut\":");
             row.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - began).count();
             std::println("RESULT treatment={} attempt={} generated={} passed={} failing={}/{} tokens_in={:.0f} tokens_out={:.0f} seconds={:.0f}", t, attempt, row.generated, row.passed, row.failing, row.tests, row.tokensIn, row.tokensOut, row.seconds);
             std::fflush(stdout);
