@@ -15,10 +15,11 @@ Reply with **ONLY** these two sections in order, with no markdown fences and no 
 ## STRICT RULES
 - Use the EXACT item ids and test file path specified in the prompt below.
 - Every string in JSON must be on ONE line (use single quotes inside strings, never unescaped double quotes).
-- Give BOTH `test-<slug>` and `dev-<slug>` the exact same `card.contract` and the exact same `card.examples` (at least 3 concrete worked examples covering real behaviour and edge cases, never only static constants).
+- Write `card.contract` and `card.examples` once, on `dev-<slug>` (at least 3 concrete worked examples covering real behaviour and edge cases, never only static constants): the harness gives `test-<slug>` the same two.
 - Every worked example MUST use the exact function/method names, argument shapes, and return fields stated in `card.contract`.
 - Every `dev-<slug>` MUST include its test file path in both `gate.tests` and `card.include`.
 - The ids, files and dependencies given below are the harness's, from the design: where another text (the Kit brief, the Design Brief) says otherwise, they hold. The harness sets what each item waits for, exactly the `Test deps` and `Dev deps` lists, so the items state no dependencies. `test-<slug>` tests against those real accepted upstream modules rather than an invented stand-in.
+- A value or call your module needs that its owner does not state (in its `Provides` or in the contracts you are shown) is asked for on its own line after the stubs, `MISSING | <module id> | <name, meaning and unit>`, and used in your contract under that name: the owner is told.
 - You own the agreement between your cards and the rest of the program. Every value your module reads is defined by a named owner (give the constant, field or call that supplies it); state names and other literals are spelt exactly as their owner and the existing source spell them; every quantity states its unit; a value that changes over time or with level states its start and end values. A change to an existing module keeps every call its current source makes unless the request removes it.
 - In `card.acceptance`, list concrete observable checks (not only "tests pass") and always reference the exact test filename from `gate.tests`.
 - Each obligation under `# Obligations it meets` is this module's to meet: the developer card's `card.contract` states how, and one `card.acceptance` line checks it in the files or on the page.

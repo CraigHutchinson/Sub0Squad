@@ -114,9 +114,12 @@ It models solids and parts, not organic shapes.
   The page passed its gate by undoing the first, the validator's tests failed on it, and two repairs moved nothing (4 failures to 4). The plan review had named
   the conflict as a *minor* finding, so no author had to act. To weigh: a repair that cannot fix system tests without breaking accepted item tests is a dispute
   between those tests and goes to their authors; the review rates a contradicting check as blocking (a prompt change: paired model iterations first).
-- **Items per module (from calc-haiku-full-10):** 28 items for 12 kB of source: the ambitious scope added 17 obligations, the designer's rule `MUST say divide,
-  however small you estimate it` made five modules of a 1,200-token one, and each module is a test item and a code item. Owner decision: weigh the rule against
-  the module's size, or keep it. Reviewers also ask for tests of a source's wording (imports, names absent), which the testers' own rule forbids.
+- **Items per module (from calc-haiku-full-10, emberwake-haiku-full-1):** a module estimated under half the divide lever is now built whole
+  (`DesignLimits::wholeUnder`); on emberwake's saved design that keeps 4 of 14 divisions from happening (86 modules to 70). Prove it on a real run, and weigh a
+  higher floor if modules are still mostly a few hundred tokens. Reviewers also ask for tests of a source's wording (imports, names absent), which the testers'
+  own rule forbids.
+- **Card examples against their own formula (emberwake-haiku-full-1, `springStep`):** `contradictedExample` compares one call's value across a card's text and
+  examples only; nothing evaluates a formula. No sound general check is known.
 - **Tooling:** `sub0squad metrics`, `--json` on `project wait`, agents raising inbox requests; a portal view for the human-engine inbox; remote portal remainder.
 - **Capability:** drive and look at a running app during review; a sandboxed browser distribution; an asset library; the
   [tool box](../architecture/tool-box.md); the [prompt composer](../architecture/prompt-composer.md) (awaits the owner).

@@ -340,7 +340,7 @@ int main()
     }
     {   // llm-designer: one call for each module that divides, a child's Split deciding; a division that restates its parent goes back once.
         const auto child = [](const std::string& id, const std::string& split) {
-            return "## " + id + "\nProvides: " + id + "()\nObservable: " + id + " works\nCheck: unit tests\nSize: 900\nSplit: " + split + "\n\n";
+            return "## " + id + "\nProvides: " + id + "()\nObservable: " + id + " works\nCheck: unit tests\nSize: 2000\nSplit: " + split + "\n\n";
         };
         std::string racer;
         for (const char* part : {"world", "vehicle", "camera", "render", "input", "hud", "loop"}) racer += child(std::string{"app.games.racer."} + part, "write");
@@ -425,6 +425,36 @@ Split: write
         const std::string kept = slurp(d8 / "design.md");
         CHECK(kept.contains("## app.shell") && kept.contains("## app.clock") && !kept.contains("## app.view"));
         CHECK(slurp(d8 / "design-deficiencies.txt").contains("app.clock: left out of the second reply"));
+        // A loop that closes across divisions is refused at the division that closes it, not found when every call has been made: the part needs a module
+        // that needs the whole it is a part of.
+        const fs::path d9 = makeTempDir("designer-loop-across");
+        const std::string two = child("app.combat", "") + "## app.ship\nProvides: app.ship()\nNeeds: app.combat\nCheck: unit tests\nSize: 2000\nSplit: write\n\n";
+        const std::string split = "## app.combat\nProvides: app.combat()\nCheck: unit tests\nSize: 2000\nSplit: divide - two parts\n\n";
+        fake::Engine across({{split + child("app.ship", "app.combat")},
+                             {child("app.combat.aim", "") + child("app.combat.deflect", "app.ship")},
+                             {child("app.combat.aim", "") + child("app.combat.deflect", "")}});
+        CHECK_EQ(runLlmDesigner({"--workflow-dir", d9.string(), "--engine", across.profile(), "--request", "x", "--timeout", "30"}), 0);
+        CHECK_EQ(across.requestCount(), std::size_t{3});
+        const std::string looped = across.requestCount() == 3 ? across.requests()[2].last() : std::string{};
+        CHECK(looped.contains("need each other in a loop") && looped.contains("app.ship needs app.combat") && looped.contains("app.combat.deflect needs app.ship"));
+        CHECK(projectDesign(slurp(d9 / "design.md")).has_value());
+        // A module estimated under half the divide lever stays whole, whatever its Split says: its responsibilities are functions of it.
+        const fs::path d10 = makeTempDir("designer-small");
+        fake::Engine small({{"## app.page\nProvides: app.page()\nCheck: x\nSize: 1200\nSplit: divide - three things to test\n"}});
+        CHECK_EQ(runLlmDesigner({"--workflow-dir", d10.string(), "--engine", small.profile(), "--request", "x", "--timeout", "30"}), 0);
+        CHECK_EQ(small.requestCount(), std::size_t{1});
+        CHECK(small.requestCount() == 1 && small.requests()[0].all().contains("1750 tokens or more"));
+        // A design that failed is not begun again from nothing: what was answered whole before the division (the brief) is not asked for twice.
+        const fs::path d11 = makeTempDir("designer-again");
+        const std::vector<std::string> again11{"--workflow-dir", d11.string(), "--request", "a calculator web page", "--timeout", "30", "--frame", "--engine"};
+        const auto run11 = [&](const fake::Engine& engine) { auto args = again11; args.push_back(engine.profile()); return runLlmDesigner(args); };
+        fake::Engine failing({{"## Kit Selection\nKit: web/app@1\nA page.\n"}, {"no sections"}, {"none here either"}});
+        CHECK_EQ(run11(failing), 1);
+        fake::Engine retried({{child("app.page", "")}});
+        // The same server address is another run of it: the request, not the port, says what was answered.
+        CHECK_EQ(run11(retried), 0);
+        CHECK_EQ(retried.requestCount(), std::size_t{1});
+        CHECK(slurp(d11 / "design-brief.md").contains("A page."));
         // Nor is a design brief.
         const fs::path d7 = makeTempDir("designer-brief-cut");
         fake::Engine half({{"## Kit Selection\nKit: web/app@1\n", "length"}});

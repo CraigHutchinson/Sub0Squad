@@ -18,6 +18,8 @@ namespace {
 
 /// A request that was paid for, or may have been, and got no answer: a marker file per request, gone again once that request is answered.
 constexpr const char* kLost = "lost-";
+/// A reply of a step that is finished once answered (`ModelCall::keep`).
+constexpr const char* kPassed = "passed-";
 
 /// What makes two requests the same one; the seed is not part of it.
 std::string requestKey(const EngineProfile& engine, const std::vector<ChatMessage>& messages, int maxTokens)
@@ -139,23 +141,25 @@ std::expected<ChatResult, std::string> ModelCalls::ask(const EngineProfile& engi
     if (diagnostics) asked = withHarnessDiagnostics(messages);
     const std::vector<ChatMessage>& sent = diagnostics ? asked : messages;
     const std::string key = requestKey(engine, sent, maxTokens);
-    const std::filesystem::path kept = replies_ / key, lost = replies_ / (kLost + key);
+    const std::filesystem::path kept = replies_ / key, lost = replies_ / (kLost + key), passed = replies_ / (kPassed + key);
     std::unique_ptr<LiveFeedWriter> feed;
     {
         const std::scoped_lock lock(mutex_);
+        // The first line of a kept reply is how the model ended; the rest is what it said.
+        const auto again = [&](const std::filesystem::path& file) {
+            const std::string text = sub0platform::readFileText(file);
+            const auto at = text.find('\n');
+            ChatResult before;
+            before.finishReason = text.substr(0, at);
+            before.content = at == std::string::npos ? std::string{} : text.substr(at + 1);
+            if (diagnostics) (void)takeHarnessReports(before.content);   // recorded by the job that was answered; the caller never sees them
+            ++usage_.replayed;
+            usage_.report();
+            return before;
+        };
+        if (std::error_code ec; call.keep && std::filesystem::exists(passed, ec)) return again(passed);
         if (std::error_code ec; paid && !earlier_.empty()) {
-            if (earlier_.erase(kept) != 0) {
-                // The first line is how the model ended; the rest is what it said.
-                const std::string text = sub0platform::readFileText(kept);
-                const auto at = text.find('\n');
-                ChatResult before;
-                before.finishReason = text.substr(0, at);
-                before.content = at == std::string::npos ? std::string{} : text.substr(at + 1);
-                if (diagnostics) (void)takeHarnessReports(before.content);   // recorded by the job that was answered; the caller never sees them
-                ++usage_.replayed;
-                usage_.report();
-                return before;
-            }
+            if (earlier_.erase(kept) != 0) return again(kept);
             // The run is past what was lost: what fails from here on is not replayed by the next job.
             for (const auto& marker : lost_) std::filesystem::remove(marker, ec);
         }
@@ -166,7 +170,7 @@ std::expected<ChatResult, std::string> ModelCalls::ask(const EngineProfile& engi
     const std::scoped_lock lock(mutex_);
     feed->finish(document_, "control", call.key, reply ? reply->promptTokens + reply->completionTokens : 0);
     std::error_code ec;
-    if (paid) std::filesystem::create_directories(replies_, ec);
+    if (paid || call.keep) std::filesystem::create_directories(replies_, ec);
     if (!reply) {
         if (paid) (void)sub0platform::writeFile(lost, reply.error() + "\n");
         noteEngineError(reply.error());
@@ -180,6 +184,7 @@ std::expected<ChatResult, std::string> ModelCalls::ask(const EngineProfile& engi
         std::filesystem::remove(lost, ec);   // asked again and answered: nothing was lost, and a job that fails later for its content asks afresh
         (void)sub0platform::writeFile(kept, reply->finishReason + "\n" + reply->content);
     }
+    if (call.keep && reply->finishReason != "length" && !reply->content.empty()) (void)sub0platform::writeFile(passed, reply->finishReason + "\n" + reply->content);
     if (diagnostics) {
         // The transcript above keeps the reply as the model wrote it; the caller is given it without the reports, which no reader parses or acts on.
         std::vector<HarnessReport> reports = takeHarnessReports(reply->content);

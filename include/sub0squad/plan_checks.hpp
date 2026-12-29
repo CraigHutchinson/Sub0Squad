@@ -86,10 +86,17 @@ struct OpenedPage
 
 /// Calls a developer's contract makes on another module (`boss.activate()`, "calls ai.getStates") that neither the item nor anything it depends on names:
 /// the two sides disagree about the name, or nobody writes it. Only receivers that name a module of the plan count, so library calls are not reported; nor is
-/// a file's name ("layout.hpp (") or what the contract says is not to be called. Read from prose, so it is advice: it never refuses a plan.
+/// a file's name ("layout.hpp (", a bracket set apart is prose, not a call), a method of the kit's own platform or vendored files, or what the contract says
+/// is not to be called.
+///
+/// Also the fields read from a shared record of constants (`TUNING.bankMax`, where one code item's stub exports `TUNING`) that the record's own card says
+/// nowhere: its author writes the record from that card, so the reader gets nothing. `owner` is that item.
+///
+/// Read from prose, so it is advice: it never refuses a plan.
 struct UnmetCall
 {
     std::string item, module, name;
+    std::string owner{};   ///< set for a field read: the item that writes the record `module`
     [[nodiscard]] std::string toText() const;
 };
 [[nodiscard]] std::vector<UnmetCall> unmetCalls(const Plan& plan);
@@ -143,6 +150,13 @@ struct Overruled
     PlanFinding finding;
     std::string why;   ///< the refusal
 };
+
+/// What a module's author says it needs and was not given: a `MISSING | <module id> | <what>` line of its reply.
+struct MissingValue
+{
+    std::string module, what;
+};
+[[nodiscard]] std::vector<MissingValue> missingIn(std::string_view reply);
 
 /// The `DISPUTE | <finding> | <why>` lines of a module author's revision, each as "<finding>: <why>": what it says is wrong with the review, for the reviewer.
 [[nodiscard]] std::vector<std::string> disputesIn(std::string_view reply);

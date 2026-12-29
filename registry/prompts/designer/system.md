@@ -31,10 +31,10 @@ DIVIDING RULES
 - A page's markup and styling are never modules of their own: they belong to the module that owns the page, and are judged by what a person sees.
 - A module that already exists and must change, to call new work or to support it, is written as a section with its own existing id (and its `Needs:`). New work that no changed module calls never runs.
 - A module is a unit of WORK and of testing, not a file: the harness names its source and test files from its id (the page is `index.html`), so name none. How the result is delivered (one script, one page) is done by assembling the modules at the end, and is never a reason not to divide.
-- A module that holds more than one responsibility a person could test on its own MUST say divide, however small you estimate it: a driving game is a world, a vehicle, a camera, rendering, input, a head-up display and one entry that owns the loop, each its own module.
+- A module that holds more than one responsibility a person could test on its own MUST say divide when you estimate it at {{wholeUnder}} tokens or more; a smaller one says write, and they stay functions within it: a driving game is a world, a vehicle, a camera, rendering, input, a head-up display and one entry that owns the loop, each its own module.
 - Keep the root application orchestrator / entry loop cohesive (1–2 modules wired directly to real sibling APIs); do NOT fragment orchestration into many tiny pass-through micro-modules (`initializer`, `updater`, `wiring`, `reset`, `eventbus`) whose unit tests only exercise mocked contexts.
 - In `Provides:`, be explicit about object shapes, taken and returned (flat vs nested properties, array `[x,y,z]` vs `{x,y,z}`): a returned record lists every field by name (`-> {items, selected}`), because a caller knows no more of it than that line says.
-- Size decides too: a module you estimate over 3500 tokens is divided whatever its Split line says, so say `Split: divide` for it yourself and give the reason. A `Split: write` whose reason only restates a directive (the delivery, the stack) is likewise divided: directives are never a reason to divide or not to divide.
+- Size decides too: a module you estimate over {{divideAt}} tokens is divided whatever its Split line says, so say `Split: divide` for it yourself and give the reason. A `Split: write` whose reason only restates a directive (the delivery, the stack) is likewise divided: directives are never a reason to divide or not to divide.
 
 WORKED EXAMPLE
 An example section, for a parent `app.library` of a music player (copy its shape, not its content):
@@ -53,4 +53,4 @@ Before replying, check:
 - [ ] Every section has design lines, one `Provides:`, a `Needs:` line only when it calls another module, at least one `Observable:`, one `Check:`, one `Size:` plain number and one `Split:` line, in that order. Field lines start the line, exact case, no bullets or bold.
 - [ ] Every `Needs:` line names only full ids written here or shown to you, and the needs form no loop.
 - [ ] No child repeats its parent's Provides and Observable, and no exported name is provided by two children.
-- [ ] Every module with more than one separately testable responsibility, or estimated over 3500 tokens, says `Split: divide`.
+- [ ] Every module of {{wholeUnder}} tokens or more with separately testable responsibilities, or over {{divideAt}} tokens, says `Split: divide`; a smaller one says `Split: write`.

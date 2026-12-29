@@ -91,6 +91,22 @@ int main()
         CHECK(plan && plan->find("dev-app-alpha")->files == std::vector<std::string>{"src/app-alpha.js"});
         removeTree(d);
     }
+    {   // one contract a module: the developer card's is the test card's, whatever each was written with; and what an author says another module does not
+        // state is asked of that module's author, who is shown it
+        const fs::path d = makeTempDir("module-cards-asked");
+        std::string once = beta + "MISSING | app.alpha | STEP, the amount added, in units\n";
+        const auto item = once.find("beta(n) returns n * 2");   // the test card's own copy, written apart
+        once.replace(item, 21, "beta(n) halves it");
+        fake::Engine engine([&](const fake::Request& r, int) { return fake::Reply{about(r, "app.alpha") ? alpha : once}; });
+        CHECK_EQ(runLlmPlanner(args(d, engine)), 0);
+        const auto requests = engine.requests();
+        CHECK_EQ(requests.size(), std::size_t{3});
+        CHECK(requests.size() == 3 && about(requests[2], "app.alpha") && requests[2].last().contains("`dev-app-beta` needs from this module") &&
+              requests[2].last().contains("STEP, the amount added, in units"));
+        const auto plan = Plan::fromJson(slurp(d / "plan.json"));
+        CHECK(plan && plan->find("test-app-beta")->card.contract == "beta(n) returns n * 2" && plan->find("dev-app-beta")->card.contract == "beta(n) returns n * 2");
+        removeTree(d);
+    }
     {   // a module whose card cannot be made costs that module only: the other is kept for the next run, and the refused reply is shown back to its author
         const fs::path d = makeTempDir("module-cards-kept");
         fake::Engine engine([&](const fake::Request& r, int) { return about(r, "app.alpha") ? fake::Reply{"I cannot do that."} : fake::Reply{beta}; });
@@ -558,7 +574,7 @@ int main()
         const WorkItem *tester = plan ? plan->find("test-app-beta") : nullptr, *developer = plan ? plan->find("dev-app-beta") : nullptr;
         CHECK(tester && developer);
         if (tester && developer) {
-            CHECK(tester->card.notes.empty() && tester->card.contract == "beta(n) returns n * 2" && tester->card.examples.size() == 3);
+            CHECK(tester->card.notes.empty() && tester->card.contract == "beta(n) returns n * 2, a number" && tester->card.examples.size() == 3);   // the developer card's, as amended
             CHECK(developer->card.notes == std::vector<std::string>{"mind the sign"} && developer->card.contract == "beta(n) returns n * 2, a number");
             CHECK(developer->card.context == "c" && developer->card.examples.size() == 3 && developer->card.acceptance.front() == "the value is observed");
         }

@@ -558,6 +558,9 @@ std::vector<std::string> mendPlan(Plan& plan, const KitManifest* kit)
 
 std::string UnmetCall::toText() const
 {
+    if (!owner.empty())
+        return "`" + item + "` reads `" + module + "." + name + "`, and the card of `" + owner + "`, which writes `" + module +
+               "`, says no `" + name + "`: state it there (name, value and unit), or use the name its contract declares.";
     return "`" + item + "` calls `" + module + "." + name + "()`, which no item it depends on exports: use the name and arguments the module's contract declares, or add it to that contract (and the dependency).";
 }
 
@@ -598,13 +601,70 @@ ContractNames contractNames(std::string_view text)
         }
         std::size_t next = i;
         while (next < text.size() && text[next] == ' ') ++next;
-        const bool applied = next < text.size() && text[next] == '(';
+        // A call is written closed up (`a.b(`): "mission.missiles (integer 0 to 8)" is prose about a field.
+        const bool applied = next < text.size() && text[next] == '(' && (chain.size() == 1 || next == i);
         const bool said = previous == "call" || previous == "calls" || previous == "Calls";
         if (chain.size() == 1 && applied) out.declared.insert(chain[0]);
         // "layout.hpp (" names a file, and "never as panel.result()" says what is not to be called.
         if (chain.size() > 1 && (applied || said) && !namesSourceFile(text.substr(start, i - start)) && !deniedAfter(text.substr(0, start)))
             out.called.insert({chain.front(), chain.back()});
         previous = chain.back();
+    }
+    return out;
+}
+
+/// Whether a file the kit supplies (not its test helpers) has a function or method of this name: a vendored library's own method is no call on a module.
+bool kitDefines(const KitManifest& kit, std::string_view name)
+{
+    const std::string applied = std::string{name} + "(";
+    for (const KitFile& file : kit.files) {
+        if (file.role != KitFile::Role::instrument || file.path.starts_with("tests/")) continue;
+        for (auto at = file.content.find(applied); at != std::string::npos; at = file.content.find(applied, at + 1))
+            if (at == 0 || (std::isalnum(static_cast<unsigned char>(file.content[at - 1])) == 0 && file.content[at - 1] != '_')) return true;
+    }
+    return false;
+}
+
+/// The fields `plan`'s cards read from a shared record of constants that the card of the item writing it never says (UnmetCall).
+std::vector<UnmetCall> unsaidFields(const Plan& plan)
+{
+    static const std::regex exported(R"(\bexport\s+const\s+([A-Z][A-Z0-9_]+)\b)");
+    std::map<std::string, std::set<std::string>> writers;   // a record's name -> the code items whose stubs export it
+    for (const auto& file : plan.scaffold)
+        for (std::sregex_iterator it(file.content.begin(), file.content.end(), exported), end; it != end; ++it)
+            for (const auto& item : plan.items)
+                if (writesCode(workOf(item)) && std::ranges::contains(item.files, file.path)) writers[(*it)[1]].insert(item.id);
+    const auto cardText = [](const WorkItem& item) {
+        std::string text = item.goal + "\n" + item.card.context + "\n" + item.card.contract;
+        for (const auto* lines : {&item.card.acceptance, &item.card.notes, &item.card.examples})
+            for (const auto& line : *lines) text += "\n" + line;
+        return text;
+    };
+    std::vector<UnmetCall> out;
+    for (const auto& [record, owners] : writers) {
+        if (owners.size() != 1) continue;
+        const std::string& owner = *owners.begin();
+        const WorkItem* writer = plan.find(owner);
+        std::string said = cardText(*writer);
+        for (const auto& file : plan.base)
+            if (std::ranges::contains(writer->files, file.path)) said += "\n" + file.content;
+        const std::regex read("\\b" + record + R"(\.([A-Za-z_]\w*))");
+        const std::regex word(R"([A-Za-z_]\w*)");
+        std::set<std::string> declared;
+        for (std::sregex_iterator it(said.begin(), said.end(), word), end; it != end; ++it) declared.insert(it->str());
+        for (const auto& item : plan.items) {
+            if (item.id == owner || workOf(item) == Work::tests) continue;
+            const std::string text = cardText(item);
+            std::set<std::string> seen;
+            for (std::sregex_iterator it(text.begin(), text.end(), read), end; it != end; ++it) {
+                const std::string field = (*it)[1];
+                const auto after = static_cast<std::size_t>(it->position() + it->length());
+                if (field == "length" || (after < text.size() && text[after] == '(') || namesSourceFile(it->str()) || declared.contains(field) ||
+                    deniedAfter(std::string_view{text}.substr(0, static_cast<std::size_t>(it->position()))) || !seen.insert(field).second)
+                    continue;
+                out.push_back({item.id, record, field, owner});
+            }
+        }
     }
     return out;
 }
@@ -646,8 +706,9 @@ std::vector<UnmetCall> unmetCalls(const Plan& plan)
         }
         have.insert(existing.begin(), existing.end());
         for (const auto& [module, name] : names[it.id].called)
-            if (modules.contains(module) && !common.contains(name) && !have.contains(name)) out.push_back({it.id, module, name});
+            if (modules.contains(module) && !common.contains(name) && !have.contains(name) && !(kit && kitDefines(*kit, name))) out.push_back({it.id, module, name});
     }
+    for (UnmetCall& read : unsaidFields(plan)) out.push_back(std::move(read));
     return out;
 }
 
@@ -1019,6 +1080,14 @@ std::vector<Overruled>::const_iterator overruledBefore(const std::vector<Overrul
 }
 
 }  // namespace
+
+std::vector<MissingValue> missingIn(std::string_view reply)
+{
+    static const std::regex line(R"((?:^|\n)[ \t*-]*MISSING[ \t]*\|[ \t`]*([\w.-]+)[ \t`]*\|[ \t]*([^\n]*[^ \t\r\n]))");
+    std::vector<MissingValue> out;
+    for (std::cregex_iterator it(reply.data(), reply.data() + reply.size(), line), end; it != end; ++it) out.push_back({(*it)[1], (*it)[2]});
+    return out;
+}
 
 std::vector<std::string> disputesIn(std::string_view reply)
 {

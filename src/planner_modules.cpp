@@ -53,6 +53,7 @@ std::string cardsText(const std::vector<const WorkItem*>& items, const std::vect
 {
     std::string out = "{\"items\":[";
     for (const WorkItem* item : items) {
+        const bool tests = workOf(*item) == Work::tests;   // its contract and examples are the developer card's, written once there
         json::Writer w;
         const auto list = [&](const char* name, const std::vector<std::string>& lines) {
             w.key(name).beginArray();
@@ -61,11 +62,12 @@ std::string cardsText(const std::vector<const WorkItem*>& items, const std::vect
         };
         w.beginObject().kv("id", item->id).kv("title", item->title).kv("goal", item->goal);
         list("files", item->files);
-        w.kv("complexity", item->complexity).key("card").beginObject().kv("context", item->card.context).kv("contract", item->card.contract);
+        w.kv("complexity", item->complexity).key("card").beginObject().kv("context", item->card.context);
+        if (!tests) w.kv("contract", item->card.contract);
         list("acceptance", item->card.acceptance);
         list("include", item->card.include);
         list("notes", item->card.notes);
-        list("examples", item->card.examples);
+        if (!tests) list("examples", item->card.examples);
         w.endObject().endObject();
         out += (item == items.front() ? "\n " : ",\n ") + w.take();
     }
@@ -243,6 +245,11 @@ int planPerModule(PlanningRun& run)
 
     std::string disputes;   // what the authors of the last revision say is wrong with the review (ModuleSet::disputes)
     std::map<std::size_t, std::string> refusedRevisions;   // a revision the harness refused twice for one reason, by module (ModuleSet::refusedRevisions)
+    std::map<std::size_t, std::vector<MissingValue>> lacked;   // by module: what its author says it needs of another and was not given
+    const auto noteLacked = [&](std::size_t idx, std::string_view reply) {
+        const std::scoped_lock lk(sharedMu);
+        lacked[idx] = missingIn(reply);
+    };
     const auto authorOne = [&](std::size_t idx, const std::vector<std::string>& reviewNotes) -> bool {
         const DesignModule& m = design->modules[idx];
         const std::string slug = slugOf(m.id);
@@ -395,12 +402,16 @@ int planPerModule(PlanningRun& run)
             ti.deps = testDeps;
             di.deps = reqDeps;
             if (isEntry && !std::ranges::contains(di.files, entryFile)) di.files.push_back(entryFile);
-            {   // what is missing from the pair, all of it at once and by item
+            // One contract and one set of examples a module, the developer card's: two copies written apart differ, and the code is then built to one and
+            // tested against the other. An author that wrote either on the test card alone is taken at its word.
+            if (di.card.contract.empty()) di.card.contract = ti.card.contract;
+            if (di.card.examples.empty()) di.card.examples = ti.card.examples;
+            ti.card.contract = di.card.contract;
+            ti.card.examples = di.card.examples;
+            {   // what is missing from the pair, all of it at once
                 std::string lacking;
-                for (const WorkItem* item : {&ti, &di}) {
-                    if (item->card.contract.empty()) lacking += (lacking.empty() ? "" : "; ") + item->id + ": empty contract";
-                    if (item->card.examples.size() < 3) lacking += (lacking.empty() ? "" : "; ") + item->id + ": need >= 3 examples on both items, it has " + std::to_string(item->card.examples.size());
-                }
+                if (di.card.contract.empty()) lacking = devId + ": empty contract";
+                if (di.card.examples.size() < 3) lacking += (lacking.empty() ? "" : "; ") + devId + ": need >= 3 examples, it has " + std::to_string(di.card.examples.size());
                 if (!lacking.empty()) return std::unexpected(lacking);
             }
             if (hollowAcceptance(di.card.acceptance)) {
@@ -451,7 +462,7 @@ int planPerModule(PlanningRun& run)
         // Cards authored for this very request are on disk: a planning job run again pays only for the modules that failed.
         const fs::path kept = dir / "planner" / "cards" / (slug + "-" + std::to_string(std::hash<std::string>{}(modSysPrompt + mUser)) + ".md");
         if (reviewNotes.empty() && fs::exists(kept))
-            if (auto cards = cardsFrom(slurp(kept), true)) { keep(std::move(*cards)); return true; }
+            if (const std::string before = slurp(kept); auto cards = cardsFrom(before, true)) { keep(std::move(*cards)); noteLacked(idx, before); return true; }
         std::string err, prevErr, refused;
         int sameErrCount = 0, timesRefused = 0;
         bool hollowAsked = false;
@@ -469,7 +480,7 @@ int planPerModule(PlanningRun& run)
             if (reply) {
                 auto cards = cardsFrom(reply->content, hollowAsked);
                 if (cards) {
-                    if (reviewNotes.empty()) writeFile(kept, reply->content);
+                    if (reviewNotes.empty()) { writeFile(kept, reply->content); noteLacked(idx, reply->content); }
                     else if (const auto said = disputesIn(reply->content); !said.empty()) {
                         const std::scoped_lock lk(sharedMu);
                         for (const auto& one : said) disputes += "- " + devId + ": " + one + "\n";
@@ -591,6 +602,29 @@ int planPerModule(PlanningRun& run)
     const auto keepIfSound = [&](const Plan& plan) { if (refusalOf(plan).empty()) sound = plan; };
 
     Plan finalPlan = assemble();
+    {   // Before anything reviews or builds the plan: what an author could not get from another module, and a field read from a record that its owner's card
+        // never says, go to the card that owns it. An author's request otherwise reaches nobody.
+        std::map<std::size_t, std::set<std::string>> asked;
+        for (const auto& [idx, values] : lacked)
+            for (const MissingValue& value : values) {
+                const auto owner = std::ranges::find_if(design->modules, [&](const DesignModule& one) { return slugOf(one.id) == slugOf(value.module); });
+                if (owner == design->modules.end()) std::println(stderr, "llm-planner: warning: {} needs from {}, which has no card: {}", design->modules[idx].id, value.module, value.what);
+                else if (const auto at = static_cast<std::size_t>(owner - design->modules.begin()); at != idx)
+                    asked[at].insert("[missing] " + renderPrompt("planner/asked-of-module", {{"reader", "dev-" + slugOf(design->modules[idx].id)}, {"what", value.what}}));
+            }
+        for (const UnmetCall& call : unmetCalls(finalPlan)) {
+            if (call.owner.empty()) continue;   // a call read from prose is not sure enough to rewrite a card for on its own
+            for (std::size_t i = 0; i < design->modules.size(); ++i)
+                if ("dev-" + slugOf(design->modules[i].id) == call.owner) asked[i].insert("[missing] " + call.toText());
+        }
+        if (!asked.empty()) {
+            std::vector<std::pair<std::size_t, std::vector<std::string>>> batch;
+            for (const auto& [idx, notes] : asked) batch.push_back({idx, {notes.begin(), notes.end()}});
+            std::println(stderr, "llm-planner: {} module(s) asked to state what others need of them", batch.size());
+            (void)runBatch(batch);   // one that writes no usable cards keeps those it had
+            finalPlan = assemble();
+        }
+    }
     if (!run.planReviewEnabled) keepIfSound(finalPlan);   // else a review says first whether it may stand
     std::set<std::string> sentStatic;   // a fault already sent back and unchanged is not sent again: it is logged once
     const auto fixStaticScaffolds = [&]() {
@@ -692,6 +726,7 @@ int planPerModule(PlanningRun& run)
         for (const UnmetCall& call : calls) {
             sig += call.item + " " + callOf(call) + "\n";
             send(call.item, "[unmet-call] " + call.toText());
+            if (!call.owner.empty()) send(call.owner, "[unmet-call] " + call.toText());
             for (std::size_t i = 0; i < leafIds.size(); ++i)   // and the module called: its contract may be what has to change
                 if (("." + leafIds[i] + ".").contains("." + call.module + ".")) notesByMod[i].insert("[unmet-call] " + call.toText());
         }

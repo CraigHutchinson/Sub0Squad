@@ -30,6 +30,9 @@ struct ModelCall
     std::string part = {}, section = {};   ///< the transcript's document part and section
     std::string role = "agent";
     int attempt = 1, turn = 0;
+    /// A step that is finished once it is answered whole (what a later step of the same job builds on): the reply is kept with the run, and a later job of
+    /// the same writer that asks exactly this again is given it without a call, so a job that failed further on does not make it anew.
+    bool keep = false;
 };
 
 /// A provider that stopped answering this job (`providerStop`: a used-up cap, quota or subscription limit, a refused key, or a request refused under its

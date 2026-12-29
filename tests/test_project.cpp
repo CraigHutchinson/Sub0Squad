@@ -110,6 +110,30 @@ int main(int, char** argv)
                                    "without calling `ai.reset()`. Does not throw and calls ai.think() once.";
         const auto said = sub0squad::unmetCalls(p);
         CHECK(said.size() == 1 && said.front().name == "think");
+        // A bracket set apart is prose about a field, not a call; and a vendored library's method is no call on the module that shares the receiver's name.
+        p.items[1].card.contract = "the field is ai.missiles (integer 0 to 8); toShip is ship.pos minus ai.pos (zero is z)";
+        CHECK(sub0squad::unmetCalls(p).empty());
+        p.kit = "web/3d@1";
+        p.items[1].card.contract = "sets the aspect and calls ai.updateProjectionMatrix()";
+        CHECK(sub0squad::unmetCalls(p).empty());
+    }
+    {   // a field read from a shared record that the record's own card never says is found, with the item that writes the record
+        sub0squad::Plan p;
+        sub0squad::WorkItem tuning, flight;
+        tuning.id = "dev-app-tuning";
+        tuning.files = {"src/app-tuning.js"};
+        tuning.card.contract = "exports TUNING with keys dtClamp 1/30, cruiseSpeed 30, comboSteps [{hits: 3}], and SECTORS";
+        flight.id = "dev-app-flight";
+        flight.files = {"src/app-flight.js"};
+        flight.card.contract = "speed is TUNING.cruiseSpeed; x stays within TUNING.halfWidth; TUNING.comboSteps.length and SECTORS.find(s) and SECTORS.length; "
+                               "it does not read TUNING.gravity; as TUNING.js says";
+        p.items = {tuning, flight};
+        p.scaffold = {{"src/app-tuning.js", "export const TUNING = {};\nexport const SECTORS = [];\n"}};
+        const auto unsaid = sub0squad::unmetCalls(p);
+        CHECK(unsaid.size() == 1 && unsaid.front().name == "halfWidth" && unsaid.front().module == "TUNING" && unsaid.front().owner == "dev-app-tuning" &&
+              unsaid.front().item == "dev-app-flight");
+        const auto missing = sub0squad::missingIn("{}\n- MISSING | `app.tuning` | halfWidth, in metres\nnot MISSING | x | y\n");
+        CHECK(missing.size() == 1 && missing.front().module == "app.tuning" && missing.front().what == "halfWidth, in metres");
     }
     {   // the enhancement rounds: each registered finding is taken once, the most valuable first, one guidance per node, and a spent round count takes nothing
         using namespace sub0squad;

@@ -184,6 +184,8 @@ planner_document|the reply holds no JSON object: reply with ONE p
 planner_document|the reply was cut off at the token limit: reply 
 planner_modules|index.html, which you stub; a script of its own,
 planner_modules|llm-planner: per-module '{}': the dependency on 
+planner_modules|llm-planner: warning: {} needs from {}, which ha
+planner_modules|llm-planner: {} module(s) asked to state what ot
 planner_modules|llm-planner: per-module '{}': acceptance taken f
 planner_modules|llm-planner: pre-review static check found {} is
 planner_modules|planned {} item(s) per-module for '{}' on kit {}

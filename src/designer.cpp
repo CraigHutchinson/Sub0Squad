@@ -70,7 +70,7 @@ bool saysId(std::string_view text, std::string_view id)
     return false;
 }
 
-/// Everything wrong with the children as a set: a heading a level too deep, a sibling duplicate, a need nothing answers, a loop of needs. Empty: nothing.
+/// Everything wrong with the children as a set: a heading a level too deep, a sibling duplicate, a need nothing answers. Empty: nothing.
 /// All of it at once, with the names that would be right: a division has one retry, so a fault it is not told of is the end of the run (calc-haiku-full-3:
 /// eight modules missing, one named on each of the two tries).
 std::vector<std::string> slipsIn(const std::string& reply, const Section& parent, const std::vector<Section>& children, const std::set<std::string>& known)
@@ -106,19 +106,6 @@ std::vector<std::string> slipsIn(const std::string& reply, const Section& parent
             if (id != "app" && !siblings.contains(id)) there += (there.empty() ? "" : ", ") + id;
         for (const auto& [id, by] : missing) slips.push_back(by + (by.contains(',') ? " need " : " needs ") + id + ", which is no module");
         slips.back() += std::string{kModulesThere} + there + ". Write the section of each that is missing, or take its id out of the Needs line";
-    }
-    std::set<std::string> clear;
-    while (clear.size() < siblings.size()) {
-        const std::size_t before = clear.size();
-        for (const auto& [id, c] : siblings)
-            if (std::ranges::all_of(c->needs, [&](const std::string& n) { return !siblings.contains(n) || clear.contains(n); })) clear.insert(id);
-        if (clear.size() == before) {
-            std::string stuck;
-            for (const auto& [id, c] : siblings)
-                if (!clear.contains(id)) stuck += (stuck.empty() ? "" : ", ") + id;
-            slips.push_back("these modules need each other in a loop: " + stuck + ". Needs names only what a module calls");
-            break;
-        }
     }
     return slips;
 }
@@ -310,7 +297,7 @@ static int llmDesigner(const std::vector<std::string>& args)
             if (round > 1) ask += "\n# Prior Brainstorm\n" + accumulated + "\n\n# Round " + std::to_string(round);
             const std::vector<ChatMessage> msgs{{"system", renderPrompt(round == 1 ? "designer/ideate-diverge-system" : "designer/ideate-deepen-system", scoped)}, {"user", ask}};
             const auto reply = askWhole(msgs, {std::format("call/designer/ideate/r{}", round), std::format("designer ideate r{}", round), "designer",
-                                                         std::format("ideate-r{}", round), "designer", 1, calls});
+                                                         std::format("ideate-r{}", round), "designer", 1, calls, true});
             if (!reply) { std::println(stderr, "llm-designer: ideate round {}: {}", round, reply.error()); return 2; }
             const std::string text = reply->content;
             if (round > 1 && text.find("CONVERGED") == 0) break;
@@ -324,7 +311,7 @@ static int llmDesigner(const std::vector<std::string>& args)
             const std::vector<ChatMessage> synthMsgs{
                 {"system", renderPrompt("designer/ideate-converge-system", scoped)},
                 {"user", "# Request\n" + request + "\n" + kitFacts() + "\n# Brainstorm\n" + accumulated}};
-            const auto reply = askWhole(synthMsgs, {"call/designer/ideate/converge", "designer vision", "designer", "vision", "designer", 1, calls});
+            const auto reply = askWhole(synthMsgs, {"call/designer/ideate/converge", "designer vision", "designer", "vision", "designer", 1, calls, true});
             if (!reply) { std::println(stderr, "llm-designer: vision: {}", reply.error()); return 2; }
             vision = reply->content;
             (void)keepArtefact(dir, artefact::designVision, {}, vision + "\n", "designer", latestKey(dir, artefact::ideation));
@@ -341,7 +328,7 @@ static int llmDesigner(const std::vector<std::string>& args)
             {"system", renderPrompt("designer/frame-system", scoped)},
             {"user", frameUser}
         };
-        const auto reply = askWhole(frameMsgs, {"call/designer/a1/t" + std::to_string(calls), "designer frame", "designer", "app", "designer", 1, calls});
+        const auto reply = askWhole(frameMsgs, {"call/designer/a1/t" + std::to_string(calls), "designer frame", "designer", "app", "designer", 1, calls, true});
         if (!reply) { std::println(stderr, "llm-designer: frame: {}", reply.error()); return 2; }
         brief = reply->content;
         (void)keepArtefact(dir, artefact::designBrief, {}, brief + "\n", "designer", vision.empty() ? std::string{} : latestKey(dir, artefact::designVision));
@@ -378,7 +365,7 @@ static int llmDesigner(const std::vector<std::string>& args)
             if (!problem.empty()) user += "\nYour last reply was refused: " + problem + "\nIt was:\n" + refused +
                                          "\nSend all of it again, changing only what the refusal names: every other section stays.\n";
             ++calls;
-            const std::vector<ChatMessage> msgs{{"system", renderPrompt("designer/system")}, {"user", user}};
+            const std::vector<ChatMessage> msgs{{"system", renderPrompt("designer/system", {{"divideAt", std::to_string(limits.divideAt)}, {"wholeUnder", std::to_string(limits.wholeUnder())}})}, {"user", user}};
             const agent::ModelCall call{"call/designer/a1/t" + std::to_string(calls), "designer " + parent.id, "designer", parent.id, "designer", 1, calls};
             const auto reply = model.ask(*engine, msgs, call, replyLimit(msgs), timeoutSec);
             if (!reply) { std::println(stderr, "llm-designer: {}: {}", parent.id, reply.error()); return 2; }
@@ -411,6 +398,11 @@ static int llmDesigner(const std::vector<std::string>& args)
             if (coreFirst && !children.empty())
                 for (auto& slip : coreSlips(parent.id, children)) slips.push_back(std::move(slip));
             for (auto& slip : slipsIn(division, parent, children, known)) slips.push_back(std::move(slip));
+            // Over the whole design so far, not only these siblings: a loop that closes across divisions failed the run when every call had been made.
+            std::string proposed = design;
+            for (const auto& c : children) proposed += c.text + "\n";
+            if (const std::string loop = needsLoop(proposed, limits); !loop.empty())
+                slips.push_back("these modules need each other in a loop: " + loop + ". Needs names only what a module calls");
             problem.clear();
             for (const auto& slip : slips) problem += (problem.empty() ? "" : "; ") + slip;
             if (problem.empty() && parent.id == "app" && !obligations.empty()) {
@@ -493,7 +485,8 @@ static int llmDesigner(const std::vector<std::string>& args)
             known.insert(c.id);
             const bool cited = c.split.starts_with("write") && citesDirective(c.split, directives);
             if (cited) deficiencies.push_back(c.id + ": directive-cited: its reason not to divide only restated a directive");
-            const bool divides = cited || c.split.starts_with("divide") || c.size > limits.divideAt;
+            // Under the whole-module size, separate responsibilities are functions of one module, not modules of their own; a size not stated says nothing.
+            const bool divides = c.size > limits.divideAt || ((cited || c.split.starts_with("divide")) && (c.size == 0 || c.size >= limits.wholeUnder()));
             if (!divides) continue;
             if (limits.maxDepth > 0 && std::ranges::count(c.id, '.') >= limits.maxDepth) deficiencies.push_back(std::format("{}: stopped-by-guard design.maxDepth {}", c.id, limits.maxDepth));
             else toDivide.push_back(c);

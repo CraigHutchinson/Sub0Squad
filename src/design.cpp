@@ -155,16 +155,39 @@ std::string scriptSkeleton(const DesignProjection& design)
     return out + "</script>\n</body>\n";
 }
 
-std::expected<DesignProjection, std::string> projectDesign(std::string_view markdown, const DesignLimits& limits, const std::set<std::string>& existing)
+namespace {
+
+/// A design read as a tree: what each module is part of, which levers stopped a division, and which divided modules are built too.
+struct Tree
 {
-    const std::vector<DesignModule> modules = parseModules(markdown);
+    std::vector<DesignModule> modules;
+    std::map<std::string, std::size_t> byId;
+    std::map<std::string, std::vector<std::string>> children;
+    std::set<std::string> stopped, assembled;
+    std::vector<std::string> deficiencies;
+
+    [[nodiscard]] bool hidden(const std::string& id) const { return std::ranges::any_of(stopped, [&](const std::string& s) { return under(id, s); }); }
+
+    /// What is built: every leaf, every module a lever stopped, and each divided module with code of its own.
+    [[nodiscard]] std::vector<const DesignModule*> built() const
+    {
+        std::vector<const DesignModule*> out;
+        for (const auto& m : modules)
+            if (!hidden(m.id) && (!children.contains(m.id) || stopped.contains(m.id) || assembled.contains(m.id))) out.push_back(&m);
+        return out;
+    }
+};
+
+std::expected<Tree, std::string> treeOf(std::string_view markdown, const DesignLimits& limits)
+{
+    Tree tree{.modules = parseModules(markdown), .byId = {}, .children = {}, .stopped = {}, .assembled = {}, .deficiencies = {}};
+    const std::vector<DesignModule>& modules = tree.modules;
+    auto& [ignored, byId, children, stopped, assembled, deficiencies] = tree;
     if (modules.empty()) return std::unexpected("no module: a design has one `## <id>` section per module");
 
-    std::map<std::string, std::size_t> byId;
     for (std::size_t i = 0; i < modules.size(); ++i)
         if (modules[i].id.find(' ') != std::string::npos) return std::unexpected("'## " + modules[i].id + "' is not a module id: a heading of the design names one module, with no spaces");
         else if (!byId.emplace(modules[i].id, i).second) return std::unexpected(modules[i].id + ": twice");
-    std::map<std::string, std::vector<std::string>> children;
     for (const auto& m : modules) {
         const std::string parent = parentOf(m.id);
         if (parent.empty()) continue;
@@ -172,34 +195,104 @@ std::expected<DesignProjection, std::string> projectDesign(std::string_view mark
         children[parent].push_back(m.id);
     }
 
-    DesignProjection out;
     // A module a lever stops from being divided is a leaf; what was written under it is left out. Parents may come after children in the document.
-    std::set<std::string> stopped;
     for (const auto& m : modules) {
         const auto found = children.find(m.id);
         if (found == children.end()) continue;
         const auto depth = std::ranges::count(m.id, '.');
         if (limits.maxDepth > 0 && depth >= limits.maxDepth) {
-            out.deficiencies.push_back(std::format("{}: stopped-by-guard design.maxDepth {}", m.id, limits.maxDepth));
+            deficiencies.push_back(std::format("{}: stopped-by-guard design.maxDepth {}", m.id, limits.maxDepth));
             stopped.insert(m.id);
         } else if (limits.maxChildren > 0 && std::ssize(found->second) > limits.maxChildren) {
-            out.deficiencies.push_back(std::format("{}: stopped-by-guard design.maxChildren {}", m.id, limits.maxChildren));
+            deficiencies.push_back(std::format("{}: stopped-by-guard design.maxChildren {}", m.id, limits.maxChildren));
             stopped.insert(m.id);
         }
     }
-    const auto hidden = [&](const std::string& id) { return std::ranges::any_of(stopped, [&](const std::string& s) { return under(id, s); }); };
-    std::erase_if(out.deficiencies, [&](const std::string& d) { return hidden(d.substr(0, d.find(':'))); });
+    std::erase_if(deficiencies, [&](const std::string& d) { return tree.hidden(d.substr(0, d.find(':'))); });
 
     // A divided module is built too, after its parts and out of them, when it provides what none of them does. Otherwise it is only its parts.
-    std::set<std::string> assembled;
     for (const auto& [id, parts] : children) {
-        if (hidden(id) || stopped.contains(id)) continue;
+        if (tree.hidden(id) || stopped.contains(id)) continue;
         std::set<std::string> own = providedNames(modules[byId.at(id)].provides);
         for (const auto& m : modules)
             if (under(m.id, id))
                 for (const std::string& name : providedNames(m.provides)) own.erase(name);
         if (!own.empty()) assembled.insert(id);
     }
+    return tree;
+}
+
+/// For each module of `built`, those it is built after, and the words of the design that make it so. A module waits for its own needs and those of its
+/// ancestors that are only their parts; a need that names a divided module stands for all of it. A need no module answers is no wait: its caller judges it.
+std::vector<std::map<std::size_t, std::string>> waitsAmong(const Tree& tree, const std::vector<const DesignModule*>& built)
+{
+    std::vector<std::map<std::size_t, std::string>> waits(built.size());
+    for (std::size_t i = 0; i < built.size(); ++i) {
+        const DesignModule& module = *built[i];
+        for (std::string at = module.id; !at.empty(); at = parentOf(at)) {
+            if (at != module.id && tree.assembled.contains(at)) continue;
+            for (const std::string& need : tree.modules[tree.byId.at(at)].needs) {
+                if (!tree.byId.contains(need) || under(module.id, need)) continue;
+                for (std::size_t j = 0; j < built.size(); ++j) {
+                    if (j == i || (built[j]->id != need && !under(built[j]->id, need) && !(tree.stopped.contains(built[j]->id) && under(need, built[j]->id)))) continue;
+                    std::string why = at + " needs " + need;
+                    if (at != module.id || need != built[j]->id) why += " (so " + module.id + " is built after " + built[j]->id + ")";
+                    waits[i].emplace(j, std::move(why));
+                }
+            }
+        }
+        if (tree.assembled.contains(module.id))
+            for (std::size_t j = 0; j < built.size(); ++j)
+                if (under(built[j]->id, module.id)) waits[i].emplace(j, module.id + " is made of " + built[j]->id);
+    }
+    return waits;
+}
+
+/// One loop of the wait graph, as the words that make each of its steps; "" when there is none.
+std::string loopAmong(const std::vector<std::map<std::size_t, std::string>>& waits)
+{
+    enum class Mark { unseen, open, done };
+    std::vector<Mark> marks(waits.size(), Mark::unseen);
+    std::vector<std::pair<std::size_t, const std::string*>> path;   // a module, and the words of the step from it
+    std::string found;
+    const auto walk = [&](this const auto& self, std::size_t at) -> bool {
+        marks[at] = Mark::open;
+        path.emplace_back(at, nullptr);
+        for (const auto& [next, why] : waits[at]) {
+            path.back().second = &why;
+            if (marks[next] == Mark::open) {
+                for (auto step = std::ranges::find(path, next, [](const auto& p) { return p.first; }); step != path.end(); ++step)
+                    found += (found.empty() ? "" : "; ") + *step->second;
+                return true;
+            }
+            if (marks[next] == Mark::unseen && self(next)) return true;
+        }
+        marks[at] = Mark::done;
+        path.pop_back();
+        return false;
+    };
+    for (std::size_t i = 0; i < waits.size() && found.empty(); ++i)
+        if (marks[i] == Mark::unseen) (void)walk(i);
+    return found;
+}
+
+}  // namespace
+
+std::string needsLoop(std::string_view markdown, const DesignLimits& limits)
+{
+    const auto tree = treeOf(markdown, limits);
+    return tree ? loopAmong(waitsAmong(*tree, tree->built())) : std::string{};
+}
+
+std::expected<DesignProjection, std::string> projectDesign(std::string_view markdown, const DesignLimits& limits, const std::set<std::string>& existing)
+{
+    const auto read = treeOf(markdown, limits);
+    if (!read) return std::unexpected(read.error());
+    const Tree& tree = *read;
+    const auto& [modules, byId, children, stopped, assembled, ignored] = tree;
+
+    DesignProjection out;
+    out.deficiencies = tree.deficiencies;
     /// `m` as it is projected: a need of what it is itself a part of says nothing, and a divided module needs its parts.
     const auto projected = [&](const DesignModule& m) {
         DesignModule whole = m;
@@ -210,46 +303,28 @@ std::expected<DesignProjection, std::string> projectDesign(std::string_view mark
         return whole;
     };
 
-    std::vector<const DesignModule*> built;
-    for (const auto& m : modules) {
-        if (hidden(m.id)) continue;
-        if (!children.contains(m.id) || stopped.contains(m.id) || assembled.contains(m.id)) built.push_back(&m);
-        else out.divided.push_back(projected(m));
-    }
+    const std::vector<const DesignModule*> built = tree.built();
+    for (const auto& m : modules)
+        if (!tree.hidden(m.id) && !std::ranges::contains(built, &m)) out.divided.push_back(projected(m));
 
-    // A module waits for its own needs and those of its ancestors that are only their parts; a need that names a divided module stands for all of it.
-    std::vector<std::set<std::size_t>> waits(built.size());
-    for (std::size_t i = 0; i < built.size(); ++i) {
-        const DesignModule& module = *built[i];
-        const bool whole = assembled.contains(module.id);
-        if (!whole && module.check.empty()) return std::unexpected(module.id + ": a leaf has no Check");
-        if (!whole && module.size > limits.divideAt) out.deficiencies.push_back(std::format("{}: {} tokens is over design.divideAt {} and was not divided", module.id, module.size, limits.divideAt));
-        for (std::string at = module.id; !at.empty(); at = parentOf(at)) {
-            if (at != module.id && assembled.contains(at)) continue;
-            for (const std::string& need : modules[byId.at(at)].needs) {
-                if (!byId.contains(need) && existing.contains(need)) continue;
-                if (!byId.contains(need)) return std::unexpected(std::format("{}: needs '{}', which no module is", at, need));
-                if (under(module.id, need)) continue;
-                for (std::size_t j = 0; j < built.size(); ++j)
-                    if (j != i && (built[j]->id == need || under(built[j]->id, need) || (stopped.contains(built[j]->id) && under(need, built[j]->id)))) waits[i].insert(j);
-            }
+    for (const DesignModule* module : built) {
+        const bool whole = assembled.contains(module->id);
+        if (!whole && module->check.empty()) return std::unexpected(module->id + ": a leaf has no Check");
+        if (!whole && module->size > limits.divideAt) out.deficiencies.push_back(std::format("{}: {} tokens is over design.divideAt {} and was not divided", module->id, module->size, limits.divideAt));
+        for (std::string at = module->id; !at.empty(); at = parentOf(at)) {
+            if (at != module->id && assembled.contains(at)) continue;
+            for (const std::string& need : modules[byId.at(at)].needs)
+                if (!byId.contains(need) && !existing.contains(need)) return std::unexpected(std::format("{}: needs '{}', which no module is", at, need));
         }
-        if (whole)
-            for (std::size_t j = 0; j < built.size(); ++j)
-                if (under(built[j]->id, module.id)) waits[i].insert(j);
     }
 
+    const auto waits = waitsAmong(tree, built);
+    if (const std::string loop = loopAmong(waits); !loop.empty()) return std::unexpected("a cycle of needs: " + loop);
     std::vector<bool> placed(built.size(), false);
     while (out.modules.size() < built.size()) {
         std::size_t next = 0;
-        while (next < built.size() && (placed[next] || std::ranges::any_of(waits[next], [&](std::size_t j) { return !placed[j]; }))) ++next;
-        if (next == built.size()) {
-            std::string left;
-            for (std::size_t i = 0; i < built.size(); ++i)
-                if (!placed[i]) left += (left.empty() ? "" : ", ") + built[i]->id;
-            return std::unexpected("a cycle of needs among: " + left);
-        }
-        placed[next] = true;
+        while (next < built.size() && (placed[next] || std::ranges::any_of(waits[next], [&](const auto& wait) { return !placed[wait.first]; }))) ++next;
+        placed[next] = true;   // with no loop, one is always ready
         DesignModule module = projected(*built[next]);
         // What a divided module meets, each of its parts carries, up to one that is built and answers for it itself.
         for (std::string at = parentOf(module.id); !at.empty() && !assembled.contains(at); at = parentOf(at))

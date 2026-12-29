@@ -27,6 +27,10 @@ struct DesignLimits
     int maxChildren = 0;         // 0 = unlimited; non-zero caps direct children of a module
     int divideAt = 3500;         // token-capacity lever: a leaf estimated larger than this should divide further
     bool sharedCanvas = false;   // design.sharedCanvas: target one shared document with region claims
+
+    /// A module estimated under this is one worker's whole: its separate responsibilities stay functions of it, whatever its `Split` says. Half the divide
+    /// lever, so no division of a module that one worker writes comfortably (a test and a code item each) is made for its parts' sake.
+    [[nodiscard]] int wholeUnder() const { return divideAt / 2; }
 };
 
 struct DesignProjection
@@ -71,6 +75,10 @@ struct Obligation
 
 /// The ids of `obligations` that none of `covers` (each a `Covers:` value) names: obligations no module owns.
 [[nodiscard]] std::vector<std::string> unownedObligations(const std::vector<Obligation>& obligations, const std::vector<std::string>& covers);
+
+/// One loop of the order in which the design's modules can be built, as the words of the design that make each step ("app.a needs app.b; app.b needs
+/// app.a"): the whole wait graph, across divisions, as `projectDesign` builds it. "" when there is none. A need no module answers is no step.
+[[nodiscard]] std::string needsLoop(std::string_view markdown, const DesignLimits& limits = {});
 
 /// Errors, naming the module: no module, an id twice, a missing parent, a need nothing answers, needs that form a cycle, a leaf without a `Check`.
 /// `existing` names modules that are already built (a run on an existing product): a need of one is answered without it being written here.
