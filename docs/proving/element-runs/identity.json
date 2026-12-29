@@ -10,12 +10,12 @@
     "web/library@1": "1107c97019659b682031d7ca4d03d301037a5554"
   },
   "kits_hash": "c752caeb100e03a9f4fd3ec7e439210bd617896b45deb5d506a68cc26e968994",
-  "pinned_at": "0387683aa47ed5a70826afc66b7a8fce9eb8ccca",
+  "pinned_at": "6a7b6e38fc55836185a4ae07c460e58a5fcbe65d",
   "process_hashes": {
     "iterative": "d8d5d637b44f9b359d8c18d25dc779fb1955a0735c3f20e2a0a9c9f8efeba8fa",
     "planned": "efe6034111aa40e2c0680b2572f8cc6f94d02e367e6afd402cf93aca752a8f6b",
     "standard": "88777038ffafc95340b7e6e7c5d23b7cf486a1d59915347b8b6091040f61fef2"
   },
-  "prompt_census_sha256": "a3b8c4408d9ed2dcf761b89cf14fb06eacb61320026fbb335526f4777d6cccad",
+  "prompt_census_sha256": "c6a219797f54b95c94390e7f44e722b30c832b59be09645dc5c0782f8e55759a",
   "schema": "element-identity-1"
 }
