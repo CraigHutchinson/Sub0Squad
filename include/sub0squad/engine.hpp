@@ -43,7 +43,7 @@ struct EngineProfile
     /// What this request is for (a fork's section and try), written into its capture record only: not sent, not part of the profile's text form.
     std::string label;
     bool cachePrompt = true;                   ///< false in deterministic runs: a cached prefix and a fresh computation can differ in the last digits
-    std::string reasoningEffort;               ///< Qwen3.8 only (xhigh | medium | low): the Qwen3.6 template has no such control; empty = not sent
+    std::string reasoningEffort;               ///< Qwen3.8 and the hosted bridges (xhigh | medium | low): the Qwen3.6 template has no such control; empty = not sent
     // What a call's budget is derived from beside `contextTokens` (docs/sessions/unified-workflow.md 7.1, 11.2). Each is optional and written back only when set.
     int replyTokens = 0;              ///< `reply=`: the server's or provider's limit on one reply, in tokens; 0: not stated
     std::string reasoningBudget;      ///< `reasoning=`: the server's reasoning budget, in tokens or "auto"; empty: not stated
@@ -115,12 +115,21 @@ struct ReplyBudget
 /// be asked, 2.4 (measured on a plan of 800,000 characters).
 [[nodiscard]] double promptCharsPerToken(const EngineProfile& engine);
 /// Whether a reply that ended this way is not the model's one whole answer: cut off at its limit (`length`), or continued past it by the provider's own tool
-/// and stitched together (`continued`). Such a reply may be kept for what it wrote, and is never a verdict.
+/// and stitched together (`continued`). Such a reply may be kept for what it wrote; whether a verdict in it counts is `verdictStands`'s to say.
 [[nodiscard]] bool cutShort(std::string_view finishReason);
-/// The run's cap (`--max-tokens`) is a worker's: a reply past it means the item is too big and is divided. No other role's work can be divided by its reply's
-/// length, and each reasons before it answers, so theirs is at least 48,000: a failsafe, not a size (calc-8: a check judge that reasoned through all of its
-/// 8,000 tokens corrected nothing, and nobody was told).
-[[nodiscard]] int longReplyCap(int runCap);
+/// Whether the verdict line a reply gives may be acted on, `passes` being whether it lets the work through. A whole reply's always; one cut off, never. One
+/// continued past its limit came to its end, so what it asks for is asked (tennis-haiku-full-1: three finished plan reviews were thrown away, and the plan
+/// held for want of one); but a finding may have been lost where its turns were joined, so it never passes anything. The one owner of the rule, for every
+/// role that judges.
+[[nodiscard]] bool verdictStands(std::string_view finishReason, bool passes);
+/// `replyBudget` for a role that is not a worker. The run's cap (`--max-tokens`) is a worker's: a reply past it means the item is too big and is divided. No
+/// other role's work can be divided by its reply's length, and each reasons before it answers, so under a run's cap theirs is the most the model writes in one
+/// reply: `reply=` when the profile states it, 128,000 for a Claude model, else 48,000. A failsafe, not a size (calc-8: a check judge that reasoned through
+/// all of its 8,000 tokens corrected nothing, and nobody was told; tennis-haiku-full-1: plan reviews of 80,000 tokens).
+[[nodiscard]] ReplyBudget longReplyBudget(const EngineProfile& engine, const std::vector<ChatMessage>& messages, int runCap, int least = 256);
+/// `engine` for asking again what it did not finish: without reasoning, and at low effort for a model that reasons whatever it is told (the hosted bridges
+/// read the effort alone). The same request sent as it was would be cut off the same way.
+[[nodiscard]] EngineProfile inBrief(EngineProfile engine);
 /// `reply` for a role that needs all of it: one cut short (`cutShort`) is an error that says so, never a shorter answer.
 [[nodiscard]] std::expected<ChatResult, std::string> wholeReply(std::expected<ChatResult, std::string> reply, int limit);
 /// Single system+user turn. A negative `temperature` means "use the profile's".

@@ -146,7 +146,7 @@ int runEnhancer(const std::vector<std::string>& args)
             {"user", user.str(), std::move(uris)},
         };
         const std::string tag = wantFinalAudit ? "final-audit" : ("r" + std::to_string(settled.round + 1));
-        const int budget = replyBudget(*engine, msgs, longReplyCap(runCap), 2048).tokens;
+        const int budget = longReplyBudget(*engine, msgs, runCap, 2048).tokens;
         const auto reply = model.ask(*engine, msgs, {"call/enhancer/critique/" + tag, "craft critic " + tag, "craft-critic", tag, "reviewer", settled.round + 1, 1},
                                      budget, std::min(timeoutSec, 240));
         if (agent::providerStopped()) return 2;
@@ -160,7 +160,7 @@ int runEnhancer(const std::vector<std::string>& args)
             AcceptedWork accepted;
             for (const WorkItem& item : plan->items) accepted[item.id] = acceptedTexts(sandbox, item.id);
             CraftCritique critique = parseCraftCritique(reply->content, &*plan, accepted);
-            if (cutShort(reply->finishReason)) critique.judged = critique.converged = false;   // its findings stand as notes
+            if (!verdictStands(reply->finishReason, critique.converged)) critique.judged = critique.converged = false;   // its findings stand as notes
             applyCritique(settled, critique);
             if (!critique.judged) uncritiqued("the reply gave no judgement: " + fitText(reply->content, 300));
             if (!wantFinalAudit) {

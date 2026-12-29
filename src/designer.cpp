@@ -262,8 +262,8 @@ static int llmDesigner(const std::vector<std::string>& args)
     const PromptValues scoped{{"scope", scope.wording}};
     const int ideationRounds = std::min(scope.ideationRounds, std::max(0, std::atoi(jobArg(args, "ideation-rounds", "0").c_str())));
     const int maxCalls = std::atoi(jobArg(args, "max-calls", "0").c_str());   // 0 = unlimited (no hardcoded scope cap)
-    const int runCap = longReplyCap(std::atoi(jobArg(args, "max-tokens", "0").c_str()));
-    const auto replyLimit = [&](const std::vector<ChatMessage>& messages) { return replyBudget(*engine, messages, runCap, 12000).tokens; };
+    const int runCap = std::atoi(jobArg(args, "max-tokens", "0").c_str());
+    const auto replyLimit = [&](const std::vector<ChatMessage>& messages) { return longReplyBudget(*engine, messages, runCap, 12000).tokens; };
     const int timeoutSec = std::atoi(jobArg(args, "timeout", "3300").c_str());
     agent::ModelCalls model(dir, "designer");
     // A document the later steps build on: one cut off at its limit is not taken for a shorter one.

@@ -197,12 +197,20 @@ struct Judgement
     bool answered = false;   ///< some reply came
     bool refused = false;    ///< the provider refused the request
     bool sliced = false;     ///< more than one part: each was asked twice where it had to be, so the review is not asked again
+    std::vector<std::string> unjudged{};   ///< the requests whose replies gave no verdict (`ModelCalls::requestName`)
 };
 [[nodiscard]] Judgement judge(agent::ModelCalls& model, EngineProfile engine, const std::string& system, const std::vector<ReviewPart>& parts,
                               const agent::ModelCall& call, int& totalCalls, int maxTokens, int timeoutSec);
 
 /// A plan reviewer's or polisher's reply, read (`readPlanReply`). One without a verdict judged nothing: it is recorded as refused, for every path alike.
 [[nodiscard]] PlanReply planReviewReply(agent::ModelCalls& model, const agent::ModelCall& call, const ChatResult& reply);
+
+/// Whether a plan whose last review judged nothing may be revised to what its replies did find, and reviewed again, rather than held: a round before it
+/// judged, and there have been at most two since. A reviewer that then judges nothing again cannot review this plan.
+[[nodiscard]] bool mayReviseUnjudged(const std::vector<PlanReviewRound>& rounds);
+/// Adds to `notes` the findings of a review that judged nothing which a card can answer: not one it has already, and none on the brief, whose edit is only
+/// made by a verdict.
+void noteFindings(std::vector<PlanFinding>& notes, const std::vector<PlanFinding>& found);
 
 /// Makes `left` the run's design brief and module design, each that changed the next revision in its record, `derivedFrom` the review that changed it; what the
 /// modules' authors are told of them follows. Returns the key of the brief's revision; "" when the brief is as it was.

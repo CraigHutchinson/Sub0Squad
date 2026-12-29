@@ -389,7 +389,7 @@ static int llmPlanner(const std::vector<std::string>& args)
     const std::string request = jobArg(args, "request");
     const int maxTurns = std::atoi(jobArg(args, "max-turns", "32").c_str());   // generous runaway failsafe; stagnation stops stuck loops early
     const int timeoutSec = std::atoi(jobArg(args, "timeout", "3300").c_str());   // one engine call; a small model on a CPU writes a plan at a few tokens a second
-    const int maxTokensArg = longReplyCap(std::atoi(jobArg(args, "max-tokens", "0").c_str()));
+    const int maxTokensArg = std::atoi(jobArg(args, "max-tokens", "0").c_str());
     const int wallSec = std::atoi(jobArg(args, "wall", "7000").c_str());
     // The parallelism bar (owner: iterate the plan until the nodes can keep the slots busy): a plan that passes every check but whose expected speedup on the
     // engine's slots (plan-lint's Monte Carlo over unknown item sizes) is below this goes back to the planner like any other problem. 0 = no bar.
@@ -454,7 +454,7 @@ static int llmPlanner(const std::vector<std::string>& args)
     std::string readAnswers;   ///< what was read since the last turn: no history is carried, so each repair prompt holds all of it
     std::vector<std::pair<int, ReplyBudget>> budgets;   ///< by turn (0: the prose step): kept in planner.json, so a cut reply can be traced to its limit
     const auto budgetFor = [&](int turn, const std::vector<ChatMessage>& asked) {
-        budgets.push_back({turn, replyBudget(*engine, asked, maxTokensArg)});
+        budgets.push_back({turn, longReplyBudget(*engine, asked, maxTokensArg)});
         return budgets.back().second.tokens;
     };
 

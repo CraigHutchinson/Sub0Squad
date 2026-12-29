@@ -283,8 +283,10 @@ int planAsDocument(PlanningRun& run)
                     const std::string& revUser = revText.user;
                     const std::vector<ChatMessage> revMsgs{{"system", renderPrompt("reviewer/plan-review-system")}, {"user", revUser}};
                     bool judged = false, refused = false;
+                    std::vector<PlanFinding> notes;       // what replies without a verdict found
+                    std::vector<std::string> unjudged;    // and their requests
                     for (int tries = 0; tries < 2 && !judged && !refused; ++tries) {
-                        const ReplyBudget revBudget = replyBudget(reviewEngine, revMsgs, maxTokensArg);
+                        const ReplyBudget revBudget = longReplyBudget(reviewEngine, revMsgs, maxTokensArg);
                         ++planReviewsDone;
                         const agent::ModelCall revCall{"call/plan-reviewer/r" + std::to_string(planReviewsDone) + "/t" + std::to_string(turn), "plan-reviewer r" + std::to_string(planReviewsDone),
                                                        "plan-reviewer", "", "reviewer", planReviewsDone, turn};
@@ -302,13 +304,21 @@ int planAsDocument(PlanningRun& run)
                         writePlanReview(publisher.planKey);
                         (void)keepTexts(run, std::move(amended), latestKey(dir, artefact::planReview));
                         std::println(stderr, "llm-planner: plan-review round {}: {} ({} finding(s))", planReviewsDone, said.verdict, said.findings.size());
-                        if (said.verdict == "none") { reviewEngine.thinking = false; continue; }   // the reply did not fit: the same request again would be cut off the same way
+                        if (said.verdict == "none") {
+                            noteFindings(notes, said.findings);
+                            unjudged.push_back(model.requestName(reviewEngine, revMsgs, revBudget.tokens));
+                            reviewEngine = inBrief(std::move(reviewEngine));
+                            continue;
+                        }
                         judged = true;
                         if (said.verdict == "revise")
                             for (const auto& f : said.findings)
                                 if (f.needsWork()) problems.push_back("[plan-review] " + f.item + ": " + f.told());
                     }
-                    if (!judged) {
+                    if (!judged && !refused && planReviewsDone < maxPlanReviews && mayReviseUnjudged(planReviewRounds))
+                        for (const auto& f : notes) problems.push_back("[plan-review] " + f.item + ": " + f.told());
+                    if (!judged && problems.empty()) {
+                        if (unjudged.size() == 2) model.askAgain(unjudged);   // else a call was lost, which says so itself
                         std::println(stderr, "llm-planner: {}the plan as it stands was not reviewed: it is held", refused ? "the provider refused the plan review: " : "");
                         (void)keepArtefact(dir, artefact::planCandidate, {}, plan->toJson(), "planner", publisher.planKey);
                         record(false, turn);

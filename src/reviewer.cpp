@@ -298,7 +298,11 @@ static int llmReviewer(const std::vector<std::string>& args)
         const agent::ModelCall call{"call/" + itemId + "/a" + std::to_string(attempt) + "/" + part + "/t" + std::to_string(turn + readReplies), itemId + " review t" + std::to_string(turn),
                                     itemId, part, "reviewer", attempt, turn};
         const int limit = replyBudget(ep, convo, runCap, kReviewAnswer).tokens;
-        const auto reply = wholeReply(calls.ask(ep, convo, call, limit, timeoutSec), limit);   // half a review is none: the job is asked again, or the node is left unreviewed
+        const auto answered = calls.ask(ep, convo, call, limit, timeoutSec);
+        auto review = answered ? readReply(answered->content, *plan, item, scopeMode == "reviewed" && latestScope(dir, itemId, attempt).has_value())
+                            : std::expected<Review, std::string>{std::unexpected(answered.error())};
+        // Half a review is none: the job is asked again, or the node is left unreviewed.
+        const auto reply = review && verdictStands(answered->finishReason, review->verdict == "accept") ? answered : wholeReply(answered, limit);
         if (!reply) {
             std::println(stderr, "llm-reviewer: engine call failed: {}", reply.error());
             return 2;
@@ -320,7 +324,6 @@ static int llmReviewer(const std::vector<std::string>& args)
                 continue;
             }
         }
-        auto review = readReply(reply->content, *plan, item, scopeMode == "reviewed" && latestScope(dir, itemId, attempt).has_value());
         if (review) {
             review->node = itemId;
             review->pass = attempt;

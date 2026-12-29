@@ -111,8 +111,8 @@ struct ReadableChecks
 /// Only the field counts, so a description that says "major" does not raise a minor finding.
 [[nodiscard]] std::string visualFindingSeverity(const std::string& line);
 
-/// What a visual review's reply judged. `notRun` is set, and nothing passes, when the reply judged nothing: it has no `VISUAL_VERDICT:` line, or it was cut
-/// off at its limit (`finishReason` `length`). The verdict is its first word (`pass` or `fail`), so "pass (nothing would fail)" passes.
+/// What a visual review's reply judged. `notRun` is set, and nothing passes, when the reply judged nothing: it has no `VISUAL_VERDICT:` line, or its
+/// verdict does not stand (`verdictStands`). The verdict is its first word (`pass` or `fail`), so "pass (nothing would fail)" passes.
 struct VisualReading
 {
     bool judged = false;

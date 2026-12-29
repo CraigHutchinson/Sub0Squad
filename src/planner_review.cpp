@@ -103,11 +103,26 @@ bool providerRefusedRequest(std::string_view error)
 PlanReply planReviewReply(agent::ModelCalls& model, const agent::ModelCall& call, const ChatResult& reply)
 {
     PlanReply said = readPlanReply(reply.content);
-    if (cutShort(reply.finishReason)) said.verdict = "none";   // its findings are notes; what it did not get to is not judged
+    said.whole = !cutShort(reply.finishReason);
+    // Its findings are then notes; what it did not get to is not judged.
+    if (!verdictStands(reply.finishReason, said.verdict != "revise") || (!said.whole && !said.concluded)) said.verdict = "none";
     if (said.verdict != "none") model.accepted(call);
     // The count is not read: every caller asks a second time at most, and otherwise than before (without thinking), then holds the plan.
     else (void)model.refused(call, {.kind = "review-without-verdict", .reason = "the reply gave no verdict (finish " + reply.finishReason + ")", .reply = reply.content});
     return said;
+}
+
+bool mayReviseUnjudged(const std::vector<PlanReviewRound>& rounds)
+{
+    std::size_t since = 0;
+    while (since < rounds.size() && rounds[rounds.size() - 1 - since].verdict == "none") ++since;
+    return since < rounds.size() && since <= 2;
+}
+
+void noteFindings(std::vector<PlanFinding>& notes, const std::vector<PlanFinding>& found)
+{
+    for (const PlanFinding& f : found)
+        if (f.needsWork() && !onBrief(f) && std::ranges::none_of(notes, [&](const PlanFinding& had) { return had.item == f.item && sameMatter(had.text, f.text); })) notes.push_back(f);
 }
 
 namespace {
@@ -235,10 +250,15 @@ std::string reviewModulePlan(PlanningRun& run, ModuleSet& modules, PlanPublisher
         });
     };
     if (planReviewEnabled) {
-        EngineProfile reviewEngine = reviewEngineBase;
+        EngineProfile thorough = reviewEngineBase;
+        thorough.thinking = true;   // a trace needs to reason before it judges
+        EngineProfile reviewEngine = thorough;
         std::string prevFindingSig;
-        // A round that judged nothing (the engine failed, or the reply was cut off) is retried once, without thinking; twice running holds the plan.
+        // A round that judged nothing (the engine failed, or the reply was cut off) is retried once, in brief. Twice running, the plan is revised once more to what
+        // is still open and what those replies found, when an earlier round judged (`mayReviseUnjudged`); else it is held.
         int unjudged = 0;
+        std::vector<std::string> unjudgedAsks;   // the requests of those rounds, and
+        std::vector<PlanFinding> unjudgedNotes;  // what their replies found
         bool everJudged = false, refused = false;
         struct Topic { std::set<std::string> names; std::vector<PlanFinding> said; int rounds = 0, last = 0; bool decided = false; };
         std::vector<Topic> topics;
@@ -253,8 +273,59 @@ std::string reviewModulePlan(PlanningRun& run, ModuleSet& modules, PlanPublisher
         std::vector<PlanFinding> priorOpen;
         int lastJudged = 0;            // the last round that judged
         std::size_t lastBlocking = 0;  // and what it found blocking
+        bool lastWhole = true;         // and whether its reply was whole: only such a review clears a plan
         bool decides = true;   // whether what keeps coming back is still put to a decision: not after two replies that decided nothing
-        reviewEngine.thinking = true;   // a trace needs to reason before it judges
+        /// Sends `said`, a review's findings, and `priorOpen` to the authors of the modules they are about, and takes the plan they make. False: nobody to send to.
+        const auto answerFindings = [&](const std::vector<PlanFinding>& said) {
+            std::map<std::size_t, std::vector<std::string>> notesByMod;
+            const auto add = [&](const std::string& id, const std::string& why) {
+                const auto displaced = modules.addModule(id, why);
+                notesByMod[design.modules.size() - 1];   // authored this round, whatever else is said to it
+                if (displaced) notesByMod[*displaced].push_back("[unowned] " + modules.entryFile + " is now `dev-" + slugOf(id) + "`'s file: this module no longer owns or writes it");
+            };
+            for (const auto& f : said) {   // no round of revision can fix what no module owns: an existing file a finding says nobody edits gets one
+                if (f.severity != "blocking") continue;
+                std::vector<std::string> leafIds;
+                for (const auto& leaf : design.modules) leafIds.push_back(leaf.id);
+                for (const std::string& id : unownedNewModules(f, leafIds)) {   // the reviewer names a module nobody has: its cards are authored like any other's
+                    if (std::ranges::any_of(design.modules, [&](const auto& m) { return slugOf(m.id) == slugOf(id); })) continue;
+                    const ModuleProximity prox = matchModuleProximity(id, leafIds);
+                    std::string why = "No module owned this, so this one is added: " + f.text;
+                    if (!prox.hint.empty()) {
+                        why += "\n[proximity] " + prox.hint;
+                        std::println(stderr, "llm-planner: proximity hint for {}: {}", id, prox.hint);
+                    }
+                    add(id, why);   // told the finding by the routing below, which names it
+                    std::println(stderr, "llm-planner: the review asks for a module no card had: {} added", id);
+                }
+                for (const std::string& path : unownedExistingFiles(finalPlan, f.text)) {
+                    std::string id = fs::path{path}.stem().string();
+                    if (const auto dash = id.find('-'); dash != std::string::npos) id[dash] = '.';
+                    if (canonicalSrc(slugOf(id)) != path || std::ranges::any_of(design.modules, [&](const auto& m) { return slugOf(m.id) == slugOf(id); })) continue;
+                    add(id, "This module exists and must change: " + f.text);
+                    notesByMod[design.modules.size() - 1].push_back("[unowned] " + f.text);
+                    std::println(stderr, "llm-planner: {} had no owner: module {} added", path, id);
+                }
+            }
+            std::vector<std::pair<const PlanFinding*, std::set<std::size_t>>> routes;   // where each finding went: a revision refused there may overrule it
+            for (const auto& f : priorOpen) {   // minor findings are for the polish pass: revising sound cards for them breeds new contradictions
+                std::set<std::size_t> hit = hearersOf(f);
+                for (const std::size_t i : hit) notesByMod[i].push_back(f.told());
+                if (f.needsWork()) routes.emplace_back(&f, std::move(hit));
+            }
+            if (notesByMod.empty()) return false;
+            std::vector<std::pair<std::size_t, std::vector<std::string>>> revBatch;
+            for (auto& [idx, notes] : notesByMod) {
+                revBatch.push_back({idx, std::move(notes)});
+            }
+            (void)runBatch(revBatch);
+            for (const auto& [finding, why] : overruledBy(routes, modules.refusedRevisions(), overruled))
+                std::println(stderr, "llm-planner: plan-review: {} {} is overruled: its revision was refused twice by the harness: {}", finding->category, finding->item, why);
+            finalPlan = assemble();
+            fixStaticScaffolds();
+            publisher.publishPlan(finalPlan.toJson());
+            return true;
+        };
         for (int r = 1; r <= maxPlanReviews; ++r) {
             const auto parts = reviewOf(finalPlan, &priorOpen, r);
             if (!parts) { ++unjudged; break; }
@@ -265,6 +336,7 @@ std::string reviewModulePlan(PlanningRun& run, ModuleSet& modules, PlanPublisher
             if (!judged.answered) {
                 std::println(stderr, "llm-planner: plan-review round {} failed: {}", r, judged.failure);
                 refused = judged.refused;
+                unjudgedAsks.clear();   // the lost call is what the next job asks first
                 if (++unjudged > 1 || refused || judged.sliced) break;
                 continue;
             }
@@ -273,7 +345,7 @@ std::string reviewModulePlan(PlanningRun& run, ModuleSet& modules, PlanPublisher
                                .planKey = publisher.planKey};
             if (overrule(rr.findings, overruled) > 0) {
                 std::println(stderr, "llm-planner: plan-review round {}: a finding the harness refused before is overruled", r);
-                if (std::ranges::none_of(rr.findings, [](const PlanFinding& f) { return f.needsWork(); }) && rr.verdict == "revise") rr.verdict = "accept";
+                if (std::ranges::none_of(rr.findings, [](const PlanFinding& f) { return f.needsWork(); }) && rr.verdict == "revise") rr.verdict = said.whole ? "accept" : "none";
             }
             writeFile(dir / ("plan-trace-r" + std::to_string(r) + ".md"), judged.raw + "\n");   // what was traced, for whoever checks the review
             // What the findings change in the brief and the design is changed there, before anyone is sent them again.
@@ -286,13 +358,27 @@ std::string reviewModulePlan(PlanningRun& run, ModuleSet& modules, PlanPublisher
             if (rr.verdict == "none") {
                 std::println(stderr, "llm-planner: plan-review round {} gave no verdict", r);
                 refused = judged.refused;
-                if (++unjudged > 1 || refused || judged.sliced) break;
-                reviewEngine.thinking = false;   // the reply did not fit: the same request again would be cut off the same way
+                unjudgedAsks.insert(unjudgedAsks.end(), judged.unjudged.begin(), judged.unjudged.end());
+                noteFindings(unjudgedNotes, rr.findings);
+                if (++unjudged > 1 || refused || judged.sliced) {
+                    const bool clean = fewestAt > 0 && fewest == 0;   // a plan with nothing blocking stands: there is nothing to hold
+                    if (refused || clean || r == maxPlanReviews || !mayReviseUnjudged(planReviewRounds)) break;
+                    reviewed(unjudgedNotes, finalPlan);
+                    priorOpen = open;
+                    if (open.empty() || !answerFindings(unjudgedNotes)) break;
+                    std::println(stderr, "llm-planner: plan-review round {}: the plan is revised to the {} finding(s) still open, and reviewed again", r, open.size());
+                    unjudged = 0;
+                    unjudgedAsks.clear();
+                    unjudgedNotes.clear();
+                    reviewEngine = thorough;
+                } else reviewEngine = inBrief(std::move(reviewEngine));
                 continue;
             }
             unjudged = 0;
+            unjudgedAsks.clear();
+            unjudgedNotes.clear();
             everJudged = true;
-            reviewEngine.thinking = true;
+            reviewEngine = thorough;
 
             reviewed(rr.findings, finalPlan);
             // The run's `issues` layer: what was found is `open`, and what was open and is so no longer is verified.
@@ -333,20 +419,23 @@ std::string reviewModulePlan(PlanningRun& run, ModuleSet& modules, PlanPublisher
                     curSig += f.category + "|" + f.item + "|" + f.severity + "\n";
                 }
             }
-            unresolvedBlocking = blocking > 0;
             lastJudged = r;
             lastBlocking = blocking;
+            lastWhole = said.whole;
+            // A review that was not whole clears nothing: a plan it found nothing blocking in counts as one with something left.
+            const std::size_t stopping = said.whole ? blocking : std::max<std::size_t>(blocking, 1);
+            unresolvedBlocking = stopping > 0;
             lastReviewed = finalPlan;
             lastFindings = rr.findings;
-            if (blocking == 0) modules.cleared(finalPlan);
+            if (stopping == 0) modules.cleared(finalPlan);
             // A blocking finding on words the best plan has too was missed there, not brought in since: that plan is no better for it, and is not taken as one
             // with nothing blocking (calc-haiku-full-10: a page that nothing started).
             if (fewestAt > 0 && fewest == 0) {
                 fewest = static_cast<std::size_t>(std::ranges::count_if(rr.findings, [&](const PlanFinding& f) { return f.stops() && standsIn(f, finalPlan, best); }));
                 if (fewest > 0) std::println(stderr, "llm-planner: plan-review round {}: {} blocking finding(s) hold for the plan of round {} too", r, fewest, fewestAt);
-                if (fewest > 0 && blocking == fewest) { fewestAt = r; judgedSinceBest = 0; best = finalPlan; bestPlanKey = publisher.planKey; bestOpen = open; }   // no worse in that, and revised since
+                if (fewest > 0 && stopping == fewest) { fewestAt = r; judgedSinceBest = 0; best = finalPlan; bestPlanKey = publisher.planKey; bestOpen = open; }   // no worse in that, and revised since
             }
-            if (fewestAt == 0 || blocking < fewest) { fewest = blocking; fewestAt = r; judgedSinceBest = 0; best = finalPlan; bestPlanKey = publisher.planKey; bestOpen = open; }
+            if (fewestAt == 0 || stopping < fewest) { fewest = stopping; fewestAt = r; judgedSinceBest = 0; best = finalPlan; bestPlanKey = publisher.planKey; bestOpen = open; }
             else ++judgedSinceBest;
             if (rr.verdict != "revise" || r == maxPlanReviews) break;
             // Nothing blocking was left and one round of revision for the rest has been had: further rounds mostly rewrite sound cards and bring blockers back.
@@ -387,7 +476,7 @@ std::string reviewModulePlan(PlanningRun& run, ModuleSet& modules, PlanPublisher
                     for (std::size_t k = due[i]->said.size() > 3 ? due[i]->said.size() - 3 : 0; k < due[i]->said.size(); ++k) ask += "- " + due[i]->said[k].item + ": " + due[i]->said[k].text + "\n";
                 }
                 const std::vector<ChatMessage> msgs{{"system", renderPrompt("reviewer/plan-decide-system")}, {"user", ask}};
-                const ReplyBudget db = replyBudget(reviewEngine, msgs, maxTokensArg);
+                const ReplyBudget db = longReplyBudget(reviewEngine, msgs, maxTokensArg);
                 ++totalCalls;
                 const std::string did = "call/plan-decide/r" + std::to_string(r);
                 const agent::ModelCall decideCall{did, "plan-decide r" + std::to_string(r), "plan-reviewer", "decide", "reviewer", r, totalCalls};
@@ -409,62 +498,16 @@ std::string reviewModulePlan(PlanningRun& run, ModuleSet& modules, PlanPublisher
                 }
             }
 
-            std::map<std::size_t, std::vector<std::string>> notesByMod;
-            const auto add = [&](const std::string& id, const std::string& why) {
-                const auto displaced = modules.addModule(id, why);
-                notesByMod[design.modules.size() - 1];   // authored this round, whatever else is said to it
-                if (displaced) notesByMod[*displaced].push_back("[unowned] " + modules.entryFile + " is now `dev-" + slugOf(id) + "`'s file: this module no longer owns or writes it");
-            };
-            for (const auto& f : rr.findings) {   // no round of revision can fix what no module owns: an existing file a finding says nobody edits gets one
-                if (f.severity != "blocking") continue;
-                std::vector<std::string> leafIds;
-                for (const auto& leaf : design.modules) leafIds.push_back(leaf.id);
-                for (const std::string& id : unownedNewModules(f, leafIds)) {   // the reviewer names a module nobody has: its cards are authored like any other's
-                    if (std::ranges::any_of(design.modules, [&](const auto& m) { return slugOf(m.id) == slugOf(id); })) continue;
-                    const ModuleProximity prox = matchModuleProximity(id, leafIds);
-                    std::string why = "No module owned this, so this one is added: " + f.text;
-                    if (!prox.hint.empty()) {
-                        why += "\n[proximity] " + prox.hint;
-                        std::println(stderr, "llm-planner: proximity hint for {}: {}", id, prox.hint);
-                    }
-                    add(id, why);   // told the finding by the routing below, which names it
-                    std::println(stderr, "llm-planner: the review asks for a module no card had: {} added", id);
-                }
-                for (const std::string& path : unownedExistingFiles(finalPlan, f.text)) {
-                    std::string id = fs::path{path}.stem().string();
-                    if (const auto dash = id.find('-'); dash != std::string::npos) id[dash] = '.';
-                    if (canonicalSrc(slugOf(id)) != path || std::ranges::any_of(design.modules, [&](const auto& m) { return slugOf(m.id) == slugOf(id); })) continue;
-                    add(id, "This module exists and must change: " + f.text);
-                    notesByMod[design.modules.size() - 1].push_back("[unowned] " + f.text);
-                    std::println(stderr, "llm-planner: {} had no owner: module {} added", path, id);
-                }
-            }
-            std::vector<std::pair<const PlanFinding*, std::set<std::size_t>>> routes;   // where each finding went: a revision refused there may overrule it
-            for (const auto& f : priorOpen) {   // minor findings are for the polish pass: revising sound cards for them breeds new contradictions
-                std::set<std::size_t> hit = hearersOf(f);
-                for (const std::size_t i : hit) notesByMod[i].push_back(f.told());
-                if (f.needsWork()) routes.emplace_back(&f, std::move(hit));
-            }
-            if (notesByMod.empty()) break;
-            std::vector<std::pair<std::size_t, std::vector<std::string>>> revBatch;
-            for (auto& [idx, notes] : notesByMod) {
-                revBatch.push_back({idx, std::move(notes)});
-            }
-            (void)runBatch(revBatch);
-            for (const auto& [finding, why] : overruledBy(routes, modules.refusedRevisions(), overruled))
-                std::println(stderr, "llm-planner: plan-review: {} {} is overruled: its revision was refused twice by the harness: {}", finding->category, finding->item, why);
-            finalPlan = assemble();
-            fixStaticScaffolds();
-            publisher.publishPlan(finalPlan.toJson());
+            if (!answerFindings(rr.findings)) break;
         }
         if (!everJudged || unjudged > 0) {
             unresolvedBlocking = true;
             heldFor = refused ? "want of a review: the provider refused it, so the plan was not reviewed" : "want of a review: the plan as it stands was not reviewed";
             std::println(stderr, "llm-planner: {}the plan as it stands was not reviewed: it is held", refused ? "the provider refused the plan review: " : "");
-        }
+        } else if (!lastWhole && lastBlocking == 0) heldFor = "want of a whole review: the last one was continued past its limit";
         if (unresolvedBlocking && fewestAt > 0 && fewest == 0) {   // a plan was reviewed with nothing blocking
             // The revision that answered that round's findings is kept unless a later round judged it worse.
-            if (lastJudged == fewestAt && finalPlan.toJson() != best.toJson())
+            if ((lastJudged == fewestAt || lastBlocking == 0) && finalPlan.toJson() != best.toJson())
                 std::println(stderr, "llm-planner: round {} found nothing blocking: the revision that answered its findings is kept, though it was not itself reviewed", fewestAt);
             else {
                 if (finalPlan.toJson() != best.toJson())
@@ -482,6 +525,7 @@ std::string reviewModulePlan(PlanningRun& run, ModuleSet& modules, PlanPublisher
             open = bestOpen;
             openIn = finalPlan;
         }
+        if (unresolvedBlocking && unjudged > 0 && !refused) model.askAgain(unjudgedAsks);
         if (unresolvedBlocking && fewestAt > 0) (void)keepArtefact(dir, artefact::planCandidate, {}, best.toJson(), "planner", bestPlanKey);   // the best that was reviewed, for whoever decides
         if (!unresolvedBlocking && planPolishEnabled) {
             const Plan unpolished = finalPlan;
@@ -539,8 +583,8 @@ std::string reviewModulePlan(PlanningRun& run, ModuleSet& modules, PlanPublisher
                 PlanReply said = reply.said;
                 if (overrule(said.findings, overruled) > 0 && said.verdict == "revise" && std::ranges::none_of(said.findings, [](const PlanFinding& f) { return f.needsWork(); }))
                     said.verdict = "accept";
-                const bool judged = reply.answered && said.verdict != "none";
                 const std::size_t stopping = static_cast<std::size_t>(std::ranges::count_if(said.findings, &PlanFinding::stops));
+                const bool judged = reply.answered && said.verdict != "none" && (said.whole || stopping > 0);   // one that was not whole clears nothing
                 faultBefore = faultBefore || (judged && std::ranges::any_of(said.findings, [&](const PlanFinding& f) { return f.stops() && standsIn(f, finalPlan, unpolished); }));
                 const bool revise = judged && stopping > 0 && (review == 1 || stopping < left);
                 const bool kept = judged && stopping == 0;

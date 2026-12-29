@@ -95,6 +95,11 @@ public:
                                                              int timeoutSec, const DeltaSink& also = {}, const StreamGuard& guard = {});
     /// Whether this job repeats one that lost a call, and so is given that job's replies.
     [[nodiscard]] bool resuming() const { return !lost_.empty(); }
+    /// The name a request is kept under, for `askAgain`.
+    [[nodiscard]] std::string requestName(const EngineProfile& engine, const std::vector<ChatMessage>& messages, int maxTokens) const;
+    /// The job ends because the replies to `requests` (`requestName`), in the order asked, judged nothing. To the next job they are what a lost call is: it is
+    /// given every other reply this one had, and asks these again. For a hosted engine, whose replies are kept.
+    void askAgain(const std::vector<std::string>& requests);
     /// What the harness decided about a call. A verdict that starts `accepted` ends the part and section's run of refusals (`refused`).
     void verdict(const ModelCall& call, const std::string& text);
     /// `RefusalRuns::refused` and `accepted`, for this job's calls (calc-haiku-full-1: 16 repeats, and the rounds went on).

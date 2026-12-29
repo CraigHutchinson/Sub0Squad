@@ -22,6 +22,7 @@
 #include <regex>
 #include <algorithm>
 #include <atomic>
+#include <condition_variable>
 #include <cstdio>
 #include <map>
 #include <mutex>
@@ -253,14 +254,21 @@ int planPerModule(PlanningRun& run)
     std::mutex sharedMu;
     int totalCalls = 0;
 
-    std::string disputes;   // what the authors of the last revision say is wrong with the review (ModuleSet::disputes)
+    std::map<std::size_t, std::string> disputes;   // by module: what the authors of the last revision say is wrong with the review
+    const auto disputesSaid = [&] {   // in the modules' order, not in that of the replies: a job run again asks what this one asked (ModuleSet::disputes)
+        const std::scoped_lock lk(sharedMu);
+        std::string all;
+        for (const auto& [idx, said] : disputes) all += said;
+        return all;
+    };
     std::map<std::size_t, std::string> refusedRevisions;   // a revision the harness refused twice for one reason, by module (ModuleSet::refusedRevisions)
     std::map<std::size_t, std::vector<MissingValue>> lacked;   // by module: what its author says it needs of another and was not given
     const auto noteLacked = [&](std::size_t idx, std::string_view reply) {
         const std::scoped_lock lk(sharedMu);
         lacked[idx] = missingIn(reply);
     };
-    const auto authorOne = [&](std::size_t idx, const std::vector<std::string>& reviewNotes) -> bool {
+    /// `cardOf`: another module's developer card as this author is shown it, null when it has none.
+    const auto authorOne = [&](std::size_t idx, const std::vector<std::string>& reviewNotes, const std::function<const WorkItem*(std::size_t)>& cardOf) -> bool {
         const DesignModule& m = design->modules[idx];
         const std::string slug = slugOf(m.id);
         const std::string testId = "test-" + slug;
@@ -324,16 +332,10 @@ int planPerModule(PlanningRun& run)
             for (std::size_t j = 0; j < design->modules.size(); ++j)
                 if (std::ranges::find(m.needs, design->modules[j].id) != m.needs.end() || std::ranges::find(design->modules[j].needs, m.id) != design->modules[j].needs.end()) around.insert(j);
             around.erase(idx);
-            {
-                std::scoped_lock lk(sharedMu);
-                std::string others;
-                for (const std::size_t j : around) {
-                    const WorkItem& other = authored[j].devItem;
-                    if (other.id.empty()) continue;
-                    others += "## " + other.id + "\n" + other.card.contract + "\n";
-                }
-                if (!others.empty()) mUser += "\n# Contracts you must agree with\n" + others;
-            }
+            std::string others;
+            for (const std::size_t j : around)
+                if (const WorkItem* other = cardOf(j)) others += "## " + other->id + "\n" + other->card.contract + "\n";
+            if (!others.empty()) mUser += "\n# Contracts you must agree with\n" + others;
             mUser += "\n" + renderPrompt("planner/revision", {{"previous", previous}, {"findings", findings}}) + "\n";
         }
         /// The cards a reply holds, with what the harness owns set from the design, or why they are refused. A refusal the author can put right only.
@@ -491,7 +493,7 @@ int planPerModule(PlanningRun& run)
                 msgs.push_back({"assistant", refused});
                 msgs.push_back({"user", renderPrompt("planner/card-rejected", {{"error", err}})});
             }
-            const ReplyBudget b = replyBudget(*engine, msgs, maxTokensArg);
+            const ReplyBudget b = longReplyBudget(*engine, msgs, maxTokensArg);
             int callNum = 0;
             { std::scoped_lock lk(sharedMu); callNum = ++totalCalls; }
             const agent::ModelCall call{"call/planner/mod-" + slug + "/a" + std::to_string(attempt), "planner " + m.id, "planner", m.id, "planner", attempt, callNum};
@@ -502,7 +504,7 @@ int planPerModule(PlanningRun& run)
                     if (reviewNotes.empty()) { writeFile(kept, reply->content); noteLacked(idx, reply->content); }
                     else if (const auto said = disputesIn(reply->content); !said.empty()) {
                         const std::scoped_lock lk(sharedMu);
-                        for (const auto& one : said) disputes += "- " + devId + ": " + one + "\n";
+                        for (const auto& one : said) disputes[idx] += "- " + devId + ": " + one + "\n";
                     }
                     keep(std::move(*cards));
                     model.accepted(call);
@@ -535,11 +537,33 @@ int planPerModule(PlanningRun& run)
         const std::size_t workers = std::max<std::size_t>(1, std::min<std::size_t>(static_cast<std::size_t>(std::max(1, slots)), batch.size()));
         std::atomic<bool> ok{true};
         std::vector<char> written(batch.size(), 0);
+        // A revision is shown its neighbours' cards as revised by those `workers` or more places before it, which it waits for, and as they were for the rest:
+        // the same whatever order the replies come in, so a job run again asks what this one asked and is given its replies.
+        std::vector<WorkItem> were;
+        for (const ModuleCards& cards : authored) were.push_back(cards.devItem);
+        std::vector<char> done(batch.size(), 0);
+        std::condition_variable someDone;
+        const auto revisedBefore = [&](std::size_t pos, std::size_t at) { return at + workers <= pos; };
         parallelFor(batch.size(), workers, [&](std::size_t pos) {
             const auto& [idx, notes] = batch[pos];
+            const auto cardOf = [&, pos](std::size_t j) -> const WorkItem* {
+                const auto at = static_cast<std::size_t>(std::ranges::find(batch, j, &std::pair<std::size_t, std::vector<std::string>>::first) - batch.begin());
+                const WorkItem& card = at < batch.size() && revisedBefore(pos, at) ? authored[j].devItem : were[j];
+                return card.id.empty() ? nullptr : &card;
+            };
+            if (!notes.empty()) {
+                std::unique_lock lk(sharedMu);
+                someDone.wait(lk, [&] {
+                    for (std::size_t at = 0; at < pos; ++at)
+                        if (revisedBefore(pos, at) && !done[at]) return false;
+                    return true;
+                });
+            }
             if (!agent::providerStopped()) { std::scoped_lock lk(sharedMu); events::progress(static_cast<int>(pos), static_cast<int>(batch.size()), "planning " + design->modules[idx].id); }
-            if (authorOne(idx, notes)) written[pos] = 1;
+            if (authorOne(idx, notes, cardOf)) written[pos] = 1;
             else ok.store(false, std::memory_order_relaxed);   // the others are still authored
+            { const std::scoped_lock lk(sharedMu); done[pos] = 1; }
+            someDone.notify_all();
         });
         for (std::size_t pos = 0; pos < batch.size(); ++pos) {   // between batches, so that every author of one batch is shown the same
             const auto& [idx, notes] = batch[pos];
@@ -709,7 +733,7 @@ int planPerModule(PlanningRun& run)
                       .fixStaticScaffolds = fixStaticScaffolds,
                       .cleared = keepIfSound,
                       .refusedRevisions = [&] { const std::scoped_lock lk(sharedMu); return refusedRevisions; },
-                      .disputes = [&] { const std::scoped_lock lk(sharedMu); return disputes; }};
+                      .disputes = disputesSaid};
     if (const std::string held = reviewModulePlan(run, modules, publisher, finalPlan); !held.empty()) {
         std::println(stderr, "llm-planner: per-module plan held for {}", held);
         record(false, totalCalls);
@@ -753,8 +777,9 @@ int planPerModule(PlanningRun& run)
         std::vector<std::pair<std::size_t, std::vector<std::string>>> batch;
         for (auto& [idx, notes] : notesByMod) batch.push_back({idx, {notes.begin(), notes.end()}});
         (void)runBatch(batch);
+        const std::string disputed = disputesSaid();
         for (const UnmetCall& call : calls)
-            if (disputes.contains("." + call.name)) disputedCalls.insert(callOf(call));   // its author may name the module in full
+            if (disputed.contains("." + call.name)) disputedCalls.insert(callOf(call));   // its author may name the module in full
         finalPlan = assemble();
         fixStaticScaffolds();
         publisher.publishPlan(finalPlan.toJson());

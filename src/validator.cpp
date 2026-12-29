@@ -696,7 +696,6 @@ int visualSeverityScore(const std::string& findings)
 VisualReading readVisualReview(const std::string& content, const std::string& finishReason)
 {
     VisualReading out;
-    if (cutShort(finishReason)) { out.notRun = "the review was cut off at its limit"; return out; }
     bool verdictFail = false;
     std::ostringstream fOut;
     std::istringstream in(content);
@@ -715,11 +714,13 @@ VisualReading readVisualReview(const std::string& content, const std::string& fi
             fOut << "- " << line << "\n";
         }
     }
+    const std::string findings = fOut.str();
+    const int score = std::max(visualSeverityScore(findings), verdictFail ? 1 : 0);
+    if (!verdictStands(finishReason, score == 0)) { out.judged = false; out.notRun = "the review was cut off at its limit"; return out; }
     if (!out.judged) { out.notRun = "the review gave no VISUAL_VERDICT line"; return out; }
-    out.findings = fOut.str();
-    out.severityScore = visualSeverityScore(out.findings);
-    if (verdictFail) out.severityScore = std::max(out.severityScore, 1);
-    out.passed = out.severityScore == 0;
+    out.findings = findings;
+    out.severityScore = score;
+    out.passed = score == 0;
     return out;
 }
 
@@ -741,7 +742,7 @@ static int llmValidator(const std::vector<std::string>& args)
     const int repairAttempts = std::max(1, std::atoi(jobArg(args, "repair-attempts", "3").c_str()));
     const int runCap = std::atoi(jobArg(args, "max-tokens", "0").c_str());
     const int maxTokens = runCap > 0 ? runCap : 12000;   // what a turn is composed to leave for its reply; the reply's limit is what is really left
-    const auto replyLimit = [&](const EngineProfile& asked, const std::vector<ChatMessage>& messages) { return replyBudget(asked, messages, longReplyCap(runCap), maxTokens).tokens; };
+    const auto replyLimit = [&](const EngineProfile& asked, const std::vector<ChatMessage>& messages) { return longReplyBudget(asked, messages, runCap, maxTokens).tokens; };
     const int timeoutSec = std::atoi(jobArg(args, "timeout", "1800").c_str());
     const bool driveStrict = jobArg(args, "drive-strict", "1") == "1";
 

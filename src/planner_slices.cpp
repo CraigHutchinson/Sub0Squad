@@ -248,14 +248,16 @@ Judgement judge(agent::ModelCalls& model, EngineProfile engine, const std::strin
                 one.title += " " + parts[i].name;
             }
             if (i > 0 || attempt > 0) one.turn = ++totalCalls;
-            if (attempt > 0) engine.thinking = false;   // the reply did not fit: the same request again would be cut off the same way
-            const auto reply = model.ask(engine, msgs, one, replyBudget(engine, msgs, maxTokens).tokens, timeoutSec);
+            if (attempt > 0) engine = inBrief(std::move(engine));
+            const int limit = longReplyBudget(engine, msgs, maxTokens).tokens;
+            const auto reply = model.ask(engine, msgs, one, limit, timeoutSec);
             if (!reply) {
                 out.failure = reply.error();
                 out.refused = providerRefusedRequest(reply.error());
                 continue;
             }
             said = planReviewReply(model, one, *reply);
+            if (said.verdict == "none") out.unjudged.push_back(model.requestName(engine, msgs, limit));
             out.answered = true;
             out.raw += (out.sliced ? "## " + parts[i].name + "\n" : std::string{}) + reply->content + (out.sliced ? "\n" : "");
             out.said.dropped.insert(out.said.dropped.end(), said.dropped.begin(), said.dropped.end());
@@ -272,6 +274,7 @@ Judgement judge(agent::ModelCalls& model, EngineProfile engine, const std::strin
         }
         unjudged = said.verdict == "none";
         revise = revise || said.verdict == "revise";
+        out.said.whole = out.said.whole && said.whole;
     }
     out.said.verdict = unjudged || parts.empty() ? "none" : revise ? "revise" : "accept";
     return out;

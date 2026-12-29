@@ -290,7 +290,21 @@ double promptCharsPerToken(const EngineProfile& engine)
 
 bool cutShort(std::string_view finishReason) { return finishReason == "length" || finishReason == "continued"; }
 
-int longReplyCap(int runCap) { return runCap > 0 ? std::max(runCap, 48000) : 0; }
+bool verdictStands(std::string_view finishReason, bool passes) { return !cutShort(finishReason) || (finishReason == "continued" && !passes); }
+
+ReplyBudget longReplyBudget(const EngineProfile& engine, const std::vector<ChatMessage>& messages, int runCap, int least)
+{
+    constexpr int kClaudeReply = 128000;   // every model the bridge serves: platform.claude.com/docs/en/models/overview, read 2026-12-29
+    const int most = engine.replyTokens > 0 ? engine.replyTokens : engine.model.starts_with("claude") ? kClaudeReply : 48000;
+    return replyBudget(engine, messages, runCap > 0 ? std::max(runCap, most) : 0, least);
+}
+
+EngineProfile inBrief(EngineProfile engine)
+{
+    engine.thinking = false;
+    engine.reasoningEffort = "low";
+    return engine;
+}
 
 std::expected<ChatResult, std::string> wholeReply(std::expected<ChatResult, std::string> reply, int limit)
 {

@@ -1495,6 +1495,7 @@ PlanReply readPlanReply(std::string_view reply)
         edits.pop_back();
     }
     attach(std::nullopt);
+    out.concluded = !said.empty();
     if (std::ranges::any_of(out.findings, [](const PlanFinding& f) { return f.needsWork(); })) out.verdict = "revise";
     else if (!said.empty()) out.verdict = said;
     return out;

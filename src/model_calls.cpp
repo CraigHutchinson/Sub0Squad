@@ -225,6 +225,24 @@ std::expected<ChatResult, std::string> ModelCalls::ask(const EngineProfile& engi
     return reply;
 }
 
+std::string ModelCalls::requestName(const EngineProfile& engine, const std::vector<ChatMessage>& messages, int maxTokens) const
+{
+    return requestKey(engine, harnessDiagnosticsOn() ? withHarnessDiagnostics(messages) : messages, maxTokens);
+}
+
+void ModelCalls::askAgain(const std::vector<std::string>& requests)
+{
+    const std::scoped_lock lock(mutex_);
+    std::error_code ec;
+    bool marked = false;   // one marker: it goes when its request, the first the next job has no reply to, is answered
+    for (const std::string& request : requests) {
+        if (!std::filesystem::exists(replies_ / request, ec)) continue;
+        if (marked) std::filesystem::remove(replies_ / request, ec);
+        else std::filesystem::rename(replies_ / request, replies_ / (kLost + request), ec);
+        marked = true;
+    }
+}
+
 void ModelCalls::verdict(const ModelCall& call, const std::string& text)
 {
     const std::scoped_lock lock(mutex_);

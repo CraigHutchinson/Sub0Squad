@@ -127,6 +127,30 @@ int main()
         removeTree(d);
     }
 
+    {   // A review that twice gave no verdict, after a round that judged, sends what it did find to the planner; before any judged, it holds the plan.
+        for (const bool earlier : {true, false}) {
+            const fs::path d = makeTempDir("planner-review-unjudged");
+            int reviews = 0;
+            bool told = false;
+            fake::Engine engine([&](const fake::Request& r, int) {
+                if (!r.all().contains("Audit this plan before workers start")) {
+                    told = told || r.all().contains("an empty line is not counted");
+                    return fake::Reply{good};
+                }
+                const int n = reviews++;
+                if (earlier && n == 0) return fake::Reply{"FINDING | domain | dev-wc | major | a tab is not a space\nVERDICT: revise\n"};
+                if (n < (earlier ? 3 : 2)) return fake::Reply{.content = "FINDING | domain | dev-wc | major | an empty line is not counted\n", .finish = "length"};
+                return fake::Reply{"VERDICT: accept\n"};
+            });
+            engine.census = false;
+            auto a = plannerArgs(d, engine);
+            a.push_back("--plan-review");
+            CHECK_EQ(runLlmPlanner(a) == 0, earlier);
+            CHECK(told == earlier && reviews == (earlier ? 4 : 2));
+            removeTree(d);
+        }
+    }
+
     {   // The rendered prompts over the built-in kits.
         golden("system-baseline.txt", plannerSystemPrompt(0, "baseline"));
         golden("system-specialist-4.txt", plannerSystemPrompt(4, "specialist"));

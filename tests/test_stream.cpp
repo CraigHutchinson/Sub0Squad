@@ -157,11 +157,18 @@ int main()
         CHECK_EQ(replyBudget(*EngineProfile::parse("e=http://127.0.0.1:1/v1,ctx=64000,offmachine=1,cpt=4"), plain, 0).promptEstimate, 6000);
         CHECK(cutShort("length") && cutShort("continued") && !cutShort("stop"));
         CHECK_EQ(replyBudget(*EngineProfile::parse("e=http://127.0.0.1:1/v1,ctx=64000,reply=8000"), asked, 0, 2500).tokens, 8000);
-        CHECK(longReplyCap(0) == 0 && longReplyCap(16000) == 48000 && longReplyCap(64000) == 64000);
+        // A role that is not a worker may write what its model can in one reply, however small the run's cap; the window and `reply=` still hold.
+        const auto longest = [&](const std::string& keys, int runCap) { return longReplyBudget(*EngineProfile::parse("e=http://127.0.0.1:1/v1,ctx=400000" + keys), plain, runCap).tokens; };
+        CHECK_EQ(longest(",model=claude-haiku-5-5", 16000), 128000);
+        CHECK(longest(",model=m", 16000) == 48000 && longest(",model=m", 64000) == 64000 && longest(",model=m,reply=90000", 16000) == 90000);
+        CHECK(longest(",model=m", 0) > 300000);
+        // A verdict stands in a whole reply; in one continued past its limit only when it asks for work; never in one cut off.
+        CHECK(verdictStands("stop", true) && verdictStands("stop", false) && !verdictStands("continued", true) && verdictStands("continued", false));
+        CHECK(!verdictStands("length", true) && !verdictStands("length", false));
         ChatResult said;
         said.finishReason = "length";
         const auto cut = wholeReply(said, 2500);
-        said.finishReason = "continued";   // stitched from turns past the limit: no role that judges takes it
+        said.finishReason = "continued";   // stitched from turns past the limit: no role that needs a whole reply takes it
         CHECK(!wholeReply(said, 2500).has_value());
         CHECK(!cut.has_value() && cut.error().contains("cut off at its limit of 2500 tokens"));
         said.finishReason = "stop";

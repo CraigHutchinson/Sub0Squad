@@ -197,6 +197,8 @@ struct ModuleProximity
 struct PlanReply
 {
     std::string verdict = "none";
+    bool concluded = false;   ///< it gave a `VERDICT:` line
+    bool whole = true;        ///< false: continued past its limit (`verdictStands`), so what it found counts and what it did not find does not
     std::vector<PlanFinding> findings;
     std::vector<std::string> dropped;   ///< `FINDING` lines that name nothing to judge, and `REPLACE` lines that are not two parts next to a finding
 };

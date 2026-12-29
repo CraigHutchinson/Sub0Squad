@@ -72,6 +72,9 @@ int main()
         CHECK(!readVisualReview("", "stop").judged && !readVisualReview("", "stop").notRun.empty());
         CHECK(!readVisualReview("The screenshots look fine.", "stop").judged);
         CHECK(!readVisualReview("VISUAL_VERDICT: pass\n", "length").judged);
+        // continued past its limit: what it faults is faulted, and it passes nothing
+        CHECK(!readVisualReview("VISUAL_VERDICT: pass\n", "continued").judged && !readVisualReview("VISUAL_VERDICT: pass\n", "continued").passed);
+        CHECK(readVisualReview("VISUAL_VERDICT: fail\n", "continued").judged && !readVisualReview("VISUAL_VERDICT: fail\n", "length").judged);
         const auto pass = readVisualReview("**VISUAL_VERDICT: pass** (nothing would fail)\n", "stop");
         CHECK(pass.judged && pass.passed);
         const auto fail = readVisualReview("VISUAL_VERDICT: FAIL\nVISUAL_FINDING | major | a.png | the result line overflows\n", "stop");
@@ -788,6 +791,16 @@ int main()
             fake::Engine cut({{good, "length"}});
             CHECK_EQ(runLlmReviewer(mock(d, 1, {"--engine", cut.profile(), "--timeout", "30"})), 2);
             CHECK(!fs::exists(passDir(d, 1) / "review.json"));
+        }
+        {   // one continued past its limit may ask for work and may not accept
+            const std::string met = "VERDICT: accept\nSTATEMENT | a1 | met |\nSTATEMENT | a2 | met |\n";
+            fake::Engine accepts({{met, "continued"}});
+            CHECK_EQ(runLlmReviewer(mock(d, 1, {"--engine", accepts.profile(), "--timeout", "30"})), 2);
+            CHECK(!fs::exists(passDir(d, 1) / "review.json"));
+            fake::Engine revises({{met + "FINDING | gap | a1 | 3 | S | now | calc/engine.py:1 | modulo is missing\n", "continued"}});
+            CHECK_EQ(runLlmReviewer(mock(d, 1, {"--engine", revises.profile(), "--timeout", "30"})), 0);
+            const auto review = reviewFromJson(slurp(passDir(d, 1) / "review.json"));
+            CHECK(review && review->verdict == "revise");
         }
         {   // a finding proposed now is work to do, whatever the verdict line says: taken as `revise` at once
             fs::remove(passDir(d, 1) / "review.json");

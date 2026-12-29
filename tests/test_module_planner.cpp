@@ -159,21 +159,133 @@ int main()
         CHECK_EQ(cut.load(), 2);
         removeTree(d);
     }
-    // A reply cut off, or stitched from continued turns, is no verdict: its findings are notes, it is no judged round, and two running hold the plan.
-    for (const char* finish : {"length", "continued"}) {
+    // A reply cut off is no verdict, nor is one continued past its limit that accepts: its findings are notes, it is no judged round, and two running hold the
+    // plan no round judged. The second is asked at low effort: a hosted model reasons whatever it is told.
+    for (const auto& [finish, said] : {std::pair{"length", "FINDING | domain | dev-app-alpha | major | the unit is not stated\nVERDICT: revise\n"},
+                                       std::pair{"continued", "FINDING | domain | dev-app-alpha | minor | the unit is not stated\nVERDICT: accept\n"},
+                                       std::pair{"continued", "FINDING | domain | dev-app-alpha | major | the unit is not stated\n"}}) {
         const fs::path d = makeTempDir("module-review-cut");
         std::atomic<int> reviews{0};
         fake::Engine engine([&](const fake::Request& r, int) {
             if (about(r, "app.alpha")) return fake::Reply{cards("app-alpha", "dev-app-alpha", "[]", "alpha(n) returns n + 1")};
             if (about(r, "app.beta")) return fake::Reply{cards("app-beta", "dev-app-beta", "[]", "beta(n) returns n * 2")};
             ++reviews;
-            return fake::Reply{.content = "FINDING | domain | dev-app-alpha | major | the unit is not stated\nVERDICT: revise\n", .finish = finish};
+            CHECK(reviews == 1 ? r.thinking == 1 && r.effort.empty() : r.thinking == 0 && r.effort == "low");
+            return fake::Reply{.content = said, .finish = finish};
         });
         auto a = args(d, engine);
         a.push_back("--plan-review");
         CHECK(runLlmPlanner(a) != 0);
         CHECK_EQ(reviews.load(), 2);
         CHECK(!fs::exists(d / "plan.json") && slurp(d / "plan-review.json").contains("the unit is not stated"));
+        removeTree(d);
+    }
+    for (const bool cleared : {true, false}) {   // tennis-haiku-full-1: a review continued past its limit that asks for work is a judged round; it clears no plan
+        const fs::path d = makeTempDir("module-review-continued");
+        std::atomic<int> reviews{0};
+        fake::Engine engine([&](const fake::Request& r, int) {
+            if (about(r, "app.alpha")) return fake::Reply{cards("app-alpha", "dev-app-alpha", "[]", r.all().contains("the unit is not stated") ? "alpha(n) returns n + 1 metres" : "alpha(n) returns n + 1")};
+            if (about(r, "app.beta")) return fake::Reply{cards("app-beta", "dev-app-beta", "[]", "beta(n) returns n * 2")};
+            if (reviews++ > 0 && cleared) return fake::Reply{"VERDICT: accept\n"};
+            return fake::Reply{.content = "FINDING | domain | dev-app-alpha | major | the unit is not stated\nVERDICT: revise\n", .finish = "continued"};
+        });
+        engine.census = false;
+        auto a = args(d, engine);
+        a.push_back("--plan-review");
+        CHECK_EQ(runLlmPlanner(a) == 0, cleared);
+        CHECK_EQ(reviews.load(), 2);   // the same finding again ends the rounds, and nothing whole has cleared the plan
+        CHECK_EQ(slurp(d / "plan.json").contains("returns n + 1 metres"), cleared);
+        removeTree(d);
+    }
+    {   // two reviews running that judged nothing, after one that did: the plan is revised to what they found, and reviewed again; once more, and it is held
+        for (const bool recovers : {true, false}) {
+            const fs::path d = makeTempDir("module-review-unjudged-revised");
+            std::atomic<int> reviews{0}, told{0};
+            fake::Engine engine([&](const fake::Request& r, int) {
+                if (about(r, "app.alpha")) return fake::Reply{cards("app-alpha", "dev-app-alpha", "[]", r.all().contains("the unit is not stated") ? "alpha(n) returns n + 1 metres" : "alpha(n) returns n + 1")};
+                if (about(r, "app.beta")) {
+                    if (r.all().contains("zero is not covered")) ++told;
+                    return fake::Reply{cards("app-beta", "dev-app-beta", "[]", "beta(n) returns n * 2")};
+                }
+                const int n = reviews++;
+                if (n == 0) return fake::Reply{"FINDING | domain | dev-app-alpha | blocking | the unit is not stated\nVERDICT: revise\n"};
+                if (n < 3 || !recovers) return fake::Reply{.content = "FINDING | domain | dev-app-beta | major | zero is not covered\n", .finish = "length"};
+                return fake::Reply{"VERDICT: accept\n"};
+            });
+            engine.census = false;
+            auto a = args(d, engine);
+            a.push_back("--plan-review");
+            CHECK_EQ(runLlmPlanner(a) == 0, recovers);
+            CHECK_EQ(told.load(), 1);
+            CHECK_EQ(reviews.load(), recovers ? 4 : 5);
+            removeTree(d);
+        }
+    }
+    {   // what the authors of a revision are shown of each other does not depend on whose reply came first, and a later one is shown an earlier one's revision
+        std::vector<std::set<std::string>> asked;
+        for (const bool firstSlow : {true, false}) {
+            const fs::path d = makeTempDir("module-revision-order");
+            std::atomic<int> reviews{0};
+            fake::Engine engine([&](const fake::Request& r, int) {
+                if (!r.all().contains("# Target Module: ")) return fake::Reply{reviews++ == 0 ? "FINDING | domain | dev-app-left | blocking | `dev-app-left-part0`, `dev-app-left-part1`, `dev-app-right-part2` and `dev-app-right-part3` name no unit\nVERDICT: revise\n" : "VERDICT: accept\n"};
+                std::string reply = wideCards(r, 20);
+                const bool revision = r.all().contains("name no unit"), first = r.all().contains("# Target Module: app.left.part0\n");
+                if (revision)
+                    for (std::size_t at = 0; (at = reply.find("f(n) returns n. ", at)) != std::string::npos; at += 24) reply.replace(at, 16, "f(n) returns n metres. ");
+                return fake::Reply{.content = reply, .delayMs = revision && first == firstSlow ? 200 : 0};
+            });
+            engine.census = false;
+            auto a = args(d, engine);
+            a[std::ranges::find(a, "--slots") - a.begin() + 1] = "2";
+            recorded::put(d / "design.md", wideDesign(4));
+            a.push_back("--plan-review");
+            CHECK_EQ(runLlmPlanner(a), 0);
+            auto& revisions = asked.emplace_back();
+            for (const auto& r : engine.requests())
+                if (r.all().contains("# Contracts you must agree with")) revisions.insert(r.all());
+            CHECK_EQ(revisions.size(), std::size_t{4});
+            CHECK(std::ranges::any_of(revisions, [](const std::string& all) { return all.substr(all.find("# Contracts you must agree with")).contains("returns n metres"); }));
+            removeTree(d);
+        }
+        CHECK(asked[0] == asked[1]);
+    }
+    {   // a plan held for want of a review is taken up where it was by the job run again: every reply is given again but the reviews that judged nothing, and
+        // what they then find reaches the authors, whatever order the replies of a batch come in
+        const fs::path d = makeTempDir("module-review-held-resumed");
+        recorded::put(d / "design-brief.md", "Kit: web/app@1\n\nNumbers are whole numbers.\n");
+        const auto paid = [&](const fake::Engine& e) {
+            auto a = args(d, e);
+            a[3] += ",offmachine=1,slots=2";
+            a[std::ranges::find(a, "--slots") - a.begin() + 1] = "2";
+            a.push_back("--plan-review");
+            return a;
+        };
+        const auto authored = [](const fake::Request& r) {
+            const bool first = about(r, "app.alpha");
+            const std::string contract = std::string{first ? "alpha(n) returns n + 1" : "beta(n) returns n * 2"} + (r.all().contains("the unit is not stated") ? " metres" : "") +
+                                         (r.all().contains("zero is not covered") ? ", zero too" : "");
+            return fake::Reply{.content = cards(first ? "app-alpha" : "app-beta", first ? "dev-app-alpha" : "dev-app-beta", "[]", contract), .delayMs = first ? 150 : 0};
+        };
+        std::atomic<int> reviews{0};
+        fake::Engine held([&](const fake::Request& r, int) {
+            if (r.all().contains("# Target Module: ")) return authored(r);
+            if (reviews++ == 0)
+                return fake::Reply{"FINDING | domain | dev-app-alpha, dev-app-beta | blocking | the unit is not stated\nFINDING | brief-errata | brief | major | negative numbers are numbers too\nVERDICT: revise\n"};
+            return fake::Reply{.content = "Tracing the calls", .finish = "length"};
+        });
+        held.census = false;
+        CHECK_EQ(runLlmPlanner(paid(held)), 1);
+        CHECK_EQ(reviews.load(), 3);
+        reviews = 0;
+        fake::Engine again([&](const fake::Request& r, int) {
+            if (r.all().contains("# Target Module: ")) return authored(r);
+            return fake::Reply{reviews++ == 0 ? "FINDING | domain | dev-app-beta | blocking | zero is not covered\nVERDICT: revise\n" : "VERDICT: accept\n"};
+        });
+        again.census = false;
+        CHECK_EQ(runLlmPlanner(paid(again)), 0);
+        CHECK_EQ(again.requestCount(), std::size_t{3});   // the review that was wanting, the card it found fault with, and the review of that
+        const std::string plan = slurp(d / "plan.json");
+        CHECK(plan.contains("alpha(n) returns n + 1 metres") && plan.contains("zero too"));
         removeTree(d);
     }
     {   // the revision that answered a clean round's findings is kept when no later review judged it worse
