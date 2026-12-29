@@ -26,6 +26,7 @@ struct UsageTelemetry
     std::optional<std::int64_t> reviewerTokens;
     std::optional<std::int64_t> wallMs;
     std::optional<double> costUsd;
+    std::string finish;                            ///< how the reply ended, as the provider said it (`replyEnd`); "" when it did not
 };
 
 /// Non-secret engine and adapter provenance recorded with an outcome.

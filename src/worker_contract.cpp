@@ -196,6 +196,7 @@ std::string WorkerOutcome::toJson() const
     writeOptInt(w, "reviewerTokens", usage.reviewerTokens);
     writeOptInt(w, "wallMs", usage.wallMs);
     writeOptDouble(w, "costUsd", usage.costUsd);
+    if (!usage.finish.empty()) w.kv("finish", usage.finish);
     w.endObject();
 
     w.key("toolCalls").beginArray();
@@ -255,6 +256,7 @@ std::expected<WorkerOutcome, std::string> WorkerOutcome::fromJson(std::string_vi
                         else if (uk == "reviewerTokens") out.usage.reviewerTokens = readOptInt(uv);
                         else if (uk == "wallMs") out.usage.wallMs = readOptInt(uv);
                         else if (uk == "costUsd") out.usage.costUsd = readOptDouble(uv);
+                        else if (uk == "finish") out.usage.finish = json::toString(uv);
                     }
                 } else if (key == "toolCalls") {
                     for (auto elem : val.get_array()) {

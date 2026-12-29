@@ -116,7 +116,7 @@ bool providerRefusedRequest(std::string_view error)
 PlanReply planReviewReply(agent::ModelCalls& model, const agent::ModelCall& call, const ChatResult& reply)
 {
     PlanReply said = readPlanReply(reply.content);
-    said.whole = !cutShort(reply.finishReason);
+    said.whole = readReply(reply.finishReason, ReplyNeeds::unbroken).usable();
     // Its findings are then notes; what it did not get to is not judged.
     if (!verdictStands(reply.finishReason, said.verdict != "revise") || (!said.whole && !said.concluded)) said.verdict = "none";
     if (!said.whole || said.verdict == "none") std::erase_if(said.answers, &PriorAnswer::closes);   // nor does it pass what was open before
@@ -501,7 +501,7 @@ std::string reviewModulePlan(PlanningRun& run, ModuleSet& modules, PlanPublisher
                 const std::string did = "call/plan-decide/r" + std::to_string(r);
                 const agent::ModelCall decideCall{did, "plan-decide r" + std::to_string(r), "plan-reviewer", "decide", "reviewer", r, totalCalls};
                 const auto decided = model.ask(reviewEngine, msgs, decideCall, db.tokens, timeoutSec);
-                if (decided && !cutShort(decided->finishReason)) {   // a ruling is a verdict: half of one settles nothing
+                if (decided && readReply(decided->finishReason, ReplyNeeds::unbroken).usable()) {   // a ruling is a verdict: half of one settles nothing
                     std::vector<std::string> rules;
                     std::istringstream in(decided->content);
                     for (std::string line; std::getline(in, line);)

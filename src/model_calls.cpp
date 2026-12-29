@@ -248,11 +248,11 @@ std::expected<ChatResult, std::string> ModelCalls::ask(const EngineProfile& engi
         std::filesystem::remove(lost, ec);   // asked again and answered: nothing was lost, and a job that fails later for its content asks afresh
         (void)sub0platform::writeFile(kept, reply->finishReason + "\n" + reply->content);
     }
-    if (call.keep && reply->finishReason != "length" && !reply->content.empty()) (void)sub0platform::writeFile(passed, reply->finishReason + "\n" + reply->content);
+    if (call.keep && readReply(reply->finishReason, ReplyNeeds::unbroken).usable() && !reply->content.empty()) (void)sub0platform::writeFile(passed, reply->finishReason + "\n" + reply->content);
     if (diagnostics) {
         // The transcript above keeps the reply as the model wrote it; the caller is given it without the reports, which no reader parses or acts on.
         std::vector<HarnessReport> reports = takeHarnessReports(reply->content);
-        if (reply->finishReason == "length")
+        if (!readReply(reply->finishReason, ReplyNeeds::unbroken).usable() && replyEnd(reply->finishReason) != ReplyEnd::declined)
             reports.push_back({"harness", "cut-off", call.role,
                                std::format("the reply reached its limit of {} tokens and was cut off ({})", maxTokens, call.title)});
         (void)publishHarnessReports(*writer_, workflowDir_, {call.role, call.key, engine.name}, reports);

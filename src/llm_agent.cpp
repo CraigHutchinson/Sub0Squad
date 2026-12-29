@@ -236,7 +236,7 @@ static int llmAgent(const std::vector<std::string>& args)
         }
         ++turns;
         recordCall(attemptDir, turn, engine->name, *reply);   // one record per engine call: `run coverage` counts these (backbone review D3)
-        if (reply->finishReason == "aborted") {
+        if (replyEnd(reply->finishReason) == ReplyEnd::stopped) {
             ++aborts;
             ++turnLimit;   // nothing was applied: the re-prompt is not a repair turn
             partialReply.clear();
@@ -275,7 +275,7 @@ static int llmAgent(const std::vector<std::string>& args)
             }
         }
         const auto replyBlocks = parseCanvasReply(reply->content);
-        if (reply->finishReason == "length" && !replyBlocks.error.empty() && continuations < 3) {
+        if (readReply(reply->finishReason, ReplyNeeds::parts).cut() && !replyBlocks.error.empty() && continuations < 3) {
             ++continuations;
             ++turnLimit;
             partialReply = reply->content;
@@ -323,7 +323,7 @@ static int llmAgent(const std::vector<std::string>& args)
                 recordVerdictInStore(runStore, storeDir, itemId, "", attempt, turn, "the reply could not be applied: " + applied.error());
                 std::println("turn {}: reply rejected: {}", turn, applied.error());
                 if (refusedAgain(modelCall, {.kind = "apply-failed", .reason = applied.error(), .reply = reply->content}) || turn == turnLimit) break;
-                continueWith(reply->content, reply->finishReason == "length", "Your reply could not be applied: " + applied.error() + ". " + fileSyntax());
+                continueWith(reply->content, readReply(reply->finishReason, ReplyNeeds::parts).cut(), "Your reply could not be applied: " + applied.error() + ". " + fileSyntax());
                 continue;
             }
             files = draft.files();
@@ -344,7 +344,7 @@ static int llmAgent(const std::vector<std::string>& args)
             const std::string none = "no usable files in the reply (finish " + reply->finishReason + ")";
             recordVerdictInStore(runStore, storeDir, itemId, "", attempt, turn, none);
             if (refusedAgain(modelCall, {.kind = "empty-files", .reason = none, .reply = reply->content}) || turn == turnLimit) break;
-            continueWith(reply->content, reply->finishReason == "length", std::string{reply->finishReason == "length" ? "Your reply was cut off at the token limit before it finished. Write less: shorter code, no comments, fewer helpers. " : ""} + "Your reply contained none of the requested files. " + fileSyntax());
+            continueWith(reply->content, readReply(reply->finishReason, ReplyNeeds::parts).cut(), std::string{readReply(reply->finishReason, ReplyNeeds::parts).cut() ? "Your reply was cut off at the token limit before it finished. Write less: shorter code, no comments, fewer helpers. " : ""} + "Your reply contained none of the requested files. " + fileSyntax());
             continue;
         }
         model.accepted(modelCall);   // files the tests can judge: what they say of them is no refusal
@@ -389,7 +389,7 @@ static int llmAgent(const std::vector<std::string>& args)
         const std::size_t budget = turnBudget(*engine, maxTokens), before = count(convo[0].content) + count(convo[1].content);
         const std::size_t room = budget > before ? budget - before : 0, floor = scale->tokens(std::string(800, ' ')) * currentFiles.size();
         const std::string gateText = fitText(lastGate, windowRoom(engine->contextTokens, 16));
-        const Composed composed = compose({{"lead", std::string{reply->finishReason == "length" ? "Your reply was cut off at the token limit, so the file is incomplete. " : ""} +
+        const Composed composed = compose({{"lead", std::string{readReply(reply->finishReason, ReplyNeeds::parts).cut() ? "Your reply was cut off at the token limit, so the file is incomplete. " : ""} +
                                                         (leftOut.empty() ? std::string{} : "Not applied from your reply:\n" + leftOut) + "Your files were checked by running the tests and failed:\n", 9, 0, {}},
                                            {"gate", gateText, 2, 0, {}},
                                            {"view", draftsAt(room), 1, floor, draftsAt},

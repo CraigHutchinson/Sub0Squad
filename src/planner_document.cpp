@@ -111,15 +111,14 @@ int planAsDocument(PlanningRun& run)
         for (int n = 1; std::getline(in, line); ++n) out += std::to_string(n) + "| " + line + "\n";
         return out;
     };
-    // The document as the model last wrote it, from a reply's pieces: the plan JSON (mended when strict parsing fails) with the scaffold taken out into files.
-    const auto toDocument = [&](const std::string& rawJson, const std::string& fullReplyBody, std::vector<PlanFile> files) {
+    // The document as the model last wrote it, from a reply's pieces: the plan JSON (`jsonObject`) with the scaffold taken out into files.
+    const auto toDocument = [&](std::string jsonText, std::vector<PlanFile> files) {
         doc.clear();
-        std::string jsonText = rawJson;
         if (auto parsed = Plan::fromJson(jsonText)) {
             for (const auto& f : parsed->scaffold) if (std::none_of(files.begin(), files.end(), [&](const PlanFile& g) { return g.path == f.path; })) files.push_back(f);
             parsed->scaffold.clear();
             jsonText = parsed->toJson();
-        } else if (const std::string fixed = repairJson(fullReplyBody); !fixed.empty()) jsonText = fixed;
+        }
         doc["plan.json"] = layoutJson(jsonText) + "\n";
         for (const auto& f : files) doc[f.path] = f.content;
     };
@@ -187,7 +186,7 @@ int planAsDocument(PlanningRun& run)
         std::vector<std::string> problems;
         std::string withoutBlocks;
         std::vector<PlanFile> blocks = extractFileBlocks(reply->content, withoutBlocks);
-        std::string json = extractJsonObject(withoutBlocks);
+        std::string json = jsonObject(withoutBlocks);
         bool edited = false;
         if (onlyReads) {   // past the allowance
             readAllowanceSpent = true;
@@ -209,22 +208,16 @@ int planAsDocument(PlanningRun& run)
             }
         }
         if (edited) {   // rebuild the plan from the edited document
-            json = doc["plan.json"];
+            json = jsonObject(doc["plan.json"]);
             blocks.clear();
             for (const auto& [path, text] : doc) if (path != "plan.json") blocks.push_back({path, text});
             withoutBlocks = json;
         } else if (!haveDocument || problems.empty()) {   // a first reply, or a whole new plan: the old document is replaced
-            if (reply->finishReason == "length") problems.push_back("the reply was cut off at the token limit: reply with the complete JSON object again, keeping every item, rule and example, with nothing said twice and no commentary");
+            if (const ReadReply read = readReply(reply->finishReason, ReplyNeeds::ended); !read.usable()) problems.push_back(read.refusal + ": reply with the complete JSON object again, keeping every item, rule and example, with nothing said twice and no commentary");
             else if (json.empty()) problems.push_back("the reply holds no JSON object: reply with ONE plan-4 JSON object and nothing else");
         }
         if (problems.empty()) {
             auto plan = Plan::fromJson(json);
-            if (!plan)
-                if (const std::string fixed = repairJson(withoutBlocks); !fixed.empty())
-                    if (auto again = Plan::fromJson(fixed)) {
-                        plan = std::move(again);
-                        std::println(stderr, "llm-planner: turn {}: the JSON was mended (quotes escaped, brackets closed)", turn);
-                    }
             if (!plan) problems.push_back("the plan is refused: " + plan.error() + (plan.error().find("not valid JSON") != std::string::npos
                     ? ". Check the JSON: every string on ONE line with no double quote inside it (use single quotes), commas between all fields and items, 'reasons' is a list of short sentences only, and every item (id, title, goal, files, deps, complexity, card, gate) goes inside the 'items' list" : ""));
             else {
@@ -352,7 +345,7 @@ int planAsDocument(PlanningRun& run)
                 for (const auto& f : plan->scaffold) doc[f.path] = f.content;
                 haveDocument = true;
             }
-            if (!plan && !edited) { toDocument(json, withoutBlocks, blocks); haveDocument = true; }   // not even a plan: repair the raw text
+            if (!plan && !edited) { toDocument(json, blocks); haveDocument = true; }   // not even a plan: repair the raw text
         }
         if (!haveDocument) {   // nothing to edit (no JSON at all, or cut off): the request is asked again with the reasons
             std::string again = user + "\n\nAn earlier reply was refused for these reasons; write the COMPLETE plan again, fixing them:\n";

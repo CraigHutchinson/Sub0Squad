@@ -324,8 +324,25 @@ int main()
             const auto ruled = contractChangeFromJson(slurp(d / "nodes" / "test-games" / "pass-2" / "contract.json"));
             CHECK(ruled && ruled->decision == "revised" && ruled->amends.size() == 1u);
         }
+        // The planner's JSON reader is every architect mode's: a quote left bare in a string is mended.
+        CHECK_EQ(ask("answer-quoted", "{\"decision\":\"declined\",\"answer\":\"Test \"getScore()\" only.\",}", prompt, result, card), 0);
+        CHECK(result.contains("getScore()"));
         CHECK(ask("answer-useless", "I am not sure.", prompt, result, card) != 0);
         CHECK(result.empty() && card.empty());
+        {   // an answer cut off at its limit is asked for again as that, though what arrived could be mended into one that parses
+            const fs::path d = makeTempDir("answer-cut"), runDir = d / "run";
+            adoptKits(d);
+            recorded::put(d / "plan.json", slurp(fixture / "plan.json"));
+            std::string text = slurp(fixture / "request.txt");
+            CHECK(recordConcerns(d, "test-games", 1, "test-games", 0, takeConcerns(text)));
+            fs::create_directories(runDir);
+            setRunDir(runDir.string());
+            fake::Engine engine({{"{\"decision\":\"declined\",\"answer\":\"Do not test the", "length"}, {"{\"decision\":\"declined\",\"answer\":\"Do not test the ball.\"}"}});
+            CHECK_EQ(runLlmArchitect({"--mode", "answer", "--workflow-dir", d.string(), "--item", "test-games", "--attempt", "2", "--engine", engine.profile(), "--timeout", "30"}), 0);
+            setRunDir("");
+            CHECK(engine.requestCount() == 2 && engine.requests()[1].last().contains("cut off at its limit"));
+            CHECK(slurp(runDir / "result.json").contains("Do not test the ball."));
+        }
     }
     {   // The card rewriter is given the evidence (the games case: two attempts that wrote nothing left it with none), and the acceptance lines its new
         // card does not keep are reported.

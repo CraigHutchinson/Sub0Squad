@@ -716,7 +716,7 @@ VisualReading readVisualReview(const std::string& content, const std::string& fi
     }
     const std::string findings = fOut.str();
     const int score = std::max(visualSeverityScore(findings), verdictFail ? 1 : 0);
-    if (!verdictStands(finishReason, score == 0)) { out.judged = false; out.notRun = "the review was cut off at its limit"; return out; }
+    if (!verdictStands(finishReason, score == 0)) { out.judged = false; out.notRun = readReply(finishReason, ReplyNeeds::unbroken).refusal; return out; }
     if (!out.judged) { out.notRun = "the review gave no VISUAL_VERDICT line"; return out; }
     out.findings = findings;
     out.severityScore = score;

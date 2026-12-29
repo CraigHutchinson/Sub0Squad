@@ -2926,7 +2926,7 @@ Write only the files you are asked for: an edit or a FILE block naming any other
 Request: write a word counting library in C++
 
 You wrote the plan below (as files; `N| ` is a line number, not part of the file). It was refused for these reasons:
-- the plan is refused: plan is not valid JSON of the expected shape (at item #11 ('test-page'), field 'deps'): TAPE_ERROR: The JSON document has an improper structure: missing or superfluous commas, braces, missing keys, etc.  This is a fatal and unrecoverable error.. Check the JSON: every string on ONE line with no double quote inside it (use single quotes), commas between all fields and items, 'reasons' is a list of short sentences only, and every item (id, title, goal, files, deps, complexity, card, gate) goes inside the 'items' list
+- the plan is refused: plan is not valid JSON of the expected shape (at item #12 ('dev-page'), field 'card'.context): TAPE_ERROR: The JSON document has an improper structure: missing or superfluous commas, braces, missing keys, etc.  This is a fatal and unrecoverable error.. Check the JSON: every string on ONE line with no double quote inside it (use single quotes), commas between all fields and items, 'reasons' is a list of short sentences only, and every item (id, title, goal, files, deps, complexity, card, gate) goes inside the 'items' list
 
 Fix exactly these problems with the SMALLEST edits; do not rewrite what is right. A missing bracket is an insert at that line. A new file (for example a header) is a === FILE: path === block. The `=== path ===` and `=== END path ===` lines around each file below only show where it starts and ends: they are not reply forms.
 
@@ -2999,7 +2999,7 @@ Write only the files you are asked for: an edit or a FILE block naming any other
 Request: write a word counting library in C++
 
 You wrote the plan below (as files; `N| ` is a line number, not part of the file). It was refused for these reasons:
-- the plan is refused: plan is not valid JSON of the expected shape (at item #11 ('test-page'), field 'deps'): TAPE_ERROR: The JSON document has an improper structure: missing or superfluous commas, braces, missing keys, etc.  This is a fatal and unrecoverable error.. Check the JSON: every string on ONE line with no double quote inside it (use single quotes), commas between all fields and items, 'reasons' is a list of short sentences only, and every item (id, title, goal, files, deps, complexity, card, gate) goes inside the 'items' list
+- the plan is refused: plan is not valid JSON of the expected shape (at item #12 ('dev-page'), field 'card'.context): TAPE_ERROR: The JSON document has an improper structure: missing or superfluous commas, braces, missing keys, etc.  This is a fatal and unrecoverable error.. Check the JSON: every string on ONE line with no double quote inside it (use single quotes), commas between all fields and items, 'reasons' is a list of short sentences only, and every item (id, title, goal, files, deps, complexity, card, gate) goes inside the 'items' list
 
 Fix exactly these problems with the SMALLEST edits; do not rewrite what is right. A missing bracket is an insert at that line. A new file (for example a header) is a === FILE: path === block. The `=== path ===` and `=== END path ===` lines around each file below only show where it starts and ends: they are not reply forms.
 
@@ -3076,7 +3076,7 @@ The lines you asked to read:
 Request: write a word counting library in C++
 
 You wrote the plan below (as files; `N| ` is a line number, not part of the file). It was refused for these reasons:
-- the plan is refused: plan is not valid JSON of the expected shape (at item #11 ('test-page'), field 'deps'): TAPE_ERROR: The JSON document has an improper structure: missing or superfluous commas, braces, missing keys, etc.  This is a fatal and unrecoverable error.. Check the JSON: every string on ONE line with no double quote inside it (use single quotes), commas between all fields and items, 'reasons' is a list of short sentences only, and every item (id, title, goal, files, deps, complexity, card, gate) goes inside the 'items' list
+- the plan is refused: plan is not valid JSON of the expected shape (at item #12 ('dev-page'), field 'card'.context): TAPE_ERROR: The JSON document has an improper structure: missing or superfluous commas, braces, missing keys, etc.  This is a fatal and unrecoverable error.. Check the JSON: every string on ONE line with no double quote inside it (use single quotes), commas between all fields and items, 'reasons' is a list of short sentences only, and every item (id, title, goal, files, deps, complexity, card, gate) goes inside the 'items' list
 
 Fix exactly these problems with the SMALLEST edits; do not rewrite what is right. A missing bracket is an insert at that line. A new file (for example a header) is a === FILE: path === block. The `=== path ===` and `=== END path ===` lines around each file below only show where it starts and ends: they are not reply forms.
 

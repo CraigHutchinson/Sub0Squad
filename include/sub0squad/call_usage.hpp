@@ -5,6 +5,8 @@
 /// names, so every engine kind (a completion engine, a priced bridge, a command-line worker) reports the same things in the same way and a run on
 /// one model can be set beside a run on another (validation/run_kpis.py).
 
+#include "sub0squad/reply.hpp"
+
 #include <string_view>
 
 namespace sub0squad {
@@ -27,12 +29,13 @@ struct CallUsage
     double tokensIn = 0, tokensOut = 0, tokensCached = 0, tokensCacheWrite = 0, costUsd = 0;
     double calls = 0, cutOff = 0, refused = 0, replayed = 0;
 
-    /// One answered call; `finish` is its OpenAI finish reason ("length" when cut off, "content_filter" when declined).
+    /// One answered call; `finish` is its finish reason (`replyEnd`). One that ran past its limit counts as cut off, joined or not.
     void add(double in, double out, double cached, double cacheWrite, double cost, std::string_view finish)
     {
         tokensIn += in; tokensOut += out; tokensCached += cached; tokensCacheWrite += cacheWrite; costUsd += cost; ++calls;
-        if (finish == "length") ++cutOff;
-        else if (finish == "content_filter" || finish == "refusal") ++refused;
+        const ReplyEnd end = replyEnd(finish);
+        if (end == ReplyEnd::cut || end == ReplyEnd::continued) ++cutOff;
+        else if (end == ReplyEnd::declined) ++refused;
     }
     /// Says every total as a job metric.
     void report() const;

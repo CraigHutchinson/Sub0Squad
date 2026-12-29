@@ -181,7 +181,7 @@ planner_document|planned with the BAR NOT MET: best expected spee
 planner_document|the plan is refused: 'given' is for the owner's 
 planner_document|the plan is valid but too serial: its expected s
 planner_document|the reply holds no JSON object: reply with ONE p
-planner_document|the reply was cut off at the token limit: reply 
+planner_document|: reply with the complete JSON object again, kee
 planner_modules|index.html, which you stub; a script of its own,
 planner_modules|llm-planner: per-module '{}': the dependency on 
 planner_modules|llm-planner: warning: {} needs from {}, which ha

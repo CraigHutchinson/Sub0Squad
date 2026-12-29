@@ -826,7 +826,7 @@ int runCanvasAttempt(const AttemptContext& a)
         lastFinish = reply->finishReason;
         std::println("canvas turn {}: {} prompt tokens, {} completion tokens, finish={}", call, reply->promptTokens, reply->completionTokens, reply->finishReason);
 
-        if (reply->finishReason == "aborted" && runaway.kind == "thinking-loop") {   // a loop in the thinking: rolled back to where it began, then decided
+        if (replyEnd(reply->finishReason) == ReplyEnd::stopped && runaway.kind == "thinking-loop") {   // a loop in the thinking: rolled back to where it began, then decided
             if (++thinkingStops > 1) ++spent;
             const std::string& r = reply->reasoning.size() >= reasoningSoFar.size() ? reply->reasoning : reasoningSoFar;
             carriedReasoning = tailAtLine(r.substr(0, std::min(runaway.keep, r.size())), kCarriedReasoningChars);
@@ -837,7 +837,7 @@ int runCanvasAttempt(const AttemptContext& a)
             events::note("thinking loop stopped and carried over");
             continue;
         }
-        if (reply->finishReason == "aborted" && runaway.kind == "thinking") {   // stopped thinking: kept, and written down next turn (the verdict stands)
+        if (replyEnd(reply->finishReason) == ReplyEnd::stopped && runaway.kind == "thinking") {   // stopped thinking: kept, and written down next turn (the verdict stands)
             if (++thinkingStops > 1) ++spent;
             carriedReasoning = tailAtLine(reply->reasoning, kCarriedReasoningChars);
             decideNext = true;
@@ -846,7 +846,7 @@ int runCanvasAttempt(const AttemptContext& a)
             events::note("thinking stopped and carried over");
             continue;
         }
-        if (reply->finishReason == "aborted") {   // cancelled while streaming: nothing is applied, the worker is told exactly what to do instead
+        if (replyEnd(reply->finishReason) == ReplyEnd::stopped) {   // cancelled while streaming: nothing is applied, the worker is told exactly what to do instead
             if (++aborts > freeAborts) ++spent;   // only a scope stop or a loop gets here once the free aborts are used
             loopStreak = runaway.kind == "repeat" ? loopStreak + 1 : 0;
             partial.clear();
@@ -905,7 +905,7 @@ int runCanvasAttempt(const AttemptContext& a)
                     continue;
                 }
             }
-            if (reply->finishReason == "length") {
+            if (readReply(reply->finishReason, ReplyNeeds::parts).cut()) {
                 ++plans;
                 decideNext = true;
                 if (first != std::string::npos) carriedPlan = text.substr(first + 1);
@@ -914,7 +914,7 @@ int runCanvasAttempt(const AttemptContext& a)
                 continue;
             }
         }
-        if (reply->finishReason == "length" && continuations < freeContinuations && (text.find("=== EDIT:") != std::string::npos || text.find("=== FILE:") != std::string::npos)) {
+        if (readReply(reply->finishReason, ReplyNeeds::parts).cut() && continuations < freeContinuations && (text.find("=== EDIT:") != std::string::npos || text.find("=== FILE:") != std::string::npos)) {
             ++continuations;
             partial = text;
             recordVerdictInStore(runStore, storeDir, a.itemId, "", a.attempt, call, "cut off at the token limit after " + std::to_string(text.size()) + " characters: asked to continue (continuation " + std::to_string(continuations) + ")");
@@ -989,9 +989,9 @@ int runCanvasAttempt(const AttemptContext& a)
                 continue;
             }
             ++spent;
-            const bool cutThinking = reply->finishReason == "length" && !reply->reasoning.empty() && text.find("=== ") == std::string::npos;
+            const bool cutThinking = readReply(reply->finishReason, ReplyNeeds::parts).cut() && !reply->reasoning.empty() && text.find("=== ") == std::string::npos;
             if (cutThinking) { carriedReasoning = tailAtLine(reply->reasoning, kCarriedReasoningChars); decideNext = true; }   // kept, not thrown away
-            verdict = std::string{reply->finishReason == "length" ? "Your reply was cut off at the token limit before it held an edit. Write less. " : ""} + "Your reply held no transaction. Reply with one transaction (the forms above) and nothing else.";
+            verdict = std::string{readReply(reply->finishReason, ReplyNeeds::parts).cut() ? "Your reply was cut off at the token limit before it held an edit. Write less. " : ""} + "Your reply held no transaction. Reply with one transaction (the forms above) and nothing else.";
             recordVerdictInStore(runStore, storeDir, a.itemId, "", a.attempt, call, "no transaction in the reply (finish " + reply->finishReason + ")" + (cutThinking ? "; its reasoning is carried into the next turn" : ""));
             if (stopped(model.refused(modelCall, {.kind = "no-transaction", .reason = verdict, .reply = text}), call, "reply without a transaction", verdict)) break;
             continue;

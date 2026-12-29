@@ -900,9 +900,8 @@ int runCliAgent(const std::vector<std::string>& args)
     // What the provider said it used: the daemon's ledger reads these, as it does a completion job's (none said: the record stays at 0).
     if (const UsageTelemetry& u = outcome.usage; u.promptTokens || u.completionTokens) {   // one request (squad_adapter.py, or the claude command line)
         CallUsage usage;
-        const std::string_view finish = outcome.errorDetail.contains("(refusal)") ? "refusal" : outcome.errorDetail.contains("cut off") ? "length" : "stop";
         usage.add(static_cast<double>(u.promptTokens.value_or(0)), static_cast<double>(u.completionTokens.value_or(0)), static_cast<double>(u.cachedTokens.value_or(0)),
-                  static_cast<double>(u.cacheWriteTokens.value_or(0)), u.costUsd.value_or(0.0), finish);
+                  static_cast<double>(u.cacheWriteTokens.value_or(0)), u.costUsd.value_or(0.0), u.finish);
         usage.report();
     }
     (void)sub0platform::writeFile(fs::path{artifacts} / "outcome.json", outcome.toJson() + "\n");

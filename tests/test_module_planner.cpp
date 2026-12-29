@@ -1226,6 +1226,18 @@ int main()
         CHECK_EQ(raised.requestCount(), std::size_t{1});   // the review the cap stopped
         removeTree(d);
     }
+    {   // Cards cut off at the reply's limit are asked for again as that, never taken as mended from what arrived; one joined from several turns is whole enough.
+        const fs::path d = makeTempDir("module-cards-cut");
+        std::atomic<int> alphaAsked{0};
+        fake::Engine engine([&](const fake::Request& r, int) {
+            if (about(r, "app.beta")) return fake::Reply{.content = beta, .finish = "continued"};
+            return alphaAsked++ == 0 ? fake::Reply{.content = alpha, .finish = "length"} : fake::Reply{alpha};
+        });
+        engine.census = false;
+        CHECK_EQ(runLlmPlanner(args(d, engine)), 0);
+        CHECK(engine.requestCount() == 3 && std::ranges::any_of(engine.requests(), [](const fake::Request& r) { return r.last().contains("was cut off at its limit of"); }));
+        removeTree(d);
+    }
     {   // Round 6: a call lost and then answered leaves nothing lost: a planning job that fails later for what was said asks afresh when run again
         const fs::path d = makeTempDir("module-cards-survived");
         const auto paid = [&](const fake::Engine& e) {

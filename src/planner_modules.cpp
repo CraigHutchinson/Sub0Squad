@@ -348,19 +348,16 @@ int planPerModule(PlanningRun& run)
                 const std::scoped_lock lk(sharedMu);
                 if (!authored[idx].devItem.id.empty()) before = authored[idx];
             }
-            const std::string rawJson = extractJsonObject(withoutBlocks);
+            const std::string rawJson = jsonObject(withoutBlocks);
             if (rawJson.empty()) return std::unexpected(std::string{"missing JSON object"});
             const std::size_t itemsPos = rawJson.find("\"items\"");
             if (itemsPos == std::string::npos) return std::unexpected(std::string{"missing items array"});
             const std::size_t arrOpen = rawJson.find('[', itemsPos);
             const std::size_t arrClose = rawJson.rfind(']');
             if (arrOpen == std::string::npos || arrClose == std::string::npos || arrClose <= arrOpen) return std::unexpected(std::string{"malformed items array"});
-            std::string itemsRead = "{\"schema\":\"plan-4\",\"task\":\"t\",\"kit\":\"" + kitId + "\",\"project\":\"app\",\"reasons\":[\"m\"],\"limitations\":[],\"items\":["
+            const std::string itemsRead = "{\"schema\":\"plan-4\",\"task\":\"t\",\"kit\":\"" + kitId + "\",\"project\":\"app\",\"reasons\":[\"m\"],\"limitations\":[],\"items\":["
                                         + rawJson.substr(arrOpen + 1, arrClose - arrOpen - 1) + "]}";
             auto parsed = Plan::read(itemsRead);
-            if (!parsed)
-                if (std::string fixed = repairJson(itemsRead); !fixed.empty())
-                    if (parsed = Plan::read(fixed); parsed) itemsRead = std::move(fixed);
             if (!parsed) return std::unexpected(parsed.error());
             if (parsed->items.size() != 2) return std::unexpected(std::string{"expected 2 items"});
             WorkItem& ti = parsed->items[0];
@@ -499,7 +496,8 @@ int planPerModule(PlanningRun& run)
             const agent::ModelCall call{"call/planner/mod-" + slug + "/a" + std::to_string(attempt), "planner " + m.id, "planner", m.id, "planner", attempt, callNum};
             const auto reply = model.ask(*engine, msgs, call, b.tokens, timeoutSec);
             if (reply) {
-                auto cards = cardsFrom(reply->content, hollowAsked);
+                const ReadReply read = readReply(reply->finishReason, ReplyNeeds::ended, b.tokens);
+                auto cards = read.usable() ? cardsFrom(reply->content, hollowAsked) : std::unexpected(read.refusal + ": give both cards whole, in fewer words");
                 if (cards) {
                     if (reviewNotes.empty()) { writeFile(kept, reply->content); noteLacked(idx, reply->content); }
                     else if (const auto said = disputesIn(reply->content); !said.empty()) {

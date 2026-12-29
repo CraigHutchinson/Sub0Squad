@@ -324,7 +324,7 @@ static int llmDesigner(const std::vector<std::string>& args)
                                                          std::format("ideate-r{}", round), "designer", 1, calls, true}, limit, timeoutSec);
             if (!reply) { std::println(stderr, "llm-designer: ideate round {}: {}", round, reply.error()); return 2; }
             std::string text = reply->content;
-            const bool truncated = cutShort(reply->finishReason);
+            const bool truncated = !readReply(reply->finishReason, ReplyNeeds::unbroken).usable();
             if (truncated) {
                 if (const auto nl = text.rfind('\n'); nl != std::string::npos && nl > text.size() / 2) text.resize(nl);
                 std::println(stderr, "llm-designer: ideate round {} reached per-round cap ({} tokens); converging with brainstorm so far", round, limit);
@@ -433,7 +433,7 @@ static int llmDesigner(const std::vector<std::string>& args)
             }
             // Every fault of the division is said at once: it has one retry.
             std::vector<std::string> slips;
-            if (reply->finishReason == "length") slips.push_back("it was cut off at its limit, so its last sections are missing: say less about each module");
+            if (readReply(reply->finishReason, ReplyNeeds::parts).cut()) slips.push_back("it was cut off at its limit, so its last sections are missing: say less about each module");
             if (children.empty()) slips.push_back("it has no `## " + parent.id + ".<name>` section");
             for (const auto& c : children)
                 if (!parent.provides.empty() && c.provides == parent.provides && c.observable == parent.observable)
@@ -499,7 +499,7 @@ static int llmDesigner(const std::vector<std::string>& args)
             }
             if (!problem.empty()) {
                 refused = division;
-                if (reply->finishReason == "length" && !children.empty()) children.pop_back();   // the one it was cut off in
+                if (readReply(reply->finishReason, ReplyNeeds::parts).cut() && !children.empty()) children.pop_back();   // the one it was cut off in
                 before = std::exchange(children, {});
                 if (model.refused(call, {.kind = "design-refused", .reason = problem, .reply = reply->content}) >= agent::kRefusalsToStop) break;
             }
@@ -575,7 +575,7 @@ static int llmDesigner(const std::vector<std::string>& args)
             const std::vector<ChatMessage> pMsgs{{"system", renderPrompt("designer/polish-system", scoped)}, {"user", pUser}};
             const auto pReply = model.ask(*engine, pMsgs, {std::format("call/designer/polish/r{}", pr), std::format("designer polish r{}", pr), "designer",
                                                            std::format("polish-r{}", pr), "designer", 1, calls}, replyLimit(pMsgs), timeoutSec);
-            if (!pReply || pReply->content.empty() || pReply->finishReason == "length") break;   // a cut revision would pass for a shorter brief
+            if (!pReply || pReply->content.empty() || !readReply(pReply->finishReason, ReplyNeeds::unbroken).usable()) break;   // a cut or joined revision would pass for a shorter brief
             std::string trimmed = pReply->content;
             allReviews += (allReviews.empty() ? "" : "\n\n---\n\n") + trimmed + "\n";
             (void)keepArtefact(dir, artefact::designReview, {}, allReviews, "designer-polish", latestKey(dir, artefact::design));

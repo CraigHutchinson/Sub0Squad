@@ -109,14 +109,6 @@ std::string cardText(const WorkItem& it)
     return o.str();
 }
 
-// First balanced-looking JSON object in a reply (the model may add prose or fences around it).
-std::string extractJson(const std::string& reply)
-{
-    const auto a = reply.find('{');
-    const auto b = reply.rfind('}');
-    return a == std::string::npos || b == std::string::npos || b < a ? std::string{} : reply.substr(a, b - a + 1);
-}
-
 /// The job's result, carried into the journal by the shim: what the workflow engine hands the tester.
 bool publishDecision(const std::string& decision, const std::string& answer)
 {
@@ -748,15 +740,17 @@ static int llmArchitect(const std::vector<std::string>& args)
         events::progress(turn, kTurns + 1, turn == 0 ? "waiting for the engine" : "repairing");
         const agent::ModelCall call{"call/" + itemId + "/a" + std::to_string(attempt) + "/architect-" + mode + "/t" + std::to_string(turn), itemId + " " + mode + " t" + std::to_string(turn),
                                     itemId, "architect-" + mode, "architect", attempt, turn};
-        auto reply = calls.ask(ep, convo, call, replyBudget(ep, convo, 0, answerTokens).tokens, timeoutSec);
+        const int limit = replyBudget(ep, convo, 0, answerTokens).tokens;
+        auto reply = calls.ask(ep, convo, call, limit, timeoutSec);
         if (!reply) {
             std::println(stderr, "llm-architect: engine call failed: {}", reply.error());
             if (hearing && hearing->ruled() && !agent::providerStopped()) break;   // what was ruled before it stands
             return 2;
         }
-        const std::string json = extractJson(reply->content);
+        const std::string json = jsonObject(reply->content);
         std::string error;
-        if (json.empty()) error = "the reply contained no JSON object";
+        if (const ReadReply read = readReply(reply->finishReason, ReplyNeeds::ended, limit); !read.usable()) error = read.refusal + ": say less and give the whole object";
+        else if (json.empty()) error = "the reply contained no JSON object";
         else if (mode == "repair-review") {
             if (!publishResult(json)) return 1;
             calls.verdict(call, "repair proposal submitted for harness validation");

@@ -1,5 +1,6 @@
 // Streaming completions (docs/PORTAL transcript follow): a fake engine sends server-sent events in chunked pieces, one event split across two chunks, with pauses.
 // The sink must see the pieces as they arrive (before the server has finished), the result must equal the non-streaming one, and an error status must be reported.
+#include "sub0squad/call_usage.hpp"
 #include "check.hpp"
 #include "fake_engine.hpp"
 #include "sub0squad/engine.hpp"
@@ -155,7 +156,6 @@ int main()
         CHECK_EQ(replyBudget(*EngineProfile::parse("e=http://127.0.0.1:1/v1,ctx=64000"), plain, 0).promptEstimate, 8000);
         CHECK_EQ(replyBudget(*EngineProfile::parse("e=http://127.0.0.1:1/v1,ctx=64000,offmachine=1"), plain, 0).promptEstimate, 10000);
         CHECK_EQ(replyBudget(*EngineProfile::parse("e=http://127.0.0.1:1/v1,ctx=64000,offmachine=1,cpt=4"), plain, 0).promptEstimate, 6000);
-        CHECK(cutShort("length") && cutShort("continued") && !cutShort("stop"));
         CHECK_EQ(replyBudget(*EngineProfile::parse("e=http://127.0.0.1:1/v1,ctx=64000,reply=8000"), asked, 0, 2500).tokens, 8000);
         // A role that is not a worker may write what its model can in one reply, however small the run's cap; the window and `reply=` still hold.
         const auto longest = [&](const std::string& keys, int runCap) { return longReplyBudget(*EngineProfile::parse("e=http://127.0.0.1:1/v1,ctx=400000" + keys), plain, runCap).tokens; };
@@ -164,7 +164,26 @@ int main()
         CHECK(longest(",model=m", 0) > 300000);
         // A verdict stands in a whole reply; in one continued past its limit only when it asks for work; never in one cut off.
         CHECK(verdictStands("stop", true) && verdictStands("stop", false) && !verdictStands("continued", true) && verdictStands("continued", false));
-        CHECK(!verdictStands("length", true) && !verdictStands("length", false));
+        for (const char* unread : {"length", "aborted", "content_filter", "refusal"}) CHECK(!verdictStands(unread, true) && !verdictStands(unread, false));
+        // What each finish serves: an unbroken answer, one that came to its end, parts that stand alone.
+        struct { const char* finish; bool unbroken, ended, parts; const char* says; } const ends[] = {
+            {"stop", true, true, true, ""}, {"continued", false, true, true, "joined from several turns"}, {"length", false, false, true, "cut off at its limit of 2500 tokens"},
+            {"aborted", false, false, true, "stopped before its end"}, {"content_filter", false, false, false, "declined"}};
+        for (const auto& e : ends) {
+            const auto needs = [&](ReplyNeeds what) { return readReply(e.finish, what, 2500); };
+            CHECK(needs(ReplyNeeds::unbroken).usable() == e.unbroken && needs(ReplyNeeds::ended).usable() == e.ended && needs(ReplyNeeds::parts).usable() == e.parts);
+            CHECK(needs(ReplyNeeds::unbroken).refusal.contains(e.says));
+            CHECK_EQ(needs(ReplyNeeds::parts).cut(), std::string_view{e.finish} == "length");
+            CallUsage used;
+            used.add(1, 1, 0, 0, 0, e.finish);
+            CHECK(used.cutOff == (std::string_view{e.finish} == "length" || std::string_view{e.finish} == "continued") && used.refused == (std::string_view{e.finish} == "content_filter"));
+        }
+        // One JSON reader, slips mended (what each architect mode and the planner reads by).
+        CHECK_EQ(jsonObject("Here: ```json\n{\"a\": {\"b\": 1}}\n``` done"), "{\"a\": {\"b\": 1}}");
+        CHECK_EQ(jsonObject("{\"a\": \"say \"hi\" now\", \"b\": [1, 2,],}"), "{\"a\": \"say \\\"hi\\\" now\", \"b\": [1, 2]}");
+        CHECK_EQ(jsonObject("{\"a\": [1, 2"), "{\"a\": [1, 2]}");
+        CHECK_EQ(jsonObject("{\"a\": 1} and {then} some"), "{\"a\": 1}");
+        CHECK(jsonObject("no object here").empty() && jsonObject("} {").starts_with("{"));
         ChatResult said;
         said.finishReason = "length";
         const auto cut = wholeReply(said, 2500);

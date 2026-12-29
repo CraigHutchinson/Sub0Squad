@@ -8,6 +8,8 @@
 /// The HTTP client is deliberately tiny (loopback only, Connection: close, no TLS); it sits behind this header so the Boost.Beast
 /// stack of DECISIONS 18 can replace it without touching callers.
 
+#include "sub0squad/reply.hpp"
+
 #include <cstddef>
 #include <expected>
 #include <filesystem>
@@ -117,14 +119,6 @@ struct ReplyBudget
 /// The characters per token a prompt is estimated at before it is sent: the profile's measured `cpt=`, else 3, else for a hosted model, whose tokeniser cannot
 /// be asked, 2.4 (measured on a plan of 800,000 characters).
 [[nodiscard]] double promptCharsPerToken(const EngineProfile& engine);
-/// Whether a reply that ended this way is not the model's one whole answer: cut off at its limit (`length`), or continued past it by the provider's own tool
-/// and stitched together (`continued`). Such a reply may be kept for what it wrote; whether a verdict in it counts is `verdictStands`'s to say.
-[[nodiscard]] bool cutShort(std::string_view finishReason);
-/// Whether the verdict line a reply gives may be acted on, `passes` being whether it lets the work through. A whole reply's always; one cut off, never. One
-/// continued past its limit came to its end, so what it asks for is asked (tennis-haiku-full-1: three finished plan reviews were thrown away, and the plan
-/// held for want of one); but a finding may have been lost where its turns were joined, so it never passes anything. The one owner of the rule, for every
-/// role that judges.
-[[nodiscard]] bool verdictStands(std::string_view finishReason, bool passes);
 /// `replyBudget` for a role that is not a worker. The run's cap (`--max-tokens`) is a worker's: a reply past it means the item is too big and is divided. No
 /// other role's work can be divided by its reply's length, and each reasons before it answers, so under a run's cap theirs is the most the model writes in one
 /// reply: `reply=` when the profile states it, 128,000 for a Claude model, else 48,000. A failsafe, not a size (calc-8: a check judge that reasoned through
@@ -133,8 +127,8 @@ struct ReplyBudget
 /// `engine` for asking again what it did not finish: without reasoning, and at low effort for a model that reasons whatever it is told (the hosted bridges
 /// read the effort alone). The same request sent as it was would be cut off the same way.
 [[nodiscard]] EngineProfile inBrief(EngineProfile engine);
-/// `reply` for a role that needs all of it: one cut short (`cutShort`) is an error that says so, never a shorter answer.
-[[nodiscard]] std::expected<ChatResult, std::string> wholeReply(std::expected<ChatResult, std::string> reply, int limit);
+/// `reply` for a role that needs all of it: one that does not serve `needs` (`readReply`) is an error that says so, never a shorter answer.
+[[nodiscard]] std::expected<ChatResult, std::string> wholeReply(std::expected<ChatResult, std::string> reply, int limit, ReplyNeeds needs = ReplyNeeds::unbroken);
 /// Single system+user turn. A negative `temperature` means "use the profile's".
 [[nodiscard]] std::expected<ChatResult, std::string> chatComplete(const EngineProfile& engine, const std::string& system, const std::string& user,
                                                                   int maxTokens, double temperature, int timeoutSec);

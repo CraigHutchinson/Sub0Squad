@@ -291,10 +291,6 @@ double promptCharsPerToken(const EngineProfile& engine)
     return engine.leavesMachine() ? 2.4 : 3.0;
 }
 
-bool cutShort(std::string_view finishReason) { return finishReason == "length" || finishReason == "continued"; }
-
-bool verdictStands(std::string_view finishReason, bool passes) { return !cutShort(finishReason) || (finishReason == "continued" && !passes); }
-
 ReplyBudget longReplyBudget(const EngineProfile& engine, const std::vector<ChatMessage>& messages, int runCap, int least)
 {
     constexpr int kClaudeReply = 128000;   // every model the bridge serves: platform.claude.com/docs/en/models/overview, read 2026-12-29
@@ -309,9 +305,10 @@ EngineProfile inBrief(EngineProfile engine)
     return engine;
 }
 
-std::expected<ChatResult, std::string> wholeReply(std::expected<ChatResult, std::string> reply, int limit)
+std::expected<ChatResult, std::string> wholeReply(std::expected<ChatResult, std::string> reply, int limit, ReplyNeeds needs)
 {
-    if (reply && cutShort(reply->finishReason)) return std::unexpected(std::format("the reply was cut off at its limit of {} tokens", limit));
+    if (reply)
+        if (const ReadReply read = readReply(reply->finishReason, needs, limit); !read.usable()) return std::unexpected(read.refusal);
     return reply;
 }
 

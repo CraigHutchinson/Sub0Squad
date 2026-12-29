@@ -342,7 +342,7 @@ class Smoke(unittest.TestCase):
         import squad_adapter as adapter
         page = "=== FILE: index.html ===\nnew\n=== END ===\n"
         bad_edit = "=== EDIT: src/a.js ===\n<<<<<<< SEARCH\nabsent\n=======\nx\n>>>>>>> REPLACE\n=== END EDIT ===\n"
-        cases = [(page, "stop", ["src/a.js"], "ok"), (page, "stop", [], "failed"), (page, "length", ["src/a.js"], "failed"), (page + bad_edit, "stop", ["src/a.js"], "failed"),
+        cases = [(page, "stop", ["src/a.js"], "ok"), (page, "continued", ["src/a.js"], "ok"), (page, "stop", [], "failed"), (page, "length", ["src/a.js"], "failed"), (page + bad_edit, "stop", ["src/a.js"], "failed"),
                  ("nothing to do", "stop", ["index.html", "src/a.js"], "failed")]
         for number, (reply, finish, earlier, status) in enumerate(cases):
             with self.subTest(number):
@@ -352,6 +352,7 @@ class Smoke(unittest.TestCase):
                                        allowedWritePaths=["index.html", "src/a.js"], currentFiles={"index.html": "old", "src/a.js": "mine\r\n"}),
                                   lambda model, prompt: (reply, dict(finish=finish)))
                 self.assertEqual(out["status"] == "ok", status == "ok")
+                self.assertEqual(out["usage"]["finish"], finish)
                 if status == "ok":
                     self.assertEqual((attempt / "out/src/a.js").read_text(), "mine\n")
                     self.assertEqual((attempt / "out/index.html").read_text().strip(), "new")

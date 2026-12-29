@@ -104,7 +104,7 @@ def keep_unmentioned(reply, left_out, task):
 
 def write_files(reply, allowed, root, base_contents=None, complete=False):
     """Write the reply's allowed files under ``root`` (supporting === FILE === and === EDIT === blocks). Returns the names written.
-    ``complete`` says the model stopped by itself, so a last block without its END line is a whole one. A reply continued over turns may
+    ``complete`` says the reply came to its end, so a last block without its END line is a whole one. A reply continued over turns may
     begin a cut file again: a later whole block replaces the earlier, and an edit applies to what this reply wrote before it."""
     written = {}
     base_contents = {name: text.replace("\r\n", "\n") for name, text in (base_contents or {}).items()}
@@ -222,7 +222,8 @@ def run(task, ask=None):
             reply, outcome["usage"] = when_free(lambda: provider(model)(model, prompt))
         else:
             reply, outcome["usage"] = when_free(lambda: provider(model)(model, prompt, system))
-        finish = outcome["usage"].pop("finish", None)
+        finish = outcome["usage"].get("finish")
+        ended = finish in ("stop", "continued")   # a reply joined from several turns came to its end too
         outcome["usage"] = {name: value for name, value in outcome["usage"].items() if value is not None}
         if finish == "content_filter":   # a provider's refusal: nothing to write, and the run report counts it
             Path(task["artifactsDir"], "reply.txt").write_text(reply)
@@ -230,8 +231,8 @@ def run(task, ask=None):
         Path(task["artifactsDir"], "reply.txt").write_text(reply)
         if concerns := reported_concerns(reply):
             outcome["concerns"] = concerns
-        written = write_files(reply, allowed, Path(task["workspaceDir"]), task.get("currentFiles"), finish == "stop")
-        if written and finish == "stop":
+        written = write_files(reply, allowed, Path(task["workspaceDir"]), task.get("currentFiles"), ended)
+        if written and ended:
             written += keep_unmentioned(reply, set(allowed) - set(written), task)
         outcome["nativeArtifacts"] = written
         if sorted(written) == sorted(allowed):

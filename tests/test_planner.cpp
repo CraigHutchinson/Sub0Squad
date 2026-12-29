@@ -20,6 +20,7 @@
 #include "sub0squad/plan_checks.hpp"
 #include "sub0squad/plan_lint.hpp"
 #include "sub0squad/planner.hpp"
+#include "sub0squad/reply.hpp"
 #include "sub0squad/recall.hpp"
 #include "sub0squad/run_record.hpp"
 #include "sub0squad/run_store.hpp"
@@ -928,7 +929,7 @@ Split: write
         {   // the other side: the accepted ten-item plan with its four modules chained one after another, which only its own dependencies make serial
             std::string rest;
             const auto files = extractFileBlocks(e1("turn-5.txt"), rest);
-            auto chained = Plan::fromJson(extractJsonObject(rest));
+            auto chained = Plan::fromJson(jsonObject(rest));
             CHECK(chained.has_value());
             if (chained) {
                 chained->scaffold = files;
@@ -1236,20 +1237,19 @@ Split: write
             std::string rest;
             const std::string reply = data(("planner-broken-" + std::to_string(n) + ".txt").c_str());
             (void)extractFileBlocks(reply, rest);
-            CHECK(!Plan::fromJson(extractJsonObject(rest)).has_value());
-            const std::string fixed = repairJson(rest);
+            CHECK(!Plan::fromJson(rest.substr(rest.find('{'), rest.rfind('}') + 1 - rest.find('{'))).has_value());
+            const std::string fixed = jsonObject(rest);
             auto mended = Plan::fromJson(fixed);
             // Turn 4's plan is well formed once mended but still wrong in substance (two items edit one file): that is the checks' to say, not the mend's.
             CHECK(mended.has_value() || mended.error().find("not valid JSON") == std::string::npos);
         }
-        CHECK(repairJson("no object here").empty());
         // Trailing commas before ] or } (caught live on Emberwake dev-app-index/dev-app-combat replies) are stripped cleanly.
         const std::string trailing =
             "{\"schema\":\"plan-4\",\"task\":\"t\",\"kit\":\"web/app@1\",\"project\":\"app\",\"reasons\":[\"m\",],\"items\":["
             "{\"id\":\"dev-a\",\"title\":\"A\",\"goal\":\"g\",\"files\":[\"src/a.js\",],\"deps\":[],\"complexity\":2,"
             "\"card\":{\"context\":\"c\",\"contract\":\"k\",\"acceptance\":[\"ok\",],\"notes\":[],\"examples\":[\"a -> b\",],},\"gate\":{\"tests\":[\"tests/a.test.mjs\",],},},\n]}";
         CHECK(!Plan::read(trailing).has_value());
-        const auto repairedTrailing = Plan::read(repairJson(trailing));
+        const auto repairedTrailing = Plan::read(jsonObject(trailing));
         CHECK(repairedTrailing.has_value() && repairedTrailing->items.size() == 1 && repairedTrailing->items[0].card.examples == std::vector<std::string>{"a -> b"});
     }
     {   // The prompt agrees with the validator (docs/proving/prompt-review.md): its worked example is a plan the checks accept as written, with nothing to mend,
@@ -1260,7 +1260,7 @@ Split: write
         if (from != std::string::npos && to != std::string::npos) {
             std::string rest;   // the JSON object and the FILE block, its END line included
             const auto files = extractFileBlocks(system.substr(from + 17, to - from), rest);
-            auto example = Plan::fromJson(extractJsonObject(rest));
+            auto example = Plan::fromJson(jsonObject(rest));
             if (!example) std::fprintf(stderr, "the worked example does not parse: %s\n", example.error().c_str());
             CHECK(example.has_value() && files.size() == 1);
             if (example) {

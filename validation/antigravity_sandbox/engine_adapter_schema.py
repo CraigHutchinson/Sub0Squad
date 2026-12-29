@@ -149,6 +149,8 @@ def validate_agent_outcome(doc: Any) -> list[str]:
                 errors.append(f"usage.{key} must be present (null if unknown)")
             elif usage[key] is not None and not _is_nonneg_number(usage[key]):
                 errors.append(f"usage.{key} must be null or a non-negative number")
+        if "finish" in usage and not isinstance(usage["finish"], str):
+            errors.append("usage.finish must be a string when present (the provider's finish reason)")
 
     if not _is_str_list(doc.get("nativeArtifacts")):
         errors.append("nativeArtifacts must be a list of strings")

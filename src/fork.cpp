@@ -482,7 +482,7 @@ ForkResult runCanvasFork(const ForkOptions& o)
         if (reply) recordCall(attemptDir, ++*callNumber, e.name, *reply);
         if (reply && diagnostics) {
             std::vector<HarnessReport> reports = takeHarnessReports(reply->content);
-            if (reply->finishReason == "length")
+            if (readReply(reply->finishReason, ReplyNeeds::parts).cut())
                 reports.push_back({"harness", "cut-off", "section", std::format("the reply reached its limit of {} tokens and was cut off ({})", maxTokens, e.label)});
             if (!reports.empty()) {
                 const std::scoped_lock lock(reportsTo->mutex);
@@ -697,8 +697,8 @@ ForkResult runCanvasFork(const ForkOptions& o)
             res.promptTokens += r->promptTokens; res.completionTokens += r->completionTokens;
             std::string bad;
             Canvas candidate;
-            if (r->finishReason == "aborted") bad = "it ran past " + std::to_string(o.skeletonMaxLines) + " lines and was stopped: a skeleton holds declarations and `@@` signature lines only, with NO function bodies";
-            else if (r->finishReason == "length") bad = "it was cut off at the token limit: a skeleton holds declarations and `@@` signature lines only, with NO function bodies";
+            if (replyEnd(r->finishReason) == ReplyEnd::stopped) bad = "it ran past " + std::to_string(o.skeletonMaxLines) + " lines and was stopped: a skeleton holds declarations and `@@` signature lines only, with NO function bodies";
+            else if (readReply(r->finishReason, ReplyNeeds::parts).cut()) bad = "it was cut off at the token limit: a skeleton holds declarations and `@@` signature lines only, with NO function bodies";
             else {
                 const auto declared = parseSkeletonReply(r->content, allowed);
                 if (declared.empty()) bad = "the reply held no === SKELETON: <path> === block for the files to write";
