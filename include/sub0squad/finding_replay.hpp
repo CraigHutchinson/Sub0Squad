@@ -39,7 +39,7 @@ struct ReplayedHandOff
 /// What a history makes of itself.
 struct FindingReplay
 {
-    FindingRegister findings;
+    FindingRegister findings{findingTypes()};
     std::vector<ReplayedStatement> statements;
     std::vector<ReplayedHandOff> handOffs;
     std::vector<std::size_t> gaps;   ///< findings with nobody left to ask
@@ -52,7 +52,8 @@ struct FindingReplay
     [[nodiscard]] int repeats() const { return static_cast<int>(statements.size()) - matters(); }
 };
 
-[[nodiscard]] FindingReplay replayFindings(const std::vector<HistoryEvent>& history);
+/// `types` must outlive the replay. A type given there is replayed like any other: nothing here knows a type by its name.
+[[nodiscard]] FindingReplay replayFindings(const std::vector<HistoryEvent>& history, const FindingTypes& types = findingTypes());
 
 /// The replay as text: the counts, the first hand-off each invariant refuses of each finding, then every matter that was raised again or handed on.
 [[nodiscard]] std::string toText(const FindingReplay& replay);

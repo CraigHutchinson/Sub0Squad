@@ -40,7 +40,11 @@
 {"kind":"decided","node":"test-app-calc","name":"accept","key":"journal/15","text":"the acceptance floor is met and no finding must be taken now","pass":1}
 {"kind":"gate","node":"dev-app-calc","name":"pass","key":"gate/dev-app-calc/p1/verdict@r1","pass":1}
 {"kind":"said","node":"dev-app-calc","name":"underspecified","by":"author","key":"review/dev-app-calc/p1/concerns@r1","text":"Where: `calculate`, the `op` argument. Why: the contract covers `undefined` and the four named operators but not any other string. Proposal: I return the empty result for an unknown `op`. The planner should confirm or name the behaviour they want. The provided tests do not exercise this case.","pass":1}
-{"kind":"said","node":"dev-app-calc","name":"evidence","by":"reviewer","key":"review/dev-app-calc/p1/review@r1","trace":"a3","severity":"register","text":"no test checks that src/app-calc.js imports nothing; the tests only show that the two exports exist","pass":1}
+{"kind":"met","node":"dev-app-calc","name":"test","by":"reviewer","id":"a1","key":"review/dev-app-calc/p1/review@r1","pass":1}
+{"kind":"met","node":"dev-app-calc","name":"test","by":"reviewer","id":"a2","key":"review/dev-app-calc/p1/review@r1","pass":1}
+{"kind":"met","node":"dev-app-calc","name":"test","by":"reviewer","id":"a4","key":"review/dev-app-calc/p1/review@r1","pass":1}
+{"kind":"met","node":"dev-app-calc","name":"test","by":"reviewer","id":"a5","key":"review/dev-app-calc/p1/review@r1","pass":1}
+{"kind":"said","node":"dev-app-calc","name":"evidence","by":"reviewer","key":"review/dev-app-calc/p1/review@r1","trace":"a3","severity":"register","text":"no test checks that src/app-calc.js imports nothing; the tests only show that the two exports exist","pass":1,"owners":["test-app-calc","dev-app-calc"]}
 {"kind":"said","node":"dev-app-calc","name":"wrong","by":"reviewer","key":"review/dev-app-calc/p1/review@r1","anchor":"src/app-calc.js:41","trace":"extra","severity":"register","text":"an unrecognised op returns the 'enter two numbers' message, which misleads the user; the contract does not define this case","pass":1}
 {"kind":"decided","node":"dev-app-calc","name":"accept","key":"journal/25","text":"the acceptance floor is met and no finding must be taken now","pass":1}
 {"kind":"gate","node":"test-app-controls","name":"pass","key":"gate/test-app-controls/p1/verdict@r1","pass":1}

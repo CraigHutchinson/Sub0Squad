@@ -1,6 +1,7 @@
 {
   "schema": "finding-type-1", "name": "failing-test", "version": 1,
   "subject": "test-id",
+  "raisedBy": ["gate", "author", "tests-author", "reviewer"],
   "restsOn": ["card-line", "kit-facts", "observed-values"],
   "holders": ["author", "referee", "tests-author", "contract-owner", "owner"],
   "closedBy": ["test-passed", "ruled-test-replaced"],

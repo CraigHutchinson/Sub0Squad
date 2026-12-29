@@ -1,6 +1,7 @@
 {
   "schema": "finding-type-1", "name": "review", "version": 1,
   "subject": "statement-id",
+  "raisedBy": ["reviewer", "author", "tests-author"],
   "restsOn": ["card-line", "work"],
   "holders": ["author", "tests-author", "arbitrator", "contract-owner", "owner"],
   "closedBy": ["statement-met", "test-passed"],

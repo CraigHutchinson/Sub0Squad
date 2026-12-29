@@ -447,7 +447,7 @@ void Daemon::Impl::applyEnhancement(const std::string& id)
     for (auto s = step; s != wf->spec.process.root.end(); ++s) w.str("root." + s->name);
     w.endArray().endObject();
     for (const auto& [node, guidance] : pending)   // disputed first: the reset moves the workflow on at once, and it must not find the node still accepted
-        applyGuidance(*wfStore.find(id), {node}, guidance, true, "The harness's enhancement request");
+        applyGuidance(*wfStore.find(id), {node}, guidance, true, std::string{kEnhancementRequest});
     for (const std::string& node : retest) {
         int attempt = 1;
         for (const auto& j : store.jobs()) if (j.spec.workflow == id && j.spec.item == node) attempt = std::max<int>(attempt, static_cast<int>(j.spec.attempt));

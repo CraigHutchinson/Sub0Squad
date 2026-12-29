@@ -1,85 +1,84 @@
-70 statements by models: 50 matters, 20 repeats; 1 more of kinds no type covers yet
+70 statements by models: 52 matters, 18 repeats; 1 more of kinds no type covers yet
 2 more matters only a gate raised
 5 hand-offs: 0 came back, 0 of them from a holder that had it before
-5 turns within a loop (work tried again, findings taken, cards revised): 0 with nothing changed since the last answer
+5 turns within a loop (work tried again, findings taken, cards revised): 1 with nothing changed since the last answer
 0 requests answered: 0 closed by the harness with no evidence
-16 matters that ask for work are open at the end, 0 of them with nobody left to ask
+18 matters that ask for work are open at the end, 0 of them with nobody left to ask
+5 were closed on evidence: failing-test 3, plan 1, review 1; 0 are ruled on and wait for it
 
 The first hand-off each invariant refuses, by finding:
-  none
+  F2 invariant 1, r2: plan revised to contract-owner:dev-app-page refused: contract-owner:dev-app-page answered it, and nothing that rested on has changed; next: contract-owner:dev-app-page-view
 
 Matters raised again or handed on:
-  F2 plan [verified] dev-app-page-view exports PAGE_BODY and PAGE_CSS and says "dev-app-page places PAGE_BODY and PAGE_CSS in index.html", but dev-app-page's contract writes its own markup and CSS and never names those exports, so the view's markup is unused and its `.tag` pill and `input[aria-invalid='true']` outline (R18, R20) are in no shipped file; fix: in dev-app-page's contract, replace "CSS: body is a flex column centred both ways" with "CSS: the style element holds all rules of PAGE_CSS from src/app-page-view.js verbatim, and the markup is PAGE_BODY verbatim, both with the aria-pressed='false' attributes added" (dev-app-page copies them into index.html, so one owner is named in its contract).
+  F2 plan [open] dev-app-page-view exports PAGE_BODY and PAGE_CSS and says "dev-app-page places PAGE_BODY and PAGE_CSS in index.html", but dev-app-page's contract writes its own markup and CSS and never names those exports, so the view's markup is unused and its `.tag` pill and `input[aria-invalid='true']` outline (R18, R20) are in no shipped file; fix: in dev-app-page's contract, replace "CSS: body is a flex column centred both ways" with "CSS: the style element holds all rules of PAGE_CSS from src/app-page-view.js verbatim, and the markup is PAGE_BODY verbatim, both with the aria-pressed='false' attributes added" (dev-app-page copies them into index.html, so one owner is named in its contract).
     said s2 r1 plan-reviewer
     said s3 r2 plan-reviewer
-  F5 plan [open] Notes say "the view's setPressed also accepts multiply as an alias of times", but dev-app-page-view says `multiply` means none. Fix: delete that sentence from the dev-app-page notes, leaving "data-op values are plus, minus, times, divide, the identifiers of the design brief."
+  F15 plan [open] Notes say "the view's setPressed also accepts multiply as an alias of times", but dev-app-page-view says `multiply` means none. Fix: delete that sentence from the dev-app-page notes, leaving "data-op values are plus, minus, times, divide, the identifiers of the design brief."
     said s6 r3 plan-reviewer
     said s22 r6 plan-reviewer
-  F7 plan [open] "presses Tab six times from the first input" reaches only five other elements, so six presses would leave the page. Fix: "presses Tab five times from the first input and checks focus visits first, second, btn-plus, btn-minus, btn-times and btn-divide".
+  F17 plan [open] "presses Tab six times from the first input" reaches only five other elements, so six presses would leave the page. Fix: "presses Tab five times from the first input and checks focus visits first, second, btn-plus, btn-minus, btn-times and btn-divide".
     said s8 r3 plan-reviewer
     said s21 r6 plan-reviewer
-    said s27 test-app-page-view/p1 tests-author
-    said s29 dev-app-page-view/p1 author
-    said s56 dev-app-page-view/p2 author
-  F19 plan [open] Brief R17 requires that 1e400 typed into a field is rejected with the field named, and the design marks it observable. No browser test owns that route: the acceptance lists only `abc`. Add to the acceptance list after "Typing 'abc' into #first shows a message naming the first number": "Typing 1e400 into #second shows 'second number is out of range' and sets #second aria-invalid 'true'; page.errors is empty."
-    said s20 r6 plan-reviewer
-    said s39 test-app-page/p1 tests-author
-  F20 review [open] src/app-operands.js (contract step 4) - The contract rejects only non-finite values. It does not say what happens to a literal that is finite but underflows, such as '1e-400', which Number() turns into 0. This test file does not pin that case. Proposal: the planner states whether it is ok with value 0 or an error.
+  F39 review [open] src/app-operands.js (contract step 4) - The contract rejects only non-finite values. It does not say what happens to a literal that is finite but underflows, such as '1e-400', which Number() turns into 0. This test file does not pin that case. Proposal: the planner states whether it is ok with value 0 or an error.
     said s23 test-app-operands/p1 tests-author
     asked dev-app-operands/p1 author:dev-app-operands (enhancement)
-  F21 review [open] no passing test checks that the module exports only parseOperand, has no imports and keeps no state; the file meets this by reading, so a check of the module's exports would close the gap
+  F40 review [open] no passing test checks that the module exports only parseOperand, has no imports and keeps no state; the file meets this by reading, so a check of the module's exports would close the gap
     said s24 dev-app-operands/p1 reviewer
     said s51 dev-app-operands/p2 reviewer
     said s54 dev-app-operands/p3 reviewer
-  F25 failing-test [verified] "a pressed operator button has a different background from an unpressed one" fails: expected rgb(242, 242, 242), got rgb(242, 242, 242)
+  F43 review [open] Tab-order check: the card says "presses Tab six times from the first input", but it lists six stops beginning with `first`. Starting on `first`, five presses reach `btn-divide` and a sixth would leave the operator group. The test below starts from the page (no focus) and presses Tab six times, so the six stops are exactly first, second, btn-plus, btn-minus, btn-times, btn-divide. Proposal: the planner should say "six times from the page start" or "five times from first".
+    said s27 test-app-page-view/p1 tests-author
+    said s29 dev-app-page-view/p1 author
+    said s56 dev-app-page-view/p2 author
+  F45 failing-test [verified] "a pressed operator button has a different background from an unpressed one" fails: expected rgb(242, 242, 242), got rgb(242, 242, 242)
     asked dev-app-page-view/p1 referee (judged)
-  F27 review [open] no passing test checks the input[aria-invalid='true'] outline rule or the .tag pill rule in PAGE_CSS; add a test that reads the computed style of an invalid input and of a tag
+  F51 review [open] no passing test checks the input[aria-invalid='true'] outline rule or the .tag pill rule in PAGE_CSS; add a test that reads the computed style of an invalid input and of a tag
     said s31 dev-app-page-view/p1 reviewer
     said s58 dev-app-page-view/p2 reviewer
-  F28 review [open] no test calls renderResult, markField or setPressed with a listed element missing from the document; add one per function asserting that it does not throw
+  F52 review [open] no test calls renderResult, markField or setPressed with a listed element missing from the document; add one per function asserting that it does not throw
     said s32 dev-app-page-view/p1 reviewer
     said s59 dev-app-page-view/p2 reviewer
-  F29 failing-test [verified] "fake DOM: Enter recalculates once an operator is chosen" fails: expected 3 + 4 = 7, got 10 + 4 = 14
+  F53 failing-test [verified] "fake DOM: Enter recalculates once an operator is chosen" fails: expected 3 + 4 = 7, got 10 + 4 = 14
     said s33 dev-app-page-wiring/p1 author
     asked dev-app-page-wiring/p1 referee (judged)
-  F32 review [open] Where: src/app-page-wiring.js, run(), success branch, and tests/app-page-wiring.test.mjs. The contract says the success result uses tag 'result', but the provided tests assert the tag is '' on success (fake DOM: `assert.equal(tagOf(s), '')`; browser: `assert.equal(state.tag, '')`). The acceptance criterion requires every test to pass, so I kept tag '' and did not change the code. The planner should either change the contract to tag '' on success or change the tests to expect 'result'. If the tests change, the one-line fix is `tag: 'result'` in the success branch of run().
+  F60 review [open] Where: src/app-page-wiring.js, run(), success branch, and tests/app-page-wiring.test.mjs. The contract says the success result uses tag 'result', but the provided tests assert the tag is '' on success (fake DOM: `assert.equal(tagOf(s), '')`; browser: `assert.equal(state.tag, '')`). The acceptance criterion requires every test to pass, so I kept tag '' and did not change the code. The planner should either change the contract to tag '' on success or change the tests to expect 'result'. If the tests change, the one-line fix is `tag: 'result'` in the success branch of run().
     said s36 dev-app-page-wiring/p2 author
     said s41 dev-app-page/p1 author
-  F35 failing-test [verified] "names the first number when it is invalid, and clears the mark when valid again" fails: not true within 3000 ms: () => document.getElementById('first').getAttribute('aria-invalid') === 'false' | the page: /index.html; page errors: none; console: nothing; scripts loaded: /src/app-page.js, /src/app-page-wiring.js, /src/app-operands.js, /src/app-calc.js, /src/app-page-view.js, /src/app-numeric.js, /src/app-format.js; #first holds "2"
+  F64 failing-test [verified] "names the first number when it is invalid, and clears the mark when valid again" fails: expected false, got 2
     asked dev-app-page/p1 referee (judged)
-  F36 review [open] Where: `markField` in `src/app-page-view.js`, read with the acceptance "clears to 'false'" and the test "clears the mark when valid again" in `tests/app-page.test.mjs`.
+  F66 review [open] Where: `markField` in `src/app-page-view.js`, read with the acceptance "clears to 'false'" and the test "clears the mark when valid again" in `tests/app-page.test.mjs`.
     said s40 dev-app-page/p1 author
     asked dev-app-page-view/p1 author:dev-app-page-view (enhancement)
-  F37 review [open] no listed test checks inputmode, placeholder or label for on index.html
+  F71 review [open] no listed test checks inputmode, placeholder or label for on index.html
     said s42 dev-app-page/p1 reviewer
     said s63 dev-app-page/p2 reviewer
-  F39 review [open] no listed test checks the result span classes or the p role and aria-live on index.html
+  F73 review [open] no listed test checks the result span classes or the p role and aria-live on index.html
     said s44 dev-app-page/p1 reviewer
     said s64 dev-app-page/p2 reviewer
-  F40 review [open] no listed test compares the style element with PAGE_CSS or checks its rules
+  F74 review [open] no listed test compares the style element with PAGE_CSS or checks its rules
     said s45 dev-app-page/p1 reviewer
     said s65 dev-app-page/p2 reviewer
-  F41 review [open] no listed test reads the computed min-height of #result
+  F75 review [open] no listed test reads the computed min-height of #result
     said s46 dev-app-page/p1 reviewer
     said s66 dev-app-page/p2 reviewer
-  F42 review [open] no listed test scans index.html and app-page.js for http or https URLs
+  F76 review [open] no listed test scans index.html and app-page.js for http or https URLs
     said s47 dev-app-page/p1 reviewer
     said s67 dev-app-page/p2 reviewer
-  F43 review [open] no listed test checks dark mode and contrast colours on index.html
+  F77 review [open] no listed test checks dark mode and contrast colours on index.html
     said s48 dev-app-page/p1 reviewer
     said s68 dev-app-page/p2 reviewer
-  F44 review [open] no listed test checks the reduced-motion transition on index.html
+  F78 review [open] no listed test checks the reduced-motion transition on index.html
     said s49 dev-app-page/p1 reviewer
     said s69 dev-app-page/p2 reviewer
-  F45 review [open] no listed test checks Tab order or the focus outline on index.html
+  F79 review [open] no listed test checks Tab order or the focus outline on index.html
     said s50 dev-app-page/p1 reviewer
     said s70 dev-app-page/p2 reviewer
 
 Possibly the same (alike in words, not joined):
-  F6 (r3): possibly F3
-  F33 (dev-app-page-wiring/p2): possibly F30
-  F36 (dev-app-page/p1): possibly F34
-  F45 (dev-app-page/p1): possibly F44
-  F47 (dev-app-operands/p3): possibly F20
-  F48 (dev-app-page-view/p2): possibly F34
-  F51 (dev-app-page/p2): possibly F49
+  F16 (r3): possibly F10
+  F61 (dev-app-page-wiring/p2): possibly F58
+  F66 (dev-app-page/p1): possibly F62
+  F79 (dev-app-page/p1): possibly F78
+  F87 (dev-app-operands/p3): possibly F39
+  F90 (dev-app-page-view/p2): possibly F62
+  F96 (dev-app-page/p2): possibly F92

@@ -27,20 +27,21 @@ struct HistoryTest
 ///
 /// | `card`      | a card or design text as it stands from here on: `node` (or `brief`, `design`), `id`, `files`, `lines` (those a statement quotes) |
 /// | `reviewed`  | a round of the plan review begins: `pass` its number                                                                  |
-/// | `said`      | a model's statement: `by` its role, `node`, `pass`, `name` its kind or question, `anchor`, `trace`, `text`, `severity`  |
+/// | `said`      | a model's statement: `by` its role, `node`, `pass`, `name` its kind or question, `anchor`, `trace`, `text`, `severity`, `owners` |
+/// | `met`       | a review found a statement of the node's contract met and had no finding on it: `id` the statement, `name` `test` when it cites one |
 /// | `gate`      | a pass was judged: `name` pass or fail, `tests` that failed, `passed` those that passed and failed at another time       |
 /// | `ruled`     | the judge of tests on trial: `name` the ruling (empty: it made none), `tests` the one, `id` that of the test put in its place |
-/// | `contract`  | a card was asked to change: `name` revised or declined, `text` the answer                                               |
+/// | `contract`  | a card was asked to change: `name` revised or declined, `text` the answer, `owners`                                     |
 /// | `guided`    | an enhancement round's guidance for `node`: `text`                                                                    |
 /// | `requested` | a request was raised: `name` its kind, `id`                                                                           |
-/// | `replied`   | it was answered: `by`, `id`, `text`                                                                                   |
+/// | `replied`   | it was answered: `by`, `id`, `text`, `owners`                                                                         |
 /// | `decided`   | the engine's decision on a pass: `name` the action, `text` the reasons                                                |
-/// | `untyped`   | a statement of a kind no finding type covers yet: `by`, `text`                                                        |
 struct HistoryEvent
 {
     std::string kind{}, node{}, name{}, by{}, id{}, key{}, anchor{}, trace{}, severity{}, text{};   ///< `key`: the record it comes from
     int pass = 0;
     std::vector<std::string> files{}, lines{};
+    std::vector<std::string> owners{};   ///< the nodes that may change what `text` is about, as the live rules say (`findingOwner`, `fileOwner`, `fixOwner`)
     std::vector<HistoryTest> tests{}, passed{};
     bool operator==(const HistoryEvent&) const = default;
 };

@@ -64,12 +64,11 @@ std::set<std::string> filesNamedIn(std::string_view text)
 class Replayer
 {
 public:
+    explicit Replayer(const FindingTypes& types) : types_(types) { out_.findings = FindingRegister{types}; }
+
     FindingReplay run(const std::vector<HistoryEvent>& history)
     {
-        for (const HistoryEvent& event : history) {
-            ++at_;
-            tellEvent(event);
-        }
+        for (const HistoryEvent& event : history) tellEvent(event);
         for (std::size_t i = 0; i < out_.findings.all().size(); ++i)
             if (isGap(out_.findings.typeOf(i), out_.findings.all()[i], roster(i))) out_.gaps.push_back(i);
         return std::move(out_);
@@ -258,8 +257,8 @@ private:
     static std::string nodeOf(const FindingRecord& record)
     {
         // Whose gate it fails comes before who spoke of it first.
-        for (const ToldEntry& told : record.history) if (told.entry.by.role == "gate") return told.entry.by.node;
-        return record.history.front().entry.by.node;
+        for (const ToldEntry& told : record.history) if (told.entry.event == FindingEvent::raise && told.entry.by.role == "gate") return told.entry.by.node;
+        return record.first().by.node;
     }
 
     /// Who fills each role for a finding. The contract's owner is whoever may change the text at fault: who writes the file its statements name, then whose
@@ -272,19 +271,13 @@ private:
         for (const Mark& mark : record.marks)
             if (mark.kind == MarkKind::test)
                 if (const std::string writer = writerOf(mark.value.substr(0, mark.value.find(' '))); !writer.empty()) out.push_back({"tests-author", writer});
-        // Whose card asks for it comes before whose does not; the more of those who spoke of it name an item's file, the likelier the fault is there.
+        // Whose card asks for it comes before whose does not; the more of those who spoke of it point to an item, the likelier the fault is there.
         std::map<Actor, std::pair<bool, int>> likely;
+        const auto actorOf = [&](const std::string& owner) { return Actor{isTester(owner) ? "tests-author" : "contract-owner", owner}; };
         for (const std::string& owner : askedForBy(record.marks))
             if (!cards_.at(owner).files.empty()) likely[{"contract-owner", owner}].first = true;   // the brief is nobody's card
-        for (const ToldEntry& told : record.history) {
-            const FindingEvent event = told.entry.event;
-            if (event != FindingEvent::giveBack && (event != FindingEvent::raise || told.entry.by.role == "gate")) continue;
-            const std::set<std::string> files = filesNamedIn(plainWords(told.entry.text));
-            for (const auto& [owner, card] : cards_)
-                for (const bool tests : {false, true})
-                    if (std::ranges::any_of(card.files, [&](const std::string& f) { return isTestPath(f) == tests && files.contains(plainWords(baseName(f))); }))
-                        ++likely[{tests ? "tests-author" : "contract-owner", owner}].second;
-        }
+        if (const auto named = owners_.find(finding); named != owners_.end())
+            for (const auto& [owner, times] : named->second) likely[actorOf(owner)].second += times;
         std::vector<std::pair<Actor, std::pair<bool, int>>> ranked{likely.begin(), likely.end()};
         std::ranges::stable_sort(ranked, std::ranges::greater{}, [](const auto& entry) { return entry.second; });
         for (const auto& [actor, rank] : ranked) out.push_back(actor);
@@ -303,17 +296,17 @@ private:
     {
         FindingEntry out;
         out.event = event;
-        out.at = at_;
-        out.key = std::format("{}-{}", at_, ++entries_);
+        out.at = ++entries_;
+        out.key = std::to_string(entries_);
         out.by = std::move(by);
         out.text = std::move(text);
         out.evidence = std::move(evidence);
         return out;
     }
 
-    std::size_t raise(std::string_view type, FindingEntry said)
+    std::size_t raise(const FindingType& type, FindingEntry said)
     {
-        const std::size_t finding = out_.findings.raise(findingTypes().at(std::string{type}), std::move(said));
+        const std::size_t finding = out_.findings.raise(type, std::move(said));
         for (ReplayedHandOff& handOff : out_.handOffs)   // it came back
             if (handOff.finding == finding && !waiting(handOff)) handOff.returned = true;
         return finding;
@@ -354,18 +347,48 @@ private:
         }
     }
 
-    /// A ruling of `owner` changed its card: what the ruling rests on is the card as it is now.
-    void amended(const Actor& owner, const std::string& key)
+    /// The card of `node` was changed: where a ruling said so, what it rests on is the card as it is now. By the card's owner, or a judge's word on a card that
+    /// asks for the matter.
+    void amended(const std::string& node, const std::string& key)
     {
         for (std::size_t finding = 0; finding < out_.findings.all().size(); ++finding) {
             const FindingRecord& record = out_.findings.all()[finding];
             if (record.state != sub0canvas::ItemState::done) continue;
-            const auto ruling = std::ranges::find_if(record.history.rbegin(), record.history.rend(), [](const ToldEntry& t) { return !t.refusal && t.entry.event == FindingEvent::rule; });
-            if (ruling == record.history.rend() || ruling->entry.by != owner) continue;
-            FindingEntry given = entry(FindingEvent::amend, owner, "the card was changed", {key});
+            const auto last = std::ranges::find_if(record.history.rbegin(), record.history.rend(),
+                                                   [](const ToldEntry& t) { return !t.refusal && (t.entry.event == FindingEvent::rule || t.entry.event == FindingEvent::amend); });
+            if (last == record.history.rend() || last->entry.event != FindingEvent::rule || !std::ranges::contains(last->entry.amends, "card")) continue;
+            const Actor ruler = last->entry.by;
+            if (ruler.node.empty() ? nodeOf(record) != node && !std::ranges::contains(askedForBy(record.marks), node) : ruler.node != node) continue;
+            FindingEntry given = entry(FindingEvent::amend, ruler, "the card was changed", {key});
             given.grounds = groundsNow(finding);
             out_.findings.tell(finding, std::move(given));
         }
+    }
+
+    /// Tells `evidence` about the first of a finding's subjects `about` accepts, to every open finding whose type is closed by it.
+    template <class F>
+    void shown(std::string_view evidence, const HistoryEvent& event, std::string_view text, F&& about, const Grounds& observed = {})
+    {
+        const EvidenceWord& word = *evidenceWord(evidence);
+        for (std::size_t finding = 0; finding < out_.findings.all().size(); ++finding) {
+            const FindingRecord& record = out_.findings.all()[finding];
+            if (!isOpen(record) || !std::ranges::contains(out_.findings.typeOf(finding).closedBy, evidence)) continue;
+            const std::optional<std::string> subject = about(record);
+            if (!subject) continue;
+            FindingEntry closed = entry(FindingEvent::close, {std::string{word.shownBy}, event.node}, std::string{text}, {event.key});
+            closed.closing = evidence;
+            closed.subject = *subject;
+            closed.grounds = groundsNow(finding);
+            for (const auto& [name, ground] : observed) closed.grounds[name] = ground;
+            out_.findings.tell(finding, std::move(closed));
+        }
+    }
+    /// The first subject of `kind` that `holds` accepts.
+    template <class F>
+    static std::optional<std::string> subjectOf(const FindingRecord& record, MarkKind kind, F&& holds)
+    {
+        for (const Mark& mark : record.subjects) if (mark.kind == kind && holds(mark.value)) return toString(mark);
+        return std::nullopt;
     }
 
     /// The matters somebody of `role` raised at a pass that are to be acted on.
@@ -377,10 +400,16 @@ private:
             if (out_.statements[i].by == role && out_.statements[i].where == where && actedOn_[i]) out.insert(out_.statements[i].finding);
         return out;
     }
+    std::optional<std::size_t> findingOf(const HistoryTest& test) const
+    {
+        const std::vector<Mark> marks = marksOf(test);
+        const FindingType* type = typeFor(types_, "gate", marks);
+        return type ? out_.findings.find(type->name, marks) : std::nullopt;
+    }
     std::set<std::size_t> findingsOf(const std::vector<HistoryTest>& tests) const
     {
         std::set<std::size_t> out;
-        for (const HistoryTest& test : tests) if (const auto finding = out_.findings.find(marksOf(test))) out.insert(*finding);
+        for (const HistoryTest& test : tests) if (const auto finding = findingOf(test)) out.insert(*finding);
         return out;
     }
 
@@ -392,7 +421,7 @@ private:
         for (const std::string& line : event.lines) now.lines.push_back(plainWords(line));
         cards_[event.node] = std::move(now);
         changedCards_.insert(event.node);
-        amended({"contract-owner", event.node}, event.key);
+        amended(event.node, event.key);
     }
 
     /// A round begins: the cards were written again for what the round before asked.
@@ -414,41 +443,37 @@ private:
                 return entry(FindingEvent::check, holder, "the card was written again", {plan});
             });
         }
-        for (std::size_t finding = 0; finding < out_.findings.all().size(); ++finding) {
-            const FindingRecord& record = out_.findings.all()[finding];
-            if (record.type != "plan" || !isOpen(record)) continue;
-            const auto quoted = std::ranges::find(record.marks, MarkKind::span, &Mark::kind);
-            if (quoted == record.marks.end() || !askedForBy({*quoted}).empty()) continue;
-            FindingEntry closed = entry(FindingEvent::close, {"harness", ""}, "the words it quotes no longer stand", {plan});
-            closed.closing = "card-line-changed";
-            closed.subject = toString(*quoted);
-            closed.grounds = groundsNow(finding);
-            out_.findings.tell(finding, std::move(closed));
-        }
+        HistoryEvent round;
+        round.key = plan;
+        shown("card-line-changed", round, "the words it quotes no longer stand",
+              [&](const FindingRecord& record) { return subjectOf(record, MarkKind::span, [&](const std::string& words) { return askedForBy({{MarkKind::span, words}}).empty(); }); });
     }
 
     void said(const HistoryEvent& event)
     {
+        if (std::ranges::none_of(types_, [&](const auto& type) { return std::ranges::contains(type.second.raisedBy, event.by); })) { ++out_.untyped; return; }
         const bool plan = event.by == "plan-reviewer";
         std::vector<Mark> marks = plan ? priorIn(event.text) : std::vector<Mark>{};
         const std::vector<HistoryTest> tests = testsMeant(event);
         for (const HistoryTest& test : tests) for (Mark& mark : marksOf(test)) marks.push_back(std::move(mark));
-        if (event.by == "reviewer" && event.trace.starts_with('a')) marks.push_back({MarkKind::statement, event.node + " " + event.trace + " " + event.name});
+        if (event.trace.starts_with('a')) marks.push_back({MarkKind::statement, event.node + " " + event.trace + " " + event.name});
         for (Mark& mark : spansIn(event.text)) marks.push_back(std::move(mark));
         marks.push_back({MarkKind::fingerprint, fingerprintOf(event.text, event.anchor)});
 
         FindingEntry given = entry(FindingEvent::raise, {event.by, event.node}, event.text, {event.key});
-        given.disposition = plan                       ? (event.severity == "minor" ? Disposition::registered : Disposition::now)
-                          : event.by == "reviewer"     ? (event.severity == "now" ? Disposition::now : event.severity == "decline" ? Disposition::declined : Disposition::registered)
-                          : event.name == "better-idea" ? Disposition::registered : Disposition::now;
+        given.disposition = event.severity == "decline" ? Disposition::declined
+                          : event.severity == "minor" || event.severity == "register" || event.name == "better-idea" ? Disposition::registered : Disposition::now;
         const bool acted = given.disposition == Disposition::now;
         given.grounds = groundsOf(marks, event.node);
         given.marks = std::move(marks);
+        const FindingType* type = typeFor(types_, event.by, given.marks);
+        if (!type) { ++out_.untyped; return; }
         ReplayedStatement statement{.by = event.by, .where = plan ? std::format("r{}", event.pass) : whereOf(event), .text = event.text};
-        if (!out_.findings.find(given.marks))
+        if (!out_.findings.find(type->name, given.marks))
             for (const ReplayedStatement& before : out_.statements)
                 if (sameMatter(before.text, event.text)) { statement.possibly = out_.findings.all()[before.finding].id; break; }
-        statement.finding = raise(plan ? "plan" : tests.empty() ? "review" : "failing-test", std::move(given));
+        statement.finding = raise(*type, std::move(given));
+        for (const std::string& owner : event.owners) ++owners_[statement.finding][owner];
         statement.repeat = std::ranges::contains(out_.statements, statement.finding, &ReplayedStatement::finding);
         if (plan) {
             thisRound_.push_back(statement.finding);
@@ -470,32 +495,36 @@ private:
                                        ? test.message : std::format("expected {}, got {}", test.expected, test.actual)), {event.key});
             given.marks = marksOf(test);
             given.grounds = groundsOf(given.marks, event.node, &test);
-            raise("failing-test", std::move(given));
+            if (const FindingType* type = typeFor(types_, "gate", given.marks)) raise(*type, std::move(given));
             testIds_[test.file + " " + test.title] = test.id;
             if (!std::ranges::contains(failedOnce_, marksOf(test), &Replayer::marksOf)) failedOnce_.push_back(test);
         }
     }
 
-    /// A test that failed before passes now: evidence for its finding when it is the same test, or the one a ruling put there.
+    /// A test that failed before passes now: evidence for its finding when it is the test that was raised, or the one a ruling put there. One its author wrote
+    /// anew under the same name is told too, and refused: nobody has said that the first was wrong.
     void passed(const HistoryEvent& event, const HistoryTest& test)
     {
-        const std::string subject = toString(Mark{MarkKind::testId, test.id});
-        for (std::size_t finding = 0; finding < out_.findings.all().size(); ++finding) {
-            const FindingRecord& record = out_.findings.all()[finding];
-            if (record.type != "failing-test" || !isOpen(record) || nodeOf(record) != event.node) continue;
-            const bool ruled = record.ruledSubjects.contains(subject);
-            const bool same = ruled || std::ranges::contains(record.marks, Mark{MarkKind::testId, test.id})
-                           || std::ranges::contains(record.marks, Mark{MarkKind::test, test.file + " " + plainWords(test.title)});
-            if (!same) continue;
-            FindingEntry closed = entry(FindingEvent::close, {"gate", event.node}, "it passed", {event.key});
-            closed.closing = ruled ? "ruled-test-replaced" : "test-passed";
-            closed.subject = subject;
-            closed.grounds = groundsNow(finding);
-            // Of a test written again it says nothing about the work: the change is its author's.
-            const bool rewritten = !ruled && !std::ranges::contains(record.marks, Mark{MarkKind::testId, test.id});
-            closed.grounds["observed-values/" + test.file + " " + test.title] = {sub0canvas::contentId("passed"), rewritten ? toString(Actor{"tests-author", writerOf(test.file)}) : std::string{}};
-            out_.findings.tell(finding, std::move(closed));
-        }
+        const Mark now{MarkKind::testId, test.id}, title{MarkKind::test, test.file + " " + plainWords(test.title)};
+        const Grounds observed{{"observed-values/" + test.file + " " + test.title, {sub0canvas::contentId("passed"), {}}}};
+        const auto here = [&](const FindingRecord& record) { return nodeOf(record) == event.node; };
+        shown("ruled-test-replaced", event, "it passed", [&](const FindingRecord& record) {
+            return here(record) && record.ruledSubjects.contains(toString(now)) ? std::optional{toString(now)} : std::nullopt;
+        }, observed);
+        shown("test-passed", event, "it passed", [&](const FindingRecord& record) {
+            const bool same = std::ranges::contains(record.marks, now) || std::ranges::contains(record.marks, title);
+            return here(record) && same && !record.ruledSubjects.contains(toString(now)) ? std::optional{toString(now)} : std::nullopt;
+        }, observed);
+    }
+
+    /// A review found a statement met. That the work lacks evidence is met by a test, not by the reviewer's reading.
+    void met(const HistoryEvent& event)
+    {
+        shown("statement-met", event, "a later review found it met", [&](const FindingRecord& record) {
+            return subjectOf(record, MarkKind::statement, [&](const std::string& statement) {
+                return statement.starts_with(event.node + " " + event.id + " ") && (event.name == "test" || !statement.ends_with(" evidence"));
+            });
+        });
     }
 
     void ruled(const HistoryEvent& event)
@@ -514,7 +543,7 @@ private:
     }
 
     /// The contract's owner answers for `node`'s card.
-    void contractAnswer(const std::string& node, bool changed, const std::string& text, const std::string& key)
+    void contractAnswer(const std::string& node, bool changed, const std::string& text, const std::string& key, const std::vector<std::string>& owners)
     {
         const Actor holder{"contract-owner", node};
         answered(holder, [&](std::size_t finding) {
@@ -524,15 +553,15 @@ private:
                 return given;
             }
             FindingEntry given = entry(FindingEvent::giveBack, holder, text, {key});
-            const std::set<std::string> named = filesNamedIn(plainWords(text));
-            for (const auto& [owner, card] : cards_)
-                if (owner != node && !given.to && std::ranges::any_of(card.files, [&](const std::string& f) { return !isTestPath(f) && named.contains(plainWords(baseName(f))); }))
-                    given.to = Actor{"contract-owner", owner};
+            for (const std::string& owner : owners) {
+                ++owners_[finding][owner];
+                if (owner != node && !given.to && !isTester(owner)) given.to = Actor{"contract-owner", owner};
+            }
             if (!given.to) given.to = contractOwner(finding, node);
             return given;
         });
     }
-    void contract(const HistoryEvent& event) { contractAnswer(event.node, event.name == "revised", event.text, event.key); }
+    void contract(const HistoryEvent& event) { contractAnswer(event.node, event.name == "revised", event.text, event.key, event.owners); }
 
     void guided(const HistoryEvent& event) { guidance_[event.node] = event.text; }
 
@@ -551,7 +580,7 @@ private:
     void replied(const HistoryEvent& event)
     {
         ++out_.answered;
-        if (event.by == "planner") return contractAnswer(event.node, !event.text.starts_with("declined"), event.text, event.key);
+        if (event.by == "planner") return contractAnswer(event.node, !event.text.starts_with("declined"), event.text, event.key, event.owners);
         if (event.by != "harness") return;
         ++out_.silenced;
         for (const std::size_t finding : requests_[event.id]) out_.findings.tell(finding, entry(FindingEvent::close, {"harness", ""}, event.text));
@@ -591,11 +620,10 @@ private:
         bullet.by = "enhancer";
         for (const std::string& line : text::linesOf(guidance)) {   // what no typed statement said: a critique of the page, known by the values it quotes
             bullet.text = line;
-            for (const HistoryTest& test : testsMeant(bullet)) if (const auto finding = out_.findings.find(marksOf(test))) taken.insert(*finding);
+            for (const HistoryTest& test : testsMeant(bullet)) if (const auto finding = findingOf(test)) taken.insert(*finding);
         }
         for (const std::size_t finding : taken) {
             FindingEntry given = entry(FindingEvent::raise, {"enhancer", event.node}, "an enhancement round takes it up");
-            given.marks = {{MarkKind::finding, out_.findings.all()[finding].id}};
             given.grounds = groundsNow(finding);
             out_.findings.tell(finding, std::move(given));
         }
@@ -620,10 +648,10 @@ private:
         });
     }
 
-    void untyped(const HistoryEvent&) { ++out_.untyped; }
-
     FindingReplay out_;
-    std::uint64_t at_ = 0, entries_ = 0;
+    const FindingTypes& types_;
+    std::uint64_t entries_ = 0;
+    std::map<std::size_t, std::map<std::string, int>> owners_;   ///< how often those who spoke of a finding pointed to a node
     std::map<std::string, Card> cards_;
     std::map<std::string, std::vector<HistoryTest>> failing_;   ///< what the last gate of each node failed on
     std::vector<HistoryTest> failedOnce_;             ///< every test that has failed so far
@@ -644,7 +672,7 @@ void Replayer::tellEvent(const HistoryEvent& event)
     static constexpr Adapter kAdapters[] = {
         {"card", &Replayer::card},           {"reviewed", &Replayer::reviewed},   {"said", &Replayer::said},       {"gate", &Replayer::gate},
         {"ruled", &Replayer::ruled},         {"contract", &Replayer::contract},   {"guided", &Replayer::guided},   {"requested", &Replayer::requested},
-        {"replied", &Replayer::replied},     {"decided", &Replayer::decided},     {"untyped", &Replayer::untyped},
+        {"replied", &Replayer::replied},     {"decided", &Replayer::decided},     {"met", &Replayer::met},
     };
     const auto adapter = std::ranges::find(kAdapters, event.kind, &Adapter::kind);
     if (adapter != std::end(kAdapters)) (this->*adapter->tell)(event);
@@ -662,7 +690,7 @@ int FindingReplay::matters() const
     return static_cast<int>(out.size());
 }
 
-FindingReplay replayFindings(const std::vector<HistoryEvent>& history) { return Replayer{}.run(history); }
+FindingReplay replayFindings(const std::vector<HistoryEvent>& history, const FindingTypes& types) { return Replayer{types}.run(history); }
 
 std::string toText(const FindingReplay& replay)
 {
@@ -683,7 +711,13 @@ std::string toText(const FindingReplay& replay)
     out += std::format("\n{} hand-offs: {} came back, {} of them from a holder that had it before", delegated, cameBack, again);
     out += std::format("\n{} turns within a loop (work tried again, findings taken, cards revised): {} with nothing changed since the last answer", own, refusedOwn);
     out += std::format("\n{} requests answered: {} closed by the harness with no evidence", replay.answered, replay.silenced);
-    out += std::format("\n{} matters that ask for work are open at the end, {} of them with nobody left to ask\n", waits, replay.gaps.size());
+    out += std::format("\n{} matters that ask for work are open at the end, {} of them with nobody left to ask", waits, replay.gaps.size());
+    std::map<std::string, int> closed;
+    for (const FindingRecord& record : all) if (record.state == sub0canvas::ItemState::verified) ++closed[record.type];
+    std::string kinds;
+    for (const auto& [type, times] : closed) kinds += std::format("{}{} {}", kinds.empty() ? ": " : ", ", type, times);
+    out += std::format("\n{} were closed on evidence{}; {} are ruled on and wait for it\n", std::ranges::count(all, sub0canvas::ItemState::verified, &FindingRecord::state), kinds,
+                       std::ranges::count(all, sub0canvas::ItemState::done, &FindingRecord::state));
 
     out += "\nThe first hand-off each invariant refuses, by finding:\n";
     std::set<std::pair<std::size_t, int>> told;
@@ -701,7 +735,7 @@ std::string toText(const FindingReplay& replay)
         const bool handed = std::ranges::any_of(replay.handOffs, [&](const ReplayedHandOff& h) { return h.finding == i && h.delegated(); });
         if (models < 2 && !handed) continue;
         const bool gap = std::ranges::contains(replay.gaps, i);
-        out += std::format("  {} {} [{}{}] {}\n", record.id, record.type, sub0canvas::stateName(record.state), gap ? ", gap" : "", firstLine(record.history.front().entry.text));
+        out += std::format("  {} {} [{}{}] {}\n", record.id, record.type, sub0canvas::stateName(record.state), gap ? ", gap" : "", firstLine(record.first().text));
         for (std::size_t n = 0; n < replay.statements.size(); ++n)
             if (replay.statements[n].finding == i) out += std::format("    said s{} {} {}\n", n + 1, replay.statements[n].where, replay.statements[n].by);
         for (const ReplayedHandOff& h : replay.handOffs)

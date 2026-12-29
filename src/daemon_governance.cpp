@@ -2,6 +2,7 @@
 /// Daemon: governance: guidance, the first responder, raising and answering requests.
 
 #include "daemon_impl.hpp"
+#include "sub0squad/enhance.hpp"
 #include "sub0squad/kit_snapshot.hpp"
 #include "sub0squad/last_verdict.hpp"
 #include "sub0squad/paths.hpp"
@@ -35,7 +36,7 @@ void Daemon::Impl::applyGuidance(const WorkflowRecord& wf, const std::vector<std
             int attempt = 1;
             for (const auto& j : store.jobs()) if (j.spec.workflow == wf.id && j.spec.item == id) attempt = std::max<int>(attempt, static_cast<int>(j.spec.attempt));
             json::Writer w;
-            w.beginObject().kv("action", "disputed").key("reasons").beginArray().str(source + " changed what '" + id + "' must deliver: it is redone").endArray()
+            w.beginObject().kv("action", "disputed").key("reasons").beginArray().str(redoneReason(source, id)).endArray()
                 .key("inputs").beginObject().kv("item", id).kv("attempt", attempt).endObject().endObject();
             record("workflowDecision", wfbody::decision(wf.id, id, attempt, "disputed", "local", w.take()));
         }
@@ -121,7 +122,7 @@ std::string Daemon::Impl::answerRequest(const std::string& wfId, const std::stri
         if (const WorkflowRecord* now = wfStore.find(wfId)) recheckExhausted(*now);
     record("workflowRequestAnswered", wfbody::requestAnswered(wfId, rid, answer, resolution, by));
     if (const WorkflowRecord* w2 = wfStore.find(wfId); w2 && resolution != "stop")
-        applyGuidance(*w2, copy.scope, answer, false, by == "overseer" ? "Guidance from the overseer" : by == "planner" ? "The planner's answer to a request" : by == "harness" ? "The harness's enhancement request" : "Guidance from the owner");
+        applyGuidance(*w2, copy.scope, answer, false, by == "overseer" ? "Guidance from the overseer" : by == "planner" ? "The planner's answer to a request" : by == "harness" ? std::string{kEnhancementRequest} : "Guidance from the owner");
     return {};
 }
 

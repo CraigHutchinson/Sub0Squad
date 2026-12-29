@@ -12,6 +12,7 @@
 #include "sub0squad/review.hpp"
 #include "sub0squad/run_artefacts.hpp"
 #include "sub0squad/run_folder.hpp"
+#include "sub0squad/run_record.hpp"
 #include "sub0squad/stance.hpp"
 #include "sub0squad/verdict.hpp"
 #include "sub0squad/workflow.hpp"
@@ -23,6 +24,7 @@
 #include <deque>
 #include <format>
 #include <map>
+#include <optional>
 #include <set>
 
 namespace sub0squad {
@@ -46,7 +48,7 @@ constexpr TextField<HistoryEvent> kTexts[] = {{"kind", &HistoryEvent::kind}, {"n
                                               {"severity", &HistoryEvent::severity}, {"text", &HistoryEvent::text}};
 constexpr NumberField<HistoryEvent> kNumbers[] = {{"pass", &HistoryEvent::pass}};
 struct ListField { std::string_view name; std::vector<std::string> HistoryEvent::*at; };
-constexpr ListField kLists[] = {{"files", &HistoryEvent::files}, {"lines", &HistoryEvent::lines}};
+constexpr ListField kLists[] = {{"files", &HistoryEvent::files}, {"lines", &HistoryEvent::lines}, {"owners", &HistoryEvent::owners}};
 struct TestsField { std::string_view name; std::vector<HistoryTest> HistoryEvent::*at; };
 constexpr TestsField kTests[] = {{"tests", &HistoryEvent::tests}, {"passed", &HistoryEvent::passed}};
 
@@ -128,6 +130,24 @@ int numberOf(const std::string& gateText, const std::string& title)
     return 0;
 }
 
+/// What a wait of the page helper that ran out was for, and what the page held instead, as its message says them (`not true within .. === 'x' | .. #id holds "y"`):
+/// the same two values an assertion on that text would have given.
+void readWait(HistoryTest& test)
+{
+    if (!test.expected.empty() || !test.actual.empty() || !test.message.starts_with("not true within ")) return;
+    const std::string_view message = test.message;
+    const auto quotedAfter = [&](std::string_view lead, char quote) -> std::string_view {
+        const auto at = message.find(lead);
+        if (at == std::string_view::npos || message.find(lead, at + 1) != std::string_view::npos) return {};   // several: which one failed is not said
+        const std::string_view rest = message.substr(at + lead.size());
+        return rest.substr(0, rest.find(quote));
+    };
+    const std::string_view expected = quotedAfter("=== '", '\''), actual = quotedAfter(" holds \"", '"');
+    if (expected.empty() || actual.empty()) return;
+    test.expected = expected;
+    test.actual = actual;
+}
+
 class Reader
 {
 public:
@@ -139,7 +159,7 @@ public:
         planReview();
         for (const JournalRecord& rec : journal) step(rec);
         for (const std::string& line : text::linesOf(files::slurp(sandbox_ / "visual-findings.txt")))
-            if (!text::trimmed(line).empty()) add({.kind = "untyped", .by = "visual-reviewer", .text = text::trimmed(line)});
+            if (!text::trimmed(line).empty()) add({.kind = "said", .by = "visual-reviewer", .text = text::trimmed(line)});
         trim();
         return std::move(events_);
     }
@@ -264,6 +284,25 @@ private:
         }
     }
 
+    /// Who may change what `text`, said at `node`, is about: whom the live rules would send a finding to, else who writes the files it names, else who writes
+    /// what it names on the page. Read from the plan and the accepted work as the run left them.
+    std::vector<std::string> ownersOf(const std::string& node, const std::string& text, const Finding* finding = nullptr)
+    {
+        const WorkItem* item = latest_.find(node);
+        if (!item) return {};
+        std::vector<std::string> out;
+        const auto put = [&](const std::string& owner) { if (!owner.empty() && !std::ranges::contains(out, owner)) out.push_back(owner); };
+        if (finding) if (const auto owner = findingOwner(latest_, *item, *finding)) put(*owner);
+        for (const std::string& file : filesNamed(&latest_, text)) put(fileOwner(latest_, *item, file).value_or(node));
+        if (!out.empty()) return out;
+        if (!accepted_) {
+            accepted_.emplace();
+            for (const WorkItem& each : latest_.items) (*accepted_)[each.id] = acceptedTexts(sandbox_, each.id);
+        }
+        if (const std::string owner = fixOwner(latest_, *accepted_, node, text); owner != node) put(owner);
+        return out;
+    }
+
     void onePass(const std::string& node, int pass)
     {
         const ArtefactPlace here{node, pass};
@@ -275,7 +314,8 @@ private:
         judgedFirst(here);
         if (const auto held = record_.latest(artefact::concerns, here))
             for (const Concern& c : recordedConcerns(held->text))
-                add({.kind = "said", .node = node, .name = c.kind, .by = testers_.contains(node) ? "tests-author" : "author", .key = held->key, .text = c.text, .pass = pass});
+                add({.kind = "said", .node = node, .name = c.kind, .by = testers_.contains(node) ? "tests-author" : "author", .key = held->key, .text = c.text, .pass = pass,
+                     .owners = ownersOf(node, c.text)});
         if (judgement) {
             if (judgement->rulings.empty()) add({.kind = "ruled", .node = node, .by = "referee", .key = referee->key, .pass = pass});
             for (const TestRuling& r : judgement->rulings)
@@ -284,14 +324,18 @@ private:
         }
         if (const auto held = record_.latest(artefact::contract, here))
             if (const auto change = contractChangeFromJson(held->text))
-                add({.kind = "contract", .node = node, .name = change->decision, .by = "planner", .key = held->key, .text = change->answer, .pass = pass});
+                add({.kind = "contract", .node = node, .name = change->decision, .by = "planner", .key = held->key, .text = change->answer, .pass = pass, .owners = ownersOf(node, change->answer)});
         for (std::size_t i = 1; i < verdicts.size(); ++i) gate(here, verdicts[i], i < reports.size() ? reports[i].text : std::string{}, {});
         for (const ArtefactKind& kind : {artefact::review, artefact::secondReview})
             if (const auto held = record_.latest(kind, here))
-                if (const auto review = reviewFromJson(held->text))
+                if (const auto review = reviewFromJson(held->text)) {
+                    for (const StatementCheck& s : review->statements)
+                        if (s.met && std::ranges::none_of(review->findings, [&](const Finding& f) { return f.trace == s.id; }))
+                            add({.kind = "met", .node = node, .name = s.evidence.starts_with("test:") ? "test" : "", .by = "reviewer", .id = s.id, .key = held->key, .pass = pass});
                     for (const Finding& f : review->findings)
                         add({.kind = "said", .node = node, .name = std::string{toString(f.question)}, .by = "reviewer", .key = held->key, .anchor = f.anchor, .trace = f.trace,
-                             .severity = std::string{toString(f.proposed)}, .text = f.text, .pass = pass});
+                             .severity = std::string{toString(f.proposed)}, .text = f.text, .pass = pass, .owners = ownersOf(node, f.text, &f)});
+                }
     }
 
     /// One judgement of a pass. The workspace holds the tests as the last ruling left them: a test ruled on is named by what it did before, from `rulings`.
@@ -304,6 +348,7 @@ private:
         for (const FailedTest& failed : failedTestsIn(held.text)) {
             HistoryTest test{.file = failed.file, .title = failed.name, .expected = failed.expected, .actual = failed.actual, .message = withoutMachinePaths(failed.message, sandbox_)};
             test.number = numberOf(report, failed.name);
+            readWait(test);
             test.from = test.to = failed.line;
             if (const auto block = testNamed(files::slurp(ws / failed.file), failed.name)) {
                 test.id = block->id;
@@ -338,7 +383,7 @@ private:
             const std::string why = reasonsOf(d.json);
             passesUntil(d.item, d.attempt);
             if (d.action == "disputed") judgedUntil(isoTime(rec.ts));
-            if (why.contains(kEnhancement)) guided();
+            if (redoneForEnhancement(why)) guided();
             else guidedNow_ = false;
             add({.kind = "decided", .node = d.item, .name = d.action, .key = std::format("journal/{}", rec.seq), .text = why, .pass = d.attempt});
         } else if (raised && seen_.requests.size() > requests) {
@@ -348,7 +393,7 @@ private:
         } else if (answered) {
             for (const RequestRecord& r : seen_.requests)
                 if (r.status == "answered" && replied_.insert(r.id).second)
-                    add({.kind = "replied", .node = r.from, .by = r.answeredBy, .id = r.id, .key = std::format("journal/{}", rec.seq), .text = r.answer, .pass = r.attempt});
+                    add({.kind = "replied", .node = r.from, .by = r.answeredBy, .id = r.id, .key = std::format("journal/{}", rec.seq), .text = r.answer, .pass = r.attempt, .owners = ownersOf(r.from, r.answer)});
         }
     }
 
@@ -397,14 +442,13 @@ private:
         }
     }
 
-    static constexpr std::string_view kEnhancement = "enhancement request changed what";
-
     fs::path sandbox_;
     const WorkflowRecord& workflow_;
     RunArtefacts record_;
     WorkflowStore store_;
     WorkflowRecord seen_;
     Plan latest_;
+    std::optional<AcceptedWork> accepted_;   ///< read when it is first asked for
     std::set<std::string> testers_, replied_;
     std::deque<TextRevision> texts_;
     std::deque<std::pair<std::string, std::map<std::string, std::string>>> guidance_;

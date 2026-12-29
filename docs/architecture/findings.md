@@ -60,18 +60,19 @@ Rows marked *new* are in the [concepts](concepts.md) table too. The rest are use
 | Event | From | To | Refused when |
 |---|---|---|---|
 | raise | nothing | `open` | the matter exists: becomes *attach* |
-| attach | any | unchanged, or *reopen* | never; keeps who said it, where and in what words |
-| hand off | `open` | `open`, with a holder | that holder returned it and what the return rested on is as it was; it is not among the type's holders |
+| attach | any | unchanged, or *reopen* when a ground changed or the measurement behind it fails again | never; keeps who said it, where and in what words |
+| hand off | `open` | `open`, with a holder | that holder has answered and what its answer rested on is as it was; somebody has it already; it is not among the type's holders |
 | check | with a holder | `open`, holder cleared | it cites no evidence |
 | return | with a holder | `open`, next holder | it gives no reason; it may name whose the matter is, which is tried first if that is a holder |
-| rule | with a holder | `done` | the type may not amend what it amends |
-| amend | `done` | `done`, the ruling now resting on the text as edited | never; when the text's own checks refused the edit, the ruling does not stand and its author has the finding again (`open`) |
-| close | `done`, or `open` | `verified` | the type's closing evidence is missing |
-| withdraw | any but `verified` | `dropped` | no judge overturned it and no newer finding is linked as `supersedes` |
+| rule | with a holder | `done`; `open` if what it was made on has changed since | its author does the work or writes the tests; it puts a test in another's place and its author is no judge; the type may not amend what it amends |
+| amend | `done` | `done`, the ruling now resting on the text as edited; `open` when the text's own checks refused the edit: the ruling does not stand, and counts as its author's answer | it is not by the ruling's author, the ruling changes no text, or its edit is made already |
+| close | `done`, or `open` | `verified` once every subject is met | it is not the type's evidence, is not given by whoever measures that, names no record or no ground, or is about something that was neither raised nor ruled in |
+| withdraw | any but `verified` | `dropped` | it is not by a judge among the type's holders, gives no reason, or that judge has answered on the same grounds |
 | reopen | `done`, `verified`, `dropped` | `open` | nothing the ruling, or what closed it, rested on has changed |
 
 States are the store's `ItemState`; `held` is used while an owner's blocking request is out. The questions: `nextHolder`, `mayAsk(holder)`, `whyNotAsk`, `isGap`,
 `openAt(node)`. A caller tells an entry and is told why it is refused; it cannot set a state. A refused entry stays in the history.
+An entry told twice counts once, and a late one is put where it belongs: the state is that of the entries in order, however they arrived.
 
 **Invariants** (the core's; no type can switch one off):
 
@@ -84,11 +85,17 @@ States are the store's `ItemState`; `held` is used while an owner's blocking req
 
 **What an answer rested on** is what makes 1 and 2 hold. A ground is named by its word and which one it is (`card-line/dev-app-fields/…`), with its content id and who
 changed it. One nobody had seen when the answer was given is learned, not changed; and a change the holder made itself is no new ground for asking it again.
-A judge that found an earlier answer wrong says so (`overturns`), and that holder may be asked again. Each check records the content ids of the texts it rested on, out of its type's list, and only those can
+An answer rests on what stood when its holder was asked: one that arrives after a change is stale, and the holder may be asked again. A judge that finds an
+earlier answer wrong says so (`overturns`), and that holder may be asked again; only a judge may, and only of a role before its own in the type's list. Each check records the content ids of the texts it rested on, out of its type's list, and only those can
 reopen the question. In run 17 the page's tester rewrote the test for each hand-off, and after two of the three it still expected the same words, since the card asked for them. Had the return rested on the *test's
 text*, each rewrite would have allowed another round. It rests on the card's line; so nothing changes until the card does, and the card's holder is next.
 
-Termination follows: there are finitely many holders, and only a ruling's amendment or a new contract revision changes what an answer rests on. No pass or round count is needed.
+**What fails again is seen.** A ruling and a pass stand only until the measurement behind the finding fails again: then it is open, with nothing else changed. Whoever
+answered is not asked again on the same grounds, so it goes to the next holder, and at the end it is a gap.
+
+Termination follows. There are finitely many holders. A text (`card-line`, `kit-facts`) changes only when somebody changes it. A measurement (`observed-values`, `work`) can
+differ at every pass, so while the texts are as they were it earns each holder one more look, not one for each change. Overturning goes only upwards through the list. No pass or
+round count is needed.
 
 ### The types: data
 
@@ -98,18 +105,22 @@ One file each, `registry/findings/<type>.json` (`finding-type-1`), read strictly
 
 ```json
 {"schema": "finding-type-1", "name": "failing-test", "version": 1,
- "subject": "test-id", "restsOn": ["card-line", "kit-facts", "observed-values"],
+ "subject": "test-id", "raisedBy": ["gate", "author", "tests-author", "reviewer"],
+ "restsOn": ["card-line", "kit-facts", "observed-values"],
  "holders": ["author", "referee", "tests-author", "contract-owner", "owner"],
  "closedBy": ["test-passed", "ruled-test-replaced"],
  "mayAmend": ["test", "card"], "shownAs": "finding/failing-test"}
 ```
 
-`test-passed` counts for the same test id only; a rewritten test counts when a ruling put it there. `shownAs` is a prompt file. A new type is a file, plus a table row only when it needs a new kind of subject or evidence. A process may shorten a type's
+`test-passed` counts for the same test id only; a rewritten test counts when a ruling put it there. `shownAs` is a prompt file.
+Which type a raise has follows from `raisedBy` and `subject`: who said it, and what it marks. A file is refused when none of its evidence is about its subject, or when its
+holders include no judge. A new type is a file, plus a table row only when it needs a new kind of raiser, subject or evidence. A process may shorten a type's
 holders (no `arbitrator`, no owner inbox) and never reorder or extend them (not built: no process needs it yet). `contract-owner` resolves to **whoever may change the text at fault**, through `findingOwner`
 and `fixOwner`, never to "the planner for the asker's card", which is the run 17 fault.
 
 **One conformance suite** loads every file in `registry/findings/` and drives it through the same generated histories: each invariant, every holder returning, each closing
-evidence missing, a changed and an unchanged ground, reopening, and folding the entries in any writer order (`test_findings`). A type file is covered by being there.
+evidence missing or given by the wrong role, a changed and an unchanged ground, reopening, failing again, late and repeated entries, and several findings told in any order
+(`test_findings`). A type file is covered by being there. The suite also runs on a type that exists only as text in the test, and `test_finding_replay` replays a run with it.
 
 ### The record
 
@@ -141,6 +152,10 @@ statements to a wrong matter as well; matching on shared quoted names, 39 and 21
    there: a message a card quotes is shared by many matters. A test that asks what nobody can do (`S0Q-MISUSE`) is known by what it asks for. The three worst matters (43 of the 115 repeats) are each about one test.
 3. **`fingerprintOf`**, for a job that is run again.
 4. **`sameMatter` only suggests**: "possibly F12" is put to the next holder with the finding. It never merges by itself.
+
+Only a finding of the same type is the same one: other evidence closes another type's. A fault the plan review names and a gate later fails on is therefore two findings, not
+linked yet. What a finding is *about* is fixed by the first raise that names a subject; a test that attaches later, such as one rewritten under the same title, closes nothing.
+A statement that quotes two findings goes to the first, and the second keeps its words. A finding's id is the key of the entry that first raised it, so it does not depend on arrival.
 
 A merge is a `duplicates` link, undone by removing it. A missed merge costs one more question; a wrong one hides a fault, so doubt means a new finding.
 
@@ -179,7 +194,7 @@ rules (parent settles, `fixOwner`, what a judge settled is not taken again) beco
 
 | Phase | Work | Proof |
 |---|---|---|
-| 1. Core and replay (**built**) | the core, the type files for `failing-test`, `review` and `plan`, the conformance suite, and `replay findings <workflow>`, which folds a finished run's record and prints matters, repeats, hand-offs and the first hand-off each invariant would have refused. **Live runs write and read nothing new** | golden logs from trimmed records of runs 17, 19, 20 and 22 with the hand grouping beside them; counts compared with section 1; on 17 and 20 the core refuses the second hand-off to the tester and names the card's owner |
+| 1. Core and replay (**built**) | the core, the type files for `failing-test`, `review` and `plan`, the conformance suite, and `replay findings <workflow>`, which folds a finished run's record and prints matters, repeats, hand-offs and the first hand-off each invariant would have refused. **Live runs write and read nothing new** | golden logs from trimmed records of runs 17 to 22, and of run 16 held out, with the hand grouping beside them; counts compared with section 1; on 17 and 20 the core refuses the second hand-off to the tester and names the card's owner |
 | 2. Delegation | `failing-test`, concerns and requests go live, with ids shown to workers | scripted loops of the run 17, 18 and 20 matters; golden action logs, every changed line reviewed; resume after a crash mid hand-off |
 | 3. Node review and enhancement | types `review` and the register | `fx-full22` fixtures; the 12.x loop scripts; replay of run 22 |
 | 4. Plan review | type `plan`, over a run's rounds | planner fixtures; run 19's fault stays open through round 4 |
@@ -192,28 +207,35 @@ Phase 2 changes prompts, so it also needs paired model runs before it is called 
 
 `findings.hpp` is the core and the types; `run_history.hpp` reads a finished run's record and journal into neutral events (`run-history-1`), the only part that knows
 where a run keeps things; `finding_replay.hpp` turns each kind of event into entries through one table of adapters, and is where the holders of a type are resolved to
-nodes. A new type is its file in `registry/findings/` and its prompt; a new kind of event is one adapter row. Phase 2 tells the same core from the live run, and
+nodes, from the owners the history reader finds with the live rules (`findingOwner`, `fileOwner`, `fixOwner`). A new type is its file in `registry/findings/` and its prompt; the replay names
+no type. A new kind of event is one adapter row. Phase 2 tells the same core from the live run, and
 the replay stays as its check.
 
 ### What the replay of the six runs says
 
-| Run | Repeats: hand (without visual) | Repeats: replay | of the hand's, found | Hand-offs that came back: hand / replay | to a holder that had it before: hand / replay |
-|---|---|---|---|---|---|
-| 17 | 28 (22) | 12 | 12 | 8 / 8 | 4 / 4 |
-| 18 | 17 (17) | 12 | 12 | 5 / 5 | 2 / 2 |
-| 19 | 2 (2) | 1 | 1 | 0 / 0 | 0 / 0 |
-| 20 | 26 (26) | 19 | 19 | 8 / 9 | 5 / 6 |
-| 21 | 11 (11) | 2 | 2 | 1 / 1 | 0 / 0 |
-| 22 | 31 (31) | 20 | 19 | 5 / 0 | 1 / 0 |
-| All | 115 (109) | 66 | 65 | 27 / 23 | 12 / 12 |
+| Run | Repeats: hand (without visual) | Found by the replay | Hand-offs that came back: hand / replay | to a holder that had it before: hand / replay |
+|---|---|---|---|---|
+| 17 | 28 (22) | 12 | 8 / 8 | 4 / 4 |
+| 18 | 17 (17) | 10 | 5 / 5 | 2 / 2 |
+| 19 | 2 (2) | 1 | 0 / 0 | 0 / 0 |
+| 20 | 26 (26) | 18 | 8 / 9 | 5 / 6 |
+| 21 | 11 (11) | 2 | 1 / 1 | 0 / 0 |
+| 22 | 31 (31) | 18 | 5 / 0 | 1 / 0 |
+| All | 115 (109) | **61** | 27 / 23 | 12 / 12 |
+| **16, held out** | 12 (12) | **6** | not counted by hand / 0 | not counted by hand / 0 |
 
-- **Repeats: 65 of 109 found, 1 wrong.** The 13 visual and craft statements have no type yet. The 44 missed are rewordings with nothing structural in common; that is the
-  direction doubt should fall, and what showing ids (phase 2) is for. The wrong one is run 22's s39, which quotes the acceptance line that s20 asked to add to.
-- **Hand-offs: the totals agree better than the cases do.** The hand count kept no list of its 27, so they cannot be matched one by one. In runs 17 and 20 the replay counts a
-  referee that ruled on nothing, and in run 17 it leaves out the last send-back to the page's tester, after which nobody raised the matter although it
-  shipped open. Run 22's five are not seen to come back: what came back was reworded.
+- **61 of 109 (56 %) is in-sample.** The identity rules were written while looking at these six runs, so it says what the rules can reach, not what to expect. An earlier build found 65 with 1
+  wrong; it also joined findings across types, which the core no longer does.
+- **Held out: 6 of 12 on run 16.** Its statements were grouped by hand after the rules were settled and before its replay was read. Two limits: the grouping is by the author of the rules, and it is
+  one short run with no returned hand-offs, so it says nothing about routing. Run 23 had not finished.
+- **No repeat was put under a wrong matter** in the seven runs. Those missed are mostly rewordings with nothing structural in common; that is the direction doubt should fall, and what showing ids (phase 2) is for.
+- **The mis-route totals hide errors that offset each other.** 12 against 12 is run 20 one over and run 22 one under; 27 against 23 is run 20 one over and run 22 five under. Within run 17 the
+  equal 8 is made of different cases: the replay counts a referee that ruled on nothing, and leaves out the last send-back to the page's tester, after which nobody raised the matter although it shipped open.
+  Run 22's five are not seen to come back because what came back was reworded. The hand count kept no list of its 27, so they cannot be matched one by one: read these columns as rough agreement, not as accuracy.
+- **Closed on evidence: 24** (12 review, 7 failing-test, 5 plan). A review finding closes when a later review finds its statement met, and for missing evidence only when that review cites a test.
+  One that names no statement of the contract has nothing to close it: it stays open and is reported.
 - **Requests closed by the harness: 21 of 27**, as counted by hand.
-- **What the core would have refused:** 10 of the 37 hand-offs (4 in run 17, 1 in run 18, 5 in run 20). The second hand-off to the tester is refused in runs 17 and 20, and the owner of the card
+- **What the core would have refused:** 9 of the 37 hand-offs (3 in run 17, 1 in run 18, 5 in run 20). The second hand-off to the tester is refused in runs 17 and 20, and the owner of the card
   that asks for it is next: `dev-app-fields`, which run 17 never asked, and `test-app-shell`, whose card holds the line in run 20. This says what the rules refuse, not that the
   runs would then have passed.
 

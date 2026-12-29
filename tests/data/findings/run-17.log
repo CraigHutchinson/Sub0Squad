@@ -1,15 +1,16 @@
 57 statements by models: 45 matters, 12 repeats; 10 more of kinds no type covers yet
-1 more matters only a gate raised
+0 more matters only a gate raised
 11 hand-offs: 8 came back, 4 of them from a holder that had it before
 13 turns within a loop (work tried again, findings taken, cards revised): 0 with nothing changed since the last answer
 6 requests answered: 4 closed by the harness with no evidence
-24 matters that ask for work are open at the end, 0 of them with nobody left to ask
+20 matters that ask for work are open at the end, 0 of them with nobody left to ask
+4 were closed on evidence: plan 1, review 3; 0 are ruled on and wait for it
 
 The first hand-off each invariant refuses, by finding:
-  F30 invariant 2, dev-app-main/p6: tests sent back to tests-author:test-app-main refused: tests-author:test-app-main returned it, and nothing that rested on has changed; next: contract-owner:dev-app-fields
+  F47 invariant 2, dev-app-main/p6: tests sent back to tests-author:test-app-main refused: tests-author:test-app-main returned it, and nothing that rested on has changed; next: contract-owner:dev-app-fields
 
 Matters raised again or handed on:
-  F30 failing-test [open] "1e400 in second shows "too large to show", is visible, and marks second invalid" fails: expected too large to show, got not a number
+  F47 failing-test [open] "1e400 in second shows "too large to show", is visible, and marks second invalid" fails: expected too large to show, got not a number
     said s30 dev-app-fields/p2 author
     said s31 dev-app-fields/p2 author
     said s32 test-app-fields/p2 tests-author
@@ -29,16 +30,16 @@ Matters raised again or handed on:
     asked dev-app-main/p4 tests-author:test-app-main (tests sent back), came back
     asked dev-app-fields/p3 author:dev-app-fields (enhancement), came back
     asked dev-app-main/p6 tests-author:test-app-main (tests sent back), came back; refused: tests-author:test-app-main returned it, and nothing that rested on has changed
-    asked test-app-fields/p2 tests-author:test-app-fields (enhancement), came back; refused: tests-author:test-app-fields returned it, and nothing that rested on has changed
+    asked test-app-fields/p2 tests-author:test-app-fields (enhancement), came back
     asked dev-app-main/p9 contract-owner:dev-app-main (question), came back; refused: contract-owner:dev-app-main returned it, and nothing that rested on has changed
     asked dev-app-main/p11 tests-author:test-app-main (tests sent back); refused: tests-author:test-app-main returned it, and nothing that rested on has changed
-  F34 review [open] no passing test checks that index.html has exactly one script element, of type module with src src/app-main.js, and no src or href pointing to another origin; add a test that reads the page's script elements.
+  F78 review [verified] no passing test checks that index.html has exactly one script element, of type module with src src/app-main.js, and no src or href pointing to another origin; add a test that reads the page's script elements.
     said s38 dev-app-main/p5 reviewer
     asked test-app-main/p2 tests-author:test-app-main (enhancement)
-  F42 review [open] Where: tests/app-main.test.mjs, test "a zero divisor shows the divide hint before divide is pressed"; index.html, `#divide-hint` (hidden by default).
+  F108 review [open] Where: tests/app-main.test.mjs, test "a zero divisor shows the divide hint before divide is pressed"; index.html, `#divide-hint` (hidden by default).
     said s49 dev-app-main/p8 author
     asked test-app-main/p4 tests-author:test-app-main (enhancement)
 
 Possibly the same (alike in words, not joined):
-  F6 (r2): possibly F1
-  F21 (r5): possibly F11
+  F12 (r2): possibly F1
+  F38 (r5): possibly F19

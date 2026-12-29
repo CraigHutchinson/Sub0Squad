@@ -1,4 +1,4 @@
-// `replay findings` over recorded runs (docs/architecture/findings.md, section 6, phase 1). tests/data/findings holds, for calc-haiku-full-17, 19, 20 and 22:
+// `replay findings` over recorded runs (docs/architecture/findings.md, section 6, phase 1). tests/data/findings holds, for calc-haiku-full-17 to 22 and, held out, 16:
 //   run-N.ndjson     what happened, trimmed (`replay findings <workflow> --extract`);
 //   run-N.hand.txt   the matters one person grouped the statements into: a line each, the statements in the order they were made;
 //   run-N.log        what the replay says of it, line for line (SUB0SQUAD_WRITE_GOLDENS=1 writes them again: read the difference).
@@ -81,11 +81,13 @@ FindingReplay replayed(int run)
     return replay;
 }
 
-/// Counts against the hand grouping. A wrong join hides a fault, so there is one at most: run 22's s39 quotes the acceptance line that s20 asks to add to.
+/// Counts against the hand grouping. No repeat is put under a wrong matter: that hides a fault, a missed one costs a question. The rules were made on runs 17
+/// to 22; run 16 was grouped and measured after they were settled, so its share is what to expect of another run.
 void recordedRuns()
 {
     struct Expected { int run; Agreement agreement; };
-    for (const Expected& expected : {Expected{17, {22, 12, 0}}, Expected{19, {2, 1, 0}}, Expected{20, {26, 19, 0}}, Expected{22, {31, 19, 1}}}) {
+    for (const Expected& expected : {Expected{17, {22, 12, 0}}, Expected{18, {17, 10, 0}}, Expected{19, {2, 1, 0}}, Expected{20, {26, 18, 0}}, Expected{21, {11, 2, 0}},
+                                     Expected{22, {31, 18, 0}}, Expected{16, {12, 6, 0}}}) {
         const std::string hand = sub0platform::readFileText(kData / ("run-" + std::to_string(expected.run) + ".hand.txt"));
         const Agreement now = compare(replayed(expected.run), hand);
         if (now != expected.agreement)
@@ -126,6 +128,33 @@ void format()
     CHECK(quotedIn("the `First  Line` and \"two words\", it's \u201Ccurled\u201D 'so' and 'don't'") == (Words{"first line", "two words", "curled", "so", "don't"}));
     CHECK(quotedIn("no \"end\nhere\"").empty());
     CHECK_EQ(plainWords("  A\n b\tC "), std::string{"a b c"});
+}
+
+/// A type that is only a file: what its role says is typed, raised again, and closed by the evidence it names, and nothing here knows it.
+void aTypeIsData()
+{
+    const auto visual = FindingType::fromJson(R"({"schema":"finding-type-1","name":"visual","version":1,"subject":"statement-id","raisedBy":["visual-reviewer"],
+        "restsOn":["card-line","work"],"holders":["author","owner"],"closedBy":["statement-met"],"mayAmend":["card"],"shownAs":"finding/review"})");
+    CHECK(visual.has_value());
+    if (!visual) return;
+    const auto history = historyFromNdjson(R"({"schema":"run-history-1"}
+{"kind":"card","node":"page","id":"c1","files":["index.html"],"lines":["the result is centred"]}
+{"kind":"said","node":"page","by":"visual-reviewer","name":"wrong","trace":"a1","severity":"now","text":"the result is off centre","key":"v1","pass":1}
+{"kind":"said","node":"page","by":"visual-reviewer","name":"wrong","trace":"a1","severity":"now","text":"still not in the middle","key":"v2","pass":2}
+{"kind":"met","node":"page","by":"reviewer","id":"a1","key":"r3","pass":3}
+)");
+    CHECK(history.has_value());
+    if (!history) return;
+    CHECK_EQ(replayFindings(*history).untyped, 2);
+    FindingTypes types = findingTypes();
+    types.emplace("visual", *visual);
+    const FindingReplay replay = replayFindings(*history, types);
+    CHECK_EQ(replay.untyped, 0);
+    CHECK_EQ(replay.repeats(), 1);
+    CHECK_EQ(replay.findings.all().size(), 1u);
+    if (replay.findings.all().size() != 1) return;
+    CHECK_EQ(replay.findings.all().front().type, std::string{"visual"});
+    CHECK(replay.findings.all().front().state == sub0canvas::ItemState::verified);
 }
 
 /// A run as its own writers leave it: a test that fails twice as the card asks for it, sent back once, answered by its author.
@@ -218,6 +247,7 @@ int main()
     recordedRuns();
     secondHandOffIsRefused();
     format();
+    aTypeIsData();
     readsARun();
     return finish();
 }

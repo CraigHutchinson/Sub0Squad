@@ -1,28 +1,26 @@
-48 statements by models: 29 matters, 19 repeats; 1 more of kinds no type covers yet
+48 statements by models: 30 matters, 18 repeats; 1 more of kinds no type covers yet
 4 more matters only a gate raised
 12 hand-offs: 9 came back, 6 of them from a holder that had it before
 23 turns within a loop (work tried again, findings taken, cards revised): 4 with nothing changed since the last answer
 11 requests answered: 9 closed by the harness with no evidence
-14 matters that ask for work are open at the end, 0 of them with nobody left to ask
+17 matters that ask for work are open at the end, 0 of them with nobody left to ask
+6 were closed on evidence: failing-test 4, plan 2; 1 are ruled on and wait for it
 
 The first hand-off each invariant refuses, by finding:
-  F32 invariant 2, dev-app-shell/p4: tests sent back to tests-author:test-app-shell refused: tests-author:test-app-shell returned it, and nothing that rested on has changed; next: contract-owner:test-app-shell
-  F32 invariant 1, dev-app-shell/p8: tried again to author:dev-app-shell refused: author:dev-app-shell answered it, and nothing that rested on has changed; next: contract-owner:dev-app-controls
+  F78 invariant 2, dev-app-shell/p4: tests sent back to tests-author:test-app-shell refused: tests-author:test-app-shell returned it, and nothing that rested on has changed; next: contract-owner:test-app-shell
+  F78 invariant 1, dev-app-shell/p8: tried again to author:dev-app-shell refused: author:dev-app-shell answered it, and nothing that rested on has changed; next: contract-owner:dev-app-controls
 
 Matters raised again or handed on:
-  F4 plan [open] "set #first aria-invalid to 'true' if r.invalid.first else remove it; same for #second with r.invalid.second" reads `r.invalid`, which a success `{ok: true, value, text}` (dev-app-arithmetic contract) does not carry, so every successful press throws before `#result` is written; fix: "on a failed result set each field's aria-invalid from r.invalid; on success remove aria-invalid from both fields"
-    said s4 r2 plan-reviewer
-    said s26 dev-app-controls/p2 author
-  F6 plan [verified] "the harness-built standalone.html, opened as a file: URL through openPage({ url }), shows the prompt and an empty result, and runs no module" conflicts with the Kit brief, which makes standalone.html the one-file copy that works from disk where index.html alone runs no module; fix: "the harness-built standalone.html, opened as a file: URL through openPage({ url }), shows the prompt and an empty result, and a + press with 1 and 2 gives '1 + 2 = 3'"
+  F10 plan [open] "the harness-built standalone.html, opened as a file: URL through openPage({ url }), shows the prompt and an empty result, and runs no module" conflicts with the Kit brief, which makes standalone.html the one-file copy that works from disk where index.html alone runs no module; fix: "the harness-built standalone.html, opened as a file: URL through openPage({ url }), shows the prompt and an empty result, and a + press with 1 and 2 gives '1 + 2 = 3'"
     said s6 r2 plan-reviewer
     said s21 r5 plan-reviewer
-  F22 failing-test [verified] "negative zero as the left operand multiplies normally" fails: expected 0, got -0
+  F48 failing-test [open] "negative zero as the left operand multiplies normally" fails: expected 0, got -0
     said s23 dev-app-arithmetic/p2 author
     asked dev-app-arithmetic/p2 referee (judged)
-  F23 review [open] the skipped test expects value 0 for calculate('-0', '5', 'multiply'), but the contract example gives value -0 and assert.equal is strict (Object.is), so the test is wrong; unskip it and expect -0
+  F56 review [open] the skipped test expects value 0 for calculate('-0', '5', 'multiply'), but the contract example gives value -0 and assert.equal is strict (Object.is), so the test is wrong; unskip it and expect -0
     said s24 dev-app-arithmetic/p2 reviewer
     asked test-app-arithmetic/p1 tests-author:test-app-arithmetic (enhancement)
-  F32 failing-test [open] "the standalone copy shows the prompt and an empty result, and runs no module" fails: expected first, got first
+  F78 failing-test [open] "the standalone copy shows the prompt and an empty result, and runs no module" fails: expected first, got first
     said s31 dev-app-shell/p3 author
     said s32 test-app-shell/p2 tests-author
     said s33 dev-app-shell/p4 author
@@ -50,7 +48,7 @@ Matters raised again or handed on:
     asked test-app-shell/p4 tests-author:test-app-shell (enhancement), came back
     asked dev-app-shell/p17 tests-author:test-app-shell (tests sent back), came back; refused: tests-author:test-app-shell returned it, and nothing that rested on has changed
     asked dev-app-shell/p18 tests-author:test-app-shell (tests sent back), came back; refused: tests-author:test-app-shell returned it, and nothing that rested on has changed
-  F33 review [done] Where: the contract's body order puts #second-hint, the .ops group, then #prompt and #result. The style and acceptance rules require .ops to sit below .result, and the overlap test requires result bottom <= ops top.
+  F79 review [done] Where: the contract's body order puts #second-hint, the .ops group, then #prompt and #result. The style and acceptance rules require .ops to sit below .result, and the overlap test requires result bottom <= ops top.
     said s30 dev-app-shell/p1 author
     asked dev-app-shell/p1 contract-owner:dev-app-shell (question)
 

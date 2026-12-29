@@ -4,9 +4,9 @@
 /// answer rested on. Pure: no file, clock or model. Entries are folded into a `FindingRecord`, whose state no caller can set; an entry the rules refuse is kept
 /// with the reason and changes nothing. What a type of finding is comes from data (`registry/findings/<type>.json`); what holds of every type is here:
 ///
-///   1 a repeat attaches, and nobody is asked again unless what the last answer rested on has changed;
+///   1 a repeat attaches, and nobody is asked again unless what the last answer rested on has changed: a text, or once more a measurement;
 ///   2 it never goes back to a holder that returned it on the same grounds;
-///   3 only evidence closes it;
+///   3 only evidence closes it, shown by whoever measures it, never by whoever did or ruled on the work;
 ///   4 with no holder left to ask it is a gap;
 ///   5 every entry stays;
 ///   6 one that is only registered is never handed off.
@@ -34,6 +34,7 @@ struct FindingType
     std::string name;
     int version = 1;
     std::string subject;                 ///< what a finding of the type is about: the kind of mark that makes a raise one of it (`FindingWords::subjects`)
+    std::vector<std::string> raisedBy;   ///< the roles whose raises can be of the type
     std::vector<std::string> restsOn;    ///< the texts and measurements an answer rests on: only a change in one of these reopens a question
     std::vector<std::string> holders;    ///< who may be asked, in order
     std::vector<std::string> closedBy;   ///< the evidence that closes one
@@ -45,19 +46,22 @@ struct FindingType
     bool operator==(const FindingType&) const = default;
 };
 
+using FindingTypes = std::map<std::string, FindingType, std::less<>>;
 /// The registered types, by name. Throws std::runtime_error naming the file for one that cannot be read or is not called what its file is.
-[[nodiscard]] const std::map<std::string, FindingType, std::less<>>& findingTypes();
+[[nodiscard]] const FindingTypes& findingTypes();
 
 /// The closed lists a type file chooses from. A new word is one row of the tables in findings.cpp.
 struct FindingWords
 {
-    std::vector<std::string> subjects, grounds, holders, evidence, amends;
+    std::vector<std::string> subjects, raisers, grounds, holders, evidence, amends;
 };
 [[nodiscard]] FindingWords findingWords();
-/// Whether `role` may overturn a finding: a referee, an arbitrator, the owner.
+/// Whether `role` may overturn an answer and withdraw a finding: a referee, an arbitrator, the owner.
 [[nodiscard]] bool isJudge(std::string_view role);
-/// Whether `evidence` counts only for a subject that a ruling put there (a test that replaced another).
-[[nodiscard]] bool needsRuledSubject(std::string_view evidence);
+/// Whether `role` may rule: a judge, and whoever may change the contract. Never who writes the work or the tests.
+[[nodiscard]] bool mayRule(std::string_view role);
+/// Whether `ground` is measured anew at each pass, where the others are texts that somebody has to change.
+[[nodiscard]] bool isMeasured(std::string_view ground);
 
 // ---- Identity ---------------------------------------------------------------------------------------------------------------------------------------------
 
@@ -78,6 +82,22 @@ struct Mark
     std::string value;
     auto operator<=>(const Mark&) const = default;
 };
+/// What a kind of evidence is (a row of the table in findings.cpp).
+struct EvidenceWord
+{
+    std::string_view name;
+    MarkKind about = MarkKind::testId;   ///< the kind of mark it is about
+    std::string_view shownBy{};          ///< the role that records it: nobody else's word closes
+    std::string_view raisedBy{};         ///< the role that raises the matter again when the same measurement fails
+    bool ruledSubject = false;           ///< it counts only for a subject that a ruling put there (a test that replaced another)
+};
+/// The row of `name`, nullptr when there is none.
+[[nodiscard]] const EvidenceWord* evidenceWord(std::string_view name);
+/// The type a raise by `role` with `marks` is of: of the types whose raises that role makes, the one whose subject is the strongest mark given; without such a
+/// mark, one whose subject can be the work or the text as a whole. nullptr when no type covers it.
+[[nodiscard]] const FindingType* typeFor(const FindingTypes& types, std::string_view role, std::span<const Mark> marks);
+/// The kind of mark the subject of `type` is.
+[[nodiscard]] MarkKind subjectKind(const FindingType& type);
 /// `<kind>:<value>`: how evidence names its subject.
 [[nodiscard]] std::string toString(const Mark& mark);
 /// The same mark; of two quoted spans, one that holds the other.
@@ -114,8 +134,9 @@ struct FindingEntry
 {
     FindingEvent event = FindingEvent::raise;
     std::uint64_t at = 0;                   ///< its order in the run; entries of one time are ordered by `key`
-    std::string key;                        ///< the entry's own key: unique within the finding
-    Actor by;
+    std::string key;                        ///< the entry's own key: unique in the run. One told again changes nothing
+    std::string type{}, about{};            ///< in a register: the type of a raise; for any other entry, the key of a raise of its finding
+    Actor by{};
     std::string text{};                     ///< what was said: the words of a raise, the reason of an answer
     std::vector<std::string> evidence{};    ///< record keys
     Grounds grounds{};                      ///< what it saw of what answers rest on
@@ -125,10 +146,9 @@ struct FindingEntry
     std::optional<Actor> to{};                    ///< handOff: who is asked. raise, giveBack: whose the matter is said to be, tried first
     bool blocking = false;                        ///< handOff to the owner: the request holds the work
     std::vector<std::string> amends{};            ///< rule: the texts it changes
-    std::string overturns{};                      ///< rule, check: the key of an answer it finds wrong, whose holder may then be asked again
+    std::string overturns{};                      ///< rule, check by a judge: the key of an answer it finds wrong, of a holder the type asks before it, who may then be asked again
     std::string refused{};                        ///< amend: why the text's own checks refused the edit, empty when it was made
     std::string closing{}, subject{};             ///< close: the kind of evidence, and the mark it is about (`toString(Mark)`)
-    std::string supersededBy{};                   ///< withdraw: the finding that takes its place
 };
 
 /// Why an entry is not accepted: the invariant it would break, 0 for a step the finding's state does not have.
@@ -144,7 +164,7 @@ struct ToldEntry
     FindingEntry entry;
     std::optional<FindingRefusal> refusal{};
     bool attached = false;   ///< a raise of a matter already on record
-    bool voided = false;     ///< a ruling whose edit was refused: it does not stand
+    bool voided = false;     ///< a ruling whose edit was refused: it does not stand, and its author has had its say
 };
 
 /// A finding with its whole history. Made and changed only by `tell`.
@@ -156,9 +176,13 @@ struct FindingRecord
     std::optional<Actor> holder;           ///< who has to answer now
     std::optional<Actor> named;            ///< whose the matter was last said to be, not asked yet
     std::vector<Mark> marks;
+    std::vector<Mark> subjects;            ///< what it was raised about, of each kind evidence can be about: a mark that attached later is no subject
     std::set<std::string> ruledSubjects;   ///< put there by a ruling that stands
+    std::set<std::string> shownMet;        ///< the subjects evidence was given for since it was last opened: it closes when none is left
     std::vector<ToldEntry> history;
 
+    /// The raise that began it.
+    [[nodiscard]] const FindingEntry& first() const;
     /// How many raises attached to it.
     [[nodiscard]] int repeats() const;
     /// Everyone who was asked, in order, each once.
@@ -167,13 +191,16 @@ struct FindingRecord
 
 // ---- The rules --------------------------------------------------------------------------------------------------------------------------------------------
 
-/// Adds `entry` to the history and, unless it is refused, does what it says. The refusal, when there is one.
+/// Adds `entry` to the history and, unless it is refused, does what it says. The refusal, when there is one. The history is in the order of `at` and `key`
+/// whatever order it is told in: an entry that arrives late is put in its place and what follows it is told again; one told twice changes nothing.
 std::optional<FindingRefusal> tell(const FindingType& type, FindingRecord& record, FindingEntry entry);
 /// The record `entries` make, whatever order they are given in: writers do not wait for each other.
 [[nodiscard]] FindingRecord foldFinding(const FindingType& type, std::string id, std::vector<FindingEntry> entries);
 
-/// Whether anything the answer at `history[answer]` rested on has changed since, by a hand other than `except`'s.
-[[nodiscard]] bool groundsChanged(const FindingType& type, const FindingRecord& record, std::size_t answer, const Actor& except = {});
+/// Whether anything the answer at `history[answer]` rested on has changed since, by a hand other than `except`'s: since it was asked, where the answer still
+/// rests on what stood then. `kind` narrows it to the texts or to the measurements.
+enum class GroundKind { any, texts, measurements };
+[[nodiscard]] bool groundsChanged(const FindingType& type, const FindingRecord& record, std::size_t answer, const Actor& except = {}, GroundKind kind = GroundKind::any);
 /// Why `holder` may not be asked now; nullopt when it may.
 [[nodiscard]] std::optional<FindingRefusal> whyNotAsk(const FindingType& type, const FindingRecord& record, const Actor& holder);
 [[nodiscard]] inline bool mayAsk(const FindingType& type, const FindingRecord& record, const Actor& holder) { return !whyNotAsk(type, record, holder); }
@@ -185,15 +212,21 @@ std::optional<FindingRefusal> tell(const FindingType& type, FindingRecord& recor
 /// Whether it still waits for an answer or for evidence.
 [[nodiscard]] bool isOpen(const FindingRecord& record);
 
-/// The findings of a run: a raise finds its matter here or begins a new one.
+/// The findings of a run: a raise finds its matter here or begins a new one. What it holds depends on its entries, not on the order they arrive in: one that
+/// arrives late is put in its place and the rest are told again, after which indices may differ. Ids hold: `F<key>` names the finding that has the raise `key`.
 class FindingRegister
 {
 public:
-    /// Records a raise under the finding a mark of it names, the strongest mark first, else as a new finding `F<n>` of `type`. Its index.
+    explicit FindingRegister(const FindingTypes& types = findingTypes()) : types_(&types) {}
+
+    /// Records an entry: a raise by its `type` and marks, any other by the finding `about` names. The refusal, when there is one.
+    std::optional<FindingRefusal> add(FindingEntry entry);
+    /// Records a raise under the finding of `type` that a mark of it names, the strongest mark first, else as a new one. A mark another finding is known by
+    /// stays that one's. Its index.
     std::size_t raise(const FindingType& type, FindingEntry entry);
-    /// The finding one of `marks` names, the strongest mark first.
-    [[nodiscard]] std::optional<std::size_t> find(std::span<const Mark> marks) const;
     std::optional<FindingRefusal> tell(std::size_t finding, FindingEntry entry);
+    /// The finding of `type` one of `marks` names, the strongest mark first; one named by its id, whatever its type.
+    [[nodiscard]] std::optional<std::size_t> find(std::string_view type, std::span<const Mark> marks) const;
 
     [[nodiscard]] const std::vector<FindingRecord>& all() const { return records_; }
     [[nodiscard]] const FindingType& typeOf(std::size_t finding) const;
@@ -201,6 +234,11 @@ public:
     [[nodiscard]] std::vector<std::size_t> openAt(std::string_view node) const;
 
 private:
+    std::optional<FindingRefusal> place(FindingEntry entry);
+
+    const FindingTypes* types_;
+    std::vector<FindingEntry> log_;                              ///< every entry as it was given, in order
+    std::map<std::string, std::size_t, std::less<>> raises_;    ///< the finding of each raise
     std::vector<FindingRecord> records_;
 };
 

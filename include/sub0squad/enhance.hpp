@@ -81,6 +81,16 @@ struct Enhancement
 /// with was put back, so what the round took up for it did not land; when that is every node, the stage ends.
 [[nodiscard]] Enhancement settledRound(Enhancement record, const std::function<int(const std::string&)>& acceptedPass);
 
+/// Who the daemon says sent a node back for an enhancement round.
+inline constexpr std::string_view kEnhancementRequest = "The harness's enhancement request";
+/// The reason recorded with a decision that voids what `node` had accepted: `source` changed what it must deliver.
+[[nodiscard]] std::string redoneReason(std::string_view source, std::string_view node);
+/// Whether `reason` is `redoneReason` of an enhancement round.
+[[nodiscard]] bool redoneForEnhancement(std::string_view reason);
+
+/// The files of `plan`'s items that `text` names, by path or name.
+[[nodiscard]] std::set<std::string> filesNamed(const Plan* plan, std::string_view text);
+
 /// What each item has accepted, by its id.
 using AcceptedWork = std::map<std::string, ProjectTexts>;
 
