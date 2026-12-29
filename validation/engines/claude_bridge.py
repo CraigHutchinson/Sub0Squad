@@ -204,7 +204,7 @@ def handler_for(bridge):
                               listUsd=result["listUsd"], seconds=result["seconds"], turns=result["turns"], denied=result["denied"],
                               systemChars=result["systemChars"], messageChars=result["messageChars"])
             except claude_cli.ClaudeError as error:
-                listed = claude_cli.prices.cost(bridge.model_of(request), error.usage) if error.usage else 0.0
+                listed = claude_cli.prices.cost(bridge.model_of(request), error.usage, error.calls) if error.usage else 0.0
                 charge = claude_cli.charge_of({"usage": error.usage, "costUsd": error.cost, "listUsd": listed}) if error.usage or error.cost else None
                 record.update(error=error.kind, detail=str(error)[:300], **error.usage, costUsd=error.cost, listUsd=listed,
                               chargedUsd=charge["usd"] if charge else 0.0)

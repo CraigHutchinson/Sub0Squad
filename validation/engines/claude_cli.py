@@ -35,10 +35,11 @@ CUT_OFF = "output token maximum"
 
 class ClaudeError(RuntimeError):
     """A call that gave no reply: `kind` is the squad's failure class (quota_exhausted, rate_limited, auth_required, engine_timeout,
-    engine_unavailable, provider_refused), `usage` and `cost` (the command line's own figure) what it may still have cost."""
-    def __init__(self, kind, detail, usage=None, cost=0.0):
+    engine_unavailable, provider_refused), `usage` and `cost` (the command line's own figure) what it may still have cost, `calls` the model turns that usage
+    is the sum of."""
+    def __init__(self, kind, detail, usage=None, cost=0.0, calls=1):
         super().__init__(detail)
-        self.kind, self.usage, self.cost = kind, usage or {}, cost
+        self.kind, self.usage, self.cost, self.calls = kind, usage or {}, cost, calls
 
 
 # A subscription's spent allowance, in the command line's words ("You've hit your 5-hour limit · resets 12:30am", weekly and per-model alike): waiting for
@@ -124,7 +125,8 @@ def resumed(partial, turn):
 
 
 def reply_of(output):
-    """(the command line's `result` object, the model's whole text, whether the command line continued the reply past its limit). A reply that runs past CLAUDE_CODE_MAX_OUTPUT_TOKENS is continued by the command line
+    """(the command line's `result` object, the model's whole text, the turns the model took: more than one where the command line continued the reply past
+    its limit). A reply that runs past CLAUDE_CODE_MAX_OUTPUT_TOKENS is continued by the command line
     itself, up to three more turns ("Output token limit hit. Resume directly"), and `result` holds the LAST turn only: the reply is the text of every
     turn, joined by `resumed` where the model was told to pick up (calc-haiku-full-3: a design division lost its first half twice, was refused for the modules it no
     longer held, and the run failed). The command line's own messages carry the model `<synthetic>` and are no part of it."""
@@ -145,7 +147,7 @@ def reply_of(output):
                 turns += [str(block.get("text") or "") for block in message.get("content") or [] if block.get("type") == "text"]
     if result is None:
         raise ValueError("the stream has no result")
-    return result, functools.reduce(resumed, turns, ""), len(messages) > 1
+    return result, functools.reduce(resumed, turns, ""), max(1, len(messages))
 
 
 def call(cli, model, system, prompt, *, images=(), effort=None, max_output=None, budget_usd=None, timeout=300):
@@ -170,12 +172,12 @@ def call(cli, model, system, prompt, *, images=(), effort=None, max_output=None,
         except OSError as error:
             raise ClaudeError("engine_unavailable", str(error)) from None
     try:
-        reply, text, continued = reply_of(done.stdout)
+        reply, text, calls = reply_of(done.stdout)
     except ValueError:
         detail = f"claude exited {done.returncode}: {(done.stderr or done.stdout).strip()[:500]}"
         raise ClaudeError(kind_of(detail), detail) from None
     usage = usage_of(reply)
-    listed = prices.cost(model, usage)
+    listed = prices.cost(model, usage, calls)   # the usage sums every turn: a long-prompt price is for one turn's prompt, not for their sum
     if reply.get("is_error") and CUT_OFF in str(reply.get("result") or ""):
         # The command line reports a reply still unfinished after its continuations as an error: it is a cut-off, not an engine that is down, and the
         # caller is told so (`length`) and given what was written, as for any other reply that reached its limit (calc-haiku-7: three of these became
@@ -189,9 +191,9 @@ def call(cli, model, system, prompt, *, images=(), effort=None, max_output=None,
         kind = "provider_refused" if reply.get("stop_reason") == "refusal" else kind_of(detail)
         if kind == "provider_refused":
             detail = f"{REFUSED}: {said[:400]}"
-        raise ClaudeError(kind, detail, usage, reply.get("total_cost_usd") or 0.0)
+        raise ClaudeError(kind, detail, usage, reply.get("total_cost_usd") or 0.0, calls)
     finish = finish_of(reply.get("stop_reason"))
-    if continued and finish == "stop":
+    if calls > 1 and finish == "stop":
         finish = "continued"   # whole only as stitched text: the squad keeps what it wrote and takes no verdict from it
     return {"text": text or reply["result"], "stop": reply.get("stop_reason"), "finish": finish, "usage": usage,
             "costUsd": reply.get("total_cost_usd") or 0.0, "listUsd": listed, "seconds": round(time.monotonic() - began, 2),

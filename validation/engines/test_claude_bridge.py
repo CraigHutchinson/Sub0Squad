@@ -52,6 +52,8 @@ if 'POLICY' in prompt:
     print(json.dumps({'type': 'result', 'is_error': True, 'subtype': 'success', 'usage': usage, 'total_cost_usd': 0.25,
                       'result': "API Error: the model can't help with this. Learn more: https://www.anthropic.com/legal/aup Details: `[general_harms]`"}))
     sys.exit(1)
+if 'BIG' in prompt:
+    usage = {'input_tokens': 101434, 'output_tokens': 400}
 stop = 'refusal' if 'REFUSE' in prompt else 'max_tokens' if 'LONG' in prompt else 'end_turn'
 print(json.dumps({'type': 'system'}))
 if 'TURNS' in prompt:
@@ -109,6 +111,11 @@ class CallTest(Fixture):
     def test_a_reply_the_command_line_continued_is_all_its_turns(self):
         whole = claude_cli.call(self.cli, "claude-haiku-5-5", "", "TURNS")   # its `result` is the last turn's text alone
         self.assertEqual((whole["finish"], whole["text"]), ("continued", "## one\nfirst half, second half"))
+
+    def test_a_continued_reply_is_priced_by_the_prompt_of_each_turn(self):
+        # Two turns whose prompts pass Haiku's long-prompt step only when added together: neither is long (run 23: $0.179 listed for $0.041).
+        result = claude_cli.call(self.cli, "claude-haiku-5-5", "", "TURNS BIG")
+        self.assertAlmostEqual(result["listUsd"], (101434 * 0.10 + 400 * 0.50) / 1e6)
 
     def test_a_file_block_begun_again_replaces_the_cut_one(self):
         done = "=== FILE: a.js ===\nlet a;\n=== END FILE ===\n"
