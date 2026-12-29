@@ -271,6 +271,9 @@ Resolved historical rows (1–106, pre-consolidation) are preserved verbatim in 
 | 333 | H | An accepted review became `revise` for a polish remark traced to a statement. | A finding worth 1 that an accepted review did not ask for now is registered. | `test_nodes` |
 | 334 | C | A test used a name its file never defines; the tests gate took the failure for the expected one against stubs, and the developer could not pass it (calc-haiku-full-12: `OK6`). | The tests gate refuses such a test, and an assertion that an expression differs from itself. | `test_judge` |
 | 335 | H | Tests rewritten after a dispute could not be disputed again by the worker that found the next fault in them. | One more direct dispute over tests rewritten since the first; two at most. | `test_policy`, `test_workflow_outcomes` |
+| 336 | H | A reply to a review of accepted work returned the one file it changed and was refused as "reply lacked" the other (calc-haiku-full-15: two passes and a needless re-architecture). | `earlierWork` also names the item's accepted files, not only its draft's. | `test_cli_backend` |
+| 337 | H | A remark worth 1, registered on an accepted pass, was asked for now on the next and reopened the node (calc-haiku-full-15). | A reviewer's finding worth 1 is also registered when every statement is met or an earlier pass registered it. | `test_nodes`, `test_loop_engine` |
+| 338 | H | The visual judges saw one wide, light layout: button labels split at 360 px went unseen (calc-haiku-full-15). | A page's drive also shoots its last state in the dark scheme and 360 px wide, and the judges are told which is which. | `test_platforms`, `test_reviewer` |
 
 ## Unbuilt Self-Mending Infrastructure
 

@@ -569,6 +569,10 @@ int main(int argc, char** argv)
             CHECK(accept(wf, "lib", {{"src/lib.js", body + "}\n"}}, "lib").has_value());
             const WorkerTask large = sent("1");
             CHECK(large.promptText.contains("function longOne") && large.promptText.contains("folded to its shape") && large.promptText.size() < 130000);
+            // What was accepted of the item is its worker's own too: a reply that leaves it out keeps it (calc-haiku-full-15).
+            CHECK(accept(wf, "core", {{"src/a.js", "// ACCEPTED-A\n"}}, "core").has_value());
+            const WorkerTask revised = sent("2");
+            CHECK(revised.currentFiles == (std::map<std::string, std::string>{{"src/a.js", "// ACCEPTED-A\n"}}) && revised.earlierWork == std::vector<std::string>{"src/a.js"});
         }
 
         fs::remove_all(wfDir);

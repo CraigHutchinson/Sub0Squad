@@ -501,7 +501,9 @@ false) rules 3 and 4 accept with deficiencies `converged` or `oscillating`.
 reviewer proposed); a finding traced to a
 statement, a root clause or `contract` is `now` when its cost fits `budget.left(tokens)` (S ≥ 10 %, M ≥ 25 %, L ≥ 50 %), else an
 `askParent` contract request; an `extra` finding is `register`, except one per pass with cost S, value 3, more than half the budget left
-and no change to a contract outside the node. It is asked once: what the decision took is kept as the pass's `review-settled.json` (`settledReview`),
+and no change to a contract outside the node. Ahead of all of that, a reviewer's finding worth 1 (not `extra`) is
+`register` when the review accepted the work and did not ask for it now, when the review found every statement met, or when an earlier pass of the node registered
+the same fingerprint (`FindingStanding`); what the harness itself raises is not. It is asked once: what the decision took is kept as the pass's `review-settled.json` (`settledReview`),
 and the next pass is told that, never the reviewer's proposals. Duplicate fingerprints within a node merge (the register-flood rule's first line).
 
 ### 5.9 Budgets
@@ -641,7 +643,7 @@ struct Scope { std::string node; int contractRev = 1; std::vector<std::pair<std:
 struct Arbitration { std::string node, question, decision; int pass = 1; bool intent = false; std::vector<std::string> reasons; std::map<std::string, std::string> findings; };
 struct LoopScript { /* authors, concerns, reviews, panel2, arbitrations, revisions, as section 5.5 */ };
 // toJson / ...FromJson for each (unknown keys refused, limits as 5.5); fingerprintOf(text, anchor).
-[[nodiscard]] Disposition guardDisposition(const Finding& f, int tokensLeftPercent, bool extraTakenThisPass, bool changesOtherContract);
+[[nodiscard]] Disposition guardDisposition(const Finding& f, int tokensLeftPercent, bool extraTakenThisPass, bool changesOtherContract, const FindingStanding& standing = {});
 [[nodiscard]] std::vector<std::string> scopeProblems(const Scope& scope, const WorkItem& item);
 struct Floor { bool met = false, holds = false; int unverified = 0; std::vector<std::string> deficiencies, marks; std::vector<StatementCheck> statements; };
 [[nodiscard]] Floor floorOf(const FloorInput& in);   ///< FloorInput (built): process acceptance, statement ids, covering tests, passing tests, harness artefacts, gate passed, trivial, author actor, review, requests, branch facts, budget-spent, declined requests, restored

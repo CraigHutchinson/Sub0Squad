@@ -190,16 +190,23 @@ struct MergedFindings
 };
 [[nodiscard]] MergedFindings mergeFindings(std::span<const Finding> findings);
 
+/// What makes a reviewer's finding worth 1 polish: it does not turn the work into another pass. Left empty for a finding the harness made.
+struct FindingStanding
+{
+    bool reviewAccepted = false;     ///< the review accepted the work, and did not propose the finding `now`
+    bool statementsMet = false;      ///< the review found every statement of the node met
+    bool registeredBefore = false;   ///< an earlier pass of the node registered the same finding
+};
+
 /// The scope guard (the design's section 6): what the decide stage does with a finding, whatever the reviewer proposed.
 /// `constraint` and `wrong` are always `now`, unless the reviewer traced them to `extra`: what nothing asked for is what its reviewer proposed, whatever it
 /// is called (calc-haiku-qt-3: a remark worth 1, to be registered, was called `wrong` after a refused word, and reopened an accepted node). A finding traced to a statement, a root clause or `contract` is `now` when its cost fits what is left of the
 /// token envelope (`tokensLeftPercent`: S needs 10, M 25, L 50), else `askParent`. Anything else (`extra`, or a trace that names nothing) is `registered`
 /// (`declined` when the reviewer proposed so), except one per pass that costs S, is worth 3, with more than half the budget left, that changes no contract
 /// outside the node: that one is `now`. No idea is dropped: registered and declined findings are recorded in the decision.
-/// Ahead of all of that, a finding worth 1 that a review which accepted the work (`reviewAccepted`) did not propose `now` is `registered`: it does not turn the
-/// accept into another pass.
+/// Ahead of all of that, a finding worth 1 that is not traced to `extra` is `registered`, as `standing` says of the pass it was raised in.
 [[nodiscard]] Disposition guardDisposition(const Finding& finding, int tokensLeftPercent, bool extraTakenThisPass, bool changesOtherContract,
-                                           bool reviewAccepted = false);
+                                           const FindingStanding& standing = {});
 
 /// The review of `node`'s pass as the decide stage settled it: its findings are those the next pass takes (`taken`), each `now`. It is kept beside the review
 /// as the reviewer wrote it (`artefact::settledReview`), and is what the node's author is told: the guard is asked once, by whoever decides.

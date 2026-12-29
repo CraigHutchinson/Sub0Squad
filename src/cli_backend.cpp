@@ -843,7 +843,10 @@ int runCliAgent(const std::vector<std::string>& args)
                         if (draft.origin.empty()) task.earlierWork.push_back(file);
                         whose = draft.origin.empty() ? ", your draft" : ", drafted before '" + draft.origin + "' was divided";
                     }
-                    else if (held != accepted.end()) text = held->second.text;
+                    else if (held != accepted.end()) {   // the item's accepted file is its worker's own as much as a draft is (calc-haiku-full-15)
+                        text = held->second.text;
+                        task.earlierWork.push_back(file);
+                    }
                     else if (text = archivedDraft(WorkflowLayout{fs::path{workflowDir}}.nodeDir(item), file); !text.empty()) whose = ", drafted before this work was begun again";
                     else if (const auto stub = starting.find(file); stub != starting.end()) text = stub->second;
                     if (text.empty()) continue;

@@ -285,7 +285,7 @@ struct PassFacts
     std::string artefact, rule, question;
     std::vector<std::string> deficiencies;
     int rev = 0;          ///< `askParent`: the contract revision the node was at when it asked
-    int registered = 0;   ///< findings the decision registered (or moved to the register)
+    std::vector<std::string> registered;   ///< fingerprints of the findings the decision registered (or moved to the register)
     std::vector<std::string> take;         ///< the ids of the findings the next pass was told to take (parallel to the first of `raised`)
     std::vector<std::string> overturned;   ///< fingerprints of the findings an arbitrator overturned at this pass: they stay dropped
     std::vector<std::pair<std::string, std::string>> disputed;   ///< a `dispute` arbitration: the id and fingerprint of each finding the author called wrong
@@ -306,7 +306,9 @@ PassFacts passFactsOf(const DecisionRecord& d)
                 else if (k == "findings") {
                     for (auto g : field.value().get_object()) {
                         const std::string_view gk = json::keyOf(g);
-                        if (gk == "registered" || gk == "moved") for (auto x : g.value().get_array()) { (void)x; ++f.registered; }
+                        if (gk == "registered" || gk == "moved")
+                            for (auto x : g.value().get_array())
+                                for (auto y : x.get_object()) if (json::keyOf(y) == "fp") f.registered.push_back(json::toString(y.value()));
                     }
                 }
                 else if (k == "deficiencies") { for (auto x : field.value().get_array()) f.deficiencies.push_back(json::toString(x.value())); }
@@ -896,6 +898,16 @@ std::string critiqueAndDecide(const PassCtx& c, const LoopNode& node)
 
     // ---- findings: the review's, and the scope check's -------------------------------------------------------------------------
     std::vector<Finding> findings = review.findings;
+    std::set<std::string> reviewers;   // fingerprints of what the reviewer itself said: only that can be polish, never what the harness adds below
+    if (review.independence != "mechanical")
+        for (const Finding& f : review.findings) reviewers.insert(f.fingerprint.empty() ? fingerprintOf(f.text, f.anchor) : f.fingerprint);
+    const bool statementsMet = !statementIds(item).empty() && std::ranges::all_of(statementIds(item), [&](const std::string& s) {
+        return std::ranges::any_of(review.statements, [&](const StatementCheck& c) { return c.id == s && c.met; });
+    });
+    std::set<std::string> registeredBefore;
+    for (const auto& d : wf.decisions)
+        if (d.item == id && d.attempt < pass)
+            for (std::string& fp : passFactsOf(d).registered) registeredBefore.insert(std::move(fp));
     if (findings.empty() && summaryNow > 0)   // a review whose file cannot be read still said how many findings it wants taken now
         for (int k = 1; k <= summaryNow; ++k) { Finding f; f.id = "f" + std::to_string(k); f.text = "(finding " + std::to_string(k) + " of the review: its file is unreadable)"; f.fingerprint = "unreadable-" + std::to_string(k); f.trace = "contract"; findings.push_back(std::move(f)); }
     std::vector<std::string> scopeQuestions;   // what the author's scope left open: a contract request to the parent, not a finding to take
@@ -927,7 +939,10 @@ std::string critiqueAndDecide(const PassCtx& c, const LoopNode& node)
             registered.push_back(f);
             continue;
         }
-        const Disposition d = guardDisposition(f, tokensLeft, extraTaken, false, review.verdict == "accept");
+        const FindingStanding standing = reviewers.contains(f.fingerprint)
+                                             ? FindingStanding{review.verdict == "accept", statementsMet, registeredBefore.contains(f.fingerprint)}
+                                             : FindingStanding{};
+        const Disposition d = guardDisposition(f, tokensLeft, extraTaken, false, standing);
         if (d == Disposition::now) { now.push_back(f); extraTaken = extraTaken || f.trace == "extra"; }
         else if (d == Disposition::registered) registered.push_back(f);
         else if (d == Disposition::declined) declined.push_back(f);
@@ -1191,7 +1206,7 @@ WorkflowAction handUp(const WorkflowRecord& wf, const Mine& mine, const Workflow
         withDeficiencies += list.empty() ? 0 : 1;
     }
     for (const auto& d : wf.decisions)
-        if (d.action == "accept" && inSubtreeOf(node, d.item) && d.item != node) { const PassFacts f = passFactsOf(d); registered += f.registered; statementsMet += f.met; }
+        if (d.action == "accept" && inSubtreeOf(node, d.item) && d.item != node) { const PassFacts f = passFactsOf(d); registered += static_cast<int>(f.registered.size()); statementsMet += f.met; }
     int children = 0;
     if (wf.plan) {
         for (const auto& it : wf.plan->items) {

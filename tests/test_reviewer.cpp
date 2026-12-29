@@ -130,6 +130,10 @@ int main()
                 std::ofstream(shots / name, std::ios::binary) << png;
             const auto imgs = sub0squad::collectDriveImages(shots);
             CHECK(imgs.size() == 6 && imgs.front().first == "drive.png" && imgs.back().first == "drive-e.png");
+            // Whoever judges them is told which is the dark one and which the narrow one.
+            CHECK(sub0squad::shotMoment("drive-view.dark.png", "page").contains("dark colour scheme"));
+            CHECK(sub0squad::shotMoment("drive-view.narrow.png", "page").contains("360 px wide"));
+            CHECK(sub0squad::shotMoment("drive-a.png", "page").contains("journey or step `a`"));
             removeTree(shots);
         }
         // the brief's obligations with the leaves that own them; one nobody owns is said (calc-haiku-8: R1 "HTML, CSS and plain JavaScript")

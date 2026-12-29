@@ -285,9 +285,11 @@ std::vector<std::pair<std::string, std::string>> collectDriveImages(const fs::pa
     return out;
 }
 
-std::string shotMoment(std::string_view file, const Surface& surface)
+std::string shotMoment(std::string_view file, std::string_view noun)
 {
-    if (file == "drive.png") return "the " + std::string{surface.noun} + " as the whole drive left it, after its last step (not its first state)";
+    if (file == "drive.png") return "the " + std::string{noun} + " as the whole drive left it, after its last step (not its first state)";
+    if (file == "drive-view.dark.png") return "the same state as `drive.png`, in the dark colour scheme";
+    if (file == "drive-view.narrow.png") return "the same state as `drive.png`, in a window 360 px wide";
     if (file.starts_with("drive-") && file.ends_with(".png")) return "journey or step `" + std::string{file.substr(6, file.size() - 10)} + "`, when it ended";
     return "a screenshot";
 }
@@ -864,7 +866,7 @@ static int llmValidator(const std::vector<std::string>& args)
         vu << "# Attached Screenshots (in order)\n";
         std::vector<std::string> uris;
         for (const auto& [fn, uri] : imgs) {
-            vu << "- " << fn << ": " << shotMoment(fn, surface) << "\n";
+            vu << "- " << fn << ": " << shotMoment(fn, surface.noun) << "\n";
             uris.push_back(uri);
         }
         // The same page shown the same way is not judged again: a second opinion on it is noise, and one failed a finished run on it (calc-haiku-full-12).

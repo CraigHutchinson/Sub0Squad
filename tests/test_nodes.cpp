@@ -580,11 +580,16 @@ static void guardAndScope()
     // An accepted review stays accepted: a finding worth 1 that it did not ask for now is registered, whatever it is traced to or called.
     for (const Question q : {Question::gap, Question::wrong}) {
         const Finding polish = finding("f4", q, "contract", 'S', 1, Disposition::registered);
-        CHECK(guardDisposition(polish, 100, false, false, true) == Disposition::registered);
-        CHECK(guardDisposition(polish, 100, false, false, false) == Disposition::now);
+        CHECK(guardDisposition(polish, 100, false, false, {.reviewAccepted = true}) == Disposition::registered);
+        CHECK(guardDisposition(polish, 100, false, false) == Disposition::now);
     }
-    CHECK(guardDisposition(finding("f4", Question::gap, "a1", 'S', 2, Disposition::registered), 100, false, false, true) == Disposition::now);   // worth more than polish
-    CHECK(guardDisposition(finding("f4", Question::gap, "contract"), 100, false, false, true) == Disposition::now);                              // the harness's own, proposed now
+    CHECK(guardDisposition(finding("f4", Question::gap, "a1", 'S', 2, Disposition::registered), 100, false, false, {true, true, true}) == Disposition::now);   // worth more than polish
+    CHECK(guardDisposition(finding("f4", Question::gap, "contract"), 100, false, false, {.reviewAccepted = true}) == Disposition::now);         // accepted, yet asked for now
+    // Worth 1 is registered even when asked now, once every statement is met or an earlier pass registered it (calc-haiku-full-15: an unused import).
+    const Finding asked = finding("f4", Question::wrong, "contract");
+    CHECK(guardDisposition(asked, 100, false, false, {.statementsMet = true}) == Disposition::registered);
+    CHECK(guardDisposition(asked, 100, false, false, {.registeredBefore = true}) == Disposition::registered);
+    CHECK(guardDisposition(asked, 100, false, false) == Disposition::now);
     CHECK_EQ(std::string(toString(Disposition::askParent)), std::string("ask-parent"));
     CHECK_EQ(std::string(toString(Question::evidence)), std::string("evidence"));
 

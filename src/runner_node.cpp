@@ -754,6 +754,21 @@ await new Promise((r) => setTimeout(r, 700));
 await compare();
 const textAfter = await page.eval(() => (document.body?.innerText || '').trim());
 await page.screenshot('drive.png');
+// The same state as a reader in the dark colour scheme and one with a narrow window see it (calc-haiku-full-15: button labels split at 360 px went unseen).
+doing = 'looking at the page in the dark scheme and narrow';
+let viewsFault = '';
+try {
+  const shoot = async (file) => { await new Promise((r) => setTimeout(r, 300)); await page.screenshot(file); };
+  const scheme = (value) => page.send('Emulation.setEmulatedMedia', { features: value ? [{ name: 'prefers-color-scheme', value }] : [] });
+  const view = await page.eval(() => ({ w: window.innerWidth, h: window.innerHeight }));
+  const sized = (width) => page.send('Emulation.setDeviceMetricsOverride', { width, height: view.h, deviceScaleFactor: 1, mobile: false });
+  await scheme('dark');
+  await shoot('drive-view.dark.png');
+  await scheme('');
+  await sized(360);
+  await shoot('drive-view.narrow.png');
+  await sized(view.w);
+} catch (e) { viewsFault = String(e && e.message || e).split('\n')[0]; }
 lines = ['drive: opened ' + opened, 'drive: errors: ' + page.errors.length + ', canvases: ' + before.length + ', buttons clicked: ' + buttonsClicked + ', domChanged: ' + (textAfter !== textBefore)];
 canvasCount = before.length;
 before.forEach((b, i) => {
@@ -765,6 +780,7 @@ before.forEach((b, i) => {
   lines.push('canvas ' + (i + 1) + ': ' + (b === null ? 'not judged (not shown)' : changed[i] ? 'changed' : 'never changed') + resNote + obsNote + monoNote);
 });
 for (const jl of journeyLines) lines.push(jl);
+if (viewsFault) lines.push('views: the dark and narrow screenshots were not taken: ' + viewsFault);
 if (deadModules.length) lines.push('WARNING: unreachable/dead modules: ' + deadModules.join(', '));
 for (const e of [...new Set(page.errors)].slice(0, 10)) lines.push('error: ' + e);
 });

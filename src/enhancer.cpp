@@ -13,6 +13,7 @@
 #include "sub0squad/prompts.hpp"
 #include "sub0squad/run_artefacts.hpp"
 #include "sub0squad/run_record.hpp"
+#include "sub0squad/validator.hpp"
 
 #include <algorithm>
 #include <cstdlib>
@@ -30,26 +31,6 @@ namespace sub0squad {
 namespace fs = std::filesystem;
 
 namespace {
-
-std::vector<std::pair<std::string, std::string>> collectProductImages(const fs::path& project)
-{
-    std::vector<std::pair<std::string, std::string>> out;
-    std::error_code ec;
-    const auto addPng = [&](const fs::path& p) {
-        if (!fs::is_regular_file(p, ec)) return;
-        const std::string uri = encodeImageDataUri(p);
-        if (!uri.empty()) out.emplace_back(p.filename().string(), uri);
-    };
-    addPng(project / "drive.png");
-    std::vector<fs::path> extras;
-    for (fs::directory_iterator it(project, ec), end; !ec && it != end; it.increment(ec)) {
-        const std::string fn = it->path().filename().string();
-        if (fn.starts_with("drive-") && fn.ends_with(".png")) extras.push_back(it->path());
-    }
-    std::ranges::sort(extras);
-    for (const fs::path& p : extras) addPng(p);
-    return out;
-}
 
 std::string craftRubricForKit(const std::string& kitId)
 {
@@ -106,7 +87,7 @@ int runEnhancer(const std::vector<std::string>& args)
 
     const auto plan = Plan::fromJson(readArtefact(sandbox, artefact::plan, {}));
     const fs::path project = WorkflowLayout{sandbox}.productDir();
-    const auto imgs = collectProductImages(project);
+    const auto imgs = collectDriveImages(project);
 
     const bool wantCritique = !settled.ended && settled.round < rounds;
     const bool wantFinalAudit = !wantCritique && polish.finalAudit && settled.stillWeak.empty();
@@ -142,7 +123,7 @@ int runEnhancer(const std::vector<std::string>& args)
         if (!imgs.empty()) {
             user << "# Attached Rendered Screenshots (" << imgs.size() << ")\n";
             for (std::size_t i = 0; i < imgs.size(); ++i) {
-                user << "- Image " << (i + 1) << ": `" << imgs[i].first << "`\n";
+                user << "- Image " << (i + 1) << ": `" << imgs[i].first << "`: " << shotMoment(imgs[i].first, "product") << "\n";
                 uris.push_back(imgs[i].second);
             }
             user << "\n";

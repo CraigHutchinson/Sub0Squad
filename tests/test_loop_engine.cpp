@@ -192,6 +192,32 @@ int main()
         const auto nothing = accept ? reviewFromJson(accept->settledReview) : std::expected<Review, std::string>{std::unexpected(std::string{})};
         CHECK(nothing && nothing->verdict == "accept" && nothing->findings.empty());
     }
+    {   // a remark worth 1 asked for now is registered when every statement is met, or when an earlier pass already registered it (calc-haiku-full-15: an unused
+        // import, registered on pass 1 and taken on pass 2, cost a pass, a refused reply and a re-architecture)
+        for (const bool statementsMet : {true, false}) {
+            SCENARIO(statementsMet ? "loop-polish-statements-met" : "loop-polish-registered-before");
+            Sandbox sb;
+            Plan plan = planOf();
+            plan.items[0].card.acceptance = {"two numbers are added"};
+            Sim s = startLoop(sb, process, plan);
+            auto acts = authorAndGate(s, "a", 1);
+            Finding remark = finding("f1", "an import is not used");
+            int pass = 1;
+            if (!statementsMet) {
+                remark.trace = "extra";
+                acts = reviewed(s, sb, acts, reviewOfPass("a", 1, "fresh-context", {remark, finding("f2", "the sum is not rounded", 3)}));
+                CHECK(hasDecision(acts, "revise"));
+                acts = authorAndGate(s, "a", pass = 2, s.run(acts));
+                remark.trace = "contract";
+            }
+            Review again = reviewOfPass("a", pass, "fresh-context", {remark}, "tree-2");
+            if (statementsMet) again.statements.push_back({"a1", true, {}, {}});
+            acts = reviewed(s, sb, acts, again);
+            const WorkflowAction* accept = decisionOf(acts, "accept");
+            CHECK(accept != nullptr && !hasDecision(acts, "revise"));
+            CHECK(accept && accept->decisionJson.contains("\"fp\":\"fp-f1\""));
+        }
+    }
     {   // accepted code facing rewritten tests is judged by them: it stands with no pass on a pass, and is disputed and written again on a fail
         for (const bool retestPasses : {true, false}) {
             SCENARIO(retestPasses ? "loop-retest-passes" : "loop-retest-fails");

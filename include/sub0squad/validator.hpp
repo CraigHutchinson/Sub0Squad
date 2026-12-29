@@ -33,12 +33,13 @@ struct RepairEdits
 /// One row for each obligation of the design brief (`obligationsOf`) with the modules whose `Covers` name it, or "no module": the report shows what nothing owns.
 [[nodiscard]] std::string obligationTable(const std::vector<Obligation>& obligations, const std::vector<DesignModule>& modules);
 
-/// The drive's screenshots in `project` for the visual review, as (file name, data URI): `drive.png` first, then every `drive-*.png` by name, all of them.
+/// The drive's screenshots in `project` for whoever judges them, as (file name, data URI): `drive.png` first, then every `drive-*.png` by name, all of them.
 [[nodiscard]] std::vector<std::pair<std::string, std::string>> collectDriveImages(const std::filesystem::path& project);
 
 /// When in the drive the screenshot `file` was taken, for whoever judges it: a final state read as the first one was reported as a blank page missing
-/// (calc-haiku-10). `surface` is what the drive opened, and says what to call it.
-[[nodiscard]] std::string shotMoment(std::string_view file, const Surface& surface);
+/// (calc-haiku-10). `noun` is what to call what the drive opened (`Surface::noun`). `drive-view.*.png` are the last state of a page shown another way: a
+/// journey's id holds no dot, so no journey's screenshot has such a name.
+[[nodiscard]] std::string shotMoment(std::string_view file, std::string_view noun);
 
 /// A product source, ranked for a prompt: what failures name first, then what imports or is imported by that, then where the program starts, then what most
 /// files import. `focused` marks those a view is made around: the ones the failures name and where the program starts.

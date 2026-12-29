@@ -410,6 +410,22 @@ int main()
             if (still.find("not checked") == std::string::npos) {
                 CHECK(still.find("canvas 1: never changed") != std::string::npos && still.find("errors: 0") != std::string::npos);
                 CHECK(answers.find("canvas 1: changed") != std::string::npos);
+                // Its last state is also shot in the dark scheme and 360 px wide, for whoever judges the screenshots (a PNG's width is its bytes 16 to 19).
+                const fs::path shown = makeTempDir("platform-web-views");
+                recorded::put(shown / "plan.json", planJson);
+                adoptKits(shown);
+                CHECK(sub0squad::amendAccepted(shown, "test-page", "tests/page.test.mjs", "import test from 'node:test';\ntest('t', () => {});\n", "test").has_value());
+                CHECK(sub0squad::amendAccepted(shown, "dev-page", "index.html",
+                                               "<!doctype html><meta name=viewport content='width=device-width'><style>@media (prefers-color-scheme: dark) { body { background: #000 } }</style><p>os</p>\n", "test").has_value());
+                CHECK_EQ(integrated(shown, {"--drive", "1"}), 0);
+                const auto wide = [&](const char* file) {
+                    const std::string png = slurp(shown / "product" / file);
+                    return png.size() < 24 ? 0 : (static_cast<unsigned char>(png[18]) << 8) | static_cast<unsigned char>(png[19]);
+                };
+                CHECK_EQ(wide("drive.png"), 1280);
+                CHECK_EQ(wide("drive-view.dark.png"), 1280);
+                CHECK_EQ(wide("drive-view.narrow.png"), 360);
+                CHECK(slurp(shown / "product" / "drive.png") != slurp(shown / "product" / "drive-view.dark.png"));
                 CHECK(broken.find("nothing is not defined") != std::string::npos);
                 // A page that never finishes was not checked: asked for strictly, that is no pass; asked for as a report, it is said and costs nothing.
                 const auto hangs = [&](const std::string& strict) {
