@@ -5,6 +5,8 @@
 
 #include "planner_impl.hpp"
 
+#include "sub0canvas/content_id.hpp"
+
 #include "agent_impl.hpp"
 #include "model_calls.hpp"
 #include "file_util.hpp"
@@ -181,21 +183,6 @@ std::string existingSection(const Plan& plan)
 }
 
 // Every module whose items a text names (`dev-app-loop`, `test-app-hud`).
-std::set<std::size_t> leavesNamed(const std::string& text, const std::vector<std::string>& leafIds)
-{
-    static const std::regex item(R"(\b(?:dev|test)-[a-z0-9_-]*[a-z0-9])", std::regex::icase);
-    std::set<std::size_t> out;
-    for (std::sregex_iterator it(text.begin(), text.end(), item), end; it != end; ++it) {
-        const std::string said = it->str();
-        for (std::size_t i = 0; i < leafIds.size(); ++i) {
-            std::string slug = leafIds[i];
-            std::ranges::replace(slug, '.', '-');
-            if (said == "dev-" + slug || said == "test-" + slug) out.insert(i);
-        }
-    }
-    return out;
-}
-
 }  // namespace planning
 
 using namespace planning;
@@ -279,41 +266,6 @@ std::string planCheckSubject(const std::string& line)
     std::smatch m;
     if (std::regex_search(line, m, first) || std::regex_search(line, m, bracketed)) return m[1].str();
     return {};
-}
-
-std::vector<std::size_t> leavesForFinding(const std::string& item, const std::vector<std::string>& leafIds)
-{
-    const auto slug = [](const std::string& id) {
-        std::string s = id;
-        for (char& ch : s) ch = ch == '.' ? '-' : static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
-        return s;
-    };
-    std::string wanted = slug(item);
-    std::erase_if(wanted, [](char ch) { return ch == '`' || ch == '*' || ch == '"' || ch == '\''; });   // a model often quotes the name
-    // Whole names only: `dev-app-ui-theme` is that module and not `app.ui` too.
-    std::vector<std::string> said;
-    std::string word;
-    for (const char ch : wanted + " ") {
-        if (std::isalnum(static_cast<unsigned char>(ch)) || ch == '-' || ch == '_') { word += ch; continue; }
-        while (!word.empty() && word.back() == '-') word.pop_back();
-        for (const std::string_view role : {"dev-", "test-"})
-            if (word.starts_with(role)) { word.erase(0, role.size()); break; }
-        if (!word.empty()) said.push_back(word);
-        word.clear();
-    }
-    std::vector<std::size_t> named, under;
-    for (std::size_t i = 0; i < leafIds.size(); ++i) {
-        const std::string leaf = slug(leafIds[i]);
-        if (std::ranges::find(said, leaf) != said.end()) named.push_back(i);
-        else if (std::ranges::any_of(said, [&](const std::string& name) { return leaf.starts_with(name + "-"); })) under.push_back(i);
-    }
-    if (!named.empty()) return named;
-    if (!under.empty()) return under;
-    // Proximity fallback: route separator/plural/1-edit aliases (e.g. `dev-app-ai-pilot` -> `app.aiPilot`, `dev-app-enemies` -> `app.enemy`).
-    for (const std::string& w : said)
-        if (const ModuleProximity p = matchModuleProximity(w, leafIds); p.sameModule && !std::ranges::contains(named, p.index))
-            named.push_back(p.index);
-    return named;
 }
 
 static int llmPlanner(const std::vector<std::string>& args)
@@ -435,8 +387,6 @@ static int llmPlanner(const std::vector<std::string>& args)
         if (!proseReads.empty()) user += "\nThe planning lead inspected these kits in the workflow snapshot:\n" + proseReads;
     }
     const bool planReviewEnabled = std::find(args.begin(), args.end(), "--plan-review") != args.end();
-    const std::string planReviewStrictness = jobArg(args, "plan-review-strictness", "standard");   // standard | strict
-    const bool planReviewStrict = (planReviewStrictness == "strict");
     const bool planPolishFlag = std::find(args.begin(), args.end(), "--plan-polish") != args.end();
     const ScopeLevel scope = scopeLevel(jobArg(args, "scope-level"));
     const int planPolishRounds = std::min(scope.planPolishRounds, std::max(0, std::atoi(jobArg(args, "plan-polish-rounds", planPolishFlag ? "2" : "0").c_str())));
@@ -450,64 +400,26 @@ static int llmPlanner(const std::vector<std::string>& args)
         if (!parsed) { std::println(stderr, "llm-planner: --review-engine: {}", parsed.error()); return 64; }
         reviewEngineBase = std::move(*parsed);
     }
-    /// `plan-review.json`: every round so far, as the portal and the plan benchmark read it.
     const auto writePlanReview = [&](const std::string& planKey) {
-        json::Writer rw;
-        rw.beginObject().kv("schema", "plan-review-1").key("rounds").beginArray();
-        for (const auto& rd : planReviewRounds) {
-            rw.beginObject().kv("round", static_cast<std::int64_t>(rd.round)).kv("turn", static_cast<std::int64_t>(rd.turn))
-                .kv("verdict", rd.verdict);
-            if (!rd.planKey.empty()) rw.kv("planKey", rd.planKey);
-            if (rd.polish) rw.kvBool("polish", true);
-            if (!rd.dropped.empty()) {
-                rw.key("dropped").beginArray();
-                for (const auto& line : rd.dropped) rw.str(line);
-                rw.endArray();
-            }
-            if (!rd.answers.empty()) {
-                rw.key("answers").beginArray();
-                for (const auto& answer : rd.answers) rw.beginObject().kv("id", answer.id).kv("state", answer.state).kv("why", answer.why).endObject();
-                rw.endArray();
-            }
-            rw.key("findings").beginArray();
-            for (const auto& f : rd.findings) {
-                rw.beginObject();
-                if (!f.id.empty()) rw.kv("id", f.id);
-                rw.kv("category", f.category).kv("item", f.item).kv("severity", f.severity).kv("text", f.text);
-                if (!f.replaces.empty()) {
-                    rw.key("replaces").beginArray();
-                    for (const auto& edit : f.replaces) rw.str(edit);
-                    rw.endArray();
-                }
-                if (!f.outcome.empty()) rw.kv("outcome", f.outcome);
-                rw.endObject();
-            }
-            rw.endArray().endObject();
-        }
-        rw.endArray().endObject();
         for (const auto& line : planReviewRounds.empty() ? std::vector<std::string>{} : planReviewRounds.back().dropped)
             std::println(stderr, "llm-planner: plan-review: a finding line could not be read and is not judged: {}", line);
-        (void)keepArtefact(dir, artefact::planReview, {}, rw.take() + "\n", "plan-reviewer", planKey);
+        (void)keepArtefact(dir, artefact::planReview, {}, planReviewJson(planReviewRounds), "plan-reviewer", planKey);
     };
-    int planReviewsDone = 0;
     bool unmetCallsShown = false;
     std::string designBriefText = readArtefact(dir, artefact::designBrief, {});
-    // The plan review writes what it settles into the brief and the design. A planning job repeating one that lost a call starts from those it was given, or none of
-    // the cards and replies already paid for would answer its requests.
     std::string designDocText = readArtefact(dir, artefact::design, {});
-    const auto asGiven = [&](std::string& text, const ArtefactKind& kind, const std::string& name) {
-        const fs::path given = dir / "planner" / (name + "-as-given.md"), left = dir / "planner" / (name + "-as-left.md");
-        if (model.resuming() && fs::exists(left) && fs::exists(given) && slurp(left) == text) {
-            text = slurp(given);
-            (void)keepArtefact(dir, kind, {}, text, "planner");
-        }
-        if (!text.empty()) writeFile(given, text);
-    };
-    asGiven(designBriefText, artefact::designBrief, "brief");
-    asGiven(designDocText, artefact::design, "design");
+    auto desk = FindingDesk::open(dir, "plan");
+    if (!desk) { std::println(stderr, "llm-planner: findings: {}", desk.error()); return 1; }
+    const bool perModule = std::ranges::contains(args, "--per-module") && std::ranges::contains(args, "--design");
+    const std::map<std::string, std::string, std::less<>> reviewOf{{"path", perModule ? "modules" : "document"}, {"request", sub0canvas::contentId(user)}};
+    const int resumeHeld = std::atoi(jobArg(args, "resume-held", "0").c_str());   // the rounds a plan held for its findings is given on request
+    if (resumeHeld > 0 && !planReviewEnabled) { std::println(stderr, "llm-planner: --resume-held needs --plan-review"); return 64; }
+    const ReviewTakenUp takenUp = planReviewEnabled ? takeUpReview(*desk, dir, reviewOf, resumeHeld, planReviewRounds) : ReviewTakenUp{};
+    if (!takenUp.refused.empty()) { std::println(stderr, "llm-planner: --resume-held: {}", takenUp.refused); return 1; }
+    PlanFindings findings{std::move(*desk), dir, planReviewRounds, designBriefText};
     // A module design (--design, written by an earlier stage): the planner is told what it has built and the plan is held to them.
     std::optional<DesignProjection> design;
-    if (std::find(args.begin(), args.end(), "--design") != args.end()) {
+    if (std::ranges::contains(args, "--design")) {
         auto projected = projectDesign(designDocText, {}, baseModules(dir));
         if (!projected) { std::println(stderr, "llm-planner: design.md: {}", projected.error()); return 1; }
         design = std::move(*projected);
@@ -585,14 +497,15 @@ static int llmPlanner(const std::vector<std::string>& args)
                     .proseReads = proseReads,
                     .user = user,
                     .planReviewEnabled = planReviewEnabled,
-                    .planReviewStrict = planReviewStrict,
                     .scope = scope,
                     .planPolishRounds = planPolishRounds,
                     .planPolishEnabled = planPolishEnabled,
                     .maxPlanReviews = maxPlanReviews,
                     .reviewEngineBase = reviewEngineBase,
                     .planReviewRounds = planReviewRounds,
-                    .planReviewsDone = planReviewsDone,
+                    .findings = findings,
+                    .takenUp = takenUp,
+                    .reviewOf = reviewOf,
                     .unmetCallsShown = unmetCallsShown,
                     .designBriefText = designBriefText,
                     .designDocText = designDocText,
@@ -613,7 +526,6 @@ static int llmPlanner(const std::vector<std::string>& args)
                     .record = record,
                     .budgetFor = budgetFor,
                     .appendReadAnswer = appendReadAnswer};
-    const bool perModule = std::find(args.begin(), args.end(), "--per-module") != args.end();
     return perModule && design && !design->modules.empty() ? planPerModule(run) : planAsDocument(run);
 }
 

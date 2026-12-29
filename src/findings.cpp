@@ -33,6 +33,7 @@ constexpr GroundWord kGrounds[] = {
     {"card-line"},               // the line of a card or the brief that asks for it; the whole card where no line is quoted
     {"kit-facts"},               // the kit the work is made with
     {"observed-values", true},   // what the gate expected and saw
+    {"reading", true},           // what whoever judges a text found in it as it now is
     {"work", true},              // the output that was judged
 };
 
@@ -262,7 +263,7 @@ std::optional<FindingRefusal> refusalOf(const FindingType& type, const FindingRe
         case FindingEvent::withdraw:
             if (ended) return noSuchStep(record, "withdrawn");
             if (entry.by.role == "harness") {
-                if (entry.closing != kFixedByHarness) return FindingRefusal{3, "the harness withdraws only what it sets itself, and says so"};
+                if (entry.closing != kFixedByHarness && entry.closing != kNotTaken) return FindingRefusal{3, "the harness withdraws only what it sets itself, and says so"};
                 if (entry.text.empty() || entry.evidence.empty()) return FindingRefusal{3, "the harness cites the rule or the refusal that nobody can answer it against"};
                 return std::nullopt;
             }

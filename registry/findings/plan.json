@@ -1,8 +1,8 @@
 {
-  "schema": "finding-type-1", "name": "plan", "version": 2,
+  "schema": "finding-type-1", "name": "plan", "version": 3,
   "subject": "quoted-span",
   "raisedBy": ["plan-reviewer"],
-  "restsOn": ["card-line"],
+  "restsOn": ["card-line", "reading"],
   "holders": ["contract-owner", "arbitrator", "owner"],
   "closedBy": ["raiser-resolved", "carried-resolved"],
   "mayAmend": ["card", "brief"],

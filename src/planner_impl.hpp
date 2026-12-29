@@ -4,12 +4,14 @@
 /// planner_document.cpp) and the plan review (planner_review.cpp).
 
 #include "model_calls.hpp"
+#include "plan_findings.hpp"
 #include "view.hpp"
 #include "sub0squad/brief_amend.hpp"
 #include "sub0squad/composer.hpp"
 #include "sub0squad/design.hpp"
 #include "sub0squad/edits.hpp"
 #include "sub0squad/engine.hpp"
+#include "sub0squad/finding_route.hpp"
 #include "sub0squad/kit_snapshot.hpp"
 #include "sub0squad/plan.hpp"
 #include "sub0squad/plan_checks.hpp"
@@ -22,6 +24,7 @@
 #include <expected>
 #include <filesystem>
 #include <functional>
+#include <map>
 #include <optional>
 #include <set>
 #include <string>
@@ -32,17 +35,16 @@ namespace sub0squad::planning {
 
 namespace fs = std::filesystem;
 
-/// One round of the plan review, as `plan-review.json` records it.
-struct PlanReviewRound
+/// What an earlier job left of the review of this plan.
+struct ReviewTakenUp
 {
-    int round = 0, turn = 0;
-    std::string verdict, raw;
-    std::vector<PlanFinding> findings;
-    bool polish = false;                  ///< a polish round, not a review
-    std::vector<std::string> dropped;     ///< finding lines that could not be read
-    std::vector<PriorAnswer> answers{};   ///< what it said of the findings open before it
-    std::string planKey;                  ///< the exact plan revision this round was shown
+    std::optional<Plan> plan{};   ///< the latest revision: the job goes on from it, and authors nothing first. Empty: it begins anew
+    int more = 0;                 ///< the rounds a plan held for its findings is given on request, over what the limit and the signs of a standstill allow
+    std::string refused{};        ///< why the request for more rounds cannot be met
 };
+/// Decides it from the desk: a review that was not concluded (its job was stopped, or was held for want of a review) is taken up, when it was `of` the same and nobody but the
+/// planner has changed the brief or the design since. One that held the plan for its findings is, only with `more` rounds asked for. `rounds` become the session's.
+[[nodiscard]] ReviewTakenUp takeUpReview(FindingDesk& desk, const fs::path& dir, const std::map<std::string, std::string, std::less<>>& of, int more, std::vector<PlanReviewRound>& rounds);
 
 /// One planning run: what the command was given, what has been read, and what will be recorded. The members are references into runLlmPlanner's own state.
 struct PlanningRun
@@ -74,14 +76,15 @@ struct PlanningRun
     std::string& proseReads;
     std::string& user;
     const bool planReviewEnabled;
-    const bool planReviewStrict;
     const ScopeLevel scope;
     const int planPolishRounds;
     const bool planPolishEnabled;
     const int maxPlanReviews;
     const EngineProfile& reviewEngineBase;
     std::vector<PlanReviewRound>& planReviewRounds;
-    int& planReviewsDone;
+    PlanFindings& findings;                 ///< what the plan review found, on the desk
+    const ReviewTakenUp& takenUp;
+    const std::map<std::string, std::string, std::less<>>& reviewOf;   ///< what a new review is of: the facts of its session
     bool& unmetCallsShown;
     std::string& designBriefText;
     std::string& designDocText;
@@ -126,23 +129,30 @@ struct ModuleSet
     std::function<std::string(const std::string&)> canonicalSrc;
     /// Adds a module the review asked for, with what the design says of it. Returns the module that lost `entryFile` by it, which must be authored again.
     std::function<std::optional<std::size_t>(const std::string& id, const std::string& why)> addModule;
-    std::function<bool(const std::vector<std::pair<std::size_t, std::vector<std::string>>>&)> revise;   ///< the authors of these modules write their cards again
+    /// The authors of these modules write their cards again; what became of each.
+    std::function<std::vector<ModuleRevision>(const std::vector<std::pair<std::size_t, std::vector<std::string>>>&)> revise;
     std::function<Plan()> assemble;
     std::function<void()> fixStaticScaffolds;   ///< over the plan under review
     std::function<void(const Plan&)> cleared = [](const Plan&) {};   ///< told of each plan a review found nothing blocking in: one to fall back to
-    /// The modules whose revision `revise` could not make, with the harness's refusal: cards that were accepted before were refused twice running for
-    /// one reason once the findings were added. Cleared by each `revise`.
-    std::function<std::map<std::size_t, std::string>()> refusedRevisions = [] { return std::map<std::size_t, std::string>{}; };
-    /// What the authors of the last `revise` disputed (`disputesIn`), one line each, for the next review.
-    std::function<std::string()> disputes = [] { return std::string{}; };
+    /// The cards of every module are what `plan` holds of them, from here on: a plan put back, or the one another job left.
+    std::function<void(const Plan& plan)> adopt = [](const Plan&) {};
 };
 
 /// Whether an engine's error says the provider refused the request for what it holds. Asking again cannot help, and no prompt is reworded to get past it.
 /// Read from the words of the error until refusals have a failure class of their own.
 [[nodiscard]] bool providerRefusedRequest(std::string_view error);
 
-/// The review and polish rounds over `plan`, which they revise. Returns why the plan is held, in words that end "the plan is held for ..."; "" when it is not.
-[[nodiscard]] std::string reviewModulePlan(PlanningRun& run, ModuleSet& modules, PlanPublisher& publisher, Plan& plan);
+/// Begins the session of a review whose first plan is published, unless one was taken up.
+void beginReview(PlanningRun& run);
+
+/// Why a plan is held, in words that end "the plan is held for ..."; `why` is empty when it is not.
+struct PlanHeld
+{
+    std::string why{};
+    bool reviewed = true;   ///< false: for want of a review, which the job run again asks for first
+};
+/// The review and polish rounds over `plan`, which they revise. They go on from what the desk and the run's rounds hold.
+[[nodiscard]] PlanHeld reviewModulePlan(PlanningRun& run, ModuleSet& modules, PlanPublisher& publisher, Plan& plan);
 
 /// The request a plan reviewer reads.
 struct ReviewRequest
@@ -154,7 +164,7 @@ struct ReviewRequest
     const std::string& designBrief;
     bool briefLast = false;
     const std::vector<PlanFinding>* priorOpen = nullptr;
-    std::string disputes{};          ///< ModuleSet::disputes
+    std::string disputes{};          ///< PlanFindings::disputes
 };
 /// The plan as every role that judges it is shown it: one text, so no field is emptied and then listed elsewhere (calc-haiku-12: `scaffold: []` beside five
 /// stub files). A stub is named with its text left out, and says so.
@@ -221,13 +231,60 @@ struct Judgement
 /// Whether a plan whose last review judged nothing may be revised to what its replies did find, and reviewed again, rather than held: a round before it
 /// judged, and there have been at most two since. A reviewer that then judges nothing again cannot review this plan.
 [[nodiscard]] bool mayReviseUnjudged(const std::vector<PlanReviewRound>& rounds);
-/// Adds to `notes` the findings of a review that judged nothing which a card can answer: not one it has already, and none on the brief, whose edit is only
-/// made by a verdict.
-void noteFindings(std::vector<PlanFinding>& notes, const std::vector<PlanFinding>& found);
+/// How a path asks for a review.
+struct ReviewStyle
+{
+    std::string system, closing;   ///< the prompt, and what ends the request
+    bool briefLast = false;
+};
+/// The one way a plan is reviewed, whichever path made it: asked, once more in brief when that judged nothing, its findings and answers told to the desk, the edits it asks
+/// for made in the brief and the design, and the round recorded.
+class PlanReviewer
+{
+public:
+    PlanReviewer(PlanningRun& run, PlanPublisher& publisher, int& totalCalls, ReviewStyle style);
+
+    struct Outcome
+    {
+        bool judged = false;             ///< the last of the run's rounds is its verdict
+        bool refused = false;            ///< the provider refused the request
+        std::vector<std::string> asks{}; ///< the requests whose replies judged nothing (`ModelCalls::requestName`); empty when a call was lost, which says so itself
+    };
+    [[nodiscard]] Outcome review(const Plan& plan, ReviewStage stage);
+    /// Whether the plan may be revised to what the replies did find, though they judged nothing.
+    [[nodiscard]] bool mayRevise(const Outcome& outcome) const;
+    /// Makes the edits of the brief and the design that `round` asks for, and records them as rulings. Done twice, it changes nothing.
+    void settleEdits(const PlanReviewRound& round);
+
+    /// The review whose job was stopped before all of it was told to the desk; nullptr when there is none.
+    [[nodiscard]] const PlanReviewRound* untold() const { return untold_ ? &*untold_ : nullptr; }
+    /// Tells it now. The findings must know the plan (`PlanFindings::now`), which is the latest.
+    void finishRound() { if (auto round = std::exchange(untold_, std::nullopt)) record(*round); }
+
+    [[nodiscard]] int left() const { return left_; }   ///< the reviews that may still be asked for
+    [[nodiscard]] int lastRound() const { return lastRound_; }
+    int nextRound() { return ++lastRound_; }
+
+private:
+    [[nodiscard]] std::expected<std::vector<ReviewPart>, std::string> partsOf(const Plan& plan, const std::vector<PlanFinding>& open, int round);
+    /// Asks on its own about what two reviews running left unanswered; the answers go to `said`. The ids asked about.
+    std::vector<std::string> askAlone(PlanReply& said, const std::vector<std::string>& asked, const Plan& plan, EngineProfile engine, int round);
+
+    /// Tells the desk what `round` found and answered, makes the edits it asks for, and adds it to the run's rounds.
+    void record(PlanReviewRound& round);
+
+    PlanningRun& run_;
+    PlanFindings& findings_;
+    PlanPublisher& publisher_;
+    int& totalCalls_;
+    ReviewStyle style_;
+    int left_ = 0, lastRound_ = 0;
+    std::optional<PlanReviewRound> untold_;
+};
 
 /// Makes `left` the run's design brief and module design, each that changed the next revision in its record, `derivedFrom` the review that changed it; what the
 /// modules' authors are told of them follows. Returns the key of the brief's revision; "" when the brief is as it was.
-std::string keepTexts(PlanningRun& run, DesignTexts left, const std::string& derivedFrom);
+std::string keepTexts(PlanningRun& run, DesignTexts left, const std::string& derivedFrom, const std::string& by = "plan-reviewer");
 
 // Shared reading of replies and plans (planner.cpp).
 [[nodiscard]] std::string layoutJson(const std::string& text);
@@ -235,7 +292,6 @@ std::string keepTexts(PlanningRun& run, DesignTexts left, const std::string& der
 [[nodiscard]] std::string changedSources(const Plan& plan);
 void showTestersTheSource(Plan& plan);
 [[nodiscard]] std::string existingSection(const Plan& plan);
-[[nodiscard]] std::set<std::size_t> leavesNamed(const std::string& text, const std::vector<std::string>& leafIds);
 [[nodiscard]] bool isKitRead(const ReadRequest& read);
 [[nodiscard]] std::string readKitCatalogue(const KitCatalogue& kits, const ReadRequest& read);
 

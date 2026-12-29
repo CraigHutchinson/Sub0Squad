@@ -159,6 +159,8 @@ struct FindingEntry
 /// What the harness says when it withdraws a finding: the thing at fault is one it sets itself, so no holder can change it. The entry's evidence is the rule or the
 /// refusal that says so. Said again, or with its card changed, such a finding stays withdrawn; a measurement that fails again opens it, or a `reopen`.
 inline constexpr std::string_view kFixedByHarness = "fixed-by-harness";
+/// ... or when what it was found in is not what the run goes on with (a revision put back). The evidence is what was taken instead. Raised again, it is open again.
+inline constexpr std::string_view kNotTaken = "not-taken";
 
 /// Why an entry is not accepted: the invariant it would break, 0 for a step the finding's state does not have.
 struct FindingRefusal

@@ -19,6 +19,8 @@
 #include "sub0squad/triage.hpp"
 #include "sub0squad/plan_checks.hpp"
 #include "sub0squad/plan_lint.hpp"
+#include "sub0squad/finding_desk.hpp"
+#include "sub0squad/finding_route.hpp"
 #include "sub0squad/planner.hpp"
 #include "sub0squad/reply.hpp"
 #include "sub0squad/recall.hpp"
@@ -32,6 +34,12 @@
 #include <fstream>
 #include <sstream>
 #include <thread>
+
+#include <atomic>
+#ifndef _WIN32
+#include <sys/wait.h>
+#include <unistd.h>
+#endif
 
 using namespace sub0squad;
 namespace fs = std::filesystem;
@@ -151,6 +159,54 @@ int main()
             removeTree(d);
         }
     }
+
+    {   // A whole-document plan goes on where the job before stopped: one held for want of a review is reviewed and not written again, ...
+        const fs::path d = makeTempDir("planner-review-resumed");
+        int written = 0, reviews = 0;
+        bool cut = true;
+        fake::Engine engine([&](const fake::Request& r, int) {
+            if (!r.all().contains("Audit this plan before workers start")) { ++written; return fake::Reply{good}; }
+            ++reviews;
+            return cut ? fake::Reply{.content = "Tracing", .finish = "length"} : fake::Reply{"VERDICT: accept\n"};
+        });
+        engine.census = false;
+        auto a = plannerArgs(d, engine);
+        a.push_back("--plan-review");
+        CHECK_EQ(runLlmPlanner(a), 1);
+        cut = false;
+        CHECK_EQ(runLlmPlanner(a), 0);
+        CHECK(written == 1 && reviews == 3 && fs::exists(d / "plan.json"));
+        removeTree(d);
+    }
+#ifndef _WIN32
+    {   // ... and one killed as its review was being told sends what that review found, without asking for it again
+        const fs::path d = makeTempDir("planner-review-killed");
+        std::atomic<int> written{0}, reviews{0};
+        std::atomic<bool> told{false};
+        fake::Engine engine([&](const fake::Request& r, int) {
+            if (r.all().contains("Audit this plan before workers start"))
+                return fake::Reply{reviews++ == 0 ? "FINDING | domain | dev-wc | blocking | a tab is not a space\nFINDING | domain | dev-wc | major | an empty line is not counted\nVERDICT: revise\n"
+                                                  : "PRIOR | F1, F2 | resolved | said\nVERDICT: accept\n"};
+            ++written;
+            told = told || (r.all().contains("F1 [domain] a tab is not a space") && r.all().contains("F2 [domain] an empty line"));
+            return fake::Reply{good};
+        });
+        engine.census = false;
+        auto a = plannerArgs(d, engine);
+        a.push_back("--plan-review");
+        std::fflush(nullptr);
+        const pid_t child = fork();
+        if (child == 0) {
+            onFindingEntry([](const std::string&) { _exit(9); });
+            _exit(runLlmPlanner(a) == 0 ? 0 : 1);
+        }
+        int status = 0;
+        CHECK(waitpid(child, &status, 0) == child && WIFEXITED(status) && WEXITSTATUS(status) == 9);
+        CHECK_EQ(runLlmPlanner(a), 0);
+        CHECK(told && written == 2 && reviews == 2);
+        removeTree(d);
+    }
+#endif
 
     {   // The rendered prompts over the built-in kits.
         golden("system-baseline.txt", plannerSystemPrompt(0, "baseline"));

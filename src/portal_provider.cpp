@@ -1147,7 +1147,7 @@ std::string pageForLayer(std::string_view layer)
 {
     if (layer == "runs" || layer == "settings") return "sub0squad/runs";
     if (layer == "orchestration") return "sub0squad/work";
-    if (layer == "concerns" || layer == "issues" || layer == "review" || layer == "harness") return "sub0squad/attention";   // harness: the developer option's reports
+    if (layer == "concerns" || layer == "findings" || layer == "issues" || layer == "review" || layer == "harness") return "sub0squad/attention";   // harness: the developer option's reports
     return "sub0squad/workers";
 }
 

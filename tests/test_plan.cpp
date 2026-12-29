@@ -227,54 +227,11 @@ int main()
         const auto parsed = readPlanReply("FINDING | interface | dev-main | blocking | `read() -> string|null` is contradicted\nVERDICT: revise\n");
         CHECK(parsed.findings.size() == 1 && standsIn(parsed.findings[0], judged, earlier));
     }
-    {   // a finding that needs work is open until something is done about it, whatever a later review leaves out or calls less (calc-haiku-full-19)
-        Plan was;
-        WorkItem& alpha = was.items.emplace_back();
-        alpha.id = "dev-alpha"; alpha.title = "Alpha"; alpha.goal = "g"; alpha.files = {"src/alpha.js"};
-        alpha.card.contract = "alpha(n) returns a `total` of its `parts`";
-        const PlanFinding major{"interface", "dev-alpha", "major", "the unit of `total` over its `parts` is not stated"};
-        const auto open = [&](const std::vector<PlanFinding>& now, const Plan& plan, const std::vector<Overruled>& overruled = {}, std::string_view disputes = {}) {
-            return stillOpen({major}, {.findings = now}, plan, was, overruled, disputes);
-        };
-        PlanFinding less = major;
-        less.severity = "minor";
-        CHECK(open({}, was).size() == 1 && open({less}, was).size() == 1 && open({less}, was)[0].severity == "major");
-        CHECK_EQ(open({major}, was).size(), 1u);   // said again: once
-        Plan is = was;
-        is.items[0].card.contract = "alpha(n) returns its sum in metres";
-        CHECK(open({}, is).empty() && open({less}, is).empty());   // its card was rewritten, and the reviewer says no more of it
-        CHECK(open({}, was, {{major, "the request says so"}}).empty());
-        CHECK(open({}, was, {}, "- dev-alpha: the unit of `total` over its `parts` is not stated: the request gives it\n").empty());
-        is.items[0].card.contract = "alpha(n) returns its sum of `parts` in metres";
-        is.items.emplace_back().id = "dev-beta";
-        is.items[1].card.contract = "shows the `total` of the `parts`";
-        CHECK(open({}, is).empty());   // a name left in it, or in a neighbour's card, does not keep it open (tennis-haiku-full-2)
-    }
-    {   // a finding keeps its id from round to round, and the reviewer's answer by it closes it or keeps it, whatever words the cards hold
-        Plan plan;
-        WorkItem& alpha = plan.items.emplace_back();
-        alpha.id = "dev-alpha"; alpha.card.contract = "alpha(n) returns a `total`";
-        std::vector<PlanFinding> asked{{"interface", "dev-alpha", "major", "the unit of `total` is not stated"}, {"domain", "dev-alpha", "blocking", "`total` may be negative"},
-                                       {"example", "dev-alpha", "major", "no example shows a `total` of zero"}};
-        int lastId = 0;
-        PlanReply first{.findings = asked};
-        nameFindings(first, {}, lastId);
-        asked = first.findings;
-        CHECK(asked[0].id == "F1" && asked[2].id == "F3" && lastId == 3 && asked[0].told() == "F1 [interface] the unit of `total` is not stated");
-        PlanReply said = readPlanReply("- PRIOR | F1 | resolved | \"in metres\"\n**PRIOR** | `F3` | Withdrawn: the harness adds it\nPRIOR | F2 | open | still so\nPRIOR | F9 | open | none such\n"
-                                       "PRIOR | all | resolved\nFINDING | domain | dev-alpha | minor | F7: `n` is not described\nVERDICT: accept\n");
+    {   // the reviewer's answers to what was open are read by its id, whatever markup is round them; a finding may begin with the id it is said again by
+        const PlanReply said = readPlanReply("- PRIOR | F1 | resolved | \"in metres\"\n**PRIOR** | `F3` | Withdrawn: the harness adds it\nPRIOR | F2 | open | still so\nPRIOR | F9 | open | none such\n"
+                                             "PRIOR | all | resolved\nFINDING | domain | dev-alpha | minor | F7: `n` is not described\nVERDICT: accept\n");
         CHECK(said.answers.size() == 4 && said.answers[1].state == "withdrawn" && said.dropped.size() == 1 && said.verdict == "accept");
-        nameFindings(said, asked, lastId);
-        CHECK(said.verdict == "revise" && said.findings.size() == 2 && said.findings[0].id == "F4" && said.findings[0].text == "`n` is not described" && said.findings[1].id == "F2" && said.findings[1].blocks());
-        const auto open = stillOpen(asked, said, plan, plan, {}, {});
-        CHECK(open.size() == 1 && open[0].id == "F2");
-        // said again in other words, by its id: it is the same finding, once, though two parts of the review say it and a third calls it resolved
-        PlanReply again = readPlanReply("PRIOR | F1, F3 | resolved | both are there\nFINDING | domain | dev-alpha | major | F2: a sum below zero is not refused\nFINDING | domain | dev-alpha | blocking | (F2): nothing refuses it\nVERDICT: revise\n");
-        again.answers.push_back({"F2", "resolved", ""});
-        nameFindings(again, asked, lastId);
-        CHECK(again.findings.size() == 1 && again.findings[0].blocks() && again.findings[0].text == "nothing refuses it");
-        CHECK(stillOpen(asked, again, plan, plan, {}, {}).size() == 1);
-        CHECK(stillOpen({asked[1]}, {}, plan, plan, {}, "- dev-alpha: F2: the request allows it\n").empty() && stillOpen({asked[1]}, {}, plan, plan, {}, "- dev-alpha: F21: no\n").size() == 1);
+        CHECK(said.findings.size() == 1 && said.findings[0].id == "F7" && said.findings[0].text == "`n` is not described" && said.findings[0].told() == "F7 [domain] `n` is not described");
     }
     {   // every card over its budget is named in one refusal, and what the harness copied into a test's card is counted in its developer's only
         Plan plan;

@@ -57,7 +57,6 @@ int planAsDocument(PlanningRun& run)
     auto& request = run.request;
     auto& maxTurns = run.maxTurns;
     auto& timeoutSec = run.timeoutSec;
-    auto& maxTokensArg = run.maxTokensArg;
     auto& wallSec = run.wallSec;
     auto& bestPlanJson = run.bestPlanJson;
     auto& bestLintText = run.bestLintText;
@@ -76,13 +75,7 @@ int planAsDocument(PlanningRun& run)
     auto& proseReads = run.proseReads;
     auto& user = run.user;
     auto& planReviewEnabled = run.planReviewEnabled;
-    auto& maxPlanReviews = run.maxPlanReviews;
-    auto& reviewEngineBase = run.reviewEngineBase;
-    auto& planReviewRounds = run.planReviewRounds;
-    auto& planReviewsDone = run.planReviewsDone;
     auto& unmetCallsShown = run.unmetCallsShown;
-    auto& designBriefText = run.designBriefText;
-    auto& designDocText = run.designDocText;
     auto& design = run.design;
     auto& slots = run.slots;
     auto& bar = run.bar;
@@ -96,7 +89,6 @@ int planAsDocument(PlanningRun& run)
     auto& rootKit = run.rootKit;
     auto& runnable = run.runnable;
     auto& scaffoldProblems = run.scaffoldProblems;
-    auto& writePlanReview = run.writePlanReview;
     auto& record = run.record;
     auto& budgetFor = run.budgetFor;
     auto& appendReadAnswer = run.appendReadAnswer;
@@ -136,6 +128,28 @@ int planAsDocument(PlanningRun& run)
     };
     bool haveDocument = false;
     std::vector<std::string> lastProblems;
+    PlanPublisher publisher{run.storeDir};
+    int reviewTurn = 0;
+    PlanReviewer reviewer{run, publisher, reviewTurn, {.system = renderPrompt("reviewer/plan-review-system"), .closing = "\nAudit this plan before workers start."}};
+    std::optional<Plan> reviewed;              // the plan the last review was of,
+    std::vector<PlanHandOff> sent;             // and what it sent back
+    if (run.takenUp.plan) {
+        run.findings.now(*run.takenUp.plan, {});
+        reviewer.finishRound();
+    }
+    const auto conclude = [&](const std::string& outcome) {
+        if (const auto told = run.findings.desk().conclude(outcome); !told) std::println(stderr, "llm-planner: findings: {}", told.error());
+    };
+    /// What the review of the last round asks of the planner.
+    const auto asksOf = [&](const Plan& plan) {
+        std::vector<std::string> out;
+        PlanFindings::Asking asking = run.findings.handOffs(reviewer.lastRound(), false);
+        for (const PlanHandOff& work : asking.work) out.push_back("[plan-review] " + work.finding.item + ": " + work.finding.told());
+        for (const PlanFinding& f : asking.disputed) out.push_back("[plan-review] " + f.item + ": " + f.told());   // one author wrote every card: there are no sides to rule between
+        reviewed = plan;
+        sent = std::move(asking.work);
+        return out;
+    };
 
     for (int turn = 1; turn <= maxTurns; ++turn) {
         const int left = wallSec - static_cast<int>(std::chrono::duration_cast<std::chrono::seconds>(std::chrono::steady_clock::now() - started).count());
@@ -157,13 +171,18 @@ int planAsDocument(PlanningRun& run)
         const int callId = ++callSeq;
         const std::string callKey = "call/planner/a1/t" + std::to_string(callId);
         const agent::ModelCall call{callKey, "planner turn " + std::to_string(turn), "planner", "", "planner", 1, callId};
-        auto reply = model.ask(*engine, askedMessages, call, turnBudget, std::min(timeoutSec, left));
+        const bool given = turn == 1 && run.takenUp.plan && !haveDocument;   // the plan another job left stands for a first reply
+        std::expected<ChatResult, std::string> reply;
+        if (given) {
+            reply->content = run.takenUp.plan->toJson();
+            reply->finishReason = "stop";
+        } else reply = model.ask(*engine, askedMessages, call, turnBudget, std::min(timeoutSec, left));
         if (!reply) { std::println(stderr, "llm-planner: engine call failed: {}", reply.error()); record(false, turn - 1); return 2; }
         auto asked = haveDocument || !discoveryRequest.empty() ? parseReadRequests(reply->content) : std::vector<ReadRequest>{};
         if (!haveDocument) std::erase_if(asked, [](const ReadRequest& read) { return !isKitRead(read); });
         const bool onlyReads = !asked.empty() && reply->content.find("=== EDIT:") == std::string::npos && reply->content.find("=== FILE:") == std::string::npos && reply->content.find("\"schema\"") == std::string::npos;
         const bool freeRead = onlyReads && freeReads < maxTurns;
-        recordCall(dir / "planner", turn, engine->name, *reply);   // one record per engine call: `run coverage` counts these (backbone review D3)
+        if (!given) recordCall(dir / "planner", turn, engine->name, *reply);   // one record per engine call: `run coverage` counts these (backbone review D3)
         // What is read: from the document, kept to a quarter of the window so that the next reply has room (the rest is asked for again).
         const auto answerReads = [&](const std::map<std::string, std::string>& from) {
             for (const auto& r : asked) {
@@ -264,56 +283,25 @@ int planAsDocument(PlanningRun& run)
                         std::println(stderr, "llm-planner: turn {}: valid, but {:.2f}x is below the {:.2f}x bar", turn, barLint.expectedSpeedup, bar);
                     }
                 }
-                if (problems.empty() && planReviewEnabled && planReviewsDone < maxPlanReviews) {
-                    PlanPublisher publisher{dir / "store"};
+                if (problems.empty() && planReviewEnabled && given && !run.planReviewRounds.empty() && run.planReviewRounds.back().judged() &&
+                    run.planReviewRounds.back().planKey == latestKey(dir, artefact::plan)) {   // that job was stopped after its review
+                    publisher.planKey = run.planReviewRounds.back().planKey;
+                    reviewer.settleEdits(run.planReviewRounds.back());
+                    run.findings.now(*plan, {});
+                    if (run.planReviewRounds.back().verdict == "revise") problems = asksOf(*plan);
+                } else if (problems.empty() && planReviewEnabled && reviewer.left() > 0) {
                     publisher.publishPlan(plan->toJson(), latestKey(dir, artefact::design));
-                    EngineProfile reviewEngine = reviewEngineBase;
-                    reviewEngine.thinking = true;
-                    const ReviewText revText = planReviewRequest({.request = request, .plan = *plan, .designDoc = designDocText, .designBrief = designBriefText,
-                                                                    .briefLast = false, .priorOpen = nullptr},
-                                                                  reviewEngine, renderPrompt("reviewer/plan-review-system"), dir, planReviewsDone + 1,
-                                                                  "\nAudit this plan before workers start.");
-                    recordCompose(dir, revText);
-                    const std::string& revUser = revText.user;
-                    const std::vector<ChatMessage> revMsgs{{"system", renderPrompt("reviewer/plan-review-system")}, {"user", revUser}};
-                    bool judged = false, refused = false;
-                    std::vector<PlanFinding> notes;       // what replies without a verdict found
-                    std::vector<std::string> unjudged;    // and their requests
-                    for (int tries = 0; tries < 2 && !judged && !refused; ++tries) {
-                        const ReplyBudget revBudget = longReplyBudget(reviewEngine, revMsgs, maxTokensArg);
-                        ++planReviewsDone;
-                        const agent::ModelCall revCall{"call/plan-reviewer/r" + std::to_string(planReviewsDone) + "/t" + std::to_string(turn), "plan-reviewer r" + std::to_string(planReviewsDone),
-                                                       "plan-reviewer", "", "reviewer", planReviewsDone, turn};
-                        const auto revReply = model.ask(reviewEngine, revMsgs, revCall, revBudget.tokens, timeoutSec);
-                        if (!revReply) {
-                            std::println(stderr, "llm-planner: plan-review round {} failed: {}", planReviewsDone, revReply.error());
-                            refused = providerRefusedRequest(revReply.error());
-                            continue;
-                        }
-                        PlanReply said = planReviewReply(model, revCall, *revReply);
-                        const DesignTexts held{designBriefText, designDocText};
-                        DesignTexts amended = said.verdict == "none" ? held : amendTexts(held, said.findings);
-                        planReviewRounds.push_back({.round = planReviewsDone, .turn = turn, .verdict = said.verdict, .raw = revReply->content, .findings = said.findings, .dropped = said.dropped,
-                                                   .planKey = publisher.planKey});
-                        writePlanReview(publisher.planKey);
-                        (void)keepTexts(run, std::move(amended), latestKey(dir, artefact::planReview));
-                        std::println(stderr, "llm-planner: plan-review round {}: {} ({} finding(s))", planReviewsDone, said.verdict, said.findings.size());
-                        if (said.verdict == "none") {
-                            noteFindings(notes, said.findings);
-                            unjudged.push_back(model.requestName(reviewEngine, revMsgs, revBudget.tokens));
-                            reviewEngine = inBrief(std::move(reviewEngine));
-                            continue;
-                        }
-                        judged = true;
-                        if (said.verdict == "revise")
-                            for (const auto& f : said.findings)
-                                if (f.needsWork()) problems.push_back("[plan-review] " + f.item + ": " + f.told());
-                    }
-                    if (!judged && !refused && planReviewsDone < maxPlanReviews && mayReviseUnjudged(planReviewRounds))
-                        for (const auto& f : notes) problems.push_back("[plan-review] " + f.item + ": " + f.told());
-                    if (!judged && problems.empty()) {
-                        if (unjudged.size() == 2) model.askAgain(unjudged);   // else a call was lost, which says so itself
-                        std::println(stderr, "llm-planner: {}the plan as it stands was not reviewed: it is held", refused ? "the provider refused the plan review: " : "");
+                    beginReview(run);
+                    run.findings.now(*plan, {});
+                    if (reviewed)
+                        for (const PlanHandOff& work : sent) run.findings.answered(reviewer.lastRound(), work, {}, *reviewed, publisher.planKey);
+                    sent.clear();
+                    reviewTurn = turn - 1;   // a review is recorded by the turn that wrote its plan
+                    const PlanReviewer::Outcome outcome = reviewer.review(*plan, ReviewStage::review);
+                    if (outcome.judged ? run.planReviewRounds.back().verdict == "revise" : reviewer.mayRevise(outcome)) problems = asksOf(*plan);
+                    if (!outcome.judged && problems.empty()) {
+                        if (!outcome.refused) model.askAgain(outcome.asks);
+                        std::println(stderr, "llm-planner: {}the plan as it stands was not reviewed: it is held", outcome.refused ? "the provider refused the plan review: " : "");
                         (void)keepArtefact(dir, artefact::planCandidate, {}, plan->toJson(), "planner", publisher.planKey);
                         record(false, turn);
                         return 1;
@@ -327,6 +315,7 @@ int planAsDocument(PlanningRun& run)
                     lintText = lint.toText();
                     if (!barWaived.empty()) std::println(stderr, "llm-planner: turn {}: the {:.2f}x bar is waived: {}", turn, bar, barWaived);
                     if (const auto written = writeArtefact(dir, artefact::plan, {}, plan->toJson(), "planner"); !written) { std::println(stderr, "llm-planner: {}", written.error()); return 1; }
+                    conclude("accepted");
                     model.verdict(call,
                                                 "accepted: planned " + std::to_string(plan->items.size()) + " item(s) in " + std::to_string(turn) + " turn(s)");
                     events::metric("plan.items", static_cast<double>(plan->items.size()));
@@ -356,7 +345,7 @@ int planAsDocument(PlanningRun& run)
         // The document is kept on disk, every turn: the planner can be resumed from it, and a reader sees what each repair changed.
         for (const auto& [path, text] : doc) writeFile(dir / "planner" / "doc" / ("turn-" + std::to_string(turn)) / path, text);
         bool repeated = false;
-        if (!problems.empty()) {
+        if (!problems.empty() && !given) {
             std::string joined;
             for (const auto& p : problems) joined += (joined.empty() ? "" : "; ") + p;
             repeated = model.refused(call, {.kind = "plan-refused", .reason = joined, .reply = reply->content}) >= agent::kRefusalsToStop;
@@ -372,6 +361,7 @@ int planAsDocument(PlanningRun& run)
     }
     if (!bestPlanJson.empty()) {   // valid plans exist but none reached the bar: the best one stands, and the record says the bar was not met
         if (const auto written = writeArtefact(dir, artefact::plan, {}, bestPlanJson, "planner"); !written) { std::println(stderr, "llm-planner: {}", written.error()); return 1; }
+        conclude("accepted");
         lintText = bestLintText;
         lastSpeedup = bestSpeedup;
         record(true, static_cast<int>(problemsByTurn.size()));
@@ -379,6 +369,7 @@ int planAsDocument(PlanningRun& run)
         std::println("planned with the BAR NOT MET: best expected speedup {:.2f}x, bar {:.2f}x, after {} turn(s)", bestSpeedup, bar, problemsByTurn.size());
         return 0;
     }
+    conclude("held");
     record(false, static_cast<int>(problemsByTurn.size()));
     std::println(stderr, "llm-planner: no valid plan in {} turn(s)", problemsByTurn.size());
     return 1;

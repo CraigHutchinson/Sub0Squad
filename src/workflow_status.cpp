@@ -156,7 +156,7 @@ const LadderRung* activeRung(const WorkflowRecord& wf, std::string_view role, co
 
 }  // namespace
 
-/// The settings a run was given, one name and value each: its process, the levers each step's tool is passed (rounds, strictness, polish), the review of passing
+/// The settings a run was given, one name and value each: its process, the levers each step's tool is passed (rounds, polish), the review of passing
 /// work and the pass limits. Read by the portal's Settings table.
 void writeSettings(json::Writer& w, const WorkflowSpec& spec)
 {

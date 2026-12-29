@@ -18,10 +18,6 @@ namespace sub0squad {
 /// Whether a card's acceptance says nothing but that the tests pass (or is empty): a plan is judged on what can be observed, so such a card is sent back.
 [[nodiscard]] bool hollowAcceptance(const std::vector<std::string>& acceptance);
 
-/// The modules a plan-review finding is revised by: those whose id (or slug, `.` as `-`) its item names, and, when it names a parent module, every leaf under that
-/// parent. Empty when the item names nothing in the design.
-[[nodiscard]] std::vector<std::size_t> leavesForFinding(const std::string& item, const std::vector<std::string>& leafIds);
-
 /// The item a plan check's line is about: every check names its subject first (`item 'X' ...`, `tester item 'X': ...`) or in brackets after a file
 /// (`... for 'src/x.js' (item 'X')`); other items a line names are what it concerns. Empty when the line names no subject. Its owner alone can meet it
 /// (calc-haiku-6: "item A ... does not depend on item B" went to B's author and a third, who could not change A's deps).

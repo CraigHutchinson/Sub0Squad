@@ -37,6 +37,7 @@ Call sites are by file, not line. This index is not embedded in the binary. The 
 | `designer/ideate-deepen-system` | Expansion brainstorm round over an earlier one | widens and fills gaps; does not converge | `designer.cpp` | - | none |
 | `designer/ideate-diverge-system` | First divergent brainstorm | widens ambition; no requirements yet | `designer.cpp` | - | none |
 | `reviewer/plan-decide-system` | Settle disagreements between cards that keep coming back | one rule each; not a review | `planner.cpp` | - | none |
+| `reviewer/plan-ask-alone-system` | Answer the findings two plan reviews left out | `PRIOR` lines only; raises nothing | `planner_review.cpp` | - | none |
 | `reviewer/plan-fixed-names` | Tell a per-module plan's reviewer which names the harness fixes | ids and file paths only; follows `reviewer/plan-review-system` | `planner_review.cpp` | - | none |
 | `scope/asked` | How far a run may go: only what was asked | one paragraph; part of design and polish prompts | `prompts.cpp` | - | none |
 | `scope/relevant` | How far a run may go: what this kind of product is expected to have (default) | one paragraph; part of design and polish prompts | `prompts.cpp` | - | none |
@@ -94,6 +95,7 @@ Call sites are by file, not line. This index is not embedded in the binary. The 
 | `common/stub-rule` | What a stub file must be | one rule, shared wherever a stub is described | - | `planner/module-card-system`, `planner/system`, `architect/decompose-system`, `architect/flexible-decompose-system`, `triage/needs-plan` | none |
 | `planner/existing-module` | What a module author is given when the module already exists (`--base`) | the file's source; the contract keeps what it has and states the change; not the design | `planner.cpp` |
 | `planner/asked-of-module` | The finding the owner of a value is given when another module's author says it was not stated | one finding line; the revision's own words are `planner/revision` | `planner_modules.cpp` | - | `reader`, `what` |
+| `planner/beside` | A finding that names a module too but is another's to put right | information, not a task: the finding has one holder | `planner_modules.cpp` | - | `holder`, `finding` | none |
 | `planner/divided-module` | What the author of a divided module that has code of its own is told | its parts are written already; it is only what puts them together | `planner_modules.cpp` | - | `parts` |
 | `planner/page-later` | What a module author and its test card are told when the page is written by an item that waits for the module | the page is a stub until then; the tests load their own document; assembled-page checks are the page tester's | `planner_modules.cpp` | - | `page` |
 | `planner/page-checks` | What the author of the page's module and its test card are told when other modules come before the page | what those do on the assembled page is checked here | `planner_modules.cpp` | - | none |

@@ -1135,69 +1135,11 @@ std::vector<std::string> checkWebScaffoldImports(const Plan& plan)
     return problems;
 }
 
-namespace {
-
-/// The entry of `overruled` that `finding` says again; its end when none is.
-std::vector<Overruled>::const_iterator overruledBefore(const std::vector<Overruled>& overruled, const PlanFinding& finding)
-{
-    return std::ranges::find_if(overruled, [&](const Overruled& o) {
-        return o.finding.category == finding.category && o.finding.item == finding.item && sameMatter(o.finding.text, finding.text);
-    });
-}
-
-}  // namespace
-
 std::vector<MissingValue> missingIn(std::string_view reply)
 {
     static const std::regex line(R"((?:^|\n)[ \t*-]*MISSING[ \t]*\|[ \t`]*([\w.-]+)[ \t`]*\|[ \t]*([^\n]*[^ \t\r\n]))");
     std::vector<MissingValue> out;
     for (std::cregex_iterator it(reply.data(), reply.data() + reply.size(), line), end; it != end; ++it) out.push_back({(*it)[1], (*it)[2]});
-    return out;
-}
-
-std::vector<std::string> disputesIn(std::string_view reply)
-{
-    const auto trim = [](std::string_view s) {
-        const auto from = s.find_first_not_of(" \t\r`*-");
-        return from == std::string_view::npos ? std::string{} : std::string{s.substr(from, s.find_last_not_of(" \t\r`*") - from + 1)};
-    };
-    std::vector<std::string> out;
-    std::istringstream in{std::string{reply}};
-    for (std::string line; std::getline(in, line);) {
-        const std::string text = trim(line);
-        if (!text.starts_with("DISPUTE")) continue;
-        const auto first = text.find('|'), second = first == std::string::npos ? first : text.find('|', first + 1);
-        if (second == std::string::npos) continue;   // no reason, no dispute
-        const std::string finding = trim(std::string_view{text}.substr(first + 1, second - first - 1)), why = trim(std::string_view{text}.substr(second + 1));
-        if (!finding.empty() && !why.empty()) out.push_back(finding + ": " + why);
-    }
-    return out;
-}
-
-std::size_t overrule(std::vector<PlanFinding>& findings, const std::vector<Overruled>& overruled)
-{
-    std::size_t n = 0;
-    for (PlanFinding& f : findings) {
-        const auto why = overruledBefore(overruled, f);
-        if (why == overruled.end() || f.severity == "overruled") continue;
-        f.severity = "overruled";
-        f.text += " (overruled: the harness refused the revision it asks for: " + why->why + ")";
-        ++n;
-    }
-    return n;
-}
-
-std::vector<std::pair<const PlanFinding*, std::string>> overruledBy(const std::vector<std::pair<const PlanFinding*, std::set<std::size_t>>>& routes,
-                                                                   const std::map<std::size_t, std::string>& refused, std::vector<Overruled>& overruled)
-{
-    std::vector<std::pair<const PlanFinding*, std::string>> out;
-    for (const auto& [finding, modules] : routes) {
-        if (modules.empty() || !std::ranges::all_of(modules, [&](std::size_t i) { return refused.contains(i); })) continue;
-        const std::string& why = refused.at(*modules.begin());
-        if (overruledBefore(overruled, *finding) != overruled.end()) continue;
-        overruled.push_back({*finding, why});
-        out.emplace_back(finding, why);
-    }
     return out;
 }
 
@@ -1440,26 +1382,8 @@ std::optional<PlanFinding> findingIn(std::string_view line)
         if (!marks.empty() && !label.ends_with(marks) && rest.starts_with(marks)) rest.remove_prefix(marks.size());
         out.text = trimRowField(rest);
     } else out.text = tail(textFrom);
-    static const std::regex named(R"(^[\s*`(\[]*(F\d+)[*`)\]]*\s*:(?:`(?=\s))?[*)\]]*\s*)");   // an earlier finding, said again by its id
-    if (std::smatch m; std::regex_search(out.text, m, named)) {
-        out.id = m[1];
-        out.text.erase(0, static_cast<std::size_t>(m.length()));
-    }
+    out.id = takeFindingId(out.text);   // an earlier finding, said again by its id
     if (out.text.find_first_not_of(" |") == std::string::npos) return std::nullopt;
-    return out;
-}
-
-/// The answers of a `PRIOR` line, one for each id it names; none when it names no id or no state.
-std::vector<PriorAnswer> answersIn(std::string_view line)
-{
-    static const std::regex id(R"(\bF\d+\b)"), state(R"(\b(resolved|withdrawn|open)\b)", std::regex::icase);
-    const auto parts = splitBars(line, 4);
-    std::vector<PriorAnswer> out;
-    std::smatch said;
-    if (parts.size() < 3 || !std::regex_search(parts[2], said, state)) return out;
-    std::string word = said[1];
-    std::ranges::transform(word, word.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-    for (std::sregex_iterator it(parts[1].begin(), parts[1].end(), id), end; it != end; ++it) out.push_back({it->str(), word, parts.size() > 3 ? parts[3] : std::string{}});
     return out;
 }
 
@@ -1575,21 +1499,6 @@ std::set<std::string> quotesIn(const std::string& text)
     return quotes;
 }
 
-/// Whether nothing was done about `finding` between the plans, as far as words can say: its card (every card, when it names none) still holds each word it
-/// quoted from it.
-bool wordsStand(const PlanFinding& finding, const Plan& judged, const Plan& earlier)
-{
-    const bool named = earlier.find(finding.item) != nullptr;
-    bool found = false;
-    for (const std::string& quoted : quotesIn(finding.text))
-        for (const WorkItem& item : earlier.items) {
-            if ((named && item.id != finding.item) || !cardSays(earlier, item.id, quoted)) continue;
-            if (!cardSays(judged, item.id, quoted)) return false;
-            found = true;
-        }
-    return found;
-}
-
 }  // namespace
 
 bool standsIn(const PlanFinding& finding, const Plan& judged, const Plan& earlier)
@@ -1602,63 +1511,6 @@ bool standsIn(const PlanFinding& finding, const Plan& judged, const Plan& earlie
             found = true;
         }
     return found;
-}
-
-void nameFindings(PlanReply& reply, const std::vector<PlanFinding>& asked, int& lastId)
-{
-    const auto rank = [](const PlanFinding& f) { return f.blocks() ? 2 : f.needsWork() ? 1 : 0; };
-    std::set<std::string> said;
-    std::vector<PlanFinding> once;   // one two parts of a review say again is one finding, at its greater weight
-    for (PlanFinding& f : reply.findings) {
-        if (!std::ranges::contains(asked, f.id, &PlanFinding::id)) f.id.clear();   // none that was shown
-        if (f.id.empty() || said.insert(f.id).second) { once.push_back(std::move(f)); continue; }
-        if (PlanFinding& had = *std::ranges::find(once, f.id, &PlanFinding::id); rank(f) > rank(had)) had = std::move(f);
-    }
-    reply.findings = std::move(once);
-    for (PlanFinding& f : reply.findings) {
-        if (!f.id.empty()) continue;
-        const auto same = std::ranges::find_if(asked, [&](const PlanFinding& a) { return !said.contains(a.id) && a.item == f.item && sameMatter(a.text, f.text); });
-        f.id = same != asked.end() ? same->id : "F" + std::to_string(++lastId);
-        said.insert(f.id);
-    }
-    for (const PriorAnswer& answer : reply.answers) {
-        const auto open = std::ranges::find(asked, answer.id, &PlanFinding::id);
-        if (answer.closes() || open == asked.end() || !said.insert(answer.id).second) continue;
-        reply.findings.push_back({.category = open->category, .item = open->item, .severity = open->severity, .text = open->text, .id = open->id});
-    }
-    if (reply.verdict == "accept" && std::ranges::any_of(reply.findings, &PlanFinding::needsWork)) reply.verdict = "revise";
-}
-
-std::vector<PlanFinding> stillOpen(const std::vector<PlanFinding>& before, const PlanReply& now, const Plan& judged, const Plan& earlier,
-                                   const std::vector<Overruled>& overruled, std::string_view disputes)
-{
-    std::vector<PlanFinding> out;
-    std::ranges::copy_if(now.findings, std::back_inserter(out), &PlanFinding::needsWork);
-    const auto untouched = [&](const std::string& id) {
-        const WorkItem *is = judged.find(id), *was = earlier.find(id);
-        if (!is || !was) return !is && !was && judged.toJson() == earlier.toJson();   // no one card: the plan as a whole
-        return is->files == was->files && is->card.context == was->card.context && is->card.contract == was->card.contract && is->card.acceptance == was->card.acceptance &&
-               is->card.notes == was->card.notes && is->card.examples == was->card.examples;
-    };
-    const auto disputed = [&](const PlanFinding& f) {
-        std::istringstream lines{std::string{disputes}};
-        for (std::string line; std::getline(lines, line);) {
-            const std::string said = line.substr(std::min(line.find(": "), line.size()));   // past the author
-            if (!f.id.empty() && said.starts_with(": " + f.id) && (said.size() == f.id.size() + 2 || !std::isdigit(static_cast<unsigned char>(said[f.id.size() + 2])))) return true;
-            for (auto colon = said.find(": ", 1); colon != std::string::npos; colon = said.find(": ", colon + 1))   // the finding may hold a colon of its own
-                if (sameMatter(said.substr(2, colon - 2), f.text)) return true;
-        }
-        return false;
-    };
-    for (const PlanFinding& f : before) {
-        const auto same = [&](const PlanFinding& other) { return (!f.id.empty() && other.id == f.id) || (other.item == f.item && sameMatter(other.text, f.text)); };
-        if (std::ranges::any_of(out, same) || overruledBefore(overruled, f) != overruled.end() || f.outcome.contains("now says")) continue;
-        const auto closed = [&](const PriorAnswer& answer) { return answer.id == f.id && answer.closes(); };
-        const bool saidAgain = !f.id.empty() && std::ranges::contains(now.findings, f.id, &PlanFinding::id);   // called less, or open to another part of the review
-        if ((!saidAgain && std::ranges::any_of(now.answers, closed)) || disputed(f)) continue;
-        if (wordsStand(f, judged, earlier) || untouched(f.item)) out.push_back(f);
-    }
-    return out;
 }
 
 std::vector<std::string> carryUnfaulted(Plan& plan, const Plan& later, const std::vector<PlanFinding>& findings)

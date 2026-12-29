@@ -3,6 +3,7 @@
 #include "cli_impl.hpp"
 
 #include "json_util.hpp"
+#include "sub0squad/finding_desk.hpp"
 #include "sub0squad/paths.hpp"
 #include "sub0squad/run_artefacts.hpp"
 #include "sub0squad/plan.hpp"
@@ -117,6 +118,13 @@ int cmdBundle(const RuntimePaths& paths, int argc, char** argv)
                     if (!it->item.detail.empty()) out << " — " << it->item.detail;
                     out << "\n";
                 }
+                out << "\n";
+            }
+            sub0canvas::Query fq;   // what the plan review found, entry by entry (finding_desk.hpp)
+            fq.layers.insert(kFindingsLayer);
+            if (const auto entries = loaded->store.items(fq); !entries.empty()) {
+                out << "## Canvas `findings` Layer (" << entries.size() << " item(s))\n\n";
+                for (const auto* it : entries) out << "- `" << it->item.key << "`: " << it->item.title << (it->item.detail.empty() ? "" : " — " + it->item.detail) << "\n";
                 out << "\n";
             }
             sub0canvas::Query hq;   // the developer option's reports about the harness itself (harness_diagnostics.hpp), with a run that had it on

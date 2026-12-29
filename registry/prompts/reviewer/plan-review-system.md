@@ -25,6 +25,7 @@ PRIOR | <id> | <resolved|withdrawn|open> | <the words of the plan that decide it
 - `withdrawn`: the finding was wrong, or asks for what nobody may change. Under `# Findings Their Authors Dispute` a card's author says why one is wrong: withdraw it if the reason holds.
 - `open`: the defect is still there. It counts as found; write a FINDING for it only to correct its words or to answer its author's dispute, and begin that text with its id (`F3: `).
 Leave out only one about cards this request does not show.
+Under `# Settled Findings` stands what was ruled on, and what no card can meet with the check that refused it. Raise such a one again only by its id, and only where a card does not follow the ruling or the reason leaves something out.
 
 ## OUTPUT FORMAT
 The four passes, then the PRIOR lines, then one line for each other defect the passes showed, then the verdict as the last line:
@@ -37,6 +38,6 @@ The harness edits the document with them, and every card's author then reads the
 
 Rules:
 - `blocking`: the program would not do what the request says, including every contradiction between cards of a name, unit, scale, arity or formula. `major`: a feature is weak or unproven. `minor`: polish.
-- Name the item that must change. When nothing owns the missing work, name the item that composes the area or would call it (an id from the plan) and begin the text with `unowned:`. When the missing work needs a module no item has, name that module's item `dev-app-<name>` in the finding, in backticks: the module is then added. When an existing file must change and no item writes it, say `no item edits src/<file>` in those words: an owner is then added.
+- Name the one item that must change; of a mismatch between two cards, the side that is wrong. File it once: the other card's author is told of it. When nothing owns the missing work, name the item that composes the area or would call it (an id from the plan) and begin the text with `unowned:`. When the missing work needs a module no item has, name that module's item `dev-app-<name>` in the finding, in backticks: the module is then added. When an existing file must change and no item writes it, say `no item edits src/<file>` in those words: an owner is then added.
 - A defect you did not trace to quoted words is not a finding. Report each defect once. At most 20 FINDING lines, the most severe first.
 - `VERDICT: revise` when any finding, or a prior one that is `open`, is `blocking` or `major`; otherwise `VERDICT: accept`.

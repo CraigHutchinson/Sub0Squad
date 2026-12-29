@@ -21,7 +21,6 @@
 
 #include <regex>
 #include <algorithm>
-#include <atomic>
 #include <condition_variable>
 #include <cstdio>
 #include <map>
@@ -126,6 +125,15 @@ std::string_view emptyStub(std::string_view path)
     if (path.ends_with(".css")) return "/* stub */\n";
     if (path.ends_with(".json")) return "{}\n";
     return {};
+}
+
+/// The signatures `stubs` declare.
+std::string namesOf(const std::vector<PlanFile>& stubs)
+{
+    std::string names;
+    for (const PlanFile& stub : stubs)
+        if (const std::string here = signatureList(stub.content); !here.empty()) names += (names.empty() ? "" : ", ") + here;
+    return names;
 }
 
 /// The module that assembles the program, of those nothing needs: the one the design gives the file a person opens (`entryFile`, named in its Provides;
@@ -254,21 +262,15 @@ int planPerModule(PlanningRun& run)
     std::mutex sharedMu;
     int totalCalls = 0;
 
-    std::map<std::size_t, std::string> disputes;   // by module: what the authors of the last revision say is wrong with the review
-    const auto disputesSaid = [&] {   // in the modules' order, not in that of the replies: a job run again asks what this one asked (ModuleSet::disputes)
-        const std::scoped_lock lk(sharedMu);
-        std::string all;
-        for (const auto& [idx, said] : disputes) all += said;
-        return all;
-    };
-    std::map<std::size_t, std::string> refusedRevisions;   // a revision the harness refused twice for one reason, by module (ModuleSet::refusedRevisions)
     std::map<std::size_t, std::vector<MissingValue>> lacked;   // by module: what its author says it needs of another and was not given
     const auto noteLacked = [&](std::size_t idx, std::string_view reply) {
         const std::scoped_lock lk(sharedMu);
         lacked[idx] = missingIn(reply);
     };
     /// `cardOf`: another module's developer card as this author is shown it, null when it has none.
-    const auto authorOne = [&](std::size_t idx, const std::vector<std::string>& reviewNotes, const std::function<const WorkItem*(std::size_t)>& cardOf) -> bool {
+    const auto authorOne = [&](std::size_t idx, const std::vector<std::string>& reviewNotes, const std::function<const WorkItem*(std::size_t)>& cardOf) -> ModuleRevision {
+        ModuleRevision out{.module = idx};
+        const auto done = [&out] { out.written = true; return std::move(out); };
         const DesignModule& m = design->modules[idx];
         const std::string slug = slugOf(m.id);
         const std::string testId = "test-" + slug;
@@ -476,13 +478,13 @@ int planPerModule(PlanningRun& run)
         // Cards authored for this very request are on disk: a planning job run again pays only for the modules that failed.
         const fs::path kept = dir / "planner" / "cards" / (slug + "-" + std::to_string(std::hash<std::string>{}(modSysPrompt + mUser)) + ".md");
         if (reviewNotes.empty() && fs::exists(kept))
-            if (const std::string before = slurp(kept); auto cards = cardsFrom(before, true)) { keep(std::move(*cards)); noteLacked(idx, before); return true; }
+            if (const std::string before = slurp(kept); auto cards = cardsFrom(before, true)) { keep(std::move(*cards)); noteLacked(idx, before); return done(); }
         std::string err, prevErr, refused;
         int sameErrCount = 0, timesRefused = 0;
         bool hollowAsked = false;
         for (int attempt = 1; attempt <= 6; ++attempt) {
             if (agent::providerStopped()) {   // nothing more is asked: a module the stop skips is neither counted nor blamed
-                if (attempt == 1) return false;
+                if (attempt == 1) return out;
                 break;
             }
             std::vector<ChatMessage> msgs{{"system", modSysPrompt}, {"user", mUser}};
@@ -500,13 +502,10 @@ int planPerModule(PlanningRun& run)
                 auto cards = read.usable() ? cardsFrom(reply->content, hollowAsked) : std::unexpected(read.refusal + ": give both cards whole, in fewer words");
                 if (cards) {
                     if (reviewNotes.empty()) { writeFile(kept, reply->content); noteLacked(idx, reply->content); }
-                    else if (const auto said = disputesIn(reply->content); !said.empty()) {
-                        const std::scoped_lock lk(sharedMu);
-                        for (const auto& one : said) disputes[idx] += "- " + devId + ": " + one + "\n";
-                    }
+                    else out.disputes = disputesIn(reply->content);
                     keep(std::move(*cards));
                     model.accepted(call);
-                    return true;
+                    return done();
                 }
                 err = cards.error();
                 refused = reply->content;
@@ -524,17 +523,15 @@ int planPerModule(PlanningRun& run)
         }
         if (!reviewNotes.empty() && timesRefused >= agent::kRefusalsToStop) {   // its cards stood before these findings, and the harness refuses what they ask: said, for the review
             const std::scoped_lock lk(sharedMu);
-            if (!authored[idx].devItem.id.empty()) refusedRevisions[idx] = err;
+            if (!authored[idx].devItem.id.empty()) out.refused = err;
         }
         std::println(stderr, "llm-planner: per-module '{}' failed: {}", m.id, err);
-        return false;
+        return out;
     };
 
-    const auto runBatch = [&](const std::vector<std::pair<std::size_t, std::vector<std::string>>>& batch) -> bool {
-        { const std::scoped_lock lk(sharedMu); refusedRevisions.clear(); disputes.clear(); }
+    const auto runBatch = [&](const std::vector<std::pair<std::size_t, std::vector<std::string>>>& batch) -> std::vector<ModuleRevision> {
         const std::size_t workers = std::max<std::size_t>(1, std::min<std::size_t>(static_cast<std::size_t>(std::max(1, slots)), batch.size()));
-        std::atomic<bool> ok{true};
-        std::vector<char> written(batch.size(), 0);
+        std::vector<ModuleRevision> made(batch.size());
         // A revision is shown its neighbours' cards as revised by those `workers` or more places before it, which it waits for, and as they were for the rest:
         // the same whatever order the replies come in, so a job run again asks what this one asked and is given its replies.
         std::vector<WorkItem> were;
@@ -558,26 +555,17 @@ int planPerModule(PlanningRun& run)
                 });
             }
             if (!agent::providerStopped()) { std::scoped_lock lk(sharedMu); events::progress(static_cast<int>(pos), static_cast<int>(batch.size()), "planning " + design->modules[idx].id); }
-            if (authorOne(idx, notes, cardOf)) written[pos] = 1;
-            else ok.store(false, std::memory_order_relaxed);   // the others are still authored
+            made[pos] = authorOne(idx, notes, cardOf);   // one that fails stops no other
             { const std::scoped_lock lk(sharedMu); done[pos] = 1; }
             someDone.notify_all();
         });
         for (std::size_t pos = 0; pos < batch.size(); ++pos) {   // between batches, so that every author of one batch is shown the same
             const auto& [idx, notes] = batch[pos];
-            if (!written[pos] || notes.empty()) continue;
-            std::string names;
-            for (const PlanFile& stub : authored[idx].stubs)
-                if (const std::string here = signatureList(stub.content); !here.empty()) names += (names.empty() ? "" : ", ") + here;
-            if (!names.empty()) revisedNames[idx] = std::move(names);
+            if (!made[pos].written || notes.empty()) continue;
+            if (std::string names = namesOf(authored[idx].stubs); !names.empty()) revisedNames[idx] = std::move(names);
         }
-        return ok.load();
+        return made;
     };
-
-    std::vector<std::pair<std::size_t, std::vector<std::string>>> initialBatch;
-    initialBatch.reserve(design->modules.size());
-    for (std::size_t i = 0; i < design->modules.size(); ++i) initialBatch.push_back({i, {}});
-    if (!runBatch(initialBatch)) { record(false, totalCalls); return 1; }
 
     const auto assemble = [&]() -> Plan {
         Plan p;
@@ -642,8 +630,37 @@ int planPerModule(PlanningRun& run)
     std::optional<Plan> sound;   // the last assembled plan that can be run and that no review held
     const auto keepIfSound = [&](const Plan& plan) { if (refusalOf(plan).empty()) sound = plan; };
 
-    Plan finalPlan = assemble();
-    {   // Before anything reviews or builds the plan: what an author could not get from another module, and a field read from a record that its owner's card
+    /// The cards of every module as `plan` holds them (`ModuleSet::adopt`). A stub goes to the item that writes its file, and a header to the module it is named after.
+    const auto adopt = [&](const Plan& plan) {
+        const std::vector<ModuleCards> were = std::exchange(authored, std::vector<ModuleCards>(design->modules.size()));
+        std::set<std::string> placed;
+        for (std::size_t i = 0; i < authored.size(); ++i) {
+            const std::string slug = slugOf(design->modules[i].id);
+            const WorkItem *test = plan.find("test-" + slug), *dev = plan.find("dev-" + slug);
+            if (!test || !dev) continue;
+            authored[i] = {*test, *dev, {}};
+            for (const PlanFile& file : plan.scaffold)
+                if (std::ranges::contains(dev->files, file.path) || (namesSourceFile(file.path) && fs::path{file.path}.stem() == slug)) {
+                    authored[i].stubs.push_back(file);
+                    placed.insert(file.path);
+                }
+            if (i < were.size() && were[i].devItem.id == dev->id && namesOf(were[i].stubs) == namesOf(authored[i].stubs)) continue;
+            if (std::string names = namesOf(authored[i].stubs); !names.empty() && i < were.size() && !were[i].devItem.id.empty()) revisedNames[i] = std::move(names);
+        }
+        const Plan again = assemble();
+        for (const PlanFile& file : plan.scaffold)   // what no item writes and the harness does not add by itself: whoever wires the program keeps it
+            if (!placed.contains(file.path) && std::ranges::find(again.scaffold, file.path, &PlanFile::path) == again.scaffold.end()) authored[entryLeaf].stubs.push_back(file);
+    };
+
+    Plan finalPlan;
+    if (run.takenUp.plan) {
+        finalPlan = *run.takenUp.plan;   // `reviewModulePlan` adopts it, once the modules its rounds added are known
+    } else {
+        std::vector<std::pair<std::size_t, std::vector<std::string>>> initialBatch;
+        for (std::size_t i = 0; i < design->modules.size(); ++i) initialBatch.push_back({i, {}});
+        if (!std::ranges::all_of(runBatch(initialBatch), &ModuleRevision::written)) { record(false, totalCalls); return 1; }
+        finalPlan = assemble();
+        // Before anything reviews or builds the plan: what an author could not get from another module, and a field read from a record that its owner's card
         // never says, go to the card that owns it. An author's request otherwise reaches nobody.
         std::map<std::size_t, std::set<std::string>> asked;
         for (const auto& [idx, values] : lacked)
@@ -687,10 +704,11 @@ int planPerModule(PlanningRun& run)
             finalPlan = assemble();
         }
     };
-    fixStaticScaffolds();
-
     PlanPublisher publisher{storeDir};
-    publisher.publishPlan(finalPlan.toJson(), latestKey(dir, artefact::design));
+    if (!run.takenUp.plan) {
+        fixStaticScaffolds();
+        publisher.publishPlan(finalPlan.toJson(), latestKey(dir, artefact::design));
+    } else publisher.planKey = latestKey(dir, artefact::plan);
     ModuleSet modules{.design = *design,
                       .totalCalls = totalCalls,
                       .entryFile = entryFile,
@@ -730,10 +748,13 @@ int planPerModule(PlanningRun& run)
                       .assemble = assemble,
                       .fixStaticScaffolds = fixStaticScaffolds,
                       .cleared = keepIfSound,
-                      .refusedRevisions = [&] { const std::scoped_lock lk(sharedMu); return refusedRevisions; },
-                      .disputes = disputesSaid};
-    if (const std::string held = reviewModulePlan(run, modules, publisher, finalPlan); !held.empty()) {
-        std::println(stderr, "llm-planner: per-module plan held for {}", held);
+                      .adopt = adopt};
+    const auto conclude = [&](const std::string& outcome) {
+        if (const auto told = run.findings.desk().conclude(outcome); !told) std::println(stderr, "llm-planner: findings: {}", told.error());
+    };
+    if (const PlanHeld held = reviewModulePlan(run, modules, publisher, finalPlan); !held.why.empty()) {
+        std::println(stderr, "llm-planner: per-module plan held for {}", held.why);
+        if (held.reviewed) conclude("held");   // else the job run again asks for the review it lacks
         record(false, totalCalls);
         return 1;
     }
@@ -774,8 +795,9 @@ int planPerModule(PlanningRun& run)
         std::print(stderr, "llm-planner: calls and signatures to put right:\n{}", sig);
         std::vector<std::pair<std::size_t, std::vector<std::string>>> batch;
         for (auto& [idx, notes] : notesByMod) batch.push_back({idx, {notes.begin(), notes.end()}});
-        (void)runBatch(batch);
-        const std::string disputed = disputesSaid();
+        std::string disputed;
+        for (const ModuleRevision& revision : runBatch(batch))
+            for (const FindingDispute& dispute : revision.disputes) disputed += dispute.about + " " + dispute.why + "\n";
         for (const UnmetCall& call : calls)
             if (disputed.contains("." + call.name)) disputedCalls.insert(callOf(call));   // its author may name the module in full
         finalPlan = assemble();
@@ -788,6 +810,7 @@ int planPerModule(PlanningRun& run)
             std::println(stderr, "llm-planner: per-module plan refused: {}", refused);
             (void)keepArtefact(dir, artefact::planCandidate, {}, finalPlan.toJson(), "planner", publisher.planKey);
             problemsByTurn.push_back({refused});
+            conclude("held");
             record(false, totalCalls);
             return 1;
         }
@@ -807,12 +830,13 @@ int planPerModule(PlanningRun& run)
         for (const std::string& problem : left) std::println(stderr, "llm-planner: warning: {}", problem);
         problemsByTurn.push_back(std::move(left));
     }
-    if (const std::string refused = refusalOf(finalPlan); !refused.empty()) { std::println(stderr, "llm-planner: per-module plan refused: {}", refused); record(false, totalCalls); return 1; }
+    if (const std::string refused = refusalOf(finalPlan); !refused.empty()) { std::println(stderr, "llm-planner: per-module plan refused: {}", refused); conclude("held"); record(false, totalCalls); return 1; }
     const PlanLint lint = lintPlan(finalPlan, 5.0, slots);
     lastSpeedup = lint.expectedSpeedup;
     barMet = true;
     lintText = lint.toText();
     if (const auto written = writeArtefact(dir, artefact::plan, {}, finalPlan.toJson(), "planner"); !written) { std::println(stderr, "llm-planner: {}", written.error()); return 1; }
+    conclude("accepted");
     model.verdict({"", "", "planner", "", "planner", 1, totalCalls},
                                 "accepted: planned " + std::to_string(finalPlan.items.size()) + " item(s) per-module in " + std::to_string(totalCalls) + " call(s)");
     events::metric("plan.items", static_cast<double>(finalPlan.items.size()));

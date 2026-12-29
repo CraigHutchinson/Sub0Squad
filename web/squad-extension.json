@@ -110,6 +110,15 @@
     },
     {
       "schema": "view-spec-1",
+      "id": "findings",
+      "label": "Findings of the plan review",
+      "layer": "findings",
+      "renderer": "list@1",
+      "title": "title",
+      "lines": ["kind", "detail"]
+    },
+    {
+      "schema": "view-spec-1",
       "id": "concerns",
       "label": "Deficiencies & concerns",
       "layer": "concerns",
@@ -150,7 +159,7 @@
     {
       "id": "attention",
       "title": "Attention",
-      "views": ["concerns", "issues"]
+      "views": ["concerns", "findings", "issues"]
     },
     {
       "id": "workers",

@@ -172,8 +172,8 @@ A merge is a `duplicates` link, undone by removing it. A missed merge costs one 
 | Registered findings and enhancement rounds | `enhance.cpp`, `enhancer.cpp` | the `registered` disposition; a round is a hand-off | `Enhancement::registered`, `taken`, `latest`, `rolledBack`, `unlanded`; rebuilding the list from every pass's files |
 | Idea register (designed, not built) | [iterative workflow, section 8](iterative-workflow.md#8-the-idea-register) | findings with disposition `registered`, seen as a layer view | a separate `ideas` layer |
 | Craft and visual findings | `validator.cpp`, `enhancer.cpp` | type `visual`, closed by a later judged screenshot of the same state | `visual-findings.txt`, what `JudgedShots` holds, `issues/visual-*` |
-| Plan review findings | `planner_review.cpp`, `plan_checks.cpp` | type `plan`; their ids and the reviewer's `PRIOR` answers are recorded already | `Overruled`, `nameFindings`, `stillOpen`, `priorOpen`; marking `issues` verified when a round does not repeat them |
-| Module authors' disputes, brief edits | `plan_checks.cpp`, `brief_amend.cpp` | a return; an amendment | `disputesIn` as its own route. `amendTexts` and `amendByRuling` stay: they are how a ruling edits |
+| Plan review findings | `planner_review.cpp`, `plan_checks.cpp` | type `plan`, on the desk (`plan_findings.cpp`): **done** | done |
+| Module authors' disputes, brief edits | `plan_checks.cpp`, `brief_amend.cpp` | a return; an amendment | done for plans: `finding_reply` reads them for every role. `amendTexts` and `amendByRuling` stay: they are how a ruling edits |
 | Tests on trial and set aside | `referee.cpp`, `workflow_jobs.cpp` | type `failing-test`; setting aside is the gap | `gaps.json` scans, the `sentBack` pass sets, `Judgement::settles` |
 | Worker concerns | `stance.cpp`, `orchestration_layer.cpp` | a raise, typed by what it names; `better-idea` is registered | the `concerns` layer, `concernsNaming` |
 | Requests and planner answers | `loop_engine.cpp`, `workflow_jobs.cpp`, `daemon_governance.cpp` | a hand-off to the contract's owner, or to the owner by request | `proposal` requests, `settleRequests` |

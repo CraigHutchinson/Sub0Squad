@@ -1,0 +1,483 @@
+#include "plan_findings.hpp"
+
+#include "json_util.hpp"
+#include "sub0canvas/content_id.hpp"
+#include "sub0squad/harness_diagnostics.hpp"
+#include "sub0squad/prompts.hpp"
+
+#include <algorithm>
+#include <cstdlib>
+#include <cstdio>
+#include <format>
+#include <print>
+#include <set>
+#include <utility>
+
+namespace sub0squad::planning {
+
+using sub0canvas::ItemState;
+
+namespace {
+
+const Actor kReviewer{"plan-reviewer", {}}, kArbitrator{"arbitrator", {}}, kHarness{"harness", {}};
+
+int rankOf(const PlanFinding& f) { return f.blocks() ? 2 : f.needsWork() ? 1 : 0; }
+
+/// The round an entry was told in, by its step.
+int roundOf(const std::string& cause) { return cause.starts_with('r') ? std::atoi(cause.c_str() + 1) : 0; }
+
+bool isAnswer(FindingEvent event) { return event == FindingEvent::check || event == FindingEvent::giveBack; }
+
+/// The last standing entry of `record` that is a raise, or an answer by whoever was asked; nullptr when there is none.
+const FindingEntry* lastSaid(const FindingRecord& record)
+{
+    for (auto told = record.history.rbegin(); told != record.history.rend(); ++told)
+        if (!told->refusal && (told->entry.event == FindingEvent::raise || isAnswer(told->entry.event))) return &told->entry;
+    return nullptr;
+}
+
+/// Why the harness withdrew `record`; nullptr when it did not.
+const FindingEntry* overruledBy(const FindingRecord& record)
+{
+    if (record.state != ItemState::dropped) return nullptr;
+    const auto told = std::ranges::find_if(record.history.rbegin(), record.history.rend(), [](const ToldEntry& t) { return !t.refusal && t.entry.event == FindingEvent::withdraw; });
+    return told != record.history.rend() && told->entry.closing == kFixedByHarness ? &told->entry : nullptr;
+}
+
+void writeList(json::Writer& w, std::string_view key, const std::vector<std::string>& list)
+{
+    if (list.empty()) return;
+    w.key(key).beginArray();
+    for (const std::string& one : list) w.str(one);
+    w.endArray();
+}
+
+}  // namespace
+
+// ---- plan-review.json -------------------------------------------------------------------------------------------------------------------------------------
+
+std::string planReviewJson(const std::vector<PlanReviewRound>& rounds)
+{
+    json::Writer w;
+    w.beginObject().kv("schema", "plan-review-1").key("rounds").beginArray();
+    for (const PlanReviewRound& rd : rounds) {
+        w.beginObject().kv("round", rd.round).kv("turn", rd.turn).kv("verdict", rd.verdict);
+        const auto key = [&](std::string_view name, const std::string& value) { if (!value.empty()) w.kv(name, value); };
+        key("planKey", rd.planKey);
+        key("briefKey", rd.briefKey);
+        key("designKey", rd.designKey);
+        if (rd.stage == ReviewStage::polish) w.kvBool("polish", true);
+        if (rd.stage == ReviewStage::polished) w.kvBool("polished", true);
+        if (!rd.whole) w.kvBool("whole", false);
+        writeList(w, "dropped", rd.dropped);
+        writeList(w, "asked", rd.asked);
+        writeList(w, "alone", rd.alone);
+        if (!rd.answers.empty()) {
+            w.key("answers").beginArray();
+            for (const FindingAnswer& answer : rd.answers) w.beginObject().kv("id", answer.id).kv("state", answer.state).kv("why", answer.why).endObject();
+            w.endArray();
+        }
+        w.key("findings").beginArray();
+        for (const PlanFinding& f : rd.findings) {
+            w.beginObject();
+            key("id", f.id);
+            w.kv("category", f.category).kv("item", f.item).kv("severity", f.severity).kv("text", f.text);
+            writeList(w, "replaces", f.replaces);
+            key("outcome", f.outcome);
+            w.endObject();
+        }
+        w.endArray().endObject();
+    }
+    w.endArray().endObject();
+    return w.take() + "\n";
+}
+
+std::expected<std::vector<PlanReviewRound>, std::string> readPlanReview(std::string_view text)
+{
+    std::vector<PlanReviewRound> out;
+    const auto list = [](auto&& value) {
+        std::vector<std::string> all;
+        for (auto one : value.get_array()) all.push_back(json::toString(one.value()));
+        return all;
+    };
+    try {
+        json::withObject(text, [&](simdjson::ondemand::object& obj) {
+            for (auto field : obj) {
+                if (json::keyOf(field) != "rounds") continue;
+                for (auto given : field.value().get_array()) {
+                    PlanReviewRound& rd = out.emplace_back();
+                    for (auto part : given.get_object()) {
+                        const std::string key{json::keyOf(part)};
+                        auto value = part.value();
+                        if (key == "round") rd.round = static_cast<int>(value.get_int64().value());
+                        else if (key == "turn") rd.turn = static_cast<int>(value.get_int64().value());
+                        else if (key == "verdict") rd.verdict = json::toString(value);
+                        else if (key == "planKey") rd.planKey = json::toString(value);
+                        else if (key == "briefKey") rd.briefKey = json::toString(value);
+                        else if (key == "designKey") rd.designKey = json::toString(value);
+                        else if (key == "polish") rd.stage = ReviewStage::polish;
+                        else if (key == "polished") rd.stage = ReviewStage::polished;
+                        else if (key == "whole") rd.whole = value.get_bool().value();
+                        else if (key == "dropped") rd.dropped = list(value);
+                        else if (key == "asked") rd.asked = list(value);
+                        else if (key == "alone") rd.alone = list(value);
+                        else if (key == "answers")
+                            for (auto one : value.get_array()) {
+                                FindingAnswer& answer = rd.answers.emplace_back();
+                                for (auto said : one.get_object()) {
+                                    const std::string what{json::keyOf(said)};
+                                    (what == "id" ? answer.id : what == "state" ? answer.state : answer.why) = json::toString(said.value());
+                                }
+                            }
+                        else if (key == "findings")
+                            for (auto one : value.get_array()) {
+                                PlanFinding& f = rd.findings.emplace_back();
+                                for (auto said : one.get_object()) {
+                                    const std::string what{json::keyOf(said)};
+                                    if (what == "replaces") f.replaces = list(said.value());
+                                    else (what == "id" ? f.id : what == "category" ? f.category : what == "item" ? f.item : what == "severity" ? f.severity : what == "text" ? f.text : f.outcome) =
+                                             json::toString(said.value());
+                                }
+                            }
+                    }
+                }
+            }
+        });
+    } catch (const simdjson::simdjson_error& e) { return std::unexpected(std::format("plan-review.json cannot be read: {}", e.what())); }
+    return out;
+}
+
+// ---- What an entry holds ----------------------------------------------------------------------------------------------------------------------------------
+
+std::string PlanFindings::cardsOf(const Plan& plan, const std::string& module)
+{
+    std::string slug = module;
+    std::ranges::replace(slug, '.', '-');
+    Plan cards;
+    for (const char* role : {"test-", "dev-"})
+        if (const WorkItem* item = plan.find(role + slug)) {
+            cards.items.push_back(*item);
+            cards.items.back().deps.clear();   // the harness's, and another module's card may change them
+            for (const PlanFile& file : plan.scaffold)
+                if (std::ranges::contains(item->files, file.path)) cards.scaffold.push_back(file);
+        }
+    return cards.items.empty() ? std::string{} : cards.toJson();
+}
+
+Grounds PlanFindings::grounds(const PlanFinding& finding, const std::string& reading) const
+{
+    Grounds out;
+    const PlanRoute to = route(finding);
+    std::string cards;
+    for (const std::size_t i : to.holders) cards += cardsOf(*plan_, modules_[i]);
+    if (cards.empty()) cards = plan_->toJson();
+    const std::string by = to.holders.size() == 1 ? toString(Actor{"contract-owner", modules_[to.holders.front()]}) : std::string{"contract-owner"};
+    out["card-line/" + finding.item] = {sub0canvas::contentId(cards), by};
+    if (!brief_.empty()) {
+        Ground brief{sub0canvas::contentId(brief_), toString(kReviewer)};
+        for (const FindingRecord& record : desk_.all())   // whose words it now holds is on record where a ruling changed it
+            for (const ToldEntry& told : record.history)
+                if (const auto had = told.entry.grounds.find("card-line/brief"); had != told.entry.grounds.end() && had->second.id == brief.id) brief.by = had->second.by;
+        out["card-line/brief"] = std::move(brief);
+    }
+    if (!reading.empty()) out["reading"] = {sub0canvas::contentId(reading + "\n" + cards), {}};
+    return out;
+}
+
+FindingEntry PlanFindings::entry(FindingEvent event, Actor by, std::string text, std::vector<std::string> evidence, const PlanFinding& about) const
+{
+    FindingEntry out;
+    out.event = event;
+    out.by = std::move(by);
+    out.text = std::move(text);
+    out.evidence = std::move(evidence);
+    out.grounds = grounds(about);
+    return out;
+}
+
+void PlanFindings::tell(const std::string& id, const std::string& cause, FindingEntry entry)
+{
+    const std::string what{toString(entry.event)};
+    if (const auto refusal = desk_.tell(id, cause, std::move(entry))) std::println(stderr, "llm-planner: findings: {} of {} is not taken: {}", what, id, refusal->why);
+}
+
+std::optional<PlanFinding> PlanFindings::said(const std::string& id) const
+{
+    std::optional<PlanFinding> out;
+    for (const PlanReviewRound& round : rounds_)
+        for (const PlanFinding& f : round.findings)
+            if (f.id == id && f.severity != "overruled" && (!out || f.needsWork())) out = f;   // called less by a later part, it is still what it was
+    return out;
+}
+
+// ---- A review's reply -------------------------------------------------------------------------------------------------------------------------------------
+
+void PlanFindings::take(PlanReply& reply, int round, const std::string& call, const std::vector<std::string>& asked)
+{
+    std::vector<PlanFinding> once;   // one two parts of a review say again by its id is one finding, at its greater weight
+    for (PlanFinding& f : reply.findings) {
+        if (!f.id.empty() && !desk_.find(f.id)) f.id.clear();   // no finding has it
+        const auto had = f.id.empty() ? once.end() : std::ranges::find(once, f.id, &PlanFinding::id);
+        if (had == once.end()) once.push_back(std::move(f));
+        else if (rankOf(f) > rankOf(*had)) *had = std::move(f);
+    }
+    reply.findings = std::move(once);
+    std::set<std::string> found;
+    for (PlanFinding& f : reply.findings) {
+        FindingEntry raise = entry(FindingEvent::raise, kReviewer, f.text, {call}, f);
+        raise.disposition = f.needsWork() ? Disposition::now : Disposition::registered;
+        raise.grounds = grounds(f, f.text);
+        if (!f.id.empty()) raise.marks.push_back(markOf(f.id));
+        raise.marks.push_back({MarkKind::fingerprint, fingerprintOf(f.text, f.item)});
+        // By its words, not its place: a review asked again because its job was stopped here may say other things.
+        auto id = desk_.raise(cause(round, "raise", f.id + "~" + fingerprintOf(f.text, f.item)), std::move(raise));
+        if (!id) { std::println(stderr, "llm-planner: findings: {}", id.error()); continue; }
+        f.id = std::move(*id);
+        found.insert(f.id);
+        if (const FindingEntry* why = overruledBy(*desk_.find(f.id)); why && f.severity != "overruled") {
+            f.severity = "overruled";
+            f.text += " (overruled: the harness refused the revision it asks for: " + why->text + ")";
+        }
+    }
+    for (const FindingAnswer& answer : reply.answers) {
+        const FindingRecord* record = std::ranges::contains(asked, answer.id) ? desk_.find(answer.id) : nullptr;
+        const auto about = record ? said(answer.id) : std::nullopt;
+        if (!about) {
+            (void)recordDropped(dir_, "plan-reviewer", call, answer.id, "an answer about a finding it was not asked about: " + answer.state + " " + answer.why);
+            continue;
+        }
+        if (answer.closes() || !found.insert(answer.id).second) continue;
+        FindingEntry again = entry(FindingEvent::raise, kReviewer, answer.why.empty() ? about->text : answer.why, {call}, *about);
+        again.disposition = about->needsWork() ? Disposition::now : Disposition::registered;
+        again.grounds = grounds(*about, answer.why);
+        again.marks.push_back(markOf(answer.id));
+        if (const auto id = desk_.raise(cause(round, "open", answer.id), std::move(again)); !id) std::println(stderr, "llm-planner: findings: {}", id.error());
+        PlanFinding& f = reply.findings.emplace_back(*about);
+        f.replaces.clear();
+        f.outcome = answer.why.empty() ? std::string{} : "still open: " + answer.why;
+    }
+    for (const FindingAnswer& answer : reply.answers) {   // open to one part of a review outweighs settled to another
+        if (!answer.closes() || found.contains(answer.id) || !std::ranges::contains(asked, answer.id) || !desk_.find(answer.id)) continue;
+        const auto about = said(answer.id);
+        if (!about) continue;
+        const FindingEntry* last = lastSaid(*desk_.find(answer.id));
+        if (answer.state == "withdrawn" && last && last->event == FindingEvent::giveBack) {
+            tell(answer.id, cause(round, "close", answer.id), entry(FindingEvent::withdraw, kReviewer, answer.why, {call}, *about));
+            continue;
+        }
+        FindingEntry closed = entry(FindingEvent::close, kReviewer, answer.why.empty() ? answer.why : answer.state + ": " + answer.why, {call}, *about);
+        closed.closing = "raiser-resolved";
+        closed.subject = toString(markOf(answer.id));
+        tell(answer.id, cause(round, "close", answer.id), std::move(closed));
+    }
+    if (reply.verdict == "none") return;
+    const bool work = std::ranges::any_of(reply.findings, &PlanFinding::needsWork);
+    if (work) reply.verdict = "revise";
+    else if (reply.verdict == "revise" && std::ranges::contains(reply.findings, "overruled", &PlanFinding::severity)) reply.verdict = reply.whole ? "accept" : "none";
+}
+
+std::vector<PlanFinding> PlanFindings::overdue(const PlanReply& reply, const std::vector<std::string>& asked) const
+{
+    std::vector<PlanFinding> out;
+    const auto before = std::ranges::find_if(rounds_.rbegin(), rounds_.rend(), &PlanReviewRound::judged);
+    if (before == rounds_.rend()) return out;
+    const auto answers = [](const auto& said, const std::string& id) {
+        return std::ranges::contains(said.answers, id, &FindingAnswer::id) || std::ranges::contains(said.findings, id, &PlanFinding::id);
+    };
+    for (const std::string& id : asked) {
+        if (answers(reply, id) || !std::ranges::contains(before->asked, id) || answers(*before, id)) continue;
+        if (std::ranges::any_of(rounds_, [&](const PlanReviewRound& r) { return std::ranges::contains(r.alone, id); })) continue;
+        if (auto f = said(id)) out.push_back(std::move(*f));
+    }
+    return out;
+}
+
+// ---- Where each stands ------------------------------------------------------------------------------------------------------------------------------------
+
+std::vector<PlanFinding> PlanFindings::open() const
+{
+    std::vector<PlanFinding> out;
+    for (const FindingRecord& record : desk_.all())
+        if (isOpen(record) && record.state != ItemState::done && record.disposition == Disposition::now)
+            if (auto f = said(record.id)) out.push_back(std::move(*f));
+    return out;
+}
+
+std::string PlanFindings::disputes() const
+{
+    std::string disputed, settled;
+    for (const FindingRecord& record : desk_.all()) {
+        const auto about = said(record.id);
+        if (!about) continue;
+        const std::string line = "- " + record.id + " " + about->item + ": ";
+        const auto ruling = std::ranges::find_if(record.history.rbegin(), record.history.rend(), [](const ToldEntry& t) { return !t.refusal && t.entry.event == FindingEvent::rule; });
+        if (const FindingEntry* why = overruledBy(record)) settled += line + about->text + ": refused by the harness: " + why->text + "\n";
+        else if (record.state == ItemState::done && ruling != record.history.rend() && ruling->entry.by == kArbitrator) settled += line + about->text + ": ruled: " + ruling->entry.text + "\n";
+        else if (const FindingEntry* last = lastSaid(record); isOpen(record) && last && last->event == FindingEvent::giveBack && last->by.role == "contract-owner")
+            disputed += line + last->text + "\n";
+    }
+    std::string out;
+    if (!disputed.empty()) out += "\n# Findings Their Authors Dispute\n" + disputed;
+    if (!settled.empty()) out += "\n# Settled Findings\n" + settled;
+    return out;
+}
+
+std::string PlanFindings::minors() const
+{
+    std::string out;
+    for (const FindingRecord& record : desk_.all())
+        if (const auto f = isOpen(record) && record.disposition == Disposition::registered ? said(record.id) : std::nullopt) out += "- [" + f->category + "] " + f->item + ": " + f->text + "\n";
+    return out.empty() ? out : "\n# Minor Findings of the Review\n" + out;
+}
+
+// ---- Who is asked -----------------------------------------------------------------------------------------------------------------------------------------
+
+PlanFindings::Asking PlanFindings::handOffs(int round, bool stopping, const std::map<std::string, std::size_t>& added)
+{
+    Asking out;
+    for (const FindingRecord& record : desk_.all()) {   // ruled on in this round: one rule for every side, so they cannot swap
+        if (!desk_.told(cause(round, "rule", record.id)) || desk_.told(cause(round, "answer", record.id)) || record.state != ItemState::done) continue;
+        const auto f = said(record.id);
+        if (!f) continue;
+        const PlanRoute to = route(*f);
+        PlanHandOff& work = out.work.emplace_back(PlanHandOff{.finding = *f, .holder = {}, .modules = to.holders, .beside = {}});
+        work.modules.insert(work.modules.end(), to.beside.begin(), to.beside.end());
+    }
+    for (const PlanFinding& f : open()) {
+        if (stopping && !f.stops()) continue;
+        const FindingRecord& record = *desk_.find(f.id);
+        PlanRoute to = route(f);
+        if (const auto made = added.find(f.id); made != added.end()) {   // its card is written, and whoever it was filed on makes room for it
+            std::erase(to.holders, made->second);
+            to.holders.insert(to.holders.begin(), made->second);
+            std::erase(to.beside, made->second);
+        }
+        const bool together = to.together || modules_.empty() || added.contains(f.id);
+        const auto owner = [&](std::size_t i) { return Actor{"contract-owner", modules_[i]}; };
+        std::vector<Actor> roster;
+        if (to.together || modules_.empty()) roster.push_back({"contract-owner", {}});
+        else if (added.contains(f.id)) roster.push_back(owner(to.holders.front()));
+        else {   // one filed on several: the one who has not been asked first
+            const std::vector<Actor> asked = record.asked();
+            std::vector<std::size_t> order = to.holders;
+            std::ranges::stable_sort(order, {}, [&](std::size_t i) { return std::ranges::contains(asked, owner(i)); });
+            for (const std::size_t i : order) roster.push_back(owner(i));
+        }
+        if (roster.empty()) continue;   // nobody's card: it stays open, and the record says so
+        std::optional<Actor> holder = record.holder;
+        if (!holder) {
+            const FindingEntry* last = lastSaid(record);
+            if (last && isAnswer(last->event)) continue;   // answered: the reviewer has not looked yet
+            roster.push_back(kArbitrator);
+            holder = nextHolder(desk_.typeOf(record), record, roster);
+            if (!holder) continue;
+            if (*holder != kArbitrator) {
+                FindingEntry asked = entry(FindingEvent::handOff, kHarness, {}, {}, f);
+                asked.to = holder;
+                tell(f.id, cause(round, "ask", f.id), std::move(asked));
+            }
+        }
+        if (*holder == kArbitrator) {
+            if (f.stops()) out.disputed.push_back(f);
+            continue;
+        }
+        PlanHandOff& work = out.work.emplace_back(PlanHandOff{.finding = f, .holder = *holder, .modules = {}, .beside = to.beside});
+        if (together || holder->node.empty()) work.modules = to.holders;
+        else if (const auto at = std::ranges::find(modules_, holder->node); at != modules_.end()) work.modules = {static_cast<std::size_t>(at - modules_.begin())};
+        for (const std::size_t i : to.holders)
+            if (!std::ranges::contains(work.modules, i)) work.beside.push_back(i);
+        std::erase_if(work.beside, [&](std::size_t i) { return std::ranges::contains(work.modules, i); });
+    }
+    return out;
+}
+
+void PlanFindings::ruled(int round, const PlanFinding& finding, const Actor& by, const std::vector<std::string>& rules)
+{
+    FindingEntry asked = entry(FindingEvent::handOff, kHarness, {}, {}, finding);
+    asked.to = by;
+    tell(finding.id, cause(round, "judge", finding.id), std::move(asked));
+    if (rules.empty()) {
+        tell(finding.id, cause(round, "unruled", finding.id), entry(FindingEvent::giveBack, by, "its reply held no decision", {}, finding));
+        return;
+    }
+    std::string all;
+    for (const std::string& rule : rules) all += (all.empty() ? "" : "; ") + rule.substr(std::min(rule.find_first_not_of(' '), rule.size()));
+    FindingEntry ruling = entry(FindingEvent::rule, by, all, {}, finding);
+    ruling.amends = {"brief"};
+    ruling.grounds["card-line/brief"] = {sub0canvas::contentId(brief_), toString(by)};
+    tell(finding.id, cause(round, "rule", finding.id), std::move(ruling));
+}
+
+void PlanFindings::answered(int round, const PlanHandOff& asked, const std::vector<ModuleRevision>& revisions, const Plan& were, const std::string& planKey)
+{
+    const std::string& id = asked.finding.id;
+    const std::string step = cause(round, "answer", id);
+    if (asked.holder.role.empty()) {   // a ruling is carried out, not answered
+        const auto& history = desk_.find(id)->history;
+        const auto ruling = std::ranges::find_if(history.rbegin(), history.rend(), [](const ToldEntry& t) { return !t.refusal && t.entry.event == FindingEvent::rule; });
+        if (ruling != history.rend()) tell(id, step, entry(FindingEvent::amend, ruling->entry.by, "the cards were written again to it", {planKey}, asked.finding));
+        return;
+    }
+    std::vector<const ModuleRevision*> of;
+    for (const ModuleRevision& revision : revisions)
+        if (std::ranges::contains(asked.modules, revision.module)) of.push_back(&revision);
+    if (!of.empty() && std::ranges::all_of(of, [](const ModuleRevision* r) { return !r->refused.empty(); })) {
+        FindingEntry fixed = entry(FindingEvent::withdraw, kHarness, of.front()->refused, {planKey}, asked.finding);
+        fixed.closing = kFixedByHarness;
+        tell(id, step, std::move(fixed));
+        std::println(stderr, "llm-planner: plan-review: {} {} is overruled: its revision was refused twice by the harness: {}", asked.finding.category, asked.finding.item, of.front()->refused);
+        return;
+    }
+    for (const ModuleRevision* revision : of)
+        for (const FindingDispute& dispute : revision->disputes) {
+            if (dispute.id != id) continue;
+            FindingEntry back = entry(FindingEvent::giveBack, asked.holder, dispute.why, {}, asked.finding);
+            if (const auto whose = leavesForFinding(dispute.whose, modules_); whose.size() == 1 && !std::ranges::contains(asked.modules, whose.front()))
+                back.to = Actor{"contract-owner", modules_[whose.front()]};
+            tell(id, step, std::move(back));
+            return;
+        }
+    if (!modules_.empty() && std::ranges::none_of(of, &ModuleRevision::written)) return;   // no answer came: it is still asked
+    const bool changed = modules_.empty() ? were.toJson() != plan_->toJson()
+                                          : std::ranges::any_of(asked.modules, [&](std::size_t i) { return cardsOf(were, modules_[i]) != cardsOf(*plan_, modules_[i]); });
+    tell(id, step, changed ? entry(FindingEvent::check, asked.holder, "the card was written again", {planKey}, asked.finding)
+                           : entry(FindingEvent::giveBack, asked.holder, "the card was left as it was", {}, asked.finding));
+}
+
+bool PlanFindings::acted(int round) const
+{
+    return std::ranges::any_of(desk_.all(), [&](const FindingRecord& record) { return desk_.told(cause(round, "answer", record.id)); });
+}
+
+void PlanFindings::putBack(int round, const std::string& planKey, const Plan& dropped)
+{
+    std::vector<std::string> ids;
+    for (const FindingRecord& record : desk_.all()) ids.push_back(record.id);
+    for (const std::string& id : ids) {
+        const FindingRecord& record = *desk_.find(id);
+        const auto about = said(id);
+        if (!about) continue;
+        if (roundOf(desk_.causeOf(record.first())) > round) {
+            if (!isOpen(record) || standsIn(*about, dropped, *plan_)) continue;
+            FindingEntry gone = entry(FindingEvent::withdraw, kHarness, "the plan it was found in was not taken", {planKey}, *about);
+            gone.closing = kNotTaken;
+            tell(id, cause(round, "back", id), std::move(gone));
+        } else if (record.state == ItemState::verified && roundOf(desk_.causeOf(record.history.back().entry)) > round) {
+            FindingEntry again = entry(FindingEvent::reopen, kHarness, "the revision that settled it was not taken", {planKey}, *about);
+            const auto closed = record.history.back().entry.grounds.find("card-line/" + about->item);
+            if (closed != record.history.back().entry.grounds.end() && closed->second.id == again.grounds["card-line/" + about->item].id) continue;   // that card was kept
+            tell(id, cause(round, "back", id), std::move(again));
+        }
+    }
+}
+
+int PlanFindings::raisedThoughRuled() const
+{
+    int most = 0;
+    for (const FindingRecord& record : desk_.all())
+        if (isOpen(record) && std::ranges::any_of(record.history, [](const ToldEntry& t) { return !t.refusal && t.entry.event == FindingEvent::rule && t.entry.by == kArbitrator; }))
+            most = std::max(most, record.repeats() + 1);
+    return most;
+}
+
+}  // namespace sub0squad::planning

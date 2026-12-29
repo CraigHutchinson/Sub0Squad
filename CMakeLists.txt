@@ -248,6 +248,7 @@ target_compile_definitions(test_loop_process PRIVATE SUB0SQUAD_REGISTRY_DIR="${C
 sub0squad_add_test(test_nodes domain)
 # Findings (docs/architecture/findings.md): the core over every registered type, and the replay of recorded runs against the hand grouping beside them.
 sub0squad_add_test(test_findings domain)
+sub0squad_add_test(test_finding_desk domain)
 sub0squad_add_test(test_finding_replay domain)
 target_compile_definitions(test_finding_replay PRIVATE SUB0SQUAD_TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/tests/data")
 sub0squad_add_test(test_clarify domain)

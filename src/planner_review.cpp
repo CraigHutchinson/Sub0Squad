@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <filesystem>
+#include <format>
 #include <fstream>
 #include <map>
 #include <set>
@@ -41,7 +42,7 @@ std::vector<Section> planReviewSections(const ReviewRequest& ask, const agent::T
         prior += "\n# Prior Open Findings\n";
         for (const PlanFinding& f : *ask.priorOpen) prior += "- " + f.id + " [" + f.severity + "|" + f.category + "] " + f.item + ": " + f.text + "\n";
     }
-    if (!ask.disputes.empty()) prior += "\n# Findings Their Authors Dispute\n" + ask.disputes;
+    prior += ask.disputes;
     const Plan& plan = ask.plan;
     const auto view = [&plan, scale](std::size_t room) {
         agent::ViewInput input;
@@ -119,7 +120,7 @@ PlanReply planReviewReply(agent::ModelCalls& model, const agent::ModelCall& call
     said.whole = readReply(reply.finishReason, ReplyNeeds::unbroken).usable();
     // Its findings are then notes; what it did not get to is not judged.
     if (!verdictStands(reply.finishReason, said.verdict != "revise") || (!said.whole && !said.concluded)) said.verdict = "none";
-    if (!said.whole || said.verdict == "none") std::erase_if(said.answers, &PriorAnswer::closes);   // nor does it pass what was open before
+    if (!said.whole || said.verdict == "none") std::erase_if(said.answers, &FindingAnswer::closes);   // nor does it pass what was open before
     if (said.verdict != "none") model.accepted(call);
     // The count is not read: every caller asks a second time at most, and otherwise than before (without thinking), then holds the plan.
     else (void)model.refused(call, {.kind = "review-without-verdict", .reason = "the reply gave no verdict (finish " + reply.finishReason + ")", .reply = reply.content});
@@ -131,12 +132,6 @@ bool mayReviseUnjudged(const std::vector<PlanReviewRound>& rounds)
     std::size_t since = 0;
     while (since < rounds.size() && rounds[rounds.size() - 1 - since].verdict == "none") ++since;
     return since < rounds.size() && since <= 2;
-}
-
-void noteFindings(std::vector<PlanFinding>& notes, const std::vector<PlanFinding>& found)
-{
-    for (const PlanFinding& f : found)
-        if (f.needsWork() && !onBrief(f) && std::ranges::none_of(notes, [&](const PlanFinding& had) { return had.item == f.item && sameMatter(had.text, f.text); })) notes.push_back(f);
 }
 
 namespace {
@@ -156,18 +151,17 @@ void restate(DesignProjection& held, const DesignProjection& now)
 
 }  // namespace
 
-std::string keepTexts(PlanningRun& run, DesignTexts left, const std::string& derivedFrom)
+std::string keepTexts(PlanningRun& run, DesignTexts left, const std::string& derivedFrom, const std::string& by)
 {
-    const auto keep = [&](std::string& held, std::string& next, const ArtefactKind& kind, const char* copy) -> std::string {
+    const auto keep = [&](std::string& held, std::string& next, const ArtefactKind& kind) -> std::string {
         if (next == held) return {};
         held = std::move(next);
-        writeFile(run.dir / "planner" / copy, held);
-        const auto key = writeArtefact(run.dir, kind, {}, held, "plan-reviewer", derivedFrom);
+        const auto key = writeArtefact(run.dir, kind, {}, held, by, derivedFrom);
         if (!key) std::println(stderr, "llm-planner: {}", key.error());
         return key.value_or(std::string{});
     };
-    const std::string brief = keep(run.designBriefText, left.brief, artefact::designBrief, "brief-as-left.md");
-    if (keep(run.designDocText, left.design, artefact::design, "design-as-left.md").empty() || !run.design) return brief;
+    const std::string brief = keep(run.designBriefText, left.brief, artefact::designBrief);
+    if (keep(run.designDocText, left.design, artefact::design).empty() || !run.design) return brief;
     if (const auto now = projectDesign(run.designDocText, {}, baseModules(run.dir))) restate(*run.design, *now);
     return brief;
 }
@@ -178,496 +172,651 @@ void PlanPublisher::publishPlan(const std::string& planJson, const std::string& 
     else std::println(stderr, "llm-planner: {}", key.error());
 }
 
-std::string reviewModulePlan(PlanningRun& run, ModuleSet& modules, PlanPublisher& publisher, Plan& finalPlan)
+namespace {
+constexpr const char* kUntold = "untold";   ///< the session's fact that holds the last review's reply
+}
+
+// ---- One review -------------------------------------------------------------------------------------------------------------------------------------------
+
+PlanReviewer::PlanReviewer(PlanningRun& run, PlanPublisher& publisher, int& totalCalls, ReviewStyle style)
+    : run_(run), findings_(run.findings), publisher_(publisher), totalCalls_(totalCalls), style_(std::move(style))
 {
-    DesignProjection& design = modules.design;
-    int& totalCalls = modules.totalCalls;
-    const auto& slugOf = modules.slugOf;
-    const auto& canonicalSrc = modules.canonicalSrc;
-    const auto& runBatch = modules.revise;
-    const auto& assemble = modules.assemble;
-    const auto& fixStaticScaffolds = modules.fixStaticScaffolds;
-    auto& dir = run.dir;
-    auto& request = run.request;
-    auto& timeoutSec = run.timeoutSec;
-    auto& maxTokensArg = run.maxTokensArg;
-    auto& model = run.model;
-    auto& runStore = run.runStore;
-    auto& planReviewEnabled = run.planReviewEnabled;
-    auto& planReviewStrict = run.planReviewStrict;
-    auto& scope = run.scope;
-    auto& planPolishRounds = run.planPolishRounds;
-    auto& planPolishEnabled = run.planPolishEnabled;
-    auto& maxPlanReviews = run.maxPlanReviews;
-    auto& reviewEngineBase = run.reviewEngineBase;
-    auto& planReviewRounds = run.planReviewRounds;
-    auto& designBriefText = run.designBriefText;
-    auto& designDocText = run.designDocText;
-    auto& writePlanReview = run.writePlanReview;
-    std::map<std::string, std::string> issueKeys;   // by finding id: one issue however later rounds word it
-    const auto issueKeyOf = [&](const PlanFinding& f) {
-        if (const auto known = issueKeys.find(f.id); known != issueKeys.end()) return known->second;
-        std::string norm = f.category + "/" + f.item;
-        for (char& ch : norm) if (!std::isalnum(static_cast<unsigned char>(ch)) && ch != '/' && ch != '-') ch = '-';
-        const std::size_t h = std::hash<std::string>{}(f.category + "|" + f.item + "|" + f.text.substr(0, 80));
-        return issueKeys[f.id] = "plan-issue/" + norm.substr(0, 48) + "/" + std::to_string(h % 1000000);
+    int asked = 0;
+    bool pending = false;
+    const auto count = [&](const PlanReviewRound& round) {
+        lastRound_ = std::max(lastRound_, round.round);
+        if (round.stage != ReviewStage::polish) ++asked;
+        pending = round.judged();
     };
-    // The modules a finding goes to: every one it is about or names, so both sides of a disagreement hear of it, and all of them for one on the brief, to
-    // which every card was written.
-    const auto hearersOf = [&](const PlanFinding& f) {
-        std::vector<std::string> leafIds;
-        for (const auto& leaf : design.modules) leafIds.push_back(leaf.id);
-        std::set<std::size_t> hit = leavesNamed(f.item + " " + f.text, leafIds);
-        for (const std::size_t i : leavesForFinding(f.item, leafIds)) hit.insert(i);
-        if (onBrief(f) && hit.empty())
-            for (std::size_t i = 0; i < leafIds.size(); ++i) hit.insert(i);
-        return hit;
-    };
-    std::set<std::string> openIssueKeys;
-    bool unresolvedBlocking = false;
-    std::vector<PlanFinding> open;   // the blocking and major findings nothing was done about yet, whether or not a later review says them again
-    Plan openIn;                     // the plan they were open in
-    // A finding whose revision the harness refused (with the refusal): it asks for what the harness's fixed facts forbid, so it is
-    // overruled from then on, never sent again and never holds the plan (calc-haiku-full-1: "classic scripts, no export" against the stub check).
-    std::vector<Overruled> overruled;
-    int lastId = 0;   // of the findings' ids (`nameFindings`)
-    // `open` after a review of `plan` that found and answered `said`.
-    const auto reviewed = [&](const PlanReply& said, const Plan& plan) {
-        open = stillOpen(open, said, plan, openIn, overruled, modules.disputes());
-        openIn = plan;
-    };
-    std::string heldFor = "unresolved blocking findings (see plan-review.json)";
-    // The requests a reviewer reads about a plan: the plan as its judges are shown it, and what was open before. Recorded as they are chosen.
-    const auto reviewOf = [&](const Plan& plan, const std::vector<PlanFinding>* priorOpen, int round) {
-        const std::string system = moduleReviewSystem();
-        auto parts = reviewParts(plan, designDocText, priorOpen, true,
-                                 [&](const Plan& part, const std::string& design, const std::vector<PlanFinding>* open, const std::string& closing) {
-                                     return planReviewRequest({.request = request, .plan = part, .whole = &plan, .designDoc = design, .designBrief = designBriefText,
-                                                               .briefLast = true, .priorOpen = open, .disputes = modules.disputes()},
-                                                              reviewEngineBase, system, dir, round, closing);
-                                 });
-        if (!parts) std::println(stderr, "llm-planner: plan-review: {}: nothing is sent", parts.error());
-        else {
-            for (const ReviewPart& part : *parts) recordCompose(dir, part.text);
-            if (parts->size() > 1) std::println(stderr, "llm-planner: plan-review round {}: the plan does not fit one request{}: {} parts", round, reviewEngineBase.priceStepTokens > 0 ? " under the price step" : "", parts->size());
+    std::ranges::for_each(run_.planReviewRounds, count);
+    if (run_.takenUp.plan)
+        if (const auto& facts = findings_.desk().session().facts; facts.contains(kUntold))
+            if (auto kept = readPlanReview(facts.find(kUntold)->second); kept && kept->size() == 1 && kept->front().round > lastRound_) {
+                untold_ = std::move(kept->front());
+                count(*untold_);
+            }
+    // A review the job before did not get is asked for whatever it had spent: without one the plan could only be held again.
+    left_ = run_.takenUp.more > 0 ? run_.takenUp.more : std::max(run_.maxPlanReviews - asked, pending ? 0 : 1);
+}
+
+std::expected<std::vector<ReviewPart>, std::string> PlanReviewer::partsOf(const Plan& plan, const std::vector<PlanFinding>& open, int round)
+{
+    auto parts = reviewParts(plan, run_.designDocText, &open, true, [&](const Plan& part, const std::string& design, const std::vector<PlanFinding>* prior, const std::string& closing) {
+        return planReviewRequest({.request = run_.request, .plan = part, .whole = &plan, .designDoc = design, .designBrief = run_.designBriefText, .briefLast = style_.briefLast,
+                                  .priorOpen = prior, .disputes = findings_.disputes()},
+                                 run_.reviewEngineBase, style_.system, run_.dir, round, closing + style_.closing);
+    });
+    if (!parts) std::println(stderr, "llm-planner: plan-review: {}: nothing is sent", parts.error());
+    else {
+        for (const ReviewPart& part : *parts) recordCompose(run_.dir, part.text);
+        if (parts->size() > 1)
+            std::println(stderr, "llm-planner: plan-review round {}: the plan does not fit one request{}: {} parts", round,
+                         run_.reviewEngineBase.priceStepTokens > 0 ? " under the price step" : "", parts->size());
+    }
+    return parts;
+}
+
+std::vector<std::string> PlanReviewer::askAlone(PlanReply& said, const std::vector<std::string>& asked, const Plan& plan, EngineProfile engine, int round)
+{
+    const std::vector<PlanFinding> overdue = findings_.overdue(said, asked);
+    if (overdue.empty()) return {};
+    std::vector<std::string> ids;
+    std::string list, cards;
+    std::set<std::string> shown;
+    for (const PlanFinding& f : overdue) {
+        ids.push_back(f.id);
+        list += "- " + f.id + " [" + f.severity + "|" + f.category + "] " + f.item + ": " + f.text + "\n";
+        for (const WorkItem& item : plan.items)
+            if ((f.item == item.id || f.text.contains(item.id)) && shown.insert(item.id).second) cards += "## " + item.id + "\n" + item.card.contract + "\n";
+    }
+    const std::string brief = run_.designBriefText.empty() ? std::string{} : "\n# Design Brief\n" + run_.designBriefText + "\n";
+    const std::vector<ChatMessage> msgs{{"system", renderPrompt("reviewer/plan-ask-alone-system")},
+                                        {"user", "# Request\n" + run_.request + "\n" + brief + "\n# Cards They Are About\n" + cards + "\n# Prior Open Findings\n" + list}};
+    ++totalCalls_;
+    const agent::ModelCall call{"call/plan-reviewer/r" + std::to_string(round) + "/alone", "plan-reviewer r" + std::to_string(round) + " unanswered", "plan-reviewer", "alone", "reviewer", round, totalCalls_};
+    const auto reply = run_.model.ask(engine, msgs, call, longReplyBudget(engine, msgs, run_.maxTokensArg).tokens, run_.timeoutSec);
+    if (!reply) return {};   // the next review may ask again
+    PlanReply answers = readPlanReply(reply->content);
+    if (!readReply(reply->finishReason, ReplyNeeds::unbroken).usable()) std::erase_if(answers.answers, &FindingAnswer::closes);
+    std::ranges::move(answers.answers, std::back_inserter(said.answers));
+    return ids;
+}
+
+void PlanReviewer::settleEdits(const PlanReviewRound& round)
+{
+    if (!round.judged()) return;
+    std::vector<PlanFinding> again = round.findings;   // an edit that is made is not made twice
+    (void)keepTexts(run_, amendTexts({run_.designBriefText, run_.designDocText}, again), latestKey(run_.dir, artefact::planReview));
+    for (const PlanFinding& f : round.findings)
+        if (f.needsWork() && f.outcome.contains("now says")) findings_.ruled(round.round, f, {"contract-owner", {}}, {f.outcome});
+}
+
+void PlanReviewer::record(PlanReviewRound& round)
+{
+    PlanReply said{.verdict = round.verdict, .whole = round.whole, .findings = round.findings, .answers = round.answers};
+    findings_.take(said, round.round, "call/plan-reviewer/r" + std::to_string(round.round), round.asked);
+    if (said.verdict != "none") (void)amendTexts({run_.designBriefText, run_.designDocText}, said.findings);   // the outcome of each edit, which `settleEdits` makes
+    round.verdict = said.verdict;   // worked out from the findings, not taken on trust
+    round.findings = std::move(said.findings);
+    run_.planReviewRounds.push_back(round);
+    run_.writePlanReview(round.planKey);
+    settleEdits(round);
+    std::println(stderr, "llm-planner: plan-review round {}: {} ({} finding(s))", round.round, round.verdict, round.findings.size());
+    for (const PlanFinding& f : round.findings)
+        if (!f.outcome.empty()) std::println(stderr, "llm-planner: plan-review round {}: {}", round.round, f.outcome);
+}
+
+PlanReviewer::Outcome PlanReviewer::review(const Plan& plan, ReviewStage stage)
+{
+    EngineProfile engine = run_.reviewEngineBase;
+    engine.thinking = true;   // a trace needs to reason before it judges
+    Outcome out;
+    // A round that judged nothing (the engine failed, or the reply was cut off) is asked once more, in brief.
+    for (int tries = 0; tries < 2 && !out.judged && !out.refused && left_ > 0; ++tries) {
+        const int round = ++lastRound_;
+        --left_;
+        const std::vector<PlanFinding> open = findings_.open();
+        const auto parts = partsOf(plan, open, round);
+        if (!parts) break;
+        ++totalCalls_;
+        const std::string of = std::to_string(round);
+        const agent::ModelCall call{"call/plan-reviewer/r" + of, "plan-reviewer " + std::string{stage == ReviewStage::polished ? "after polish " : ""} + "r" + of, "plan-reviewer", "", "reviewer", round, totalCalls_};
+        Judgement judged = judge(run_.model, engine, style_.system, *parts, call, totalCalls_, run_.maxTokensArg, run_.timeoutSec);
+        if (!judged.answered) {
+            std::println(stderr, "llm-planner: plan-review round {} failed: {}", round, judged.failure);
+            out.refused = judged.refused;
+            out.asks.clear();   // the lost call is what the next job asks first
+            if (judged.sliced) break;
+            continue;
         }
-        return parts;
+        writeFile(run_.dir / ("plan-trace-r" + of + ".md"), judged.raw + "\n");   // what was traced, for whoever checks the review
+        PlanReply& said = judged.said;
+        PlanReviewRound rr{.round = round, .turn = totalCalls_, .verdict = said.verdict, .raw = judged.raw, .stage = stage, .planKey = publisher_.planKey,
+                           .briefKey = latestKey(run_.dir, artefact::designBrief), .designKey = latestKey(run_.dir, artefact::design), .whole = said.whole};
+        for (const PlanFinding& f : open) rr.asked.push_back(f.id);
+        if (said.verdict != "none") rr.alone = askAlone(said, rr.asked, plan, engine, round);
+        rr.findings = std::move(said.findings);
+        rr.dropped = std::move(said.dropped);
+        rr.answers = std::move(said.answers);
+        // Kept before anything is made of it: a job stopped half way through its findings goes on with this reply, and does not pay for another.
+        if (const auto kept = findings_.desk().note(kUntold, planReviewJson({rr})); !kept) std::println(stderr, "llm-planner: findings: {}", kept.error());
+        record(rr);
+        if (rr.judged()) { out.judged = true; continue; }
+        out.refused = judged.refused;
+        out.asks.insert(out.asks.end(), judged.unjudged.begin(), judged.unjudged.end());
+        if (judged.sliced) break;
+        engine = inBrief(std::move(engine));
+    }
+    if (out.judged) out.asks.clear();
+    return out;
+}
+
+bool PlanReviewer::mayRevise(const Outcome& outcome) const
+{
+    return !outcome.judged && !outcome.refused && !outcome.asks.empty() && left_ > 0 && mayReviseUnjudged(run_.planReviewRounds);
+}
+
+// ---- The rounds of a plan its modules can revise ----------------------------------------------------------------------------------------------------------
+
+namespace {
+
+using Notes = std::map<std::size_t, std::vector<std::string>>;
+
+/// How a plan has come along, from the rounds that judged it: worked out again from their record when a job goes on where another stopped.
+struct Progress
+{
+    std::size_t fewest = 0;       ///< the fewest findings that stop a plan, of any round,
+    int bestAt = 0;               ///< that round,
+    int sinceBest = 0;            ///< the rounds since,
+    Plan best;                    ///< and its plan
+    std::string bestKey;
+    Plan reviewed;                ///< the plan the last round was about
+    std::vector<PlanFinding> findings;
+    std::string verdict = "none", signature, before;   ///< its verdict, what it found as one text, and the same of the round before
+    int last = 0, rounds = 0;
+    std::size_t blocking = 0, stopping = 0, stoppingBefore = 0;
+    bool whole = true;
+
+    [[nodiscard]] bool clean() const { return bestAt > 0 && fewest == 0; }
+
+    void note(const PlanReviewRound& round, const Plan& plan)
+    {
+        before = std::exchange(signature, {});
+        stoppingBefore = stopping;
+        blocking = static_cast<std::size_t>(std::ranges::count_if(round.findings, &PlanFinding::stops));
+        for (const PlanFinding& f : round.findings)
+            if (f.needsWork()) signature += f.category + "|" + f.item + "|" + f.severity + "\n";
+        // A review that was not whole clears nothing: a plan it found nothing blocking in counts as one with something left.
+        stopping = round.whole ? blocking : std::max<std::size_t>(blocking, 1);
+        whole = round.whole;
+        verdict = round.verdict;
+        last = round.round;
+        ++rounds;
+        reviewed = plan;
+        findings = round.findings;
+        const auto take = [&] { bestAt = last; sinceBest = 0; best = plan; bestKey = round.planKey; };
+        // A blocking finding on words the best plan has too was missed there, not brought in since: that plan is no better for it, and is not taken as one
+        // with nothing blocking (calc-haiku-full-10: a page that nothing started).
+        if (clean()) {
+            fewest = static_cast<std::size_t>(std::ranges::count_if(findings, [&](const PlanFinding& f) { return f.stops() && standsIn(f, plan, best); }));
+            if (fewest > 0) std::println(stderr, "llm-planner: plan-review round {}: {} blocking finding(s) hold for the plan of round {} too", last, fewest, bestAt);
+            if (fewest > 0 && stopping == fewest) { take(); return; }   // no worse in that, and revised since
+        }
+        if (bestAt == 0 || stopping < fewest) { fewest = stopping; take(); }
+        else ++sinceBest;
+    }
+};
+
+/// The review and polish rounds over a plan made by module: one loop, whatever wrote the plan it judges.
+class ModuleReview
+{
+public:
+    ModuleReview(PlanningRun& run, ModuleSet& modules, PlanPublisher& publisher, Plan& plan)
+        : run_(run), modules_(modules), publisher_(publisher), findings_(run.findings), plan_(plan), latest_(plan),
+          reviewer_(run, publisher, modules.totalCalls, {.system = moduleReviewSystem(), .closing = {}, .briefLast = true})
+    {
+        if (!run_.takenUp.plan) return;
+        const auto& recorded = run_.planReviewRounds;
+        for (std::size_t i = 0; i < recorded.size(); ++i) {   // the modules its revisions added, each by the round it was revised to
+            const PlanReviewRound* next = i + 1 < recorded.size() ? &recorded[i + 1] : reviewer_.untold();
+            if (next && recorded[i].stage != ReviewStage::polish && recorded[i].planKey != next->planKey) (void)addUnowned(recorded[i], planOf(recorded[i].planKey));
+        }
+        if (!recorded.empty()) modules_.adopt(planOf(recorded.front().planKey));   // what has been revised since is then known by its new names
+        modules_.adopt(latest_);
+        findings_.now(latest_, ids());
+        reviewer_.finishRound();
+    }
+
+    PlanHeld rounds()
+    {
+        PlanHeld held = converge(ReviewStage::review, {});
+        if (!held.why.empty() || !run_.planPolishEnabled) return held;
+        const auto polishes = of(ReviewStage::polish);
+        Before before{plan_, publisher_.planKey, {run_.designBriefText, run_.designDocText}, reviewer_.lastRound()};
+        if (!polishes.empty()) {
+            before.planKey = polishes.front()->planKey;
+            before.plan = planOf(before.planKey);
+            before.texts = {textOf(artefact::designBrief, polishes.front()->briefKey), textOf(artefact::design, polishes.front()->designKey)};
+            before.round = polishes.front()->round - 1;
+        }
+        // Polish rewrites accepted cards, so what it wrote is reviewed too, and the plan as it was is the one to go back to. A finding that holds for that
+        // plan as well is no reason to: the plan is held (calc-haiku-full-10: the finding was dropped with the polish, and the run was built on it).
+        return polish() ? converge(ReviewStage::polished, std::move(before)) : held;
+    }
+
+private:
+    struct Before { Plan plan; std::string planKey; DesignTexts texts; int round = 0; };
+
+    std::vector<std::string> ids() const
+    {
+        std::vector<std::string> out;
+        for (const DesignModule& leaf : modules_.design.modules) out.push_back(leaf.id);
+        return out;
+    }
+    std::vector<const PlanReviewRound*> of(ReviewStage stage) const
+    {
+        std::vector<const PlanReviewRound*> out;
+        for (const PlanReviewRound& round : run_.planReviewRounds)
+            if (round.stage == stage) out.push_back(&round);
+        return out;
+    }
+    std::string textOf(const ArtefactKind& kind, const std::string& key) const
+    {
+        if (!record_) record_ = RunArtefacts::load(run_.dir);
+        for (const ArtefactRevision& revision : record_->history(kind, {}))
+            if (revision.key == key) return revision.text;
+        return {};
+    }
+    Plan planOf(const std::string& key) const
+    {
+        auto plan = Plan::read(textOf(artefact::plan, key));
+        return plan ? std::move(*plan) : latest_;
+    }
+
+    PlanHeld converge(ReviewStage stage, std::optional<Before> before);
+    bool finished(const Progress& p, ReviewStage stage) const;
+    bool revise(const Progress& p, const Plan& judged, ReviewStage stage);
+    struct Added { std::map<std::string, std::size_t> modules; Notes notes; };   ///< by finding, the module made for it; and who writes because of it
+    Added addUnowned(const PlanReviewRound& round, const Plan& judged);
+    void settle(const std::vector<PlanFinding>& disputed, int round);
+    std::vector<ModuleRevision> rewrite(Notes notes, const Plan& judged);
+    bool polish();
+    /// The plan is `plan` again, and so are the cards of its modules.
+    void goBack(Plan plan, const std::string& derivedFrom = {})
+    {
+        plan_ = std::move(plan);
+        modules_.adopt(plan_);
+        publisher_.publishPlan(plan_.toJson(), derivedFrom);
+    }
+
+    PlanningRun& run_;
+    ModuleSet& modules_;
+    PlanPublisher& publisher_;
+    PlanFindings& findings_;
+    Plan& plan_;
+    Plan latest_;    ///< the plan as this job was given it
+    PlanReviewer reviewer_;
+    bool decides_ = true;   ///< whether what keeps coming back is still put to a decision: not after two replies that decided nothing
+    mutable std::optional<RunArtefacts> record_;   ///< as this job found it
+};
+
+bool ModuleReview::finished(const Progress& p, ReviewStage stage) const
+{
+    if (reviewer_.left() <= 0) return true;
+    // The cards such findings name are revised and reviewed again while fewer are left each time.
+    if (stage == ReviewStage::polished) return p.stopping == 0 || (p.rounds > 1 && p.stopping >= p.stoppingBefore);
+    if (p.verdict != "revise") return true;
+    // Nothing blocking was left and one round of revision for the rest has been had: further rounds mostly rewrite sound cards and bring blockers back.
+    if (p.clean() && p.last > p.bestAt) return true;
+    if (run_.takenUp.more > 0) return false;   // rounds given on request: neither a repeat nor a standstill ends them
+    if (!p.signature.empty() && p.signature == p.before) {
+        std::println(stderr, "llm-planner: plan-review stagnated at round {}", p.last);
+        return true;
+    }
+    if (p.sinceBest >= 4) {
+        std::println(stderr, "llm-planner: plan-review: no fewer blocking findings in four rounds (fewest {} at round {})", p.fewest, p.bestAt);
+        return true;
+    }
+    if (findings_.raisedThoughRuled() >= 6) {
+        std::println(stderr, "llm-planner: plan-review: a settled disagreement is still open; the plan is held");
+        return true;
+    }
+    return false;
+}
+
+ModuleReview::Added ModuleReview::addUnowned(const PlanReviewRound& round, const Plan& judged)
+{
+    Added out;
+    auto& [added, notes] = out;
+    DesignProjection& design = modules_.design;
+    const auto& slugOf = modules_.slugOf;
+    const auto add = [&](const PlanFinding& f, const std::string& id, const std::string& why) {
+        const auto displaced = modules_.addModule(id, why);
+        added[f.id] = design.modules.size() - 1;
+        notes[design.modules.size() - 1];   // authored this round, whatever else is said to it
+        if (displaced) notes[*displaced].push_back("[unowned] " + modules_.entryFile + " is now `dev-" + slugOf(id) + "`'s file: this module no longer owns or writes it");
     };
-    // The polish turn's requests, fitted the same way; polish is about each card, so it has no wiring part.
-    const auto polishOf = [&](const Plan& plan, const std::string& system) {
-        const agent::TokenScale scale = agent::tokenScale(reviewEngineBase, changedSources(plan), dir);
-        const ReviewRoom room = reviewRoom(reviewEngineBase, system, scale);
-        return reviewParts(plan, {}, nullptr, false, [&](const Plan& part, const std::string&, const std::vector<PlanFinding>*, const std::string& closing) {
-            ReviewText out{.user = "# Request\n" + request + "\n" + existingSection(plan)};
-            if (!designBriefText.empty()) out.user += "\n# Design Brief\n" + designBriefText + "\n";
-            out.user += "\n# Accepted Plan (plan-4)\n" + planForJudges(part) + "\n" + closing;
+    const auto has = [&](const std::string& id) { return std::ranges::any_of(design.modules, [&](const auto& m) { return slugOf(m.id) == slugOf(id); }); };
+    for (const PlanFinding& f : round.findings) {   // no round of revision can fix what no module owns: an existing file a finding says nobody edits gets one
+        if (!f.blocks()) continue;
+        const std::vector<std::string> leafIds = ids();
+        for (const std::string& id : unownedNewModules(f, leafIds)) {   // the reviewer names a module nobody has: its cards are authored like any other's
+            if (has(id)) continue;
+            const ModuleProximity prox = matchModuleProximity(id, leafIds);
+            std::string why = "No module owned this, so this one is added: " + f.text;
+            if (!prox.hint.empty()) {
+                why += "\n[proximity] " + prox.hint;
+                std::println(stderr, "llm-planner: proximity hint for {}: {}", id, prox.hint);
+            }
+            add(f, id, why);
+            std::println(stderr, "llm-planner: the review asks for a module no card had: {} added", id);
+        }
+        for (const std::string& path : unownedExistingFiles(judged, f.text)) {
+            std::string id = fs::path{path}.stem().string();
+            if (const auto dash = id.find('-'); dash != std::string::npos) id[dash] = '.';
+            if (modules_.canonicalSrc(slugOf(id)) != path || has(id)) continue;
+            add(f, id, "This module exists and must change: " + f.text);
+            std::println(stderr, "llm-planner: {} had no owner: module {} added", path, id);
+        }
+    }
+    return out;
+}
+
+void ModuleReview::settle(const std::vector<PlanFinding>& disputed, int round)
+{
+    std::string ask = "# Request\n" + run_.request + "\n" + existingSection(plan_) + "\n# Disagreements that keep coming back\n";
+    for (std::size_t i = 0; i < disputed.size(); ++i) {
+        std::vector<std::string> said;
+        for (const ToldEntry& told : findings_.desk().find(disputed[i].id)->history)
+            if (!told.refusal && !told.entry.text.empty() && (told.entry.event == FindingEvent::raise || told.entry.event == FindingEvent::giveBack))
+                said.push_back("- " + (told.entry.event == FindingEvent::raise ? disputed[i].item : toString(told.entry.by)) + ": " + told.entry.text + "\n");
+        ask += "\n## " + std::to_string(i + 1) + "\n";
+        for (std::size_t k = said.size() > 3 ? said.size() - 3 : 0; k < said.size(); ++k) ask += said[k];
+    }
+    EngineProfile engine = run_.reviewEngineBase;
+    engine.thinking = true;
+    const std::vector<ChatMessage> msgs{{"system", renderPrompt("reviewer/plan-decide-system")}, {"user", ask}};
+    ++modules_.totalCalls;
+    const std::string of = std::to_string(round);
+    const agent::ModelCall call{"call/plan-decide/r" + of, "plan-decide r" + of, "plan-reviewer", "decide", "reviewer", round, modules_.totalCalls};
+    const auto reply = run_.model.ask(engine, msgs, call, longReplyBudget(engine, msgs, run_.maxTokensArg).tokens, run_.timeoutSec);
+    if (!reply) return;
+    std::vector<std::string> rules;
+    if (readReply(reply->finishReason, ReplyNeeds::unbroken).usable()) {   // a ruling is a verdict: half of one settles nothing
+        std::istringstream in(reply->content);
+        for (std::string line; std::getline(in, line);)
+            if (const auto at = line.find("DECISION |"); at != std::string::npos) rules.push_back(line.substr(at + 10));
+    }
+    if (rules.empty())
+        decides_ = run_.model.refused(call, {.kind = "decision-refused", .reason = "the reply holds no `DECISION |` line", .reply = reply->content}) < agent::kRefusalsToStop;
+    else {
+        run_.model.accepted(call);
+        (void)keepTexts(run_, {decideInBrief(run_.designBriefText, rules), run_.designDocText}, latestKey(run_.dir, artefact::planReview), "arbitrator");
+        std::println(stderr, "llm-planner: plan-review: settled {} recurring disagreement(s)", disputed.size());
+        for (const std::string& rule : rules) std::println(stderr, "-{}", rule);
+    }
+    for (const PlanFinding& f : disputed) findings_.ruled(round, f, {"arbitrator", {}}, rules);
+}
+
+std::vector<ModuleRevision> ModuleReview::rewrite(Notes notes, const Plan& judged)
+{
+    std::vector<ModuleRevision> out;
+    std::vector<std::pair<std::size_t, std::vector<std::string>>> batch;
+    for (auto& [idx, said] : notes) {   // what a job that was stopped here had written already stands
+        if (const std::string cards = PlanFindings::cardsOf(plan_, modules_.design.modules[idx].id); cards != PlanFindings::cardsOf(judged, modules_.design.modules[idx].id)) out.push_back({.module = idx, .written = true});
+        else batch.push_back({idx, std::move(said)});
+    }
+    if (!batch.empty()) {
+        std::ranges::move(modules_.revise(batch), std::back_inserter(out));
+        plan_ = modules_.assemble();
+        modules_.fixStaticScaffolds();
+        publisher_.publishPlan(plan_.toJson());
+    }
+    findings_.now(plan_, ids());
+    return out;
+}
+
+bool ModuleReview::revise(const Progress& p, const Plan& judged, ReviewStage stage)
+{
+    const PlanReviewRound& round = run_.planReviewRounds.back();
+    // Once down to the final few blockers after initial broad rounds, stop rewriting sound modules for minor/major findings
+    // (which breeds fresh cross-module contradictions and prevents convergence); the dedicated polish pass handles them once blockers reach 0.
+    const bool blockerFocus = round.judged() && p.blocking > 0 && ((p.rounds >= 4 && p.blocking <= 2) || p.sinceBest >= 2);
+    if (blockerFocus && stage == ReviewStage::review)
+        std::println(stderr, "llm-planner: plan-review round {}: focusing revisions on {} blocking finding(s) to converge", round.round, p.blocking);
+    const bool stopping = blockerFocus || stage == ReviewStage::polished;
+    auto [added, notes] = addUnowned(round, judged);
+    if (!added.empty() && run_.takenUp.plan) modules_.adopt(plan_);   // a job that was stopped here may have written its cards
+    findings_.now(plan_, ids());
+    PlanFindings::Asking asking = findings_.handOffs(round.round, stopping, added);
+    if (!asking.disputed.empty() && decides_) {
+        settle(asking.disputed, round.round);
+        asking = findings_.handOffs(round.round, stopping, added);
+    }
+    for (const PlanHandOff& work : asking.work)
+        for (const std::size_t i : work.modules) notes[i].push_back(work.finding.told());
+    if (notes.empty()) return findings_.acted(round.round);   // nobody to send to, or a job that was stopped had sent it
+    for (const PlanHandOff& work : asking.work)
+        for (const std::size_t i : work.beside)
+            if (notes.contains(i)) notes[i].push_back(renderPrompt("planner/beside", {{"holder", work.holder.node}, {"finding", work.finding.told()}}));
+    std::vector<ModuleRevision> revisions = rewrite(std::move(notes), judged);
+    for (ModuleRevision& revision : revisions) {   // a dispute that names no id is about the one finding its author was asked of
+        std::vector<std::string> of;
+        for (const PlanHandOff& work : asking.work)
+            if (std::ranges::contains(work.modules, revision.module)) of.push_back(work.finding.id);
+        for (FindingDispute& dispute : revision.disputes)
+            if (dispute.id.empty() && of.size() == 1) dispute.id = of.front();
+    }
+    for (const PlanHandOff& work : asking.work) findings_.answered(round.round, work, revisions, judged, publisher_.planKey);
+    return true;
+}
+
+PlanHeld ModuleReview::converge(ReviewStage stage, std::optional<Before> before)
+{
+    Progress p;
+    if (before) { p.best = before->plan; p.bestAt = before->round; p.bestKey = before->planKey; }
+    const auto recorded = of(stage);
+    if (stage == ReviewStage::review)
+        if (const auto polishes = of(ReviewStage::polish); !polishes.empty()) {   // this stage was gone through before the job was stopped
+            plan_ = planOf(polishes.front()->planKey);
+            return {};
+        }
+    bool pending = false;   // a round is on record that nothing may have been done about yet
+    for (const PlanReviewRound* round : recorded)
+        if (round->judged()) { p.note(*round, planOf(round->planKey)); pending = true; }
+    if (!recorded.empty() && !recorded.back()->judged()) pending = false;   // what it had found was sent, or is asked about again
+    if (pending) {
+        findings_.now(p.reviewed, ids());
+        reviewer_.settleEdits(*recorded.back());
+    }
+    PlanHeld held;
+    bool unreviewed = false, refused = false;
+    std::vector<std::string> asks;
+    for (;;) {
+        findings_.now(plan_, ids());
+        if (!std::exchange(pending, false)) {
+            const PlanReviewer::Outcome outcome = reviewer_.review(plan_, stage);
+            if (!outcome.judged) {
+                // Twice running it judged nothing: the plan is revised once more to what is still open and what those replies found, when an earlier round
+                // judged; else it is held. A plan with nothing blocking stands: there is nothing to hold.
+                if (!p.clean() && reviewer_.mayRevise(outcome) && revise(p, plan_, stage)) {
+                    std::println(stderr, "llm-planner: plan-review round {}: the plan is revised to what is still open, and reviewed again", reviewer_.lastRound());
+                    continue;
+                }
+                unreviewed = true;
+                refused = outcome.refused;
+                asks = outcome.asks;
+                break;
+            }
+            p.note(run_.planReviewRounds.back(), plan_);
+        }
+        if (p.stopping == 0) modules_.cleared(p.reviewed);
+        if (finished(p, stage)) {
+            if (plan_.toJson() != p.reviewed.toJson()) goBack(p.reviewed);   // what a job that was stopped after this review went on to do is done again
+            break;
+        }
+        const Plan of = p.reviewed;
+        if (!revise(p, of, stage)) break;
+    }
+    if (unreviewed) {
+        held = {refused ? "want of a review: the provider refused it, so the plan was not reviewed" : "want of a review: the plan as it stands was not reviewed", false};
+        std::println(stderr, "llm-planner: {}the plan as it stands was not reviewed", refused ? "the provider refused the plan review: " : "");
+    } else if (p.stopping > 0) held.why = p.whole || p.blocking > 0 ? "unresolved blocking findings (see plan-review.json)" : "want of a whole review: the last one was continued past its limit";
+    if (!held.why.empty() && p.clean()) {   // a plan was reviewed with nothing blocking
+        held = {};
+        // The revision that answered that round's findings is kept unless a later round judged it worse. What polish wrote is kept only when it was judged.
+        if (!before && (p.last == p.bestAt || p.blocking == 0) && plan_.toJson() != p.best.toJson())
+            std::println(stderr, "llm-planner: round {} found nothing blocking: the revision that answered its findings is kept, though it was not itself reviewed", p.bestAt);
+        else {
+            std::println(stderr, "llm-planner: taking {}: {}", before ? "the plan as it stood before polish" : "the plan of review round " + std::to_string(p.bestAt),
+                         unreviewed ? "the one after it was not judged" : std::format("round {} found {} blocking finding(s) in the one after it", p.last, p.blocking));
+            const Plan dropped = plan_;
+            plan_ = p.best;
+            if (const auto carried = carryUnfaulted(plan_, p.reviewed, p.findings); !carried.empty()) {
+                std::string names;
+                for (const std::string& id : carried) names += " " + id;
+                std::println(stderr, "llm-planner: kept from the later revision, its contract unchanged and nothing found against it:{}", names);
+            }
+            if (before) (void)keepTexts(run_, before->texts, latestKey(run_.dir, artefact::planReview));   // what a revision of polished cards amended goes with them
+            goBack(plan_, p.bestKey);
+            findings_.now(plan_, ids());
+            findings_.putBack(p.bestAt, publisher_.planKey, dropped);
+        }
+    }
+    if (!held.why.empty() && unreviewed && !refused) run_.model.askAgain(asks);
+    if (!held.why.empty() && p.bestAt > 0) (void)keepArtefact(run_.dir, artefact::planCandidate, {}, p.best.toJson(), "planner", p.bestKey);   // the best that was reviewed, for whoever decides
+    return held;
+}
+
+bool ModuleReview::polish()
+{
+    const std::string system = renderPrompt("reviewer/plan-polish-system", {{"scope", run_.scope.wording}});
+    const std::vector<PlanReviewRound> recorded = [&] { std::vector<PlanReviewRound> out; for (const auto* round : of(ReviewStage::polish)) out.push_back(*round); return out; }();
+    const auto reviews = of(ReviewStage::polished);
+    if (!reviews.empty()) { plan_ = reviews.back()->judged() ? latest_ : planOf(reviews.back()->planKey); return true; }
+    // Polish is about each card, so its requests have no wiring part.
+    const auto partsOfPolish = [&] {
+        const agent::TokenScale scale = agent::tokenScale(run_.reviewEngineBase, changedSources(plan_), run_.dir);
+        const ReviewRoom room = reviewRoom(run_.reviewEngineBase, system, scale);
+        const std::string minor = findings_.minors();
+        return reviewParts(plan_, {}, nullptr, false, [&](const Plan& part, const std::string&, const std::vector<PlanFinding>*, const std::string& closing) {
+            ReviewText out{.user = "# Request\n" + run_.request + "\n" + existingSection(plan_)};
+            if (!run_.designBriefText.empty()) out.user += "\n# Design Brief\n" + run_.designBriefText + "\n";
+            out.user += "\n# Accepted Plan (plan-4)\n" + planForJudges(part) + "\n" + minor + closing;
             room.measure(out, scale.tokens(out.user));
             if (out.overStep > 0) out.record = composeLine(0, {}, "polish", room.window, out.over, out.overStep);
             return out;
         });
     };
-    if (planReviewEnabled) {
-        EngineProfile thorough = reviewEngineBase;
-        thorough.thinking = true;   // a trace needs to reason before it judges
-        EngineProfile reviewEngine = thorough;
-        std::string prevFindingSig;
-        // A round that judged nothing (the engine failed, or the reply was cut off) is retried once, in brief. Twice running, the plan is revised once more to what
-        // is still open and what those replies found, when an earlier round judged (`mayReviseUnjudged`); else it is held.
-        int unjudged = 0;
-        std::vector<std::string> unjudgedAsks;   // the requests of those rounds, and
-        std::vector<PlanFinding> unjudgedNotes;  // what their replies found
-        bool everJudged = false, refused = false;
-        struct Topic { std::set<std::string> names; std::vector<PlanFinding> said; int rounds = 0, last = 0; bool decided = false; };
-        std::vector<Topic> topics;
-        std::size_t fewest = 0;
-        int fewestAt = 0;
-        int judgedSinceBest = 0;
-        Plan best;
-        Plan lastReviewed;                        // the plan the last round that judged was about,
-        std::vector<PlanFinding> lastFindings;    // and what it said of it
-        std::string bestPlanKey;
-        std::vector<PlanFinding> bestOpen;
-        std::vector<PlanFinding> priorOpen;
-        int lastJudged = 0;            // the last round that judged
-        std::size_t lastBlocking = 0;  // and what it found blocking
-        bool lastWhole = true;         // and whether its reply was whole: only such a review clears a plan
-        bool decides = true;   // whether what keeps coming back is still put to a decision: not after two replies that decided nothing
-        /// Sends `said`, a review's findings, and `priorOpen` to the authors of the modules they are about, and takes the plan they make. False: nobody to send to.
-        const auto answerFindings = [&](const std::vector<PlanFinding>& said, bool blockerFocus = false) {
-            std::map<std::size_t, std::vector<std::string>> notesByMod;
-            const auto add = [&](const std::string& id, const std::string& why) {
-                const auto displaced = modules.addModule(id, why);
-                notesByMod[design.modules.size() - 1];   // authored this round, whatever else is said to it
-                if (displaced) notesByMod[*displaced].push_back("[unowned] " + modules.entryFile + " is now `dev-" + slugOf(id) + "`'s file: this module no longer owns or writes it");
-            };
-            for (const auto& f : said) {   // no round of revision can fix what no module owns: an existing file a finding says nobody edits gets one
-                if (f.severity != "blocking") continue;
-                std::vector<std::string> leafIds;
-                for (const auto& leaf : design.modules) leafIds.push_back(leaf.id);
-                for (const std::string& id : unownedNewModules(f, leafIds)) {   // the reviewer names a module nobody has: its cards are authored like any other's
-                    if (std::ranges::any_of(design.modules, [&](const auto& m) { return slugOf(m.id) == slugOf(id); })) continue;
-                    const ModuleProximity prox = matchModuleProximity(id, leafIds);
-                    std::string why = "No module owned this, so this one is added: " + f.text;
-                    if (!prox.hint.empty()) {
-                        why += "\n[proximity] " + prox.hint;
-                        std::println(stderr, "llm-planner: proximity hint for {}: {}", id, prox.hint);
-                    }
-                    add(id, why);   // told the finding by the routing below, which names it
-                    std::println(stderr, "llm-planner: the review asks for a module no card had: {} added", id);
-                }
-                for (const std::string& path : unownedExistingFiles(finalPlan, f.text)) {
-                    std::string id = fs::path{path}.stem().string();
-                    if (const auto dash = id.find('-'); dash != std::string::npos) id[dash] = '.';
-                    if (canonicalSrc(slugOf(id)) != path || std::ranges::any_of(design.modules, [&](const auto& m) { return slugOf(m.id) == slugOf(id); })) continue;
-                    add(id, "This module exists and must change: " + f.text);
-                    notesByMod[design.modules.size() - 1].push_back("[unowned] " + f.text);
-                    std::println(stderr, "llm-planner: {} had no owner: module {} added", path, id);
-                }
-            }
-            std::vector<std::pair<const PlanFinding*, std::set<std::size_t>>> routes;   // where each finding went: a revision refused there may overrule it
-            for (const auto& f : priorOpen) {   // minor findings are for the polish pass: revising sound cards for them breeds new contradictions
-                if (blockerFocus && !f.stops()) continue;
-                std::set<std::size_t> hit = hearersOf(f);
-                for (const std::size_t i : hit) notesByMod[i].push_back(f.told());
-                if (f.needsWork()) routes.emplace_back(&f, std::move(hit));
-            }
-            if (notesByMod.empty()) return false;
-            std::vector<std::pair<std::size_t, std::vector<std::string>>> revBatch;
-            for (auto& [idx, notes] : notesByMod) {
-                revBatch.push_back({idx, std::move(notes)});
-            }
-            (void)runBatch(revBatch);
-            for (const auto& [finding, why] : overruledBy(routes, modules.refusedRevisions(), overruled))
-                std::println(stderr, "llm-planner: plan-review: {} {} is overruled: its revision was refused twice by the harness: {}", finding->category, finding->item, why);
-            finalPlan = assemble();
-            fixStaticScaffolds();
-            publisher.publishPlan(finalPlan.toJson());
-            return true;
-        };
-        for (int r = 1; r <= maxPlanReviews; ++r) {
-            const auto parts = reviewOf(finalPlan, &priorOpen, r);
-            if (!parts) { ++unjudged; break; }
-            ++totalCalls;
-            const std::string cid = "call/plan-reviewer/r" + std::to_string(r);
-            const agent::ModelCall revCall{cid, "plan-reviewer r" + std::to_string(r), "plan-reviewer", "", "reviewer", r, totalCalls};
-            Judgement judged = judge(model, reviewEngine, moduleReviewSystem(), *parts, revCall, totalCalls, maxTokensArg, timeoutSec);
-            if (!judged.answered) {
-                std::println(stderr, "llm-planner: plan-review round {} failed: {}", r, judged.failure);
-                refused = judged.refused;
-                unjudgedAsks.clear();   // the lost call is what the next job asks first
-                if (++unjudged > 1 || refused || judged.sliced) break;
-                continue;
-            }
-            PlanReply& said = judged.said;   // the verdict is worked out from the findings, not taken on trust
-            nameFindings(said, priorOpen, lastId);
-            PlanReviewRound rr{.round = r, .turn = totalCalls, .verdict = said.verdict, .raw = judged.raw, .findings = said.findings, .dropped = said.dropped,
-                               .answers = said.answers, .planKey = publisher.planKey};
-            if (overrule(rr.findings, overruled) > 0) {
-                std::println(stderr, "llm-planner: plan-review round {}: a finding the harness refused before is overruled", r);
-                if (std::ranges::none_of(rr.findings, [](const PlanFinding& f) { return f.needsWork(); }) && rr.verdict == "revise") rr.verdict = said.whole ? "accept" : "none";
-            }
-            writeFile(dir / ("plan-trace-r" + std::to_string(r) + ".md"), judged.raw + "\n");   // what was traced, for whoever checks the review
-            // What the findings change in the brief and the design is changed there, before anyone is sent them again.
-            const DesignTexts held{designBriefText, designDocText};
-            DesignTexts amended = rr.verdict == "none" ? held : amendTexts(held, rr.findings);
-            planReviewRounds.push_back(rr);
-            writePlanReview(publisher.planKey);
-            const std::string briefKey = keepTexts(run, std::move(amended), latestKey(dir, artefact::planReview));
-
-            if (rr.verdict == "none") {
-                std::println(stderr, "llm-planner: plan-review round {} gave no verdict", r);
-                refused = judged.refused;
-                unjudgedAsks.insert(unjudgedAsks.end(), judged.unjudged.begin(), judged.unjudged.end());
-                noteFindings(unjudgedNotes, rr.findings);
-                if (++unjudged > 1 || refused || judged.sliced) {
-                    const bool clean = fewestAt > 0 && fewest == 0;   // a plan with nothing blocking stands: there is nothing to hold
-                    if (refused || clean || r == maxPlanReviews || !mayReviseUnjudged(planReviewRounds)) break;
-                    reviewed({.findings = unjudgedNotes}, finalPlan);
-                    priorOpen = open;
-                    if (open.empty() || !answerFindings(unjudgedNotes)) break;
-                    std::println(stderr, "llm-planner: plan-review round {}: the plan is revised to the {} finding(s) still open, and reviewed again", r, open.size());
-                    unjudged = 0;
-                    unjudgedAsks.clear();
-                    unjudgedNotes.clear();
-                    reviewEngine = thorough;
-                } else reviewEngine = inBrief(std::move(reviewEngine));
-                continue;
-            }
-            unjudged = 0;
-            unjudgedAsks.clear();
-            unjudgedNotes.clear();
-            everJudged = true;
-            reviewEngine = thorough;
-
-            reviewed({.findings = rr.findings, .answers = said.answers}, finalPlan);
-            // The run's `issues` layer: what was found is `open`, and what was open and is so no longer is verified.
-            std::set<std::string> roundIssueKeys;
-            for (const auto& f : open) roundIssueKeys.insert(issueKeyOf(f));
-            if (runStore) {
-                for (const auto& f : rr.findings) {
-                    const std::string ik = issueKeyOf(f);
-                    roundIssueKeys.insert(ik);
-                    json::Writer iw;
-                    iw.beginObject().kv("severity", f.severity).kv("category", f.category).kv("item", f.item).kv("round", static_cast<std::int64_t>(r)).kv("text", f.text).endObject();
-                    sub0canvas::ItemInput in;
-                    in.item = {"issues", 0, "plan-defect", "[" + f.severity + "|" + f.category + "] " + f.item, f.text, {}, ik};
-                    in.data = iw.take();
-                    (void)runStore->putItem("issues", "plan-reviewer", in);
-                    (void)runStore->setState(ik, sub0canvas::ItemState::open, "plan-reviewer", "reported in round " + std::to_string(r));   // one that comes back is open again
-                    (void)runStore->link(ik, "affects", f.item, "plan-reviewer");
-                    (void)runStore->link(ik, "found-in", publisher.planKey, "plan-reviewer");
-                    if (!briefKey.empty() && !f.outcome.empty()) (void)runStore->link(ik, "answered-by", briefKey, "plan-reviewer");
-                }
-                for (const auto& prevIk : openIssueKeys) {
-                    if (!roundIssueKeys.contains(prevIk))
-                        (void)runStore->setState(prevIk, sub0canvas::ItemState::verified, "plan-reviewer", "verified resolved in round " + std::to_string(r));
-                }
-                openIssueKeys = roundIssueKeys;
-            }
-            std::println(stderr, "llm-planner: per-module plan-review round {}: {} ({} finding(s))", r, rr.verdict, rr.findings.size());
-            for (const auto& f : rr.findings)
-                if (!f.outcome.empty()) std::println(stderr, "llm-planner: plan-review round {}: {}", r, f.outcome);
-
-            priorOpen = open;   // what the next round is asked about, and the authors are told of
-            std::string curSig;
-            std::size_t blocking = 0;
-            for (const auto& f : rr.findings) {
-                if (f.stops()) ++blocking;
-                if (!f.needsWork() && planReviewStrict) priorOpen.push_back(f);   // strict carries minor findings forward too
-                if (f.needsWork() || planReviewStrict) {
-                    curSig += f.category + "|" + f.item + "|" + f.severity + "\n";
-                }
-            }
-            lastJudged = r;
-            lastBlocking = blocking;
-            lastWhole = said.whole;
-            // A review that was not whole clears nothing: a plan it found nothing blocking in counts as one with something left.
-            const std::size_t stopping = said.whole ? blocking : std::max<std::size_t>(blocking, 1);
-            unresolvedBlocking = stopping > 0;
-            lastReviewed = finalPlan;
-            lastFindings = rr.findings;
-            if (stopping == 0) modules.cleared(finalPlan);
-            // A blocking finding on words the best plan has too was missed there, not brought in since: that plan is no better for it, and is not taken as one
-            // with nothing blocking (calc-haiku-full-10: a page that nothing started).
-            bool bestReset = false;
-            if (fewestAt > 0 && fewest == 0) {
-                fewest = static_cast<std::size_t>(std::ranges::count_if(rr.findings, [&](const PlanFinding& f) { return f.stops() && standsIn(f, finalPlan, best); }));
-                if (fewest > 0) std::println(stderr, "llm-planner: plan-review round {}: {} blocking finding(s) hold for the plan of round {} too", r, fewest, fewestAt);
-                if (fewest > 0 && stopping == fewest) { fewestAt = r; judgedSinceBest = 0; bestReset = true; best = finalPlan; bestPlanKey = publisher.planKey; bestOpen = open; }   // no worse in that, and revised since
-            }
-            if (fewestAt == 0 || stopping < fewest) { fewest = stopping; fewestAt = r; judgedSinceBest = 0; best = finalPlan; bestPlanKey = publisher.planKey; bestOpen = open; }
-            else if (!bestReset) ++judgedSinceBest;
-            if (rr.verdict != "revise" || r == maxPlanReviews) break;
-            // Nothing blocking was left and one round of revision for the rest has been had: further rounds mostly rewrite sound cards and bring blockers back.
-            if (fewestAt > 0 && fewest == 0 && r > fewestAt) break;
-            if (!curSig.empty() && curSig == prevFindingSig) {
-                std::println(stderr, "llm-planner: plan-review stagnated at round {}", r);
-                break;
-            }
-            prevFindingSig = curSig;
-            if (judgedSinceBest >= 4) {
-                std::println(stderr, "llm-planner: plan-review: no fewer blocking findings in four rounds (fewest {} at round {})", fewest, fewestAt);
-                break;
-            }
-            // What keeps coming back is settled once, by one call that sees every side; a settled one that still comes back ends the rounds.
-            std::vector<Topic*> due;
-            bool settledAndBack = false;
-            for (const auto& f : rr.findings) {
-                if (!f.stops()) continue;
-                const auto names = findingNames(f.text);
-                auto at = std::ranges::find_if(topics, [&](const Topic& t) { return sameTopic(t.names, names); });
-                if (at == topics.end()) { topics.push_back({names, {}, 0, 0, false}); at = std::prev(topics.end()); }
-                if (at->last != r) { ++at->rounds; at->last = r; }
-                at->said.push_back(f);
-            }
-            for (auto& t : topics) {
-                if (t.last != r) continue;
-                if (t.decided) settledAndBack = settledAndBack || ++t.rounds >= 6;
-                else if (t.rounds >= 3) due.push_back(&t);
-            }
-            if (settledAndBack) {
-                std::println(stderr, "llm-planner: plan-review: a settled disagreement is still open; the plan is held");
-                break;
-            }
-            if (!due.empty() && decides) {
-                std::string ask = "# Request\n" + request + "\n" + existingSection(finalPlan) + "\n# Disagreements that keep coming back\n";
-                for (std::size_t i = 0; i < due.size(); ++i) {
-                    ask += "\n## " + std::to_string(i + 1) + "\n";
-                    for (std::size_t k = due[i]->said.size() > 3 ? due[i]->said.size() - 3 : 0; k < due[i]->said.size(); ++k) ask += "- " + due[i]->said[k].item + ": " + due[i]->said[k].text + "\n";
-                }
-                const std::vector<ChatMessage> msgs{{"system", renderPrompt("reviewer/plan-decide-system")}, {"user", ask}};
-                const ReplyBudget db = longReplyBudget(reviewEngine, msgs, maxTokensArg);
-                ++totalCalls;
-                const std::string did = "call/plan-decide/r" + std::to_string(r);
-                const agent::ModelCall decideCall{did, "plan-decide r" + std::to_string(r), "plan-reviewer", "decide", "reviewer", r, totalCalls};
-                const auto decided = model.ask(reviewEngine, msgs, decideCall, db.tokens, timeoutSec);
-                if (decided && readReply(decided->finishReason, ReplyNeeds::unbroken).usable()) {   // a ruling is a verdict: half of one settles nothing
-                    std::vector<std::string> rules;
-                    std::istringstream in(decided->content);
-                    for (std::string line; std::getline(in, line);)
-                        if (const auto at = line.find("DECISION |"); at != std::string::npos) rules.push_back(line.substr(at + 10));
-                    if (rules.empty())
-                        decides = model.refused(decideCall, {.kind = "decision-refused", .reason = "the reply holds no `DECISION |` line", .reply = decided->content}) < agent::kRefusalsToStop;
-                    else {
-                        model.accepted(decideCall);
-                        (void)keepTexts(run, {decideInBrief(designBriefText, rules), designDocText}, latestKey(dir, artefact::planReview));
-                        for (Topic* t : due) t->decided = true;
-                        std::println(stderr, "llm-planner: plan-review: settled {} recurring disagreement(s)", due.size());
-                        for (const std::string& rule : rules) std::println(stderr, "-{}", rule);
-                    }
-                }
-            }
-
-            // Once down to the final few blockers after initial broad rounds, stop rewriting sound modules for minor/major findings
-            // (which breeds fresh cross-module contradictions and prevents convergence); the dedicated polish pass handles them once blockers reach 0.
-            const bool blockerFocus = blocking > 0 && ((r >= 4 && blocking <= 2) || judgedSinceBest >= 2);
-            if (blockerFocus)
-                std::println(stderr, "llm-planner: plan-review round {}: focusing revisions on {} blocking finding(s) to converge", r, blocking);
-            if (!answerFindings(rr.findings, blockerFocus)) break;
+    EngineProfile engine = run_.reviewEngineBase;
+    engine.thinking = true;
+    bool wrote = false;
+    std::size_t majorsBefore = 0;   // blocking and major findings of the polish round before
+    for (int pr = 1; pr <= run_.planPolishRounds; ++pr) {
+        PlanReviewRound round;
+        const bool given = static_cast<std::size_t>(pr) <= recorded.size();
+        if (given) {
+            round = recorded[static_cast<std::size_t>(pr) - 1];
+            plan_ = planOf(round.planKey);
+        } else {
+            const auto parts = partsOfPolish();
+            if (!parts) { std::println(stderr, "llm-planner: plan-polish: {}: nothing is sent", parts.error()); break; }
+            for (const ReviewPart& part : *parts) recordCompose(run_.dir, part.text);
+            ++modules_.totalCalls;
+            const agent::ModelCall call{"call/plan-polish/r" + std::to_string(pr), "plan-polish r" + std::to_string(pr), "plan-reviewer", "", "reviewer", pr, modules_.totalCalls};
+            const Judgement polished = judge(run_.model, engine, system, *parts, call, modules_.totalCalls, run_.maxTokensArg, run_.timeoutSec);
+            if (!polished.answered) break;
+            round = {.round = reviewer_.nextRound(), .turn = modules_.totalCalls, .verdict = polished.said.verdict, .raw = polished.raw, .findings = polished.said.findings,
+                     .stage = ReviewStage::polish, .dropped = polished.said.dropped, .planKey = publisher_.planKey, .briefKey = latestKey(run_.dir, artefact::designBrief),
+                     .designKey = latestKey(run_.dir, artefact::design)};
+            run_.planReviewRounds.push_back(round);
+            run_.writePlanReview(publisher_.planKey);
         }
-        if (!everJudged || unjudged > 0) {
-            unresolvedBlocking = true;
-            heldFor = refused ? "want of a review: the provider refused it, so the plan was not reviewed" : "want of a review: the plan as it stands was not reviewed";
-            std::println(stderr, "llm-planner: {}the plan as it stands was not reviewed: it is held", refused ? "the provider refused the plan review: " : "");
-        } else if (!lastWhole && lastBlocking == 0) heldFor = "want of a whole review: the last one was continued past its limit";
-        if (unresolvedBlocking && fewestAt > 0 && fewest == 0) {   // a plan was reviewed with nothing blocking
-            // The revision that answered that round's findings is kept unless a later round judged it worse.
-            if ((lastJudged == fewestAt || lastBlocking == 0) && finalPlan.toJson() != best.toJson())
-                std::println(stderr, "llm-planner: round {} found nothing blocking: the revision that answered its findings is kept, though it was not itself reviewed", fewestAt);
-            else {
-                if (finalPlan.toJson() != best.toJson())
-                    std::println(stderr, "llm-planner: the revisions since review round {} are dropped: round {} found {} blocking finding(s) in them", fewestAt, lastJudged, lastBlocking);
-                std::println(stderr, "llm-planner: taking the plan of review round {}, which had nothing blocking", fewestAt);
-                finalPlan = best;
-                if (const auto carried = carryUnfaulted(finalPlan, lastReviewed, lastFindings); !carried.empty()) {
-                    std::string names;
-                    for (const std::string& id : carried) names += " " + id;
-                    std::println(stderr, "llm-planner: kept from the later revision, its contract unchanged and nothing found against it:{}", names);
-                }
-                publisher.publishPlan(finalPlan.toJson(), bestPlanKey);
-            }
-            unresolvedBlocking = false;
-            open = bestOpen;
-            openIn = finalPlan;
-        }
-        if (unresolvedBlocking && unjudged > 0 && !refused) model.askAgain(unjudgedAsks);
-        if (unresolvedBlocking && fewestAt > 0) (void)keepArtefact(dir, artefact::planCandidate, {}, best.toJson(), "planner", bestPlanKey);   // the best that was reviewed, for whoever decides
-        if (!unresolvedBlocking && planPolishEnabled) {
-            const Plan unpolished = finalPlan;
-            const std::vector<PlanFinding> unpolishedOpen = open;
-            const DesignTexts unpolishedTexts{designBriefText, designDocText};
-            bool polishedCards = false;
-            std::size_t majorsBefore = 0;   // blocking and major findings of the polish round before
-            for (int pr = 1; pr <= planPolishRounds; ++pr) {
-                const std::string system = renderPrompt("reviewer/plan-polish-system", {{"scope", scope.wording}});
-                const auto parts = polishOf(finalPlan, system);
-                if (!parts) { std::println(stderr, "llm-planner: plan-polish: {}: nothing is sent", parts.error()); break; }
-                for (const ReviewPart& part : *parts) recordCompose(dir, part.text);
-                ++totalCalls;
-                const std::string cid = "call/plan-polish/r" + std::to_string(pr);
-                const agent::ModelCall polCall{cid, "plan-polish r" + std::to_string(pr), "plan-reviewer", "", "reviewer", pr, totalCalls};
-                const Judgement polished = judge(model, reviewEngine, system, *parts, polCall, totalCalls, maxTokensArg, timeoutSec);
-                if (!polished.answered) break;
-                PlanReviewRound prr{.round = static_cast<int>(planReviewRounds.size()) + 1, .turn = totalCalls, .verdict = polished.said.verdict, .raw = polished.raw,
-                                    .findings = polished.said.findings, .polish = true, .dropped = polished.said.dropped, .planKey = publisher.planKey};
-                planReviewRounds.push_back(prr);
-                writePlanReview(publisher.planKey);
-                // Polish goes on while it finds less of what matters: with nothing major, or no fewer than the round before, another revision only rewrites
-                // sound cards and brings faults in (calc-haiku-full-12 and 13: six rounds each, and the result then dropped).
-                const auto majors = static_cast<std::size_t>(std::ranges::count_if(prr.findings, [](const PlanFinding& f) { return f.needsWork(); }));
-                if (prr.verdict != "revise" || majors == 0 || (pr > 1 && majors >= majorsBefore)) break;
-                majorsBefore = majors;
-                std::map<std::size_t, std::vector<std::string>> polMap;
-                for (const auto& f : prr.findings) {
-                    std::vector<std::string> leafIds;
-                    for (const auto& leaf : design.modules) leafIds.push_back(leaf.id);
-                    for (const std::size_t i : leavesForFinding(f.item, leafIds)) polMap[i].push_back("[polish:" + f.category + "] " + f.text);
-                }
-                if (polMap.empty()) break;
-                std::vector<std::pair<std::size_t, std::vector<std::string>>> pBatch;
-                for (auto& [idx, notes] : polMap) pBatch.push_back({idx, std::move(notes)});
-                (void)runBatch(pBatch);
-                finalPlan = assemble();
-                fixStaticScaffolds();
-                polishedCards = true;
-                publisher.publishPlan(finalPlan.toJson());
-            }
-            // Polish rewrites accepted cards, so what it wrote is reviewed too. A finding that an item cannot pass its gate is as bad as a blocking one, whatever
-            // the reviewer called it: the run would spend every pass of that item (calc-haiku-full-6). The cards such findings name are revised and reviewed
-            // again while fewer are left each time. When one stays, a plan the polish made worse is put back; one that held for the plan before polish as well is
-            // no reason to go back to that plan, and the plan is held (calc-haiku-full-10: the finding was dropped with the polish, and the run was built on it).
-            bool faultBefore = false;
-            std::size_t left = 0;   // what stopped the plan at the last review of this kind
-            for (int review = 1; polishedCards; ++review) {
-                const int round = static_cast<int>(planReviewRounds.size()) + 1;
-                const auto parts = reviewOf(finalPlan, nullptr, round);
-                ++totalCalls;
-                const std::string again = review > 1 ? "-" + std::to_string(review) : std::string{};
-                const agent::ModelCall call{"call/plan-reviewer/polished" + again, "plan-reviewer after polish" + again, "plan-reviewer", "", "reviewer", round, totalCalls};
-                const Judgement reply = parts ? judge(model, reviewEngine, moduleReviewSystem(), *parts, call, totalCalls, maxTokensArg, timeoutSec)
-                                              : Judgement{};
-                PlanReply said = reply.said;
-                nameFindings(said, open, lastId);
-                if (overrule(said.findings, overruled) > 0 && said.verdict == "revise" && std::ranges::none_of(said.findings, [](const PlanFinding& f) { return f.needsWork(); }))
-                    said.verdict = "accept";
-                const std::size_t stopping = static_cast<std::size_t>(std::ranges::count_if(said.findings, &PlanFinding::stops));
-                const bool judged = reply.answered && said.verdict != "none" && (said.whole || stopping > 0);   // one that was not whole clears nothing
-                faultBefore = faultBefore || (judged && std::ranges::any_of(said.findings, [&](const PlanFinding& f) { return f.stops() && standsIn(f, finalPlan, unpolished); }));
-                const bool revise = judged && stopping > 0 && (review == 1 || stopping < left);
-                const bool kept = judged && stopping == 0;
-                // What it changes in the brief and the design is changed there as in any round, for the workers are judged by them (calc-haiku-qt-3: exact new
-                // lines were given and only recorded). One that puts the plan back was about cards nobody will build.
-                DesignTexts texts{designBriefText, designDocText};
-                if (kept || revise) texts = amendTexts(texts, said.findings);
-                if (reply.answered) {
-                    planReviewRounds.push_back({.round = round, .turn = totalCalls, .verdict = said.verdict, .raw = reply.raw, .findings = said.findings, .dropped = said.dropped,
-                                               .planKey = publisher.planKey});
-                    writePlanReview(publisher.planKey);
-                }
-                (void)keepTexts(run, std::move(texts), latestKey(dir, artefact::planReview));
-                for (const auto& f : said.findings)
-                    if (!f.outcome.empty()) std::println(stderr, "llm-planner: plan-review after polish: {}", f.outcome);
-                if (judged) reviewed(said, finalPlan);
-                if (kept) break;
-                if (revise) {
-                    left = stopping;
-                    std::map<std::size_t, std::vector<std::string>> notes;
-                    for (const auto& f : said.findings)
-                        if (f.stops())
-                            for (const std::size_t i : hearersOf(f)) notes[i].push_back(f.told());
-                    if (!notes.empty()) {
-                        std::println(stderr, "llm-planner: {} finding(s) block the polished plan: the cards they name are revised", stopping);
-                        std::vector<std::pair<std::size_t, std::vector<std::string>>> batch;
-                        for (auto& [idx, of] : notes) batch.push_back({idx, std::move(of)});
-                        (void)runBatch(batch);
-                        finalPlan = assemble();
-                        fixStaticScaffolds();
-                        publisher.publishPlan(finalPlan.toJson());
-                        continue;
-                    }
-                }
-                if (faultBefore) {
-                    std::println(stderr, "llm-planner: a blocking finding holds for the plan before polish and after it: the plan is held");
-                    (void)keepArtefact(dir, artefact::planCandidate, {}, finalPlan.toJson(), "planner", publisher.planKey);
-                    unresolvedBlocking = true;
-                    break;
-                }
-                std::println(stderr, "llm-planner: the polished plan {}: the plan as it stood before polish is kept", judged ? "has blocking findings" : "was not judged");
-                finalPlan = unpolished;
-                open = unpolishedOpen;
-                openIn = unpolished;
-                (void)keepTexts(run, unpolishedTexts, latestKey(dir, artefact::planReview));   // what a revision of polished cards amended goes with them
-                publisher.publishPlan(finalPlan.toJson());
-                break;
-            }
+        // Polish goes on while it finds less of what matters: with nothing major, or no fewer than the round before, another revision only rewrites
+        // sound cards and brings faults in (calc-haiku-full-12 and 13: six rounds each, and the result then dropped).
+        const auto majors = static_cast<std::size_t>(std::ranges::count_if(round.findings, &PlanFinding::needsWork));
+        if (round.verdict != "revise" || majors == 0 || (pr > 1 && majors >= majorsBefore)) break;
+        majorsBefore = majors;
+        Notes notes;
+        for (const PlanFinding& f : round.findings)
+            for (const std::size_t i : leavesForFinding(f.item, ids())) notes[i].push_back("[polish:" + f.category + "] " + f.text);
+        if (notes.empty()) break;
+        wrote = true;
+        if (given && (static_cast<std::size_t>(pr) < recorded.size() || latest_.toJson() != plan_.toJson())) { plan_ = latest_; continue; }   // done before the job was stopped
+        const Plan judged = plan_;
+        (void)rewrite(std::move(notes), judged);
+    }
+    return wrote;
+}
+
+}  // namespace
+
+PlanHeld reviewModulePlan(PlanningRun& run, ModuleSet& modules, PlanPublisher& publisher, Plan& plan)
+{
+    PlanHeld held;
+    if (!run.planReviewEnabled) return held;
+    beginReview(run);
+    held = ModuleReview{run, modules, publisher, plan}.rounds();
+    std::vector<std::string> said;
+    for (const PlanFinding& f : run.findings.open()) said.push_back("[plan-review] open " + f.severity + " finding on " + f.item + ": " + f.told());
+    if (!said.empty()) run.problemsByTurn.push_back(std::move(said));
+    return held;
+}
+
+// ---- The session of a review ------------------------------------------------------------------------------------------------------------------------------
+
+ReviewTakenUp takeUpReview(FindingDesk& desk, const fs::path& dir, const std::map<std::string, std::string, std::less<>>& of, int more, std::vector<PlanReviewRound>& rounds)
+{
+    ReviewTakenUp out;
+    const FindingSession& session = desk.session();
+    const auto anew = [&](const std::string& why) {
+        if (more > 0) out.refused = why;
+        return out;
+    };
+    if (session.number == 0) return anew("no plan review is on record");
+    if (session.outcome == "accepted") return anew("the last plan review accepted its plan");
+    if (!session.outcome.empty() && more <= 0) return out;
+    for (const auto& [name, value] : of)
+        if (const auto had = session.facts.find(name); had == session.facts.end() || had->second != value) return anew("the last plan review was of another " + name);
+    const auto fact = [&](std::string_view name) {
+        const auto at = session.facts.find(name);
+        return at == session.facts.end() ? std::string{} : at->second;
+    };
+    const RunArtefacts record = RunArtefacts::load(dir);
+    for (const auto& [kind, name] : {std::pair{&artefact::designBrief, "briefKey"}, std::pair{&artefact::design, "designKey"}}) {
+        bool since = fact(name).empty();
+        for (const ArtefactRevision& revision : record.history(*kind, {})) {
+            const auto by = [&](std::string_view actor) { return revision.writer.contains(actor); };
+            if (since && !by("plan-reviewer") && !by("planner") && !by("arbitrator")) return anew("the design was changed since the last plan review began");
+            since = since || revision.key == fact(name);
         }
     }
-    if (!open.empty()) {
-        std::vector<std::string> said;
-        for (const PlanFinding& f : open) said.push_back("[plan-review] open " + f.severity + " finding on " + f.item + ": " + f.told());
-        run.problemsByTurn.push_back(std::move(said));
+    const auto latest = record.latest(artefact::plan, {});
+    auto plan = latest ? Plan::read(latest->text) : std::unexpected(std::string{"none is on record"});
+    if (!plan) return anew("the plan cannot be read: " + plan.error());
+    if (const auto review = record.latest(artefact::planReview, {}); review && review->key != fact("reviewKey")) {
+        auto said = readPlanReview(review->text);
+        if (!said) {
+            std::println(stderr, "llm-planner: {}: the plan is made anew", said.error());
+            return anew(said.error());
+        }
+        rounds = std::move(*said);
     }
-    return unresolvedBlocking ? heldFor : std::string{};
+    if (const auto reopened = desk.conclude({}); !reopened) return anew(reopened.error());
+    std::println(stderr, "llm-planner: the plan review goes on from round {}{}", rounds.empty() ? 0 : rounds.back().round, more > 0 ? std::format(", for at most {} more", more) : "");
+    out.plan = std::move(*plan);
+    out.more = more;
+    return out;
+}
+
+void beginReview(PlanningRun& run)
+{
+    if (run.findings.desk().session().isOpen() && (run.takenUp.plan || !run.planReviewRounds.empty())) return;
+    auto facts = run.reviewOf;
+    facts["briefKey"] = latestKey(run.dir, artefact::designBrief);
+    facts["designKey"] = latestKey(run.dir, artefact::design);
+    facts["reviewKey"] = latestKey(run.dir, artefact::planReview);
+    if (const auto begun = run.findings.desk().begin(std::move(facts)); !begun) std::println(stderr, "llm-planner: findings: {}", begun.error());
 }
 
 }  // namespace sub0squad::planning
