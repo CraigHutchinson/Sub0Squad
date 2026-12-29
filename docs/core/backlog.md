@@ -48,6 +48,10 @@ run, calc-haiku-full-12/13/14 (US$1.15 / 0.66 / 0.85). No measurable time gain o
 but `planner_review.cpp` still says "unresolved blocking findings" first though no review ran. Say that the review was refused. Do not reword prompts to get past
 the check without the owner.
 
+**Minor, from the review of calc-haiku-full-15** (2026-12-29): the craft critic scores states no screenshot shows (hover, inset shadow), and that score then ended polish
+(`enhancer.cpp`: give it the styles, or bar findings on uncaptured states); the review after plan polish amended the brief without the card that implements it
+(`planner_review.cpp`: apply such an amendment only with its card revision). The dark and narrow captures (rows 336 to 338) are not yet proved against a real judge.
+
 ## Proofs that need a model (each on the owner's request)
 
 A module-planned run since the planner changes of 2026-12-23; qwen elements E2 to E7 ([qwen-element-tests](../proving/qwen-element-tests.md)); real `iterative`
