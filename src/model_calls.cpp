@@ -81,6 +81,7 @@ void RefusalRuns::accepted(const ModelCall& call)
 namespace {
 std::mutex stopMutex;
 std::string stopError;   // the first error that ended this job's calls (providerStop), or empty
+std::string stopCall;    // ... and the title of the call that met it
 }  // namespace
 
 std::string providerStopError()
@@ -94,10 +95,12 @@ std::optional<FailureClass> providerStopped()
     return providerStop(providerStopError());
 }
 
-void noteEngineError(const std::string& error)
+void noteEngineError(const std::string& error, const std::string& call)
 {
     const std::scoped_lock lock(stopMutex);
-    if (stopError.empty() && providerStop(error)) stopError = error;
+    if (!stopError.empty() || !providerStop(error)) return;
+    stopError = error;
+    stopCall = call;
 }
 
 int providerBound(const std::function<int()>& role)
@@ -105,6 +108,7 @@ int providerBound(const std::function<int()>& role)
     {
         const std::scoped_lock lock(stopMutex);
         stopError.clear();
+        stopCall.clear();
     }
     const int code = role();
     const auto stopped = providerStopped();
@@ -112,7 +116,14 @@ int providerBound(const std::function<int()>& role)
     std::println(stderr, "{}, so this job judged nothing: {}",
                  *stopped == FailureClass::providerRefused ? "the provider refused a request under its usage policy, which is not asked again" : "the provider stopped answering",
                  providerStopError());
-    (void)publishResult(std::format("{{\"failureClass\":\"{}\"}}", toString(*stopped)));
+    json::Writer w;
+    w.beginObject().kv("failureClass", toString(*stopped));
+    {
+        const std::scoped_lock lock(stopMutex);
+        if (!stopCall.empty()) w.kv("stoppedCall", stopCall);
+    }
+    w.endObject();
+    (void)publishResult(w.take());
     return 2;
 }
 
@@ -173,7 +184,8 @@ std::expected<ChatResult, std::string> ModelCalls::ask(const EngineProfile& engi
         recordVerdictInStore(writer_.get(), storeDir_, call.part, call.section, call.attempt, call.turn, why);
         return std::unexpected(std::move(why));
     }
-    auto reply = chatCompleteMessages(engine, sent, maxTokens, timeoutSec, combineDeltaSinks(also, feed->deltaSink()), guard);
+    ChatResult spent;
+    auto reply = chatCompleteMessages(engine, sent, maxTokens, timeoutSec, combineDeltaSinks(also, feed->deltaSink()), guard, &spent);
 
     const std::scoped_lock lock(mutex_);
     feed->finish(document_, "control", call.key, reply ? reply->promptTokens + reply->completionTokens : 0);
@@ -181,7 +193,12 @@ std::expected<ChatResult, std::string> ModelCalls::ask(const EngineProfile& engi
     if (paid || call.keep) std::filesystem::create_directories(replies_, ec);
     if (!reply) {
         if (paid) (void)sub0platform::writeFile(lost, reply.error() + "\n");
-        noteEngineError(reply.error());
+        noteEngineError(reply.error(), call.title);
+        if (providerStop(reply.error()) == FailureClass::providerRefused) {   // declined, and paid for: counted with what it says it cost
+            usage_.add(static_cast<double>(spent.promptTokens), static_cast<double>(spent.completionTokens), static_cast<double>(spent.cachedTokens),
+                       static_cast<double>(spent.cacheWriteTokens), spent.costUsd, "content_filter");
+            usage_.report();
+        }
         recordVerdictInStore(writer_.get(), storeDir_, call.part, call.section, call.attempt, call.turn, "the engine call failed: " + reply.error());
         return reply;
     }

@@ -30,6 +30,7 @@ struct Reply
     int pauseMs = 0;       ///< pause between events (an abort test needs the stream to be slow enough to cancel)
     int delayMs = 0;       ///< wait this long before answering at all (streamed or not): a slow engine
     int status = 200;      ///< another status is sent as an error body
+    std::string usage = {};  ///< the `usage` object of that error body, as a bridge sends for a call it paid for
     int predictedMs = 0;   ///< > 0: the reply carries `timings.predicted_ms` (the server's own decode time), as llama-server does
     bool oneWrite = false; ///< every content event leaves in one write, so a client reads them together (a slow or busy host does that to a stream)
 };
@@ -204,7 +205,7 @@ private:
         reply = script_(r, static_cast<int>(index));
         if (reply.delayMs > 0) std::this_thread::sleep_for(std::chrono::milliseconds(reply.delayMs));
         if (reply.status != 200) {
-            const std::string body = "{\"error\":\"" + jsonEscape(reply.content) + "\"}";
+            const std::string body = "{\"error\":\"" + jsonEscape(reply.content) + "\"" + (reply.usage.empty() ? std::string{} : ",\"usage\":" + reply.usage) + "}";
             sendAll(fd, "HTTP/1.1 " + std::to_string(reply.status) + " Error\r\nContent-Length: " + std::to_string(body.size()) + "\r\nConnection: close\r\n\r\n" + body);
             return;
         }

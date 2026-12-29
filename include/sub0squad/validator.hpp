@@ -86,8 +86,8 @@ struct ReadableChecks
 /// state its expectation is checked in, so a correction that adds, removes or reorders one checks another state under the same `covers`.
 [[nodiscard]] std::vector<std::string> rewrittenJourneys(std::string_view before, std::string_view after);
 
-/// `after` as the next version of the checks `before`, covering at least what `before` covered: `after` itself when it does; else `after` with each journey
-/// of `before` that covers what it dropped appended, their ids in `carried`; `before` whole when `after` cannot be read.
+/// `after` as the next version of the checks `before`, holding every journey of `before` whose id it does not replace: `after` itself when it does; else
+/// `after` with the others appended, their ids in `carried`; `before` whole when `after` cannot be read.
 [[nodiscard]] std::string keepCoverage(std::string_view before, std::string_view after, std::vector<std::string>& carried);
 
 /// The product's sources as one turn of validation is given them: every file whole when they all fit `room` tokens (at `charsPerToken`), else one view of
@@ -115,6 +115,10 @@ struct VisualReading
     std::string notRun;      ///< why the reply judged nothing
 };
 [[nodiscard]] VisualReading readVisualReview(const std::string& content, const std::string& finishReason);
+
+/// Takes a judged review's `findings` (`VisualReading::findings`) into those still `open` from earlier ones: a `minor` one fails no verdict and nothing
+/// repairs it, so each stays; a blocking or major one stands only while the latest review says it.
+void keepOpenFindings(std::vector<std::string>& open, const std::string& findings);
 
 /// `llm-validate --workflow-dir DIR --engine PROFILE --request TEXT [--validation-rounds N] [--repair-attempts N] [--max-tokens N] [--timeout SEC] [--drive-strict 0|1]`
 /// Exit 0 when all L1 + L2 + L3 tests and final delivery pass; 1 when unresolved integration/system defects remain; 2 on engine failure; 64 on usage error.

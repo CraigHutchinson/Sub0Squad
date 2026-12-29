@@ -335,6 +335,8 @@ def handler_for(bridge):
                     charge = gemini_cli.charge_of({"usage": error.usage, "listUsd": gemini_cli.prices.cost(base, error.usage) or 0.0})
                 record.update(error=error.kind, detail=str(error)[:300])
                 failed = (STATUS.get(error.kind, 502), {"error": f"{error.kind}: {error}"})
+                if error.kind == "provider_refused" and charge:   # paid for, so the squad counts it against its job
+                    failed[1]["usage"] = gemini_cli.openai_usage({"usage": error.usage, "listUsd": gemini_cli.prices.cost(base, error.usage) or 0.0})
             finally:
                 bridge.meter.end(charge)   # charged before the response goes out
                 bridge.note(record)

@@ -134,6 +134,8 @@ int main()
             CHECK(sub0squad::shotMoment("drive-view.dark.png", "page").contains("dark colour scheme"));
             CHECK(sub0squad::shotMoment("drive-view.narrow.png", "page").contains("360 px wide"));
             CHECK(sub0squad::shotMoment("drive-a.png", "page").contains("journey or step `a`"));
+            CHECK(sub0squad::shotMoment("drive-view.error.narrow.png", "page").contains("showing an error"));
+            CHECK(sub0squad::shotMoment("drive-view.png", "page").contains("journey or step `view`"));
             removeTree(shots);
         }
         // the brief's obligations with the leaves that own them; one nobody owns is said (calc-haiku-8: R1 "HTML, CSS and plain JavaScript")
@@ -384,6 +386,18 @@ int main()
         CHECK_EQ(sub0squad::keepCoverage(seven, merged, carried), merged);   // nothing dropped: the new version as written
         CHECK(carried.empty());
         CHECK_EQ(sub0squad::keepCoverage(seven, "{\"journeys\":[", carried), seven);   // unreadable: the earlier stands
+        // one journey per observable is not enough: a journey goes only when its id is replaced, whatever another claims to cover (calc-haiku-full-16)
+        const std::string other = R"({"journeys":[{"id":"sum","covers":["o9","o1","o11","journey:bare"],"expect":{"maxErrors":0}}]})";
+        CHECK(sub0squad::keepCoverage(seven, other, carried).contains("\"id\":\"load\""));
+        CHECK(carried == std::vector<std::string>({"load", "zero", "bare"}));
+    }
+    {   // what the reviews of every round left open reaches the enhancement, not the last one's alone (calc-haiku-full-16)
+        std::vector<std::string> open;
+        sub0squad::keepOpenFindings(open, "- VISUAL_FINDING | minor | a.png | grey border\n- VISUAL_FINDING | major | a.png | clipped\n");
+        sub0squad::keepOpenFindings(open, "- VISUAL_FINDING | minor | b.png | tight\n- VISUAL_FINDING | minor | a.png | grey border\n");
+        CHECK(open == std::vector<std::string>({"- VISUAL_FINDING | minor | a.png | grey border", "- VISUAL_FINDING | minor | b.png | tight"}));
+        sub0squad::keepOpenFindings(open, "");
+        CHECK_EQ(open.size(), std::size_t{2});
     }
     {   // a correction keeps what a person does in a journey: its expectation, selectors, typed text and waits may change, its actions may not (calc-haiku-8:
         // the check judge put typing and a click before "both inputs and the result are empty on load", and o8 still read proved)

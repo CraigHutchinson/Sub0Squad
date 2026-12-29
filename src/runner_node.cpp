@@ -579,6 +579,14 @@ const runStep = async (step, fails, notes) => {
     unread();
   }
 };
+// The journeys whose end state the dark and narrow views show: the fullest page one that did something left with no error marked, and with one.
+const views = {};
+const marksOf = () => page.eval(() => {
+  const seen = (e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(e).visibility !== 'hidden'; };
+  const marked = [...document.querySelectorAll('[aria-invalid="true"], [role="alert"], [class*="error" i], [id*="error" i]')]
+    .some((e) => seen(e) && (e.getAttribute('aria-invalid') === 'true' || e.innerText?.trim()));
+  return { marked, said: (document.body?.innerText || '').trim().length };
+});
 let traceRoom = 200;   // lines, over all failing journeys: a runaway ceiling, so a check file that fails throughout does not bury the report
 if (projectChecks && Array.isArray(projectChecks.journeys) && projectChecks.journeys.length > 0) {
   const jList = projectChecks.journeys;   // every one: a journey kept for what it covers is driven, never left on paper
@@ -699,6 +707,12 @@ if (projectChecks && Array.isArray(projectChecks.journeys) && projectChecks.jour
     } else if (typeof exp.maxErrors === 'number') aside.push('new errors: ' + (page.errors.length - errsBefore));
     } catch (e) { fails.push('the drive could not run this journey: ' + String(e && e.message || e).slice(0, 200)); }
     await page.screenshot('drive-' + jid + '.png');
+    if (did.length) {
+      const { marked, said } = await marksOf().catch(() => ({ said: -1 }));
+      const kind = marked ? 'error' : 'result';
+      const score = said + (fails.length ? 0 : 1e9);   // a journey that passed before one that did not
+      if (said >= 0 && !(views[kind]?.score >= score)) views[kind] = { score, index: jIdx, id: jid };
+    }
     journeyLines.push('check ' + jid + coversOf(j) + ': ' + (fails.length ? 'FAIL (' + fails.join('; ') + ')' : 'PASS'));
     const said = (list) => list.join(', ').replace(/[\r\n]+/g, ' ');
     if (!fails.length) {
@@ -754,21 +768,63 @@ await new Promise((r) => setTimeout(r, 700));
 await compare();
 const textAfter = await page.eval(() => (document.body?.innerText || '').trim());
 await page.screenshot('drive.png');
-// The same state as a reader in the dark colour scheme and one with a narrow window see it (calc-haiku-full-15: button labels split at 360 px went unseen).
+// A state as a reader in the dark colour scheme and one with a narrow window see it (calc-haiku-full-15: button labels split at 360 px went unseen): the one
+// a representative journey ends in, run again, and one with an error where a journey shows one; without journeys, the state the drive left (calc-haiku-full-16:
+// that was an empty field's message and no result). The controls' sizes are measured there, so that no reviewer estimates them from pixels.
 doing = 'looking at the page in the dark scheme and narrow';
 let viewsFault = '';
+const viewLines = [];
+const controlsAt = () => page.eval(() => {
+  const all = [...document.querySelectorAll('button, input, select, textarea, a[href], [role=button]')].map((e) => {
+    const r = e.getBoundingClientRect();
+    if (!r.width || !r.height || getComputedStyle(e).visibility === 'hidden') return null;
+    const label = (e.innerText || e.getAttribute('aria-label') || '').trim().replace(/\s+/g, ' ').slice(0, 20);
+    return e.tagName.toLowerCase() + (e.id ? '#' + e.id : label ? ' "' + label + '"' : '') + ' ' + Math.round(r.width) + 'x' + Math.round(r.height);
+  }).filter(Boolean);
+  return all.slice(0, 60).join(', ') + (all.length > 60 ? ' and ' + (all.length - 60) + ' more' : '');   // a runaway ceiling
+});
+const clicked = buttonsClicked;
 try {
   const shoot = async (file) => { await new Promise((r) => setTimeout(r, 300)); await page.screenshot(file); };
   const scheme = (value) => page.send('Emulation.setEmulatedMedia', { features: value ? [{ name: 'prefers-color-scheme', value }] : [] });
   const view = await page.eval(() => ({ w: window.innerWidth, h: window.innerHeight }));
   const sized = (width) => page.send('Emulation.setDeviceMetricsOverride', { width, height: view.h, deviceScaleFactor: 1, mobile: false });
-  await scheme('dark');
-  await shoot('drive-view.dark.png');
-  await scheme('');
-  await sized(360);
-  await shoot('drive-view.narrow.png');
-  await sized(view.w);
+  const look2 = async (stem, state) => {
+    const wide = await controlsAt();
+    await scheme('dark');
+    await shoot(stem + '.dark.png');
+    await scheme('');
+    await sized(360);
+    await shoot(stem + '.narrow.png');
+    const narrow = await controlsAt();
+    await sized(view.w);
+    viewLines.push('views: ' + stem + '.dark.png and ' + stem + '.narrow.png show ' + state);
+    if (wide) viewLines.push('controls ' + view.w + ' px wide (CSS px, width x height): ' + wide);
+    if (narrow) viewLines.push('controls 360 px wide: ' + narrow);
+  };
+  // The journey run again as it was, with those before it that it went on from.
+  const again = async (index) => {
+    const list = projectChecks.journeys;
+    let from = index;
+    const errorsSeen = page.errors.length;   // what running a journey again raises was reported when it first ran
+    while (from > 0 && list[from].freshPage === false) from--;
+    if (navigated) { await page.goto(startUrl); navigated = false; }
+    else await page.reload();
+    await new Promise((r) => setTimeout(r, 700));
+    for (const j of list.slice(from, index + 1))
+      for (const step of (j.steps || []).slice(0, 25))
+        if (!['screenshot', 'burst'].includes(step?.action)) await runStep(step, [], []).catch(() => {});
+    await new Promise((r) => setTimeout(r, 250));
+    page.errors.length = errorsSeen;
+  };
+  if (!views.result && !views.error) await look2('drive-view', 'the state `drive.png` shows');
+  if (views.result) { await again(views.result.index); await look2('drive-view', 'the state journey `' + views.result.id + '` ends in'); }
+  if (views.error) {
+    await again(views.error.index);
+    await look2(views.result ? 'drive-view.error' : 'drive-view', 'the state journey `' + views.error.id + '` ends in, with an error marked');
+  }
 } catch (e) { viewsFault = String(e && e.message || e).split('\n')[0]; }
+buttonsClicked = clicked;
 lines = ['drive: opened ' + opened, 'drive: errors: ' + page.errors.length + ', canvases: ' + before.length + ', buttons clicked: ' + buttonsClicked + ', domChanged: ' + (textAfter !== textBefore)];
 canvasCount = before.length;
 before.forEach((b, i) => {
@@ -779,6 +835,7 @@ before.forEach((b, i) => {
   const monoNote = b !== null && colorCounts[i] <= 2 ? ' (WARNING: canvas blank/monochrome, ' + colorCounts[i] + ' unique colors)' : (b !== null ? ' (' + colorCounts[i] + ' colors)' : '');
   lines.push('canvas ' + (i + 1) + ': ' + (b === null ? 'not judged (not shown)' : changed[i] ? 'changed' : 'never changed') + resNote + obsNote + monoNote);
 });
+lines.push(...viewLines);
 for (const jl of journeyLines) lines.push(jl);
 if (viewsFault) lines.push('views: the dark and narrow screenshots were not taken: ' + viewsFault);
 if (deadModules.length) lines.push('WARNING: unreachable/dead modules: ' + deadModules.join(', '));

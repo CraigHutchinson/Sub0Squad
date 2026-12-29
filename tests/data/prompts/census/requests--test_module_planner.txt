@@ -5573,7 +5573,7 @@ Numbers are whole numbers.
       "complexity": 1,
       "card": {
         "context": "c",
-        "contract": "alpha(n) returns n + 1",
+        "contract": "What follows is the contract of `dev-app-alpha`, which writes `src/app-alpha.js`. You write only `tests/app-alpha.test.mjs`, the tests of that contract.\n\nalpha(n) returns n + 1",
         "acceptance": [
           "the value is observed"
         ],
@@ -5641,7 +5641,7 @@ Numbers are whole numbers.
       "complexity": 1,
       "card": {
         "context": "c",
-        "contract": "beta(n) returns n * 2 and calls app.alpha.missing()",
+        "contract": "What follows is the contract of `dev-app-beta`, which writes `src/app-beta.js`, `index.html`. You write only `tests/app-beta.test.mjs`, the tests of that contract.\n\nbeta(n) returns n * 2 and calls app.alpha.missing()",
         "acceptance": [
           "the value is observed"
         ],
@@ -5716,7 +5716,7 @@ Numbers are whole numbers.
       "complexity": 1,
       "card": {
         "context": "c",
-        "contract": "gamma() returns 0",
+        "contract": "What follows is the contract of `dev-app-gamma`, which writes `src/app-gamma.js`. You write only `tests/app-gamma.test.mjs`, the tests of that contract.\n\ngamma() returns 0",
         "acceptance": [
           "the value is observed"
         ],
@@ -5948,7 +5948,7 @@ Numbers are whole numbers.
       "complexity": 1,
       "card": {
         "context": "c",
-        "contract": "alpha(n) returns n + 1",
+        "contract": "What follows is the contract of `dev-app-alpha`, which writes `src/app-alpha.js`. You write only `tests/app-alpha.test.mjs`, the tests of that contract.\n\nalpha(n) returns n + 1",
         "acceptance": [
           "the value is observed"
         ],
@@ -6016,7 +6016,7 @@ Numbers are whole numbers.
       "complexity": 1,
       "card": {
         "context": "c",
-        "contract": "beta(n) returns n * 2 and calls app.alpha.missing()",
+        "contract": "What follows is the contract of `dev-app-beta`, which writes `src/app-beta.js`, `index.html`. You write only `tests/app-beta.test.mjs`, the tests of that contract.\n\nbeta(n) returns n * 2 and calls app.alpha.missing()",
         "acceptance": [
           "the value is observed"
         ],
@@ -6091,7 +6091,7 @@ Numbers are whole numbers.
       "complexity": 1,
       "card": {
         "context": "c",
-        "contract": "gamma() returns 0",
+        "contract": "What follows is the contract of `dev-app-gamma`, which writes `src/app-gamma.js`. You write only `tests/app-gamma.test.mjs`, the tests of that contract.\n\ngamma() returns 0",
         "acceptance": [
           "the value is observed"
         ],
@@ -6280,7 +6280,7 @@ Numbers are whole numbers.
       "complexity": 1,
       "card": {
         "context": "c",
-        "contract": "alpha(n) returns n + 1",
+        "contract": "What follows is the contract of `dev-app-alpha`, which writes `src/app-alpha.js`. You write only `tests/app-alpha.test.mjs`, the tests of that contract.\n\nalpha(n) returns n + 1",
         "acceptance": [
           "the value is observed"
         ],
@@ -6348,7 +6348,7 @@ Numbers are whole numbers.
       "complexity": 1,
       "card": {
         "context": "c",
-        "contract": "beta(n) returns n * 2 and calls app.alpha.missing()",
+        "contract": "What follows is the contract of `dev-app-beta`, which writes `src/app-beta.js`, `index.html`. You write only `tests/app-beta.test.mjs`, the tests of that contract.\n\nbeta(n) returns n * 2 and calls app.alpha.missing()",
         "acceptance": [
           "the value is observed"
         ],
@@ -6423,7 +6423,7 @@ Numbers are whole numbers.
       "complexity": 1,
       "card": {
         "context": "c",
-        "contract": "gamma() returns 0",
+        "contract": "What follows is the contract of `dev-app-gamma`, which writes `src/app-gamma.js`. You write only `tests/app-gamma.test.mjs`, the tests of that contract.\n\ngamma() returns 0",
         "acceptance": [
           "the value is observed"
         ],
@@ -6612,7 +6612,7 @@ Numbers are whole numbers.
       "complexity": 1,
       "card": {
         "context": "c",
-        "contract": "alpha(n) returns n + 1",
+        "contract": "What follows is the contract of `dev-app-alpha`, which writes `src/app-alpha.js`. You write only `tests/app-alpha.test.mjs`, the tests of that contract.\n\nalpha(n) returns n + 1",
         "acceptance": [
           "the value is observed"
         ],
@@ -6680,7 +6680,7 @@ Numbers are whole numbers.
       "complexity": 1,
       "card": {
         "context": "c",
-        "contract": "beta(n) returns n * 2 and calls app.alpha.missing()",
+        "contract": "What follows is the contract of `dev-app-beta`, which writes `src/app-beta.js`, `index.html`. You write only `tests/app-beta.test.mjs`, the tests of that contract.\n\nbeta(n) returns n * 2 and calls app.alpha.missing()",
         "acceptance": [
           "the value is observed"
         ],
@@ -6755,7 +6755,7 @@ Numbers are whole numbers.
       "complexity": 1,
       "card": {
         "context": "c",
-        "contract": "gamma() returns 0",
+        "contract": "What follows is the contract of `dev-app-gamma`, which writes `src/app-gamma.js`. You write only `tests/app-gamma.test.mjs`, the tests of that contract.\n\ngamma() returns 0",
         "acceptance": [
           "the value is observed"
         ],
@@ -6945,7 +6945,7 @@ Numbers are whole numbers.
       "complexity": 1,
       "card": {
         "context": "c",
-        "contract": "alpha(n) returns n + 1",
+        "contract": "What follows is the contract of `dev-app-alpha`, which writes `src/app-alpha.js`. You write only `tests/app-alpha.test.mjs`, the tests of that contract.\n\nalpha(n) returns n + 1",
         "acceptance": [
           "the value is observed"
         ],
@@ -7013,7 +7013,7 @@ Numbers are whole numbers.
       "complexity": 1,
       "card": {
         "context": "c",
-        "contract": "beta(n) returns n * 2 and calls app.alpha.missing()",
+        "contract": "What follows is the contract of `dev-app-beta`, which writes `src/app-beta.js`, `index.html`. You write only `tests/app-beta.test.mjs`, the tests of that contract.\n\nbeta(n) returns n * 2 and calls app.alpha.missing()",
         "acceptance": [
           "the value is observed"
         ],
@@ -7088,7 +7088,7 @@ Numbers are whole numbers.
       "complexity": 1,
       "card": {
         "context": "c",
-        "contract": "gamma() returns 0",
+        "contract": "What follows is the contract of `dev-app-gamma`, which writes `src/app-gamma.js`. You write only `tests/app-gamma.test.mjs`, the tests of that contract.\n\ngamma() returns 0",
         "acceptance": [
           "the value is observed"
         ],
@@ -7275,7 +7275,7 @@ Numbers are whole numbers.
       "complexity": 1,
       "card": {
         "context": "c",
-        "contract": "alpha(n) returns n + 1",
+        "contract": "What follows is the contract of `dev-app-alpha`, which writes `src/app-alpha.js`. You write only `tests/app-alpha.test.mjs`, the tests of that contract.\n\nalpha(n) returns n + 1",
         "acceptance": [
           "the value is observed"
         ],
@@ -7343,7 +7343,7 @@ Numbers are whole numbers.
       "complexity": 1,
       "card": {
         "context": "c",
-        "contract": "beta(n) returns n * 2 and calls app.alpha.missing()",
+        "contract": "What follows is the contract of `dev-app-beta`, which writes `src/app-beta.js`, `index.html`. You write only `tests/app-beta.test.mjs`, the tests of that contract.\n\nbeta(n) returns n * 2 and calls app.alpha.missing()",
         "acceptance": [
           "the value is observed"
         ],
@@ -7497,7 +7497,7 @@ Split: write
       "complexity": 1,
       "card": {
         "context": "c",
-        "contract": "tally::next(int n) returns n + 1",
+        "contract": "What follows is the contract of `dev-app-tally`, which writes `src/app-tally.cpp`, `src/words.cpp`, `src/old.cpp`. You write only `tests/app-tally.test.cpp`, the tests of that contract.\n\ntally::next(int n) returns n + 1",
         "acceptance": [
           "next(1) is 2"
         ],
@@ -7634,7 +7634,7 @@ Split: write
       "complexity": 1,
       "card": {
         "context": "c",
-        "contract": "tally::next(int n) returns n + 1, and wraps",
+        "contract": "What follows is the contract of `dev-app-tally`, which writes `src/app-tally.cpp`, `src/words.cpp`. You write only `tests/app-tally.test.cpp`, the tests of that contract.\n\ntally::next(int n) returns n + 1, and wraps",
         "acceptance": [
           "next(1) is 2"
         ],
@@ -7784,7 +7784,7 @@ Supplied files (in every workspace, read only: do not recreate them; what they p
       "complexity": 1,
       "card": {
         "context": "c",
-        "contract": "alpha(n) returns n + 1",
+        "contract": "What follows is the contract of `dev-app-alpha`, which writes `src/app-alpha.js`. You write only `tests/app-alpha.test.mjs`, the tests of that contract.\n\nalpha(n) returns n + 1",
         "acceptance": [
           "the value is observed"
         ],
@@ -7852,7 +7852,7 @@ Supplied files (in every workspace, read only: do not recreate them; what they p
       "complexity": 1,
       "card": {
         "context": "c",
-        "contract": "beta(n) returns n * 2",
+        "contract": "What follows is the contract of `dev-app-beta`, which writes `src/app-beta.js`, `index.html`. You write only `tests/app-beta.test.mjs`, the tests of that contract.\n\nbeta(n) returns n * 2",
         "acceptance": [
           "the value is observed"
         ],
@@ -8000,7 +8000,7 @@ Supplied files (in every workspace, read only: do not recreate them; what they p
       "complexity": 1,
       "card": {
         "context": "c",
-        "contract": "alpha(n) returns n plus one hundred",
+        "contract": "What follows is the contract of `dev-app-alpha`, which writes `src/app-alpha.js`. You write only `tests/app-alpha.test.mjs`, the tests of that contract.\n\nalpha(n) returns n plus one hundred",
         "acceptance": [
           "the value is observed"
         ],
@@ -8068,7 +8068,7 @@ Supplied files (in every workspace, read only: do not recreate them; what they p
       "complexity": 1,
       "card": {
         "context": "c",
-        "contract": "beta(n) returns n * 2",
+        "contract": "What follows is the contract of `dev-app-beta`, which writes `src/app-beta.js`, `index.html`. You write only `tests/app-beta.test.mjs`, the tests of that contract.\n\nbeta(n) returns n * 2",
         "acceptance": [
           "the value is observed"
         ],
@@ -8224,7 +8224,7 @@ Kit: web/app@1
       "complexity": 1,
       "card": {
         "context": "c",
-        "contract": "alpha(n) returns n + 1",
+        "contract": "What follows is the contract of `dev-app-alpha`, which writes `src/app-alpha.js`. You write only `tests/app-alpha.test.mjs`, the tests of that contract.\n\nalpha(n) returns n + 1",
         "acceptance": [
           "the value is observed"
         ],
@@ -8292,7 +8292,7 @@ Kit: web/app@1
       "complexity": 1,
       "card": {
         "context": "c",
-        "contract": "beta(n) returns n * 2",
+        "contract": "What follows is the contract of `dev-app-beta`, which writes `src/app-beta.js`, `index.html`. You write only `tests/app-beta.test.mjs`, the tests of that contract.\n\nbeta(n) returns n * 2",
         "acceptance": [
           "the value is observed"
         ],
@@ -8462,7 +8462,7 @@ Split: write
       "complexity": 1,
       "card": {
         "context": "c",
-        "contract": "alpha(n) returns n + 1",
+        "contract": "What follows is the contract of `dev-app-alpha`, which writes `src/app-alpha.js`. You write only `tests/app-alpha.test.mjs`, the tests of that contract.\n\nalpha(n) returns n + 1",
         "acceptance": [
           "the value is observed"
         ],
@@ -8530,7 +8530,7 @@ Split: write
       "complexity": 1,
       "card": {
         "context": "c",
-        "contract": "index.html has #a and its only script is src='./src/app-beta.js'",
+        "contract": "What follows is the contract of `dev-app-page`, which writes `index.html`. You write only `tests/app-page.test.mjs`, the tests of that contract.\n\nindex.html has #a and its only script is src='./src/app-beta.js'",
         "acceptance": [
           "the page shows #a"
         ],
@@ -8603,7 +8603,7 @@ Split: write
       "complexity": 1,
       "card": {
         "context": "c",
-        "contract": "beta(n) returns n * 2",
+        "contract": "What follows is the contract of `dev-app-beta`, which writes `src/app-beta.js`. You write only `tests/app-beta.test.mjs`, the tests of that contract.\n\nbeta(n) returns n * 2",
         "acceptance": [
           "the value is observed"
         ],
@@ -8772,7 +8772,7 @@ Split: write
       "complexity": 1,
       "card": {
         "context": "c",
-        "contract": "alpha(n) returns n + 1",
+        "contract": "What follows is the contract of `dev-app-alpha`, which writes `src/app-alpha.js`. You write only `tests/app-alpha.test.mjs`, the tests of that contract.\n\nalpha(n) returns n + 1",
         "acceptance": [
           "the value is observed"
         ],
@@ -8840,7 +8840,7 @@ Split: write
       "complexity": 1,
       "card": {
         "context": "c",
-        "contract": "index.html has #a and its only script is src='./src/app-beta.js'",
+        "contract": "What follows is the contract of `dev-app-page`, which writes `index.html`. You write only `tests/app-page.test.mjs`, the tests of that contract.\n\nindex.html has #a and its only script is src='./src/app-beta.js'",
         "acceptance": [
           "the page shows #a"
         ],
@@ -8913,7 +8913,7 @@ Split: write
       "complexity": 1,
       "card": {
         "context": "c",
-        "contract": "beta(n) returns n * 2",
+        "contract": "What follows is the contract of `dev-app-beta`, which writes `src/app-beta.js`. You write only `tests/app-beta.test.mjs`, the tests of that contract.\n\nbeta(n) returns n * 2",
         "acceptance": [
           "the value is observed"
         ],
@@ -9071,7 +9071,7 @@ Split: write - one function
       "complexity": 1,
       "card": {
         "context": "c",
-        "contract": "alpha(n) returns n + 1",
+        "contract": "What follows is the contract of `dev-app-alpha`, which writes `src/app-alpha.js`, `index.html`. You write only `tests/app-alpha.test.mjs`, the tests of that contract.\n\nalpha(n) returns n + 1",
         "acceptance": [
           "the value is observed"
         ],
@@ -9228,7 +9228,7 @@ Split: write - one function
       "complexity": 1,
       "card": {
         "context": "c",
-        "contract": "alpha(n) returns n + 1",
+        "contract": "What follows is the contract of `dev-app-alpha`, which writes `src/app-alpha.js`, `index.html`. You write only `tests/app-alpha.test.mjs`, the tests of that contract.\n\nalpha(n) returns n + 1",
         "acceptance": [
           "the value is observed"
         ],
@@ -9300,7 +9300,7 @@ Split: write - one function
       "complexity": 1,
       "card": {
         "context": "c",
-        "contract": "beta(n) returns n * 2",
+        "contract": "What follows is the contract of `dev-app-beta`, which writes `src/app-beta.js`. You write only `tests/app-beta.test.mjs`, the tests of that contract.\n\nbeta(n) returns n * 2",
         "acceptance": [
           "the value is observed"
         ],
@@ -9459,7 +9459,7 @@ Split: write - one function
       "complexity": 1,
       "card": {
         "context": "c",
-        "contract": "alpha(n) returns n + 1",
+        "contract": "What follows is the contract of `dev-app-alpha`, which writes `src/app-alpha.js`. You write only `tests/app-alpha.test.mjs`, the tests of that contract.\n\nalpha(n) returns n + 1",
         "acceptance": [
           "the value is observed"
         ],
@@ -9527,7 +9527,7 @@ Split: write - one function
       "complexity": 1,
       "card": {
         "context": "c",
-        "contract": "ui() wires the page",
+        "contract": "What follows is the contract of `dev-app-ui`, which writes `src/app-ui.js`, `index.html`. You write only `tests/app-ui.test.mjs`, the tests of that contract.\n\nui() wires the page",
         "acceptance": [
           "the value is observed"
         ],
@@ -9697,7 +9697,7 @@ Split: write - one function
       "complexity": 1,
       "card": {
         "context": "c",
-        "contract": "alpha(n) returns n + 1 and is called once at load",
+        "contract": "What follows is the contract of `dev-app-alpha`, which writes `src/app-alpha.js`. You write only `tests/app-alpha.test.mjs`, the tests of that contract.\n\nalpha(n) returns n + 1 and is called once at load",
         "acceptance": [
           "the value is observed"
         ],
@@ -9765,7 +9765,7 @@ Split: write - one function
       "complexity": 1,
       "card": {
         "context": "c",
-        "contract": "beta(n) returns n * 2",
+        "contract": "What follows is the contract of `dev-app-beta`, which writes `src/app-beta.js`, `index.html`. You write only `tests/app-beta.test.mjs`, the tests of that contract.\n\nbeta(n) returns n * 2",
         "acceptance": [
           "the value is observed"
         ],
@@ -9932,7 +9932,7 @@ Split: write - one function
       "complexity": 1,
       "card": {
         "context": "c",
-        "contract": "alpha(n) returns n + 1 and is called once at load",
+        "contract": "What follows is the contract of `dev-app-alpha`, which writes `src/app-alpha.js`. You write only `tests/app-alpha.test.mjs`, the tests of that contract.\n\nalpha(n) returns n + 1 and is called once at load",
         "acceptance": [
           "the value is observed"
         ],
@@ -10000,7 +10000,7 @@ Split: write - one function
       "complexity": 1,
       "card": {
         "context": "c",
-        "contract": "beta(n) returns n * 2",
+        "contract": "What follows is the contract of `dev-app-beta`, which writes `src/app-beta.js`, `index.html`. You write only `tests/app-beta.test.mjs`, the tests of that contract.\n\nbeta(n) returns n * 2",
         "acceptance": [
           "the value is observed"
         ],
@@ -10170,7 +10170,7 @@ Split: write - one function
       "complexity": 1,
       "card": {
         "context": "c",
-        "contract": "alpha(n) returns n + 1 metres",
+        "contract": "What follows is the contract of `dev-app-alpha`, which writes `src/app-alpha.js`. You write only `tests/app-alpha.test.mjs`, the tests of that contract.\n\nalpha(n) returns n + 1 metres",
         "acceptance": [
           "the value is observed"
         ],
@@ -10238,7 +10238,7 @@ Split: write - one function
       "complexity": 1,
       "card": {
         "context": "c",
-        "contract": "beta(n) returns n * 2",
+        "contract": "What follows is the contract of `dev-app-beta`, which writes `src/app-beta.js`, `index.html`. You write only `tests/app-beta.test.mjs`, the tests of that contract.\n\nbeta(n) returns n * 2",
         "acceptance": [
           "the value is observed"
         ],
@@ -10408,7 +10408,7 @@ Split: write - one function
       "complexity": 1,
       "card": {
         "context": "c",
-        "contract": "alpha(n) returns n + 1",
+        "contract": "What follows is the contract of `dev-app-alpha`, which writes `src/app-alpha.js`. You write only `tests/app-alpha.test.mjs`, the tests of that contract.\n\nalpha(n) returns n + 1",
         "acceptance": [
           "the value is observed"
         ],
@@ -10476,7 +10476,7 @@ Split: write - one function
       "complexity": 1,
       "card": {
         "context": "c",
-        "contract": "beta(n) returns n * 2, a number",
+        "contract": "What follows is the contract of `dev-app-beta`, which writes `src/app-beta.js`, `index.html`. You write only `tests/app-beta.test.mjs`, the tests of that contract.\n\nbeta(n) returns n * 2, a number",
         "acceptance": [
           "the value is observed"
         ],
@@ -10648,7 +10648,7 @@ Split: write - one function
       "complexity": 1,
       "card": {
         "context": "c",
-        "contract": "alpha(n) returns n + 1",
+        "contract": "What follows is the contract of `dev-app-alpha`, which writes `src/app-alpha.js`. You write only `tests/app-alpha.test.mjs`, the tests of that contract.\n\nalpha(n) returns n + 1",
         "acceptance": [
           "the value is observed"
         ],
@@ -10716,7 +10716,7 @@ Split: write - one function
       "complexity": 1,
       "card": {
         "context": "c",
-        "contract": "beta(n) returns n * 2",
+        "contract": "What follows is the contract of `dev-app-beta`, which writes `src/app-beta.js`, `index.html`. You write only `tests/app-beta.test.mjs`, the tests of that contract.\n\nbeta(n) returns n * 2",
         "acceptance": [
           "the value is observed"
         ],
@@ -10887,7 +10887,7 @@ Split: write - one function
       "complexity": 1,
       "card": {
         "context": "c",
-        "contract": "alpha(n) returns n + 1",
+        "contract": "What follows is the contract of `dev-app-alpha`, which writes `src/app-alpha.js`. You write only `tests/app-alpha.test.mjs`, the tests of that contract.\n\nalpha(n) returns n + 1",
         "acceptance": [
           "the value is observed"
         ],
@@ -10955,7 +10955,7 @@ Split: write - one function
       "complexity": 1,
       "card": {
         "context": "c",
-        "contract": "beta(n) returns n * 2",
+        "contract": "What follows is the contract of `dev-app-beta`, which writes `src/app-beta.js`, `index.html`. You write only `tests/app-beta.test.mjs`, the tests of that contract.\n\nbeta(n) returns n * 2",
         "acceptance": [
           "the value is observed"
         ],
@@ -11122,7 +11122,7 @@ Split: write - one function
       "complexity": 1,
       "card": {
         "context": "c",
-        "contract": "alpha(n) returns n + 1",
+        "contract": "What follows is the contract of `dev-app-alpha`, which writes `src/app-alpha.js`. You write only `tests/app-alpha.test.mjs`, the tests of that contract.\n\nalpha(n) returns n + 1",
         "acceptance": [
           "the value is observed"
         ],
@@ -11190,7 +11190,7 @@ Split: write - one function
       "complexity": 1,
       "card": {
         "context": "c",
-        "contract": "beta(n) returns n * 2",
+        "contract": "What follows is the contract of `dev-app-beta`, which writes `src/app-beta.js`, `index.html`. You write only `tests/app-beta.test.mjs`, the tests of that contract.\n\nbeta(n) returns n * 2",
         "acceptance": [
           "the value is observed"
         ],
@@ -11360,7 +11360,7 @@ Split: write - one function
       "complexity": 1,
       "card": {
         "context": "c",
-        "contract": "alpha(n) returns n + 1",
+        "contract": "What follows is the contract of `dev-app-alpha`, which writes `src/app-alpha.js`. You write only `tests/app-alpha.test.mjs`, the tests of that contract.\n\nalpha(n) returns n + 1",
         "acceptance": [
           "the value is observed"
         ],
@@ -11428,7 +11428,7 @@ Split: write - one function
       "complexity": 1,
       "card": {
         "context": "c",
-        "contract": "beta(n) returns n * 2",
+        "contract": "What follows is the contract of `dev-app-beta`, which writes `src/app-beta.js`, `index.html`. You write only `tests/app-beta.test.mjs`, the tests of that contract.\n\nbeta(n) returns n * 2",
         "acceptance": [
           "the value is observed"
         ],
@@ -11601,7 +11601,7 @@ Split: write - one function
       "complexity": 1,
       "card": {
         "context": "c",
-        "contract": "alpha(n) returns n + 1",
+        "contract": "What follows is the contract of `dev-app-alpha`, which writes `src/app-alpha.js`. You write only `tests/app-alpha.test.mjs`, the tests of that contract.\n\nalpha(n) returns n + 1",
         "acceptance": [
           "the value is observed"
         ],
@@ -11669,7 +11669,7 @@ Split: write - one function
       "complexity": 1,
       "card": {
         "context": "c",
-        "contract": "beta(n) returns n * 2",
+        "contract": "What follows is the contract of `dev-app-beta`, which writes `src/app-beta.js`, `index.html`. You write only `tests/app-beta.test.mjs`, the tests of that contract.\n\nbeta(n) returns n * 2",
         "acceptance": [
           "the value is observed"
         ],
@@ -11839,7 +11839,7 @@ Split: write - one function
       "complexity": 1,
       "card": {
         "context": "c",
-        "contract": "alpha(n) returns n + 1",
+        "contract": "What follows is the contract of `dev-app-alpha`, which writes `src/app-alpha.js`. You write only `tests/app-alpha.test.mjs`, the tests of that contract.\n\nalpha(n) returns n + 1",
         "acceptance": [
           "the value is observed"
         ],
@@ -11907,7 +11907,7 @@ Split: write - one function
       "complexity": 1,
       "card": {
         "context": "c",
-        "contract": "beta(n) returns n * 2",
+        "contract": "What follows is the contract of `dev-app-beta`, which writes `src/app-beta.js`, `index.html`. You write only `tests/app-beta.test.mjs`, the tests of that contract.\n\nbeta(n) returns n * 2",
         "acceptance": [
           "the value is observed"
         ],
@@ -12077,7 +12077,7 @@ Split: write - one function
       "complexity": 1,
       "card": {
         "context": "c",
-        "contract": "alpha(n) returns n + 1",
+        "contract": "What follows is the contract of `dev-app-alpha`, which writes `src/app-alpha.js`. You write only `tests/app-alpha.test.mjs`, the tests of that contract.\n\nalpha(n) returns n + 1",
         "acceptance": [
           "the value is observed"
         ],
@@ -12145,7 +12145,7 @@ Split: write - one function
       "complexity": 1,
       "card": {
         "context": "c",
-        "contract": "beta(n) returns n * 2",
+        "contract": "What follows is the contract of `dev-app-beta`, which writes `src/app-beta.js`, `index.html`. You write only `tests/app-beta.test.mjs`, the tests of that contract.\n\nbeta(n) returns n * 2",
         "acceptance": [
           "the value is observed"
         ],
@@ -12315,7 +12315,7 @@ Split: write - one function
       "complexity": 1,
       "card": {
         "context": "c",
-        "contract": "alpha(n) returns n + 1, the result",
+        "contract": "What follows is the contract of `dev-app-alpha`, which writes `src/app-alpha.js`. You write only `tests/app-alpha.test.mjs`, the tests of that contract.\n\nalpha(n) returns n + 1, the result",
         "acceptance": [
           "the value is observed"
         ],
@@ -12383,7 +12383,7 @@ Split: write - one function
       "complexity": 1,
       "card": {
         "context": "c",
-        "contract": "beta(n) returns n * 2",
+        "contract": "What follows is the contract of `dev-app-beta`, which writes `src/app-beta.js`, `index.html`. You write only `tests/app-beta.test.mjs`, the tests of that contract.\n\nbeta(n) returns n * 2",
         "acceptance": [
           "the value is observed"
         ],
@@ -12550,7 +12550,7 @@ Split: write - one function
       "complexity": 1,
       "card": {
         "context": "c",
-        "contract": "alpha(n) returns n plus one hundred",
+        "contract": "What follows is the contract of `dev-app-alpha`, which writes `src/app-alpha.js`. You write only `tests/app-alpha.test.mjs`, the tests of that contract.\n\nalpha(n) returns n plus one hundred",
         "acceptance": [
           "the value is observed"
         ],
@@ -12618,7 +12618,7 @@ Split: write - one function
       "complexity": 1,
       "card": {
         "context": "c",
-        "contract": "beta(n) returns n * 2",
+        "contract": "What follows is the contract of `dev-app-beta`, which writes `src/app-beta.js`, `index.html`. You write only `tests/app-beta.test.mjs`, the tests of that contract.\n\nbeta(n) returns n * 2",
         "acceptance": [
           "the value is observed"
         ],
@@ -12789,7 +12789,7 @@ Split: write - one function
       "complexity": 1,
       "card": {
         "context": "c",
-        "contract": "alpha(n) returns n + 1",
+        "contract": "What follows is the contract of `dev-app-alpha`, which writes `src/app-alpha.js`. You write only `tests/app-alpha.test.mjs`, the tests of that contract.\n\nalpha(n) returns n + 1",
         "acceptance": [
           "the value is observed"
         ],
@@ -12857,7 +12857,7 @@ Split: write - one function
       "complexity": 1,
       "card": {
         "context": "c",
-        "contract": "beta(n) returns n * 2",
+        "contract": "What follows is the contract of `dev-app-beta`, which writes `src/app-beta.js`, `index.html`. You write only `tests/app-beta.test.mjs`, the tests of that contract.\n\nbeta(n) returns n * 2",
         "acceptance": [
           "the value is observed"
         ],
@@ -12931,7 +12931,7 @@ Split: write - one function
       "complexity": 1,
       "card": {
         "context": "c",
-        "contract": "gamma() returns 0",
+        "contract": "What follows is the contract of `dev-app-gamma`, which writes `src/app-gamma.js`. You write only `tests/app-gamma.test.mjs`, the tests of that contract.\n\ngamma() returns 0",
         "acceptance": [
           "the value is observed"
         ],
@@ -13107,7 +13107,7 @@ Numbers are whole numbers.
       "complexity": 1,
       "card": {
         "context": "c",
-        "contract": "alpha(n) returns n + 1",
+        "contract": "What follows is the contract of `dev-app-alpha`, which writes `src/app-alpha.js`. You write only `tests/app-alpha.test.mjs`, the tests of that contract.\n\nalpha(n) returns n + 1",
         "acceptance": [
           "the value is observed"
         ],
@@ -13175,7 +13175,7 @@ Numbers are whole numbers.
       "complexity": 1,
       "card": {
         "context": "c",
-        "contract": "beta(n) returns n * 2",
+        "contract": "What follows is the contract of `dev-app-beta`, which writes `src/app-beta.js`, `index.html`. You write only `tests/app-beta.test.mjs`, the tests of that contract.\n\nbeta(n) returns n * 2",
         "acceptance": [
           "the value is observed"
         ],
@@ -13354,7 +13354,7 @@ Kit: web/app@1
       "complexity": 1,
       "card": {
         "context": "c",
-        "contract": "alpha(n) returns n + 1",
+        "contract": "What follows is the contract of `dev-app-alpha`, which writes `src/app-alpha.js`. You write only `tests/app-alpha.test.mjs`, the tests of that contract.\n\nalpha(n) returns n + 1",
         "acceptance": [
           "the value is observed"
         ],
@@ -13422,7 +13422,7 @@ Kit: web/app@1
       "complexity": 1,
       "card": {
         "context": "c",
-        "contract": "beta(n) returns n * 2",
+        "contract": "What follows is the contract of `dev-app-beta`, which writes `src/app-beta.js`, `index.html`. You write only `tests/app-beta.test.mjs`, the tests of that contract.\n\nbeta(n) returns n * 2",
         "acceptance": [
           "the value is observed"
         ],
@@ -13596,7 +13596,7 @@ Kit: web/app@1
       "complexity": 1,
       "card": {
         "context": "c",
-        "contract": "alpha(n) returns n + 1",
+        "contract": "What follows is the contract of `dev-app-alpha`, which writes `src/app-alpha.js`. You write only `tests/app-alpha.test.mjs`, the tests of that contract.\n\nalpha(n) returns n + 1",
         "acceptance": [
           "the value is observed"
         ],
@@ -13664,7 +13664,7 @@ Kit: web/app@1
       "complexity": 1,
       "card": {
         "context": "c",
-        "contract": "beta(n) returns n * 2",
+        "contract": "What follows is the contract of `dev-app-beta`, which writes `src/app-beta.js`, `index.html`. You write only `tests/app-beta.test.mjs`, the tests of that contract.\n\nbeta(n) returns n * 2",
         "acceptance": [
           "the value is observed"
         ],
@@ -13837,7 +13837,7 @@ A result has exactly one of three shapes.
       "complexity": 1,
       "card": {
         "context": "c",
-        "contract": "alpha(n) returns n + 1",
+        "contract": "What follows is the contract of `dev-app-alpha`, which writes `src/app-alpha.js`. You write only `tests/app-alpha.test.mjs`, the tests of that contract.\n\nalpha(n) returns n + 1",
         "acceptance": [
           "the value is observed"
         ],
@@ -13905,7 +13905,7 @@ A result has exactly one of three shapes.
       "complexity": 1,
       "card": {
         "context": "c",
-        "contract": "beta(n) returns n * 2",
+        "contract": "What follows is the contract of `dev-app-beta`, which writes `src/app-beta.js`, `index.html`. You write only `tests/app-beta.test.mjs`, the tests of that contract.\n\nbeta(n) returns n * 2",
         "acceptance": [
           "the value is observed"
         ],
@@ -14081,7 +14081,7 @@ A result has exactly one of three shapes.
       "complexity": 1,
       "card": {
         "context": "c",
-        "contract": "alpha(n) returns n + 1",
+        "contract": "What follows is the contract of `dev-app-alpha`, which writes `src/app-alpha.js`. You write only `tests/app-alpha.test.mjs`, the tests of that contract.\n\nalpha(n) returns n + 1",
         "acceptance": [
           "the value is observed"
         ],
@@ -14149,7 +14149,7 @@ A result has exactly one of three shapes.
       "complexity": 1,
       "card": {
         "context": "c",
-        "contract": "beta(n) returns n * 2",
+        "contract": "What follows is the contract of `dev-app-beta`, which writes `src/app-beta.js`, `index.html`. You write only `tests/app-beta.test.mjs`, the tests of that contract.\n\nbeta(n) returns n * 2",
         "acceptance": [
           "the value is observed"
         ],
@@ -14325,7 +14325,7 @@ A result has exactly one of three shapes.
       "complexity": 1,
       "card": {
         "context": "c",
-        "contract": "alpha(n) returns n + 1",
+        "contract": "What follows is the contract of `dev-app-alpha`, which writes `src/app-alpha.js`. You write only `tests/app-alpha.test.mjs`, the tests of that contract.\n\nalpha(n) returns n + 1",
         "acceptance": [
           "the value is observed"
         ],
@@ -14393,7 +14393,7 @@ A result has exactly one of three shapes.
       "complexity": 1,
       "card": {
         "context": "c",
-        "contract": "beta(n) returns n * 2",
+        "contract": "What follows is the contract of `dev-app-beta`, which writes `src/app-beta.js`, `index.html`. You write only `tests/app-beta.test.mjs`, the tests of that contract.\n\nbeta(n) returns n * 2",
         "acceptance": [
           "the value is observed"
         ],
@@ -14570,7 +14570,7 @@ A result has exactly one of three shapes.
       "complexity": 1,
       "card": {
         "context": "c",
-        "contract": "alpha(n) returns n + 1",
+        "contract": "What follows is the contract of `dev-app-alpha`, which writes `src/app-alpha.js`. You write only `tests/app-alpha.test.mjs`, the tests of that contract.\n\nalpha(n) returns n + 1",
         "acceptance": [
           "the value is observed"
         ],
@@ -14638,7 +14638,7 @@ A result has exactly one of three shapes.
       "complexity": 1,
       "card": {
         "context": "c",
-        "contract": "beta(n) returns n * 2",
+        "contract": "What follows is the contract of `dev-app-beta`, which writes `src/app-beta.js`, `index.html`. You write only `tests/app-beta.test.mjs`, the tests of that contract.\n\nbeta(n) returns n * 2",
         "acceptance": [
           "the value is observed"
         ],
@@ -14814,7 +14814,7 @@ A result has exactly one of three shapes.
       "complexity": 1,
       "card": {
         "context": "c",
-        "contract": "alpha(n) returns n + 1",
+        "contract": "What follows is the contract of `dev-app-alpha`, which writes `src/app-alpha.js`. You write only `tests/app-alpha.test.mjs`, the tests of that contract.\n\nalpha(n) returns n + 1",
         "acceptance": [
           "the value is observed"
         ],
@@ -14882,7 +14882,7 @@ A result has exactly one of three shapes.
       "complexity": 1,
       "card": {
         "context": "c",
-        "contract": "beta(n) returns n * 2",
+        "contract": "What follows is the contract of `dev-app-beta`, which writes `src/app-beta.js`, `index.html`. You write only `tests/app-beta.test.mjs`, the tests of that contract.\n\nbeta(n) returns n * 2",
         "acceptance": [
           "the value is observed"
         ],
@@ -15058,7 +15058,7 @@ A result has exactly one of two shapes.
       "complexity": 1,
       "card": {
         "context": "c",
-        "contract": "alpha(n) returns n + 1",
+        "contract": "What follows is the contract of `dev-app-alpha`, which writes `src/app-alpha.js`. You write only `tests/app-alpha.test.mjs`, the tests of that contract.\n\nalpha(n) returns n + 1",
         "acceptance": [
           "the value is observed"
         ],
@@ -15126,7 +15126,7 @@ A result has exactly one of two shapes.
       "complexity": 1,
       "card": {
         "context": "c",
-        "contract": "beta(n) returns n * 2",
+        "contract": "What follows is the contract of `dev-app-beta`, which writes `src/app-beta.js`, `index.html`. You write only `tests/app-beta.test.mjs`, the tests of that contract.\n\nbeta(n) returns n * 2",
         "acceptance": [
           "the value is observed"
         ],
@@ -15299,7 +15299,7 @@ Numbers are whole numbers.
       "complexity": 1,
       "card": {
         "context": "c",
-        "contract": "alpha(n) returns n + 1",
+        "contract": "What follows is the contract of `dev-app-alpha`, which writes `src/app-alpha.js`. You write only `tests/app-alpha.test.mjs`, the tests of that contract.\n\nalpha(n) returns n + 1",
         "acceptance": [
           "the value is observed"
         ],
@@ -15367,7 +15367,7 @@ Numbers are whole numbers.
       "complexity": 1,
       "card": {
         "context": "c",
-        "contract": "beta(n) returns n * 2",
+        "contract": "What follows is the contract of `dev-app-beta`, which writes `src/app-beta.js`, `index.html`. You write only `tests/app-beta.test.mjs`, the tests of that contract.\n\nbeta(n) returns n * 2",
         "acceptance": [
           "the value is observed"
         ],
@@ -15541,7 +15541,7 @@ Kit: web/app@1
       "complexity": 1,
       "card": {
         "context": "c",
-        "contract": "alpha(n) returns n + 1",
+        "contract": "What follows is the contract of `dev-app-alpha`, which writes `src/app-alpha.js`. You write only `tests/app-alpha.test.mjs`, the tests of that contract.\n\nalpha(n) returns n + 1",
         "acceptance": [
           "the value is observed"
         ],
@@ -15609,7 +15609,7 @@ Kit: web/app@1
       "complexity": 1,
       "card": {
         "context": "c",
-        "contract": "beta(n) returns n * 2",
+        "contract": "What follows is the contract of `dev-app-beta`, which writes `src/app-beta.js`, `index.html`. You write only `tests/app-beta.test.mjs`, the tests of that contract.\n\nbeta(n) returns n * 2",
         "acceptance": [
           "the value is observed"
         ],
@@ -15782,7 +15782,7 @@ Split: write
       "complexity": 1,
       "card": {
         "context": "c",
-        "contract": "keys(n) returns n",
+        "contract": "What follows is the contract of `dev-app-page-keys`, which writes `src/app-page-keys.js`. You write only `tests/app-page-keys.test.mjs`, the tests of that contract.\n\nkeys(n) returns n",
         "acceptance": [
           "the value is observed"
         ],
@@ -15850,7 +15850,7 @@ Split: write
       "complexity": 1,
       "card": {
         "context": "c",
-        "contract": "view(n) returns n",
+        "contract": "What follows is the contract of `dev-app-page-view`, which writes `src/app-page-view.js`, `index.html`. You write only `tests/app-page-view.test.mjs`, the tests of that contract.\n\nview(n) returns n",
         "acceptance": [
           "the value is observed"
         ],
@@ -16024,7 +16024,7 @@ Split: write
       "complexity": 1,
       "card": {
         "context": "c",
-        "contract": "keys(n) returns n",
+        "contract": "What follows is the contract of `dev-app-page-keys`, which writes `src/app-page-keys.js`. You write only `tests/app-page-keys.test.mjs`, the tests of that contract.\n\nkeys(n) returns n",
         "acceptance": [
           "the value is observed"
         ],
@@ -16092,7 +16092,7 @@ Split: write
       "complexity": 1,
       "card": {
         "context": "c",
-        "contract": "view(n) returns n",
+        "contract": "What follows is the contract of `dev-app-page-view`, which writes `src/app-page-view.js`. You write only `tests/app-page-view.test.mjs`, the tests of that contract.\n\nview(n) returns n",
         "acceptance": [
           "the value is observed"
         ],
@@ -16163,7 +16163,7 @@ Split: write
       "complexity": 1,
       "card": {
         "context": "c",
-        "contract": "mount(root) puts the parts in the page",
+        "contract": "What follows is the contract of `dev-app-page`, which writes `src/app-page.js`, `index.html`. You write only `tests/app-page.test.mjs`, the tests of that contract.\n\nmount(root) puts the parts in the page",
         "acceptance": [
           "the value is observed"
         ],

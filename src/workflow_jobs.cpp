@@ -511,21 +511,26 @@ int failoversApplied(const WorkflowRecord& wf, const std::string& item, int atte
     return n;
 }
 
-std::optional<FailureClass> jobFailureClass(const JobRecord& job)
+namespace {
+/// A text field of the job's published result; empty when it has none.
+std::string resultField(const JobRecord& job, std::string_view key)
 {
-    if (job.exitJson.find("\"failureClass\"") == std::string::npos) return std::nullopt;
-    std::optional<FailureClass> out;
+    if (job.exitJson.find("\"" + std::string{key} + "\"") == std::string::npos) return {};
+    std::string out;
     try {
         json::withObject(job.exitJson, [&](simdjson::ondemand::object& obj) {
             for (auto f : obj) {
                 if (json::keyOf(f) != "result") continue;
                 for (auto g : f.value().get_object())
-                    if (json::keyOf(g) == "failureClass") out = parseFailureClass(json::toString(g.value()));
+                    if (json::keyOf(g) == key) out = json::toString(g.value());
             }
         });
-    } catch (const simdjson::simdjson_error&) { return std::nullopt; }
+    } catch (const simdjson::simdjson_error&) { return {}; }
     return out;
 }
+}  // namespace
+
+std::optional<FailureClass> jobFailureClass(const JobRecord& job) { return parseFailureClass(resultField(job, "failureClass")); }
 
 bool voidsTaskAttempt(const JobRecord& job)
 {
@@ -1065,6 +1070,14 @@ bool advanceJobStep(const WorkflowRecord& wf, const Mine& mine, const WorkflowSe
     const JobRecord* latest = nullptr;
     for (const JobRecord* job : mine.all)
         if (job->spec.item.empty() && job->spec.role == p.step) latest = job;
+    // A refusal under the provider's usage policy: nothing in the harness is broken, and the same request would be refused again.
+    if (latest && latest->state == JobState::failed && jobFailureClass(*latest) == FailureClass::providerRefused) {
+        const std::string call = resultField(*latest, "stoppedCall");
+        out.push_back(finish(WorkflowState::paused, "stage '" + name + "' stopped: " + std::string{toString(FailureClass::providerRefused)} +
+                             ": the model's provider refused " + (call.empty() ? "a request of step '" + p.step + "'" : "the request of `" + call + "`") +
+                             " under its usage policy; it needs the owner's decision (there is nothing to repair), then `sub0squad project resume " + wf.id + "`"));
+        return true;
+    }
     if (latest && faultedByHarness(*latest)) {
         out.push_back(finish(WorkflowState::paused, "stage '" + name + "' has an infrastructure fault; repair it, then `sub0squad project resume " + wf.id + "`"));
         return true;

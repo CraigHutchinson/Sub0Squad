@@ -20,6 +20,10 @@ namespace sub0squad {
 /// `kit` is the parent item's kit (test suffix, style, runner); nullptr: the built-in kit the fragment names.
 [[nodiscard]] std::vector<std::string> completeDivision(Plan& fragment, const WorkItem& parent, const KitManifest* kit = nullptr);
 
+/// The contract a test card carries: the developer card's, said to be `developer`'s, which writes its files, so that an instruction in it ("Write index.html
+/// only") is never read as the test author's, who writes `testFile` alone.
+[[nodiscard]] std::string testsContract(const WorkItem& developer, const std::string& testFile);
+
 /// The test paths visible to an architect choosing a flexible division: originally reachable, same-kit, accepted dependency files and immutable given tests,
 /// pinned to their owner, contract revision, accepted pass and content. The architect records this JSON alongside the proposed fragment.
 [[nodiscard]] std::expected<std::string, std::string> divisionTestEvidence(const Plan& plan, const std::string& parentId, const std::filesystem::path& workflowDir);

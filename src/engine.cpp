@@ -327,6 +327,7 @@ struct RawCapture
     int status = 0;
     bool stream = false, brokeOff = false;
     std::string raw;
+    ChatResult spent;   ///< the `usage` of an error body
 };
 
 /// Every completion ends with its reason. One that does not was dropped on its way, and what arrived is no answer: taken for one, half a review passed.
@@ -357,6 +358,19 @@ void readUsage(simdjson::ondemand::object usage, ChatResult& r)
         else if (uk == "completion_tokens") r.completionTokens = static_cast<long>(uv.get_int64());
         else if (uk == "cost_usd") r.costUsd = uv.get_double();
     }
+}
+
+void readErrorUsage(const std::string& body, ChatResult& r)
+{
+    try {
+        json::withObject(body, [&](simdjson::ondemand::object& obj) {
+            for (auto f : obj) {
+                if (std::string_view{f.unescaped_key()} != "usage") continue;
+                simdjson::ondemand::object usage;
+                if (!f.value().get_object().get(usage)) readUsage(usage, r);
+            }
+        });
+    } catch (const simdjson::simdjson_error&) {}   // not JSON: it says nothing of a cost
 }
 
 /// llama.cpp's `timings`: prefill and decode time, and the prompt tokens its slot already held.
@@ -460,6 +474,7 @@ std::expected<ChatResult, std::string> streamChat(const EngineProfile& e, const 
     raw.status = *status;
     if (*status != 200) {
         if (!wantRaw) raw.raw = errorBody;
+        readErrorUsage(errorBody, raw.spent);
         return std::unexpected("engine returned HTTP " + std::to_string(*status) + ": " + errorBody.substr(0, 300));
     }
     if (aborted) r.finishReason = "aborted";
@@ -554,7 +569,7 @@ std::string encodeImageDataUri(const std::filesystem::path& path)
     return std::string{"data:"} + mime + ";base64," + b64;
 }
 
-std::expected<ChatResult, std::string> chatCompleteMessages(const EngineProfile& e, const std::vector<ChatMessage>& messages, int maxTokens, int timeoutSec, const DeltaSink& sink, const StreamGuard& guard)
+std::expected<ChatResult, std::string> chatCompleteMessages(const EngineProfile& e, const std::vector<ChatMessage>& messages, int maxTokens, int timeoutSec, const DeltaSink& sink, const StreamGuard& guard, ChatResult* spent)
 {
     json::Writer w;
     w.beginObject().kv("model", e.model).key("messages").beginArray();
@@ -596,6 +611,7 @@ std::expected<ChatResult, std::string> chatCompleteMessages(const EngineProfile&
         const std::int64_t asked = utcMs();
         auto reply = sink || guard ? streamChat(e, body, timeoutSec, sink, guard, raw, wantRaw) : wholeChat(e, body, timeoutSec, raw);
         captureCall(e, body, asked, reply, raw, wantRaw);
+        if (spent) *spent = raw.spent;
         if (reply || reply.error().find("quota") != std::string::npos) return reply;
         if (e.leavesMachine() && (raw.brokeOff || raw.status == 500 || raw.status == 502 || raw.status == 503 || raw.status == 504) && faults < 2) {
             std::this_thread::sleep_for(std::chrono::seconds{5 << (2 * faults++)});   // 5 s, then 20 s
@@ -618,7 +634,10 @@ std::expected<ChatResult, std::string> wholeChat(const EngineProfile& e, const s
     raw.status = resp->status;
     raw.stream = false;
     raw.raw = resp->body;
-    if (resp->status != 200) return std::unexpected("engine returned HTTP " + std::to_string(resp->status) + ": " + resp->body.substr(0, 300));
+    if (resp->status != 200) {
+        readErrorUsage(resp->body, raw.spent);
+        return std::unexpected("engine returned HTTP " + std::to_string(resp->status) + ": " + resp->body.substr(0, 300));
+    }
     ChatResult r;
     try {
         json::withObject(resp->body, [&](simdjson::ondemand::object& obj) {

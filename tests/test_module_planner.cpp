@@ -21,6 +21,10 @@
 #include <utility>
 #include <vector>
 #include <sstream>
+#ifndef _WIN32
+#include <unistd.h>
+#endif
+#include "sub0platform/process.hpp"
 
 using namespace sub0squad;
 namespace fs = std::filesystem;
@@ -216,7 +220,10 @@ int main()
         CHECK(requests.size() == 3 && about(requests[2], "app.alpha") && requests[2].last().contains("`dev-app-beta` needs from this module") &&
               requests[2].last().contains("STEP, the amount added, in units"));
         const auto plan = Plan::fromJson(slurp(d / "plan.json"));
-        CHECK(plan && plan->find("test-app-beta")->card.contract == "beta(n) returns n * 2" && plan->find("dev-app-beta")->card.contract == "beta(n) returns n * 2");
+        CHECK(plan && plan->find("dev-app-beta")->card.contract == "beta(n) returns n * 2");
+        // the test card says whose contract it holds, so that "write this file only" in it is never read as the test author's (calc-haiku-full-16)
+        CHECK(plan && plan->find("test-app-beta")->card.contract ==
+                          "What follows is the contract of `dev-app-beta`, which writes `src/app-beta.js`, `index.html`. You write only `tests/app-beta.test.mjs`, the tests of that contract.\n\nbeta(n) returns n * 2");
         removeTree(d);
     }
     {   // a module whose card cannot be made costs that module only: the other is kept for the next run, and the refused reply is shown back to its author
@@ -658,6 +665,45 @@ int main()
         CHECK_EQ(reviews.load(), 1);
         removeTree(d);
     }
+#ifndef _WIN32
+    {   // a refused card call ends the job: it is counted with what it cost, and the modules the stop skips are neither asked nor blamed (emberwake-haiku-full-2)
+        const fs::path d = makeTempDir("module-cards-refused-call");
+        fake::Engine engine([&](const fake::Request&, int) {
+            fake::Reply refused{"provider_refused: refused under its usage policy"};
+            refused.usage = R"({"prompt_tokens":90,"completion_tokens":0,"cost_usd":0.25})";
+            refused.status = 422;
+            return refused;
+        });
+        const auto a = args(d, engine);
+        std::FILE *events = std::tmpfile(), *said = std::tmpfile();
+        sub0platform::setEnvironment("SUB0SQUAD_EVENT_FD", std::to_string(fileno(events)));
+        sub0platform::setEnvironment("SUB0SQUAD_RUN_DIR", d.string());
+        std::fflush(stderr);
+        const int kept = dup(2);
+        dup2(fileno(said), 2);
+        const int code = runLlmPlanner(a);
+        std::fflush(stderr);
+        dup2(kept, 2);
+        close(kept);
+        sub0platform::unsetEnvironment("SUB0SQUAD_EVENT_FD");
+        sub0platform::unsetEnvironment("SUB0SQUAD_RUN_DIR");
+        const auto read = [](std::FILE* f) {
+            std::string out;
+            std::rewind(f);
+            for (int c; (c = std::fgetc(f)) != EOF;) out += static_cast<char>(c);
+            std::fclose(f);
+            return out;
+        };
+        const std::string metrics = read(events), errors = read(said);
+        CHECK_EQ(code, 2);
+        CHECK_EQ(engine.requests().size(), std::size_t{1});
+        CHECK(errors.contains("per-module 'app.alpha' failed") && !errors.contains("'app.beta' failed"));
+        CHECK(!metrics.contains("planning app.beta"));
+        CHECK(metrics.contains("\"calls.refused\",\"value\":1") && metrics.contains("\"cost.usd\",\"value\":0.25"));
+        CHECK(slurp(d / "result.json").contains("\"stoppedCall\":\"planner app.alpha\""));
+        removeTree(d);
+    }
+#endif
     {   // a revision is shown its whole items and stubs, and a card field it leaves out stays as it was; an empty list clears one
         const fs::path d = makeTempDir("module-cards-amended");
         const auto noted = [&](std::string reply) {
@@ -686,7 +732,7 @@ int main()
         const WorkItem *tester = plan ? plan->find("test-app-beta") : nullptr, *developer = plan ? plan->find("dev-app-beta") : nullptr;
         CHECK(tester && developer);
         if (tester && developer) {
-            CHECK(tester->card.notes.empty() && tester->card.contract == "beta(n) returns n * 2, a number" && tester->card.examples.size() == 3);   // the developer card's, as amended
+            CHECK(tester->card.notes.empty() && tester->card.contract.contains("contract of `dev-app-beta`") && tester->card.contract.ends_with("beta(n) returns n * 2, a number") && tester->card.examples.size() == 3);   // the developer card's, as amended
             CHECK(developer->card.notes == std::vector<std::string>{"mind the sign"} && developer->card.contract == "beta(n) returns n * 2, a number");
             CHECK(developer->card.context == "c" && developer->card.examples.size() == 3 && developer->card.acceptance.front() == "the value is observed");
         }

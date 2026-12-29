@@ -1,5 +1,6 @@
 // A plan too large to be read at once, as the requests that judge it: folded, then in parts.
 #include "planner_impl.hpp"
+#include "sub0squad/division.hpp"
 
 #include "sub0squad/design.hpp"
 #include "sub0squad/planner.hpp"
@@ -64,6 +65,7 @@ Plan folded(Plan plan)
         const std::string& theirs = dev->card.contract;
         if (mine.empty()) continue;
         const std::string only = missingFrom(mine, theirs), lacks = missingFrom(theirs, mine);
+        if (mine == testsContract(*dev, test.files.empty() ? std::string{} : test.files.front())) { test.card.contract = same; continue; }
         std::string said = same;
         if (!only.empty()) said += "; this card also says: " + only;
         if (!lacks.empty()) said += "; this card does not say: " + lacks;

@@ -44,7 +44,8 @@ struct ModelCall
 [[nodiscard]] std::optional<FailureClass> providerStopped();
 /// The error the calls of a stopped job get without being made; empty while none is stopped.
 [[nodiscard]] std::string providerStopError();
-void noteEngineError(const std::string& error);
+/// `call` is the title of the call that met `error`, said in the job's result (`stoppedCall`).
+void noteEngineError(const std::string& error, const std::string& call = {});
 [[nodiscard]] int providerBound(const std::function<int()>& role);
 
 /// The same refusal this often in a row ends a loop: its author has twice answered the same way, so asking again changes nothing.

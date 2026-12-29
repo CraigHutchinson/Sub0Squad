@@ -195,6 +195,7 @@ class Served(Fixture):
     def refusal(self, body, headers=None):
         with self.assertRaises(urllib.error.HTTPError) as caught:
             self.post(body, headers)
+        self.refused_body = json.loads(caught.exception.read() or b"{}")
         return caught.exception.code
 
 
@@ -277,6 +278,7 @@ class BridgeTest(Served):
 
     def test_a_providers_refusal_is_its_own_status_and_is_logged_with_what_it_cost(self):
         self.assertEqual(self.refusal({"messages": [{"role": "user", "content": "POLICY"}]}), 422)
+        self.assertEqual(self.refused_body["usage"]["cost_usd"], 0.25)   # the squad counts it against its job
         row = json.loads((self.root / "calls.jsonl").read_text().splitlines()[-1])
         self.assertEqual((row["error"], row["input"], row["cacheWrite"], row["cacheRead"], row["output"]), ("provider_refused", 1000, 2000, 3000, 400))
         self.assertIn("provider refused", row["detail"])

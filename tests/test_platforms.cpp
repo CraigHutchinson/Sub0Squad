@@ -427,6 +427,26 @@ int main()
                 CHECK_EQ(wide("drive-view.narrow.png"), 360);
                 CHECK(slurp(shown / "product" / "drive.png") != slurp(shown / "product" / "drive-view.dark.png"));
                 CHECK(broken.find("nothing is not defined") != std::string::npos);
+                {   // the views show a computed result and an error, not whatever the last journey left, with the controls measured (calc-haiku-full-16)
+                    const fs::path d = makeTempDir("platform-web-states");
+                    recorded::put(d / "plan.json", planJson);
+                    adoptKits(d);
+                    CHECK(sub0squad::amendAccepted(d, "test-page", "tests/page.test.mjs", "import test from 'node:test';\ntest('t', () => {});\n", "test").has_value());
+                    CHECK(sub0squad::amendAccepted(d, "dev-page", "index.html",
+                                                   "<!doctype html><title>os</title><input id=a><button id=go style='width:80px;height:44px'>go</button><p id=out></p><p id=err role=alert></p>"
+                                                   "<script>go.onclick = () => { const n = Number(a.value || 'x'); out.textContent = Number.isNaN(n) ? '' : 'the answer is ' + n * 2; "
+                                                   "err.textContent = Number.isNaN(n) ? 'no' : ''; };</script>\n", "test").has_value());
+                    recorded::put(d / "project-checks.json",
+                                  R"({"schema":"project-checks-1","journeys":[{"id":"sum","steps":[{"action":"type","selector":"#a","text":"4"},{"action":"click","selector":"#go"}],"expect":{}},)"
+                                  R"({"id":"bad","steps":[{"action":"type","selector":"#a","text":"q"},{"action":"click","selector":"#go"}],"expect":{}},)"
+                                  R"({"id":"idle","steps":[{"action":"click","selector":"#a"}],"expect":{}}]})");
+                    CHECK_EQ(integrated(d, {"--drive", "1"}), 0);
+                    const std::string said = slurp(d / "drive.txt");
+                    CHECK(said.contains("views: drive-view.dark.png and drive-view.narrow.png show the state journey `sum` ends in"));
+                    CHECK(said.contains("views: drive-view.error.dark.png and drive-view.error.narrow.png show the state journey `bad` ends in"));
+                    CHECK(said.contains("button#go 80x44") && said.contains("controls 360 px wide: "));
+                    CHECK(fs::exists(d / "product" / "drive-view.error.narrow.png"));
+                }
                 // A page that never finishes was not checked: asked for strictly, that is no pass; asked for as a report, it is said and costs nothing.
                 const auto hangs = [&](const std::string& strict) {
                     const fs::path d = makeTempDir("platform-web-drive");

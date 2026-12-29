@@ -10,6 +10,7 @@
 #include "job_args.hpp"
 #include "json_util.hpp"
 #include "sub0squad/base_product.hpp"
+#include "sub0squad/division.hpp"
 #include "sub0squad/event_channel.hpp"
 #include "sub0squad/plan_lint.hpp"
 #include "sub0squad/plan_scaffold.hpp"
@@ -403,10 +404,10 @@ int planPerModule(PlanningRun& run)
             di.deps = reqDeps;
             if (isEntry && !std::ranges::contains(di.files, entryFile)) di.files.push_back(entryFile);
             // One contract and one set of examples a module, the developer card's: two copies written apart differ, and the code is then built to one and
-            // tested against the other. An author that wrote either on the test card alone is taken at its word.
+            // tested against the other. An author that wrote either on the test card alone is taken at its word. The test card says whose the contract is.
             if (di.card.contract.empty()) di.card.contract = ti.card.contract;
             if (di.card.examples.empty()) di.card.examples = ti.card.examples;
-            ti.card.contract = di.card.contract;
+            ti.card.contract = testsContract(di, testFile);
             ti.card.examples = di.card.examples;
             {   // what is missing from the pair, all of it at once
                 std::string lacking;
@@ -467,6 +468,10 @@ int planPerModule(PlanningRun& run)
         int sameErrCount = 0, timesRefused = 0;
         bool hollowAsked = false;
         for (int attempt = 1; attempt <= 6; ++attempt) {
+            if (agent::providerStopped()) {   // nothing more is asked: a module the stop skips is neither counted nor blamed
+                if (attempt == 1) return false;
+                break;
+            }
             std::vector<ChatMessage> msgs{{"system", modSysPrompt}, {"user", mUser}};
             if (!refused.empty()) {
                 msgs.push_back({"assistant", refused});
@@ -518,7 +523,7 @@ int planPerModule(PlanningRun& run)
         std::vector<char> written(batch.size(), 0);
         parallelFor(batch.size(), workers, [&](std::size_t pos) {
             const auto& [idx, notes] = batch[pos];
-            { std::scoped_lock lk(sharedMu); events::progress(static_cast<int>(pos), static_cast<int>(batch.size()), "planning " + design->modules[idx].id); }
+            if (!agent::providerStopped()) { std::scoped_lock lk(sharedMu); events::progress(static_cast<int>(pos), static_cast<int>(batch.size()), "planning " + design->modules[idx].id); }
             if (authorOne(idx, notes)) written[pos] = 1;
             else ok.store(false, std::memory_order_relaxed);   // the others are still authored
         });

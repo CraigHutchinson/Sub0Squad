@@ -91,11 +91,13 @@ using DeltaSink = std::function<void(std::string_view content, std::string_view 
 using StreamGuard = std::function<bool(const std::string& contentSoFar)>;
 /// One non-streaming chat completion over a whole conversation (the agent's verify-and-repair loop continues the same conversation, so the
 /// server can reuse its cache of the shared prefix). Sampling comes from the profile. `timeoutSec` bounds the whole call.
+/// `spent` is given the `usage` a failed reply's error body reports (a bridge's refusal is paid for): no answer, and still a cost.
 /// With a `sink` the request streams (server-sent events) and the sink sees every piece as it arrives, so a watcher can read the text while it is being
 /// generated; the returned ChatResult is the same as without streaming (full text, finish reason, token counts, timings). With a `guard` the request
 /// also streams, and is cancelled as soon as the guard says so.
 [[nodiscard]] std::expected<ChatResult, std::string> chatCompleteMessages(const EngineProfile& engine, const std::vector<ChatMessage>& messages, int maxTokens, int timeoutSec,
-                                                                          const DeltaSink& sink = {}, const StreamGuard& guard = {});
+                                                                          const DeltaSink& sink = {}, const StreamGuard& guard = {},
+                                                                          ChatResult* spent = nullptr);
 /// What one call may write, and which limit decided it.
 struct ReplyBudget
 {

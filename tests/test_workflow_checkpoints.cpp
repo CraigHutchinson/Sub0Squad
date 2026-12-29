@@ -236,6 +236,19 @@ int main()
             CHECK(actions.size() == 1 && actions[0].kind == WorkflowAction::Kind::startJob && actions[0].job.role == "planner");
         }
     }
+    { // A refusal under the provider's policy is no fault of the infrastructure: the note says what was refused and that the owner decides (emberwake-haiku-full-2).
+        Sim s = startSim();
+        auto actions = s.step();
+        const auto ids = s.run(actions);
+        CHECK(ids.size() == 1);
+        if (ids.size() == 1) {
+            s.finishJob(ids[0], JobState::failed, R"({"code":2,"result":{"failureClass":"provider_refused","stoppedCall":"planner app.alpha"}})");
+            actions = s.step();
+            CHECK(actions.size() == 1 && actions[0].kind == WorkflowAction::Kind::finish && actions[0].finalState == WorkflowState::paused);
+            const std::string note = actions.empty() ? std::string{} : actions[0].note;
+            CHECK(note.contains("provider_refused") && note.contains("`planner app.alpha`") && note.contains("owner's decision") && !note.contains("infrastructure"));
+        }
+    }
     { // The state × verb table: every verb on every state, the refusals name what does act, and `resume` also re-opens a cancelled workflow.
         const WorkflowState states[] = {WorkflowState::running, WorkflowState::awaitingPlan, WorkflowState::paused, WorkflowState::succeeded, WorkflowState::failed, WorkflowState::cancelled};
         const WorkflowVerb verbs[] = {WorkflowVerb::pause, WorkflowVerb::resume, WorkflowVerb::retry, WorkflowVerb::cancel};

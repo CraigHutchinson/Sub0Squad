@@ -4,6 +4,7 @@
 #include "sub0squad/node.hpp"
 #include "sub0squad/kit_snapshot.hpp"
 #include "sub0squad/paths.hpp"
+#include "sub0squad/prompts.hpp"
 #include "sub0canvas/content_id.hpp"
 #include "sub0platform/file.hpp"
 #include "json_util.hpp"
@@ -14,6 +15,14 @@
 #include <set>
 
 namespace sub0squad {
+
+std::string testsContract(const WorkItem& developer, const std::string& testFile)
+{
+    std::string files;
+    for (const std::string& file : developer.files)
+        if (file != testFile) files += (files.empty() ? "`" : ", `") + file + "`";
+    return renderPrompt("planner/tests-contract", {{"dev", developer.id}, {"files", files}, {"test", testFile}, {"contract", developer.card.contract}});
+}
 
 std::vector<std::string> completeDivision(Plan& fragment, const WorkItem& parent, const KitManifest* kit)
 {
@@ -71,7 +80,7 @@ std::vector<std::string> completeDivision(Plan& fragment, const WorkItem& parent
             t.deps = dev.deps;
             t.complexity = 2;
             t.card.context = "Tests for the part '" + dev.id + "' of the division of '" + parent.id + "'. Write only " + testFile + ".";
-            t.card.contract = dev.card.contract;
+            t.card.contract = testsContract(dev, testFile);
             t.card.acceptance = {"at least 4 focused tests of the contract in " + testFile, "the tests fail against the stub"};
             t.card.notes = {"Output only " + testFile};
             t.gate.tests = {testFile};

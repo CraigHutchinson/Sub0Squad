@@ -288,8 +288,11 @@ std::vector<std::pair<std::string, std::string>> collectDriveImages(const fs::pa
 std::string shotMoment(std::string_view file, std::string_view noun)
 {
     if (file == "drive.png") return "the " + std::string{noun} + " as the whole drive left it, after its last step (not its first state)";
-    if (file == "drive-view.dark.png") return "the same state as `drive.png`, in the dark colour scheme";
-    if (file == "drive-view.narrow.png") return "the same state as `drive.png`, in a window 360 px wide";
+    if (file.starts_with("drive-view.") && (file.ends_with(".dark.png") || file.ends_with(".narrow.png"))) {
+        const std::string state = file.contains(".error.") ? "a state showing an error" : "the state";
+        const std::string_view seen = file.ends_with(".dark.png") ? "in the dark colour scheme" : "in a window 360 px wide";
+        return state + " that drive.txt's `views:` line names, " + std::string{seen};
+    }
     if (file.starts_with("drive-") && file.ends_with(".png")) return "journey or step `" + std::string{file.substr(6, file.size() - 10)} + "`, when it ended";
     return "a screenshot";
 }
@@ -579,12 +582,11 @@ std::string keepCoverage(std::string_view before, std::string_view after, std::v
         for (const CheckJourney& journey : earlier->journeys) carried.push_back(journey.id);
         return std::string{before};
     }
-    std::set<std::string> covered = answeredBy(*later);
     std::vector<std::string> journeys;
     for (const CheckJourney& journey : later->journeys) journeys.push_back(journey.raw);
     for (const CheckJourney& journey : earlier->journeys) {
-        if (std::ranges::all_of(journey.covers, [&](const std::string& key) { return covered.contains(key); })) continue;
-        covered.insert(journey.covers.begin(), journey.covers.end());
+        // Replaced by its id, or written again as it was: every other one stays, whatever else claims what it covers (calc-haiku-full-16).
+        if (std::ranges::any_of(later->journeys, [&](const CheckJourney& now) { return journey.id.empty() ? now.raw == journey.raw : now.id == journey.id; })) continue;
         journeys.push_back(journey.raw);
         carried.push_back(journey.id);
     }
@@ -651,6 +653,14 @@ VisualReading readVisualReview(const std::string& content, const std::string& fi
     out.passed = !(verdictFail || hasMajorOrBlocking);
     if (!out.passed && out.severityScore == 0) out.severityScore = 1;
     return out;
+}
+
+void keepOpenFindings(std::vector<std::string>& open, const std::string& findings)
+{
+    std::erase_if(open, [](const std::string& line) { return visualFindingSeverity(line) != "minor"; });
+    std::istringstream in(findings);
+    for (std::string line; std::getline(in, line);)
+        if (!line.empty() && !std::ranges::contains(open, line)) open.push_back(line);
 }
 
 static int llmValidator(const std::vector<std::string>& args)
@@ -848,6 +858,7 @@ static int llmValidator(const std::vector<std::string>& args)
     // `disputed`: the findings of an earlier review, with why the repair engineer found nothing to repair in them; the reviewer judges again knowing both.
     std::string judged;                 // what the last verdict was given on: the turn and every screenshot
     VisualReviewOutcome judgedOutcome;
+    std::vector<std::string> openFindings;   // of every round so far, for the enhancement to act on
     const auto runVisualReview = [&](const std::string& tag, const std::string& disputed = {}) -> VisualReviewOutcome {
         VisualReviewOutcome out;
         const auto imgs = collectDriveImages(project);
@@ -898,6 +909,7 @@ static int llmValidator(const std::vector<std::string>& args)
         out.passed = read.passed;
         out.severityScore = read.severityScore;
         out.findings = read.findings;
+        keepOpenFindings(openFindings, out.findings);
         if (runStore && !out.passed) {
             const std::string vik = "issues/visual-" + tag;
             sub0canvas::ItemInput iss;
@@ -1075,7 +1087,7 @@ static int llmValidator(const std::vector<std::string>& args)
             for (const auto& b : blocks) {
                 if (l1Tests.contains(b.path)) { leftOut(b, "the audit rewrote a module's own test, which only its item may change"); continue; }
                 if (b.path == "project-checks.json") {
-                    // A later version keeps what the earlier covered: the journeys the audit left out that covered something no new one does stay.
+                    // A later version keeps every earlier journey the audit did not replace by its id.
                     const ReadableChecks readable = readableChecks(b.content, surface.kind);
                     for (const std::string& why : readable.refused) {
                         leftOut(b, "a step the drive cannot read: " + why);
@@ -1085,7 +1097,7 @@ static int llmValidator(const std::vector<std::string>& args)
                     const std::string checks = keepCoverage(files::slurp(project / "project-checks.json"), readable.text, carried);
                     if (!carried.empty()) {
                         keptJourneys.insert(keptJourneys.end(), carried.begin(), carried.end());
-                        std::println(stderr, "llm-validate: the audit's project checks dropped {} journey(s) that covered what no new one does; kept", carried.size());
+                        std::println(stderr, "llm-validate: the audit's project checks left out {} earlier journey(s); kept", carried.size());
                     }
                     files::writeFile(project / "project-checks.json", checks);
                     (void)keepArtefact(dir, artefact::projectChecks, {}, checks, "validator");
@@ -1146,7 +1158,7 @@ static int llmValidator(const std::vector<std::string>& args)
         for (const auto& path : correctedChecks) reportMd << "- Corrected a check that disagreed with the brief: `" << path << "`\n";
         if (updatedProjectChecks) reportMd << "- Updated `project-checks.json` (scriptable UI journeys & visual rubric)\n";
         if (!keptJourneys.empty()) {
-            reportMd << "- Kept journeys the update dropped, which covered what no new journey does:";
+            reportMd << "- Kept earlier journeys the update left out:";
             for (const auto& id : keptJourneys) reportMd << " `" << (id.empty() ? std::string{"(no id)"} : id) << "`";
             reportMd << "\n";
         }
@@ -1467,10 +1479,12 @@ static int llmValidator(const std::vector<std::string>& args)
         if (!finalVis.findings.empty()) reportMd << finalVis.findings;
         reportMd << "\n";
         if (!finalVis.passed && driveStrict) ++unresolvedCount;
-        // Persist any visual findings (including `minor` aesthetic findings from a passing verdict) so the enhancement stage can act on them.
-        if (!finalVis.findings.empty()) (void)files::writeFile(dir / "visual-findings.txt", finalVis.findings);
-        else { std::error_code vec; fs::remove(dir / "visual-findings.txt", vec); }
     }
+    // What the reviews of every round left open (`minor` findings of a passing verdict among them), for the enhancement stage to act on.
+    std::string stillOpen;
+    for (const std::string& line : openFindings) stillOpen += line + "\n";
+    if (!stillOpen.empty()) (void)files::writeFile(dir / "visual-findings.txt", stillOpen);
+    else if (finalVis.ran) { std::error_code vec; fs::remove(dir / "visual-findings.txt", vec); }
 
     if (!moduleTests.empty()) {   // the modules' own tests, run once more on the product as delivered: the report says what they did, not what they were meant to do
         std::vector<std::string> files;

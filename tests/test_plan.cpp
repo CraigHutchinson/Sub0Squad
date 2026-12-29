@@ -579,6 +579,7 @@ int main()
         const WorkItem* t = frag.find("test-ui-dom");
         CHECK(t && workOf(*t) == Work::tests && t->files == std::vector<std::string>{"tests/ui-dom.test.mjs"});
         CHECK(std::find(frag.find("ui-dom")->deps.begin(), frag.find("ui-dom")->deps.end(), "test-ui-dom") != frag.find("ui-dom")->deps.end());
+        CHECK(t && t->card.contract.starts_with("What follows is the contract of `ui-dom`") && t->card.contract.contains("You write only `tests/ui-dom.test.mjs`"));
         CHECK(completeDivision(frag, *base.find("ui-js")).empty());
     }
     { // Tolerant plan reading (what the 9B wrote: notes as one string) and an error that says where a type is wrong.

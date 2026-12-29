@@ -209,6 +209,8 @@ def handler_for(bridge):
                 record.update(error=error.kind, detail=str(error)[:300], **error.usage, costUsd=error.cost, listUsd=listed,
                               chargedUsd=charge["usd"] if charge else 0.0)
                 failed = (STATUS.get(error.kind, 502), {"error": f"{error.kind}: {error}"})
+                if error.kind == "provider_refused" and charge:   # paid for, so the squad counts it against its job
+                    failed[1]["usage"] = claude_cli.openai_usage({"usage": error.usage, "costUsd": error.cost, "listUsd": listed})
             finally:
                 bridge.meter.end(charge)   # charged before the answer goes out: whoever reads the budget next sees this call
                 bridge.note(record)

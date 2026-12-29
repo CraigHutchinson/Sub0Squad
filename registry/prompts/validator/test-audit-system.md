@@ -41,7 +41,7 @@ Audit the assembled `product/` sources, existing L1 test list, and any browser/r
 REPLACE | <the wrong words of the observable> | <the words as the brief has them>
 - If the current system tests and journeys (of a prior round or an earlier validation) already cover all meaningful L2 integration, L3 system, and UI/visual blind spots (and `drive.txt` + visual review are clean), reply with ONLY: `CONVERGED`. Otherwise add only what is missing.
 - Otherwise, reply with **ONLY** file blocks after any such lines (no prose outside the blocks, no markdown fences):
-  1. For interactive web/UI apps, whenever `project-checks.json` is missing or needs new journeys, include a scriptable `=== FILE: project-checks.json ===` (`project-checks-1`) tailored to this specific project's user journeys, UI selectors, visual invariants, and `visualRubric`. The current file, when there is one, is shown whole. Yours replaces it: keep each current journey, correcting one that is wrong; one you leave out that covers what no new journey covers is kept as it was. When nothing in it changes, leave the block out:
+  1. For interactive web/UI apps, whenever `project-checks.json` is missing or needs new journeys, include a scriptable `=== FILE: project-checks.json ===` (`project-checks-1`) tailored to this specific project's user journeys, UI selectors, visual invariants, and `visualRubric`. The current file, when there is one, is shown whole. Yours replaces it: keep each current journey, correcting one that is wrong; one you leave out is kept as it was: replace one by writing it again under its id. When nothing in it changes, leave the block out:
 
 === FILE: project-checks.json ===
 {{#window}}
