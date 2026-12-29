@@ -1,0 +1,1 @@
+This is a WIRING part: the contract and dependencies of each item shown, without examples, acceptance checks or test cards, which are judged in other parts. Judge how the items work together: composition, interfaces, shared values and coverage of the request.

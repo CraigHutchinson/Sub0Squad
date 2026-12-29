@@ -84,6 +84,7 @@ public:
         port_ = listener_.port();
         acceptor_ = std::thread([this] { acceptLoop(); });
     }
+    std::atomic<bool> census{true};   ///< false: the requests are bulk a test generated, no prompt of the product, and are left out of the census
     std::atomic<int> tokenizes{0};   ///< > 0: `/tokenize` is offered, at that many characters a token
     Engine(const Engine&) = delete;
     Engine& operator=(const Engine&) = delete;
@@ -197,7 +198,7 @@ private:
             std::lock_guard<std::mutex> l(mu_);
             index = requests_.size();
             requests_.push_back(r);
-            for (const auto& m : r.messages) census::Collector::instance().note(m.first, m.second);
+            for (const auto& m : r.messages) if (census) census::Collector::instance().note(m.first, m.second);
             aborted_.push_back(-1);
         }
         reply = script_(r, static_cast<int>(index));

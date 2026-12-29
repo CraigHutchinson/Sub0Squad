@@ -119,7 +119,7 @@ void checkNoNewProse()
     std::set<std::string> allowed;
     std::istringstream list(slurp(kDir.parent_path() / "p1-allowlist.txt"));
     for (std::string line; std::getline(list, line);) allowed.insert(line);
-    for (const char* unit : {"stance", "agent_card", "canvas_agent", "llm_agent", "planner", "planner_document", "planner_modules", "planner_review", "architect", "reviewer", "designer", "triage", "briefing", "overseer"})
+    for (const char* unit : {"stance", "agent_card", "canvas_agent", "llm_agent", "planner", "planner_document", "planner_modules", "planner_review", "planner_slices", "architect", "reviewer", "designer", "triage", "briefing", "overseer"})
         for (const std::string& literal : literalsOf(slurp(fs::path{SUB0SQUAD_SOURCE_DIR} / "src" / (std::string{unit} + ".cpp")))) {
             if (literal.size() <= 60 || std::count(literal.begin(), literal.end(), ' ') < 8) continue;
             std::string key = std::string{unit} + "|" + literal.substr(0, 48);
@@ -310,6 +310,7 @@ int main()
     census("architect.arbitrate-system", "constant", renderPrompt("architect/arbitrate-system"));
     census("architect.rejected-retry", "marked", renderPrompt("architect/rejected-retry", {{"error", "@@error@@"}}));
     census("reviewer.rejected-retry", "marked", renderPrompt("reviewer/rejected-retry", {{"error", "@@error@@"}}));
+    census("reviewer.plan-slice", "marked", renderPrompt("reviewer/plan-slice", {{"what", "@@what@@"}, {"index", "@@index@@"}}));
     census("designer.system", "constant", renderPrompt("designer/system"));
     census("enhancer.critique-system", "marked", renderPrompt("enhancer/critique-system", {{"rubric", "@@rubric@@"}}));
     census("enhancer.rubric-web-3d", "constant", renderPrompt("enhancer/rubric-web-3d"));

@@ -624,7 +624,7 @@ std::string visualFindingSeverity(const std::string& line)
 VisualReading readVisualReview(const std::string& content, const std::string& finishReason)
 {
     VisualReading out;
-    if (finishReason == "length") { out.notRun = "the review was cut off at its limit"; return out; }
+    if (cutShort(finishReason)) { out.notRun = "the review was cut off at its limit"; return out; }
     bool verdictFail = false, hasMajorOrBlocking = false;
     std::ostringstream fOut;
     std::istringstream in(content);

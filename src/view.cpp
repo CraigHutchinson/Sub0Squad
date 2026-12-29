@@ -162,10 +162,12 @@ TokenScale tokenScale(const EngineProfile& engine, const std::string& sample, co
     const fs::path kept = keptIn.empty() ? fs::path{} : keptIn / "engine-cpt" / name;
     if (!kept.empty())
         if (const double measured = std::atof(slurp(kept).c_str()); measured > 0) return {measured, false};
-    if (engine.isCli() || sample.size() < 200) return {};   // too little to measure a ratio from
+    // Unmeasured, a hosted model is assumed to read as densely as its prompts are estimated at (`promptCharsPerToken`), so what is fitted to it fits.
+    const TokenScale assumed = engine.leavesMachine() ? TokenScale{promptCharsPerToken(engine), true} : TokenScale{};
+    if (engine.isCli() || sample.size() < 200) return assumed;   // too little to measure a ratio from
     bool estimated = false;
     const long counted = countTokens(engine, sample, estimated);
-    if (estimated || counted <= 0) return {};
+    if (estimated || counted <= 0) return assumed;
     const double ratio = std::clamp(static_cast<double>(sample.size()) / static_cast<double>(counted), 1.0, 8.0);
     if (!kept.empty()) (void)writeFile(kept, std::format("{}\n", ratio));
     return {ratio, false};

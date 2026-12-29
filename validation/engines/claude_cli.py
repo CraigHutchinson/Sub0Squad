@@ -124,11 +124,11 @@ def resumed(partial, turn):
 
 
 def reply_of(output):
-    """(the command line's `result` object, the model's whole text). A reply that runs past CLAUDE_CODE_MAX_OUTPUT_TOKENS is continued by the command line
+    """(the command line's `result` object, the model's whole text, whether the command line continued the reply past its limit). A reply that runs past CLAUDE_CODE_MAX_OUTPUT_TOKENS is continued by the command line
     itself, up to three more turns ("Output token limit hit. Resume directly"), and `result` holds the LAST turn only: the reply is the text of every
     turn, joined by `resumed` where the model was told to pick up (calc-haiku-full-3: a design division lost its first half twice, was refused for the modules it no
     longer held, and the run failed). The command line's own messages carry the model `<synthetic>` and are no part of it."""
-    result, turns = None, []
+    result, turns, messages = None, [], set()
     for line in output.splitlines():
         if not line.startswith("{"):
             continue
@@ -141,10 +141,11 @@ def reply_of(output):
         elif entry.get("type") == "assistant":
             message = entry.get("message") or {}
             if message.get("model") != "<synthetic>":
+                messages.add(message.get("id"))   # one for every block of a turn; there are no tools here, so a second turn is a continuation
                 turns += [str(block.get("text") or "") for block in message.get("content") or [] if block.get("type") == "text"]
     if result is None:
         raise ValueError("the stream has no result")
-    return result, functools.reduce(resumed, turns, "")
+    return result, functools.reduce(resumed, turns, ""), len(messages) > 1
 
 
 def call(cli, model, system, prompt, *, images=(), effort=None, max_output=None, budget_usd=None, timeout=300):
@@ -169,7 +170,7 @@ def call(cli, model, system, prompt, *, images=(), effort=None, max_output=None,
         except OSError as error:
             raise ClaudeError("engine_unavailable", str(error)) from None
     try:
-        reply, text = reply_of(done.stdout)
+        reply, text, continued = reply_of(done.stdout)
     except ValueError:
         detail = f"claude exited {done.returncode}: {(done.stderr or done.stdout).strip()[:500]}"
         raise ClaudeError(kind_of(detail), detail) from None
@@ -189,7 +190,10 @@ def call(cli, model, system, prompt, *, images=(), effort=None, max_output=None,
         if kind == "provider_refused":
             detail = f"{REFUSED}: {said[:400]}"
         raise ClaudeError(kind, detail, usage, reply.get("total_cost_usd") or 0.0)
-    return {"text": text or reply["result"], "stop": reply.get("stop_reason"), "finish": finish_of(reply.get("stop_reason")), "usage": usage,
+    finish = finish_of(reply.get("stop_reason"))
+    if continued and finish == "stop":
+        finish = "continued"   # whole only as stitched text: the squad keeps what it wrote and takes no verdict from it
+    return {"text": text or reply["result"], "stop": reply.get("stop_reason"), "finish": finish, "usage": usage,
             "costUsd": reply.get("total_cost_usd") or 0.0, "listUsd": listed, "seconds": round(time.monotonic() - began, 2),
             "turns": reply.get("num_turns"), "denied": len(reply.get("permission_denials") or []), "models": sorted(reply.get("modelUsage") or {})}
 

@@ -161,6 +161,14 @@ std::expected<ChatResult, std::string> ModelCalls::ask(const EngineProfile& engi
         }
         feed = std::make_unique<LiveFeedWriter>(storeDir_, call.key, call.title, "control/" + call.key, maxTokens);
     }
+    // What cannot fit is never sent: a provider would take the money for a reply with no room to be one.
+    if (const ReplyBudget fit = replyBudget(engine, sent, 0); !fit.fits) {
+        std::string why = std::format("the request does not fit engine '{}': about {} prompt tokens and a margin of {} in a window of {}; nothing was sent",
+                                      engine.name, fit.promptEstimate, fit.margin, engine.contextTokens);
+        const std::scoped_lock lock(mutex_);
+        recordVerdictInStore(writer_.get(), storeDir_, call.part, call.section, call.attempt, call.turn, why);
+        return std::unexpected(std::move(why));
+    }
     auto reply = chatCompleteMessages(engine, sent, maxTokens, timeoutSec, combineDeltaSinks(also, feed->deltaSink()), guard);
 
     const std::scoped_lock lock(mutex_);

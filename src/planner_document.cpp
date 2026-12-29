@@ -275,10 +275,12 @@ int planAsDocument(PlanningRun& run)
                     publisher.publishPlan(plan->toJson(), latestKey(dir, artefact::design));
                     EngineProfile reviewEngine = reviewEngineBase;
                     reviewEngine.thinking = true;
-                    const std::string revUser = planReviewRequest({.request = request, .plan = *plan, .designDoc = designDocText, .designBrief = designBriefText,
+                    const ReviewText revText = planReviewRequest({.request = request, .plan = *plan, .designDoc = designDocText, .designBrief = designBriefText,
                                                                     .briefLast = false, .priorOpen = nullptr},
                                                                   reviewEngine, renderPrompt("reviewer/plan-review-system"), dir, planReviewsDone + 1,
                                                                   "\nAudit this plan before workers start.");
+                    recordCompose(dir, revText);
+                    const std::string& revUser = revText.user;
                     const std::vector<ChatMessage> revMsgs{{"system", renderPrompt("reviewer/plan-review-system")}, {"user", revUser}};
                     bool judged = false, refused = false;
                     for (int tries = 0; tries < 2 && !judged && !refused; ++tries) {

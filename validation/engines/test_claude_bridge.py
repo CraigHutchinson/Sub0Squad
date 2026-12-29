@@ -30,9 +30,12 @@ if streamed:
     blocks = json.loads(prompt)['message']['content']
     prompt, images = blocks[0]['text'], [b['source'] for b in blocks[1:]]
 with open(os.environ['STAND_IN_CALLS'], 'a') as calls: calls.write('x')
+turn = 0
 usage = {'input_tokens': 1000, 'cache_creation_input_tokens': 2000, 'cache_read_input_tokens': 3000, 'output_tokens': 400}
 def said(text, model='claude-haiku-5-5'):
-    print(json.dumps({'type': 'assistant', 'message': {'model': model, 'content': [{'type': 'thinking', 'thinking': 'hm'}, {'type': 'text', 'text': text}]}}))
+    global turn
+    turn += 1
+    print(json.dumps({'type': 'assistant', 'message': {'id': 'msg%d' % turn, 'model': model, 'content': [{'type': 'thinking', 'thinking': 'hm'}, {'type': 'text', 'text': text}]}}))
 if 'BUDGET' in prompt:
     print(json.dumps({'type': 'result', 'is_error': True, 'subtype': 'error_max_budget_usd', 'usage': usage})); sys.exit(1)
 if 'OVER' in prompt:
@@ -105,7 +108,7 @@ class CallTest(Fixture):
 
     def test_a_reply_the_command_line_continued_is_all_its_turns(self):
         whole = claude_cli.call(self.cli, "claude-haiku-5-5", "", "TURNS")   # its `result` is the last turn's text alone
-        self.assertEqual((whole["finish"], whole["text"]), ("stop", "## one\nfirst half, second half"))
+        self.assertEqual((whole["finish"], whole["text"]), ("continued", "## one\nfirst half, second half"))
 
     def test_a_file_block_begun_again_replaces_the_cut_one(self):
         done = "=== FILE: a.js ===\nlet a;\n=== END FILE ===\n"
