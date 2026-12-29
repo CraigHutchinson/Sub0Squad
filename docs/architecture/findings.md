@@ -194,10 +194,10 @@ rules (parent settles, `fixOwner`, what a judge settled is not taken again) beco
 
 | Phase | Work | Proof |
 |---|---|---|
-| 1. Core and replay (**built**) | the core, the type files for `failing-test`, `review` and `plan`, the conformance suite, and `replay findings <workflow>`, which folds a finished run's record and prints matters, repeats, hand-offs and the first hand-off each invariant would have refused. **Live runs write and read nothing new** | golden logs from trimmed records of runs 17 to 22, and of run 16 held out, with the hand grouping beside them; counts compared with section 1; on 17 and 20 the core refuses the second hand-off to the tester and names the card's owner |
+| 1. Core and replay (**built**) | the core, the type files for `failing-test`, `review` and `plan`, the conformance suite, and `replay findings <workflow>`, which folds a finished run's record and prints matters, repeats, hand-offs and the first hand-off each invariant would have refused. **Live runs write and read nothing new** | golden logs from trimmed records of runs 17 to 22, and of runs 16 and 23 held out, with the hand grouping beside them; counts compared with section 1; on 17 and 20 the core refuses the second hand-off to the tester and names the card's owner |
 | 2. Delegation | `failing-test`, concerns and requests go live, with ids shown to workers | scripted loops of the run 17, 18 and 20 matters; golden action logs, every changed line reviewed; resume after a crash mid hand-off |
 | 3. Node review and enhancement | types `review` and the register | `fx-full22` fixtures; the 12.x loop scripts; replay of run 22 |
-| 4. Plan review | type `plan`, over a run's rounds | planner fixtures; run 19's fault stays open through round 4 |
+| 4. Plan review | type `plan`, over a run's rounds; two faults in one quoted line stay two findings | planner fixtures; run 19's fault stays open through round 4 |
 | 5. Validation and gate rules | `visual`, `system-test`, `journey`, `refusal`, `harness` | validator fixtures; the corpus replay |
 | 6. Show and sweep | one portal view of a finding's history; the report's gaps from it; leftover words and layers removed | `check-record`; the portal tests; a search for each deleted name |
 
@@ -223,12 +223,16 @@ the replay stays as its check.
 | 22 | 31 (31) | 18 | 5 / 0 | 1 / 0 |
 | All | 115 (109) | **61** | 27 / 23 | 12 / 12 |
 | **16, held out** | 12 (12) | **6** | not counted by hand / 0 | not counted by hand / 0 |
+| **23, held out** | (12) | **4, and 2 wrong** | not counted by hand / 2 | not counted by hand / 0 |
 
 - **61 of 109 (56 %) is in-sample.** The identity rules were written while looking at these six runs, so it says what the rules can reach, not what to expect. An earlier build found 65 with 1
   wrong; it also joined findings across types, which the core no longer does.
-- **Held out: 6 of 12 on run 16.** Its statements were grouped by hand after the rules were settled and before its replay was read. Two limits: the grouping is by the author of the rules, and it is
-  one short run with no returned hand-offs, so it says nothing about routing. Run 23 had not finished.
-- **No repeat was put under a wrong matter** in the seven runs. Those missed are mostly rewordings with nothing structural in common; that is the direction doubt should fall, and what showing ids (phase 2) is for.
+- **Held out: 10 of 24 (42 %) found, 2 wrong.** The statements of runs 16 and 23 were grouped by hand after the rules were settled and before their replay was read, and the rules were not
+  changed for them. The grouping is by the author of the rules, and hand-offs were not counted by hand, so this says nothing about routing.
+- **The two wrong merges are a known weakness, not fixed.** Both are in the plan review of run 23: two statements quote one acceptance line and find different faults in it (one a missing check, one
+  the wrong check). A quoted line says where a fault is, not which. In-sample none was wrong, which is what tuning on a sample hides. To settle before phase 4, where plan findings go live: a shared
+  span alone suggests, and does not join.
+- **Those missed** are mostly rewordings with nothing structural in common; that is the direction doubt should fall, and what showing ids (phase 2) is for.
 - **The mis-route totals hide errors that offset each other.** 12 against 12 is run 20 one over and run 22 one under; 27 against 23 is run 20 one over and run 22 five under. Within run 17 the
   equal 8 is made of different cases: the replay counts a referee that ruled on nothing, and leaves out the last send-back to the page's tester, after which nobody raised the matter although it shipped open.
   Run 22's five are not seen to come back because what came back was reworded. The hand count kept no list of its 27, so they cannot be matched one by one: read these columns as rough agreement, not as accuracy.

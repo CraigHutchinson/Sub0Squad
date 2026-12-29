@@ -1,4 +1,4 @@
-// `replay findings` over recorded runs (docs/architecture/findings.md, section 6, phase 1). tests/data/findings holds, for calc-haiku-full-17 to 22 and, held out, 16:
+// `replay findings` over recorded runs (docs/architecture/findings.md, section 6, phase 1). tests/data/findings holds, for calc-haiku-full-17 to 22 and, held out, 16 and 23:
 //   run-N.ndjson     what happened, trimmed (`replay findings <workflow> --extract`);
 //   run-N.hand.txt   the matters one person grouped the statements into: a line each, the statements in the order they were made;
 //   run-N.log        what the replay says of it, line for line (SUB0SQUAD_WRITE_GOLDENS=1 writes them again: read the difference).
@@ -81,13 +81,14 @@ FindingReplay replayed(int run)
     return replay;
 }
 
-/// Counts against the hand grouping. No repeat is put under a wrong matter: that hides a fault, a missed one costs a question. The rules were made on runs 17
-/// to 22; run 16 was grouped and measured after they were settled, so its share is what to expect of another run.
+/// Counts against the hand grouping. A repeat put under a wrong matter hides a fault; a missed one costs a question. The rules were made on runs 17 to 22;
+/// runs 16 and 23 were grouped and measured after they were settled, so theirs is what to expect of another run. Two statements of run 23 are put under a wrong
+/// matter: each quotes the same acceptance line as another and finds a different fault in it.
 void recordedRuns()
 {
     struct Expected { int run; Agreement agreement; };
     for (const Expected& expected : {Expected{17, {22, 12, 0}}, Expected{18, {17, 10, 0}}, Expected{19, {2, 1, 0}}, Expected{20, {26, 18, 0}}, Expected{21, {11, 2, 0}},
-                                     Expected{22, {31, 18, 0}}, Expected{16, {12, 6, 0}}}) {
+                                     Expected{22, {31, 18, 0}}, Expected{16, {12, 6, 0}}, Expected{23, {12, 4, 2}}}) {
         const std::string hand = sub0platform::readFileText(kData / ("run-" + std::to_string(expected.run) + ".hand.txt"));
         const Agreement now = compare(replayed(expected.run), hand);
         if (now != expected.agreement)
