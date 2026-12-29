@@ -12,6 +12,9 @@
 /// three rounds re-opened one node for one untestable check, worded anew each time). A round that was taken back, or whose every node was put back, ends
 /// the stage.
 
+#include "sub0squad/plan.hpp"
+#include "sub0squad/run_record.hpp"
+
 #include <cstddef>
 #include <filesystem>
 #include <functional>
@@ -78,8 +81,16 @@ struct Enhancement
 /// with was put back, so what the round took up for it did not land; when that is every node, the stage ends.
 [[nodiscard]] Enhancement settledRound(Enhancement record, const std::function<int(const std::string&)>& acceptedPass);
 
-/// Parses the structured reply of `enhancer/critique-system` (`CRAFT_SCORE`, `POLISH_VERDICT`, `CRAFT_FINDING`, `STILL_WEAK`).
-[[nodiscard]] CraftCritique parseCraftCritique(std::string_view text, const struct Plan* plan = nullptr);
+/// What each item has accepted, by its id.
+using AcceptedWork = std::map<std::string, ProjectTexts>;
+
+/// The item that can make a change to what `text` names as `#id`, `.class` or `name` in backticks: `node`, unless its files hold those only as a copy of what
+/// one item it builds on wrote (a stylesheet repeated in a page), or do not hold them and one other item's do. `node` too when the names point two ways.
+[[nodiscard]] std::string fixOwner(const Plan& plan, const AcceptedWork& accepted, const std::string& node, std::string_view text);
+
+/// Parses the structured reply of `enhancer/critique-system` (`CRAFT_SCORE`, `POLISH_VERDICT`, `CRAFT_FINDING`, `STILL_WEAK`). Each finding goes to the
+/// `fixOwner` of what it describes, whatever node the critic named.
+[[nodiscard]] CraftCritique parseCraftCritique(std::string_view text, const Plan* plan = nullptr, const AcceptedWork& accepted = {});
 
 /// Records a fresh critique's score and remaining weaknesses into `record`, applying progress-based stopping (converged or non-improving score across rounds).
 void applyCritique(Enhancement& record, const CraftCritique& critique);

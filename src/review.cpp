@@ -443,6 +443,7 @@ Disposition guardDisposition(const Finding& f, int tokensLeftPercent, bool extra
 {
     const bool polish = (standing.reviewAccepted && f.proposed != Disposition::now) || standing.statementsMet || standing.registeredBefore;
     if (polish && f.value == 1 && f.trace != "extra") return Disposition::registered;
+    if (f.question == Question::wrong && f.trace == "contract" && f.proposed == Disposition::registered && standing.reviewAccepted) return Disposition::askParent;
     if (f.question == Question::constraint || f.question == Question::wrong) return f.trace == "extra" ? f.proposed : Disposition::now;
     if (f.trace != "extra" && validTrace(f.trace)) {
         const int needs = f.cost == 'L' ? 50 : f.cost == 'M' ? 25 : 10;

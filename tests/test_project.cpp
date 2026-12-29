@@ -285,6 +285,26 @@ int main(int, char** argv)
         CHECK(c1.findings[3].text.contains("`a|b`"));
         CHECK_EQ(c1.stillWeak.size(), std::size_t{1});
 
+        {   // the critic names a node; the work goes to whoever can change what the finding names (calc-haiku-full-22: the page that repeats a stylesheet was
+            // sent back for a rule only the view that writes it may add)
+            Plan page = plan;
+            page.items[2].deps.push_back("dev-app-corridor");
+            const std::string css = ".card {\n  gap: 1rem;\n}\n.tag {\n  border: 1px solid;\n}\n", span = "<p id=\"result\"><span id=\"result-tag\" class=\"tag\"></span></p>";
+            const AcceptedWork accepted{{"dev-app-corridor", {{"src/corridor.js", "export const CSS = `" + css + "`;\nexport const BODY = `" + span + "`;\n"}}},
+                                        {"dev-app-ship", {{"src/ship.js", "<style>\n" + css + ".own {\n}\n.card {\n  gap: 2rem;\n}\n</style>\n" + span + "\n"}}},
+                                        {"dev-app-hud", {{"src/hud.js", "const bar = 'hud-bar';\n"}}},
+                                        {"test-app", {{"tests/app.test.mjs", "'#result-tag' '#only-tested'"}}}};
+            const auto owner = [&](std::string_view text) { return fixOwner(page, accepted, "dev-app-ship", text); };
+            CHECK_EQ(owner("Hide #result-tag and its border while the result is empty."), std::string{"dev-app-corridor"});
+            CHECK_EQ(owner("Give `.tag` a softer border, #fff on black."), std::string{"dev-app-corridor"});
+            CHECK_EQ(owner("Widen the gap of .card"), std::string{"dev-app-ship"});               // a rule of its own as well
+            CHECK_EQ(owner("Tighten .own and #result-tag"), std::string{"dev-app-ship"});         // two owners: the critic's word stands
+            CHECK_EQ(owner("Raise `hud-bar` above the wings"), std::string{"dev-app-hud"});       // only another holds it
+            CHECK_EQ(owner("#only-tested is faint; the tag looks stray"), std::string{"dev-app-ship"});
+            const CraftCritique routed = parseCraftCritique("CRAFT_FINDING | 3 | M | dev-app-ship | drive.png | tweak | Hide #result-tag while empty\n", &page, accepted);
+            CHECK_EQ(routed.findings.at(0).node, std::string{"dev-app-corridor"});
+        }
+
         Enhancement e;
         applyCritique(e, c1);
         CHECK(!e.ended && e.craftScores == std::vector<int>{5});

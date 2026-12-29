@@ -1,0 +1,1 @@
+GATE PASS: dev-app-page-wiring attempt 1 (20 tests, 0 failing against stubs where expected)

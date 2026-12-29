@@ -23,7 +23,7 @@ namespace sub0squad {
 enum class Question { gap, depth, more, constraint, wrong, evidence };
 [[nodiscard]] std::string_view toString(Question q);
 /// What becomes of a finding. `now`, `registered` and `declined` are what a reviewer may propose (`now`, `register`, `decline` in a file); `askParent` is only ever
-/// the guard's: the finding is in scope but its cost does not fit what is left, so the node asks its parent for a contract change.
+/// the guard's: the finding is in scope but its cost does not fit what is left, or it is the contract's and not the work's, so the node asks its parent.
 enum class Disposition { now, registered, declined, askParent };
 [[nodiscard]] std::string_view toString(Disposition d);
 
@@ -207,6 +207,8 @@ struct FindingStanding
 /// token envelope (`tokensLeftPercent`: S needs 10, M 25, L 50), else `askParent`. Anything else (`extra`, or a trace that names nothing) is `registered`
 /// (`declined` when the reviewer proposed so), except one per pass that costs S, is worth 3, with more than half the budget left, that changes no contract
 /// outside the node: that one is `now`. No idea is dropped: registered and declined findings are recorded in the decision.
+/// A `wrong` finding traced to `contract` that an accepting review only registered asks nothing of the author: work and contract differ and the reviewer took the
+/// work, so the parent settles it (calc-haiku-full-22: the worker was sent back for it, could change nothing, and the node ended `converged`).
 /// Ahead of all of that, a finding worth 1 that is not traced to `extra` is `registered`, as `standing` says of the pass it was raised in.
 [[nodiscard]] Disposition guardDisposition(const Finding& finding, int tokensLeftPercent, bool extraTakenThisPass, bool changesOtherContract,
                                            const FindingStanding& standing = {});

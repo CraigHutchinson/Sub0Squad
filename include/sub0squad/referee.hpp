@@ -5,6 +5,8 @@
 /// the draft and what was observed, and rules what is at fault: the `product` (the worker is sent back, told why), the `test`, or the `card line`. A test or
 /// a card line at fault is put right and the same draft judged again. A failing test that its author hands back unchanged is set aside: skipped, and
 /// reported as a gap. A test is known by what it does, not by its title: `TestBlock::id`.
+/// A test that passes is tried too when the draft's author and its reviewer both say that the card and the tests exclude each other: neither can settle that,
+/// and a draft sent back for it comes back as it was. The same judge says which of the two holds.
 
 #include "sub0squad/kit.hpp"
 #include "sub0squad/plan.hpp"
@@ -101,6 +103,7 @@ struct TrialCase
     TestBlock test;
     int number = 0;          ///< what the gate called it in its report, 0 when it did not say
     std::string source;      ///< its whole file
+    bool passes = false;     ///< it passes, and is said to exclude the card (`Trial::contradiction`)
 };
 
 /// What a judge ruled of one test.
@@ -109,7 +112,8 @@ struct TestRuling
     std::string testsItem, file, name, id;
     std::string ruling;                 ///< `product`, `test` or `card line`
     std::string quote, why;
-    std::string test{}, amendedId{};    ///< the corrected test and its id; empty for `product`
+    std::string test{}, amendedId{};    ///< the corrected test and its id; empty for `product`, and for a `card line` that a passing test holds against
+    bool passes = false;                ///< `TrialCase::passes`: `product` then says that test and card hold together
     bool operator==(const TestRuling&) const = default;
 };
 
@@ -118,6 +122,7 @@ struct Judgement
 {
     std::vector<TestRuling> rulings;
     std::vector<std::string> amends;
+    std::vector<std::string> settles{};   ///< the claims (`Trial::contradiction`) that these rulings put right
     bool operator==(const Judgement&) const = default;
 };
 [[nodiscard]] std::string toJson(const Judgement& judgement);
@@ -125,18 +130,22 @@ struct Judgement
 
 /// A judge's reply on `cases` as a judgement, or why it is none: every case ruled on once, each ruling with words quoted from `evidence` (the cards, the kit's
 /// facts, the request, what was observed), a fault of the test or card with a corrected test that is another test, still asserts, and is not skipped, and a
-/// card line at fault with the edit that puts it right.
+/// card line at fault with the edit that puts it right. A test that passes stands as it is when the card line is at fault.
 [[nodiscard]] std::expected<Judgement, std::string> judgementFromReply(std::string_view reply, const std::vector<TrialCase>& cases, std::string_view evidence);
 
 /// Puts the corrected tests of the judgement on a pass of `item` in the accepted tests of `testsItem`, or in the pass's own when `item` writes them. What was
 /// done and what could not be, a line each.
 [[nodiscard]] std::vector<std::string> applyRulings(const std::filesystem::path& workflowDir, const std::string& testsItem, const std::string& item, int pass);
 
-/// The failing tests of one pass that no draft of the item has passed.
+/// The tests on trial at one pass: the failing ones that no draft of the item has passed, or the passing ones said to exclude the card.
 struct Trial
 {
     std::vector<TrialCase> unjudged;                             ///< no judge has ruled on them
     std::vector<std::pair<std::string, SetAside>> aside;         ///< to set aside, with the item that writes each
+    /// What the author (a `wrong` or `contradictory` concern) and the reviewer (a `wrong` finding traced to `contract`) say of the tests of a pass that passed
+    /// its gate, by `fingerprintOf`; empty unless both do. `unjudged` then holds the tests they name, or whose code they quote.
+    std::vector<std::string> contradiction{};
+    std::set<std::string> settled{};                             ///< the claims a judge has put right, at this pass or before
 };
 /// The trial of `item` at `pass`: of the tests written for it, and of its own that ask the impossible (a failure of any other of its own is its work to do).
 /// `sentBack`: the passes after which its tests went back to their author, so one that failed by then and fails now as it was is set aside, unless a judge

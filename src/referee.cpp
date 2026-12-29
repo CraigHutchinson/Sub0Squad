@@ -5,8 +5,10 @@
 #include "sub0canvas/content_id.hpp"
 #include "sub0squad/node.hpp"
 #include "sub0squad/paths.hpp"
+#include "sub0squad/review.hpp"
 #include "sub0squad/run_artefacts.hpp"
 #include "sub0squad/run_record.hpp"
+#include "sub0squad/stance.hpp"
 #include "sub0squad/supplied.hpp"
 #include "sub0squad/verdict.hpp"
 
@@ -552,11 +554,18 @@ std::string toJson(const Judgement& judgement)
     for (const TestRuling& r : judgement.rulings) {
         w.beginObject().kv("item", r.testsItem).kv("file", r.file).kv("name", r.name).kv("id", r.id).kv("ruling", r.ruling).kv("quote", r.quote).kv("why", r.why);
         if (!r.test.empty()) w.kv("test", r.test).kv("amendedId", r.amendedId);
+        if (r.passes) w.kvBool("passes", true);
         w.endObject();
     }
     w.endArray().key("amend").beginArray();
     for (const auto& edit : judgement.amends) w.str(edit);
-    w.endArray().endObject();
+    w.endArray();
+    if (!judgement.settles.empty()) {
+        w.key("settles").beginArray();
+        for (const auto& claim : judgement.settles) w.str(claim);
+        w.endArray();
+    }
+    w.endObject();
     return w.take();
 }
 
@@ -572,6 +581,7 @@ template <class Each>
             for (auto f : obj) {
                 const std::string_view key = json::keyOf(f);
                 if (key == "amend") for (auto edit : f.value().get_array()) out.amends.push_back(json::toString(edit.value()));
+                else if (key == "settles") for (auto claim : f.value().get_array()) out.settles.push_back(json::toString(claim.value()));
                 else if (key == "rulings")
                     for (auto element : f.value().get_array()) {
                         simdjson::ondemand::object entry = element.get_object().value();
@@ -604,6 +614,7 @@ std::expected<Judgement, std::string> judgementFromJson(std::string_view json)
         else if (k == "name") r.name = json::toString(v);
         else if (k == "id") r.id = json::toString(v);
         else if (k == "amendedId") r.amendedId = json::toString(v);
+        else if (k == "passes") r.passes = v.get_bool().value();
     });
 }
 
@@ -612,6 +623,7 @@ std::expected<Judgement, std::string> judgementFromReply(std::string_view reply,
     std::map<std::size_t, std::int64_t> number;
     auto said = readJudgement(reply, [&](const std::string& k, auto& v, TestRuling&, std::size_t index) { if (k == "case") number[index] = v.get_int64().value(); });
     if (!said) return said;
+    said->settles.clear();   // not a judge's to write
     const auto refuse = [](std::size_t n, const std::string& why) { return std::unexpected("case " + std::to_string(n) + ": " + why); };
     const std::string held = spaceless(evidence);
     std::vector<std::optional<TestRuling>> ruled(cases.size());
@@ -631,9 +643,10 @@ std::expected<Judgement, std::string> judgementFromReply(std::string_view reply,
         r.file = on.failure.file;
         r.name = on.failure.name;
         r.id = on.test.id;
-        if (r.ruling == "product") r.test.clear();
+        r.passes = on.passes;
+        cardLine = cardLine || r.ruling == "card line";
+        if (r.ruling == "product" || (on.passes && r.ruling == "card line")) r.test.clear();
         else {
-            cardLine = cardLine || r.ruling == "card line";
             const auto tests = testsIn(replaceTest(on.source, r.name, r.test));
             const auto at = std::ranges::find(tests, on.test.from, &TestBlock::from);
             static const std::regex kAsserts{R"(assert|expect|check|raise|throw)", std::regex::icase};
@@ -698,6 +711,78 @@ namespace {
     return std::pair{test.testsItem, SetAside{test.failure.file, test.failure.name, test.test.id, test.number, test.test.from, test.test.to, why}};
 }
 
+/// Every ruling and claim put right on `item` up to `pass`, each judgement with its pass: a pass can be judged more than once.
+[[nodiscard]] std::vector<std::pair<int, Judgement>> judgementsOf(const RunArtefacts& record, const std::string& item, int pass)
+{
+    std::vector<std::pair<int, Judgement>> out;
+    for (int at = 1; at <= pass; ++at)
+        for (const ArtefactRevision& held : record.history(artefact::referee, {item, at}))
+            if (auto judgement = judgementFromJson(held.text)) out.emplace_back(at, std::move(*judgement));
+    return out;
+}
+
+/// The code `text` quotes between backticks, without spaces: a call, a member, an index. A bare word or value says nothing of where it stands.
+[[nodiscard]] std::vector<std::string> codeQuotedIn(const std::string& text)
+{
+    static const std::regex kQuoted{R"(`([^`\n]+)`)"};
+    std::vector<std::string> out;
+    for (std::sregex_token_iterator at{text.begin(), text.end(), kQuoted, 1}, end; at != end; ++at) {
+        std::string code = spaceless(at->str());
+        if (std::ranges::any_of(code, isWord) && code.find_first_of("([.") != std::string::npos) out.push_back(std::move(code));
+    }
+    return out;
+}
+
+/// The trial of a pass whose tests pass (`Trial::contradiction`).
+[[nodiscard]] Trial contradictionOf(const RunArtefacts& record, const fs::path& dir, const Plan& plan, const WorkItem& item, int pass)
+{
+    Trial out;
+    std::set<std::string> judged;
+    for (const auto& [at, judgement] : judgementsOf(record, item.id, pass)) {
+        out.settled.insert(judgement.settles.begin(), judgement.settles.end());
+        for (const TestRuling& r : judgement.rulings) judged.insert({r.id, r.amendedId});
+    }
+    const ArtefactPlace here{item.id, pass};
+    const auto verdict = verdictFromJson(record.text(artefact::verdict, here));
+    const auto review = reviewFromJson(record.text(artefact::review, here));
+    if (!verdict || verdict->outcome != Outcome::pass || !review) return out;
+    static const std::regex kOfTests{R"(\btests?\b)", std::regex::icase};
+    std::string said;
+    const auto claims = [&](const std::string& text, const std::string& fingerprint) {
+        if (out.settled.contains(fingerprint) || !std::regex_search(text, kOfTests)) return false;
+        out.contradiction.push_back(fingerprint);
+        said += text + "\n";
+        return true;
+    };
+    bool reviewer = false, author = false;
+    for (const Finding& f : review->findings)
+        if (f.question == Question::wrong && f.trace == "contract" && claims(f.text, f.fingerprint.empty() ? fingerprintOf(f.text, f.anchor) : f.fingerprint)) reviewer = true;
+    for (const Concern& c : recordedConcerns(record.text(artefact::concerns, here)))
+        if ((c.kind == "wrong" || c.kind == "contradictory") && claims(c.text, fingerprintOf(c.text, ""))) author = true;
+    if (!reviewer || !author) { out.contradiction.clear(); return out; }
+    std::vector<TrialCase> named, quoted;
+    const std::vector<std::string> code = codeQuotedIn(said);
+    for (const std::string& writer : item.deps) {
+        const WorkItem* tests = plan.find(writer);
+        if (!tests || workOf(*tests) != Work::tests) continue;
+        for (const std::string& file : tests->files) {
+            std::string source = files::slurp(WorkflowLayout{dir}.passDir(item.id, pass) / "ws" / file);
+            if (source.empty()) source = testsAt(dir, writer, item.id, pass, file).value_or(std::string{});
+            for (TestBlock& test : testsIn(source)) {
+                const auto passing = std::ranges::find_if(verdict->passing, [&](const std::string& name) { return test.named(name); });
+                if (test.skipped || passing == verdict->passing.end() || judged.contains(test.id)) continue;
+                const bool byTitle = std::ranges::any_of(std::string_view{"`'\""}, [&](char q) { return said.contains(q + *passing + q); });
+                const std::string text = spaceless(test.text);
+                if (!byTitle && std::ranges::none_of(code, [&](const std::string& part) { return text.contains(part); })) continue;
+                FailedTest seen{*passing, file, static_cast<int>(test.from), {}, {}, "the test passes with this draft"};
+                (byTitle ? named : quoted).push_back({writer, std::move(seen), std::move(test), 0, source, true});
+            }
+        }
+    }
+    out.unjudged = named.empty() ? std::move(quoted) : std::move(named);
+    return out;
+}
+
 }  // namespace
 
 Trial trialOf(const fs::path& workflowDir, const Plan& plan, const WorkItem& item, int pass, const std::set<int>& sentBack, bool noJudge)
@@ -705,19 +790,19 @@ Trial trialOf(const fs::path& workflowDir, const Plan& plan, const WorkItem& ite
     Trial out;
     const RunArtefacts record = RunArtefacts::load(workflowDir, item.id);
     std::vector<TrialCase> failing = failedOf(record, workflowDir, plan, item, pass);
-    if (failing.empty()) return out;
+    if (failing.empty()) return contradictionOf(record, workflowDir, plan, item, pass);
     std::set<std::string> passed, judged, judgedBefore, upheld, aside, here, returned;
+    for (const auto& [at, judgement] : judgementsOf(record, item.id, pass))
+        for (const TestRuling& r : judgement.rulings) {
+            if (r.ruling == "product") upheld.insert(r.id);
+            for (const std::string& id : {r.id, r.amendedId}) {
+                if (id.empty()) continue;
+                judged.insert(id);
+                if (at < pass) judgedBefore.insert(id);
+            }
+        }
     for (int before = 1; before <= pass; ++before) {
         const ArtefactPlace at{item.id, before};
-        if (const auto judgement = judgementFromJson(record.text(artefact::referee, at)))
-            for (const TestRuling& r : judgement->rulings) {
-                if (r.ruling == "product") upheld.insert(r.id);
-                for (const std::string& id : {r.id, r.amendedId}) {
-                    if (id.empty()) continue;
-                    judged.insert(id);
-                    if (before < pass) judgedBefore.insert(id);
-                }
-            }
         for (const SetAside& gap : setAsideIn(record.text(artefact::gaps, at))) (before == pass ? here : aside).insert(gap.id);
         if (before == pass) break;
         if (std::ranges::any_of(sentBack, [&](int sent) { return sent >= before && sent < pass; }))

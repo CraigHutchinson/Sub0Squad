@@ -557,6 +557,11 @@ static void guardAndScope()
     CHECK(guardDisposition(finding("f1", Question::wrong, "a1", 'L', 1, Disposition::declined), 0, true, true) == Disposition::now);
     for (const Disposition proposed : {Disposition::now, Disposition::registered, Disposition::declined})
         CHECK(guardDisposition(finding("f1", Question::wrong, "extra", 'S', 1, proposed), 100, false, false) == proposed);
+    // What an accepting review only registers against the contract is the parent's to settle (calc-haiku-full-22); worth 1 it stays polish.
+    const Finding settle = finding("f1", Question::wrong, "contract", 'S', 2, Disposition::registered);
+    CHECK(guardDisposition(settle, 100, false, false, {.reviewAccepted = true}) == Disposition::askParent);
+    CHECK(guardDisposition(settle, 100, false, false) == Disposition::now);
+    CHECK(guardDisposition(finding("f1", Question::wrong, "a1", 'S', 2, Disposition::registered), 100, false, false, {.reviewAccepted = true}) == Disposition::now);
     // traced findings: now when the cost fits what is left of the tokens (S 10, M 25, L 50), else ask the parent
     for (const char* trace : {"a3", "R1", "contract"}) {
         CHECK(guardDisposition(finding("f2", Question::gap, trace, 'S'), 10, false, false) == Disposition::now);

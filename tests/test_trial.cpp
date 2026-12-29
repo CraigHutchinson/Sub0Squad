@@ -47,8 +47,9 @@ struct Case
     Plan plan;
     std::string tests, dev, file;
     Sim sim = startSim(2, OffMachinePolicy::off, false, builtinProcess("standard"), true);
+    LoopProcess process;
 
-    explicit Case(const char* name) : from(fs::path{SUB0SQUAD_TEST_DATA} / "trial" / name), dir(makeTempDir("trial"))
+    explicit Case(const char* name, LoopProcess with = builtinProcess("standard")) : from(fs::path{SUB0SQUAD_TEST_DATA} / "trial" / name), dir(makeTempDir("trial")), process(std::move(with))
     {
         gScenario = name;
         adoptKits(dir);
@@ -72,7 +73,7 @@ struct Case
         spec.sandboxDir = dir.string();
         spec.agent = "llm";
         spec.engines = {"e=http://127.0.0.1:9/v1"};
-        spec.process = builtinProcess("standard");
+        spec.process = process;
         spec.process.decide.requests = true;
         sim.submit(spec);
         sim.feed("workflowPlanned", wfbody::planned("w-000001", plan));
@@ -405,6 +406,102 @@ int main()
         // an ordinary failure of its own test is the author's work, not a trial
         recorded::put(c.dir / "nodes" / c.tests / "pass-3" / "verdict.json", replaced(slurp(c.from / "verdict.json"), "S0Q-MISUSE", "Error"));
         CHECK(trialOf(c.dir, c.plan, tests, 3, {}).unjudged.empty());
+    }
+    // The author and the reviewer both say that the card and the passing tests exclude each other (calc-haiku-full-22: the worker was sent back for it, handed
+    // over the same bytes, and the node ended `converged`): the judge settles it, on the pass as it is.
+    struct Contradiction : Case
+    {
+        Contradiction() : Case("22-dev-app-page-wiring", [] { LoopProcess p = builtinProcess("iterative"); CHECK(p.set("acceptance.statements", "off").has_value()); return p; }())
+        {
+            CHECK(ofKind(sim.step(), Kind::recordDecision) == 1);
+            (void)sim.run(sim.step());   // the tests are accepted
+        }
+        fs::path pass() const { return dir / "nodes" / dev / "pass-1"; }
+        void judged(const std::string& gate)
+        {
+            CHECK(sub0platform::writeFile(pass() / "ws" / file, text()).has_value());
+            finish(gate, JobState::succeeded);
+        }
+        /// The first pass, passed and reviewed as recorded, with or without its author's concern; what the engine does next.
+        std::vector<WorkflowAction> reviewed(bool objected = true)
+        {
+            finish(only(sim.step()), JobState::succeeded);
+            const std::string draft = plan.items[1].files.front();
+            CHECK(sub0platform::writeFile(pass() / "out" / draft, slurp(from / "out" / draft)).has_value());
+            for (const char* name : {"verdict.json", "gate.txt"}) recorded::put(pass() / name, slurp(from / name));
+            if (objected) recorded::put(pass() / "concerns.md", slurp(from / "concerns.md"));
+            judged(only(sim.step()));
+            const std::string review = only(sim.step());
+            CHECK_EQ(spec(review).role, std::string{"review"});
+            recorded::put(pass() / "review.json", slurp(from / "review.json"));
+            finish(review, JobState::succeeded, R"({"code":0,"result":{"review":{"verdict":"accept","independence":"other-engine","now":0,"findings":2}}})");
+            return sim.step();
+        }
+        Trial trial() const { return trialOf(dir, plan, plan.items[1], 1, {}); }
+        const std::string& decided() const { return sim.wfs.find("w-000001")->decisions.back().json; }
+        const std::vector<WorkItem>& cards() const { return sim.wfs.find("w-000001")->plan->items; }
+    };
+    const std::string cardSays = "tag: 'result', kind: 'ok'", testsHold = "tag: '', kind: 'ok'", quote = "first 3, second 4, click plus = result text '3 + 4 = 7' with plus pressed";
+    {   // the card line is at fault: the cards are put right, the tests stand, and the draft is accepted at its first pass with nothing left to settle
+        Contradiction c;
+        const auto acts = c.reviewed();
+        CHECK(acts.size() == 1 && started(acts, "referee") == 1 && acts[0].job.attempt == 1);
+        const Trial trial = c.trial();
+        CHECK_EQ(trial.contradiction.size(), 2u);
+        CHECK(!trial.unjudged.empty() && std::ranges::all_of(trial.unjudged, [](const TrialCase& one) { return one.passes && (one.test.text.contains("tagOf(s)") || one.test.text.contains("state.tag")); }));
+        const std::string judging = c.only(acts);
+        CHECK(c.sim.step().empty());
+        std::vector<Ruled> rulings(trial.unjudged.size(), Ruled{"product", quote, ""});
+        rulings.front().ruling = "card line";
+        std::string prompt;
+        CHECK_EQ(c.judge({{reply(rulings)}}), 3);   // no edit of the card
+        CHECK_EQ(c.judge({{reply(rulings, {cardSays + " | " + testsHold})}}, &prompt), 0);
+        CHECK(prompt.contains("both say that the card and these tests exclude each other") && prompt.contains("# What its reviewer said") && prompt.contains("the parent must settle the contract or the tests"));
+        const std::string before = c.text();
+        c.finish(judging, JobState::succeeded);
+        const auto applied = c.sim.step();
+        CHECK(ofKind(applied, Kind::reviseContract) == 1 && ofKind(applied, Kind::amendTests) == 0 && started(applied, "gate") == 1 && started(applied, "agent") == 0);
+        c.judged(c.only(applied));
+        CHECK_EQ(c.text(), before);
+        for (const WorkItem& item : c.cards()) CHECK(item.card.contract.contains(testsHold) && !item.card.contract.contains(cardSays));
+        (void)c.sim.run(c.sim.step());
+        CHECK(c.decided().contains("\"outcome\":\"accepted\"") && c.decided().contains("\"ruled\":[{\"id\":\"f1\""));
+        CHECK_EQ(itemStatuses(*c.sim.wfs.find("w-000001"), c.sim.jobs)[1].attempts, 1);
+        CHECK(accept(c.dir, c.dev, {{c.plan.items[1].files.front(), "x"}}, c.dev).has_value());
+        recorded::put(c.dir / "nodes" / c.dev / "accepted.json", "{\"attempt\":1,\"gate\":\"kit\",\"tests\":20}");
+        const auto registered = registeredFindings(c.dir);   // and no enhancement takes it up again
+        CHECK_EQ(std::ranges::count(registered, std::string{"a judge settled it between the card and the tests"}, &RegisteredFinding::recordOnly), 2);
+    }
+    {   // a test is at fault: it is corrected and the same draft judged by it; what fails then is the worker's, and no second trial
+        Contradiction c;
+        const std::string judging = c.only(c.reviewed());
+        std::vector<Ruled> rulings;
+        for (const TrialCase& one : c.trial().unjudged)
+            rulings.push_back(rulings.empty() ? Ruled{"test", cardSays, replaced(one.test.text, "assert.equal(tagOf(s), '');", "assert.equal(tagOf(s), 'result');")} : Ruled{"product", cardSays, ""});
+        CHECK_EQ(c.judge({{reply(rulings)}}), 0);
+        c.finish(judging, JobState::succeeded);
+        const auto applied = c.sim.step();
+        CHECK(ofKind(applied, Kind::amendTests) == 1 && ofKind(applied, Kind::reviseContract) == 0 && started(applied, "gate") == 1);
+        const std::string again = c.only(applied);
+        CHECK(c.text().contains("assert.equal(tagOf(s), 'result');"));
+        c.finish(again, JobState::failed, "{\"code\":1}");
+        const auto next = c.sim.step();
+        CHECK(started(next, "agent") == 1 && started(next, "referee") == 0);
+    }
+    for (const bool objected : {true, false}) {   // nobody rules on it, or the reviewer alone says so: the parent is asked, never the worker, and a refusal is on record
+        Contradiction c;
+        auto acts = c.reviewed(objected);
+        CHECK_EQ(started(acts, "referee"), objected ? 1 : 0);
+        if (objected) { c.finish(c.only(acts), JobState::failed); acts = c.sim.step(); }
+        CHECK(started(acts, "agent") == 0 && ofKind(acts, Kind::raiseRequest) == 1 && ofKind(acts, Kind::recordDecision) == 1);
+        (void)c.sim.run(acts);
+        const std::string parent = c.only(c.sim.step());
+        CHECK_EQ(c.spec(parent).role, std::string{"revise"});
+        c.finish(parent, JobState::failed);
+        (void)c.sim.run(c.sim.step());
+        (void)c.sim.run(c.sim.step());
+        CHECK(c.decided().contains("contract-request-declined:") && !c.decided().contains("converged"));
+        CHECK_EQ(itemStatuses(*c.sim.wfs.find("w-000001"), c.sim.jobs)[1].attempts, 1);
     }
     {   // so does a test that fails over the parts of a divided item: judged before a part is sent back for it
         Case c{"18-dev-app-controller"};
