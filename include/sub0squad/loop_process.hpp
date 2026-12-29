@@ -154,7 +154,7 @@ struct LoopProcess
     AcceptanceParams acceptance;
     WallParams wall;
     std::string lostJob = "rerun";              ///< rerun | attempt: a lost job runs again at the same pass, or counts as a failed attempt
-    std::vector<std::string> mayNarrow = {"budget", "critique", "delegate", "kit"};   ///< what a node's `narrow` may set: a subset of these
+    std::vector<std::string> mayNarrow = {"budget"};   ///< what a node may set narrower than its share: `budget`, or nothing
 
     bool operator==(const LoopProcess&) const = default;
 

@@ -84,10 +84,6 @@ struct Obligation
 /// `existing` names modules that are already built (a run on an existing product): a need of one is answered without it being written here.
 [[nodiscard]] std::expected<DesignProjection, std::string> projectDesign(std::string_view markdown, const DesignLimits& limits = {}, const std::set<std::string>& existing = {});
 
-/// The one-document skeleton of a design (design-first.md 3.4, 3.8): an HTML page whose script holds one `// #region <id>` per module, nested as the tree,
-/// in the modules' dependency order (a module's parts kept together, before what it adds itself), and one `@@ function name(args)` stub per name one `Provides`.
-[[nodiscard]] std::string scriptSkeleton(const DesignProjection& design);
-
 /// On a product that already exists, the new modules of a division that no changed existing module reaches by `Needs:`: nothing would ever call them.
 /// Empty when the run has no existing modules.
 [[nodiscard]] std::vector<std::string> uncalledNewModules(const std::vector<std::pair<std::string, std::vector<std::string>>>& idAndNeeds, const std::set<std::string>& existing);

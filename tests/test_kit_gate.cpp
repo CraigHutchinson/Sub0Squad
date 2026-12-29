@@ -677,7 +677,7 @@ void flexibleDivisionGate(const fs::path& base)
     WorkItem spec; spec.id = "spec"; spec.files = {"tests/double_test.py"}; spec.gate = g("tests/double_test.py");
     WorkItem parent; parent.id = "engine"; parent.files = {"calc/double.py", "calc/triple.py"}; parent.deps = {"spec"}; parent.gate = g("tests/whole_test.py");
     parent.card.contract = "double and triple an integer"; parent.card.acceptance = {"double(2) + triple(2) = 10"}; parent.rev = 2;
-    parent.constraints = {"Python standard library only"}; parent.budget.passes = 4; parent.narrow = {{"delegate.maxDepth", "2"}};
+    parent.constraints = {"Python standard library only"}; parent.budget.passes = 4;
     plan.items = {spec, parent};
     plan.scaffold = {{"calc/double.py", "def double(n):\n    return None\n"}, {"calc/triple.py", "def triple(n):\n    return None\n"}};
     plan.given = {{"tests/whole_test.py", wholeTest}};
@@ -701,7 +701,7 @@ void flexibleDivisionGate(const fs::path& base)
     CHECK(merged.has_value());
     if (!merged) { std::fprintf(stderr, "%s\n", merged.error().c_str()); return; }
     const auto* co = merged->find("engine");
-    CHECK(co && workOf(*co) == Work::compose && co->gate.tests == parent.gate.tests && co->rev == 2 && co->constraints == parent.constraints && co->card.acceptance == parent.card.acceptance && co->budget.passes == 4 && co->narrow == parent.narrow);
+    CHECK(co && workOf(*co) == Work::compose && co->gate.tests == parent.gate.tests && co->rev == 2 && co->constraints == parent.constraints && co->card.acceptance == parent.card.acceptance && co->budget.passes == 4);
     CHECK(merged->find("engine.double") && merged->dependencyClosure("engine.double").contains("spec"));
     const auto inherited = constraintsOf(*merged, "engine.triple");
     CHECK(std::ranges::find(inherited, "Python standard library only") != inherited.end());

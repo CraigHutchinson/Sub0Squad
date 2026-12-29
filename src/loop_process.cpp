@@ -498,7 +498,7 @@ std::string LoopProcess::validate() const
                                    range(wall.reviewLlm, 60, 86400, "wallSeconds.reviewLlm"), range(wall.reviewOther, 10, 3600, "wallSeconds.reviewOther")})
         if (!bad.empty()) return bad;
     if (const std::string bad = oneOf(lostJob, {"attempt", "rerun"}, "resume.lostJob"); !bad.empty()) return bad;
-    if (const std::string bad = subsetOf(mayNarrow, {"budget", "critique", "delegate", "kit"}, "child.mayNarrow"); !bad.empty()) return bad;
+    if (const std::string bad = subsetOf(mayNarrow, {"budget"}, "child.mayNarrow"); !bad.empty()) return bad;
     return {};
 }
 

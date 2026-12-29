@@ -56,11 +56,7 @@ A/B shows that parts find as much as one request does: `validation/plan_bench/re
 
 Found 2026-12-29.
 
-- `WorkItem::narrow`: read, checked for form, copied and compared, but nothing applies it. Remove it: the field (`plan.hpp`), its reader, writer and
-  check (`plan.cpp`), its copy in `division.cpp`, `narrowKeyProblem` and the narrow keys (`node.cpp`), the unused `child.mayNarrow` values
-  (`critique`, `delegate`, `kit`) and section 5.3 of [loop-core.md](../architecture/loop-core.md).
 - `ownerOfFault` and `ownerOfLine` (`run_document.cpp`): no caller in `src`. Kept for the findings design's router, which should own them.
-- `scriptSkeleton` (`design.cpp`): no caller in `src`; delete it with its test.
 
 ## Left from the run-fault classes
 

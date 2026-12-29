@@ -49,11 +49,8 @@ enum class Work { code, tests, mixed, compose };
 /// A node's effective constraints: the plan's, each ancestor's from the outermost, then its own, without repeats. A revision may add, never remove.
 [[nodiscard]] std::vector<std::string> constraintsOf(const Plan& plan, std::string_view id);
 
-/// "" or why `key` is not a parameter a node may narrow or `value` is not a setting of it. Narrowable: `critique.reviewer` (`none`, `independent`), `critique.panel`
-/// (1, 2), `critique.scope` (`off`, `echo`, `reviewed`) and `delegate.maxDepth` (1 to 8). A budget is the item's own `budget`, not a narrow key.
-[[nodiscard]] std::string narrowKeyProblem(std::string_view key, std::string_view value);
-/// "" or why `revised` widens `before` (budget, constraints, narrow keys) or is not a revision of it (the id, files, dependencies, kit and region stay; the revision
-/// number is `before.rev + 1`). `mayNarrow` is the process's `child.mayNarrow`: a narrow key's block (`critique`, `delegate`) and the item's `budget` need to be in it.
+/// "" or why `revised` widens `before` (budget, constraints) or is not a revision of it (the id, files, dependencies, kit and region stay; the revision
+/// number is `before.rev + 1`). `mayNarrow` is the process's `child.mayNarrow`: a node has a budget of its own only when `budget` is in it.
 [[nodiscard]] std::string narrowingProblem(const WorkItem& before, const WorkItem& revised, const std::vector<std::string>& mayNarrow);
 
 /// A change to one field of a contract, as a script or a parent writes it: `values` holds the text (one value), the number as text, or the list.

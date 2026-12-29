@@ -235,7 +235,6 @@ std::expected<Plan, std::string> amendFlexibleDivision(const Plan& base, const s
         item.rev = parent->rev;
         item.constraints = parent->constraints;
         item.budget = parent->budget;
-        item.narrow = parent->narrow;
     }
     const Pins current = currentPins(base, *parent, *kit, dir);
     std::set<std::string> local;

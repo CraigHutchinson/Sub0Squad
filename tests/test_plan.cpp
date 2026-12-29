@@ -680,7 +680,7 @@ int main()
             return "{\"id\":\"" + id + "\",\"title\":\"T\",\"goal\":\"g\",\"complexity\":2,\"card\":{\"context\":\"c\",\"contract\":\"k\",\"acceptance\":[\"one\",\"two\"],\"include\":[],\"notes\":[],\"examples\":[]},"
                    "\"gate\":{\"minTests\":1,\"tests\":[\"tests/" + id + ".test.mjs\"]},\"files\":" + files + ",\"deps\":" + deps + ",\"rev\":1" + extra + "}";
         };
-        const std::string full = text(node("game", "[\"src/game.js\"]", "[]", ",\"constraints\":[\"one script\"],\"budget\":{\"passes\":3,\"tokens\":2000},\"narrow\":{\"critique.reviewer\":\"none\"}") + "," +
+        const std::string full = text(node("game", "[\"src/game.js\"]", "[]", ",\"constraints\":[\"one script\"],\"budget\":{\"passes\":3,\"tokens\":2000}") + "," +
                                       node("spec", "[\"tests/spec.test.mjs\"]") + "," + node("both", "[\"src/b.js\",\"tests/b.test.mjs\"]"),
                                       "\"acceptance\":[\"the page opens\"],\"constraints\":[\"no network\"],");
         const auto plan = Plan::fromJson(full);
@@ -689,15 +689,14 @@ int main()
             CHECK(plan->toJson() == full);                                           // read and written, byte for byte
             CHECK(plan->acceptance == std::vector<std::string>{"the page opens"} && plan->constraints == std::vector<std::string>{"no network"});
             const WorkItem& g = *plan->find("game");
-            CHECK(g.rev == 1 && g.constraints == std::vector<std::string>{"one script"} && g.budget.passes == 3 && g.budget.tokens == 2000 && g.narrow.at("critique.reviewer") == "none");
+            CHECK(g.rev == 1 && g.constraints == std::vector<std::string>{"one script"} && g.budget.passes == 3 && g.budget.tokens == 2000);
             // the work is derived from the files and no kind of worker is written
             CHECK(workOf(g) == Work::code && workOf(*plan->find("spec")) == Work::tests && workOf(*plan->find("both")) == Work::mixed);
             CHECK(plan->toJson().find("worker") == std::string::npos);
         }
-        // a revision number, a budget with every field, and a narrow value written as a number all read; the budget and the narrow keys are written back canonical
-        const auto loose = Plan::fromJson(text(node("a", "[\"src/a.js\"]", "[]", ",\"budget\":{\"passes\":2,\"tokens\":\"900\",\"costUnits\":0.5,\"wallSeconds\":30},\"narrow\":{\"delegate.maxDepth\":2}")));
-        CHECK(loose && loose->items[0].narrow.at("delegate.maxDepth") == "2" && loose->items[0].budget == (NodeBudget{2, 900, 0.5, 30}));
-        if (loose) CHECK(loose->toJson().find("\"narrow\":{\"delegate.maxDepth\":\"2\"}") != std::string::npos);
+        // a revision number and a budget with every field are read
+        const auto loose = Plan::fromJson(text(node("a", "[\"src/a.js\"]", "[]", ",\"budget\":{\"passes\":2,\"tokens\":\"900\",\"costUnits\":0.5,\"wallSeconds\":30}")));
+        CHECK(loose && loose->items[0].budget == (NodeBudget{2, 900, 0.5, 30}));
         // a key a plan-4 does not have is not read: the work of a node is its files'
         const auto stray = Plan::fromJson(text("{\"id\":\"a\",\"title\":\"T\",\"role\":\"tester\",\"goal\":\"g\",\"files\":[\"src/a.js\"],\"gate\":{\"tests\":[\"tests/a.test.mjs\"]}}"));
         CHECK(stray && workOf(stray->items[0]) == Work::code);
@@ -708,9 +707,6 @@ int main()
         CHECK(back && back->toJson() == written.toJson());
         // the structure rules of a plan-4
         CHECK(!Plan::fromJson(text(node("a", "[\"src/a.js\"]", "[]", ",\"budget\":{\"colour\":1}"))) && Plan::fromJson(text(node("a", "[\"src/a.js\"]", "[]", ",\"budget\":{\"colour\":1}"))).error().find("budget has no 'colour'") != std::string::npos);
-        const auto badNarrow = Plan::fromJson(text(node("a", "[\"src/a.js\"]", "[]", ",\"narrow\":{\"budget.passes.leaf\":\"2\"}")));
-        CHECK(!badNarrow && badNarrow.error().find("budget.passes.leaf") != std::string::npos);
-        CHECK(!Plan::fromJson(text(node("a", "[\"src/a.js\"]", "[]", ",\"narrow\":{\"critique.panel\":\"3\"}"))));
         CHECK(!Plan::fromJson(text(node("a", "[\"src/a.js\"]", "[]", ",\"budget\":{\"passes\":101}"))));
         const auto orphan = Plan::fromJson(text(node("a.b", "[\"src/a.js\"]")));
         CHECK(!orphan && orphan.error().find("its parent 'a' (the id up to the last dot) is not in the plan") != std::string::npos);

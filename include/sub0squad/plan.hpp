@@ -69,7 +69,6 @@ struct WorkItem
     int rev = 1;                              ///< the revision of this node's contract; only `reviseContract` raises it (a revision of the whole item, journalled)
     std::vector<std::string> constraints{};    ///< this node's own; its effective ones are its own plus every ancestor's (`constraintsOf`)
     NodeBudget budget{};                      ///< a limit of its own, never wider than the division gives
-    std::map<std::string, std::string> narrow{};   ///< process-2 parameters this node narrows (`critique.reviewer`, `critique.panel`, `critique.scope`, `delegate.maxDepth`)
 };
 
 /// A file the PLAN supplies to every workspace: the project's own interface (a header, the stubs of what developers will write). The kit keeps the

@@ -123,11 +123,6 @@ std::string Plan::toJson() const
             if (it.budget.wallSeconds) w.kv("wallSeconds", it.budget.wallSeconds);
             w.endObject();
         }
-        if (!it.narrow.empty()) {
-            w.key("narrow").beginObject();
-            for (const auto& [k, v] : it.narrow) w.kv(k, v);
-            w.endObject();
-        }
         w.endObject();
     }
     w.endArray().endObject();
@@ -202,12 +197,6 @@ std::int64_t readBig(simdjson::ondemand::value v)
 {
     if (v.type().value() == simdjson::ondemand::json_type::string) return std::atoll(json::toString(v).c_str());
     return v.get_int64();
-}
-/// A narrow value: text, or a whole number written as a number (a small model writes `"delegate.maxDepth": 2`).
-std::string readSetting(simdjson::ondemand::value v)
-{
-    if (v.type().value() == simdjson::ondemand::json_type::number) return std::to_string(v.get_int64());
-    return json::toString(v);
 }
 int readInt(simdjson::ondemand::value v)
 {
@@ -300,13 +289,6 @@ std::expected<Plan, std::string> Plan::read(std::string_view text)
                                     else throw PlanError("item '" + it.id + "': budget has no '" + std::string{bk} + "' (passes, tokens, costUnits, wallSeconds)");
                                 }
                             }
-                            else if (gk == "narrow") {
-                                for (auto nf : gv.get_object()) {
-                                    const std::string_view nk = nf.unescaped_key();
-                                    auto nv = nf.value();
-                                    it.narrow[std::string{nk}] = readSetting(nv.value());
-                                }
-                            }
                             else if (gk == "kit") it.kit = json::toString(gv);
                             else if (gk == "card") {
                                 const std::string cardWhere = where;
@@ -375,8 +357,6 @@ std::expected<void, std::string> validateContracts(const Plan& plan)
         if (auto p = listProblem(who + ": card acceptance", it.card.acceptance); !p.empty()) return std::unexpected(p);
         if (it.budget.passes < 0 || it.budget.passes > 100 || it.budget.tokens < 0 || it.budget.costUnits < 0 || it.budget.wallSeconds < 0)
             return std::unexpected(who + ": budget passes must be 0 to 100 and no limit may be negative");
-        for (const auto& [key, value] : it.narrow)
-            if (auto p = narrowKeyProblem(key, value); !p.empty()) return std::unexpected(who + ": narrow " + p);
         if (!it.id.empty() && (it.id.find("..") != std::string::npos || it.id.front() == '.' || it.id.back() == '.')) return std::unexpected(who + ": an id may not have an empty part between dots");
         if (const std::string parent = parentOf(it.id); !parent.empty() && !plan.find(parent))
             return std::unexpected(who + ": its parent '" + parent + "' (the id up to the last dot) is not in the plan");

@@ -107,47 +107,7 @@ std::set<std::string> providedNames(std::string_view provides)
 /// Whether `id` stands under `ancestor` in the tree.
 bool under(std::string_view id, std::string_view ancestor) { return id.size() > ancestor.size() && id.starts_with(ancestor) && id[ancestor.size()] == '.'; }
 
-void writeRegion(std::string& out, const std::string& id, const std::vector<const DesignModule*>& modules)
-{
-    out += "// #region " + id + "\n";
-    std::vector<std::string> done;
-    for (const DesignModule* module : modules) {
-        if (module->id == id) {
-            std::set<std::string> ofParts;
-            for (const DesignModule* part : modules)
-                if (part != module) ofParts.merge(providedNames(part->provides));
-            for (const std::string& f : providedFunctions(module->provides))
-                if (!ofParts.contains(f.substr(0, f.find('(')))) out += "@@ function " + f + "\n";
-            continue;
-        }
-        const std::string child = module->id.substr(0, module->id.find('.', id.size() + 1));
-        if (std::ranges::find(done, child) != done.end()) continue;
-        done.push_back(child);
-        std::vector<const DesignModule*> within;
-        for (const DesignModule* other : modules)
-            if (other->id == child || under(other->id, child)) within.push_back(other);
-        writeRegion(out, child, within);
-    }
-    out += "// #endregion " + id + "\n";
-}
-
 }  // namespace
-
-std::string scriptSkeleton(const DesignProjection& design)
-{
-    std::string out = "<!doctype html>\n<meta charset=\"utf-8\">\n<body>\n<script>\n";
-    std::vector<std::string> roots;
-    for (const DesignModule& module : design.modules) {
-        const std::string root = module.id.substr(0, module.id.find('.'));
-        if (std::ranges::find(roots, root) != roots.end()) continue;
-        roots.push_back(root);
-        std::vector<const DesignModule*> within;
-        for (const DesignModule& other : design.modules)
-            if (other.id == root || under(other.id, root)) within.push_back(&other);
-        writeRegion(out, root, within);
-    }
-    return out + "</script>\n</body>\n";
-}
 
 namespace {
 

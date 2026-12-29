@@ -65,7 +65,7 @@ static void builtins()
     CHECK(s.critique.reviewer == "none" && s.critique.scope == "off" && s.acceptance.statements == "off" && s.acceptance.reviewer == "none");
     CHECK(s.stop.converged == 0 && s.stop.oscillation == 0 && !s.stop.diminishing && s.lostJob == "rerun");
     CHECK(s.wall.agentLlm == 10800 && s.wall.gate == 120 && s.wall.reviewLlm == 1800);
-    CHECK(s.mayNarrow == (std::vector<std::string>{"budget", "critique", "delegate", "kit"}));
+    CHECK(s.mayNarrow == (std::vector<std::string>{"budget"}));
     // The others are the standard process and a difference each.
     const LoopProcess& sections = builtin("sections");
     CHECK(sections.author.codeExecutor == "fork" && sections.author.testsExecutor == "canvas" && std::find(sections.decide.moves.begin(), sections.decide.moves.end(), Move::divide) == sections.decide.moves.end());
@@ -320,7 +320,7 @@ static void formatRules()
         bad([](LoopProcess& p) { p.critique.fallback = {"telepathy"}; }, "critique.fallback: 'telepathy' is not one of other-engine, fresh-context, mechanical");
         bad([](LoopProcess& p) { p.acceptance.statements = "maybe"; }, "acceptance.statements 'maybe' must be one of off, required");
         bad([](LoopProcess& p) { p.lostJob = "forget"; }, "resume.lostJob 'forget' must be one of attempt, rerun");
-        bad([](LoopProcess& p) { p.mayNarrow = {"process"}; }, "child.mayNarrow: 'process' is not one of budget, critique, delegate, kit");
+        bad([](LoopProcess& p) { p.mayNarrow = {"process"}; }, "child.mayNarrow: 'process' is not one of budget");
         // the rules between settings: a review that cannot happen is refused, not silently skipped
         bad([](LoopProcess& p) { p.critique.reviewer = "independent"; }, "critique.reviewer 'independent' needs critique.fallback");
         bad([](LoopProcess& p) { p.critique.scope = "reviewed"; }, "critique.scope 'reviewed' needs critique.reviewer 'independent'");
@@ -366,7 +366,7 @@ static void editing()
     CHECK(p.set("stop.diminishing", "true").has_value() && p.stop.diminishing);
     CHECK(p.set("wallSeconds.gate", "45").has_value() && p.wall.gate == 45);
     CHECK(p.set("decide.moves", "pause-harness,failover-provider,budget-spent,retry,rearchitect").has_value() && p.decide.moves.size() == 5 && p.decide.moves[4] == Move::rearchitect);
-    CHECK(p.set("child.mayNarrow", "budget").has_value() && p.mayNarrow == (std::vector<std::string>{"budget"}));
+    CHECK(p.set("child.mayNarrow", "").has_value() && p.mayNarrow.empty());
     CHECK(p.set("description", "my words").has_value() && p.description == "my words");
     auto roundTrip = LoopProcess::fromJson(p.toJson());
     CHECK(roundTrip.has_value() && *roundTrip == p);   // 1.5 cost units and the five moves survive a file

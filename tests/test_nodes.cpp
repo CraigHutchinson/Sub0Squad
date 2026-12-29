@@ -130,34 +130,17 @@ static WorkItem revisionOf(const WorkItem& before) { WorkItem r = before; r.rev 
 
 static void narrowing()
 {
-    // keys and values
-    CHECK_EQ(narrowKeyProblem("critique.reviewer", "none"), std::string(""));
-    CHECK_EQ(narrowKeyProblem("critique.reviewer", "independent"), std::string(""));
-    CHECK(has(narrowKeyProblem("critique.reviewer", "maybe"), "none or independent"));
-    CHECK_EQ(narrowKeyProblem("critique.panel", "1"), std::string(""));
-    CHECK(!narrowKeyProblem("critique.panel", "3").empty());
-    CHECK_EQ(narrowKeyProblem("critique.scope", "echo"), std::string(""));
-    CHECK(!narrowKeyProblem("critique.scope", "always").empty());
-    CHECK_EQ(narrowKeyProblem("delegate.maxDepth", "8"), std::string(""));
-    CHECK(!narrowKeyProblem("delegate.maxDepth", "65").empty());
-    CHECK(!narrowKeyProblem("delegate.maxDepth", "0").empty());
-    CHECK(!narrowKeyProblem("delegate.maxDepth", "two").empty());
-    CHECK(has(narrowKeyProblem("budget.passes.leaf", "2"), "budget.passes.leaf"));   // names the key
-    CHECK(has(narrowKeyProblem("kit.testRule", "kit"), "not a parameter a node may narrow"));
-
-    const std::vector<std::string> may = {"budget", "critique", "delegate", "kit"};
     WorkItem before = item("game", {"src/game.js"});
     before.constraints = {"no network"};
     before.budget.passes = 4;
     before.budget.tokens = 1000;
-    before.narrow = {{"critique.scope", "echo"}};
-    const auto problem = [&](const std::function<void(WorkItem&)>& edit, const std::vector<std::string>& allowed = {"budget", "critique", "delegate", "kit"}) {
+    const auto problem = [&](const std::function<void(WorkItem&)>& edit, const std::vector<std::string>& allowed = {"budget"}) {
         WorkItem r = revisionOf(before);
         edit(r);
         return narrowingProblem(before, r, allowed);
     };
     CHECK_EQ(problem([](WorkItem&) {}), std::string(""));                                                    // a plain revision of the card
-    CHECK_EQ(problem([](WorkItem& r) { r.card.contract = "new"; r.constraints.push_back("one file"); r.budget.passes = 3; r.narrow["critique.scope"] = "off"; }), std::string(""));
+    CHECK_EQ(problem([](WorkItem& r) { r.card.contract = "new"; r.constraints.push_back("one file"); r.budget.passes = 3; }), std::string(""));
     CHECK(has(problem([](WorkItem& r) { r.rev = 5; }), "the revision after 1 is 2"));
     CHECK(has(problem([](WorkItem& r) { r.rev = 1; }), "the revision after 1 is 2"));
     CHECK(has(problem([](WorkItem& r) { r.id = "other"; }), "keeps the id"));
@@ -171,12 +154,7 @@ static void narrowing()
     CHECK(has(problem([](WorkItem& r) { r.budget.tokens = 1001; }), "never widen"));
     CHECK(has(problem([](WorkItem& r) { r.budget.tokens = 0; }), "never widen"));
     CHECK_EQ(problem([](WorkItem& r) { r.budget.costUnits = 5; r.budget.wallSeconds = 9; }), std::string(""));   // a limit the item had none of
-    CHECK(has(problem([](WorkItem& r) { r.narrow.clear(); }), "give up the narrowing of 'critique.scope'"));
-    CHECK(has(problem([](WorkItem& r) { r.narrow["critique.scope"] = "reviewed"; }), "never widen it ('echo' to 'reviewed')"));
-    CHECK(has(problem([](WorkItem& r) { r.narrow["critique.panel"] = "9"; }), "narrow"));
-    CHECK(has(problem([](WorkItem& r) { r.narrow["nothing"] = "1"; }), "'nothing' is not a parameter"));
-    CHECK(has(problem([](WorkItem&) {}, {"budget", "delegate"}), "'critique.scope' (child.mayNarrow lacks 'critique')"));
-    CHECK(has(problem([](WorkItem&) {}, {"critique"}), "narrow its budget"));
+    CHECK(has(problem([](WorkItem&) {}, {}), "narrow its budget"));
 }
 
 static void revising()

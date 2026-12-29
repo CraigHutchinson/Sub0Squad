@@ -17,38 +17,6 @@ int wholeNumber(std::string_view text)
     return ec == std::errc{} && end == text.data() + text.size() && n >= 0 ? n : -1;
 }
 
-/// How WIDE a setting of a narrowable parameter is, 0 and up (a narrowing never has a higher rank than what it narrows), or -1 for a value the parameter has not.
-struct NarrowKey
-{
-    std::string_view key, block;
-    int (*rank)(std::string_view value);
-    std::string_view values;   ///< for the error message
-};
-int reviewerRank(std::string_view v) { return v == "none" ? 0 : v == "independent" ? 1 : -1; }
-int panelRank(std::string_view v) { const int n = wholeNumber(v); return n == 1 || n == 2 ? n : -1; }
-int scopeRank(std::string_view v) { return v == "off" ? 0 : v == "echo" ? 1 : v == "reviewed" ? 2 : -1; }
-int depthRank(std::string_view v) { const int n = wholeNumber(v); return n >= 1 && n <= 64 ? n : -1; }
-
-constexpr NarrowKey kNarrowKeys[] = {
-    {"critique.reviewer", "critique", reviewerRank, "none or independent"},
-    {"critique.panel", "critique", panelRank, "1 or 2"},
-    {"critique.scope", "critique", scopeRank, "off, echo or reviewed"},
-    {"delegate.maxDepth", "delegate", depthRank, "a whole number from 1 to 64"},
-};
-
-const NarrowKey* narrowKey(std::string_view key)
-{
-    for (const NarrowKey& k : kNarrowKeys) if (k.key == key) return &k;
-    return nullptr;
-}
-
-std::string narrowNames()
-{
-    std::string out;
-    for (const NarrowKey& k : kNarrowKeys) out += (out.empty() ? "" : ", ") + std::string{k.key};
-    return out;
-}
-
 /// One revisable field: its path, the kind of its value and how a change is made.
 struct Revisable
 {
@@ -190,14 +158,6 @@ std::vector<std::string> constraintsOf(const Plan& plan, std::string_view id)
     return out;
 }
 
-std::string narrowKeyProblem(std::string_view key, std::string_view value)
-{
-    const NarrowKey* k = narrowKey(key);
-    if (!k) return "'" + std::string{key} + "' is not a parameter a node may narrow (" + narrowNames() + ")";
-    if (k->rank(value) < 0) return "'" + std::string{key} + "' cannot be '" + std::string{value} + "' (" + std::string{k->values} + ")";
-    return {};
-}
-
 std::string narrowingProblem(const WorkItem& before, const WorkItem& revised, const std::vector<std::string>& mayNarrow)
 {
     const std::string who = "item '" + before.id + "'";
@@ -214,15 +174,6 @@ std::string narrowingProblem(const WorkItem& before, const WorkItem& revised, co
     if (bigger(was.passes, now.passes) || bigger(was.tokens, now.tokens) || bigger(was.costUnits, now.costUnits) || bigger(was.wallSeconds, now.wallSeconds))
         return who + ": a revision may narrow the budget, never widen it";
     if (now.any() && !listed(mayNarrow, "budget")) return who + ": this process does not let a node narrow its budget (child.mayNarrow lacks 'budget')";
-    for (const auto& [key, value] : before.narrow)
-        if (!revised.narrow.contains(key)) return who + ": a revision may not give up the narrowing of '" + key + "'";
-    for (const auto& [key, value] : revised.narrow) {
-        if (auto problem = narrowKeyProblem(key, value); !problem.empty()) return who + ": narrow " + problem;
-        const NarrowKey* k = narrowKey(key);
-        if (!listed(mayNarrow, k->block)) return who + ": this process does not let a node narrow '" + key + "' (child.mayNarrow lacks '" + std::string{k->block} + "')";
-        if (const auto was2 = before.narrow.find(key); was2 != before.narrow.end() && k->rank(value) > k->rank(was2->second))
-            return who + ": a revision may narrow '" + key + "' further, never widen it ('" + was2->second + "' to '" + value + "')";
-    }
     return {};
 }
 

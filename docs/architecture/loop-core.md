@@ -236,7 +236,7 @@ Cross rules the validator adds, because each names a review or a rule that could
 | `acceptance.reviewer` | `none`, `not-author` | Floor point 4. |
 | `wallSeconds.*` | as today, plus `reviewLlm`, `reviewOther` | Job wall times. |
 | `resume.lostJob` | `attempt`, `rerun` | A `lost` job: counted as a failed attempt (today), or run again at the same pass, no budget spent (rule 5.11). Every built-in sets `rerun` (step 9); `attempt` stays for a file that wants the old counting. |
-| `child.mayNarrow` | subset of `budget`, `critique`, `delegate`, `kit` | What a plan-4 node's `narrow` may set (section 5.3). `process` is always `inherit` in increment A. |
+| `child.mayNarrow` | `budget`, or nothing | Whether a plan-4 node may have a budget of its own (section 5.3). `process` is always `inherit` in increment A. |
 
 `LoopProcess::set(path, value)` keeps today's all-or-nothing contract with paths `STEP.job.wallSeconds`, `STEP.when`, `delegate.maxDepth`,
 `author.executor.code`, `critique.reviewer`, `budget.passes.leaf`, `stop.converged`, `wallSeconds.gate`, and lists
@@ -263,7 +263,7 @@ the plan); the atom is `nodes.*` (renamed from `items.*` in step 9).
 
 ### 5.3 `plan-4` and the node contract
 
-`plan-4` is `plan-3` without `persona`, with a contract revision, constraints, an optional budget and narrowing per node, and acceptance and
+`plan-4` is `plan-3` without `persona`, with a contract revision, constraints, an optional budget per node, and acceptance and
 constraints at the root:
 
 ```json
@@ -275,7 +275,7 @@ constraints at the root:
    "card": {"context": "...", "contract": "...", "acceptance": ["WASD moves the car", "police respond to the wanted level"],
             "include": [], "notes": [], "examples": []},
    "gate": {"tests": ["tests/game.test.mjs"], "minTests": 3},
-   "rev": 1, "constraints": [], "budget": {"passes": 3, "tokens": 0}, "narrow": {"critique.reviewer": "none"}}],
+   "rev": 1, "constraints": [], "budget": {"passes": 3, "tokens": 0}}],
  "scaffold": [], "given": [], "limitations": [], "reasons": []}
 ```
 
@@ -285,13 +285,6 @@ constraints at the root:
 - **Constraints** are inherited: a node's effective constraints are its own plus every ancestor's; a revision may add, never remove.
 - **Budget** (`passes`, `tokens`, `costUnits`, `wallSeconds`) may only be smaller than the parent's division gives (C2); absent: the
   division's share. Written with the fields that are set only; `passes` 0 to 20.
-- **Narrow** holds `process-2` paths from `child.mayNarrow` with values that narrow. Built, the narrowable parameters are four:
-  `critique.reviewer` (`none`, `independent`), `critique.panel` (1, 2), `critique.scope` (`off`, `echo`, `reviewed`) and `delegate.maxDepth`
-  (1 to 8); each is bounded by the nearest ancestor that narrows it, else by the process. Passes are the node's own `budget.passes`, not a
-  narrow key (one way to say it), so `budget` in `mayNarrow` governs that object, `critique` and `delegate` their keys, and `kit` has no
-  parameter yet. A key outside the four, or a value of the wrong form, is refused at plan validation, naming the key. **Not applied:**
-  nothing reads a node's `narrow` when it runs and no value is compared with its bound; a revision is only refused for widening one
-  (`narrowingProblem`). The field is to be removed ([backlog](../core/backlog.md)).
 - **Work kind** (`workOf`) replaces `persona`; plan-4 allows `mixed` nodes. A `compose` node must have children or deps and gate tests (today's
   integrator rule). Today's rules "a tester writes only under `tests/`" and "a developer writes no test" become the derivation itself. Built:
   a test file is a file under `tests/` (the rule plan validation has always had; the kit's `testSuffix` names which tests a gate runs, and a
@@ -603,10 +596,9 @@ enum class Work { code, tests, mixed, compose };
 [[nodiscard]] std::vector<std::string> rootClauseIds(const Plan& plan);              ///< R1..RN
 [[nodiscard]] std::vector<std::string> ancestorsOf(std::string_view id);             ///< nearest first, ending with the root ""
 [[nodiscard]] std::vector<std::string> constraintsOf(const Plan& plan, std::string_view id);   ///< own and inherited
-/// "" or why `revised` widens `before` (budget, constraints, narrow keys) or is not a revision of it (id, files, deps, kit, region stay; rev + 1).
+/// "" or why `revised` widens `before` (budget, constraints) or is not a revision of it (id, files, deps, kit, region stay; rev + 1).
 [[nodiscard]] std::string narrowingProblem(const WorkItem& before, const WorkItem& revised, const std::vector<std::string>& mayNarrow);
-/// `narrowKeyProblem(key, value)` is the form check
-/// (`Plan::validate` runs it, with no process). `revisedItem(before, changes)` is the one way a contract changes (D1): the whole item with the
+/// `revisedItem(before, changes)` is the one way a contract changes (D1): the whole item with the
 /// changes made and `rev + 1`, for `revisablePaths()` only (title, goal, complexity, card.*, constraints (added to), gate.*); `FieldChange` is a
 /// scripted or a parent's change. `workWord(work)` is the word the old engine reads, `writesCode(work)` and `engineRoleOf(work)` its two questions of the work kind.
 
@@ -832,7 +824,7 @@ tools, `tests/data/loop/<name>/script.json`, a user process `tests/data/loop/pro
 | 12.5 | A changed contract invalidates siblings | engine | `b` depends on `a`; `a` revised after `b` accepted | `b` `stale`; `regate` after `a` is accepted again; passes: `b` accepted, no pass spent; failing variant: `b` reopens at the next pass |
 | 12.6 | Parallel work colliding | engine | two children ask for incompatible changes to `a`'s contract; a plan with overlapping regions | one `revise` job for both requests (one decision); the overlapping plan is refused as today |
 | 12.7 | Crash and resume mid-loop | cases | daemon stopped after the author job of pass 1, before the review; restarted | the same next action (the review job); no decision repeated; spend equal to the ledger's |
-| 12.8 | Weak or small models | engine | `critique.scope: reviewed`, `budget.passes.leaf: 2` (the narrowing a weak engine gets) | the review carries `scope` answers for every statement; the node stops at pass 2 |
+| 12.8 | Weak or small models | engine | `critique.scope: reviewed`, `budget.passes.leaf: 2` (the process a weak engine gets) | the review carries `scope` answers for every statement; the node stops at pass 2 |
 | 12.9 | No reviewer available | engine | one engine (author's): `fresh-context`; mock agents with `--loop-script` `independence: mechanical` | marks `fresh-context` (accepted, marked) and `unreviewed` (deficiency) on a non-trivial node; trivial node `mechanical`, no deficiency |
 | 12.10 | Human inbox | engine | arbitration with `intent: true` | a non-blocking `question` to the owner with the default; the node proceeds |
 | 12.11 | Infrastructure fault mid-pass | engine, cases | the review job and the author job end `lost` | re-run at the same pass, nothing spent; a second loss raises the `harness` blocker |
@@ -891,7 +883,7 @@ host. New behaviour is reachable only with `--loop-core` until step 9; `iterativ
    *Built (2026-12-15), with the corrections noted in 5.1, 5.2, 6.1, 6.5, 8, 9 and 14. `test_loop_process` is a smoke test; the grid of 11.2 is about 69,000 decisions (about 0.1 s). Step 2 starts from `LoopProcess`, `Move` and `NodeFacts` as they are in the headers.*
 2. **Nodes, contracts, budgets, termination, role records (pure).**
    Files: add `node`, `budget`, `review`, `termination` (L2); `plan.{hpp,cpp}`: `plan-4` (5.3) read and written, `plan-3` still read (persona
-   must agree with `workOf`), `WorkItem` gains `rev`, `constraints`, `budget`, `narrow`; `Plan` gains `acceptance`, `constraints`.
+   must agree with `workOf`), `WorkItem` gains `rev`, `constraints`, `budget`; `Plan` gains `acceptance`, `constraints`.
    Interfaces: 6.2 to 6.4. Tests: `test_nodes` (new, workflow, full): tree helpers; `stalenessOf` (own, dependency, parent);
    `narrowingProblem` for each widening; `envelopeOf` division and reserve, `spendOf` over synthetic ledger and job records, `leftPercent`;
    `stopRule` for every row of 5.8 and its boundary; `guardDisposition` for every row of the scope guard; `scopeProblems`; `floorOf` for

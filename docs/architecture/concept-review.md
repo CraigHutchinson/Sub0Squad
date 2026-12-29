@@ -98,7 +98,7 @@ mistake, and it does not have to: the type carries what the files cannot say, an
 | Work kind | files and children (`workOf`) | **constrain** it: `work: ["tests"]`. A node whose derived kind is not in the list is refused at plan validation, naming both. Never set it. |
 | Discipline (author, review) | the type | declare it |
 | Gate instruments and judge numbers | the kit | name a subset of the kit's instruments to run, or tighten judge numbers (`defaultMinTests` up); never loosen, never add a runner |
-| Process parameters | the process | narrow through the existing `narrow` keys only (C2: inherit or narrow, never widen) |
+| Process parameters | the process | set none of them (C2: inherit or narrow, never widen; a node narrows its own `budget` and nothing else) |
 
 So the disagreement problem is closed by construction: there is one source for the work kind, and the type is a check on it, the same shape
 as today's plan check "a test file is under `tests/`". **A plan need not name a type**: the kit declares a default type per work kind, so a
@@ -109,7 +109,7 @@ planner that writes no types gets today's behaviour, and hello world stays byte 
 ```json
 "nodeTypes": {
   "module":     {"work": ["code", "mixed"], "author": "web-developer",   "review": ["code-review", "ux"],
-                 "gate": {"minTests": 1}, "narrow": {}},
+                 "gate": {"minTests": 1}},
   "test-suite": {"work": ["tests"],         "author": "web-test-author", "review": ["test-review"]},
   "assembly":   {"work": ["compose"],       "author": "integrator",      "review": ["code-review"]}},
 "defaults": {"tests": "test-suite", "code": "module", "mixed": "module", "compose": "assembly"},
@@ -306,7 +306,7 @@ change is a prompt experiment, not a rename. (6) Windows paths: `pass-N` is shor
 - **Failure and resume.** Nothing in the increment adds state: type and discipline are read from the kit snapshot and the plan, which are
   already journaled with the workflow. Resume stays at stage grain (loop-core 5.11). The one new failure is a format refusal at daemon start
   (C2), which must name the directory and the action, and must happen before any job is adopted.
-- **Budget.** A type may narrow only through `narrow` keys and may only tighten judge numbers; it never widens a budget or an independence.
+- **Budget.** A type may only tighten judge numbers; it never widens a budget or an independence.
   A discipline costs prompt tokens: it is measured in the ledger's `tokensSystem` column, so a long kit discipline shows up as cost.
 - **Versioning and compatibility.** Kit `@n` pins its types and disciplines; a process is pinned by `name@version`; the workflow records the
   hashes of the process, every kit and every discipline text used. Because processes never name types, the only cross-check is plan to
