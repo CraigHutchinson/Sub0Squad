@@ -341,8 +341,12 @@ void refuseGap(Verdict& v, const GateObservation& seen, std::vector<Diagnostic> 
     return seen.run->buildErrors.empty() ? seen.run->loadErrors : seen.run->buildErrors;
 }
 
-/// The one judge of whether a failure is outside what the item can change; nullopt when it is not shown to be. Two proofs: every error is in files that fail
-/// without the item's work too, or a failed test, seen by itself, opened only pages that are other items' stubs and were given nothing of the item's.
+/// The mark a supplied helper puts on a use of it that no code under test can satisfy (text no one can type into a field, a selector given as a function).
+constexpr std::string_view kMisuse = "S0Q-MISUSE:";
+
+/// The one judge of whether a failure is outside what the item can change; nullopt when it is not shown to be. Three proofs: every error is in files that fail
+/// without the item's work too, a failed test, seen by itself, opened only pages that are other items' stubs and were given nothing of the item's, or every
+/// failed test misuses its helper (`kMisuse`) in a file another item wrote.
 [[nodiscard]] std::optional<OutsideReach> outsideReach(const GateObservation& seen)
 {
     OutsideReach out;
@@ -362,7 +366,18 @@ void refuseGap(Verdict& v, const GateObservation& seen, std::vector<Diagnostic> 
         return out;
     }
     if (seen.role != Role::code || !seen.precheck.empty() || !seen.run) return std::nullopt;
-    for (const TestResult* t : failedLeaves(*seen.run)) {
+    const auto failed = failedLeaves(*seen.run);
+    const bool misused = !failed.empty() && seen.run->complete && !seen.run->timedOut && std::ranges::all_of(failed, [&](const TestResult* t) {
+        const OtherFile* file = otherFile(seen, t->file);
+        return t->message.contains(kMisuse) && file && !file->writer.empty();
+    });
+    if (misused) {
+        for (const TestResult* t : failed) blame(*otherFile(seen, t->file));
+        out.check = true;
+        out.why = std::format("{} of {} tests failed because they ask what nobody can do (S0Q-MISUSE), in {}", failed.size(), seen.run->leafCount(), named);
+        return out;
+    }
+    for (const TestResult* t : failed) {
         std::vector<const OtherFile*> stubs;
         const bool only = !t->served.empty() && std::ranges::all_of(t->served, [&](const ServedPage& page) {
             const auto document = std::ranges::find_if(page.files, [](const std::string& file) { return file.ends_with(".html") || file.ends_with(".htm"); });
@@ -389,7 +404,8 @@ void refuseOutside(Verdict& v, const GateObservation& seen, OutsideReach outside
     }
     for (auto& f : findings) f.hint.clear();
     refuse(v, FailureClass::outsideReach, std::move(findings), "NOT THIS ITEM'S FAULT: " + outside.why, body,
-           "nothing: no file of this item can change it, and no attempt is charged. The plan's scaffold or the order of its items has to change.");
+           std::string{"nothing: no file of this item can change it, and no attempt is charged. "} +
+               (outside.check ? "The tests have to change." : "The plan's scaffold or the order of its items has to change."));
     v.outside = std::move(outside);
 }
 
@@ -1045,7 +1061,9 @@ std::string toJson(const OutsideReach& outside)
     for (const auto& writer : outside.writers) w.str(writer);
     w.endArray().key("uses").beginArray();
     for (const auto& id : outside.uses) w.str(id);
-    return w.endArray().kvBool("shared", outside.shared).kv("why", outside.why).endObject().take();
+    w.endArray().kvBool("shared", outside.shared);
+    if (outside.check) w.kvBool("check", true);
+    return w.kv("why", outside.why).endObject().take();
 }
 
 std::optional<OutsideReach> outsideReachFromJson(std::string_view text)
@@ -1058,6 +1076,7 @@ std::optional<OutsideReach> outsideReachFromJson(std::string_view text)
                 if (key == "files") { for (auto file : f.value().get_array()) out.files.push_back(json::toString(file.value())); }
                 else if (key == "writers") { for (auto writer : f.value().get_array()) out.writers.push_back(json::toString(writer.value())); }
                 else if (key == "uses") { for (auto id : f.value().get_array()) out.uses.push_back(json::toString(id.value())); }
+                else if (key == "check") out.check = f.value().get_bool();
                 else if (key == "shared") out.shared = f.value().get_bool();
                 else if (key == "why") out.why = json::toString(f.value());
             }

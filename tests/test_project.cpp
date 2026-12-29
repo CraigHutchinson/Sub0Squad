@@ -10,6 +10,7 @@
 #include "sub0squad/design.hpp"
 #include "sub0squad/enhance.hpp"
 #include "sub0squad/prompts.hpp"
+#include "sub0squad/referee.hpp"
 #include "sub0squad/plan_checks.hpp"
 #include "sub0squad/loop_process.hpp"
 #include "sub0squad/review.hpp"
@@ -233,6 +234,14 @@ int main(int, char** argv)
         CHECK_EQ(of("without a tool").recordOnly, std::string{"not a kind of concern"});
         CHECK_EQ(of("Nothing is wrong").recordOnly, std::string{"it says nothing is wrong"});
         CHECK(of("asserts 2").recordOnly.empty() && of("asserts 2").node == "test-a");
+        // a test the harness set aside is not asked back, as missing evidence or by name (calc-haiku-full-18)
+        recorded::put(dir / "nodes" / "dev-a" / "pass-1" / "gaps.json", setAsideJson({{"tests/a_test.py", "test_exports"}}));
+        CHECK(recordConcerns(dir, "dev-a", 1, "dev-a", 2, {{"missing", "the check test_exports was skipped"}}));
+        const auto after = registeredFindings(dir);
+        for (const auto text : {"no test checks the exports", "test_exports was skipped"}) {
+            const auto at = std::ranges::find_if(after, [&](const RegisteredFinding& f) { return f.text.contains(text); });
+            CHECK(at != after.end() && at->recordOnly == "the harness set that test aside as a known gap");
+        }
         std::filesystem::remove_all(dir);
     }
     {   // polish levels decouple from scope; craft critique parses, tracks progression, caps nodes per round, enables rebuild, and ingests visual-findings.txt

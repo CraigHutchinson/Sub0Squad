@@ -117,6 +117,12 @@ constexpr std::string_view kOpened = "drive: opened ", kNotChecked = "drive: not
 
 }  // namespace
 
+bool typesWhatNoFieldHolds(const DriveDefect& defect)
+{
+    // The drive's own words (`typeInto`, and the window driver's); "did not take the focus" is another matter and may well be the product's.
+    return defect.kind == DriveDefect::Kind::failedCheck && defect.text.contains(" did not take \"");
+}
+
 std::string_view DriveReading::verdict() const
 {
     if (!driven) return "no drive";

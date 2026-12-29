@@ -807,12 +807,21 @@ const controlsAt = () => page.eval(() => {
     return e.tagName.toLowerCase() + (e.id ? '#' + e.id : label ? ' "' + label + '"' : '') + ' ' + Math.round(r.width) + 'x' + Math.round(r.height) + (worded ? contrast(e) : '');
   }).filter(Boolean);
   // The margins the page's content leaves: the bounds of its text, controls and pictures, so that nobody judges centring from a screenshot.
+  // What no eye sees takes no part: text kept for screen readers (a clipped box of a pixel, or one moved off the page's left) read as margins of -794 px.
+  const clippedAway = (element) => {
+    for (let e = element; e && e !== document.body; e = e.parentElement) {
+      const style = getComputedStyle(e), box = e.getBoundingClientRect();
+      if (style.overflow !== 'visible' && style.display !== 'contents' && (box.width <= 1 || box.height <= 1)) return true;
+      if (/^inset\((50|100)%/.test(style.clipPath) || /^rect\([01]px,? [01]px,? [01]px,? [01]px\)$/.test(style.clip)) return true;
+    }
+    return false;
+  };
   let left = Infinity, right = -Infinity;
-  const take = (r) => { if (r.width && r.height) { left = Math.min(left, r.left); right = Math.max(right, r.right); } };
-  for (const e of document.querySelectorAll('button, input, select, textarea, img, svg, canvas, video')) if (shown(e)) take(e.getBoundingClientRect());
+  const take = (r) => { if (r.width && r.height && r.right > 0) { left = Math.min(left, r.left); right = Math.max(right, r.right); } };
+  for (const e of document.querySelectorAll('button, input, select, textarea, img, svg, canvas, video')) if (shown(e) && !clippedAway(e)) take(e.getBoundingClientRect());
   const texts = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   for (let node = texts.nextNode(); node; node = texts.nextNode()) {
-    if (!node.textContent.trim() || !shown(node.parentElement)) continue;
+    if (!node.textContent.trim() || !shown(node.parentElement) || clippedAway(node.parentElement)) continue;
     const range = document.createRange();
     range.selectNodeContents(node);
     take(range.getBoundingClientRect());
@@ -1080,6 +1089,12 @@ register('data:text/javascript,' + encodeURIComponent(loader), import.meta.url);
         Program p;
         p.name = "tests";
         if (req.tests.size() == 1) p.file = req.tests.front();
+        // A test may open the one-file copy, which only the harness builds: it is there before any test runs, made from the page as it is now. A page that
+        // cannot be assembled leaves none, and the delivery check says why.
+        if (req.kit && hasPage(req) && fs::is_regular_file(req.ws.root / "index.html")) {
+            const std::vector<std::string> assemble = {programFor("node", "node"), "--input-type=module", "-e", kAssemble};
+            (void)runTree(assemble, req.ws.root, within(req, req.perCheck), env);
+        }
         std::error_code ec;
         fs::remove(pointFiles, ec);
         const fs::path served = req.ws.scratchDir() / "served.txt";

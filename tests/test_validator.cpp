@@ -15,6 +15,7 @@ namespace fs = std::filesystem;
 namespace {
 
 int gDrives = 0;
+std::string gDriven;   // what every scripted drive says beyond that the page opened
 
 /// The node runner, but for delivery: every check passes, and a drive leaves one screenshot and is counted.
 class ScriptedDrive final : public IRunner
@@ -34,7 +35,7 @@ public:
         if (req.drive) {
             ++gDrives;
             CHECK(sub0platform::writeFile(req.ws.root / "drive.png", "picture").has_value());
-            done.driven = "drive: opened standalone.html (file:)\ndrive: errors: 0, canvases: 0, buttons clicked: 1, domChanged: true\n";
+            done.driven = std::string{"drive: opened standalone.html (file:)\ndrive: errors: 0, canvases: 0, buttons clicked: 1, domChanged: true\n"} + gDriven;
         }
         return done;
     }
@@ -147,6 +148,22 @@ int main()
         const std::string written = sub0platform::readFileText(d / "product/project-checks.json");
         CHECK(written.contains("\"opens\"") && !written.contains("resized"));
         CHECK(second.contains("journey `resized`, step 1: there is no action `resize`"));
+        removeTree(d);
+    }
+    {   // A journey that types what its field cannot hold is the check judge's alone: no repair of the product is asked for.
+        const fs::path d = enhanced("1");
+        gDriven = "check opens: FAIL (type: #a did not take \"1,5\" (it holds \"15\"))\n";
+        int judged = 0, others = 0;
+        fake::Engine engine([&](const fake::Request& r, int) -> fake::Reply {
+            if (r.all().contains("VISUAL & UX REVIEWER")) return {"VISUAL_VERDICT: pass\n"};
+            if (r.all().contains("CHECK JUDGE")) { ++judged; return {"The check stands."}; }
+            if (r.all().contains("REPAIR ENGINEER")) ++others;
+            return {"CONVERGED"};
+        });
+        CHECK_EQ(validate(d, engine, "1"), 1);
+        CHECK(judged == 1 && others == 0);
+        CHECK(sub0platform::readFileText(d / "validation-report.md").contains("left to the check judge"));
+        gDriven.clear();
         removeTree(d);
     }
     return finish();

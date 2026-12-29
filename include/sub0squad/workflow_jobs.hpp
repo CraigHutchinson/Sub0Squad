@@ -122,7 +122,8 @@ struct ConcernSaid { std::string kind, text; };
 /// A worker's request, one paragraph per concern that asks for something (`better-idea` asks for nothing).
 [[nodiscard]] std::string requestIn(const std::string& exitJson);
 /// A concern that says the tests are wrong (`wrong`, `contradictory`) and names one of `testFiles`.
-[[nodiscard]] bool concernDisputesTests(const std::string& exitJson, const std::vector<std::string>& testFiles);
+[[nodiscard]] bool concernDisputesTests(const std::string& exitJson, const std::vector<std::string>& testFiles,
+                                        const std::vector<std::pair<std::string, std::string>>& failing = {});
 /// The planner's answer (`{"decision":"included"|"declined","answer":".."}` in the result): `"decision: answer"`, or empty.
 [[nodiscard]] std::string answerIn(const std::string& exitJson);
 /// The failure class an author's job reported in its own result (`{"result":{"failureClass":".."}}`, written with `pass-N/failure.json` by `recordAttemptFailure`);

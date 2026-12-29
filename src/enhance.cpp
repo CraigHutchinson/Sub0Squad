@@ -3,6 +3,7 @@
 
 #include "sub0squad/gate_records.hpp"
 #include "sub0squad/plan.hpp"
+#include "sub0squad/referee.hpp"
 #include "sub0squad/prompts.hpp"
 #include "sub0squad/review.hpp"
 #include "sub0squad/run_artefacts.hpp"
@@ -195,6 +196,10 @@ std::vector<RegisteredFinding> registeredFindings(const fs::path& sandbox)
         for (const WorkItem& item : plan->items)
             for (const auto& [path, by] : acceptedBy(sandbox, item.id))
                 if (by == "validator") repaired.insert(path);
+    // The gaps the harness itself made: tests it set aside, on a near pass or after a blind check. Asking for one back fails as it did (calc-haiku-full-18).
+    std::vector<std::pair<std::string, std::string>> setAside;
+    for (const auto kind : {artefact::gaps, artefact::referee})
+        for (const ArtefactRevision& held : record.everything(kind)) std::ranges::copy(setAsideIn(held.text), std::back_inserter(setAside));
     const auto add = [&](RegisteredFinding found, const ArtefactPlace& raisedAt, bool concern) {
         const int accepted = acceptedPassIn(record.text(artefact::acceptance, {raisedAt.node}));
         found.elsewhere = accepted > 0 && raisedAt.pass != accepted;
@@ -202,6 +207,11 @@ std::vector<RegisteredFinding> registeredFindings(const fs::path& sandbox)
         if (concern && !found.files.empty() && std::ranges::includes(repaired, found.files)) found.elsewhere = true;
         // The author of the accepted pass had the files in hand and delivered them: what it says of them is no second request for them.
         const WorkItem* own = plan ? plan->find(found.node) : nullptr;
+        // It names the test, or it misses evidence in a file that a test was taken out of.
+        if (found.recordOnly.empty() && std::ranges::any_of(setAside, [&](const auto& test) {
+                return found.text.contains(test.second) || (found.joins && own && std::ranges::contains(own->files, test.first));
+            }))
+            found.recordOnly = "the harness set that test aside as a known gap";
         if (concern && found.recordOnly.empty() && found.node == raisedAt.node && accepted > 0 && raisedAt.pass == accepted && own &&
             std::ranges::all_of(found.files, [&](const std::string& file) { return std::ranges::contains(own->files, file); }))
             found.recordOnly = "raised by the author of the accepted pass about its own work";

@@ -9,6 +9,7 @@
 #include "sub0squad/moves.hpp"
 #include "sub0squad/node.hpp"
 #include "sub0squad/predicate.hpp"
+#include "sub0squad/referee.hpp"
 #include "sub0squad/review.hpp"
 #include "sub0squad/termination.hpp"
 #include "sub0squad/verdict.hpp"
@@ -1255,7 +1256,7 @@ void settleRequests(const PassCtx& c, const std::vector<LoopNode>& nodes)
             bool disputes = false, revised = true;
             for (const std::string& id : r.scope) {
                 const auto tests = nodeOf(id);
-                if (tests == nodes.end() || workOf(*tests->view.item) != Work::tests || !concernDisputesTests(raised->exitJson, tests->view.item->files)) continue;
+                if (tests == nodes.end() || workOf(*tests->view.item) != Work::tests || !concernDisputesTests(raised->exitJson, tests->view.item->files, failingTestsIn(readArtefact(c.wf.spec.sandboxDir, artefact::verdict, {r.from, static_cast<int>(r.attempt)})))) continue;
                 const JobRecord* rewritten = authorOf(*tests, passOf(*tests));
                 disputes = true;
                 revised = revised && rewritten && rewritten->submittedSeq > raised->submittedSeq;

@@ -441,6 +441,23 @@ void servedStub(const fs::path& base)
     CHECK(has(text(dir / "nodes/dev-view/pass-1/verdict.json"), "\"class\":\"outside_reach\""));
 }
 
+/// The one-file copy is there before the item's tests run (calc-haiku-full-18: a test of it failed sixteen passes, only integration built it).
+void oneFileCopy(const fs::path& base)
+{
+    const std::string json = R"J({"schema":"plan-4","task":"a page","kit":"web/app@1","project":"page",
+"given":[{"path":"tests/view.test.mjs","content":"import test from 'node:test';\nimport { openPage } from './helpers/browser.mjs';\ntest('the copy shows 1', async () => {\n  const page = await openPage({ path: '/standalone.html' });\n  try { await page.waitFor(() => document.querySelector('#out')?.textContent === '1', { timeout: 3000 }); } finally { await page.close(); }\n});\n"}],
+"items":[{"id":"dev-page","title":"page","goal":"write the page","files":["index.html"],"deps":[],"complexity":1,"gate":{"minTests":1,"tests":["tests/view.test.mjs"]}}],
+"scaffold":[{"path":"index.html","content":"<!doctype html><title>stub</title><p>nothing yet</p>"}]})J";
+    const auto plan = Plan::fromJson(json);
+    CHECK(plan.has_value());
+    if (!plan || !findRunner("node-test")->probe(builtinKit("web/app@1")).empty()) return;
+    const fs::path dir = workflow(base, "one-file", *plan);
+    put(dir / "nodes/dev-page/pass-1/out/index.html", "<!doctype html><title>x</title><input id=a type=number><p id=out>1</p>");
+    const GateOutcome met = gate(dir, "dev-page", 1);
+    CHECK(met.verdict.outcome == Outcome::pass);
+    if (met.verdict.outcome != Outcome::pass) std::fprintf(stderr, "%s\n", met.verdict.forWorker.c_str());
+}
+
 /// A scaffold that cannot be built is no item's fault, whoever meets it (calc-haiku-qt-2: a scaffold source included a header no one supplies). What an item's
 /// own work breaks in another's file is that item's.
 void brokenScaffold(const fs::path& base)
@@ -998,6 +1015,7 @@ int main(int argc, char** argv)
     keptBuild(base);
     stubRun(base);
     servedStub(base);
+    oneFileCopy(base);
     brokenScaffold(base);
     leftovers(base);
     dataOnly(base);

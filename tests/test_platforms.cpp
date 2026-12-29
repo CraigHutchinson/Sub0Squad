@@ -434,6 +434,7 @@ int main()
                     CHECK(sub0squad::amendAccepted(d, "test-page", "tests/page.test.mjs", "import test from 'node:test';\ntest('t', () => {});\n", "test").has_value());
                     CHECK(sub0squad::amendAccepted(d, "dev-page", "index.html",
                                                    "<!doctype html><title>os</title><input id=a><button id=go style='width:80px;height:44px'>go</button><p id=out></p><p id=err role=alert></p>"
+                                                   "<span style='position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap'>a very long sentence that only a screen reader is given, far wider than the window it is in, and wider still, and more, and more, and more, and more, and more, and more, and more, and more, and more, and more</span>"
                                                    "<script>go.onclick = () => { const n = Number(a.value || 'x'); out.textContent = Number.isNaN(n) ? '' : 'the answer is ' + n * 2; "
                                                    "err.textContent = Number.isNaN(n) ? 'no' : ''; };</script>\n", "test").has_value());
                     recorded::put(d / "project-checks.json",
@@ -446,6 +447,7 @@ int main()
                     CHECK(said.contains("views: drive-view.error.dark.png and drive-view.error.narrow.png show the state journey `bad` ends in"));
                     CHECK(said.contains("button#go 80x44 contrast ") && said.contains("controls 360 px wide: content margins left 8, right "));
                     CHECK(said.contains("controls in the dark scheme: "));
+                    CHECK(!said.contains(", right -"));   // text no eye sees takes no part in the margins
                     CHECK(fs::exists(d / "product" / "drive-view.error.narrow.png"));
                 }
                 // A page that never finishes was not checked: asked for strictly, that is no pass; asked for as a report, it is said and costs nothing.

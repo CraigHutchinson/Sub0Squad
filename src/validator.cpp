@@ -1294,6 +1294,16 @@ static int llmValidator(const std::vector<std::string>& args)
             reportMd << "\n";
             continue;
         }
+        // All that is open is journeys that type what no field holds: the check judge was asked for them above and is asked again next round, and a repair of
+        // the product has nothing to change (calc-haiku-full-18: repair attempts spent on three blanks typed into a number field).
+        const DriveReading typed = readDrive(driveText);
+        if (testsPassedInitial && visInit.passed && !initDriveDefects.empty() && !typed.defects.empty() && std::ranges::all_of(typed.defects, typesWhatNoFieldHolds)) {
+            ++unresolvedCount;
+            reportMd << "- **UNRESOLVED**, left to the check judge: every failing check types what its field cannot hold, so no repair of the product is asked for.\n";
+            for (const std::string& defect : initDriveDefects) reportMd << "  - " << defect << "\n";
+            reportMd << "\n";
+            continue;
+        }
 
         // Open a Canvas issue for the integration/system/visual failures found in this round.
         const std::string issueKey = std::format("issues/val-r{}", round);

@@ -323,6 +323,24 @@ void everyRow()
         seen.run->tests.at(0).served = {{"tests/a.test.mjs", {"index.html"}}};
         CHECK(!judged(seen).outside);
     }
+    {   // A test that asks what nobody can do is its writer's to change, not the item's, when nothing else failed (calc-haiku-full-18: a comma typed into a number field).
+        RunReport run = report(3, 1, "S0Q-MISUSE: page.fill: the number field #a keeps \"15\" of \"1,5\": no one can type that text into it");
+        for (auto& t : run.tests) t.file = "tests/view.test.mjs";
+        GateObservation seen = seenAs(Role::code, run);
+        seen.files = {"src/view.js"};
+        seen.others = {{"tests/view.test.mjs", "test-view"}};
+        const Verdict v = judged(seen);
+        EXPECT_CLASS(v, outsideReach);
+        CHECK(!burnsTaskAttempt(v.cls) && v.outside && v.outside->check && v.outside->files == std::vector<std::string>{"tests/view.test.mjs"} && v.outside->writers == std::vector<std::string>{"test-view"});
+        CHECK(v.forWorker.contains(" tests failed") && v.forWorker.contains("The tests have to change."));
+        CHECK(v.outside && outsideReachFromJson(toJson(*v.outside)) == *v.outside);
+        seen.others[0].writer.clear();   // nobody to send it to: as before
+        CHECK(!judged(seen).outside);
+        seen.others[0].writer = "test-view";
+        seen.run->tests.front().outcome = TestOutcome::failed;   // another failure that may be the item's: as before
+        seen.run->tests.front().message = "1 !== 2";
+        CHECK(!judged(seen).outside);
+    }
     {   // An error in a file the item does not write is the plan's when that file fails without the item too (calc-haiku-qt-2: 18 passes charged for a header the
         // scaffold included and nobody supplied).
         GateObservation seen = seenAs(Role::tests, RunReport{});

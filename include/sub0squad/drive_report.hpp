@@ -42,6 +42,9 @@ struct DriveReading
 };
 [[nodiscard]] DriveReading readDrive(const std::string& driven);
 
+/// A failed journey that typed what its field does not take (a comma into a number field): the check's fault, which no repair of the product is asked for.
+[[nodiscard]] bool typesWhatNoFieldHolds(const DriveDefect& defect);
+
 /// One row for each observable of the design (`o1` is the first) with what the drive saw of it: shown (a journey that names it passed, with what that journey
 /// did and what then held), claimed (it passed and checked nothing on the page, or only that something is on it while the observable is about more), failed, or
 /// not exercised. Naming an observable is the journey's own claim, so

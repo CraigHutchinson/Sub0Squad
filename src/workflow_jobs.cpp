@@ -454,13 +454,20 @@ std::string requestIn(const std::string& exitJson)
     return asked;
 }
 
-/// GW29: a concern a worker's job reported (`result.concerns`) that says the tests are wrong (kind `wrong` or `contradictory`) and names one of `testFiles`. One such concern is
-/// reason enough to send the tests back before a second attempt is spent on a test that cannot pass.
-bool concernDisputesTests(const std::string& exitJson, const std::vector<std::string>& testFiles)
+/// GW29: a concern a worker's job reported (`result.concerns`) that disputes the tests: kind `wrong` or `contradictory` naming one of `testFiles`, or any
+/// kind naming one of the `failing` tests of them (file and name): the name quoted, or beside its file. One such concern is reason enough to send the
+/// tests back before a second attempt is spent on a test that cannot pass.
+bool concernDisputesTests(const std::string& exitJson, const std::vector<std::string>& testFiles,
+                          const std::vector<std::pair<std::string, std::string>>& failing)
 {
+    const auto quoted = [](std::string_view text, const std::string& name) {
+        return std::ranges::any_of(std::string_view{"`'\""}, [&](char q) { return text.contains(q + name + q); });
+    };
     for (const auto& c : concernsIn(exitJson)) {
-        if (c.kind != "wrong" && c.kind != "contradictory") continue;
-        for (const auto& file : testFiles) if (!file.empty() && c.text.find(file) != std::string::npos) return true;
+        if (c.kind == "wrong" || c.kind == "contradictory")
+            for (const auto& file : testFiles) if (!file.empty() && c.text.contains(file)) return true;
+        for (const auto& [file, name] : failing)
+            if (!name.empty() && std::ranges::contains(testFiles, file) && c.text.contains(name) && (c.text.contains(file) || quoted(c.text, name))) return true;
     }
     return false;
 }
@@ -971,7 +978,40 @@ Held outsideReach(const NodeCtx& nc, const NodeView& v, int n, const JobRecord& 
     const Plan& plan = *nc.wf.plan;
     const std::string& id = v.item->id;
     const auto built = plan.dependencyClosure(id);
-    if (!fault.shared && std::ranges::none_of(fault.writers, [&](const std::string& w) { return w.empty() || w == id || plan.dependencyClosure(w).contains(id); })) {
+    // A check that cannot pass goes to its author at once, no pass of the item's spent: the tests are sent back, and the same pass is judged again once they
+    // are accepted. Once: tests that still cannot pass end the node below.
+    if (fault.check) {
+        const auto tester = std::ranges::find_if(plan.items, [&](const WorkItem& it) {
+            return std::ranges::contains(v.item->deps, it.id) && workOf(it) == Work::tests &&
+                   std::ranges::all_of(fault.writers, [&](const std::string& writer) { return writer == it.id; });
+        });
+        const auto met = std::ranges::count_if(v.gates, [&](const JobRecord* g) {
+            const auto one = static_cast<int>(g->spec.attempt) == n ? verdictOf(*g) : std::nullopt;
+            return one && one->outside && one->outside->check;
+        });
+        if (tester != plan.items.end() && met == 1) {
+            const std::string mark = "\"gate\":\"" + gate.id + "\"";
+            if (std::ranges::any_of(nc.wf.decisions, [&](const DecisionRecord& d) { return d.item == tester->id && d.action == "disputed" && d.json.contains(mark); })) {
+                out.push_back(start(gateJob(nc.wf, nc.st, *v.item, n, tier, nc.rules.wall.gate)));
+                return Held::yes;
+            }
+            const auto at = std::ranges::find_if(nc.views, [&](const NodeView& x) { return x.item->id == tester->id; });
+            const int pass = at == nc.views.end() ? 1 : at->maxAttempt;
+            WorkflowAction send;
+            send.kind = WorkflowAction::Kind::writeDispute; send.item = tester->id; send.fromItem = id; send.attempt = n; send.note = fault.why;
+            out.push_back(std::move(send));
+            WorkflowAction rec;
+            rec.kind = WorkflowAction::Kind::recordDecision;
+            rec.item = tester->id; rec.attempt = pass; rec.decisionAction = "disputed";
+            json::Writer w;
+            w.beginObject().kv("action", "disputed").key("reasons").beginArray().str(fault.why).endArray()
+                .key("inputs").beginObject().kv("item", tester->id).kv("attempt", pass).kv("gate", gate.id).endObject().endObject();
+            rec.decisionJson = w.take();
+            out.push_back(std::move(rec));
+            return Held::yes;
+        }
+    }
+    if (!fault.check && !fault.shared && std::ranges::none_of(fault.writers, [&](const std::string& w) { return w.empty() || w == id || plan.dependencyClosure(w).contains(id); })) {
         std::string waits;
         for (const std::string& writer : std::set<std::string>(fault.writers.begin(), fault.writers.end()))
             if (!built.contains(writer)) waits += (waits.empty() ? "" : ",") + writer;
@@ -993,7 +1033,8 @@ Held outsideReach(const NodeCtx& nc, const NodeView& v, int n, const JobRecord& 
     rec.item = id; rec.attempt = n; rec.decisionAction = "fail"; rec.decisionTier = kPlanTier;
     json::Writer w;
     w.beginObject().kv("action", "fail").kv("tier", kPlanTier).key("reasons").beginArray().str(fault.why)
-        .str("no change to the item's own files can pass its gate, so no attempt is charged and none is made: the plan's scaffold or the order of its items has to change")
+        .str(std::string{"no change to the item's own files can pass its gate, so no attempt is charged and none is made: "} +
+             (fault.check ? "its tests were sent back and still cannot pass" : "the plan's scaffold or the order of its items has to change"))
         .endArray().key("inputs").beginObject().kv("item", id).kv("attempt", n).endObject().kvRaw("outside", toJson(fault)).endObject();
     rec.decisionJson = w.take();
     out.push_back(std::move(rec));
@@ -1368,7 +1409,7 @@ void advanceLeaf(const NodeCtx& nc, const NodeView& v, std::vector<WorkflowActio
         // A developer's concern is answered too (GW25), unless it says the tests are wrong and names the test file: that goes to the tests (GW29), not to the planner.
         bool testsDisputed = false;
         if (role == "agent" && writesCode(workOf(*v.item)))
-            for (const auto& depId : v.item->deps) if (const WorkItem* dep = plan.find(depId); dep && workOf(*dep) == Work::tests) testsDisputed = concernDisputesTests(latest->exitJson, dep->files);
+            for (const auto& depId : v.item->deps) if (const WorkItem* dep = plan.find(depId); dep && workOf(*dep) == Work::tests) testsDisputed = concernDisputesTests(latest->exitJson, dep->files, failingTestsIn(readArtefact(wf.spec.sandboxDir, artefact::verdict, {v.item->id, n})));
         if (!d && failed && !disputed && role == "agent" && (workOf(*v.item) == Work::tests || (writesCode(workOf(*v.item)) && !testsDisputed)) && rules.requests) {
             const std::string asked = requestIn(latest->exitJson);
             const auto before = std::count_if(wf.decisions.begin(), wf.decisions.end(), [&](const DecisionRecord& x) { return x.item == v.item->id && x.action == "request"; });
@@ -1493,7 +1534,7 @@ void advanceLeaf(const NodeCtx& nc, const NodeView& v, std::vector<WorkflowActio
             }
             const WorkItem* tester = nullptr;
             for (const auto& depId : v.item->deps) { const WorkItem* dep = plan.find(depId); if (dep && workOf(*dep) == Work::tests) { tester = dep; ctx.hasTestDep = true; break; } }
-            if (tester && role == "agent" && rules.requests) ctx.concernDisputesTests = concernDisputesTests(latest->exitJson, tester->files);
+            if (tester && role == "agent" && rules.requests) ctx.concernDisputesTests = concernDisputesTests(latest->exitJson, tester->files, failingTestsIn(readArtefact(wf.spec.sandboxDir, artefact::verdict, {v.item->id, n})));
             // Tests sent back once and rewritten (not put back as they were) are new tests: a fault a worker finds in them is heard too, once.
             if (ctx.concernDisputesTests && sentBack == 1) {
                 const Disputed redone = disputedOf(wf, tester->id);

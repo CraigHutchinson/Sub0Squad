@@ -5,6 +5,7 @@
 
 #include "sub0squad/review.hpp"
 #include "sub0squad/verdict.hpp"
+#include "sub0squad/workflow_jobs.hpp"
 
 #include <algorithm>
 
@@ -977,6 +978,42 @@ int main()
         // retried after a repair, it works again
         s.feed("workflowResumed", wfbody::resumed("w-000001", "", s.jobs.jobs().back().id, {"a"}));
         CHECK(!s.run(s.step()).empty());
+    }
+    {   // A check that cannot pass goes to its tests' writer on the first failure: the item makes no other pass, and the same pass is judged again after.
+        SCENARIO("loop-check-fault-sent-to-tester");
+        Sim s = startSim();
+        s.rawGates = true;
+        s.feed("workflowPlanned", wfbody::planned("w-000001", simPlan({item("t", "tests/t.test.mjs"), item("a", "a.js", {"t"})})));
+        int gates = 0;
+        const auto authored = settle(s, [&](const JobRecord& j) {
+            return j.spec.item == "a" && ++gates == 1 ? outsideExit({{"tests/t.test.mjs"}, {"t"}, {}, false, "1 of 2 tests failed", true}) : std::string{};
+        });
+        const WorkflowRecord& wf = *s.wfs.find("w-000001");
+        CHECK_EQ(gates, 2);
+        CHECK(authored.at("a") == 1 && authored.at("t") == 2);
+        CHECK_EQ(std::ranges::count(wf.decisions, std::string{"disputed"}, &DecisionRecord::action), 1);
+        CHECK(wf.state != WorkflowState::failed);
+    }
+    {   // Tests sent back that still cannot pass end the item, with no other pass of it.
+        SCENARIO("loop-check-fault-stays");
+        Sim s = startSim();
+        s.rawGates = true;
+        s.feed("workflowPlanned", wfbody::planned("w-000001", simPlan({item("t", "tests/t.test.mjs"), item("a", "a.js", {"t"})})));
+        const auto authored = settle(s, [&](const JobRecord& j) {
+            return j.spec.item == "a" ? outsideExit({{"tests/t.test.mjs"}, {"t"}, {}, false, "1 of 2 tests failed", true}) : std::string{};
+        });
+        CHECK(authored.at("a") == 1 && authored.at("t") == 2);
+        CHECK(s.wfs.find("w-000001")->state == WorkflowState::failed);
+    }
+    {   // A worker's concern of any kind that names the failing test disputes it (calc-haiku-full-18: filed as `missing`, and the worker was retried).
+        const std::vector<std::string> files{"tests/a.test.mjs"};
+        const std::vector<std::pair<std::string, std::string>> failing{{"tests/a.test.mjs", "the copy computes 42"}};
+        const auto said = [](const char* kind, const char* text) { return std::string{R"({"result":{"concerns":[{"kind":")"} + kind + R"(","text":")" + text + R"("}]}})"; };
+        CHECK(concernDisputesTests(said("missing", "the test 'the copy computes 42' opens a file nobody writes"), files, failing));
+        CHECK(concernDisputesTests(said("need-tool", "tests/a.test.mjs: the copy computes 42 needs a build I cannot run"), files, failing));
+        CHECK(!concernDisputesTests(said("missing", "nothing says who writes the copy computes 42 percent"), files, failing));
+        CHECK(!concernDisputesTests(said("missing", "tests/a.test.mjs could cover more"), files, failing));
+        CHECK(concernDisputesTests(said("wrong", "tests/a.test.mjs asserts 2"), files));
     }
     checkGoldens(std::filesystem::path{SUB0SQUAD_TEST_DATA} / "loop-actions", "loop");
     return finish();

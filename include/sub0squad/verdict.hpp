@@ -51,7 +51,8 @@ struct OtherFile
     std::vector<std::string> uses = {};   ///< of a broken file: the items whose files it uses, which may be able to mend it
 };
 
-/// Why no change to an item's own files can pass its gate (class `outsideReach`): what is at fault is the plan's scaffold or a missing edge.
+/// Why no change to an item's own files can pass its gate (class `outsideReach`): what is at fault is the plan's scaffold, a missing edge, or a check that
+/// asks what nobody can do.
 struct OutsideReach
 {
     std::vector<std::string> files;     ///< the files at fault
@@ -59,6 +60,7 @@ struct OutsideReach
     std::vector<std::string> uses;      ///< the items whose files those use: what they write may mend them
     bool shared = false;                ///< they break the build, which every item that has not built their writers compiles too
     std::string why;                    ///< in one sentence
+    bool check = false;                 ///< `files` are test files that cannot pass as written: their writers are to change them
     bool operator==(const OutsideReach&) const = default;
 };
 [[nodiscard]] std::string toJson(const OutsideReach& outside);
