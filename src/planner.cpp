@@ -511,6 +511,7 @@ static int llmPlanner(const std::vector<std::string>& args)
         for (const auto& rd : planReviewRounds) {
             rw.beginObject().kv("round", static_cast<std::int64_t>(rd.round)).kv("turn", static_cast<std::int64_t>(rd.turn))
                 .kv("verdict", rd.verdict);
+            if (!rd.planKey.empty()) rw.kv("planKey", rd.planKey);
             if (rd.polish) rw.kvBool("polish", true);
             if (!rd.dropped.empty()) {
                 rw.key("dropped").beginArray();

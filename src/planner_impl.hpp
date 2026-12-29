@@ -40,6 +40,7 @@ struct PlanReviewRound
     std::vector<PlanFinding> findings;
     bool polish = false;                  ///< a polish round, not a review
     std::vector<std::string> dropped;     ///< finding lines that could not be read
+    std::string planKey;                  ///< the exact plan revision this round was shown
 };
 
 /// One planning run: what the command was given, what has been read, and what will be recorded. The members are references into runLlmPlanner's own state.

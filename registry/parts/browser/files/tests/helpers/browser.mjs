@@ -280,6 +280,8 @@ export async function openPage({ root = process.cwd(), path = '/', html, url, wi
   page.eval = (code, ...args) => run(code, ...args).catch(withPage(code, args));
   /** Waits until a function (or an expression) run inside the page gives a true value, and returns it: page.waitFor((id) => document.getElementById(id).textContent !== '', { args: ['a'], timeout: 5000 }). */
   page.waitFor = async (code, { timeout, args = [] } = {}) => {
+    if (typeof code === 'string' && /^\s*(async\s+)?(\([^)]*\)|[\w$]+)\s*=>/.test(code)) throw new Error(`S0Q-MISUSE: page.waitFor received a stringified arrow function ${JSON.stringify(code)}; pass a real function () => ... instead`);
+    if (typeof code === 'string' && /^\s*[#.\[]/.test(code)) throw new Error(`S0Q-MISUSE: page.waitFor takes a JS predicate function, not a CSS selector ${JSON.stringify(code)}; pass () => !!document.querySelector(${JSON.stringify(code.trim())})`);
     const { value, late } = await until(code, timeout, args);
     if (late) throw new Error(late + await pageLine(code, args));
     return value;
@@ -516,6 +518,7 @@ export async function openPage({ root = process.cwd(), path = '/', html, url, wi
 /** Opens a page for `fn(page)` and closes it afterwards. */
 export async function withPage(options, fn) {
   if (typeof options === 'function') [options, fn] = [{}, options];
+  if (typeof fn !== 'function') throw new Error('S0Q-MISUSE: withPage(options, fn) requires a callback function; use openPage(options) in before/after hooks');
   const page = await openPage(options);
   try { return await fn(page); }
   finally { await page.close().catch(() => {}); }

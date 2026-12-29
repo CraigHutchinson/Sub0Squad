@@ -106,6 +106,27 @@ int main()
     const std::string good = data("planner-wordcount.json");
     CHECK(!good.empty());
 
+    {   // A whole-document plan review records the exact plan it saw, just like a per-module review.
+        const fs::path d = makeTempDir("planner-reviewed-provenance");
+        std::string reviewedKey;
+        fake::Engine engine([&](const fake::Request& r, int) {
+            if (r.all().contains("Audit this plan before workers start")) {
+                reviewedKey = latestKey(d, artefact::plan);
+                CHECK(!fs::exists(d / "plan.json"));
+                return fake::Reply{"VERDICT: accept\n"};
+            }
+            return fake::Reply{good};
+        });
+        auto a = plannerArgs(d, engine);
+        a.push_back("--plan-review");
+        CHECK_EQ(runLlmPlanner(a), 0);
+        const RunArtefacts record = RunArtefacts::load(d);
+        const auto plan = record.latest(artefact::plan, {});
+        CHECK(plan && !reviewedKey.empty() && plan->key == reviewedKey && plan->text == slurp(d / "plan.json"));
+        CHECK(record.text(artefact::planReview, {}).contains("\"planKey\":\"" + reviewedKey + "\""));
+        removeTree(d);
+    }
+
     {   // The rendered prompts over the built-in kits.
         golden("system-baseline.txt", plannerSystemPrompt(0, "baseline"));
         golden("system-specialist-4.txt", plannerSystemPrompt(4, "specialist"));

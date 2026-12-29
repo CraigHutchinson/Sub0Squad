@@ -196,6 +196,7 @@ std::string reviewModulePlan(PlanningRun& run, ModuleSet& modules, PlanPublisher
         std::size_t fewest = 0;
         int fewestAt = 0;
         Plan best;
+        std::string bestPlanKey;
         std::vector<PlanFinding> priorOpen;
         // A finding whose revision the harness refused (with the refusal): it asks for what the harness's fixed facts forbid, so it is
         // overruled from then on, never sent again and never holds the plan (calc-haiku-full-1: "classic scripts, no export" against the stub check).
@@ -217,7 +218,8 @@ std::string reviewModulePlan(PlanningRun& run, ModuleSet& modules, PlanPublisher
                 continue;
             }
             const PlanReply said = planReviewReply(model, revCall, *revReply);   // the verdict is worked out from the findings, not taken on trust
-            PlanReviewRound rr{.round = r, .turn = totalCalls, .verdict = said.verdict, .raw = revReply->content, .findings = said.findings, .dropped = said.dropped};
+            PlanReviewRound rr{.round = r, .turn = totalCalls, .verdict = said.verdict, .raw = revReply->content, .findings = said.findings, .dropped = said.dropped,
+                               .planKey = publisher.planKey};
             if (overrule(rr.findings, overruled) > 0) {
                 std::println(stderr, "llm-planner: plan-review round {}: a finding the harness refused before is overruled", r);
                 if (std::ranges::none_of(rr.findings, [](const PlanFinding& f) { return f.needsWork(); }) && rr.verdict == "revise") rr.verdict = "accept";
@@ -284,9 +286,9 @@ std::string reviewModulePlan(PlanningRun& run, ModuleSet& modules, PlanPublisher
             if (fewestAt > 0 && fewest == 0) {
                 fewest = static_cast<std::size_t>(std::ranges::count_if(rr.findings, [&](const PlanFinding& f) { return f.blocks() && standsIn(f, finalPlan, best); }));
                 if (fewest > 0) std::println(stderr, "llm-planner: plan-review round {}: {} blocking finding(s) hold for the plan of round {} too", r, fewest, fewestAt);
-                if (fewest > 0 && blocking == fewest) { fewestAt = r; best = finalPlan; }   // no worse in that, and revised since
+                if (fewest > 0 && blocking == fewest) { fewestAt = r; best = finalPlan; bestPlanKey = publisher.planKey; }   // no worse in that, and revised since
             }
-            if (fewestAt == 0 || blocking < fewest) { fewest = blocking; fewestAt = r; best = finalPlan; }
+            if (fewestAt == 0 || blocking < fewest) { fewest = blocking; fewestAt = r; best = finalPlan; bestPlanKey = publisher.planKey; }
             if (rr.verdict != "revise" || r == maxPlanReviews) break;
             // Nothing blocking was left and one round of revision for the rest has been had: further rounds mostly rewrite sound cards and bring blockers back.
             if (fewestAt > 0 && fewest == 0 && r > fewestAt) break;
@@ -398,9 +400,10 @@ std::string reviewModulePlan(PlanningRun& run, ModuleSet& modules, PlanPublisher
         if (unresolvedBlocking && fewestAt > 0 && fewest == 0) {   // a plan was reviewed with nothing blocking: later revisions only made it worse
             std::println(stderr, "llm-planner: taking the plan of review round {}, which had nothing blocking", fewestAt);
             finalPlan = best;
+            publisher.publishPlan(finalPlan.toJson(), bestPlanKey);
             unresolvedBlocking = false;
         }
-        if (unresolvedBlocking && fewestAt > 0) (void)keepArtefact(dir, artefact::planCandidate, {}, best.toJson(), "planner", publisher.planKey);   // the best that was reviewed, for whoever decides
+        if (unresolvedBlocking && fewestAt > 0) (void)keepArtefact(dir, artefact::planCandidate, {}, best.toJson(), "planner", bestPlanKey);   // the best that was reviewed, for whoever decides
         if (!unresolvedBlocking && planPolishEnabled) {
             const Plan unpolished = finalPlan;
             const DesignTexts unpolishedTexts{designBriefText, designDocText};
@@ -419,7 +422,8 @@ std::string reviewModulePlan(PlanningRun& run, ModuleSet& modules, PlanPublisher
                 const auto polReply = model.ask(reviewEngine, polMsgs, polCall, pb.tokens, timeoutSec);
                 if (!polReply) break;
                 const PlanReply polished = planReviewReply(model, polCall, *polReply);
-                PlanReviewRound prr{.round = static_cast<int>(planReviewRounds.size()) + 1, .turn = totalCalls, .verdict = polished.verdict, .raw = polReply->content, .findings = polished.findings, .polish = true, .dropped = polished.dropped};
+                PlanReviewRound prr{.round = static_cast<int>(planReviewRounds.size()) + 1, .turn = totalCalls, .verdict = polished.verdict, .raw = polReply->content, .findings = polished.findings, .polish = true, .dropped = polished.dropped,
+                                    .planKey = publisher.planKey};
                 planReviewRounds.push_back(prr);
                 writePlanReview(publisher.planKey);
                 // Polish goes on while it finds less of what matters: with nothing major, or no fewer than the round before, another revision only rewrites
@@ -470,7 +474,8 @@ std::string reviewModulePlan(PlanningRun& run, ModuleSet& modules, PlanPublisher
                 DesignTexts texts{designBriefText, designDocText};
                 if (kept || revise) texts = amendTexts(texts, said.findings);
                 if (reply) {
-                    planReviewRounds.push_back({.round = round, .turn = totalCalls, .verdict = said.verdict, .raw = reply->content, .findings = said.findings, .dropped = said.dropped});
+                    planReviewRounds.push_back({.round = round, .turn = totalCalls, .verdict = said.verdict, .raw = reply->content, .findings = said.findings, .dropped = said.dropped,
+                                               .planKey = publisher.planKey});
                     writePlanReview(publisher.planKey);
                 }
                 (void)keepTexts(run, std::move(texts), latestKey(dir, artefact::planReview));
