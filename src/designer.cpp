@@ -288,6 +288,25 @@ static int llmDesigner(const std::vector<std::string>& args)
         return kit ? kitBriefSection(*kit, !brief.empty()) : std::string{};
     };
     if (ideationRounds > 0) {
+        // Bound accumulated ideation to what the vision synthesis call can actually fit in the engine's context window,
+        // leaving room for the system prompt, request, kit facts, margin, and vision reply (prevents runaway ideation rounds
+        // from overflowing vision's prompt window and failing retries on cached oversized replies).
+        const std::string visionSystem = renderPrompt("designer/ideate-converge-system", scoped);
+        const std::string visionHead = "# Request\n" + request + "\n" + kitFacts() + "\n# Brainstorm\n";
+        const double cpt = promptCharsPerToken(*engine);
+        const int margin = std::max(256, engine->contextTokens / 32);
+        const int visionReplyReserve = std::min(std::max(8192, engine->contextTokens / 4), std::max(4096, engine->contextTokens / 2));
+        const int overheadTokens = static_cast<int>(static_cast<double>(visionSystem.size() + visionHead.size()) / cpt) + margin + visionReplyReserve;
+        const int maxAccumTokens = std::max(4096, engine->contextTokens - overheadTokens);
+        const std::size_t maxAccumChars = static_cast<std::size_t>(static_cast<double>(maxAccumTokens) * cpt);
+        const int roundShareTokens = std::max(8192, maxAccumTokens / std::max(2, ideationRounds));
+        const auto trimAtNewline = [](std::string_view text, std::size_t maxBytes) -> std::string {
+            if (text.size() <= maxBytes) return std::string{text};
+            std::size_t cut = text.rfind('\n', maxBytes);
+            if (cut == std::string_view::npos || cut < maxBytes / 2) cut = maxBytes;
+            return std::string{text.substr(0, cut)};
+        };
+
         std::string accumulated;
         for (int round = 1; round <= ideationRounds; ++round) {
             events::progress(calls, calls + ideationRounds - round + 2,
@@ -296,21 +315,45 @@ static int llmDesigner(const std::vector<std::string>& args)
             std::string ask = "# Request\n" + request + "\n" + kitFacts();
             if (round > 1) ask += "\n# Prior Brainstorm\n" + accumulated + "\n\n# Round " + std::to_string(round);
             const std::vector<ChatMessage> msgs{{"system", renderPrompt(round == 1 ? "designer/ideate-diverge-system" : "designer/ideate-deepen-system", scoped)}, {"user", ask}};
-            const auto reply = askWhole(msgs, {std::format("call/designer/ideate/r{}", round), std::format("designer ideate r{}", round), "designer",
-                                                         std::format("ideate-r{}", round), "designer", 1, calls, true});
+            if (!replyBudget(*engine, msgs, runCap, 2048).fits) {
+                std::println(stderr, "llm-designer: ideate round {} skipped to preserve context headroom for vision", round);
+                break;
+            }
+            const int limit = std::min(replyLimit(msgs), roundShareTokens);
+            const auto reply = model.ask(*engine, msgs, {std::format("call/designer/ideate/r{}", round), std::format("designer ideate r{}", round), "designer",
+                                                         std::format("ideate-r{}", round), "designer", 1, calls, true}, limit, timeoutSec);
             if (!reply) { std::println(stderr, "llm-designer: ideate round {}: {}", round, reply.error()); return 2; }
-            const std::string text = reply->content;
+            std::string text = reply->content;
+            const bool truncated = cutShort(reply->finishReason);
+            if (truncated) {
+                if (const auto nl = text.rfind('\n'); nl != std::string::npos && nl > text.size() / 2) text.resize(nl);
+                std::println(stderr, "llm-designer: ideate round {} reached per-round cap ({} tokens); converging with brainstorm so far", round, limit);
+            }
             if (round > 1 && text.find("CONVERGED") == 0) break;
+            const std::string sep = (accumulated.empty() ? "" : "\n\n---\n\n") + std::format("# Ideation Round {}\n\n", round);
+            bool hitBudget = false;
+            if (accumulated.size() + sep.size() + text.size() > maxAccumChars) {
+                hitBudget = true;
+                if (accumulated.size() + sep.size() + 1024 < maxAccumChars) {
+                    text = trimAtNewline(text, maxAccumChars - accumulated.size() - sep.size());
+                    std::println(stderr, "llm-designer: ideate round {} trimmed to fit vision context window ({} chars budget)", round, maxAccumChars);
+                } else {
+                    std::println(stderr, "llm-designer: ideate round {} omitted to fit vision context window ({} chars budget)", round, maxAccumChars);
+                    break;
+                }
+            }
             (void)keepArtefact(dir, artefact::ideation, {}, text + "\n", "designer");
-            accumulated += (accumulated.empty() ? "" : "\n\n---\n\n") + std::format("# Ideation Round {}\n\n", round) + text;
+            accumulated += sep + text;
+            if (truncated || hitBudget) break;
         }
         // Converge accumulated brainstorm rounds into a curated, buildable design-vision.md
         if (!accumulated.empty()) {
             events::progress(calls, calls + 1, "synthesizing design vision");
             ++calls;
+            if (accumulated.size() > maxAccumChars) accumulated = trimAtNewline(accumulated, maxAccumChars);
             const std::vector<ChatMessage> synthMsgs{
-                {"system", renderPrompt("designer/ideate-converge-system", scoped)},
-                {"user", "# Request\n" + request + "\n" + kitFacts() + "\n# Brainstorm\n" + accumulated}};
+                {"system", visionSystem},
+                {"user", visionHead + accumulated}};
             const auto reply = askWhole(synthMsgs, {"call/designer/ideate/converge", "designer vision", "designer", "vision", "designer", 1, calls, true});
             if (!reply) { std::println(stderr, "llm-designer: vision: {}", reply.error()); return 2; }
             vision = reply->content;
