@@ -9,13 +9,16 @@ account's e-mail, a line naming the Claude agent and a block about the call's ma
 Caching. The command line marks its prompt for Claude's prompt cache itself; this module decides only the layout. Text that is the same across calls
 goes in the system prompt, which is sent first, so a later call with the same system prompt reads it from the cache (at a tenth of the input price, or
 a twentieth on Sonnet 5.6) instead of paying for it again. A system prompt under the model's minimum (512 tokens on Haiku 5.5 and Sonnet 5.6) is not
-cached at all. What a call wrote to and read from the cache is in its usage, so a run shows whether the layout works.
+cached at all. What a call wrote to and read from the cache is in its usage, so a run shows whether the layout works. The command line is asked for the
+five-minute cache lifetime (FORCE_PROMPT_CACHING_5M), whose write price is the one in prices.json; its own default writes for an hour at a higher price.
+SUB0SQUAD_CLAUDE_CACHE_1H=1 leaves it at its default, for a run whose calls of one kind are more than five minutes apart.
 """
 import functools
 import json
 import os
 import re
 import subprocess
+import sys
 import tempfile
 import time
 from pathlib import Path
@@ -31,6 +34,8 @@ FAILURES = (("max_budget", "quota_exhausted"), ("rate_limit", "rate_limited"), (
             ("401", "auth_required"), ("auth", "auth_required"), ("login", "auth_required"), ("api key", "auth_required"))
 # What the command line says, as an error, of a reply that ran past CLAUDE_CODE_MAX_OUTPUT_TOKENS ("Claude's response exceeded the 2500 output token maximum").
 CUT_OFF = "output token maximum"
+# How far the command line's cost may stand from the list price before the table or the request is taken to be wrong.
+COST_TOLERANCE = 0.02
 
 
 class ClaudeError(RuntimeError):
@@ -163,6 +168,8 @@ def call(cli, model, system, prompt, *, images=(), effort=None, max_output=None,
         env = {name: value for name, value in os.environ.items() if not name.startswith("CLAUDE") or name in SIGN_IN}
         if max_output:
             env["CLAUDE_CODE_MAX_OUTPUT_TOKENS"] = str(int(max_output))   # the reply's limit, thinking included
+        if env.get("SUB0SQUAD_CLAUDE_CACHE_1H") != "1":
+            env["FORCE_PROMPT_CACHING_5M"] = "1"
         try:
             done = subprocess.run(command(cli, model, effort, system_file, budget_usd, bool(images)),
                                   input=streamed(prompt, images) if images else prompt, capture_output=True, text=True,
@@ -178,6 +185,10 @@ def call(cli, model, system, prompt, *, images=(), effort=None, max_output=None,
         raise ClaudeError(kind_of(detail), detail) from None
     usage = usage_of(reply)
     listed = prices.cost(model, usage, calls)   # the usage sums every turn: a long-prompt price is for one turn's prompt, not for their sum
+    billed = reply.get("total_cost_usd") or 0.0
+    if billed and listed and abs(billed - listed) > COST_TOLERANCE * listed:
+        print(f"claude_cli: {model}: the command line's cost ${billed:.6f} and the list price ${listed:.6f} (prices.json) differ by more than "
+              f"{COST_TOLERANCE:.0%}", file=sys.stderr, flush=True)
     if reply.get("is_error") and CUT_OFF in str(reply.get("result") or ""):
         # The command line reports a reply still unfinished after its continuations as an error: it is a cut-off, not an engine that is down, and the
         # caller is told so (`length`) and given what was written, as for any other reply that reached its limit (calc-haiku-7: three of these became

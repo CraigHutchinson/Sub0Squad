@@ -38,9 +38,8 @@ three quarters of output tokens on Haiku, and `claude_bridge.py` ignores `enable
 
 **Prompt cache layout on the Claude bridge** (Opus design review, 2026-12-28; owner: backlog, not now). Savings are the CLI's API-equivalent US$ per calculator
 run, calc-haiku-full-12/13/14 (US$1.15 / 0.66 / 0.85). No measurable time gain on Claude.
-- A. Five-minute cache lifetime: the CLI writes with a one-hour lifetime (US$0.20/M, not the 0.125 in `prices.json`). Set `FORCE_PROMPT_CACHING_5M=1` in
-  `claude_cli.py` `call()`, assert it in the stand-in CLI test, and warn when `costUsd` and `listUsd` differ by over 2%. Saves 14 to 18%. Probed with three calls:
-  billed equals list price with it set, and later calls still read the cache. Confirm on a Haiku run that reads do not fall by role.
+- A. Done (the five-minute lifetime is asked for, `claude_cli.py`). Open: confirm on a Haiku run that cache reads do not fall by role
+  (`SUB0SQUAD_CLAUDE_CACHE_1H=1` switches back).
 - B. The harness tells the bridge where the stable text ends (today `Prefixes` learns it from the second call): at most US$0.07. About a day. Revisit after a Sonnet run.
 - C. Reorder prompts within roles so stable text comes first: at most US$0.05 beyond B, days of work and the prompts proved again. Qwen already reuses 95 to 99%.
 - D. Messages API with the tail left uncached: at most US$0.08 beyond B, plan calls only; needs a new transport and an API key.
