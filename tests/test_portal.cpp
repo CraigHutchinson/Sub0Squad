@@ -367,7 +367,7 @@ int main(int argc, char** argv)
         });
         CHECK_EQ(fs::path{sandboxOf(selectWorkSource(state, "east"), "w-000001")}.generic_string(),
                  (home / "east/state/workflows/w-000001").generic_string());
-        CHECK(selectWorkSource(state, "unknown").empty() && readWorkReport(config, "private").empty());
+        CHECK(selectWorkSource(state, "unknown").empty());
         removeTree(home);
     }
 

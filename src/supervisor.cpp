@@ -20,23 +20,6 @@ std::expected<sub0platform::ProcessId, std::string> spawnShim(const std::filesys
     return shim->id();   // the daemon reaps it by pid (daemon_jobs.cpp); the handle is not kept
 }
 
-std::optional<ShimInfo> readShimInfo(const std::filesystem::path& runDir)
-{
-    auto text = sub0platform::readFile(runDir / "shim.json");
-    if (!text) return std::nullopt;
-    ShimInfo info;
-    try {
-        json::withObject(*text, [&](simdjson::ondemand::object& obj) {
-            for (auto f : obj) {
-                const std::string_view k = f.unescaped_key();
-                if (k == "pid") info.pid = f.value().get_int64();
-                else if (k == "startTicks") info.startTicks = static_cast<std::uint64_t>(f.value().get_int64());
-            }
-        });
-    } catch (const simdjson::simdjson_error&) { return std::nullopt; }
-    return info;
-}
-
 std::optional<ExitRecord> readExitRecord(const std::filesystem::path& runDir)
 {
     auto text = sub0platform::readFile(runDir / "exit.json");

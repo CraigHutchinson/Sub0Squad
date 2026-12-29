@@ -13,6 +13,17 @@
 #include <fstream>
 #include <string>
 
+namespace {
+/// The layer synced into `file` by a writer of its own, as the daemon syncs into its writer: the events the store then holds.
+long syncLayer(const std::filesystem::path& file, const sub0squad::WorkflowRecord& wf, const sub0squad::JobStore& jobs, std::uint64_t lastJournalSeq)
+{
+    std::filesystem::create_directories(file.parent_path());
+    sub0squad::RunStoreWriter writer(file, wf.id, "daemon");
+    (void)sub0squad::syncOrchestrationStore(writer, wf, jobs, lastJournalSeq);
+    return static_cast<long>(writer.store().events().size());
+}
+}  // namespace
+
 namespace fs = std::filesystem;
 
 namespace {
@@ -76,9 +87,9 @@ int main(int argc, char** argv)
         jobs.apply({2, 101.0, "jobSubmitted", sub0squad::journalbody::submitted("j-000002", jsB)});
         CHECK_EQ(jobs.jobs().size(), 2u);
 
-        const long n1 = sub0squad::writeOrchestrationLayer(orchFile, wf, jobs, 12);
+        const long n1 = syncLayer(orchFile, wf, jobs, 12);
         CHECK(n1 >= 5L);  // runs + 2 orchestration items + 2 partOf + blocks(a->b)
-        const long n2 = sub0squad::writeOrchestrationLayer(orchFile, wf, jobs, 12);
+        const long n2 = syncLayer(orchFile, wf, jobs, 12);
         CHECK_EQ(n1, n2);
 
         const auto loaded = sub0squad::loadRunStore(dir / "store");
@@ -105,10 +116,10 @@ int main(int argc, char** argv)
             CHECK(hasLink(d0, "about", "a"));
         }
         // The journal head changes on unrelated events. A new head must not republish every node.
-        const long n3 = sub0squad::writeOrchestrationLayer(orchFile, wf, jobs, 13);
+        const long n3 = syncLayer(orchFile, wf, jobs, 13);
         CHECK_EQ(n3, n2 + 1);  // the run summary alone carries the latest workflow sequence
         jobs.apply({14, 102.0, "jobSubmitted", sub0squad::journalbody::submitted("j-000003", jsA)});
-        const long n4 = sub0squad::writeOrchestrationLayer(orchFile, wf, jobs, 14);
+        const long n4 = syncLayer(orchFile, wf, jobs, 14);
         CHECK_EQ(n4, n3 + 2);  // the run summary and the node with the additional job
         const auto after = sub0squad::loadRunStore(dir / "store");
         const auto* changedA = after.store.state().find("a");
@@ -116,7 +127,7 @@ int main(int argc, char** argv)
         CHECK(changedA && changedA->data.find("\"lastJournalSeq\":14") != std::string::npos);
         CHECK(unchangedB && unchangedB->data.find("\"lastJournalSeq\":12") != std::string::npos);
         ++wf.plan->items.front().rev;
-        CHECK_EQ(sub0squad::writeOrchestrationLayer(orchFile, wf, jobs, 15), n4 + 2);
+        CHECK_EQ(syncLayer(orchFile, wf, jobs, 15), n4 + 2);
         removeTree(dir);
     }
 

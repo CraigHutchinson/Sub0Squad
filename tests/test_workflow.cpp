@@ -25,6 +25,17 @@
 #include "sub0squad/workflow_status.hpp"
 #include "sub0squad/orchestration_layer.hpp"
 
+namespace {
+/// The layer synced into `file` by a writer of its own, as the daemon syncs into its writer: the events the store then holds.
+long syncLayer(const std::filesystem::path& file, const sub0squad::WorkflowRecord& wf, const sub0squad::JobStore& jobs, std::uint64_t lastJournalSeq)
+{
+    std::filesystem::create_directories(file.parent_path());
+    sub0squad::RunStoreWriter writer(file, wf.id, "daemon");
+    (void)sub0squad::syncOrchestrationStore(writer, wf, jobs, lastJournalSeq);
+    return static_cast<long>(writer.store().events().size());
+}
+}  // namespace
+
 int main()
 {
     {   // unrouted chat-completing roles take the planner's completion engine, never a command-line worker (adaptive repair needs the reviewer)
@@ -110,12 +121,12 @@ int main()
         CHECK(layer[0].detail.find("attempts 5") != std::string::npos && layer[0].detail.find("tier frontier-stub") != std::string::npos);
         const auto file = std::filesystem::temp_directory_path() / "sub0squad-orchestration-test" / "orchestration.ndjson";
         std::filesystem::remove_all(file.parent_path());
-        const long writtenCount = sub0squad::writeOrchestrationLayer(file, *s.wfs.find("w-000001"), s.jobs, 42);
+        const long writtenCount = syncLayer(file, *s.wfs.find("w-000001"), s.jobs, 42);
         CHECK(writtenCount >= 3L);   // runs + orchestration + partOf link
         // Asked again with nothing changed, nothing is appended (a viewer following it must not see noise on every status poll).
         const auto stamp = std::filesystem::file_time_type::clock::now() - std::chrono::hours(1);
         std::filesystem::last_write_time(file, stamp);
-        CHECK_EQ(sub0squad::writeOrchestrationLayer(file, *s.wfs.find("w-000001"), s.jobs, 42), writtenCount);
+        CHECK_EQ(syncLayer(file, *s.wfs.find("w-000001"), s.jobs, 42), writtenCount);
         CHECK(std::filesystem::last_write_time(file) < std::filesystem::file_time_type::clock::now() - std::chrono::minutes(30));   // still the hour-old stamp
         // The consumer half agrees with the producer: what is read back through a Store is what was derived.
         const auto readBack = sub0squad::readOrchestrationLayer(file);

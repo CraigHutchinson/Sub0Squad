@@ -289,8 +289,9 @@ constraints at the root:
   `critique.reviewer` (`none`, `independent`), `critique.panel` (1, 2), `critique.scope` (`off`, `echo`, `reviewed`) and `delegate.maxDepth`
   (1 to 8); each is bounded by the nearest ancestor that narrows it, else by the process. Passes are the node's own `budget.passes`, not a
   narrow key (one way to say it), so `budget` in `mayNarrow` governs that object, `critique` and `delegate` their keys, and `kit` has no
-  parameter yet. A key outside the four, or a value of the wrong form, is refused at plan validation, naming the key; a value wider than
-  its bound is refused against a process (`planNarrowingProblem`).
+  parameter yet. A key outside the four, or a value of the wrong form, is refused at plan validation, naming the key. **Not applied:**
+  nothing reads a node's `narrow` when it runs and no value is compared with its bound; a revision is only refused for widening one
+  (`narrowingProblem`). The field is to be removed ([backlog](../core/backlog.md)).
 - **Work kind** (`workOf`) replaces `persona`; plan-4 allows `mixed` nodes. A `compose` node must have children or deps and gate tests (today's
   integrator rule). Today's rules "a tester writes only under `tests/`" and "a developer writes no test" become the derivation itself. Built:
   a test file is a file under `tests/` (the rule plan validation has always had; the kit's `testSuffix` names which tests a gate runs, and a
@@ -604,15 +605,12 @@ enum class Work { code, tests, mixed, compose };
 [[nodiscard]] std::vector<std::string> constraintsOf(const Plan& plan, std::string_view id);   ///< own and inherited
 /// "" or why `revised` widens `before` (budget, constraints, narrow keys) or is not a revision of it (id, files, deps, kit, region stay; rev + 1).
 [[nodiscard]] std::string narrowingProblem(const WorkItem& before, const WorkItem& revised, const std::vector<std::string>& mayNarrow);
-/// "" or the first node whose `narrow` or `budget` the process does not allow or does not narrow; `narrowKeyProblem(key, value)` is the form check
+/// `narrowKeyProblem(key, value)` is the form check
 /// (`Plan::validate` runs it, with no process). `revisedItem(before, changes)` is the one way a contract changes (D1): the whole item with the
 /// changes made and `rev + 1`, for `revisablePaths()` only (title, goal, complexity, card.*, constraints (added to), gate.*); `FieldChange` is a
 /// scripted or a parent's change. `workWord(work)` is the word the old engine reads, `writesCode(work)` and `engineRoleOf(work)` its two questions of the work kind.
-[[nodiscard]] std::string planNarrowingProblem(const Plan& plan, const LoopProcess& process);
 
 struct ContractRevision { std::string node; int rev = 1; std::string reason, by; std::uint64_t seq = 0; };
-/// The revision of `node`'s contract in force at journal sequence `seq` (1 when never revised).
-[[nodiscard]] int revisionAt(std::span<const ContractRevision> revisions, std::string_view node, std::uint64_t seq);
 /// Own-contract change (reopen) or consumed-contract change (stale) since the accepting author job's submission. Consumed: every ancestor's, the
 /// root's included (constraints, acceptance), and the DIRECT dependencies' (a dependency's own dependencies reach it through the dependency
 /// going stale); a revision at the submission's own sequence was consumed by it. Own beats consumed.
@@ -629,7 +627,6 @@ struct Spend { int passes = 0; double tokens = 0, costUnits = 0, wallSeconds = 0
 [[nodiscard]] Spend spendOf(std::string_view node, std::span<const LedgerRecord> ledger, std::span<const JobRecord* const> jobs, int passes);
 [[nodiscard]] int leftPercent(const Envelope& e, const Spend& s, std::string_view kind);   ///< "passes", "tokens", "costUnits", "wallSeconds"; -1 otherwise
 [[nodiscard]] int leftPercent(const Envelope& e, const Spend& s, NodeFacts::Budget kind);  ///< the same by the predicate's own enum
-[[nodiscard]] std::string budgetProblem(const LoopProcess& process, const Plan& plan, const Envelope& root);   ///< "" or the node whose own budget is over its share (C2)
 ```
 
 ### 6.4 `review.hpp` and `termination.hpp` (L2)
@@ -895,7 +892,7 @@ host. New behaviour is reachable only with `--loop-core` until step 9; `iterativ
 2. **Nodes, contracts, budgets, termination, role records (pure).**
    Files: add `node`, `budget`, `review`, `termination` (L2); `plan.{hpp,cpp}`: `plan-4` (5.3) read and written, `plan-3` still read (persona
    must agree with `workOf`), `WorkItem` gains `rev`, `constraints`, `budget`, `narrow`; `Plan` gains `acceptance`, `constraints`.
-   Interfaces: 6.2 to 6.4. Tests: `test_nodes` (new, workflow, full): tree helpers; `revisionAt`, `stalenessOf` (own, dependency, parent);
+   Interfaces: 6.2 to 6.4. Tests: `test_nodes` (new, workflow, full): tree helpers; `stalenessOf` (own, dependency, parent);
    `narrowingProblem` for each widening; `envelopeOf` division and reserve, `spendOf` over synthetic ledger and job records, `leftPercent`;
    `stopRule` for every row of 5.8 and its boundary; `guardDisposition` for every row of the scope guard; `scopeProblems`; `floorOf` for
    every point and mark of 5.6; parse, refuse and round-trip `review-1`, `scope-1`, `arbitration-1`, `loop-script-1`. `test_plan`: plan-4

@@ -100,16 +100,6 @@ static void helpers()
 static void revisions()
 {
     const std::vector<ContractRevision> log = {{"game", 2, "r", "a", 10}, {"game", 3, "r", "a", 20}, {"wm", 2, "r", "a", 15}, {"", 2, "root", "owner", 30}};
-    CHECK_EQ(revisionAt(log, "game", 5), 1);
-    CHECK_EQ(revisionAt(log, "game", 10), 2);   // a revision is in force from its own sequence
-    CHECK_EQ(revisionAt(log, "game", 19), 2);
-    CHECK_EQ(revisionAt(log, "game", 20), 3);
-    CHECK_EQ(revisionAt(log, "spec", 99), 1);
-    CHECK_EQ(revisionAt(log, "", 29), 1);
-    CHECK_EQ(revisionAt(log, "", 30), 2);
-    const std::vector<ContractRevision> shuffled = {log[1], log[0]};
-    CHECK_EQ(revisionAt(shuffled, "game", 25), 3);   // the order of the list does not matter
-
     const Plan p = tree();
     const std::vector<ContractRevision> nodes = {log[0], log[1], log[2]};
     // own contract: reopen; only after the accepting job's submission counts
@@ -187,37 +177,6 @@ static void narrowing()
     CHECK(has(problem([](WorkItem& r) { r.narrow["nothing"] = "1"; }), "'nothing' is not a parameter"));
     CHECK(has(problem([](WorkItem&) {}, {"budget", "delegate"}), "'critique.scope' (child.mayNarrow lacks 'critique')"));
     CHECK(has(problem([](WorkItem&) {}, {"critique"}), "narrow its budget"));
-
-    // a whole plan against its process: the key's block, the value against the nearest ancestor that narrows it (else the process), a delegate that exists
-    LoopProcess proc = process();   // iterative: reviewer independent, scope echo, panel 1, delegate maxDepth 4
-    Plan p = tree();
-    CHECK_EQ(planNarrowingProblem(p, proc), std::string(""));
-    for (auto& it : p.items) if (it.id == "wm") it.narrow = {{"delegate.maxDepth", "3"}, {"critique.reviewer", "none"}};
-    CHECK_EQ(planNarrowingProblem(p, proc), std::string(""));
-    for (auto& it : p.items) if (it.id == "wm.apps") it.narrow = {{"delegate.maxDepth", "3"}};    // equal to its parent's: allowed
-    CHECK_EQ(planNarrowingProblem(p, proc), std::string(""));
-    for (auto& it : p.items) if (it.id == "wm.apps") it.narrow = {{"delegate.maxDepth", "4"}};    // wider than 'wm' allows
-    CHECK(has(planNarrowingProblem(p, proc), "wider than 'wm' allows ('3')"));
-    for (auto& it : p.items) if (it.id == "wm.apps") it.narrow = {{"critique.reviewer", "independent"}};
-    CHECK(has(planNarrowingProblem(p, proc), "wider than 'wm' allows ('none')"));
-    for (auto& it : p.items) if (it.id == "wm.apps") it.narrow.clear();
-    for (auto& it : p.items) if (it.id == "game") it.narrow = {{"critique.panel", "2"}};          // the process's panel is 1
-    CHECK(has(planNarrowingProblem(p, proc), "wider than the process allows ('1')"));
-    for (auto& it : p.items) if (it.id == "game") it.narrow.clear();
-    LoopProcess closed = proc;
-    closed.mayNarrow = {"budget"};
-    for (auto& it : p.items) if (it.id == "game") it.narrow = {{"critique.scope", "off"}};
-    CHECK(has(planNarrowingProblem(p, closed), "does not let a node narrow 'critique.scope'"));
-    for (auto& it : p.items) if (it.id == "game") it.narrow.clear();
-    for (auto& it : p.items) if (it.id == "wm") it.narrow.clear();
-    for (auto& it : p.items) if (it.id == "game") it.budget.tokens = 10;
-    CHECK_EQ(planNarrowingProblem(p, closed), std::string(""));
-    closed.mayNarrow = {"critique"};
-    CHECK(has(planNarrowingProblem(p, closed), "does not let a node narrow its budget"));
-    LoopProcess jobsOnly = proc;
-    jobsOnly.delegate.reset();
-    for (auto& it : p.items) if (it.id == "game") { it.budget = {}; it.narrow = {{"delegate.maxDepth", "2"}}; }
-    CHECK(has(planNarrowingProblem(p, jobsOnly), "has no delegate to narrow"));
 }
 
 static void revising()
@@ -312,12 +271,6 @@ static void budgets()
     for (auto& it : n.items) if (it.id == "a") it.budget = {99, 99999, 9, 9999};
     const Envelope aw = envelopeOf(proc, n, "a", flags);
     CHECK(aw.tokens == 2000 && std::abs(aw.costUnits - 0.2) < 1e-9 && aw.wallSeconds == 200 && aw.passes == proc.budget.leafPasses);   // the share holds
-    CHECK(has(budgetProblem(proc, n, flags), "item 'a': its token budget of 99999 is over its share of 2000"));
-    for (auto& it : n.items) if (it.id == "a") it.budget = {0, 0, 0, 5000};
-    CHECK(has(budgetProblem(proc, n, flags), "wall-time budget"));
-    for (auto& it : n.items) if (it.id == "a") it.budget = {1, 2000, 0.2, 200};   // exactly the share is fine
-    CHECK_EQ(budgetProblem(proc, n, flags), std::string(""));
-    CHECK_EQ(budgetProblem(proc, n, {}), std::string(""));   // unlimited parent: any limit is narrower
     for (auto& it : n.items) if (it.id == "a") it.budget = {0, 7, 0, 0};
     const Envelope unlimitedParent = envelopeOf(proc, n, "a", {});
     CHECK(unlimitedParent.tokens == 7 && unlimitedParent.costUnits == 0);

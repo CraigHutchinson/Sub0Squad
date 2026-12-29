@@ -38,11 +38,6 @@ namespace sub0squad {
 [[nodiscard]] long syncOrchestrationStore(RunStoreWriter& writer, const WorkflowRecord& wf, const JobStore& jobs,
                                           std::uint64_t lastJournalSeq = 0);
 
-/// Opens/appends `<file>` (typically `<sandbox>/store/orchestration.ndjson`) via `RunStoreWriter` and syncs incrementally.
-/// Does not write to `<file>` when nothing has changed; returns total events held in the store, or -1 if parent creation failed.
-[[nodiscard]] long writeOrchestrationLayer(const std::filesystem::path& file, const WorkflowRecord& wf, const JobStore& jobs,
-                                           std::uint64_t lastJournalSeq = 0);
-
 /// Replays `<file>` (and sibling `segments/*.ndjson` when `<file>` is `orchestration.ndjson`) through a Sub0Canvas `Store` and returns
 /// `orchestration` items in first-put order. Empty when missing or invalid.
 [[nodiscard]] std::vector<sub0canvas::LayerItem> readOrchestrationLayer(const std::filesystem::path& file);

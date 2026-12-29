@@ -38,9 +38,6 @@ enum class WorkerShape { files, canvas, section };
 /// The stance paragraph of a worker's system block, the work kind last (the worker is told it is "the tester" or "the developer"). For `closed` this is exactly the text used before stances existed.
 [[nodiscard]] std::string stanceText(std::string_view stance, Work work, WorkerShape shape);
 
-/// The one-paragraph description of the CONCERN block (form, kinds, what happens to it). Part of every stance's text but `closed`'s.
-[[nodiscard]] std::string concernSyntax(std::string_view stance);
-
 /// One concern a worker raised.
 struct Concern
 {

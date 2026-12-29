@@ -132,7 +132,6 @@ struct KitManifest
     std::vector<KitSource> sources{};       ///< what gave each piece, when it was read from a directory; a snapshot's pieces are all its own
 
     [[nodiscard]] const KitFile* file(std::string_view path) const;
-    [[nodiscard]] std::vector<std::string> instrumentPaths() const;
 };
 
 /// The canonical `kit.json` of `kit`: every field in one order, long texts inline. parseKit of it (with the same files) gives the same hash.

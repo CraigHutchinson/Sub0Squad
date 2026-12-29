@@ -60,7 +60,7 @@ Call sites are by file, not line. This index is not embedded in the binary. The 
 | `reviewer/plan-review-system` | Independent audit of a candidate plan before work starts | judges the plan, never writes it; amends the design brief and the module design by quoted edits | `planner.cpp` | - | none |
 | `reviewer/rejected-retry` | Re-prompt after an unreadable review reply | corrected lines only | `reviewer.cpp`; census | - | `error` |
 | `reviewer/system` | Review one node's files against its contract and evidence | findings only; does not edit | `reviewer.cpp`; test `tests/test_reviewer.cpp` | - | none (includes `common/gap-polish-framework`) |
-| `stance/concern-syntax` | CONCERN block form | format only | `stance.cpp` | `stance/push-back` | none |
+| `stance/concern-syntax` | CONCERN block form | format only | partial of `stance/push-back` | `stance/push-back` | none |
 | `stance/harness-diagnostics` | Developer option only (`--harness-diagnostics`): ask any call to report faults in the harness itself as `CONCERN: harness` lines | reports only, with evidence; changes nothing in the task and is never parsed as the reply | `harness_diagnostics.cpp` (appended to the system message at the call: `model_calls.cpp`, `fork.cpp`, `cli_backend.cpp`); census | - | none |
 | `stance/plain-piece` | Minimal standing: developer of one piece (baseline stance) | identity and push-back | `stance.cpp` (dynamic `stance/plain-` + `piece`) | - | `closed`, `verb`, `who` (+ partials `push-back`, `role-sentence`) |
 | `stance/plain-section` | Minimal standing for one function of a file | identity and push-back | `stance.cpp` (dynamic) | - | `who` (+ partial `push-back`) |

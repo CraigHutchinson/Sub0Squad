@@ -50,10 +50,13 @@ run, calc-haiku-full-12/13/14 (US$1.15 / 0.66 / 0.85). No measurable time gain o
 
 ## Guards written but never called
 
-Found 2026-12-29; decide for each whether to wire it in or delete it.
+Found 2026-12-29.
 
-- `planNarrowingProblem` (`node.cpp`): [loop-core.md](../architecture/loop-core.md) says a narrowing wider than its bound is refused by it, but nothing calls it.
-- `ownerOfFault` and `ownerOfLine` (`run_document.cpp`): the cross-writer fault mapping the many-writers brief lists as landed has no caller in `src`.
+- `WorkItem::narrow`: read, checked for form, copied and compared, but nothing applies it. Remove it: the field (`plan.hpp`), its reader, writer and
+  check (`plan.cpp`), its copy in `division.cpp`, `narrowKeyProblem` and the narrow keys (`node.cpp`), the unused `child.mayNarrow` values
+  (`critique`, `delegate`, `kit`) and section 5.3 of [loop-core.md](../architecture/loop-core.md).
+- `ownerOfFault` and `ownerOfLine` (`run_document.cpp`): no caller in `src`. Kept for the findings design's router, which should own them.
+- `scriptSkeleton` (`design.cpp`): no caller in `src`; delete it with its test.
 
 ## Left from the run-fault classes
 

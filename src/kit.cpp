@@ -395,14 +395,6 @@ const KitFile* KitManifest::file(std::string_view path) const
     return it == files.end() ? nullptr : &*it;
 }
 
-std::vector<std::string> KitManifest::instrumentPaths() const
-{
-    std::vector<std::string> paths;
-    for (const auto& f : files)
-        if (f.role == KitFile::Role::instrument) paths.push_back(f.path);
-    return paths;
-}
-
 std::string toJson(const KitManifest& kit)
 {
     json::Writer w;
