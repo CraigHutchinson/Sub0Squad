@@ -24,6 +24,7 @@ struct FinishFacts
 {
     std::string id, state, note;
     bool hasBody = true;   ///< the report already holds the delivery step's sections
+    bool takenBack = false;   ///< an enhancement was taken back (kit_gate.hpp: restoreValidated)
     int items = 0, accepted = 0, failedItems = 0, openBlocking = 0;
     std::vector<std::string> failedChecks;   ///< the `**FAIL**` lines of `validation-report.md`
 };

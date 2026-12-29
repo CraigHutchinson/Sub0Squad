@@ -444,7 +444,8 @@ int main()
                     const std::string said = slurp(d / "drive.txt");
                     CHECK(said.contains("views: drive-view.dark.png and drive-view.narrow.png show the state journey `sum` ends in"));
                     CHECK(said.contains("views: drive-view.error.dark.png and drive-view.error.narrow.png show the state journey `bad` ends in"));
-                    CHECK(said.contains("button#go 80x44") && said.contains("controls 360 px wide: "));
+                    CHECK(said.contains("button#go 80x44 contrast ") && said.contains("controls 360 px wide: content margins left 8, right "));
+                    CHECK(said.contains("controls in the dark scheme: "));
                     CHECK(fs::exists(d / "product" / "drive-view.error.narrow.png"));
                 }
                 // A page that never finishes was not checked: asked for strictly, that is no pass; asked for as a report, it is said and costs nothing.

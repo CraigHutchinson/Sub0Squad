@@ -398,6 +398,20 @@ int main()
         CHECK(open == std::vector<std::string>({"- VISUAL_FINDING | minor | a.png | grey border", "- VISUAL_FINDING | minor | b.png | tight"}));
         sub0squad::keepOpenFindings(open, "");
         CHECK_EQ(open.size(), std::size_t{2});
+        // a screenshot shot again after a repair: what was said of it stands only if said again
+        sub0squad::keepOpenFindings(open, "- VISUAL_FINDING | minor | b.png | tight\n", {"a.png", "b.png"});
+        CHECK(open == std::vector<std::string>({"- VISUAL_FINDING | minor | b.png | tight"}));
+    }
+    {   // a journey the check judge corrected is not written back by a later audit; the others are the audit's to write
+        const std::string now = R"({"journeys":[{"id":"big","expect":{"domTextContains":["not a number"]}},{"id":"sum","expect":{"domTextContains":["9"]}}]})";
+        std::string later = now;
+        later.replace(later.find("not a number"), 12, "too large to show");
+        later.replace(later.find(R"(["9"])"), 5, R"(["10"])");
+        CHECK(sub0squad::changedJourneys(now, later) == std::set<std::string>({"big", "sum"}));
+        std::vector<std::string> kept;
+        const std::string held = sub0squad::keepJudged(now, later, {"big"}, kept);
+        CHECK(kept == std::vector<std::string>({"big"}));
+        CHECK(held.contains("not a number") && !held.contains("too large to show") && held.contains(R"(["10"])"));
     }
     {   // a correction keeps what a person does in a journey: its expectation, selectors, typed text and waits may change, its actions may not (calc-haiku-8:
         // the check judge put typing and a click before "both inputs and the result are empty on load", and o8 still read proved)
@@ -423,6 +437,13 @@ int main()
             for (const char* step : {R"({"action":"goto","query":"?a"})", R"({"action":"type","selector":"#a","text":""})", R"({"action":"wait"})"})
                 CHECK(sub0squad::readableChecks(journey(step), Kind::page).refused.empty());
             CHECK_EQ(sub0squad::readableChecks(journey(R"({"action":"burst","name":"b"})"), Kind::window).refused.size(), 1u);
+            // a key is one the browser helper presses: a chord for `press`, one key for `hold`; a window's keys are the toolkit's
+            for (const char* key : {"a", "+", "/", "Enter", "Space", " ", "F12", "Control+/", "Ctrl+Shift+s", "Control++", "Shift+Tab", "\u00e9"})
+                CHECK(sub0squad::readableChecks(journey(std::string{R"({"action":"press","key":")"} + key + "\"}"), Kind::page).refused.empty());
+            for (const char* key : {"Return", "F13", "Control+", "Hyper+a", "a+b", "Control+Nope"})
+                CHECK_EQ(sub0squad::readableChecks(journey(std::string{R"({"action":"press","key":")"} + key + "\"}"), Kind::page).refused.size(), 1u);
+            CHECK_EQ(sub0squad::readableChecks(journey(R"({"action":"hold","key":"Control+a"})"), Kind::page).refused.size(), 1u);
+            CHECK(sub0squad::readableChecks(journey(R"({"action":"press","key":"Ctrl+Return"})"), Kind::window).refused.empty());
             const auto unread = sub0squad::applyRepairReply("=== FILE: project-checks.json ===\n" + journey(R"({"action":"click"})") + "\n=== END FILE ===\n", {}, {});
             CHECK(unread.changed.empty() && unread.problems.size() == 1 && unread.problems.front().contains("`click` needs `selector`"));
         }
@@ -881,6 +902,12 @@ int main()
         CHECK(back && *back == c);
         CHECK(!contractChangeFromJson("{\"schema\":\"contract-1\",\"node\":\"x\",\"pass\":1,\"decision\":\"revised\",\"answer\":\"a\"}").has_value());
         CHECK(!contractChangeFromReply("{\"decision\":\"declined\",\"answer\":\"a\",\"changes\":{\"complexity\":2}}").has_value());
+        CHECK(!contractChangeFromReply("{\"decision\":\"declined\",\"answer\":\"a\",\"amend\":[\"x | y\"]}").has_value());
+        const auto amending = contractChangeFromReply("{\"decision\":\"revised\",\"answer\":\"a\",\"amend\":[\"x | y\"]}");
+        CHECK(amending && amending->amends == std::vector<std::string>{"x | y"});
+        ContractChange whole = amending.value_or(ContractChange{});
+        whole.node = "x";
+        CHECK(contractChangeFromJson(toJson(whole)).value_or(ContractChange{}) == whole);
         CHECK(!contractChangeFromReply("{\"schema\":\"contract-1\",\"decision\":\"declined\",\"answer\":\"a\"}").has_value());
         CHECK(!arbitrationFromReply("{\"node\":\"x\",\"decision\":\"fail\"}").has_value());
         WorkItem item; item.id = "n"; item.card.acceptance = {"one", "two"};

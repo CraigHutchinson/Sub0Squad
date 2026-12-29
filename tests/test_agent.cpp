@@ -298,6 +298,23 @@ int main()
         CHECK_EQ(ask("answer-declined", "{\"decision\":\"declined\",\"answer\":\"Do not test the ball: test only getScore().\"}", prompt, result, card), 0);
         CHECK(card.empty());
         CHECK(result.find("\"decision\":\"declined\"") != std::string::npos && result.find("test only getScore()") != std::string::npos);
+        {   // a ruling that a rule cannot hold rewords the brief itself; the card change carries the edit to the other cards
+            const fs::path d = makeTempDir("answer-amends"), runDir = d / "run";
+            adoptKits(d);
+            recorded::put(d / "plan.json", slurp(fixture / "plan.json"));
+            recorded::put(d / "design-brief.md", "## Obligations\n- P1: the ball is seen to move\n");
+            std::string text = slurp(fixture / "request.txt");
+            CHECK(recordConcerns(d, "test-games", 1, "test-games", 0, takeConcerns(text)));
+            fs::create_directories(runDir);
+            setRunDir(runDir.string());
+            fake::Engine engine({{"{\"decision\":\"declined\",\"answer\":\"It cannot be seen.\",\"amend\":[\"the ball is seen to move | the score is seen to change\"]}"}});
+            CHECK_EQ(runLlmArchitect({"--mode", "answer", "--workflow-dir", d.string(), "--item", "test-games", "--attempt", "2", "--engine", engine.profile(), "--timeout", "30"}), 0);
+            setRunDir("");
+            CHECK(!engine.requests().empty() && engine.requests()[0].all().contains("# Design Brief"));
+            CHECK(slurp(d / "design-brief.md").contains("P1: the score is seen to change"));
+            const auto ruled = contractChangeFromJson(slurp(d / "nodes" / "test-games" / "pass-2" / "contract.json"));
+            CHECK(ruled && ruled->decision == "revised" && ruled->amends.size() == 1u);
+        }
         CHECK(ask("answer-useless", "I am not sure.", prompt, result, card) != 0);
         CHECK(result.empty() && card.empty());
     }

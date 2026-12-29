@@ -49,6 +49,23 @@ struct DesignAmendment
 /// The edits a reply gives as `REPLACE | <old> | <new>` lines of their own, which are taken out of `reply`: for a role whose reply is something else.
 [[nodiscard]] std::vector<std::string> takeEdits(std::string& reply);
 
+/// What a ruling on a contract, or a proof from running the product, changes where the documents ask for what cannot hold: its `<old> | <new>` edits made
+/// in the brief and the design. One is refused when the brief holds its quote and cannot take it, when it rewords an obligation of the request (`R<n>`),
+/// or when neither document nor `elsewhere` (the cards) holds the quote.
+struct Ruling
+{
+    DesignTexts texts;
+    std::vector<std::string> made;      ///< each edit that was made, as asked
+    std::vector<std::string> refused;   ///< `<the edit as asked>: <why it was not made>`
+};
+[[nodiscard]] Ruling amendByRuling(const DesignTexts& held, const std::vector<std::string>& edits, std::string_view elsewhere = {});
+
+/// `edits` (each `<old> | <new>`) made at every place `text` holds the old words; true when anything changed. For a work card, which may say one thing often.
+bool amendText(std::string& text, const std::vector<std::string>& edits);
+
+/// `amendText` over every card of `plan`.
+void amendCards(Plan& plan, const std::vector<std::string>& edits);
+
 /// `brief` with `rules` (one line each) among its decisions. An earlier decision about the same names as one of them is superseded, and goes.
 [[nodiscard]] std::string decideInBrief(std::string_view brief, const std::vector<std::string>& rules);
 

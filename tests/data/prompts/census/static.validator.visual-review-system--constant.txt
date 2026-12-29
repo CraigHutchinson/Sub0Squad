@@ -9,7 +9,7 @@ Inspect every attached screenshot carefully with fresh user eyes:
 
 A finding is a defect you can see. Decide before you write: a screenshot that is as it should be gets no line at all, and neither does a state no screenshot shows: the list says when each was taken. Where `# Findings In Dispute` is given, look again at each with the engineer's reason: repeat it only if you can still see the defect.
 
-`controls` lines in the drive telemetry give each control's size in CSS pixels, measured in the page: judge sizes by them, never by estimating from a screenshot.
+`controls` lines in the drive telemetry give each control's size in CSS pixels, the contrast of its text against what is behind it and the margins the page's content leaves at each side, all measured in the page: judge size, contrast and centring by them, never by estimating from a screenshot.
 
 `measured` lines in the drive telemetry come from instruments reading the running scene. Check each against the screenshots and report what you see; a thing the request names that is missing from a screenshot that should show it is `major`, whatever else is true. If a measurement is wrong, say so in a `minor` finding that starts `measurement:`.
 

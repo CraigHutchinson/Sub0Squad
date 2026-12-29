@@ -1,6 +1,7 @@
 /// @file daemon_workflow.cpp
 /// Daemon: executing workflow actions, advancing workflows, submitting, planning and cancelling them.
 
+#include "sub0squad/brief_amend.hpp"
 #include "sub0squad/run_record.hpp"
 #include "sub0squad/workflow_status.hpp"
 #include "daemon_impl.hpp"
@@ -315,6 +316,7 @@ void Daemon::Impl::executeWorkflowAction(const std::string& wfId, const Workflow
             else if (auto revised = revisedItem(*before, change->changes)) {
                 Plan next = *wf->plan;
                 for (auto& item : next.items) if (item.id == a.item) item = *revised;
+                amendCards(next, change->amends);   // a rule that cannot hold is put right on every card that states it
                 if (const auto bad = next.validate(); !bad) reason = bad.error();
                 else if (const std::string narrower = narrowingProblem(*before, *revised, wf->spec.process.mayNarrow); !narrower.empty()) reason = narrower;
                 else if (const auto ok = validateAgainstSnapshot(next, sandbox); !ok) reason = ok.error();

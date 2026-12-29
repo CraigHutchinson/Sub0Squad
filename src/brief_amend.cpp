@@ -303,6 +303,57 @@ DesignAmendment amendDesign(std::string_view design, std::string_view brief, con
     return out;
 }
 
+Ruling amendByRuling(const DesignTexts& held, const std::vector<std::string>& edits, std::string_view elsewhere)
+{
+    Parts parts = partsOf(held.brief);
+    Ruling out{.texts = held, .made = {}, .refused = {}};
+    const auto requested = [](std::string_view brief) {
+        std::vector<std::string> lines;
+        for (const Obligation& one : obligationsOf(brief))
+            if (one.id.starts_with('R')) lines.push_back(one.id + " " + one.text);
+        return lines;
+    };
+    for (const std::string& said : edits) {
+        const auto refuse = [&](const std::string& why) { out.refused.push_back(trim(said) + ": " + why); };
+        const Edit edit = editOf(said, textOf(parts) + "\n" + out.texts.design + "\n" + std::string{elsewhere});
+        if (edit.from.empty()) { refuse("it is not an unambiguous `<old words> | <new words>`"); continue; }
+        Parts next = parts;
+        const bool inBrief = !placesToEdit(textOf(next), edit).empty();
+        if (const std::string why = inBrief ? make(next, edit) : std::string{}; !why.empty()) { refuse(why); continue; }
+        if (requested(textOf(next)) != requested(textOf(parts))) { refuse("it rewords what the request itself obliges"); continue; }
+        const bool inDesign = makeDesign(out.texts.design, textOf(next), edit).empty();
+        if (!inBrief && !inDesign && placesToEdit(elsewhere, edit).empty()) { refuse("its quote is in neither the brief, the design nor a card"); continue; }
+        parts = std::move(next);
+        out.made.push_back(trim(said));
+    }
+    out.texts.brief = textOf(parts);
+    return out;
+}
+
+bool amendText(std::string& text, const std::vector<std::string>& edits)
+{
+    bool changed = false;
+    for (const std::string& said : edits) {
+        const Edit edit = editOf(said, text);
+        if (edit.from.empty()) continue;
+        const auto places = placesToEdit(text, edit);
+        for (const auto& [at, size] : std::views::reverse(places)) text.replace(at, size, edit.to);
+        changed = changed || !places.empty();
+    }
+    return changed;
+}
+
+void amendCards(Plan& plan, const std::vector<std::string>& edits)
+{
+    for (WorkItem& item : plan.items) {
+        WorkCard& card = item.card;
+        (void)amendText(card.context, edits);
+        (void)amendText(card.contract, edits);
+        for (auto* list : {&card.acceptance, &card.notes, &card.examples})
+            for (std::string& line : *list) (void)amendText(line, edits);
+    }
+}
+
 std::vector<std::string> takeEdits(std::string& reply)
 {
     std::vector<std::string> out;

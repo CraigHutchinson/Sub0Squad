@@ -558,9 +558,8 @@ const runStep = async (step, fails, notes) => {
     await page.drag(a, b, { steps: Math.min(20, Number(step.steps) || 8) });
     await new Promise((r) => setTimeout(r, 150));
   } else if (act === 'press') {
-    await page.keyDown(step.key);
+    await page.press(step.key);
     await new Promise((r) => setTimeout(r, 80));
-    await page.keyUp(step.key);
   } else if (act === 'hold') {
     await page.keyDown(step.key);
     await new Promise((r) => setTimeout(r, Math.min(2000, Number(step.ms) || 250)));
@@ -775,13 +774,51 @@ doing = 'looking at the page in the dark scheme and narrow';
 let viewsFault = '';
 const viewLines = [];
 const controlsAt = () => page.eval(() => {
+  const rgba = (css) => { const m = /^rgba?\(([^)]+)\)/.exec(css); if (!m) return null; const [r, g, b, a = 1] = m[1].split(/[ ,\/]+/).filter(Boolean).map(Number); return { r, g, b, a }; };
+  const over = (top, under) => ({ r: top.r * top.a + under.r * (1 - top.a), g: top.g * top.a + under.g * (1 - top.a), b: top.b * top.a + under.b * (1 - top.a), a: 1 });
+  const probe = document.body.appendChild(document.createElement('div'));
+  probe.style.backgroundColor = 'Canvas';
+  const canvas = rgba(getComputedStyle(probe).backgroundColor);
+  probe.remove();
+  // What is painted behind an element's text: its own and its ancestors' colours, down to the page's. An image or a gradient among them is not measured.
+  const behind = (element) => {
+    const layers = [];
+    for (let e = element; e; e = e.parentElement) {
+      const style = getComputedStyle(e), colour = rgba(style.backgroundColor);
+      if (style.backgroundImage !== 'none' || !colour) return null;
+      if (colour.a > 0) layers.push(colour);
+      if (colour.a >= 1) break;
+    }
+    return canvas && layers.reverse().reduce((under, top) => over(top, under), canvas);
+  };
+  const light = (c) => [c.r, c.g, c.b].map((v) => v / 255).map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)).reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
+  const contrast = (e) => {
+    const back = behind(e), text = rgba(getComputedStyle(e).color);
+    if (!back || !text) return '';
+    const [hi, lo] = [light(over(text, back)), light(back)].sort((a, b) => b - a);
+    return ' contrast ' + ((hi + 0.05) / (lo + 0.05)).toFixed(1) + ':1';
+  };
+  const shown = (e) => getComputedStyle(e).visibility !== 'hidden';
   const all = [...document.querySelectorAll('button, input, select, textarea, a[href], [role=button]')].map((e) => {
     const r = e.getBoundingClientRect();
-    if (!r.width || !r.height || getComputedStyle(e).visibility === 'hidden') return null;
+    if (!r.width || !r.height || !shown(e)) return null;
     const label = (e.innerText || e.getAttribute('aria-label') || '').trim().replace(/\s+/g, ' ').slice(0, 20);
-    return e.tagName.toLowerCase() + (e.id ? '#' + e.id : label ? ' "' + label + '"' : '') + ' ' + Math.round(r.width) + 'x' + Math.round(r.height);
+    const worded = (e.innerText || e.value || '').trim() && !['checkbox', 'radio', 'range', 'color'].includes(e.type);
+    return e.tagName.toLowerCase() + (e.id ? '#' + e.id : label ? ' "' + label + '"' : '') + ' ' + Math.round(r.width) + 'x' + Math.round(r.height) + (worded ? contrast(e) : '');
   }).filter(Boolean);
-  return all.slice(0, 60).join(', ') + (all.length > 60 ? ' and ' + (all.length - 60) + ' more' : '');   // a runaway ceiling
+  // The margins the page's content leaves: the bounds of its text, controls and pictures, so that nobody judges centring from a screenshot.
+  let left = Infinity, right = -Infinity;
+  const take = (r) => { if (r.width && r.height) { left = Math.min(left, r.left); right = Math.max(right, r.right); } };
+  for (const e of document.querySelectorAll('button, input, select, textarea, img, svg, canvas, video')) if (shown(e)) take(e.getBoundingClientRect());
+  const texts = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  for (let node = texts.nextNode(); node; node = texts.nextNode()) {
+    if (!node.textContent.trim() || !shown(node.parentElement)) continue;
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    take(range.getBoundingClientRect());
+  }
+  const margins = right < left ? '' : 'content margins left ' + Math.round(left) + ', right ' + Math.round(document.documentElement.clientWidth - right) + '; ';
+  return margins + all.slice(0, 60).join(', ') + (all.length > 60 ? ' and ' + (all.length - 60) + ' more' : '');   // a runaway ceiling
 });
 const clicked = buttonsClicked;
 try {
@@ -793,6 +830,7 @@ try {
     const wide = await controlsAt();
     await scheme('dark');
     await shoot(stem + '.dark.png');
+    const dark = await controlsAt();
     await scheme('');
     await sized(360);
     await shoot(stem + '.narrow.png');
@@ -800,6 +838,7 @@ try {
     await sized(view.w);
     viewLines.push('views: ' + stem + '.dark.png and ' + stem + '.narrow.png show ' + state);
     if (wide) viewLines.push('controls ' + view.w + ' px wide (CSS px, width x height): ' + wide);
+    if (dark) viewLines.push('controls in the dark scheme: ' + dark);
     if (narrow) viewLines.push('controls 360 px wide: ' + narrow);
   };
   // The journey run again as it was, with those before it that it went on from.

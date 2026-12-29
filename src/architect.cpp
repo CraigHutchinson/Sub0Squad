@@ -6,6 +6,7 @@
 #include "agent_impl.hpp"
 #include "model_calls.hpp"
 #include "sub0squad/supplied.hpp"
+#include "sub0squad/brief_amend.hpp"
 #include "sub0squad/run_record.hpp"
 #include "sub0squad/run_artefacts.hpp"
 #include "sub0squad/prompts.hpp"
@@ -341,6 +342,25 @@ static int llmArchitect(const std::vector<std::string>& args)
         for (const auto& note : card.notes) text += "\n" + note;
         return wrongImports(text, built);
     };
+    // What a ruling on a contract may put right: the documents the plan was written to, shown so the words can be quoted, and every card that repeats them.
+    const std::string designBriefText = mode == "answer" || mode == "revise" ? readArtefact(dir, artefact::designBrief, {}) : std::string{};
+    const std::string shownBrief = designBriefText.empty() ? std::string{} : "\n# Design Brief\n" + fitText(designBriefText, windowRoom(engine->contextTokens, 4)) + "\n";
+    // "" when the ruling's edits are made (and recorded), else why the reply is refused.
+    const auto amendDocuments = [&](const std::vector<std::string>& edits) -> std::string {
+        if (edits.empty()) return {};
+        std::string cards;
+        for (const auto& item : plan->items) cards += cardText(item) + "\n";
+        const DesignTexts held{.brief = readArtefact(dir, artefact::designBrief, {}), .design = readArtefact(dir, artefact::design, {})};
+        const Ruling ruling = amendByRuling(held, edits, cards);
+        if (!ruling.refused.empty()) {
+            std::string why = "an amendment was not made:";
+            for (const auto& one : ruling.refused) why += "\n- " + one;
+            return why;
+        }
+        if (ruling.texts.brief != held.brief && !keepArtefact(dir, artefact::designBrief, {}, ruling.texts.brief, "architect")) return "the amended brief could not be recorded";
+        if (ruling.texts.design != held.design && !keepArtefact(dir, artefact::design, {}, ruling.texts.design, "architect")) return "the amended design could not be recorded";
+        return {};
+    };
     std::vector<DisputedValue> disputed;
     std::vector<std::pair<std::string, std::string>> roundedOnly;
     std::string system, user, divisionEvidence;
@@ -454,7 +474,7 @@ static int llmArchitect(const std::vector<std::string>& args)
         system = renderPrompt("architect/answer-system", {{"statementBytes", std::to_string(Plan::kStatementBytes)}});
         const std::string asked = readArtefact(dir, artefact::concerns, {itemId, attempt - 1});
         if (asked.empty()) { std::println(stderr, "llm-architect: attempt {} of '{}' asked nothing", attempt - 1, itemId); return 1; }
-        user = cardText(it) + "\nThe worker asks:\n" + fitText(asked, windowRoom(engine->contextTokens, 4)) + (failure.empty() ? "" : "\nIts latest failed check:\n" + failure + "\n") + cardRoom(it.card) + "\nAnswer it.";
+        user = cardText(it) + "\nThe worker asks:\n" + fitText(asked, windowRoom(engine->contextTokens, 4)) + (failure.empty() ? "" : "\nIts latest failed check:\n" + failure + "\n") + shownBrief + cardRoom(it.card) + "\nAnswer it.";
     } else if (mode == "revise") {
         system = renderPrompt("architect/revise-system", {{"fields", revisablePaths()}, {"statementBytes", std::to_string(Plan::kStatementBytes)}, {"cardBudget", std::to_string(Plan::kCardBudgetTokens)}});
         const std::string asked = requestText(args, dir, itemId, attempt);
@@ -463,7 +483,7 @@ static int llmArchitect(const std::vector<std::string>& args)
         for (const auto& c : constraintsOf(*plan, itemId)) constraints += "- " + c + "\n";
         user = "The request of the whole project: " + plan->task + "\n" + (constraints.empty() ? "" : "Constraints:\n" + constraints) + cardText(it) +
                "Complexity: " + std::to_string(it.complexity) + "\nGate: at least " + std::to_string(it.gate.minTests) + " test(s) of " + (it.gate.tests.empty() ? "no file" : joinedNames(it.gate.tests)) + "\n" +
-               "\nThe node asks:\n" + fitText(asked, windowRoom(engine->contextTokens, 4)) + (failure.empty() ? "" : "\nIts latest failed check:\n" + failure + "\n") + "\nAnswer it.";
+               "\nThe node asks:\n" + fitText(asked, windowRoom(engine->contextTokens, 4)) + (failure.empty() ? "" : "\nIts latest failed check:\n" + failure + "\n") + shownBrief + "\nAnswer it.";
     } else if (mode == "arbitrate") {
         if (!oneOf(question, {"conflict", "dispute", "converged", "oscillation", "ceiling", "child-failed"})) { std::println(stderr, "llm-architect: --question must name what is to be decided"); return 64; }
         system = renderPrompt("architect/arbitrate-system");
@@ -550,27 +570,34 @@ static int llmArchitect(const std::vector<std::string>& args)
             }
         } else if (mode == "answer") {
             std::string decision, answer;
+            std::vector<std::string> amends;
             try {
                 json::withObject(json, [&](simdjson::ondemand::object& obj) {
                     for (auto f : obj) {
                         const std::string_view k = json::keyOf(f);
                         if (k == "decision") decision = json::toString(f.value());
                         else if (k == "answer") answer = json::toString(f.value());
+                        else if (k == "amend")
+                            for (auto one : f.value().get_array()) amends.push_back(json::toString(one.value()));
                     }
                 });
             } catch (const simdjson::simdjson_error&) { decision.clear(); }
             const bool include = decision == "included";
             const auto changes = include ? cardChangesIn(json) : std::nullopt;
-            const ContractChange change = cardRevision(itemId, attempt, changes.value_or(std::map<std::string, FieldChange>{}), fitText(answer, 1900));
+            ContractChange change = cardRevision(itemId, attempt, changes.value_or(std::map<std::string, FieldChange>{}), fitText(answer, 1900));
+            change.amends = amends;
             if (!include && decision != "declined") error = "\"decision\" must be \"included\" or \"declined\"";
             else if (answer.empty()) error = "\"answer\" is missing: tell the tester what was decided and why";
-            else if (include && !changes) error = renderPrompt("architect/include-no-field");
+            else if (include && !changes && amends.empty()) error = renderPrompt("architect/include-no-field");
             else if (const std::string problem = include ? cardProblem(*plan, dir, change) : std::string{}; !problem.empty()) error = problem;
+            else if (const std::string unmade = amendDocuments(amends); !unmade.empty()) error = unmade;
             else {
                 std::string reply = answer;
-                if (include) {
+                for (const auto& one : amends) reply += "\nAmended (old | new): " + one;
+                if (include || !amends.empty()) {
                     if (!ruled(artefact::contract, toJson(change))) return 1;
-                    if (const auto contract = changes->find("card.contract"); contract != changes->end()) reply += "\nThe contract is now:\n" + contract->second.values.front();
+                    if (changes)
+                        if (const auto contract = changes->find("card.contract"); contract != changes->end()) reply += "\nThe contract is now:\n" + contract->second.values.front();
                 }
                 calls.verdict(call, "accepted: the request is " + decision);
                 if (!publishAnswer(attemptDir, decision, reply)) return 1;
@@ -582,6 +609,7 @@ static int llmArchitect(const std::vector<std::string>& args)
             auto change = contractChangeFromReply(json);
             if (!change) error = change.error();
             else if (const std::string problem = change->decision == "revised" ? revisionProblem(*plan, dir, itemId, change->changes) : std::string{}; !problem.empty()) error = problem;
+            else if (const std::string unmade = amendDocuments(change->amends); !unmade.empty()) error = unmade;
             else {
                 change->node = itemId;
                 change->pass = attempt;

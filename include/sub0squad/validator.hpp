@@ -67,6 +67,13 @@ struct ReadableChecks
 };
 [[nodiscard]] ReadableChecks readableChecks(std::string_view checks, Surface::Kind surface);
 
+/// `after`, a later version of the project checks `current`, with each journey of `judged` (ids the check judge corrected) as `current` has it: an
+/// expectation put right against the brief is not written back. `kept` names those `after` would have changed.
+[[nodiscard]] std::string keepJudged(std::string_view current, std::string_view after, const std::set<std::string>& judged, std::vector<std::string>& kept);
+
+/// The ids of the journeys that `after` writes differently from `before`.
+[[nodiscard]] std::set<std::string> changedJourneys(std::string_view before, std::string_view after);
+
 /// A check validation wrote itself (a `sys-*` test or `project-checks.json`): the only files a wrong expectation may be corrected in.
 [[nodiscard]] bool isCheckFile(const std::string& path);
 
@@ -118,7 +125,7 @@ struct VisualReading
 
 /// Takes a judged review's `findings` (`VisualReading::findings`) into those still `open` from earlier ones: a `minor` one fails no verdict and nothing
 /// repairs it, so each stays; a blocking or major one stands only while the latest review says it.
-void keepOpenFindings(std::vector<std::string>& open, const std::string& findings);
+void keepOpenFindings(std::vector<std::string>& open, const std::string& findings, const std::set<std::string>& reshot = {});
 
 /// `llm-validate --workflow-dir DIR --engine PROFILE --request TEXT [--validation-rounds N] [--repair-attempts N] [--max-tokens N] [--timeout SEC] [--drive-strict 0|1]`
 /// Exit 0 when all L1 + L2 + L3 tests and final delivery pass; 1 when unresolved integration/system defects remain; 2 on engine failure; 64 on usage error.

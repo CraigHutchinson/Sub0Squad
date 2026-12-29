@@ -1100,11 +1100,17 @@ std::expected<void, std::string> keepValidated(const fs::path& workflowDir, cons
     (void)sub0platform::removeTree(workflowDir / "validated-product");
     fs::rename(staged, workflowDir / "validated-product", ec);
     if (ec) return std::unexpected("cannot keep the validated product: " + ec.message());
+    // The report of what was proved, to be delivered again if a later improvement is taken back.
+    for (const char* name : {"report.md", "deliverables.json"})
+        if (fs::is_regular_file(workflowDir / name, ec) && !writeFile(workflowDir / (std::string{"validated-"} + name), slurp(workflowDir / name)))
+            return std::unexpected(std::string{"cannot keep the validated "} + name);
+    if (const std::string said = readArtefact(workflowDir, artefact::validationReport, {}); !said.empty() && !writeFile(workflowDir / "validated-validation-report.md", said))
+        return std::unexpected("cannot keep the validation report of the validated product");
     fs::remove(workflowDir / kEnhancementUnproved, ec);
     return {};
 }
 
-std::expected<bool, std::string> restoreValidated(const fs::path& workflowDir, const Plan& plan, std::string_view keepAs)
+std::expected<bool, std::string> restoreValidated(const fs::path& workflowDir, const Plan& plan, std::string_view keepAs, const std::vector<std::string>& discarded)
 {
     const fs::path kept = workflowDir / "validated-product";
     std::error_code ec;
@@ -1121,6 +1127,20 @@ std::expected<bool, std::string> restoreValidated(const fs::path& workflowDir, c
             if (!amendAccepted(workflowDir, file.item, path, slurp(kept / path), "harness"))
                 return std::unexpected("cannot put back '" + path + "' of item '" + file.item + "'");
     fs::remove(workflowDir / kEnhancementUnproved, ec);
+    // The reports are of what is delivered again, and say what was taken back and why.
+    std::string taken = "\n## Enhancement taken back\n\nAn improved version did not pass validation. What is delivered, and what this report describes, is the version validated before it.\n";
+    if (!discarded.empty()) {
+        taken += "\nWhat did not pass in the version taken back:\n\n";
+        for (const std::string& one : discarded) taken += "- " + one + "\n";
+    }
+    for (const char* name : {"report.md", "deliverables.json"}) {
+        const fs::path was = workflowDir / (std::string{"validated-"} + name);
+        if (!fs::is_regular_file(was, ec)) continue;
+        if (!writeFile(workflowDir / name, slurp(was) + (std::string_view{name} == "report.md" ? taken : std::string{})))
+            return std::unexpected(std::string{"cannot put back "} + name);
+    }
+    if (const std::string was = slurp(workflowDir / "validated-validation-report.md"); !was.empty())
+        (void)keepArtefact(workflowDir, artefact::validationReport, {}, was + taken, "harness");
     noteEnhancementRolledBack(workflowDir);
     return true;
 }

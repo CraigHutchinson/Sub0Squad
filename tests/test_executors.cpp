@@ -21,6 +21,7 @@
 #include "sub0squad/validator.hpp"
 #include "sub0squad/plan.hpp"
 #include "sub0squad/kit_gate.hpp"
+#include "sub0squad/workflow_status.hpp"
 #include "fake_engine.hpp"
 #include "kit_run.hpp"
 
@@ -325,11 +326,24 @@ int main(int, char** argv)
         CHECK_EQ(validate({{audit}, {"The check is right."}, {"I cannot repair this."}}), 0);
         for (const std::string& kept : {sub0platform::readFileText(dir / "product/calc/engine.py"), sub0squad::acceptedText(dir, "dev-engine", "calc/engine.py").value_or("")})
             CHECK(has(kept, "VALIDATED") && !has(kept, "ENHANCED"));
+        {   // the reports are of what is delivered again, and say what was taken back
+            const std::string report = readFileText(dir / "report.md"), validation = readFileText(dir / "validation-report.md");
+            CHECK(has(report, "## Enhancement taken back") && has(validation, "## Enhancement taken back") && has(validation, "What did not pass in the version taken back"));
+            CHECK(failingChecks(validation).empty());
+        }
         CHECK(!fs::exists(dir / "enhancement-unproved"));
         // The copy that would be put back is staged: what a killed validator left half made is never taken for it.
         CHECK(sub0platform::writeFile(dir / "validated-product.next/calc/half.py", "half\n").has_value());
         CHECK_EQ(validate({{audit}}), 0);
         CHECK(!fs::exists(dir / "validated-product.next") && !fs::exists(dir / "validated-product/calc/half.py") && fs::exists(dir / "validated-product/calc/engine.py"));
+        {   // a check the judge corrected under an unchanged brief is not written back by the next audit
+            const auto test = [](const char* body) { return std::string{"=== FILE: tests/sys-judged_test.py ===\nimport unittest\n\n\nclass Judged(unittest.TestCase):\n    def test_judged(self):\n        "} + body + "\n=== END FILE ===\n"; };
+            fake::Engine engine({{test("self.assertEqual(1, 2)")},
+                                 {"=== EDIT: tests/sys-judged_test.py ===\n<<<<<<< SEARCH\n        self.assertEqual(1, 2)\n=======\n        self.assertEqual(1, 1)\n>>>>>>> REPLACE\n=== END EDIT ===\n"},
+                                 {test("self.assertEqual(1, 2)")}});
+            CHECK_EQ(runLlmValidator({"--workflow-dir", dir.string(), "--request", "a calculator", "--engine", engine.profile(), "--validation-rounds", "2", "--repair-attempts", "1", "--timeout", "30"}), 0);
+            CHECK(has(readFileText(dir / "product/tests/sys-judged_test.py"), "assertEqual(1, 1)"));
+        }
         removeTree(dir);
     }
     return finish();

@@ -26,6 +26,27 @@ std::string errorOf(const std::string& markdown)
 
 }  // namespace
 
+// A ruling or a proof that a rule cannot hold rewords it wherever it stands: the brief, the design, every card (calc-haiku-full-17: ruled impossible, amended nowhere).
+static void ruled()
+{
+    const std::string brief = "## Obligations\n- R1: the page shows a hint\n- P7: typing 1e400 shows `too large to show`\nFlow: 1e400 gives `too large to show` and keeps the prompt\nFlow: 1e gives `not a number`\n";
+    const DesignTexts held{.brief = brief, .design = "## app.page\nObservable: 1e400 shows `too large to show`\n"};
+    const Ruling made = amendByRuling(held, {"typing 1e400 shows `too large to show` | typing 1e400 shows `not a number`", "1e400 shows `too large to show` | 1e400 shows `not a number`"}, "");
+    CHECK(made.refused.empty() && made.made.size() == 2u);
+    CHECK(contains(made.texts.brief, "P7: typing 1e400 shows `not a number`") && contains(made.texts.design, "Observable: 1e400 shows `not a number`"));
+    CHECK(amendByRuling(held, {"too large to show | not a number"}).refused.size() == 1u);   // the brief holds it twice: a longer quote is asked for
+    CHECK(amendByRuling(held, {"the page shows a hint | the page shows nothing"}).refused.size() == 1u);   // the request's own
+    CHECK(amendByRuling(held, {"no such words | other words"}).refused.size() == 1u);
+    CHECK(amendByRuling(held, {"only on the card | said otherwise"}, "it is only on the card").refused.empty());
+    Plan plan;
+    plan.items.emplace_back();
+    plan.items.back().card.contract = "1e400 is `too large to show`; `too large to show` is a hint";
+    plan.items.back().card.acceptance = {"1e400 reads `too large to show`"};
+    amendCards(plan, {"`too large to show` | `not a number`"});
+    CHECK_EQ(plan.items.back().card.contract, std::string{"1e400 is `not a number`; `not a number` is a hint"});
+    CHECK_EQ(plan.items.back().card.acceptance.front(), std::string{"1e400 reads `not a number`"});
+}
+
 // A finding on the brief changes what the brief says, so that no reader is told a rule and its correction; what cannot be edited in stands above it.
 static void amended()
 {
@@ -258,6 +279,7 @@ int main()
     mended();
     designAmended();
     repeated();
+    ruled();
     amended();
     {   // racer-tree-projects-leaves
         std::ifstream in(SUB0SQUAD_TEST_DATA "/design/browser-os.design.md", std::ios::binary);

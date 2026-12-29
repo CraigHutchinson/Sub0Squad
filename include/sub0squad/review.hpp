@@ -106,7 +106,8 @@ struct ContractChange
     int pass = 1;
     std::string decision;                           ///< revised | declined
     std::string answer;                             ///< to the node: what was decided and why; the journal's reason, and the node's feedback
-    std::map<std::string, FieldChange> changes;     ///< revised only, at least one
+    std::map<std::string, FieldChange> changes;     ///< revised only, at least one unless `amends`
+    std::vector<std::string> amends{};              ///< `<old> | <new>` of a rule that cannot hold: made in the brief and design by the job, in every card by the daemon
     bool operator==(const ContractChange&) const = default;
 };
 

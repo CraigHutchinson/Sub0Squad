@@ -398,7 +398,7 @@ export async function openPage({ root = process.cwd(), path = '/', html, url, wi
   page.keyUp = async (key) => keyEvent('keyUp', keyNamed(key), 0);
   /** Presses and releases one key or chord: 'a', 'Enter', 'ArrowUp', ' ', 'Control+s'. */
   page.press = async (chord) => {
-    const parts = chord.length > 1 ? chord.split('+') : [chord];
+    const parts = chord.length > 1 ? chord.split(/\+(?!$)/) : [chord];
     const key = keyNamed(parts.pop());
     const modifiers = parts.reduce((m, p) => {
       const held = MODIFIERS[keyNamed(p)];

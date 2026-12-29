@@ -435,6 +435,7 @@ std::string finishStatusBlock(const FinishFacts& f)
         b += " Failing checks in `validation-report.md`: " + std::to_string(f.failedChecks.size()) + ".\n";
         for (const auto& c : f.failedChecks) b += ">   - " + c + "\n";
     } else b += "\n";
+    if (f.takenBack) b += ">\n> An enhancement was taken back: what is delivered is the version validated before it (see `Enhancement taken back` below).\n";
     if (f.state != "succeeded" && f.hasBody)
         b += ">\n> The sections below were written when the build integrated, before this outcome: they describe what was built, not that it works.\n";
     b += kStatusClose;
@@ -486,7 +487,9 @@ void stampFinishStatus(const WorkflowRecord& wf, const JobStore& jobs)
     f.id = wf.id; f.state = toString(wf.state); f.note = wf.note;
     for (const auto& is : itemStatuses(wf, jobs)) { ++f.items; if (is.status == "accepted") ++f.accepted; else if (is.status == "failed") ++f.failedItems; }
     for (const auto& r : wf.requests) if (r.blocking && r.status == "open") ++f.openBlocking;
-    f.failedChecks = failingChecks(readArtefact(dir, artefact::validationReport, {}));
+    const std::string validation = readArtefact(dir, artefact::validationReport, {});
+    f.failedChecks = failingChecks(validation);
+    f.takenBack = validation.contains("\n## Enhancement taken back\n");
     const std::string body = slurp(dir / "report.md");
     if (body.empty() && std::filesystem::exists(dir / "report.md", ec) && std::filesystem::file_size(dir / "report.md", ec) > 0) return;   // unreadable: never replace a report we could not read
     f.hasBody = !body.empty();

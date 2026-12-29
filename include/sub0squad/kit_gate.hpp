@@ -97,9 +97,11 @@ inline constexpr const char* kEnhancementBase = "enhancement-base";
 [[nodiscard]] std::expected<void, std::string> keepValidated(const std::filesystem::path& workflowDir, const Plan& plan, const std::set<std::string>& repaired);
 /// Under a workflow directory while an enhancement has not yet passed validation (the daemon writes it, the validator removes it).
 inline constexpr const char* kEnhancementUnproved = "enhancement-unproved";
-/// An enhancement that failed validation is taken back: the validated product and its items' accepted files are put back. False when no enhancement is
+/// An enhancement that failed validation is taken back: the validated product, its items' accepted files and its reports are put back, the reports saying
+/// what was taken back (`discarded`: what did not pass). False when no enhancement is
 /// under way or nothing was ever validated.
-[[nodiscard]] std::expected<bool, std::string> restoreValidated(const std::filesystem::path& workflowDir, const Plan& plan, std::string_view keepAs = {});
+[[nodiscard]] std::expected<bool, std::string> restoreValidated(const std::filesystem::path& workflowDir, const Plan& plan, std::string_view keepAs = {},
+                                                              const std::vector<std::string>& discarded = {});
 
 /// The integrator: every accepted output merged over the root kit's files into `<workflow>/product/`, delivered by the runner, then the report.
 /// When the whole does not pass and an enhancement kept its base, the base is put back and integrated instead: an improvement never costs a working product.

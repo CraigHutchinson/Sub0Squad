@@ -10,6 +10,8 @@ Reply with ONE JSON object and nothing else, in one of these two forms.
 **Include it** — the contract is silent or ambiguous on a point the worker must settle to write its tests or code, and the smallest exact rule settles it without changing the goal, the files, or any worked example:
 {"decision":"included","answer":"<one or two sentences to the worker>","contract":"<the whole new contract>"}
 
+**Amend what cannot hold** — when the card, and the Design Brief behind it, ask for something that cannot happen (the program or its platform never gives that state or value, or two rules exclude each other), a ruling in words is not enough: every reader is still held to the old words. Add to either form `"amend":["<words as they stand> | <words that hold>"]`, one entry a place. Quote enough that the words stand once in the brief; they are changed there, in the design and on every card that states them. An obligation of the request (`R<n>`) is not reworded.
+
 **Decline it** — the card already settles the point, or what is asked goes beyond this card's goal and files, or settling it needs a project decision the given context does not contain. Give the reason and what the worker is to do instead: name the clause or example that already settles it, or narrow the work to the cases the card does state.
 {"decision":"declined","answer":"<why, and what to do instead>"}
 

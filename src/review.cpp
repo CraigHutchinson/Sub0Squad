@@ -345,14 +345,15 @@ ContractChange readContractChange(Value v, const std::string& where, bool reply)
         else if (k == "decision") { c.decision = word(x, at, {"revised", "declined"}); haveDecision = true; }
         else if (k == "answer") { c.answer = text(x, at, 2000); haveAnswer = !c.answer.empty(); }
         else if (k == "changes") c.changes = readChanges(x, at);
+        else if (k == "amend") c.amends = texts(x, at);
         else unknownKey(where, k);
     });
     if (!haveSchema) bad(where, "needs \"schema\": \"contract-1\"");
     if (!haveNode) bad(where, "needs a node");
     if (!haveDecision) bad(where, "needs a decision (revised, declined)");
     if (!haveAnswer) bad(where, "needs an answer: tell the node what was decided and why");
-    if (c.decision == "revised" && c.changes.empty()) bad(where, "a revision needs at least one change");
-    if (c.decision == "declined" && !c.changes.empty()) bad(where, "a declined request changes nothing");
+    if (c.decision == "revised" && c.changes.empty() && c.amends.empty()) bad(where, "a revision needs at least one change");
+    if (c.decision == "declined" && (!c.changes.empty() || !c.amends.empty())) bad(where, "a declined request changes nothing");
     return c;
 }
 
@@ -754,6 +755,7 @@ std::string toJson(const ContractChange& c)
     json::Writer w;
     w.beginObject().kv("schema", "contract-1").kv("node", c.node).kv("pass", c.pass).kv("decision", c.decision).kv("answer", c.answer);
     if (!c.changes.empty()) { w.key("changes"); writeChanges(w, c.changes); }
+    if (!c.amends.empty()) { w.key("amend").beginArray(); for (const auto& one : c.amends) w.str(one); w.endArray(); }
     w.endObject();
     return w.take();
 }

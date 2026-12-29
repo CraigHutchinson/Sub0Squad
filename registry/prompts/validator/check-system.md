@@ -10,6 +10,11 @@ For each failure, read the failing check line by line and compare it with the Re
 ## JOURNEY STEPS (project-checks.json)
 {{> validator/journey-steps}}
 
+## WHEN THE BRIEF CANNOT HOLD
+A check can be true to the brief and still ask for what cannot happen: the drive report shows that the program or its platform never gives that state or value after those steps. Correct the check, and amend the brief so that no later check asks for it again: before your edit blocks, one line for each place that says it,
+REPLACE | <words of the brief or of an observable, as they stand> | <words that hold>
+Quote enough that the words stand once in the brief. An obligation of the request (`R<n>`) is not reworded. A product that merely fails to do what can be done is no reason to amend.
+
 ## OUTPUT FORMAT
 - If every failing check is right, reply with ONLY: `NONE`
 - Otherwise reply with ONLY edit blocks for `tests/sys-*` files and `project-checks.json`. Correct the expected value or make the check start from a known state (open a new page or reload, then set what it needs). Keep every test, assertion and expectation. A journey's actions (every step but `wait` and `screenshot`) are the state it checks what it `covers` in: keep them, and correct a selector, a typed text, a wait or the expectation.

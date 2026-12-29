@@ -5,6 +5,7 @@
 #include "sub0squad/validator.hpp"
 
 #include "sub0squad/canvas.hpp"
+#include "sub0squad/workflow_status.hpp"
 #include "sub0squad/brief_amend.hpp"
 #include "sub0squad/composer.hpp"
 #include "sub0squad/base_product.hpp"
@@ -498,6 +499,26 @@ struct ChecksFile
     return w.take();
 }
 
+/// Why the page drive cannot press `chord` (or `hold` it, which takes one key); empty when it can. The names are those of the browser helper's `page.press`.
+[[nodiscard]] std::string keyFault(std::string_view chord, bool single)
+{
+    static const std::set<std::string_view> modifiers{"Alt", "Control", "Ctrl", "Meta", "Cmd", "Command", "Option", "Shift"};
+    static const std::set<std::string_view> named{"Enter", "Escape", "Esc", "Backspace", "Tab", "Delete", "Del", "ArrowLeft", "ArrowUp", "ArrowRight", "ArrowDown",
+                                                  "Left", "Up", "Right", "Down", "Home", "End", "Insert", "PageUp", "PageDown", "Space"};
+    const auto isKey = [&](std::string_view key) {
+        const bool function = key.size() > 1 && key.front() == 'F' && (key.size() == 2 ? key[1] >= '1' && key[1] <= '9' : key.size() == 3 && key[1] == '1' && key[2] >= '0' && key[2] <= '2');
+        const auto characters = std::ranges::count_if(key, [](char c) { return (static_cast<unsigned char>(c) & 0xC0) != 0x80; });   // UTF-8 lead bytes
+        return characters == 1 || function || named.contains(key) || modifiers.contains(key);
+    };
+    std::size_t from = 0;
+    for (std::size_t plus = chord.find('+'); !single && plus != std::string_view::npos && plus + 1 < chord.size(); plus = chord.find('+', from)) {
+        if (!modifiers.contains(chord.substr(from, plus - from))) return std::format("`{}` holds no key that is held with another (Control, Shift, Alt, Meta)", chord);
+        from = plus + 1;
+    }
+    const std::string_view key = chord.substr(from);
+    return isKey(key) ? std::string{} : std::format("`{}` is no {}: one character, F1 to F12, Enter, Escape, Tab, Space, ArrowUp and the like", key, single ? "one key" : "key");
+}
+
 /// Why the drive of `surface` cannot read the step `raw`; empty when it can.
 [[nodiscard]] std::string stepFault(const std::string& raw, Surface::Kind surface)
 {
@@ -521,6 +542,8 @@ struct ChecksFile
         }
         if (!held) return std::format("`{}` needs `{}` ({})", name, names, shape);
     }
+    if (std::string_view key; surface == Surface::Kind::page && (name == "press" || name == "hold") && !step["key"].get_string().get(key))
+        if (const std::string why = keyFault(key, name == "hold"); !why.empty()) return why;
     return {};
 }
 
@@ -593,6 +616,33 @@ std::string keepCoverage(std::string_view before, std::string_view after, std::v
     return carried.empty() ? std::string{after} : writeChecks(*later, journeys);
 }
 
+std::set<std::string> changedJourneys(std::string_view before, std::string_view after)
+{
+    const auto earlier = readChecks(before), later = readChecks(after);
+    std::set<std::string> out;
+    if (!earlier || !later) return out;
+    for (const CheckJourney& was : earlier->journeys) {
+        const auto now = std::ranges::find(later->journeys, was.id, &CheckJourney::id);
+        if (!was.id.empty() && now != later->journeys.end() && now->raw != was.raw) out.insert(was.id);
+    }
+    return out;
+}
+
+std::string keepJudged(std::string_view current, std::string_view after, const std::set<std::string>& judged, std::vector<std::string>& kept)
+{
+    kept.clear();
+    const auto held = readChecks(current), later = readChecks(after);
+    if (!held || !later) return std::string{after};
+    std::vector<std::string> journeys;
+    for (const CheckJourney& journey : later->journeys) {
+        const auto was = judged.contains(journey.id) ? std::ranges::find(held->journeys, journey.id, &CheckJourney::id) : held->journeys.end();
+        if (was == held->journeys.end() || was->raw == journey.raw) { journeys.push_back(journey.raw); continue; }
+        journeys.push_back(was->raw);
+        kept.push_back(journey.id);
+    }
+    return kept.empty() ? std::string{after} : writeChecks(*later, journeys);
+}
+
 ReadableChecks readableChecks(std::string_view checks, Surface::Kind surface)
 {
     ReadableChecks out{std::string{checks}, {}};
@@ -655,9 +705,19 @@ VisualReading readVisualReview(const std::string& content, const std::string& fi
     return out;
 }
 
-void keepOpenFindings(std::vector<std::string>& open, const std::string& findings)
+/// The screenshot a `VISUAL_FINDING | <severity> | <screenshot> | ...` line is about.
+static std::string shotOf(const std::string& line)
 {
-    std::erase_if(open, [](const std::string& line) { return visualFindingSeverity(line) != "minor"; });
+    const auto severity = line.find('|'), from = severity == std::string::npos ? severity : line.find('|', severity + 1);
+    if (from == std::string::npos) return {};
+    std::string field = line.substr(from + 1, line.find('|', from + 1) - from - 1);
+    const auto first = field.find_first_not_of(" \t`*<>");
+    return first == std::string::npos ? std::string{} : field.substr(first, field.find_last_not_of(" \t\r`*<>") - first + 1);
+}
+
+void keepOpenFindings(std::vector<std::string>& open, const std::string& findings, const std::set<std::string>& reshot)
+{
+    std::erase_if(open, [&](const std::string& line) { return visualFindingSeverity(line) != "minor" || reshot.contains(shotOf(line)); });
     std::istringstream in(findings);
     for (std::string line; std::getline(in, line);)
         if (!line.empty() && !std::ranges::contains(open, line)) open.push_back(line);
@@ -742,7 +802,7 @@ static int llmValidator(const std::vector<std::string>& args)
     };
 
     const std::string vision = readArtefact(dir, artefact::designVision, {});
-    const std::string brief = readArtefact(dir, artefact::designBrief, {});
+    std::string brief = readArtefact(dir, artefact::designBrief, {});
     std::string driveText = readArtefact(dir, artefact::drive, {});
     std::vector<std::string> observables, numbered;   // the design's, in its order: what the report gives a row each
     std::vector<std::pair<std::string, std::string>> moduleTests;   // the modules with observables, and the test file of the tester item of each
@@ -859,6 +919,7 @@ static int llmValidator(const std::vector<std::string>& args)
     std::string judged;                 // what the last verdict was given on: the turn and every screenshot
     VisualReviewOutcome judgedOutcome;
     std::vector<std::string> openFindings;   // of every round so far, for the enhancement to act on
+    std::string reviewed;                    // the product the last judged screenshots showed
     const auto runVisualReview = [&](const std::string& tag, const std::string& disputed = {}) -> VisualReviewOutcome {
         VisualReviewOutcome out;
         const auto imgs = collectDriveImages(project);
@@ -909,7 +970,13 @@ static int llmValidator(const std::vector<std::string>& args)
         out.passed = read.passed;
         out.severityScore = read.severityScore;
         out.findings = read.findings;
-        keepOpenFindings(openFindings, out.findings);
+        // A product changed since the last review was shot again: what was said of those screenshots stands only if said again.
+        std::set<std::string> reshot;
+        std::string seen = productState();
+        if (!reviewed.empty() && seen != reviewed)
+            for (const auto& [fn, uri] : imgs) reshot.insert(fn);
+        reviewed = std::move(seen);
+        keepOpenFindings(openFindings, out.findings, reshot);
         if (runStore && !out.passed) {
             const std::string vik = "issues/visual-" + tag;
             sub0canvas::ItemInput iss;
@@ -921,6 +988,23 @@ static int llmValidator(const std::vector<std::string>& args)
         judged = disputed.empty() || out.passed ? std::move(shown) : std::string{};
         judgedOutcome = out;
         return out;
+    };
+
+    // What the check judge corrected while the brief still says the old thing: the audit, which reads that brief, does not write it back. One line each,
+    // `journey <id>` or `file <path>`, kept with the run for a validation of the enhanced product.
+    const fs::path judgedList = dir / "validator" / "judged-checks";
+    std::set<std::string> judgedJourneys, judgedFiles;
+    std::istringstream judgedBefore(files::slurp(judgedList));
+    for (std::string line; std::getline(judgedBefore, line);) {
+        if (line.starts_with("journey ")) judgedJourneys.insert(line.substr(8));
+        else if (line.starts_with("file ")) judgedFiles.insert(line.substr(5));
+    }
+    const auto keepJudgedList = [&] {
+        std::string out;
+        for (const auto& one : judgedJourneys) out += "journey " + one + "\n";
+        for (const auto& one : judgedFiles) out += "file " + one + "\n";
+        fs::create_directories(judgedList.parent_path(), ec);
+        files::writeFile(judgedList, out);
     };
 
     // The checks are model-written too: before the product is touched, a failing check is judged against the brief, on its own and with reasoning.
@@ -951,8 +1035,27 @@ static int llmValidator(const std::vector<std::string>& args)
             return {};
         }
 
-        const RepairEdits repair = applyRepairReply(reply->content, readRepairFiles(project), l1Tests, surface.kind);
+        // Where the drive proves the brief asks for what cannot happen, the judge amends it: a check corrected under an unchanged brief would be written back.
+        std::string rest = reply->content;
+        const std::vector<std::string> edits = takeEdits(rest);
+        const Ruling ruling = amendByRuling({.brief = brief, .design = designText}, edits);
+        if (!ruling.made.empty()) {
+            if (ruling.texts.brief != brief) {
+                brief = ruling.texts.brief;
+                (void)keepArtefact(dir, artefact::designBrief, {}, brief, "validator");
+            }
+            if (ruling.texts.design != designText) {
+                designText = ruling.texts.design;
+                (void)keepArtefact(dir, artefact::design, {}, designText, "validator", latestKey(dir, artefact::designBrief));
+                readDesign();
+            }
+            reportMd << "The design brief asked for what cannot happen (round " << round << "); it was amended:\n\n";
+            for (const std::string& one : ruling.made) reportMd << "- `" << one << "`\n";
+            reportMd << "\n";
+        }
+        const RepairEdits repair = applyRepairReply(rest, readRepairFiles(project), l1Tests, surface.kind);
         checksRefused.clear();
+        for (const auto& one : ruling.refused) checksRefused += "- amendment not made: " + one + "\n";
         for (const auto& problem : repair.problems) checksRefused += "- " + problem + "\n";
         // The count is not read: the judge is asked once a round, about checks that may be new.
         if (checksRefused.empty()) model.accepted(asked);
@@ -960,6 +1063,11 @@ static int llmValidator(const std::vector<std::string>& args)
         std::vector<std::string> corrected;
         for (const auto& [path, content] : repair.changed) {
             if (!isCheckFile(path)) continue;
+            if (ruling.made.empty()) {
+                if (path == artefact::projectChecks.file) judgedJourneys.merge(changedJourneys(files::slurp(project / path), content));
+                else if (fs::exists(project / path, ec)) judgedFiles.insert(path);
+                keepJudgedList();
+            }
             files::writeFile(project / path, content);
             if (path == artefact::projectChecks.file) (void)keepArtefact(dir, artefact::projectChecks, {}, content, "validator");
             corrected.push_back(path);
@@ -1015,6 +1123,12 @@ static int llmValidator(const std::vector<std::string>& args)
                     middle += "\n";
                 }
                 if (!driveText.empty()) middle += "# " + std::string{surface.drive} + " Drive Report (drive.txt)\n" + driveText + "\n\n";
+                if (!judgedJourneys.empty() || !judgedFiles.empty()) {
+                    middle += "# Checks The Check Judge Corrected (they stand as corrected: expect the earlier value nowhere again, not in these and not in a new check)\n";
+                    for (const auto& one : judgedJourneys) middle += "- journey " + one + "\n";
+                    for (const auto& one : judgedFiles) middle += "- " + one + "\n";
+                    middle += "\n";
+                }
                 if (!journeysRefused.empty())
                     middle += "# Journeys Not Written Last Round (the drive cannot read a step of each: write them again in the form given)\n" + journeysRefused + "\n";
                 middle += "# Existing Test Files\n";
@@ -1093,8 +1207,10 @@ static int llmValidator(const std::vector<std::string>& args)
                         leftOut(b, "a step the drive cannot read: " + why);
                         journeysRefused += "- " + why + "\n";
                     }
-                    std::vector<std::string> carried;
-                    const std::string checks = keepCoverage(files::slurp(project / "project-checks.json"), readable.text, carried);
+                    std::vector<std::string> carried, stood;
+                    const std::string current = files::slurp(project / "project-checks.json");
+                    const std::string checks = keepJudged(current, keepCoverage(current, readable.text, carried), judgedJourneys, stood);
+                    for (const std::string& id : stood) leftOut(b, "journey `" + id + "` was corrected by the check judge: it is kept as corrected");
                     if (!carried.empty()) {
                         keptJourneys.insert(keptJourneys.end(), carried.begin(), carried.end());
                         std::println(stderr, "llm-validate: the audit's project checks left out {} earlier journey(s); kept", carried.size());
@@ -1108,6 +1224,7 @@ static int llmValidator(const std::vector<std::string>& args)
                     leftOut(b, "the audit's file is not a system test (a name with `sys-` that ends in `" + kit.testSuffix + "`)");
                     continue;
                 }
+                if (judgedFiles.contains(b.path)) { leftOut(b, "the check judge corrected this test: it is kept as corrected"); continue; }
                 if (const std::string held = files::slurp(project / b.path); !held.empty() && !user.contains(shownFile(b.path, held))) {
                     leftOut(b, "the audit was not shown the whole of the test it rewrote: it is kept as it is");
                     continue;
@@ -1514,11 +1631,13 @@ static int llmValidator(const std::vector<std::string>& args)
     }
     std::erase_if(repaired, [&](const std::string& path) { return isCheckFile(path) || l1Tests.contains(path); });
     if (!done.ok || unresolvedCount > 0) {
-        const auto restored = restoreValidated(dir, *plan);
+        std::vector<std::string> discarded = failingChecks(reportMd.str());
+        for (std::string& one : discarded)
+            for (auto at = one.find("**"); at != std::string::npos; at = one.find("**")) one.erase(at, 2);   // said of another version: no verdict of this one
+        const auto restored = restoreValidated(dir, *plan, {}, discarded);
         if (!restored) std::println(stderr, "llm-validate: the enhancement could not be taken back: {}", restored.error());
         else if (*restored) {
             std::println("ENHANCEMENT ROLLED BACK: the improved product did not pass validation; the version that had passed is put back");
-            (void)keepArtefact(dir, artefact::validationReport, {}, reportMd.str() + "## Enhancement rolled back\n\nThe improved product did not pass; the product is the version validated before it.\n", "validator");
             return 0;
         }
         std::println(stderr, "VALIDATION FAIL: {} unresolved integration/system issue(s) (see validation-report.md)", unresolvedCount + (done.ok ? 0 : 1));
