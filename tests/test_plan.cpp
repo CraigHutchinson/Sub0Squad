@@ -67,6 +67,12 @@ int main()
         CHECK(read.verdict == "revise" && read.findings.size() == 1 && read.findings[0].needsWork() && read.findings[0].saysGateCannotPass());
         const PlanFinding passesOn{"domain", "dev-a", "major", "the card never passes `x` on"};
         CHECK(!passesOn.saysGateCannotPass());
+        // calc-haiku-full-19, round 3: the same fault said as "cannot hold", and not counted
+        const PlanFinding held{"testability", "dev-app-controls", "major", "Its acceptance \"tests/app-controls.test.mjs passes in full\" cannot hold when this item runs, because "
+                                                                            "index.html is written by dev-app-view, which comes after it."};
+        CHECK(held.saysGateCannotPass() && held.stops());
+        CHECK(!(PlanFinding{"domain", "dev-a", "major", "the list cannot hold 20 entries, and no test or acceptance line says so"}).stops());
+        CHECK(!(PlanFinding{"domain", "dev-a", "minor", "the acceptance line cannot hold."}).stops());
         // and the card it was about: the check goes to the page's own tests, everything else stays
         Plan plan;
         plan.kit = "web/app@1";
@@ -515,6 +521,17 @@ int main()
         for (const char* own : {"openPage({ html: '<a, path: b>' })", "openPage({ path: 'other.html' })", "openPage({ path })", "const withPage = (options) => openPage(options);\nwithPage({ html: OWN_PAGE });",
                                 "options.url = address;\nawait openPage(options);", "openPage({ ...{ html: OWN_PAGE } })", "function openPage(options) { return own(options); }\nopenPage(size);", "openPage({ html: OWN_PAGE, width: 3 })"})
             CHECK(!unpassablePageTest(plan, "tests/keys.test.mjs", own));
+        // A const object literal passed by name is read where it is written (calc-haiku-full-19: `withPage(PAGE, ...)` got past the rule).
+        const std::string helper = "import { withPage } from './helpers/browser.mjs';\n";
+        for (const std::string& opens : {helper + "const PAGE = { path: 'index.html' };\ntest('a', () => withPage(PAGE, async (page) => {}));\ntest('b', () => withPage(PAGE, check));",
+                                         std::string{"const PAGE = { width: 300 };\nconst page = await openPage(PAGE);"}}) {
+            const auto refused = unpassablePageTest(plan, "tests/keys.test.mjs", opens);
+            CHECK(refused && refused->rule == "page-later");
+        }
+        CHECK(!unpassablePageTest(plan, "tests/keys.test.mjs", helper + "const OWN = { html: '<p id=a></p>' };\nwithPage(OWN, async (page) => {});"));
+        CHECK(!unpassablePageTest(plan, "tests/keys.test.mjs", "const OTHER = { path: 'other.html' };\nawait openPage(OTHER);"));
+        CHECK(!unpassablePageTest(plan, "tests/keys.test.mjs", "const PAGE = { path: 'index.html' };\nPAGE.path = address;\nawait openPage(PAGE);"));
+        CHECK(!unpassablePageTest(plan, "tests/keys.test.mjs", "const OWN = { html: '<p></p>' };\nawait helper(OWN);\nawait openPage(size);"));   // it may pass on what it names
         // The kits' helpers over openPage open the same page, where the file imports them.
         for (const char* helper : {"openMeasured", "withMeasured", "withPage"}) {
             const std::string name = helper, imported = "import { " + name + " } from './helpers/measure.mjs';\n";

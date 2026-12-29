@@ -183,6 +183,39 @@ std::optional<std::string> pageOpenedWith(std::string_view args, bool elsewhere)
     return std::ranges::any_of(members, [](const auto& m) { return m.first.starts_with("..."); }) ? byDefault : std::optional<std::string>{"index.html"};
 }
 
+/// How many times `pattern` is found in `text`.
+std::ptrdiff_t timesIn(std::string_view text, const std::string& pattern)
+{
+    const std::regex sought{pattern};
+    return std::distance(std::cregex_iterator{text.data(), text.data() + text.size(), sought}, std::cregex_iterator{});
+}
+
+/// The object literal `args` passes by name (`withPage(PAGE, ...)` with `const PAGE = { path: 'index.html' };`): the literal as `text` writes it, from its brace.
+/// Empty unless the name is bound once, by that `const`, is no function's parameter and has no member assigned to.
+std::string_view namedLiteral(std::string_view text, std::string_view args)
+{
+    static const std::regex first(R"(^\s*([A-Za-z_][A-Za-z0-9_]*)\s*(?:,|$))");
+    std::match_results<std::string_view::const_iterator> said;
+    if (!std::regex_search(args.begin(), args.end(), said, first)) return {};
+    const std::string name = said[1].str(), whole{text};
+    if (timesIn(text, "\\b(?:const|let|var)\\s+" + name + "\\b") != 1 || timesIn(text, "\\b" + name + "\\s*(?:\\.\\s*\\w+|\\[[^\\]]*\\])\\s*=(?!=)") != 0 ||
+        timesIn(text, "\\([^()]*\\b" + name + "\\b[^()]*\\)\\s*(?:=>|\\{)|\\b" + name + "\\s*=>") != 0)
+        return {};
+    std::smatch bound;
+    if (!std::regex_search(whole, bound, std::regex{"(?:^|\n)[ \t]*(?:export\\s+)?const\\s+" + name + "\\s*=\\s*(?=\\{)"})) return {};
+    const std::size_t from = static_cast<std::size_t>(bound.position() + bound.length());
+    int depth = 0;
+    char quote = 0;
+    for (std::size_t i = from; i < text.size(); ++i) {
+        const char c = text[i];
+        if (quote != 0) { if (c == '\\') ++i; else if (c == quote) quote = 0; }
+        else if (c == '\'' || c == '"' || c == '`') quote = c;
+        else if (c == '{') ++depth;
+        else if (c == '}' && --depth == 0) return text.substr(from, i + 1 - from);
+    }
+    return {};
+}
+
 /// The end of the call whose parenthesis opens at `open`, past its closing one; npos when it is not closed.
 std::size_t callEnd(std::string_view text, std::size_t open)
 {
@@ -209,7 +242,8 @@ std::vector<OpenedPage> pagesOpened(const std::string& file, std::string_view te
     const auto resolve = [&](const Call& call, bool elsewhere, std::vector<OpenedPage>& out) {
         const auto& [at, nameSize, args, opens] = call;
         const auto first = args.find_first_not_of(" \t\r\n");
-        const auto page = opens ? pageOpenedWith(args, elsewhere) : first == std::string_view::npos ? std::nullopt : pageOf(args.substr(first, args.find_last_not_of(" \t\r\n") - first + 1));
+        const std::string_view literal = opens ? namedLiteral(text, args) : std::string_view{};
+        const auto page = opens ? pageOpenedWith(literal.empty() ? args : literal, elsewhere) : first == std::string_view::npos ? std::nullopt : pageOf(args.substr(first, args.find_last_not_of(" \t\r\n") - first + 1));
         if (page) out.push_back({*page, at, nameSize + args.size() + 2});
     };
     // The kits' own helpers over `openPage` take its options and open the same page; in a file they are theirs only where it imports them.
@@ -230,7 +264,24 @@ std::vector<OpenedPage> pagesOpened(const std::string& file, std::string_view te
                 if (end != std::string_view::npos && (at == 0 || std::isalnum(static_cast<unsigned char>(text[at - 1])) == 0)) add(at, name.size(), text.substr(open + 1, end - open - 2), opens);
             }
     std::vector<std::string_view> opened;
-    for (const Call& call : found) if (call.opens) opened.push_back(call.args);
+    std::map<const char*, std::pair<std::string_view, std::size_t>> named;   // by where it is written: each literal passed by name, and by how many calls
+    for (const Call& call : found) {
+        if (!call.opens) continue;
+        opened.push_back(call.args);
+        if (const auto literal = namedLiteral(text, call.args); !literal.empty()) {
+            auto& [view, calls] = named[literal.data()];
+            view = literal;
+            ++calls;
+        }
+    }
+    // One that goes nowhere but into those calls names no page to pass on: its name is written once for each and once where it is bound.
+    for (const auto& [from, literal] : named) {
+        const std::string before{text.substr(0, static_cast<std::size_t>(from - text.data()))};
+        std::smatch bound;
+        static const std::regex binding(R"(\bconst\s+([A-Za-z_][A-Za-z0-9_]*)\s*=\s*$)");
+        if (!std::regex_search(before, bound, binding)) continue;
+        if (static_cast<std::size_t>(timesIn(text, "\\b" + bound[1].str() + "\\b")) == literal.second + 1) opened.push_back(literal.first);
+    }
     const bool elsewhere = ownHelper || namesPageElsewhere(text, opened);
     std::vector<OpenedPage> out;
     for (const Call& call : found) resolve(call, elsewhere, out);
@@ -1461,7 +1512,10 @@ bool PlanFinding::saysGateCannotPass() const
 {
     static const std::regex said(R"(\b(?:can(?:not|'t| not| never)|could (?:not|never)|never|unable to|impossible to)\s+(?:\w+\s+){0,2}?pass(?:es)?\b)", std::regex::icase);
     static const std::regex judged(R"(\b(?:gates?|tests?)\b)", std::regex::icase);
-    return std::regex_search(text, said) && std::regex_search(text, judged);
+    // "that line cannot hold when this item runs": said of a check's place in the order, never of what a thing has room for.
+    static const std::regex held(R"(\b(?:can(?:not|'t| not| never)|could (?:not|never))\s+hold\b(?=\s*(?:[.,;:]|$|(?:when|while|until|before|at|as|because)\b)))", std::regex::icase);
+    static const std::regex checked(R"(\b(?:gates?|tests?|acceptance)\b)", std::regex::icase);
+    return (std::regex_search(text, said) && std::regex_search(text, judged)) || (std::regex_search(text, held) && std::regex_search(text, checked));
 }
 
 }  // namespace sub0squad

@@ -1,0 +1,1 @@
+The page `index.html` is written after this module, by `{{page}}`: an empty stub until then. No test of this module opens it; a test that needs a document loads the module into its own (`openPage({ html })`). The assembled page is checked by the tests of `{{page}}`.

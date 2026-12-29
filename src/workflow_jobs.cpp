@@ -978,18 +978,24 @@ Held outsideReach(const NodeCtx& nc, const NodeView& v, int n, const JobRecord& 
     const Plan& plan = *nc.wf.plan;
     const std::string& id = v.item->id;
     const auto built = plan.dependencyClosure(id);
-    // A check that cannot pass goes to its author at once, no pass of the item's spent: the tests are sent back, and the same pass is judged again once they
-    // are accepted. Once: tests that still cannot pass end the node below.
-    if (fault.check) {
+    // A writer of what is at fault that is itself built on this item: no wait can be added, and only the tests can change.
+    const bool later = !fault.check && !fault.shared && std::ranges::any_of(fault.writers, [&](const std::string& w) {
+        return !w.empty() && w != id && plan.dependencyClosure(w).contains(id);
+    });
+    int metAsTests = 0;   // the gates of this pass that have found it
+    // Tests that cannot pass, or that need what is written later, go to their author at once, no pass of the item's spent: they are sent back, and the same pass
+    // is judged again once they are accepted. Once: tests that still cannot pass end the node below.
+    if (fault.check || later) {
         const auto tester = std::ranges::find_if(plan.items, [&](const WorkItem& it) {
             return std::ranges::contains(v.item->deps, it.id) && workOf(it) == Work::tests &&
-                   std::ranges::all_of(fault.writers, [&](const std::string& writer) { return writer == it.id; });
+                   (fault.check ? std::ranges::all_of(fault.writers, [&](const std::string& writer) { return writer == it.id; })
+                                : std::ranges::any_of(it.files, [&](const std::string& f) { return std::ranges::contains(v.item->gate.tests, f); }));
         });
-        const auto met = std::ranges::count_if(v.gates, [&](const JobRecord* g) {
+        metAsTests = static_cast<int>(std::ranges::count_if(v.gates, [&](const JobRecord* g) {
             const auto one = static_cast<int>(g->spec.attempt) == n ? verdictOf(*g) : std::nullopt;
-            return one && one->outside && one->outside->check;
-        });
-        if (tester != plan.items.end() && met == 1) {
+            return one && one->outside && one->outside->check == fault.check;
+        }));
+        if (tester != plan.items.end() && metAsTests == 1) {
             const std::string mark = "\"gate\":\"" + gate.id + "\"";
             if (std::ranges::any_of(nc.wf.decisions, [&](const DecisionRecord& d) { return d.item == tester->id && d.action == "disputed" && d.json.contains(mark); })) {
                 out.push_back(start(gateJob(nc.wf, nc.st, *v.item, n, tier, nc.rules.wall.gate)));
@@ -997,14 +1003,20 @@ Held outsideReach(const NodeCtx& nc, const NodeView& v, int n, const JobRecord& 
             }
             const auto at = std::ranges::find_if(nc.views, [&](const NodeView& x) { return x.item->id == tester->id; });
             const int pass = at == nc.views.end() ? 1 : at->maxAttempt;
+            std::string why = fault.why;
+            if (later) {
+                const bool page = std::ranges::any_of(fault.files, [](const std::string& f) { return f.ends_with(".html"); });
+                why += ". That is written only after '" + id + "' is done, so no test that grades '" + id + "' may need it";
+                if (page) why += ": load what is tested into a document of the test's own (openPage({ html }))";
+            }
             WorkflowAction send;
-            send.kind = WorkflowAction::Kind::writeDispute; send.item = tester->id; send.fromItem = id; send.attempt = n; send.note = fault.why;
+            send.kind = WorkflowAction::Kind::writeDispute; send.item = tester->id; send.fromItem = id; send.attempt = n; send.note = why;
             out.push_back(std::move(send));
             WorkflowAction rec;
             rec.kind = WorkflowAction::Kind::recordDecision;
             rec.item = tester->id; rec.attempt = pass; rec.decisionAction = "disputed";
             json::Writer w;
-            w.beginObject().kv("action", "disputed").key("reasons").beginArray().str(fault.why).endArray()
+            w.beginObject().kv("action", "disputed").key("reasons").beginArray().str(why).endArray()
                 .key("inputs").beginObject().kv("item", tester->id).kv("attempt", pass).kv("gate", gate.id).endObject().endObject();
             rec.decisionJson = w.take();
             out.push_back(std::move(rec));
@@ -1034,7 +1046,7 @@ Held outsideReach(const NodeCtx& nc, const NodeView& v, int n, const JobRecord& 
     json::Writer w;
     w.beginObject().kv("action", "fail").kv("tier", kPlanTier).key("reasons").beginArray().str(fault.why)
         .str(std::string{"no change to the item's own files can pass its gate, so no attempt is charged and none is made: "} +
-             (fault.check ? "its tests were sent back and still cannot pass" : "the plan's scaffold or the order of its items has to change"))
+             (fault.check || metAsTests > 1 ? "its tests were sent back and still cannot pass" : "the plan's scaffold or the order of its items has to change"))
         .endArray().key("inputs").beginObject().kv("item", id).kv("attempt", n).endObject().kvRaw("outside", toJson(fault)).endObject();
     rec.decisionJson = w.take();
     out.push_back(std::move(rec));

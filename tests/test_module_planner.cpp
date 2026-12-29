@@ -120,7 +120,7 @@ int main()
     {   // a plan too long as written that fits once what a test card shares with its developer card is said once: one request
         const fs::path d = makeTempDir("module-review-folded");
         int code = 1;
-        const auto reviews = reviewsOfWide(d, 12, 3800, accept, code);
+        const auto reviews = reviewsOfWide(d, 12, 3500, accept, code);
         CHECK_EQ(code, 0);
         CHECK_EQ(reviews.size(), std::size_t{1});
         CHECK(!reviews.empty() && reviews[0].all().contains("the same as `dev-app-left-part0`'s") && !reviews[0].all().contains("One Part Of Several"));
@@ -270,6 +270,21 @@ int main()
         withReview.push_back("--plan-review");
         CHECK_EQ(runLlmPlanner(withReview), 0);
         CHECK_EQ(reviews.load(), 2);
+        removeTree(d);
+    }
+    for (const bool gate : {true, false}) {   // calc-haiku-full-19: a major finding that a gate cannot hold counts in the main rounds, and an open major is on the record
+        const fs::path d = makeTempDir("module-cards-open-major");
+        const std::string said = gate ? "its acceptance `tests/app-alpha.test.mjs passes` cannot hold when this item runs" : "the unit is not stated";
+        fake::Engine engine([&](const fake::Request& r, int) {
+            if (about(r, "app.alpha")) return fake::Reply{alpha};
+            if (about(r, "app.beta")) return fake::Reply{beta};
+            return fake::Reply{"FINDING | testability | dev-app-alpha | major | " + said + "\nVERDICT: revise\n"};
+        });
+        auto a = args(d, engine);
+        a.push_back("--plan-review");
+        CHECK_EQ(runLlmPlanner(a) == 0, !gate);
+        const std::string record = slurp(d / "planner.json");
+        CHECK(record.contains("open major finding on dev-app-alpha") && !record.contains("\"problems\":[]"));
         removeTree(d);
     }
     {   // polish rewrites accepted cards: what it wrote is reviewed, and a polished plan with a blocking finding is not taken
@@ -523,9 +538,9 @@ int main()
             "src/app-beta.js\",\"acceptance\":[\"the page shows #a\"],\"examples\":[\"#a is empty\",\"#result is blank\",\"one script\"]},\"gate\":{\"tests\":[\"tests/app-page.test.mjs\"]}}]}\n"
             "=== FILE: index.html ===\n<!doctype html><meta charset=\"utf-8\"><link rel=\"stylesheet\" href=\"css/style.css\"><body><input id=\"a\"><p id=\"result\"></p>"
             "<script type=\"module\" src=\"src/app-beta.js\"></script></body>\n=== END FILE ===\n=== FILE: css/style.css ===\np { margin: 0; }\n=== END FILE ===\n";
-        std::string asked;
+        std::string asked, askedBefore;
         fake::Engine engine([&](const fake::Request& r, int) {
-            if (about(r, "app.alpha")) return fake::Reply{alpha};
+            if (about(r, "app.alpha")) { askedBefore = r.all(); return fake::Reply{alpha}; }
             if (about(r, "app.page")) { asked = r.all(); return fake::Reply{page}; }
             return fake::Reply{beta};
         });
@@ -540,6 +555,12 @@ int main()
         CHECK((plan && plan->find("dev-app-page") && plan->find("dev-app-page")->deps == std::vector<std::string>{"test-app-page", "dev-app-alpha", "dev-app-beta"}));
         CHECK(asked.contains("app.page (`dev-app-page`, file: `index.html`)") && !asked.contains("Source file: src/app-page.js\n"));   // one file stated, the one it writes
         CHECK(asked.contains("- tests/helpers/browser.mjs: ") && asked.contains("openPage"));   // told what is supplied, read from the files (calc-haiku-8)
+        // calc-haiku-full-19: the page is written after the modules it waits for, so their authors and test cards are told to load their own document, and the
+        // page's are told that the assembled page is theirs to check
+        const std::string later = "The page `index.html` is written after this module, by `dev-app-page`", checks = "what they must do on the assembled page is checked here";
+        CHECK(askedBefore.contains(later) && !askedBefore.contains(checks) && asked.contains(checks) && !asked.contains(later));
+        const auto told = [&](const char* id, const std::string& what) { return plan && plan->find(id) && std::ranges::any_of(plan->find(id)->card.notes, [&](const std::string& n) { return n.contains(what); }); };
+        CHECK(told("test-app-alpha", later) && told("test-app-beta", later) && told("test-app-page", checks) && !told("test-app-page", later) && !told("dev-app-alpha", later));
         // the brief's obligations the design gave the page are on its cards' request, and only those (calc-haiku-8: styling reached no card's acceptance)
         CHECK(asked.contains("# Obligations it meets\n- R1: the page is styled with CSS\n") && !asked.contains("# Obligations it meets\n- R2"));
         removeTree(d);
@@ -732,7 +753,7 @@ int main()
         const WorkItem *tester = plan ? plan->find("test-app-beta") : nullptr, *developer = plan ? plan->find("dev-app-beta") : nullptr;
         CHECK(tester && developer);
         if (tester && developer) {
-            CHECK(tester->card.notes.empty() && tester->card.contract.contains("contract of `dev-app-beta`") && tester->card.contract.ends_with("beta(n) returns n * 2, a number") && tester->card.examples.size() == 3);   // the developer card's, as amended
+            CHECK(tester->card.notes.size() == 1 && tester->card.notes[0].contains("is checked here") && tester->card.contract.contains("contract of `dev-app-beta`") && tester->card.contract.ends_with("beta(n) returns n * 2, a number") && tester->card.examples.size() == 3);   // the developer card's, as amended
             CHECK(developer->card.notes == std::vector<std::string>{"mind the sign"} && developer->card.contract == "beta(n) returns n * 2, a number");
             CHECK(developer->card.context == "c" && developer->card.examples.size() == 3 && developer->card.acceptance.front() == "the value is observed");
         }

@@ -979,6 +979,24 @@ int main()
         s.feed("workflowResumed", wfbody::resumed("w-000001", "", s.jobs.jobs().back().id, {"a"}));
         CHECK(!s.run(s.step()).empty());
     }
+    for (const bool cleared : {true, false}) {   // calc-haiku-full-19: the wait would make a cycle, so the tests go back once; the item fails only if that does not clear it
+        gScenario = cleared ? "loop-plan-fault-page-later-tests-sent-back" : "loop-plan-fault-page-later-stays";
+        Sim s = startSim();
+        s.rawGates = true;
+        Plan plan = simPlan({item("t", "tests/t.test.mjs"), item("a", "a.js", {"t"}), item("page", "index.html", {"a"})});
+        plan.items[1].gate.tests = {"tests/t.test.mjs"};
+        s.feed("workflowPlanned", wfbody::planned("w-000001", plan));
+        int gates = 0;
+        const auto authored = settle(s, [&](const JobRecord& j) {
+            return j.spec.item == "a" && (++gates == 1 || !cleared) ? outsideExit({{"index.html"}, {"page"}, {}, false, "a test opens a stub"}) : std::string{};
+        });
+        const WorkflowRecord& wf = *s.wfs.find("w-000001");
+        CHECK_EQ(gates, 2);
+        CHECK(authored.at("a") == 1 && authored.at("t") == 2);
+        CHECK_EQ(std::ranges::count(wf.decisions, std::string{"disputed"}, &DecisionRecord::action), 1);
+        CHECK((wf.state != WorkflowState::failed) == cleared);
+        CHECK(cleared || wf.note.contains("a test opens a stub"));
+    }
     {   // A check that cannot pass goes to its tests' writer on the first failure: the item makes no other pass, and the same pass is judged again after.
         SCENARIO("loop-check-fault-sent-to-tester");
         Sim s = startSim();

@@ -206,7 +206,7 @@ void Daemon::Impl::executeWorkflowAction(const std::string& wfId, const Workflow
             std::string failures;
             int from = 0;
             for (int n = static_cast<int>(a.attempt); n >= 1 && failures.empty(); --n)
-                if (GateVerdict said = verdicts.at(n); said.current() && said.text.contains(" tests failed")) { failures = std::move(said.text); from = n; }
+                if (GateVerdict said = verdicts.at(n); said.current() && (said.text.contains(" tests failed") || said.text.contains("\nFAIL "))) { failures = std::move(said.text); from = n; }
             const std::string quoted = failures.empty() ? std::string{"(no attempt of '" + a.fromItem + "' was judged by the tests as they are now: there are no failing tests to quote)\n"}
                                                         : "From attempt " + std::to_string(from) + ":\n" + failures;
             const bool deep = quoted.find("not to be strictly deep-equal") != std::string::npos || quoted.find("not to be deep-equal") != std::string::npos;

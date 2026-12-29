@@ -241,6 +241,15 @@ int planPerModule(PlanningRun& run)
                 if (!needed(design->modules, i).contains(idx)) waitFor(i);
         return out;
     };
+    /// Whether the item that writes the page waits for module `idx`: until it has, the page is a stub, so no check on it can grade that module.
+    const auto pageComesAfter = [&](std::size_t idx) { return isWebApp && idx != entryLeaf && std::ranges::contains(waitsOf(entryLeaf), "dev-" + slugOf(design->modules[idx].id)); };
+    /// What module `idx`'s author and its test card are told of the order of the page and the modules; "" when there is nothing to tell.
+    const auto pageOrder = [&](std::size_t idx) {
+        if (pageComesAfter(idx)) return renderPrompt("planner/page-later", {{"page", "dev-" + slugOf(design->modules[entryLeaf].id)}});
+        for (std::size_t other = 0; other < design->modules.size(); ++other)
+            if (idx == entryLeaf && pageComesAfter(other)) return renderPrompt("planner/page-checks");
+        return std::string{};
+    };
     std::mutex sharedMu;
     int totalCalls = 0;
 
@@ -297,6 +306,8 @@ int planPerModule(PlanningRun& run)
         if (kitPtr && !kitPtr->planBrief.empty()) mUser += "Kit brief: " + kitPtr->planBrief + "\n";
         // What the kit already supplies, read from the files themselves with its signatures: an author not told writes a card for a helper that is there
         // (calc-haiku-8), and one told only the names writes a test contract that cannot name the call (calc-haiku-11: createDom, startServer).
+        const std::string order = pageOrder(idx);
+        if (!order.empty()) mUser += order + "\n";
         if (kitPtr)
             if (const std::string supplied = suppliedView(*kitPtr, SuppliedDetail::signatures, kSuppliedRoom); !supplied.empty()) mUser += supplied + "\n";
         if (!reviewNotes.empty()) {   // a revision amends its own earlier cards; authored afresh it repeats what the design says and drops the finding
@@ -409,6 +420,7 @@ int planPerModule(PlanningRun& run)
             if (di.card.examples.empty()) di.card.examples = ti.card.examples;
             ti.card.contract = testsContract(di, testFile);
             ti.card.examples = di.card.examples;
+            if (!order.empty() && !std::ranges::contains(ti.card.notes, order)) ti.card.notes.push_back(order);   // the tester sees only its card
             {   // what is missing from the pair, all of it at once
                 std::string lacking;
                 if (di.card.contract.empty()) lacking = devId + ": empty contract";

@@ -189,6 +189,12 @@ std::string reviewModulePlan(PlanningRun& run, ModuleSet& modules, PlanPublisher
     };
     std::set<std::string> openIssueKeys;
     bool unresolvedBlocking = false;
+    std::vector<PlanFinding> open;   // the blocking and major findings no later review has said are put right: the planner's record keeps them
+    const auto needingWork = [](const std::vector<PlanFinding>& findings) {
+        std::vector<PlanFinding> out;
+        std::ranges::copy_if(findings, std::back_inserter(out), &PlanFinding::needsWork);
+        return out;
+    };
     std::string heldFor = "unresolved blocking findings (see plan-review.json)";
     // The requests a reviewer reads about a plan: the plan as its judges are shown it, and what was open before. Recorded as they are chosen.
     const auto reviewOf = [&](const Plan& plan, const std::vector<PlanFinding>* priorOpen, int round) {
@@ -231,6 +237,7 @@ std::string reviewModulePlan(PlanningRun& run, ModuleSet& modules, PlanPublisher
         int fewestAt = 0;
         Plan best;
         std::string bestPlanKey;
+        std::vector<PlanFinding> bestOpen;
         std::vector<PlanFinding> priorOpen;
         int lastJudged = 0;            // the last round that judged
         std::size_t lastBlocking = 0;  // and what it found blocking
@@ -305,11 +312,12 @@ std::string reviewModulePlan(PlanningRun& run, ModuleSet& modules, PlanPublisher
             for (const auto& f : rr.findings)
                 if (!f.outcome.empty()) std::println(stderr, "llm-planner: plan-review round {}: {}", r, f.outcome);
 
+            open = needingWork(rr.findings);
             priorOpen.clear();
             std::string curSig;
             std::size_t blocking = 0;
             for (const auto& f : rr.findings) {
-                if (f.blocks()) ++blocking;
+                if (f.stops()) ++blocking;
                 if (f.needsWork() || planReviewStrict) {
                     priorOpen.push_back(f);
                     curSig += f.category + "|" + f.item + "|" + f.severity + "\n";
@@ -322,11 +330,11 @@ std::string reviewModulePlan(PlanningRun& run, ModuleSet& modules, PlanPublisher
             // A blocking finding on words the best plan has too was missed there, not brought in since: that plan is no better for it, and is not taken as one
             // with nothing blocking (calc-haiku-full-10: a page that nothing started).
             if (fewestAt > 0 && fewest == 0) {
-                fewest = static_cast<std::size_t>(std::ranges::count_if(rr.findings, [&](const PlanFinding& f) { return f.blocks() && standsIn(f, finalPlan, best); }));
+                fewest = static_cast<std::size_t>(std::ranges::count_if(rr.findings, [&](const PlanFinding& f) { return f.stops() && standsIn(f, finalPlan, best); }));
                 if (fewest > 0) std::println(stderr, "llm-planner: plan-review round {}: {} blocking finding(s) hold for the plan of round {} too", r, fewest, fewestAt);
-                if (fewest > 0 && blocking == fewest) { fewestAt = r; best = finalPlan; bestPlanKey = publisher.planKey; }   // no worse in that, and revised since
+                if (fewest > 0 && blocking == fewest) { fewestAt = r; best = finalPlan; bestPlanKey = publisher.planKey; bestOpen = open; }   // no worse in that, and revised since
             }
-            if (fewestAt == 0 || blocking < fewest) { fewest = blocking; fewestAt = r; best = finalPlan; bestPlanKey = publisher.planKey; }
+            if (fewestAt == 0 || blocking < fewest) { fewest = blocking; fewestAt = r; best = finalPlan; bestPlanKey = publisher.planKey; bestOpen = open; }
             if (rr.verdict != "revise" || r == maxPlanReviews) break;
             // Nothing blocking was left and one round of revision for the rest has been had: further rounds mostly rewrite sound cards and bring blockers back.
             if (fewestAt > 0 && fewest == 0 && r > fewestAt) break;
@@ -343,7 +351,7 @@ std::string reviewModulePlan(PlanningRun& run, ModuleSet& modules, PlanPublisher
             std::vector<Topic*> due;
             bool settledAndBack = false;
             for (const auto& f : rr.findings) {
-                if (!f.blocks()) continue;
+                if (!f.stops()) continue;
                 const auto names = findingNames(f.text);
                 auto at = std::ranges::find_if(topics, [&](const Topic& t) { return sameTopic(t.names, names); });
                 if (at == topics.end()) { topics.push_back({names, {}, 0, 0, false}); at = std::prev(topics.end()); }
@@ -447,10 +455,12 @@ std::string reviewModulePlan(PlanningRun& run, ModuleSet& modules, PlanPublisher
                 publisher.publishPlan(finalPlan.toJson(), bestPlanKey);
             }
             unresolvedBlocking = false;
+            open = bestOpen;
         }
         if (unresolvedBlocking && fewestAt > 0) (void)keepArtefact(dir, artefact::planCandidate, {}, best.toJson(), "planner", bestPlanKey);   // the best that was reviewed, for whoever decides
         if (!unresolvedBlocking && planPolishEnabled) {
             const Plan unpolished = finalPlan;
+            const std::vector<PlanFinding> unpolishedOpen = open;
             const DesignTexts unpolishedTexts{designBriefText, designDocText};
             bool polishedCards = false;
             std::size_t majorsBefore = 0;   // blocking and major findings of the polish round before
@@ -491,7 +501,6 @@ std::string reviewModulePlan(PlanningRun& run, ModuleSet& modules, PlanPublisher
             // the reviewer called it: the run would spend every pass of that item (calc-haiku-full-6). The cards such findings name are revised and reviewed
             // again while fewer are left each time. When one stays, a plan the polish made worse is put back; one that held for the plan before polish as well is
             // no reason to go back to that plan, and the plan is held (calc-haiku-full-10: the finding was dropped with the polish, and the run was built on it).
-            const auto stops = [](const PlanFinding& f) { return f.blocks() || (f.needsWork() && f.saysGateCannotPass()); };
             bool faultBefore = false;
             std::size_t left = 0;   // what stopped the plan at the last review of this kind
             for (int review = 1; polishedCards; ++review) {
@@ -506,8 +515,8 @@ std::string reviewModulePlan(PlanningRun& run, ModuleSet& modules, PlanPublisher
                 if (overrule(said.findings, overruled) > 0 && said.verdict == "revise" && std::ranges::none_of(said.findings, [](const PlanFinding& f) { return f.needsWork(); }))
                     said.verdict = "accept";
                 const bool judged = reply.answered && said.verdict != "none";
-                const std::size_t stopping = static_cast<std::size_t>(std::ranges::count_if(said.findings, stops));
-                faultBefore = faultBefore || (judged && std::ranges::any_of(said.findings, [&](const PlanFinding& f) { return stops(f) && standsIn(f, finalPlan, unpolished); }));
+                const std::size_t stopping = static_cast<std::size_t>(std::ranges::count_if(said.findings, &PlanFinding::stops));
+                faultBefore = faultBefore || (judged && std::ranges::any_of(said.findings, [&](const PlanFinding& f) { return f.stops() && standsIn(f, finalPlan, unpolished); }));
                 const bool revise = judged && stopping > 0 && (review == 1 || stopping < left);
                 const bool kept = judged && stopping == 0;
                 // What it changes in the brief and the design is changed there as in any round, for the workers are judged by them (calc-haiku-qt-3: exact new
@@ -522,12 +531,13 @@ std::string reviewModulePlan(PlanningRun& run, ModuleSet& modules, PlanPublisher
                 (void)keepTexts(run, std::move(texts), latestKey(dir, artefact::planReview));
                 for (const auto& f : said.findings)
                     if (!f.outcome.empty()) std::println(stderr, "llm-planner: plan-review after polish: {}", f.outcome);
+                if (judged) open = needingWork(said.findings);
                 if (kept) break;
                 if (revise) {
                     left = stopping;
                     std::map<std::size_t, std::vector<std::string>> notes;
                     for (const auto& f : said.findings)
-                        if (stops(f))
+                        if (f.stops())
                             for (const std::size_t i : hearersOf(f)) notes[i].push_back(f.told());
                     if (!notes.empty()) {
                         std::println(stderr, "llm-planner: {} finding(s) block the polished plan: the cards they name are revised", stopping);
@@ -548,11 +558,17 @@ std::string reviewModulePlan(PlanningRun& run, ModuleSet& modules, PlanPublisher
                 }
                 std::println(stderr, "llm-planner: the polished plan {}: the plan as it stood before polish is kept", judged ? "has blocking findings" : "was not judged");
                 finalPlan = unpolished;
+                open = unpolishedOpen;
                 (void)keepTexts(run, unpolishedTexts, latestKey(dir, artefact::planReview));   // what a revision of polished cards amended goes with them
                 publisher.publishPlan(finalPlan.toJson());
                 break;
             }
         }
+    }
+    if (!open.empty()) {
+        std::vector<std::string> said;
+        for (const PlanFinding& f : open) said.push_back("[plan-review] open " + f.severity + " finding on " + f.item + ": " + f.told());
+        run.problemsByTurn.push_back(std::move(said));
     }
     return unresolvedBlocking ? heldFor : std::string{};
 }
