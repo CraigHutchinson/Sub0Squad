@@ -49,6 +49,13 @@ run, calc-haiku-full-12/13/14 (US$1.15 / 0.66 / 0.85). No measurable time gain o
 (`enhancer.cpp`: give it the styles, or bar findings on uncaptured states); the review after plan polish amended the brief without the card that implements it
 (`planner_review.cpp`: apply such an amendment only with its card revision). The dark and narrow captures (rows 336 to 338) are not yet proved against a real judge.
 
+## Guards written but never called
+
+Found 2026-12-29; decide for each whether to wire it in or delete it.
+
+- `planNarrowingProblem` (`node.cpp`): [loop-core.md](../architecture/loop-core.md) says a narrowing wider than its bound is refused by it, but nothing calls it.
+- `ownerOfFault` and `ownerOfLine` (`run_document.cpp`): the cross-writer fault mapping the many-writers brief lists as landed has no caller in `src`.
+
 ## Left from the run-fault classes
 
 Recorded 2026-12-24 and 2026-12-25 with their evidence and the case for and against ([the brief](https://github.com/CraigHutchinson/Sub0Squad/blob/4d4bdec0/docs/sessions/run-fault-classes-2026-12-24.md)); not re-checked
