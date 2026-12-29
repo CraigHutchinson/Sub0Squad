@@ -7,6 +7,7 @@
 #include "sub0squad/paths.hpp"
 #include "sub0squad/run_artefacts.hpp"
 #include "sub0squad/run_record.hpp"
+#include "sub0squad/supplied.hpp"
 #include "sub0squad/verdict.hpp"
 
 #include <algorithm>
@@ -379,6 +380,8 @@ bool onlyRounding(const FailedTest& test)
     return p != q && !test.expected.empty() && !test.actual.empty() && *pEnd == '\0' && *qEnd == '\0' && std::fabs(p - q) <= 1e-9 * std::max(1.0, std::fabs(p));
 }
 
+bool asksTheImpossible(const FailedTest& test) { return test.message.contains(kMisuseMarker); }
+
 bool mostlyPassing(std::string_view verdictJson, const JudgeRules& rules)
 {
     std::int64_t tests = 0, failed = 0;
@@ -478,13 +481,34 @@ std::vector<SetAside> setAsideIn(std::string_view text)
     return out;
 }
 
+namespace {
+
+[[nodiscard]] fs::path draftOf(const fs::path& dir, const std::string& item, int pass, const std::string& file) { return WorkflowLayout{dir}.passDir(item, pass) / "out" / file; }
+/// A test file of `testsItem` as pass `pass` of `item` is judged by it: the pass's own draft when `item` writes it, else the accepted one.
+[[nodiscard]] std::optional<std::string> testsAt(const fs::path& dir, const std::string& testsItem, const std::string& item, int pass, const std::string& file)
+{
+    if (testsItem != item) return acceptedText(dir, testsItem, file);
+    std::string text = files::slurp(draftOf(dir, item, pass, file));
+    return text.empty() ? std::nullopt : std::optional{std::move(text)};
+}
+/// Puts `text` in the place `testsAt` reads.
+[[nodiscard]] std::expected<void, std::string> keepTests(const fs::path& dir, const std::string& testsItem, const std::string& item, int pass, const std::string& file,
+                                                         const std::string& text, const std::string& by)
+{
+    if (testsItem != item) return amendAccepted(dir, testsItem, file, text, by);
+    if (const auto written = sub0platform::writeFile(draftOf(dir, item, pass, file), text); !written) return std::unexpected("'" + file + "' could not be written");
+    return {};
+}
+
+}  // namespace
+
 std::vector<std::string> applySetAside(const fs::path& workflowDir, const std::string& testsItem, const std::string& item, int pass, std::string_view tests)
 {
     std::vector<std::string> said;
     std::vector<SetAside> gaps = setAsideIn(readArtefact(workflowDir, artefact::gaps, {item, pass}));   // a pass can be judged, and lose a test, more than once
     for (SetAside& gap : setAsideIn(tests)) {
-        if (const auto text = acceptedText(workflowDir, testsItem, gap.file))
-            if (const auto kept = amendAccepted(workflowDir, testsItem, gap.file, skipTest(*text, gap.name), "harness"); !kept) said.push_back(kept.error());
+        if (const auto text = testsAt(workflowDir, testsItem, item, pass, gap.file))
+            if (const auto kept = keepTests(workflowDir, testsItem, item, pass, gap.file, skipTest(*text, gap.name), "harness"); !kept) said.push_back(kept.error());
         said.push_back(std::format("test '{}' of '{}' set aside for '{}': {}", gap.name, testsItem, item, gap.why));
         gaps.push_back(std::move(gap));
     }
@@ -499,8 +523,8 @@ std::vector<std::string> applyRulings(const fs::path& workflowDir, const std::st
     if (!judged) return {judged.error()};
     for (const TestRuling& r : judged->rulings) {
         if (r.testsItem != testsItem || r.test.empty()) continue;
-        if (const auto text = acceptedText(workflowDir, testsItem, r.file))
-            if (const auto kept = amendAccepted(workflowDir, testsItem, r.file, replaceTest(*text, r.name, r.test), "architect"); !kept) said.push_back(kept.error());
+        if (const auto text = testsAt(workflowDir, testsItem, item, pass, r.file))
+            if (const auto kept = keepTests(workflowDir, testsItem, item, pass, r.file, replaceTest(*text, r.name, r.test), "architect"); !kept) said.push_back(kept.error());
         said.push_back(std::format("test '{}' of '{}' put right, the {} at fault: {}", r.name, testsItem, r.ruling, r.why));
     }
     return said;
@@ -632,17 +656,21 @@ std::expected<Judgement, std::string> judgementFromReply(std::string_view reply,
 
 namespace {
 
-/// The failing tests of `item` at `pass` that its testers wrote and the test files declare, each as its file declared it then.
+/// The failing tests of `item` at `pass` that can be put on trial and the test files declare, each as its file declared it then: those its testers wrote, and
+/// its own that ask the impossible.
 [[nodiscard]] std::vector<TrialCase> failedOf(const RunArtefacts& record, const fs::path& dir, const Plan& plan, const WorkItem& item, int pass)
 {
     std::vector<TrialCase> out;
     const std::string gateText = record.text(artefact::gateText, {item.id, pass});
+    std::vector<std::string> writers = item.deps;
+    writers.push_back(item.id);
     for (FailedTest& failure : failedTestsIn(record.text(artefact::verdict, {item.id, pass})))
-        for (const std::string& dep : item.deps) {
-            const WorkItem* tests = plan.find(dep);
-            if (!tests || workOf(*tests) != Work::tests || !std::ranges::contains(tests->files, failure.file)) continue;
+        for (const std::string& writer : writers) {
+            const WorkItem* tests = plan.find(writer);
+            if (!tests || !std::ranges::contains(tests->files, failure.file)) continue;
+            if (writer == item.id ? !asksTheImpossible(failure) : workOf(*tests) != Work::tests) continue;
             std::string source = files::slurp(WorkflowLayout{dir}.passDir(item.id, pass) / "ws" / failure.file);
-            if (source.empty()) source = acceptedText(dir, dep, failure.file).value_or(std::string{});
+            if (source.empty()) source = testsAt(dir, writer, item.id, pass, failure.file).value_or(std::string{});
             auto test = testNamed(source, failure.name);
             if (!test || test->skipped) break;
             int number = 0;   // `FAIL 19 - name: ..`
@@ -651,7 +679,7 @@ namespace {
                 const auto dash = line.find(" - ");
                 if (dash != std::string_view::npos && line.substr(dash + 3).starts_with(failure.name)) { number = std::atoi(std::string{line.substr(0, dash)}.c_str()); break; }
             }
-            out.push_back({dep, std::move(failure), std::move(*test), number, std::move(source)});
+            out.push_back({writer, std::move(failure), std::move(*test), number, std::move(source)});
             break;
         }
     return out;
@@ -659,12 +687,12 @@ namespace {
 
 /// `test` as it is set aside; nullopt when it cannot be: nothing marks it, or `names`, set aside together, are the only cover of an
 /// obligation of the request (`R<n>`; with `everyStatement`, of any statement).
-[[nodiscard]] std::optional<std::pair<std::string, SetAside>> asideOf(const fs::path& dir, const Plan& plan, const TrialCase& test, const std::vector<std::string>& names,
-                                                                      const std::string& why, bool everyStatement)
+[[nodiscard]] std::optional<std::pair<std::string, SetAside>> asideOf(const fs::path& dir, const Plan& plan, const std::string& item, int pass, const TrialCase& test,
+                                                                      const std::vector<std::string>& names, const std::string& why, bool everyStatement)
 {
     std::vector<std::string> sources;
     if (const WorkItem* tests = plan.find(test.testsItem))
-        for (const auto& file : tests->files) sources.push_back(acceptedText(dir, test.testsItem, file).value_or(std::string{}));
+        for (const auto& file : tests->files) sources.push_back(testsAt(dir, test.testsItem, item, pass, file).value_or(std::string{}));
     const auto alone = onlyCoveredBy(sources, names);
     if (!test.test.skippable || std::ranges::any_of(alone, [&](const std::string& id) { return everyStatement || id.starts_with('R'); })) return std::nullopt;
     return std::pair{test.testsItem, SetAside{test.failure.file, test.failure.name, test.test.id, test.number, test.test.from, test.test.to, why}};
@@ -672,20 +700,23 @@ namespace {
 
 }  // namespace
 
-Trial trialOf(const fs::path& workflowDir, const Plan& plan, const WorkItem& item, int pass, const std::set<int>& sentBack)
+Trial trialOf(const fs::path& workflowDir, const Plan& plan, const WorkItem& item, int pass, const std::set<int>& sentBack, bool noJudge)
 {
     Trial out;
     const RunArtefacts record = RunArtefacts::load(workflowDir, item.id);
     std::vector<TrialCase> failing = failedOf(record, workflowDir, plan, item, pass);
     if (failing.empty()) return out;
-    std::set<std::string> passed, judged, upheld, aside, here, returned;
+    std::set<std::string> passed, judged, judgedBefore, upheld, aside, here, returned;
     for (int before = 1; before <= pass; ++before) {
         const ArtefactPlace at{item.id, before};
         if (const auto judgement = judgementFromJson(record.text(artefact::referee, at)))
             for (const TestRuling& r : judgement->rulings) {
-                judged.insert(r.id);
                 if (r.ruling == "product") upheld.insert(r.id);
-                if (!r.amendedId.empty()) judged.insert(r.amendedId);
+                for (const std::string& id : {r.id, r.amendedId}) {
+                    if (id.empty()) continue;
+                    judged.insert(id);
+                    if (before < pass) judgedBefore.insert(id);
+                }
             }
         for (const SetAside& gap : setAsideIn(record.text(artefact::gaps, at))) (before == pass ? here : aside).insert(gap.id);
         if (before == pass) break;
@@ -701,12 +732,15 @@ Trial trialOf(const fs::path& workflowDir, const Plan& plan, const WorkItem& ite
     for (TrialCase& test : failing) {
         const std::string& id = test.test.id;
         if (passed.contains(id) || here.contains(id)) continue;
+        const bool own = test.testsItem == item.id;   // its author has not been told yet when it was ruled on at this pass
+        const bool impossible = asksTheImpossible(test.failure) && (own ? judgedBefore.contains(id) : noJudge || judged.contains(id));
         const std::string why = aside.contains(id)                  ? "it was set aside before and came back as it was"
                                 : returned.contains(id) && !upheld.contains(id) ? "its author was sent it back and handed it over as it was"
+                                : impossible                        ? "it asks what nobody can do"
                                 : onlyRounding(test.failure)        ? "it asks for more digits than arithmetic gives"
                                                                     : "";
         if (!why.empty())
-            if (auto gap = asideOf(workflowDir, plan, test, {test.failure.name}, why, false)) { out.aside.push_back(std::move(*gap)); continue; }
+            if (auto gap = asideOf(workflowDir, plan, item.id, pass, test, {test.failure.name}, why, false)) { out.aside.push_back(std::move(*gap)); continue; }
         if (!judged.contains(id) && std::ranges::none_of(out.unjudged, [&](const TrialCase& had) { return had.test.id == id; })) out.unjudged.push_back(std::move(test));
     }
     return out;
@@ -721,7 +755,7 @@ std::optional<std::vector<std::pair<std::string, SetAside>>> gapsOf(const fs::pa
     for (const TrialCase& test : failing) names.push_back(test.failure.name);
     std::vector<std::pair<std::string, SetAside>> out;
     for (const TrialCase& test : failing) {
-        auto gap = asideOf(workflowDir, plan, test, names, why, true);
+        auto gap = asideOf(workflowDir, plan, item.id, pass, test, names, why, true);
         if (!gap) return std::nullopt;
         out.push_back(std::move(*gap));
     }

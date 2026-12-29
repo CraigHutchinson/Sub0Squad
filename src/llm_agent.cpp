@@ -86,7 +86,7 @@ static int llmAgent(const std::vector<std::string>& args)
     std::ostringstream card;
     card << buildCard(dir, *plan, *item, itemId, treatment, testCount, windowRoom(engine->contextTokens, 2));
     std::string feedback;
-    const std::string disputeText = takeDispute(dir, itemId, attempt);   // guidance for this item (a disputed test, a send-down, the manager): consumed once
+    const auto [disputeText, sentBackNow] = takeDispute(dir, itemId, attempt);   // guidance for this item (a disputed test, a send-down, the manager)
     // Whatever this node's files looked like at their best is handed back, with the failure text, whether this is a retry, a redo after guidance, or the first
     // attempt of a part whose parent already tried. Edits then apply to these drafts.
     EarlierDraft earlier = earlierDraft(dir, *item, itemId, attempt);
@@ -94,7 +94,7 @@ static int llmAgent(const std::vector<std::string>& args)
     GateVerdict draftVerdict = std::move(earlier.verdict);
     const std::string origin = std::move(earlier.origin);
     if (origin.empty()) {
-        const DraftStart start = startFrom(checks, dir, itemId, draftVerdict, baselineFiles, attempt, !disputeText.empty());
+        const DraftStart start = startFrom(checks, dir, itemId, draftVerdict, baselineFiles, attempt, sentBackNow);
         if (start.handsOn) {
             pinAccepted(*plan, *item, attempt, dir);
             handOn(dir, itemId, draftVerdict.pass, attempt);

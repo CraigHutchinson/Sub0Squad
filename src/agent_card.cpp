@@ -285,14 +285,26 @@ DeltaSink combineDeltaSinks(DeltaSink a, DeltaSink b)
 }
 
 
-std::string takeDispute(const fs::path& dir, const std::string& itemId, int attempt)
+std::string standingDispute(const fs::path& dir, const std::string& itemId, int attempt)
+{
+    const RunArtefacts record = RunArtefacts::load(dir, itemId);
+    std::vector<int> passes = record.passes(artefact::disputeGiven, itemId);
+    std::erase_if(passes, [&](int pass) { return pass > attempt || record.text(artefact::disputeGiven, {itemId, pass}).empty(); });
+    if (passes.empty()) return {};
+    return renderPrompt("common/standing-dispute", {{"pass", std::to_string(passes.back())}, {"text", record.text(artefact::disputeGiven, {itemId, passes.back()})}}) + "\n";
+}
+
+SentBack takeDispute(const fs::path& dir, const std::string& itemId, int attempt)
 {
     const auto waiting = RunArtefacts::load(dir, itemId).latest(artefact::dispute, {itemId});
-    if (!waiting) return readArtefact(dir, artefact::disputeGiven, {itemId, attempt});   // the same pass run again (its first job was lost or refused by the engine) is told what that one was
+    if (!waiting) {   // the same pass run again (its first job was lost or refused by the engine) is told what that one was
+        if (std::string given = readArtefact(dir, artefact::disputeGiven, {itemId, attempt}); !given.empty()) return {std::move(given), true};
+        return {standingDispute(dir, itemId, attempt - 1), false};
+    }
     const auto given = writeArtefact(dir, artefact::disputeGiven, {itemId, attempt}, waiting->text, "worker", waiting->key);
     if (!given) std::println(stderr, "worker: {}", given.error());
     else if (const auto taken = withdrawArtefact(dir, artefact::dispute, {itemId}, "worker", "given to pass " + std::to_string(attempt)); !taken) std::println(stderr, "worker: {}", taken.error());
-    return waiting->text;
+    return {waiting->text, true};
 }
 
 EarlierDraft earlierDraft(const fs::path& dir, const WorkItem& item, const std::string& itemId, int attempt)
@@ -323,6 +335,8 @@ EarlierDraft earlierDraft(const fs::path& dir, const WorkItem& item, const std::
             if (!text.empty()) out.origin = from;
         }
         if (text.empty()) continue;
+        if (said.passed() && out.origin.empty())   // what passed may have been put right since (a judge's ruling, the validator): that is what is changed, or it comes back
+            if (auto accepted = acceptedText(dir, itemId, file); accepted && !accepted->empty()) text = std::move(*accepted);
         out.files[file] = std::move(text);
         if (out.verdict.pass == 0) out.verdict = said;
     }

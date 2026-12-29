@@ -257,15 +257,15 @@ constexpr std::size_t kShownFindings = 12, kShownFailures = 6, kShownBytes = 130
     return out;
 }
 
-[[nodiscard]] std::string failuresText(const RunReport& run)
+[[nodiscard]] std::string failuresText(const std::vector<const TestResult*>& failed)
 {
-    const auto failed = failedLeaves(run);
     std::string out;
     std::size_t shown = 0;
     for (; shown < failed.size() && shown < kShownFailures && out.size() <= kShownBytes; ++shown) out += failText(*failed[shown]);
     if (shown < failed.size()) out += std::format("(and {} more failing)\n", failed.size() - shown);
     return out;
 }
+[[nodiscard]] std::string failuresText(const RunReport& run) { return failuresText(failedLeaves(run)); }
 
 [[nodiscard]] Diagnostic testFinding(const TestResult& t, FailureClass cls)
 {
@@ -341,12 +341,9 @@ void refuseGap(Verdict& v, const GateObservation& seen, std::vector<Diagnostic> 
     return seen.run->buildErrors.empty() ? seen.run->loadErrors : seen.run->buildErrors;
 }
 
-/// The mark a supplied helper puts on a use of it that no code under test can satisfy (text no one can type into a field, a selector given as a function).
-constexpr std::string_view kMisuse = "S0Q-MISUSE:";
-
 /// The one judge of whether a failure is outside what the item can change; nullopt when it is not shown to be. Three proofs: every error is in files that fail
 /// without the item's work too, a failed test, seen by itself, opened only pages that are other items' stubs and were given nothing of the item's, or every
-/// failed test misuses its helper (`kMisuse`) in a file another item wrote.
+/// failed test misuses its helper (`kMisuseMarker`) in a file another item wrote.
 [[nodiscard]] std::optional<OutsideReach> outsideReach(const GateObservation& seen)
 {
     OutsideReach out;
@@ -369,7 +366,7 @@ constexpr std::string_view kMisuse = "S0Q-MISUSE:";
     const auto failed = failedLeaves(*seen.run);
     const bool misused = !failed.empty() && seen.run->complete && !seen.run->timedOut && std::ranges::all_of(failed, [&](const TestResult* t) {
         const OtherFile* file = otherFile(seen, t->file);
-        return t->message.contains(kMisuse) && file && !file->writer.empty();
+        return t->message.contains(kMisuseMarker) && file && !file->writer.empty();
     });
     if (misused) {
         for (const TestResult* t : failed) blame(*otherFile(seen, t->file));
@@ -737,10 +734,16 @@ void judgeRun(Verdict& v, const GateObservation& seen, const JudgeRules& rules)
     // Row 9: the tests this node wrote, each against its own intent. A node with no test of its own is judged below as a code node (every test must pass).
     if (seen.role == Role::tests || !seen.ownTests.empty()) {
         // A test that calls a helper wrongly fails against stubs as expected, and then against every program (calc-20): it is the test's fault now.
-        if (const std::string said = failuresText(run); said.contains(kMisuseMarker)) {
-            std::vector<Diagnostic> misuse(1);
-            misuse[0].message = "a test calls a test helper wrongly";
-            return refuse(v, FailureClass::formatError, std::move(misuse), "a test calls a test helper wrongly", said, "call the helper as its message says.");
+        auto misused = failedLeaves(run);
+        std::erase_if(misused, [&](const TestResult* t) { return !t->message.contains(kMisuseMarker) || !owns(seen, *t); });
+        if (!misused.empty()) {
+            std::vector<Diagnostic> found;
+            for (const TestResult* t : misused) {
+                found.push_back(testFinding(*t, FailureClass::formatError));
+                found.back().hint.clear();
+            }
+            v.findings.clear();   // these are the first cause
+            return refuse(v, FailureClass::formatError, std::move(found), "a test calls a test helper wrongly", failuresText(misused), "call the helper as its message says.");
         }
         if (std::vector<Diagnostic> impossible = impossibleTests(seen); !impossible.empty()) {
             std::string said;

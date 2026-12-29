@@ -245,10 +245,40 @@ std::string amendDocuments(const fs::path& dir, const Plan& plan, const std::vec
     return {};
 }
 
+/// The items whose code the tests on trial at `it` grade: `it`, or those built on it when it writes only tests.
+std::vector<const WorkItem*> gradedBy(const Plan& plan, const WorkItem& it)
+{
+    if (workOf(it) != Work::tests) return {&it};
+    std::vector<const WorkItem*> out;
+    for (const WorkItem& other : plan.items)
+        if (writesCode(workOf(other)) && std::ranges::contains(other.deps, it.id)) out.push_back(&other);
+    return out;
+}
+
+/// The code the tests on trial ran against, by path: the pass's own draft, or the accepted parts of an item that only integrates them. None for a tester's own.
+std::vector<std::pair<std::string, std::string>> draftOnTrial(const fs::path& dir, const Plan& plan, const WorkItem& it, int pass)
+{
+    std::vector<std::pair<std::string, std::string>> out;
+    switch (workOf(it)) {
+        case Work::tests: break;
+        case Work::compose:
+            for (const WorkItem& part : plan.items)
+                if (part.id.starts_with(it.id + ".") && writesCode(workOf(part)))
+                    for (auto& [file, text] : acceptedTexts(dir, part.id)) out.emplace_back(file, std::move(text));
+            break;
+        case Work::code:
+        case Work::mixed:
+            for (const auto& file : it.files) out.emplace_back(file, slurp(WorkflowLayout{dir}.passDir(it.id, pass) / "out" / file));
+            break;
+    }
+    return out;
+}
+
 /// What a judge may quote from: the request, both cards, the kit's facts and what was observed of each case.
 std::string trialEvidence(const Plan& plan, const WorkItem& it, const KitManifest& kit, const std::vector<TrialCase>& cases)
 {
-    std::string out = "# The request\n" + plan.task + "\n\n# The card the code is written to\n" + cardText(it);
+    std::string out = "# The request\n" + plan.task + "\n";
+    for (const WorkItem* code : gradedBy(plan, it)) out += "\n# The card the code is written to\n" + cardText(*code);
     std::set<std::string> shown;
     for (const TrialCase& one : cases)
         if (const WorkItem* tests = plan.find(one.testsItem); tests && shown.insert(tests->id).second) out += "\n# The card the tests are written to\n" + cardText(*tests);
@@ -272,7 +302,9 @@ std::string trialText(const fs::path& dir, const Plan& plan, const WorkItem& it,
         out += cases[n].test.text;
     }
     if (const std::string concerns = readArtefact(dir, artefact::concerns, {it.id, pass}); !concerns.empty()) out += "\n# What the author of the draft said\n" + fitText(concerns, room / 4) + "\n";
-    for (const auto& file : it.files) out += "\n# The draft: " + file + "\n" + fitText(slurp(WorkflowLayout{dir}.passDir(it.id, pass) / "out" / file), room / it.files.size()) + "\n";
+    const auto draft = draftOnTrial(dir, plan, it, pass);
+    for (const auto& [file, text] : draft) out += "\n# The draft: " + file + "\n" + fitText(text, room / draft.size()) + "\n";
+    if (draft.empty()) out += "\n# The draft\nNone: the tests ran against stubs.\n";
     return out + "\nRule on each case.";
 }
 

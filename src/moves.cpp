@@ -79,6 +79,7 @@ bool guardResumeSection(const DecisionContext& c, Decision& d)
 bool guardTestsDisputed(const DecisionContext& c, Decision& d)
 {
     if (!c.disputeStands()) return false;
+    if (c.testsImpossible) return take(d, Action::reviseTests, "local", "the failing tests ask what nobody can do, so no change to this item passes them: they go back to the tester");
     return take(d, Action::reviseTests, "local", "a worker of this item reported that the tests are wrong and named a test file: the tests are suspect before another attempt is spent; send them back to the tester");
 }
 

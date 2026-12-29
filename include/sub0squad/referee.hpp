@@ -36,6 +36,9 @@ struct FailedTest
 /// text): a test that asks for more digits than arithmetic gives is wrong whatever the code, and needs nobody to say so.
 [[nodiscard]] bool onlyRounding(const FailedTest& test);
 
+/// The test asks what nobody can do, in the words of the helper that refused it (`kMisuseMarker`): no code under test can pass it.
+[[nodiscard]] bool asksTheImpossible(const FailedTest& test);
+
 /// Whether a gate's `verdict.json` is a near pass under `rules` (`JudgeRules::nearPass`): code that is repaired, not divided.
 [[nodiscard]] bool mostlyPassing(std::string_view verdictJson, const JudgeRules& rules = {});
 
@@ -83,8 +86,8 @@ struct SetAside
 [[nodiscard]] std::string setAsideJson(const std::vector<SetAside>& tests);
 [[nodiscard]] std::vector<SetAside> setAsideIn(std::string_view json);
 
-/// Sets `tests` (`setAsideJson`) of `testsItem` aside for a pass of `item`: each is skipped in the accepted tests and added to the pass's `gaps.json`. What was
-/// done and what could not be, a line each.
+/// Sets `tests` (`setAsideJson`) of `testsItem` aside for a pass of `item`: each is skipped in the accepted tests, or in the pass's own when `item` writes them,
+/// and added to the pass's `gaps.json`. What was done and what could not be, a line each.
 [[nodiscard]] std::vector<std::string> applySetAside(const std::filesystem::path& workflowDir, const std::string& testsItem, const std::string& item, int pass, std::string_view tests);
 
 /// The tests set aside for `item` on any of its passes that are still skipped in the accepted tests.
@@ -125,7 +128,8 @@ struct Judgement
 /// card line at fault with the edit that puts it right.
 [[nodiscard]] std::expected<Judgement, std::string> judgementFromReply(std::string_view reply, const std::vector<TrialCase>& cases, std::string_view evidence);
 
-/// Puts the corrected tests of the judgement on a pass of `item` in the accepted tests of `testsItem`. What was done and what could not be, a line each.
+/// Puts the corrected tests of the judgement on a pass of `item` in the accepted tests of `testsItem`, or in the pass's own when `item` writes them. What was
+/// done and what could not be, a line each.
 [[nodiscard]] std::vector<std::string> applyRulings(const std::filesystem::path& workflowDir, const std::string& testsItem, const std::string& item, int pass);
 
 /// The failing tests of one pass that no draft of the item has passed.
@@ -134,11 +138,12 @@ struct Trial
     std::vector<TrialCase> unjudged;                             ///< no judge has ruled on them
     std::vector<std::pair<std::string, SetAside>> aside;         ///< to set aside, with the item that writes each
 };
-/// The trial of `item` at `pass`. `sentBack`: the passes after which its tests went back to their author, so one that failed by then and fails now as it was
-/// is set aside, unless a judge held that the cards ask for it (`product`): then its author and a judge agree on it, and the failure is the product's.
-/// So is one set aside before, and one that only asks for more digits than arithmetic gives. Never one that is the only cover of an obligation of the
-/// request (`R<n>`), or that cannot be skipped.
-[[nodiscard]] Trial trialOf(const std::filesystem::path& workflowDir, const Plan& plan, const WorkItem& item, int pass, const std::set<int>& sentBack);
+/// The trial of `item` at `pass`: of the tests written for it, and of its own that ask the impossible (a failure of any other of its own is its work to do).
+/// `sentBack`: the passes after which its tests went back to their author, so one that failed by then and fails now as it was is set aside, unless a judge
+/// held that the cards ask for it (`product`): then its author and a judge agree on it, and the failure is the product's. So is one set aside before, one
+/// that only asks for more digits than arithmetic gives, and one that asks the impossible, whatever was ruled of it, once a judge has read it or none will
+/// (`noJudge`); its own author is told first. Never one that is the only cover of an obligation of the request (`R<n>`), or that cannot be skipped.
+[[nodiscard]] Trial trialOf(const std::filesystem::path& workflowDir, const Plan& plan, const WorkItem& item, int pass, const std::set<int>& sentBack, bool noJudge = false);
 
 /// The tests `failed` at `pass` as they would be set aside, each with the item that writes it; nullopt when one cannot be (`trialOf`), whose failure stands.
 [[nodiscard]] std::optional<std::vector<std::pair<std::string, SetAside>>> gapsOf(const std::filesystem::path& workflowDir, const Plan& plan, const WorkItem& item, int pass,

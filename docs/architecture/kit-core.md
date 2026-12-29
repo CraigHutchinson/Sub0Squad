@@ -429,7 +429,7 @@ script's exports (a function's signature, its doc line, and the members of the o
   (section 7), as "a test that cannot pass", and tells its author to raise a CONCERN if the acceptance asks for more.
 
 A supplied helper that is called in a way no program can satisfy throws an error that starts `S0Q-MISUSE:` (`kMisuseMarker`): the judge
-holds the test's author to it although, against stubs, a failure was expected. The fake DOM's `add()` takes any element name a browser
+holds the test's author to it although, against stubs, a failure was expected, whichever of the failed tests it is. The fake DOM's `add()` takes any element name a browser
 takes (HTML, SVG, custom: `calc-display`), so an id given as the tag (`add('input-a')`) is known for one only when that id is looked for
 and an element of that tag with no id is what the test made.
 
@@ -593,7 +593,7 @@ Process files: the stage tool `harness:integrate` becomes `kit:integrate` in all
 | 1 | `scope` findings | `scopeViolation` / `formatError` | which file is outside the allowlist or missing |
 | 2 | `unacceptedSections` **and** one of rows 4 to 13 refused | `unacceptedSection` | "FIRST CAUSE: never accepted: ..." before that row's text; a gate that passes is not refused |
 | 3 | `run.infra`, a harness-class precheck finding, or any test with `infra`; also no run at all, or an unknown tester rule | outcome `infra`, `toolMissing` / `harnessDefect` | the tool and how to provide it; the worker is not blamed |
-| 3a | no change to the item's files can mend it: every located error of rows 4 to 6 is in files other items (or none) write, at least one of which fails the check without the item's work and uses none of it; or a developer's failed test, run by itself, opened only pages that are other items' stubs and was served nothing of the item's; or every failed test misuses its helper (`S0Q-MISUSE`) in a test file another item wrote | `outsideReach` (category plan) | the files and who writes them; no attempt is charged; a test fault goes to its writer (`reviseTests`'s dispute) and the same pass is judged again, once |
+| 3a | no change to the item's files can mend it: every located error of rows 4 to 6 is in files other items (or none) write, at least one of which fails the check without the item's work and uses none of it; or a developer's failed test, run by itself, opened only pages that are other items' stubs and was served nothing of the item's; or every failed test misuses its helper (`S0Q-MISUSE`) in a test file another item wrote | `outsideReach` (category plan) | the files and who writes them; no attempt is charged; a page written later sends the tests back to their writer and the same pass is judged again, once; a test that misuses its helper goes on trial (`trialOf`), and to its writer when that leaves it standing |
 | 4 | `precheck` findings | `compileError` (or `interfaceGap` when a missing name) | file:line and the compiler's words; "fix the first error" |
 | 5 | `run.buildErrors` | `compileError` / `interfaceGap` | located errors; for an interface gap, the names the tests import |
 | 6 | `run.loadErrors`, or a report that is not `complete` and not `timedOut` | missing export: `interfaceGap` (any role); else `formatError` (tester) / `compileError` (developer, `SyntaxError`) / `testFailure` | "a file failed while loading", file:line, the error; never counted as a test |

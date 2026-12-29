@@ -130,6 +130,8 @@ std::string reviewPrompt(const fs::path& dir, const Plan& plan, const WorkItem& 
     if (!ids.empty()) { o << "\nStatements it must meet:\n"; for (std::size_t i = 0; i < ids.size(); ++i) o << "- " << ids[i] << ": " << item.card.acceptance[i] << "\n"; }
     if (!item.card.examples.empty()) { o << "\nExamples:\n"; for (const auto& e : item.card.examples) o << "- " << e << "\n"; }
 
+    if (const std::string why = agent::standingDispute(dir, item.id, pass); !why.empty()) o << "\n# Why this work was changed\n" << fitText(why, room / 4) << "\n";
+
     const std::string gate = readArtefact(dir, artefact::gateText, {item.id, pass});
     bool folded = false;
     std::map<std::string, std::string> written;

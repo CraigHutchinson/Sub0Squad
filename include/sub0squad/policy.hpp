@@ -33,6 +33,7 @@ struct DecisionContext
     bool splittable = false;       ///< more than one file, or complexity of at least 2
     bool hasTestDep = false;       ///< the node is graded by tests another node (a `tests` node) produced
     bool concernDisputesTests = false;  ///< a worker's concern says the tests are wrong and names a test file (GW29; only with requests on)
+    bool testsImpossible = false;  ///< every failing test asks what nobody can do (`OutsideReach::check`), and its trial could neither correct it nor set it aside
     bool repeatedFailure = false;  ///< the same tests failed with the same messages as the previous attempt (gate exit code 5)
     bool oversize = false;         ///< the attempt did not run: the agent measured the item as too big for one attempt (agent exit code 4)
     bool frontierHasReference = true;  ///< the frontier stub can produce this item (a reference exists); false = escalation would only repeat a failure
@@ -51,8 +52,8 @@ struct DecisionContext
     bool interfaceGapBefore = false;   ///< the attempt before this one also lacked a name the tests need: a first such failure gets one plain retry
     bool decomposeTried = false, reviseTried = false, rearchitectTried = false;
     bool testsRewritten = false;   ///< the tests were sent back once and have been rewritten since: a worker may dispute them directly once more
-    /// A worker says the tests are wrong and may still send them back: once, and once more over tests rewritten since.
-    [[nodiscard]] bool disputeStands() const noexcept { return concernDisputesTests && hasTestDep && (!reviseTried || testsRewritten); }
+    /// A worker, or what refused them, says the tests are wrong and may still send them back: once, and once more over tests rewritten since.
+    [[nodiscard]] bool disputeStands() const noexcept { return (concernDisputesTests || testsImpossible) && hasTestDep && (!reviseTried || testsRewritten); }
     /// The item's gates said whether its tests ran (`testsRan` in their result), and no test of them has ever failed: every failure was before the tests
     /// (a compile error, a missing file) or in the agent. Nothing then speaks against the tests, so `reviseTests` is skipped (it would dispute accepted
     /// tests with an empty failure list). False when no gate reported, as gates before this field did: the ladder is then as it was.

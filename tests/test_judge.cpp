@@ -521,6 +521,14 @@ void everyRow()
             const Verdict misused = judged(seenAs(Role::tests, report(3, 3, "Error: S0Q-MISUSE: add(tag, props) takes a tag first")));
             CHECK(misused.cls == FailureClass::formatError && misused.outcome != Outcome::pass);
         }
+        {   // however many failed before it, and it says which test and where (calc-haiku-full-21: only the first six were read, so three passes were accepted)
+            RunReport run = report(9, 9);
+            run.tests.back().message = "S0Q-MISUSE: page.fill: no one can type that text into it";
+            const Verdict misused = judged(seenAs(Role::tests, run));
+            CHECK(misused.cls == FailureClass::formatError && misused.outcome != Outcome::pass);
+            CHECK(misused.findings.size() == 1 && misused.findings[0].test == run.tests.back().name && misused.findings[0].file == "tests/a.test.mjs");
+            CHECK(misused.forWorker.contains(run.tests.back().name) && !misused.forWorker.contains("t1:"));
+        }
         {   // a method missing on a value of the test's own is a failing test; on something the tests import, a gap
             auto seen = seenAs(Role::code, report(20, 1, "TypeError: input.removeAttribute is not a function"));
             seen.importedNames = {"tests/a.test.mjs imports { wallpaper, showResult } from ../src/a.js"};

@@ -58,6 +58,14 @@ struct Case
         file = plan.items[0].files.front();
         recorded::put(dir / "plan.json", plan.toJson());
         CHECK(accept(dir, tests, {{file, slurp(from / "ws" / file)}}, tests).has_value());
+        begin();
+        for (int job = 0; job < 2; ++job) finish(only(sim.step()), JobState::succeeded);   // the tests, written and accepted
+    }
+    ~Case() { fs::remove_all(dir); }
+
+    /// The run from its start, on `plan` as it stands.
+    void begin()
+    {
         sim = Sim{};
         WorkflowSpec spec;
         spec.task = plan.task;
@@ -68,9 +76,7 @@ struct Case
         spec.process.decide.requests = true;
         sim.submit(spec);
         sim.feed("workflowPlanned", wfbody::planned("w-000001", plan));
-        for (int job = 0; job < 2; ++job) finish(only(sim.step()), JobState::succeeded);   // the tests, written and accepted
     }
-    ~Case() { fs::remove_all(dir); }
 
     /// The one job `acts` start, submitted.
     std::string only(const std::vector<WorkflowAction>& acts)
@@ -88,24 +94,29 @@ struct Case
     {
         CHECK(spec(agentJob).role == "agent" && spec(agentJob).item == dev && spec(agentJob).attempt == n);
         finish(agentJob, JobState::succeeded, said.empty() ? "" : R"({"result":{"concerns":[{"kind":"wrong","text":)" + quoted(said) + "}]}}");
-        const std::string gate = only(sim.step());
-        CHECK(spec(gate).role == "gate" && spec(gate).attempt == n);
+        return refused(n, only(sim.step()));
+    }
+    /// The gate `gate` of pass `n` of the worker, ended with the recorded failure of the tests as they stand.
+    std::vector<WorkflowAction> refused(int n, const std::string& gate)
+    {
+        CHECK(spec(gate).role == "gate" && spec(gate).item == dev && spec(gate).attempt == n);
         const fs::path pass = dir / "nodes" / dev / ("pass-" + std::to_string(n));
         CHECK(sub0platform::writeFile(pass / "ws" / file, text()).has_value());
         for (const auto& draft : plan.items[1].files)
             if (fs::exists(from / "out" / draft)) CHECK(sub0platform::writeFile(pass / "out" / draft, slurp(from / "out" / draft)).has_value());
         recorded::put(pass / "verdict.json", slurp(from / "verdict.json"));
         recorded::put(pass / "gate.txt", slurp(from / "gate.txt"));
-        finish(gate, JobState::failed, "{\"code\":3}");
+        finish(gate, JobState::failed, gateExit);
         return sim.step();
     }
+    std::string gateExit = "{\"code\":3}";
     std::vector<WorkflowAction> firstFailure() { return failed(1, only(sim.step())); }
 
     /// The judge's job, run with `replies` as the model's; its exit code.
-    int judge(const std::vector<fake::Reply>& replies, std::string* prompt = nullptr)
+    int judge(const std::vector<fake::Reply>& replies, std::string* prompt = nullptr, const std::string& item = {})
     {
         fake::Engine engine(replies);
-        const int rc = runLlmArchitect({"--mode", "referee", "--workflow-dir", dir.string(), "--item", dev, "--attempt", "1", "--engine", engine.profile(65536), "--timeout", "30"});
+        const int rc = runLlmArchitect({"--mode", "referee", "--workflow-dir", dir.string(), "--item", item.empty() ? dev : item, "--attempt", "1", "--engine", engine.profile(65536), "--timeout", "30"});
         if (prompt && engine.requestCount() > 0) *prompt = engine.requests()[0].all();
         return rc;
     }
@@ -317,6 +328,107 @@ int main()
         CHECK_EQ(trial().aside.size(), 1u);
         CHECK_EQ(c.judge({{reply({{"product", "runs no module", ""}})}}), 0);
         CHECK(trial().aside.empty() && trial().unjudged.empty());
+    }
+    // A test that asks what nobody can do (calc-haiku-full-21: it never came before a judge, and the second one ended the run).
+    const auto impossible = [](Case& c) {
+        c.gateExit = R"({"code":1,"result":{"verdict":{"outcome":"fail","class":"outside_reach","outside":)" + toJson(OutsideReach{{c.file}, {c.tests}, {}, false, "1 of 18 tests failed", true}) + "}}}";
+    };
+    const auto skipped = [](const Case& c) { return testNamed(c.text(), c.failing()[0].title)->skipped; };
+    for (const bool blamed : {true, false}) {   // tried like any check; whatever is ruled of it, or nothing at all, it is not the product's, and no pass is charged
+        Case c{"18-dev-app-controller"};
+        impossible(c);
+        auto acts = c.firstFailure();
+        CHECK(acts.size() == 1 && started(acts, "referee") == 1);
+        const std::string judging = c.only(acts);
+        if (blamed) CHECK_EQ(c.judge({{reply({{"product", c.plan.items[1].card.contract.substr(0, 60), ""}})}}), 0);
+        c.finish(judging, blamed ? JobState::succeeded : JobState::failed);
+        acts = c.sim.step();
+        CHECK(ofKind(acts, Kind::setAside) == 1 && started(acts, "gate") == 1 && started(acts, "agent") == 0 && ofKind(acts, Kind::recordDecision) == 0);
+        c.finish(c.only(acts), JobState::succeeded);
+        CHECK(skipped(c));
+        const auto gaps = openGaps(c.dir, c.plan, c.dev);
+        CHECK(gaps.size() == 1 && gaps[0].why == "it asks what nobody can do");
+        (void)c.sim.step();
+        CHECK_EQ(itemStatuses(*c.sim.wfs.find("w-000001"), c.sim.jobs)[1].attempts, 1);
+    }
+    {   // the judge's own correction that still asks it is set aside too, and is not put to another
+        Case c{"18-dev-app-controller"};
+        impossible(c);
+        const std::string judging = c.only(c.firstFailure());
+        CHECK_EQ(c.judge({{reply({{"test", "no one can type that text into it", replaced(c.failing()[0].text, "'1,5'", "'2,5'")}})}}), 0);
+        c.finish(judging, JobState::succeeded);
+        const std::string again = c.only(c.sim.step());
+        CHECK(c.text().contains("'2,5'"));
+        const auto acts = c.refused(1, again);
+        CHECK(ofKind(acts, Kind::setAside) == 1 && started(acts, "gate") == 1 && started(acts, "referee") == 0 && started(acts, "agent") == 0);
+    }
+    {   // with no judge to ask it goes at once, but never as the only cover of what the request asks: then it is its author's to change
+        Case c{"18-dev-app-controller"};
+        (void)c.only(c.firstFailure());
+        const auto trial = [&](bool noJudge) { return trialOf(c.dir, c.plan, c.plan.items[1], 1, {}, noJudge); };
+        CHECK(trial(false).aside.empty() && trial(false).unjudged.size() == 1);
+        CHECK(trial(true).aside.size() == 1 && trial(true).unjudged.empty());
+        const std::string test = c.failing()[0].text;
+        CHECK(accept(c.dir, c.tests, {{c.file, replaced(c.text(), test, "// covers: R9\n" + test)}}, c.tests).has_value());
+        CHECK(trial(true).aside.empty());
+    }
+    {   // a tester's own test that asks it goes before the same judge, who corrects the pass's draft; one that comes back is set aside, its author having been told
+        Case c{"18-dev-app-controller"};
+        const WorkItem& tests = c.plan.items[0];
+        c.begin();
+        c.finish(c.only(c.sim.step()), JobState::succeeded);
+        const std::string gate = c.only(c.sim.step()), recordedTests = slurp(c.from / "ws" / c.file);
+        const auto record = [&](int pass) {
+            const fs::path at = c.dir / "nodes" / c.tests / ("pass-" + std::to_string(pass));
+            for (const char* tree : {"out", "ws"}) CHECK(sub0platform::writeFile(at / tree / c.file, recordedTests).has_value());
+            for (const char* name : {"verdict.json", "gate.txt"}) recorded::put(at / name, slurp(c.from / name));
+        };
+        record(1);
+        CHECK(trialOf(c.dir, c.plan, tests, 1, {}, true).aside.empty());
+        c.finish(gate, JobState::failed, "{\"code\":1}");
+        const auto acts = c.sim.step();
+        CHECK(started(acts, "referee") == 1 && acts[0].job.item == c.tests);
+        const std::string judging = c.only(acts);
+        std::string prompt;
+        CHECK_EQ(c.judge({{reply({{"test", "no one can type that text into it", replaced(c.failing()[0].text, "'1,5'", "'1e'")}})}}, &prompt, c.tests), 0);
+        CHECK(prompt.contains(c.plan.items[1].card.contract) && prompt.contains("the tests ran against stubs") && !prompt.contains("# The draft: "));
+        c.finish(judging, JobState::succeeded);
+        const auto applied = c.sim.step();
+        CHECK(ofKind(applied, Kind::amendTests) == 1 && started(applied, "gate") == 1 && started(applied, "agent") == 0);
+        (void)c.only(applied);
+        CHECK(slurp(c.dir / "nodes" / c.tests / "pass-1" / "out" / c.file).contains("'1e'") && c.text() == recordedTests);
+        record(2);
+        const Trial back = trialOf(c.dir, c.plan, tests, 2, {});
+        CHECK(back.aside.size() == 1 && back.unjudged.empty());
+        if (!back.aside.empty()) (void)applySetAside(c.dir, c.tests, c.tests, 2, setAsideJson({back.aside[0].second}));
+        CHECK(testNamed(slurp(c.dir / "nodes" / c.tests / "pass-2" / "out" / c.file), c.failing()[0].title)->skipped);
+        // an ordinary failure of its own test is the author's work, not a trial
+        recorded::put(c.dir / "nodes" / c.tests / "pass-3" / "verdict.json", replaced(slurp(c.from / "verdict.json"), "S0Q-MISUSE", "Error"));
+        CHECK(trialOf(c.dir, c.plan, tests, 3, {}).unjudged.empty());
+    }
+    {   // so does a test that fails over the parts of a divided item: judged before a part is sent back for it
+        Case c{"18-dev-app-controller"};
+        WorkItem part = c.plan.items[1];
+        part.id = c.dev + ".1";
+        c.plan.items[1].files.clear();
+        c.plan.items[1].deps.push_back(part.id);
+        c.plan.items.push_back(part);
+        recorded::put(c.dir / "plan.json", c.plan.toJson());
+        const std::string code = part.files.front(), written = slurp(c.from / "out" / code);
+        CHECK(accept(c.dir, part.id, {{code, written}}, part.id).has_value());
+        c.begin();
+        for (int job = 0; job < 4; ++job) c.finish(c.only(c.sim.step()), JobState::succeeded);   // the tests, then the part
+        const auto acts = c.refused(1, c.only(c.sim.step()));
+        CHECK(acts.size() == 1 && started(acts, "referee") == 1 && acts[0].job.item == c.dev);
+        const std::string judging = c.only(acts);
+        std::string prompt;
+        CHECK_EQ(c.judge({{reply({{"test", "no one can type that text into it", replaced(c.failing()[0].text, "'1,5'", "'1e'")}})}}, &prompt), 0);
+        CHECK(prompt.contains("# The draft: " + code) && prompt.contains(written.substr(0, 80)));
+        c.finish(judging, JobState::succeeded);
+        const auto applied = c.sim.step();
+        CHECK(ofKind(applied, Kind::amendTests) == 1 && started(applied, "gate") == 1 && ofKind(applied, Kind::sendDown) == 0);
+        c.finish(c.only(applied), JobState::succeeded);
+        CHECK(c.text().contains("'1e'") && c.sim.wfs.find("w-000001")->decisions.empty());
     }
     return finish();
 }

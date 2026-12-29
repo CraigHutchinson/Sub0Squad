@@ -33,9 +33,18 @@ bool writeFile(const std::filesystem::path& p, const std::string& text);
 /// The session agent measures the share of its last reply that was file content; the canvas and the fork have no single reply, so they count what stands.
 [[nodiscard]] double deliverableTokens(const EngineProfile& engine, const std::filesystem::path& out, double tokensOut);
 
-/// The guidance note for this attempt (`artefact::dispute`: a disputed test, a send-down, the manager's), consumed once: the
-/// pass keeps it as its own (`artefact::disputeGiven`), so the same pass run again is told the same.
-[[nodiscard]] std::string takeDispute(const std::filesystem::path& dir, const std::string& itemId, int attempt);
+/// Why the work of a pass was sent back (`artefact::dispute`: a disputed test, a send-down, the manager's note).
+struct SentBack
+{
+    std::string text;   ///< as the pass is told it; "" when nothing was sent back
+    bool now = false;   ///< it is this pass that was sent back for it, not one before
+};
+/// What pass `attempt` is told of it. A waiting note is consumed once: the pass keeps it as its own (`artefact::disputeGiven`), so the same pass run again is
+/// told the same. With none, the last one an earlier pass was given (`standingDispute`).
+[[nodiscard]] SentBack takeDispute(const std::filesystem::path& dir, const std::string& itemId, int attempt);
+/// The last note a pass up to `attempt` was given, with the pass it was given to; "" when none was. Who judges or changes that work later has to know why it
+/// is as it is: a right change may depart from a contract line that cannot hold, and would be taken back.
+[[nodiscard]] std::string standingDispute(const std::filesystem::path& dir, const std::string& itemId, int attempt);
 /// What the last review of the node found, as the next pass is told it (`findingsGuidance`): from the nearest earlier pass that was reviewed; "" when none was.
 [[nodiscard]] std::string reviewFindingsFor(const std::filesystem::path& dir, const std::string& itemId, int attempt);
 /// The files pass `pass` of the item left in its `out/`, by path.

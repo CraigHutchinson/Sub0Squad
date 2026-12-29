@@ -127,7 +127,10 @@ int main()
         CHECK(decide(c).action != Action::reviseTests && toJson(c, decide(c)).contains("\"testsAllPass\":true"));
         c.concernDisputesTests = true;
         CHECK(decide(c).action == Action::reviseTests);   // a worker that says a test is wrong is heard
-        c.concernDisputesTests = c.testsAllPass = false;
+        c.concernDisputesTests = false;
+        c.testsImpossible = true;   // ... and so is the helper that says nobody can do what they ask
+        CHECK(decide(c).action == Action::reviseTests && decide(c).reasons.back().contains("nobody can do"));
+        c.testsImpossible = c.testsAllPass = false;
         CHECK(toJson(c, decide(c)).find("testsNeverFailed") == std::string::npos);   // written only when it holds: the goldens keep their bytes
     }
     { // The adaptive ladder lists repair-near-pass BEFORE revise-tests: a stuck near pass that already thought must still reach the tests, not loop on repairs.

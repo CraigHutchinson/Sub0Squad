@@ -997,8 +997,12 @@ int main()
         CHECK((wf.state != WorkflowState::failed) == cleared);
         CHECK(cleared || wf.note.contains("a test opens a stub"));
     }
-    {   // A check that cannot pass goes to its tests' writer on the first failure: the item makes no other pass, and the same pass is judged again after.
-        SCENARIO("loop-check-fault-sent-to-tester");
+    // A check nobody can pass goes the way of any check (its trial: test_trial). Where that leaves it standing, only its writer can act: no strategy, division
+    // or rewritten card is spent on it.
+    const auto onlyTestsActed = [](const WorkflowRecord& wf) {
+        return std::ranges::all_of(wf.decisions, [](const DecisionRecord& d) { return d.action == "reviseTests" || d.action == "disputed" || d.action == "fail"; });
+    };
+    {        SCENARIO("loop-check-fault-sent-to-tester");
         Sim s = startSim();
         s.rawGates = true;
         s.feed("workflowPlanned", wfbody::planned("w-000001", simPlan({item("t", "tests/t.test.mjs"), item("a", "a.js", {"t"})})));
@@ -1008,11 +1012,11 @@ int main()
         });
         const WorkflowRecord& wf = *s.wfs.find("w-000001");
         CHECK_EQ(gates, 2);
-        CHECK(authored.at("a") == 1 && authored.at("t") == 2);
+        CHECK_EQ(authored.at("t"), 2);
         CHECK_EQ(std::ranges::count(wf.decisions, std::string{"disputed"}, &DecisionRecord::action), 1);
-        CHECK(wf.state != WorkflowState::failed);
+        CHECK(onlyTestsActed(wf) && wf.state != WorkflowState::failed);
     }
-    {   // Tests sent back that still cannot pass end the item, with no other pass of it.
+    {   // tests rewritten once more that still ask it end the item
         SCENARIO("loop-check-fault-stays");
         Sim s = startSim();
         s.rawGates = true;
@@ -1020,8 +1024,9 @@ int main()
         const auto authored = settle(s, [&](const JobRecord& j) {
             return j.spec.item == "a" ? outsideExit({{"tests/t.test.mjs"}, {"t"}, {}, false, "1 of 2 tests failed", true}) : std::string{};
         });
-        CHECK(authored.at("a") == 1 && authored.at("t") == 2);
-        CHECK(s.wfs.find("w-000001")->state == WorkflowState::failed);
+        const WorkflowRecord& wf = *s.wfs.find("w-000001");
+        CHECK_EQ(authored.at("t"), 3);
+        CHECK(onlyTestsActed(wf) && wf.state == WorkflowState::failed);
     }
     {   // A worker's concern of any kind that names the failing test disputes it (calc-haiku-full-18: filed as `missing`, and the worker was retried).
         const std::vector<std::string> files{"tests/a.test.mjs"};

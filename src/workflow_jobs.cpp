@@ -968,31 +968,31 @@ std::optional<OutsideReach> planFaultOf(const NodeView& v)
 
 /// A gate that found the failure outside the item's reach (`OutsideReach`). No attempt is spent, and the author is not asked again. A page whose writer can be
 /// waited for is: the edge is added and the same pass is judged again, once, when the page is there. Anything else needs another plan, which this process has
-/// no way to ask for: the node fails with that reason, once for all the items a broken build holds (`heldByPlanFault`).
+/// no way to ask for: the node fails with that reason, once for all the items a broken build holds (`heldByPlanFault`). A check nobody can pass is tried as any
+/// check is (`onTrial`), not here.
 Held outsideReach(const NodeCtx& nc, const NodeView& v, int n, const JobRecord& gate, const std::string& tier, std::vector<WorkflowAction>& out)
 {
     const auto said = verdictOf(gate);
-    if (!said || !said->outside) return Held::no;
+    if (!said || !said->outside || said->outside->check) return Held::no;
     const OutsideReach& fault = *said->outside;
     const Plan& plan = *nc.wf.plan;
     const std::string& id = v.item->id;
     const auto built = plan.dependencyClosure(id);
     // A writer of what is at fault that is itself built on this item: no wait can be added, and only the tests can change.
-    const bool later = !fault.check && !fault.shared && std::ranges::any_of(fault.writers, [&](const std::string& w) {
+    const bool later = !fault.shared && std::ranges::any_of(fault.writers, [&](const std::string& w) {
         return !w.empty() && w != id && plan.dependencyClosure(w).contains(id);
     });
     int metAsTests = 0;   // the gates of this pass that have found it
-    // Tests that cannot pass, or that need what is written later, go to their author at once, no pass of the item's spent: they are sent back, and the same pass
-    // is judged again once they are accepted. Once: tests that still cannot pass end the node below.
-    if (fault.check || later) {
+    // Tests that need what is written later go to their author at once, no pass of the item's spent: they are sent back, and the same pass is judged again once
+    // they are accepted. Once: tests that still need it end the node below.
+    if (later) {
         const auto tester = std::ranges::find_if(plan.items, [&](const WorkItem& it) {
             return std::ranges::contains(v.item->deps, it.id) && workOf(it) == Work::tests &&
-                   (fault.check ? std::ranges::all_of(fault.writers, [&](const std::string& writer) { return writer == it.id; })
-                                : std::ranges::any_of(it.files, [&](const std::string& f) { return std::ranges::contains(v.item->gate.tests, f); }));
+                   std::ranges::any_of(it.files, [&](const std::string& f) { return std::ranges::contains(v.item->gate.tests, f); });
         });
         metAsTests = static_cast<int>(std::ranges::count_if(v.gates, [&](const JobRecord* g) {
             const auto one = static_cast<int>(g->spec.attempt) == n ? verdictOf(*g) : std::nullopt;
-            return one && one->outside && one->outside->check == fault.check;
+            return one && one->outside && !one->outside->check;
         }));
         if (tester != plan.items.end() && metAsTests == 1) {
             const std::string mark = "\"gate\":\"" + gate.id + "\"";
@@ -1002,12 +1002,9 @@ Held outsideReach(const NodeCtx& nc, const NodeView& v, int n, const JobRecord& 
             }
             const auto at = std::ranges::find_if(nc.views, [&](const NodeView& x) { return x.item->id == tester->id; });
             const int pass = at == nc.views.end() ? 1 : at->maxAttempt;
-            std::string why = fault.why;
-            if (later) {
-                const bool page = std::ranges::any_of(fault.files, [](const std::string& f) { return f.ends_with(".html"); });
-                why += ". That is written only after '" + id + "' is done, so no test that grades '" + id + "' may need it";
-                if (page) why += ": load what is tested into a document of the test's own (openPage({ html }))";
-            }
+            std::string why = fault.why + ". That is written only after '" + id + "' is done, so no test that grades '" + id + "' may need it";
+            if (std::ranges::any_of(fault.files, [](const std::string& f) { return f.ends_with(".html"); }))
+                why += ": load what is tested into a document of the test's own (openPage({ html }))";
             WorkflowAction send;
             send.kind = WorkflowAction::Kind::writeDispute; send.item = tester->id; send.fromItem = id; send.attempt = n; send.note = why;
             out.push_back(std::move(send));
@@ -1022,7 +1019,7 @@ Held outsideReach(const NodeCtx& nc, const NodeView& v, int n, const JobRecord& 
             return Held::yes;
         }
     }
-    if (!fault.check && !fault.shared && std::ranges::none_of(fault.writers, [&](const std::string& w) { return w.empty() || w == id || plan.dependencyClosure(w).contains(id); })) {
+    if (!fault.shared && std::ranges::none_of(fault.writers, [&](const std::string& w) { return w.empty() || w == id || plan.dependencyClosure(w).contains(id); })) {
         std::string waits;
         for (const std::string& writer : std::set<std::string>(fault.writers.begin(), fault.writers.end()))
             if (!built.contains(writer)) waits += (waits.empty() ? "" : ",") + writer;
@@ -1045,7 +1042,7 @@ Held outsideReach(const NodeCtx& nc, const NodeView& v, int n, const JobRecord& 
     json::Writer w;
     w.beginObject().kv("action", "fail").kv("tier", kPlanTier).key("reasons").beginArray().str(fault.why)
         .str(std::string{"no change to the item's own files can pass its gate, so no attempt is charged and none is made: "} +
-             (fault.check || metAsTests > 1 ? "its tests were sent back and still cannot pass" : "the plan's scaffold or the order of its items has to change"))
+             (metAsTests > 1 ? "its tests were sent back and still cannot pass" : "the plan's scaffold or the order of its items has to change"))
         .endArray().key("inputs").beginObject().kv("item", id).kv("attempt", n).endObject().kvRaw("outside", toJson(fault)).endObject();
     rec.decisionJson = w.take();
     out.push_back(std::move(rec));
@@ -1196,44 +1193,6 @@ bool advanceLimitations(const NodeCtx& nc, bool anyActive, std::vector<WorkflowA
     return false;
 }
 
-void advanceBranch(const NodeCtx& nc, const NodeView& v, std::vector<WorkflowAction>& out, std::string& failedNode)
-{
-    const WorkflowRecord& wf = nc.wf;
-    WorkflowSettings& st = nc.st;
-    const NodeRules& rules = nc.rules;
-            // The V's ascent. A coordinator has no agent step: when its parts are accepted its own tests run over them (a gate per round). A
-            // failing round is sent down to the part the failure points at (the daemon picks it and writes the feedback), the part is redone,
-            // and the coordinator integrates again, up to kMaxRoundTrips times; then the item fails with the evidence.
-            const int kMaxRoundTrips = rules.maxRoundTrips;
-            int round = 0;
-            const JobRecord* g = nullptr;
-            for (const JobRecord* x : v.gates) if (x->spec.attempt >= round) { round = static_cast<int>(x->spec.attempt); g = x; }
-            if (!g) { out.push_back(start(gateJob(wf, st, *v.item, 1, "local", rules.wall.gate))); return; }
-            const DecisionRecord* cd = decisionFor(wf, v.item->id, round);
-            if (const Held held = cd ? Held::no : gateHolds(wf, st, rules, v, round, *g, "local", out); held != Held::no) {
-                if (held == Held::failed) failedNode = v.item->id;
-                return;
-            }
-            if (!cd) {
-                int sends = 0;
-                for (const auto& dd : wf.decisions) if (dd.item == v.item->id && dd.action == "sendDown") ++sends;
-                const bool giveUp = sends >= kMaxRoundTrips;
-                WorkflowAction rec;
-                rec.kind = WorkflowAction::Kind::recordDecision;
-                rec.item = v.item->id; rec.attempt = round; rec.decisionTier = "local";
-                rec.decisionAction = giveUp ? "fail" : "sendDown";
-                rec.decisionJson = std::string{"{\"action\":\""} + rec.decisionAction + "\",\"reasons\":[\"integration of '" + v.item->id + "' failed in round " + std::to_string(round) + "\",\"" +
-                                   (giveUp ? "the round-trip budget (" + std::to_string(kMaxRoundTrips) + ") is spent: the item fails with the evidence" : "send the failure down to the part it points at, redo that part, integrate again") +
-                                   "\"],\"inputs\":{\"item\":\"" + v.item->id + "\",\"attempt\":" + std::to_string(round) + ",\"sends\":" + std::to_string(sends) + "}}";
-                out.push_back(std::move(rec));
-                if (giveUp) failedNode = v.item->id;
-                else { WorkflowAction sd; sd.kind = WorkflowAction::Kind::sendDown; sd.item = v.item->id; sd.attempt = round; out.push_back(std::move(sd)); }
-            } else if (cd->action == "sendDown") {
-                out.push_back(start(gateJob(wf, st, *v.item, round + 1, "local", rules.wall.gate)));  // the redone part is accepted again: integrate once more
-            } else failedNode = v.item->id;
-            return;
-}
-
 /// A `rearchitect` or `answer` job that changed the card recorded the pass's `contract`: the daemon applies it (`reviseContract`, which raises the node's revision and
 /// journals it) before the next attempt is built from the plan.
 void reviseCard(const WorkflowRecord& wf, const WorkItem& item, int pass, std::vector<WorkflowAction>& out)
@@ -1271,16 +1230,15 @@ bool hasJudge(const WorkflowRecord& wf, const WorkflowSettings& st, const std::s
 }
 }  // namespace
 
-/// The trial of the failing tests that no draft has passed (referee.hpp), before anything is spent on the failure: true while it goes on. What comes back
-/// unchanged is set aside; what no judge has ruled on is put to one, once a pass; a test or card line at fault is put right. Each time the same pass is
-/// judged again, which takes no attempt. What is left is the product's, or stands because nobody could rule on it: the ladder's.
-bool onTrial(const WorkflowRecord& wf, const WorkflowSettings& st, const NodeRules& rules, const NodeView& v, int n, std::vector<WorkflowAction>& out)
+/// The trial of the failing tests that no draft has passed (referee.hpp), before anything is spent on the failure of pass (or integration round) `n`: true
+/// while it goes on. What comes back unchanged is set aside; what no judge has ruled on is put to one, once a pass; a test or card line at fault is put right.
+/// Each time the same pass is judged again, which takes no attempt. What is left is the product's, or stands because nobody could rule on it: the ladder's.
+static bool onTrial(const WorkflowRecord& wf, const WorkflowSettings& st, const NodeRules& rules, const NodeView& v, int n, std::vector<WorkflowAction>& out)
 {
-    if (!writesCode(workOf(*v.item))) return false;
     const JobRecord* gate = nullptr;
     for (const JobRecord* g : v.gates) if (g->spec.attempt == n) gate = g;
     if (!gate) return false;
-    const auto judgeAgain = [&] { out.push_back(start(gateJob(wf, st, *v.item, n, v.latestTier, rules.wall.gate))); return true; };
+    const auto judgeAgain = [&] { out.push_back(start(gateJob(wf, st, *v.item, n, v.latestTier.empty() ? "local" : v.latestTier, rules.wall.gate))); return true; };
     const JobRecord* judge = v.referee && v.referee->spec.attempt == n ? v.referee : nullptr;
     if (judge && asksAgain(st, *judge)) { out.push_back(start(architectJob(wf, st, *v.item, n, "referee", rules.wall))); return true; }
     if (judge && judge->state == JobState::succeeded && gate->submittedSeq < judge->submittedSeq) {
@@ -1301,11 +1259,51 @@ bool onTrial(const WorkflowRecord& wf, const WorkflowSettings& st, const NodeRul
     std::set<int> sentBack;
     for (const DecisionRecord& d : wf.decisions)
         if (d.item == v.item->id && (d.action == "reviseTests" || d.action == "sendBackTests")) sentBack.insert(d.attempt);
-    const Trial trial = trialOf(wf.spec.sandboxDir, *wf.plan, *v.item, n, sentBack);
+    const bool noJudge = judge || !hasJudge(wf, st, v.item->id, n);   // asked already, or there is none
+    const Trial trial = trialOf(wf.spec.sandboxDir, *wf.plan, *v.item, n, sentBack, noJudge);
     if (!trial.aside.empty()) { setAside(trial.aside, v.item->id, n, out); return judgeAgain(); }
-    if (trial.unjudged.empty() || judge || !hasJudge(wf, st, v.item->id, n)) return false;
+    if (trial.unjudged.empty() || noJudge) return false;
     out.push_back(start(architectJob(wf, st, *v.item, n, "referee", rules.wall)));
     return true;
+}
+
+void advanceBranch(const NodeCtx& nc, const NodeView& v, std::vector<WorkflowAction>& out, std::string& failedNode)
+{
+    const WorkflowRecord& wf = nc.wf;
+    WorkflowSettings& st = nc.st;
+    const NodeRules& rules = nc.rules;
+            // The V's ascent. A coordinator has no agent step: when its parts are accepted its own tests run over them (a gate per round). A
+            // failing round is sent down to the part the failure points at (the daemon picks it and writes the feedback), the part is redone,
+            // and the coordinator integrates again, up to kMaxRoundTrips times; then the item fails with the evidence.
+            const int kMaxRoundTrips = rules.maxRoundTrips;
+            int round = 0;
+            const JobRecord* g = nullptr;
+            for (const JobRecord* x : v.gates) if (x->spec.attempt >= round) { round = static_cast<int>(x->spec.attempt); g = x; }
+            if (!g) { out.push_back(start(gateJob(wf, st, *v.item, 1, "local", rules.wall.gate))); return; }
+            const DecisionRecord* cd = decisionFor(wf, v.item->id, round);
+            if (const Held held = cd ? Held::no : gateHolds(wf, st, rules, v, round, *g, "local", out); held != Held::no) {
+                if (held == Held::failed) failedNode = v.item->id;
+                return;
+            }
+            if (!cd && onTrial(wf, st, rules, v, round, out)) return;
+            if (!cd) {
+                int sends = 0;
+                for (const auto& dd : wf.decisions) if (dd.item == v.item->id && dd.action == "sendDown") ++sends;
+                const bool giveUp = sends >= kMaxRoundTrips;
+                WorkflowAction rec;
+                rec.kind = WorkflowAction::Kind::recordDecision;
+                rec.item = v.item->id; rec.attempt = round; rec.decisionTier = "local";
+                rec.decisionAction = giveUp ? "fail" : "sendDown";
+                rec.decisionJson = std::string{"{\"action\":\""} + rec.decisionAction + "\",\"reasons\":[\"integration of '" + v.item->id + "' failed in round " + std::to_string(round) + "\",\"" +
+                                   (giveUp ? "the round-trip budget (" + std::to_string(kMaxRoundTrips) + ") is spent: the item fails with the evidence" : "send the failure down to the part it points at, redo that part, integrate again") +
+                                   "\"],\"inputs\":{\"item\":\"" + v.item->id + "\",\"attempt\":" + std::to_string(round) + ",\"sends\":" + std::to_string(sends) + "}}";
+                out.push_back(std::move(rec));
+                if (giveUp) failedNode = v.item->id;
+                else { WorkflowAction sd; sd.kind = WorkflowAction::Kind::sendDown; sd.item = v.item->id; sd.attempt = round; out.push_back(std::move(sd)); }
+            } else if (cd->action == "sendDown") {
+                out.push_back(start(gateJob(wf, st, *v.item, round + 1, "local", rules.wall.gate)));  // the redone part is accepted again: integrate once more
+            } else failedNode = v.item->id;
+            return;
 }
 
 /// What the judge of pass `n` held the product at fault for, for whoever works on it next; `all` when that is every test the pass failed.
@@ -1322,7 +1320,7 @@ static ProductFaults productFaults(const std::string& sandbox, const std::string
     const auto failing = failingTestsIn(readArtefact(sandbox, artefact::verdict, {item, n}));
     std::size_t held = 0;
     for (const TestRuling& r : ruled->rulings) {
-        if (r.ruling != "product" || !std::ranges::contains(failing, std::pair{r.file, r.name})) continue;
+        if (r.ruling != "product" || r.testsItem == item || !std::ranges::contains(failing, std::pair{r.file, r.name})) continue;
         ++held;
         out.told += "A judge read the failing test \"" + r.name + "\" against the cards and holds the code at fault: " + r.why + " (\"" + r.quote + "\")\n";
     }
@@ -1597,15 +1595,20 @@ void advanceLeaf(const NodeCtx& nc, const NodeView& v, std::vector<WorkflowActio
             if (tester && role == "agent" && rules.requests) ctx.concernDisputesTests = concernDisputesTests(latest->exitJson, tester->files, failingTestsIn(readArtefact(wf.spec.sandboxDir, artefact::verdict, {v.item->id, n})));
             const ProductFaults faults = role == "agent" ? productFaults(wf.spec.sandboxDir, v.item->id, n) : ProductFaults{};
             if (faults.all) ctx.concernDisputesTests = false;   // the judge read the tests, the cards and what the worker said of them
+            // Every failing test asks what nobody can do, and the trial could not put them right or aside: only their author can act on that.
+            const auto planFault = role == "agent" ? planFaultOf(v) : std::nullopt;
+            ctx.testsImpossible = planFault && planFault->check;
             // Tests sent back once and rewritten (not put back as they were) are new tests: a fault a worker finds in them is heard too, once.
-            if (ctx.concernDisputesTests && sentBack == 1) {
+            if ((ctx.concernDisputesTests || ctx.testsImpossible) && sentBack == 1) {
                 const Disputed redone = disputedOf(wf, tester->id);
                 ctx.testsRewritten = redone.at > 0 && !redone.restored &&
                     std::ranges::any_of(views, [&](const NodeView& x) { return x.item->id == tester->id && x.accepted; });
             }
             const std::array infrastructureMoves{Move::pauseHarness, Move::failoverProvider};
             const bool infrastructure = ctx.failureClass && !burnsTaskAttempt(*ctx.failureClass);
-            Decision dec = infrastructure ? chooseMove(ctx, infrastructureMoves) : chooseMove(ctx, rules.moves);
+            std::vector<Move> testMoves = rules.moves;   // the only ones that help where no work of the item can
+            std::erase_if(testMoves, [](Move m) { return m != Move::testsDisputed && m != Move::reviseTests; });
+            Decision dec = ctx.testsImpossible ? chooseMove(ctx, testMoves) : infrastructure ? chooseMove(ctx, infrastructureMoves) : chooseMove(ctx, rules.moves);
             const bool spent = !infrastructure && lifetimeSpent(nc, v);   // no brief, strategy or parent gives a node more than its lifetime
             if (spent) {
                 dec = Decision{};
@@ -1709,7 +1712,7 @@ void advanceLeaf(const NodeCtx& nc, const NodeView& v, std::vector<WorkflowActio
             const auto order = strategyOrder(wf, workRoute(wf, *v.item), v.item->id, n, rules.strategies);
             const int usedStrategies = strategiesUsed(wf, v.item->id);
             const bool thinkFirst = !restore && dec.action == Action::think;   // the policy chose the first strategy itself (a stuck near pass); recorded as that strategy
-            const bool strategy = thinkFirst || (dec.action == Action::fail && !restore && !spent && usedStrategies < static_cast<int>(order.size()));  // the manager acts before anyone is asked
+            const bool strategy = thinkFirst || (dec.action == Action::fail && !restore && !spent && !ctx.testsImpossible && usedStrategies < static_cast<int>(order.size()));  // the manager acts before anyone is asked
             const std::string strategyName = thinkFirst ? "think" : strategy ? order[static_cast<std::size_t>(usedStrategies)] : std::string{};
             const bool sendBack = dec.action == Action::fail && !restore && !strategy && !spent && rules.sendBack &&
                 std::ranges::none_of(wf.decisions, [&](const DecisionRecord& r) { return r.item == v.item->id && r.action == "sendBack"; });

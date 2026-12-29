@@ -801,12 +801,12 @@ int runCliAgent(const std::vector<std::string>& args)
                 const ItemChecks checks{workflowDir, *plan, item};
                 long testCount = 0;
                 pinAccepted(*plan, *work, attempt, workflowDir);
-                const std::string dispute = agent::takeDispute(workflowDir, item, attempt);
+                const agent::SentBack dispute = agent::takeDispute(workflowDir, item, attempt);
                 // The draft it goes on from and why that one failed, as it stands now. One redone for a review or an enhancement did not fail.
                 const GateVerdict last = ItemVerdicts{workflowDir, item}.last(attempt);
                 agent::EarlierDraft draft = agent::earlierDraft(workflowDir, *work, item, attempt);
                 const GateVerdict said = draft.files.empty() ? last : draft.verdict;
-                const agent::DraftStart start = draft.origin.empty() ? agent::startFrom(checks, workflowDir, item, said, draft.files, attempt, !dispute.empty()) : agent::DraftStart{said};
+                const agent::DraftStart start = draft.origin.empty() ? agent::startFrom(checks, workflowDir, item, said, draft.files, attempt, dispute.now) : agent::DraftStart{said};
                 if (start.handsOn) {
                     agent::handOn(workflowDir, item, said.pass, attempt);
                     WorkerOutcome outcome;
@@ -828,7 +828,7 @@ int runCliAgent(const std::vector<std::string>& args)
                                   (plan->task.empty() ? std::string{} : "The whole request, of which your work is one part:\n" + plan->task + "\n\n") + stanceText("baseline", workOf(*work), WorkerShape::files) +
                                   "\n\n" + task.promptText;
                 task.promptText += "\n\n" + agent::buildCard(workflowDir, *plan, *work, item, "baseline", testCount, hasViews ? kLargeProvided : std::string::npos, &provided);
-                for (const std::string& said : {dispute, agent::reviewFindingsFor(workflowDir, item, attempt)})
+                for (const std::string& said : {dispute.text, agent::reviewFindingsFor(workflowDir, item, attempt)})
                     if (!said.empty()) task.promptText += "\n" + said + "\n";
                 // Each file to write once, as the worker is to change it: the draft whose failure it is told, or the project's text when that draft was accepted or
                 // there is none (calc-haiku-full-6: the draft, the scaffold's stub and an accepted file the gate does not use were all shown as current).

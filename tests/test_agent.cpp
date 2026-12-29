@@ -12,6 +12,7 @@
 #include "sub0squad/failure_class.hpp"
 #include "sub0squad/plan.hpp"
 #include "sub0squad/recall.hpp"
+#include "sub0squad/run_record.hpp"
 #include "sub0squad/stance.hpp"
 
 #include <cstdlib>
@@ -100,6 +101,14 @@ int main()
         const auto rq = engine.requests();
         CHECK(!rq.empty() && rq[0].last().contains("Your accepted version is below.") && rq[0].last().contains("the integration failed") && !rq[0].last().contains("It failed:"));
         CHECK(!rq.empty() && rq[0].last().contains("| " + fixedLine) && !rq[0].last().contains("| " + lines(bad)[static_cast<std::size_t>(bugLine) - 1]));
+        // The pass after it is told why too, or it takes the change back (calc-haiku-full-21), and starts from what was accepted, a judge's correction included.
+        recorded::put(attemptDir(d, 3) / "gate.txt", "GATE PASS: dev-engine attempt 3 (3 tests, 0 failing)\n");
+        CHECK(accept(d, "dev-engine", {{kFile, ref + "# put right by a judge\n"}}, "dev-engine").has_value());
+        fake::Engine later({{fileBlock(ref)}});
+        (void)runLlmAgent(agentArgs(d, later, 4, 0));
+        const auto next = later.requests();
+        CHECK(!next.empty() && next[0].last().contains("Pass 3 of this work was sent back for what follows.") && next[0].last().contains("the integration failed"));
+        CHECK(!next.empty() && next[0].last().contains("# put right by a judge"));
     }
     {   // A retry is shown the earlier draft with line numbers and repairs it with a LINES edit; nothing else changes.
         const fs::path d = workflow("agent-lines");

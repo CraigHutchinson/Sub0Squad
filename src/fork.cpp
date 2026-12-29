@@ -462,7 +462,7 @@ ForkResult runCanvasFork(const ForkOptions& o)
     const std::set<std::string> allowed(item.files.begin(), item.files.end());
     pinAccepted(*plan, item, o.attempt, o.dir);
     long testCount = 0;
-    const std::string disputeText = agent::takeDispute(o.dir, o.itemId, o.attempt);
+    const std::string disputeText = agent::takeDispute(o.dir, o.itemId, o.attempt).text;
     const std::string findings = agent::reviewFindingsFor(o.dir, o.itemId, o.attempt);
     const std::string card = (disputeText.empty() ? std::string{} : disputeText + "\n") + (findings.empty() ? std::string{} : findings + "\n") + buildCard(o.dir, *plan, item, o.itemId, "baseline", testCount, windowRoom(o.engine.contextTokens, 2));
     const fs::path storeDir = o.dir / "store";
