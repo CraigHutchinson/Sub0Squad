@@ -1,0 +1,42 @@
+43 statements by models: 37 matters, 6 repeats
+0 more matters only a gate raised
+3 hand-offs: 0 came back, 0 of them from a holder that had it before
+10 turns within a loop (work tried again, findings taken, cards revised): 1 with nothing changed since the last answer
+0 requests answered: 0 closed by the harness with no evidence
+17 matters that ask for work are open at the end, 0 of them with nobody left to ask
+1 were closed on evidence: plan 1; 0 are ruled on and wait for it
+
+The first hand-off each invariant refuses, by finding:
+  F15 invariant 1, r3: plan revised to contract-owner:test-app-page refused: contract-owner:test-app-page answered it, and nothing that rested on has changed; next: contract-owner:dev-app-page
+
+Matters raised again or handed on:
+  F15 plan [open] The card says "Write index.html only, with no script of its own:" but its files are tests/app-page.test.mjs and dev-app-page also writes index.html, so index.html has two owners. Fix: replace "Write index.html only, with no script of its own:" with "Write tests/app-page.test.mjs only and do not write index.html, which dev-app-page alone writes; the markup and CSS below are the specification the test checks:"
+    said s6 r2 plan-reviewer
+    said s10 r3 plan-reviewer
+    said s24 r6 plan-reviewer
+  F16 plan [open] The layout guard checks only the 21-digit equation "123456789012000000000 + 1", but the kit requires the layout to hold the longest value each element can show, and the invalid equation with two exponential operands is longer. Fix: add a second case: "fill a with 1.23456789012e308 and b with 1e-7, press divide, and check that the equation '1.23456789012e308 ÷ 1e-7: result too large to show' wraps inside the card at width 400 with document scrollWidth equal to clientWidth."
+    said s7 r2 plan-reviewer
+    said s25 r6 plan-reviewer
+  F48 review [open] a2 asks for at least one test per accepted and per rejected form; the file covers each listed form, but the harness shows no test for a6 coverage, so the statement's no-import and no-document/window check is unverified by any test.
+    said s28 dev-app-operand/p1 reviewer
+    asked test-app-operand/p1 tests-author:test-app-operand (enhancement)
+  F49 review [open] no test checks that the module has no document or window reference and that its only import is './app-format.js'; add a test that reads the source
+    said s29 dev-app-arithmetic/p1 reviewer
+    asked test-app-arithmetic/p1 tests-author:test-app-arithmetic (enhancement)
+  F50 review [open] no test covers the '≈ ' prefix on a rounded operand or the rounded-operand note path; add a case such as compute(1/3, 'add', 1) that checks the equation and note
+    said s30 dev-app-arithmetic/p1 reviewer
+    asked test-app-arithmetic/p1 tests-author:test-app-arithmetic (enhancement)
+  F52 review [open] Where: contract, field message rule, "(reason is not empty or touched is true)". Why: I read "reason is not empty" as "reason is not 'empty'", so a malformed or comma reason always shows, and an empty reason shows only once touched. That matches every example and acceptance line, but the wording reads as if it were about the empty string. Proposal: write "reason is not 'empty'".
+    said s32 test-app-controller/p1 tests-author
+    said s34 dev-app-controller/p1 author
+  F59 review [open] no passing test checks that the page loads ./src/app-controller.js as a module script and has no inline script
+    said s39 dev-app-page/p1 reviewer
+    said s42 dev-app-page/p2 reviewer
+  F60 review [open] no passing test checks that #result keeps its text colour once data-status is set, in either colour scheme
+    said s40 dev-app-page/p1 reviewer
+    said s43 dev-app-page/p2 reviewer
+
+Possibly the same (alike in words, not joined):
+  F53 (dev-app-controller/p1): possibly F51
+  F56 (dev-app-controller/p1): possibly F55
+  F57 (dev-app-controller/p1): possibly F55

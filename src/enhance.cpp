@@ -60,21 +60,6 @@ constexpr int kConcernValue = 2;
     return std::regex_search(text.begin(), text.end(), opening);
 }
 
-/// The files of `plan` that `text` names, by path or by file name as a whole word.
-[[nodiscard]] std::set<std::string> filesNamed(const Plan* plan, std::string_view text)
-{
-    const auto part = [](char c) { return std::isalnum(static_cast<unsigned char>(c)) != 0 || c == '_' || c == '-'; };
-    std::set<std::string> out;
-    if (!plan) return out;
-    for (const WorkItem& item : plan->items)
-        for (const std::string& file : item.files) {
-            const std::string name = file.substr(file.rfind('/') + 1);
-            for (std::size_t at = text.find(name); at != std::string_view::npos; at = text.find(name, at + 1))
-                if ((at == 0 || !part(text[at - 1])) && (at + name.size() == text.size() || !part(text[at + name.size()]))) { out.insert(file); break; }
-        }
-    return out;
-}
-
 /// What `taken` keys named is held against the nodes of `reopened` for which `putBack` holds: asked for, and not landed.
 void keepUnlanded(Enhancement& record, const std::set<std::string>& taken, const std::function<bool(const std::string&)>& putBack)
 {
@@ -326,6 +311,24 @@ namespace {
 }
 
 }  // namespace
+
+std::string redoneReason(std::string_view source, std::string_view node) { return std::format("{} changed what '{}' must deliver: it is redone", source, node); }
+
+bool redoneForEnhancement(std::string_view reason) { return reason.starts_with(std::format("{} changed what ", kEnhancementRequest)); }
+
+std::set<std::string> filesNamed(const Plan* plan, std::string_view text)
+{
+    const auto part = [](char c) { return std::isalnum(static_cast<unsigned char>(c)) != 0 || c == '_' || c == '-'; };
+    std::set<std::string> out;
+    if (!plan) return out;
+    for (const WorkItem& item : plan->items)
+        for (const std::string& file : item.files) {
+            const std::string name = file.substr(file.rfind('/') + 1);
+            for (std::size_t at = text.find(name); at != std::string_view::npos; at = text.find(name, at + 1))
+                if ((at == 0 || !part(text[at - 1])) && (at + name.size() == text.size() || !part(text[at + name.size()]))) { out.insert(file); break; }
+        }
+    return out;
+}
 
 std::string fixOwner(const Plan& plan, const AcceptedWork& accepted, const std::string& node, std::string_view text)
 {

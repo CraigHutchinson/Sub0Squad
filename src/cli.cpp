@@ -76,6 +76,8 @@ const char* const kUsage =
     "  request list [WF] | raise WF --kind K [--scope a,b] [--blocking] [--title T] [--detail D] [--option O]... | answer WF RID [--resolution retry|uphold|stop] [--answer TEXT]\n"
     "                                       the inbox: questions, clarifications, requirements, blockers, proposals, escalations\n"
     "  replay WF NODE [--seeds 1,2,3] [--think] [--decompose] [--fork [--parallel N | --sequential-reason TEXT]] [--stance baseline|specialist] [--accepted ITEM:FILE=PATH]...   run one node again in isolation, several seeds side by side (minutes, not a whole workflow); --accepted replaces a dependency's accepted file in every variant (an A/B case: correct against faulty tests)\n"
+    "  replay findings WF|FILE [--extract FILE]   what a finished run raised, how often again, who was asked, and the hand-offs the findings rules refuse; reads only.\n"
+    "                                       --extract writes the trimmed history it read (run-history-1), which it also takes in place of a workflow\n"
     "  kit list [--task T] [--theme T] [--target T] [--runner R] [--query TEXT] [--workflow-dir DIR] [--json]   search installed or pinned kits\n"
     "  kit show ID [--workflow-dir DIR] [--json]   inspect an exact kit's planning guidance, runner and files\n"
     "  kit show ID --sources       each field, paragraph and file of an installed kit, with the part it comes from\n"

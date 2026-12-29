@@ -1,0 +1,43 @@
+40 statements by models: 30 matters, 10 repeats; 1 more of kinds no type covers yet
+0 more matters only a gate raised
+8 hand-offs: 5 came back, 2 of them from a holder that had it before
+14 turns within a loop (work tried again, findings taken, cards revised): 3 with nothing changed since the last answer
+10 requests answered: 8 closed by the harness with no evidence
+14 matters that ask for work are open at the end, 0 of them with nobody left to ask
+1 were closed on evidence: review 1; 1 are ruled on and wait for it
+
+The first hand-off each invariant refuses, by finding:
+  F48 invariant 1, dev-app-page/p4: tried again to author:dev-app-page refused: author:dev-app-page answered it, and nothing that rested on has changed; next: referee
+
+Matters raised again or handed on:
+  F2 plan [open] The `.ops` button rule sets `min-width 0` and then `min-width 44px` in one rule, so the second silently wins and the first is dead. Fix: keep `min-width 44px` for the tap target and drop the duplicate `min-width 0`, or state the intended single value.
+    said s2 r1 plan-reviewer
+    said s18 r5 plan-reviewer
+  F38 failing-test [open] "a typed comma in the first field is reported as a plain decimal error" fails: S0Q-MISUSE: page.fill: the number field #a keeps "15" of "1,5": no one can type that text into it
+    said s24 dev-app-controller/p2 author
+    asked dev-app-controller/p2 tests-author:test-app-controller (tests sent back)
+  F48 failing-test [open] "standalone.html computes 6 × 7 = 42 with no modules" fails: page.fill: nothing matches #a; the page has no field | the page: /standalone.html; page errors: none; console: nothing; scripts loaded: none
+    said s28 dev-app-page/p5 author
+    said s29 dev-app-page/p7 author
+    said s30 test-app-page/p2 tests-author
+    said s31 dev-app-page/p9 author
+    said s32 dev-app-page/p10 author
+    said s33 dev-app-page/p12 author
+    said s34 dev-app-page/p13 author
+    said s35 dev-app-page/p14 author
+    said s39 test-app-page/p4 tests-author
+    asked dev-app-page/p5 contract-owner:dev-app-page (question), came back
+    asked dev-app-page/p8 tests-author:test-app-page (tests sent back), came back
+    asked dev-app-page/p10 contract-owner:dev-app-page (card rewritten), came back
+    asked dev-app-page/p14 author:dev-app-page (enhancement), came back; refused: author:dev-app-page answered it, and nothing that rested on has changed
+    asked dev-app-page/p15 tests-author:test-app-page (tests sent back)
+  F49 review [done] Where: the contract's `.ops button` rule, which lists both "min-width 0" and "min-width 44px".
+    said s27 dev-app-page/p1 author
+    asked dev-app-page/p1 contract-owner:dev-app-page (question)
+  F87 review [open] the only test for the standalone copy is test.skip, so no passing test checks that the built one-file copy computes 6 × 7 = 42
+    said s36 dev-app-page/p14 reviewer
+    said s40 dev-app-page/p16 reviewer
+    asked test-app-page/p2 tests-author:test-app-page (enhancement), came back
+
+Possibly the same (alike in words, not joined):
+  F34 (r5): possibly F1

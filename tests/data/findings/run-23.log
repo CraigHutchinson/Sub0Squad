@@ -1,0 +1,62 @@
+62 statements by models: 56 matters, 6 repeats; 2 more of kinds no type covers yet
+5 more matters only a gate raised
+12 hand-offs: 2 came back, 0 of them from a holder that had it before
+17 turns within a loop (work tried again, findings taken, cards revised): 1 with nothing changed since the last answer
+4 requests answered: 2 closed by the harness with no evidence
+27 matters that ask for work are open at the end, 0 of them with nobody left to ask
+7 were closed on evidence: failing-test 3, plan 2, review 2; 2 are ruled on and wait for it
+
+The first hand-off each invariant refuses, by finding:
+  F17 invariant 2, r6: plan revised to contract-owner:test-app-operators refused: contract-owner:test-app-operators returned it, and nothing that rested on has changed; next: arbitrator
+
+Matters raised again or handed on:
+  F3 plan [verified] The acceptance "focuses first-number and asserts a visible outline of at least 3 pixels in both colour schemes" leaves the forced-colors rule for the selected operator (R30) with no test. Fix: add "under forced colours (Emulation.setForcedColorsOverride to active), the aria-pressed=true operator keeps a visible outline".
+    said s3 r1 plan-reviewer
+    said s5 r2 plan-reviewer
+  F16 plan [open] Acceptance "With focus in first-number, typing '-' leaves the field text unchanged" cannot pass on correct code, since typing '-' into a text field inserts the character. Fix: replace with "With focus in first-number, typing '-' sets that field's text to '-', selected() stays null and onPick is called zero times"; the same change applies to the example "focus in first-number, key '-' pressed: ... first-number value unchanged" in dev-app-operators.
+    said s6 r3 plan-reviewer
+    said s26 r7 plan-reviewer
+  F17 plan [open] Acceptance "Tab from first-number reaches only the selected operator, or the plus button when none is selected" is false on the test page, because second-number lies between them in document order, so Tab from first-number reaches second-number. Fix: replace with "Tab from second-number reaches only the selected operator, or the plus button when none is selected, and Tab from that operator leaves the group".
+    said s7 r3 plan-reviewer
+    said s22 r6 plan-reviewer
+  F60 review [open] No test checks that parseNumber('e') gives notNumber; add that case, since the statement names it. The code already returns notNumber for it.
+    said s29 dev-app-arithmetic/p1 reviewer
+    asked test-app-arithmetic/p1 tests-author:test-app-arithmetic (enhancement)
+  F62 review [open] no passing test checks that mark('first', message) puts the message in first-message and leaves second-message unchanged; the existing mark test only exercises the second field, so add a first-field assertion to tests/app-fields.test.mjs
+    said s31 dev-app-fields/p1 reviewer
+    asked test-app-fields/p1 tests-author:test-app-fields (enhancement)
+  F63 review [open] Where: acceptance line "With focus in first-number, typing '-' leaves the field text unchanged", and the example "first-number value unchanged".
+    said s32 test-app-operators/p1 tests-author
+    said s34 dev-app-operators/p1 author
+  F68 review [open] No passing test sets a mark before Escape; the operator-button Escape test checks a result and a selected operator only, so the mark-clearing part of a6 is unverified.
+    said s37 dev-app-entry/p1 reviewer
+    said s40 dev-app-entry/p2 reviewer
+    asked test-app-entry/p1 tests-author:test-app-entry (enhancement)
+  F69 review [open] No test observes the arithmetic call; the "1,000 with Plus" test only checks that the result line still shows the prompt, which is indirect evidence that compute was not reached.
+    said s38 dev-app-entry/p1 reviewer
+    said s41 dev-app-entry/p2 reviewer
+    asked test-app-entry/p1 tests-author:test-app-entry (enhancement)
+  F72 review [open] tests/app-entry.test.mjs, test "Escape after a result, from an operator button...": the line `assert.equal(await active(page), 'times'.length ? await active(page) : '');` compares the active element with itself, so it never checks that focus is on an operator button before Escape. I cannot edit the test file, and src/app-entry.js is correct as written, so I have left it unchanged. The test owner should replace that line with `assert.equal(await page.eval(() => document.activeElement?.dataset.op ?? ''), 'times');`. This reads the focused button's data-op, which is 'times' after computeTimes clicks that button. Chrome focuses a button on click, so this should hold.
+    said s39 dev-app-entry/p2 author
+    asked test-app-entry/p1 tests-author:test-app-entry (enhancement)
+  F75 review [open] the operator-button Escape test asserts focus with a tautology and never checks that focus is on an operator button before Escape
+    said s42 dev-app-entry/p2 reviewer
+    asked test-app-entry/p1 tests-author:test-app-entry (enhancement)
+  F92 failing-test [open] "Tab from the first number reaches the second number" fails: not true within 3000 ms: () => document.activeElement?.id === 'first-number' | the page: /index.html; page errors: none; console: nothing; scripts loaded: /src/app-entry.js, /src/app-fields.js, /src/app-operators.js, /src/app-result.js, /src/app-arithmetic.js
+    asked dev-app-page/p3 referee (judged), came back
+    asked dev-app-page/p5 tests-author:test-app-page (tests sent back)
+  F94 failing-test [open] "first number focus outline is at least 3px and 3:1 in light" fails: not true within 3000 ms: () => document.activeElement?.id === 'first-number' | the page: /index.html; page errors: none; console: nothing; scripts loaded: /src/app-entry.js, /src/app-fields.js, /src/app-operators.js, /src/app-result.js, /src/app-arithmetic.js
+    asked dev-app-page/p3 referee (judged), came back
+    asked dev-app-page/p5 tests-author:test-app-page (tests sent back)
+  F98 review [done] Where: index.html, field layout. Why: the contract's markup has no wrapper around each field, but the `.fields` grid needs the label and message to sit in the same row as the input, beside the toggle. Without a wrapper, those items would auto-place outside the two named rows. Proposal: I wrap each label, input and message in `div.field` (data-field=first|second), which takes the grid area, and the toggle sits beside it. The input is therefore no longer a direct grid item. The DOM order, ids and attributes are unchanged. The planner should confirm this, or add the wrapper to the contract.
+    said s53 dev-app-page/p1 author
+    asked dev-app-page/p1 contract-owner:dev-app-page (question)
+  F106 review [done] Where: index.html, body layout. The contract asks for a centred body (flex, min-height 100vh). The layout test requires the toggles and operator buttons to stay in place when the result line grows from 3rem to 8rem. With vertical centring, the card grows upward by half the growth, so every box above the result line moves. I have kept the horizontal centring and top-aligned the card, so the boxes stay still. Proposal: the planner confirms that vertical centring is dropped, or that the result line's height is fixed.
+    said s54 dev-app-page/p3 author
+    asked dev-app-page/p3 contract-owner:dev-app-page (question)
+
+Possibly the same (alike in words, not joined):
+  F21 (r3): possibly F20
+  F58 (r7): possibly F16
+  F87 (test-app-page/p2): possibly F81
+  F89 (test-app-page/p3): possibly F81

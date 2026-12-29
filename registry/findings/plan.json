@@ -1,0 +1,10 @@
+{
+  "schema": "finding-type-1", "name": "plan", "version": 1,
+  "subject": "quoted-span",
+  "raisedBy": ["plan-reviewer"],
+  "restsOn": ["card-line"],
+  "holders": ["contract-owner", "arbitrator", "owner"],
+  "closedBy": ["card-line-changed"],
+  "mayAmend": ["card", "brief"],
+  "shownAs": "finding/plan"
+}

@@ -61,7 +61,7 @@ Done work lives in `git log`; retired docs live in [archive.md](archive.md).
 | [architecture/iterative-workflow.md](architecture/iterative-workflow.md) | Design review of one iterative plan, spike, critique and delegate loop (next major planning session) |
 | [architecture/kit-designer.md](architecture/kit-designer.md) | Design of a kit for making kits (Kit-Kit), proof by fixtures, and `unity/project@1` as the first project |
 | [architecture/loop-core.md](architecture/loop-core.md) | Build design of the loop and acceptance core: nine steps, increment A of the iterative workflow |
-| [architecture/findings.md](architecture/findings.md) | Design: one accountable record for everything raised (reviews, concerns, disputes, trials, validation): a pure core, types as data, and the replay of calc-haiku-full-17 to 22 |
+| [architecture/findings.md](architecture/findings.md) | One accountable record for everything raised, phase 1 built (reviews, concerns, disputes, trials, validation): a pure core, types as data, and the replay of calc-haiku-full-17 to 22 |
 | [architecture/development-evidence.md](architecture/development-evidence.md) | Formal obligation coverage, findings, consequences, dispositions and incremental discipline reviews |
 | [architecture/concepts.md](architecture/concepts.md) | **The one home of the model**: containment tree, the three axes (kit, process, executor), the term table with the word to use and the words retired, owns/references, the owner's decisions of 2026-12-16 |
 | [architecture/concept-review.md](architecture/concept-review.md) | Review of the concept model: containment tree, node types, kit processes, disciplines, term table and the node-types increment |

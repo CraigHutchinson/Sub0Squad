@@ -103,6 +103,7 @@ Replay, quality checks, proving blocks, scenarios, coverage, and utilities.
 
 - `prompts list` prints every embedded prompt (`registry/prompts/**.md`, [design](../architecture/prompt-sources.md)) with the value names its tags read, partials followed. `prompts show ID [--set NAME=TEXT]... [--set-list NAME=A,B]... [--flag NAME]...` renders one with those values; a missing value, a value no tag reads or an unknown prompt exits `1`.
 - `replay WF NODE` `[--seeds 1] [--think] [--decompose] [--fork] [--parallel 0] [--sequential-reason TEXT] [--engine PROFILE] [--max-tokens 3500] [--repair-turns 2] [--treatment baseline] [--stance baseline|specialist] [--accepted ITEM:FILE=PATH]...` — exits `0` if ≥1 variant passes, `1` if none, `2` setup error.
+- `replay findings WF|DIR|FILE` `[--extract FILE]` — what a finished run raised, how often again, who was asked, and the hand-offs the [findings](../architecture/findings.md) rules refuse. Reads the run's record and journal, calls no model and changes nothing; `--extract` writes the trimmed history it read (`run-history-1`), which it also takes in place of a workflow. Exits `0`, `1` when the extract cannot be written, `2` when the run cannot be read.
 - `qa DIR|WORKFLOW` — checks source tree or accepted outputs for duplication/long functions.
 - `recall WF words...` `[--item NODE] [--limit 20]` — searches conversations, replies, gate outputs, briefings.
 - `plan-lint FILE` `[--tps 5.0] [--slots 0] [--sigma 0.6]` — audits plan parallelism & critical path.

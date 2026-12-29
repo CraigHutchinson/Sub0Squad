@@ -73,7 +73,7 @@ void checkEmbedded()
     // What is compiled in is what is on disk, byte for byte, and nothing more or less.
     const fs::path registry = fs::path{SUB0SQUAD_SOURCE_DIR} / "registry";
     std::map<std::string, std::string> disk;
-    for (const char* root : {"kits", "parts", "fixtures", "prompts"})
+    for (const char* root : {"kits", "parts", "fixtures", "prompts", "findings"})
         for (const auto& e : fs::recursive_directory_iterator(registry / root))
             if (e.is_regular_file()) disk[e.path().lexically_relative(registry).generic_string()] = sub0platform::readFileText(e.path());
     for (const auto& e : fs::directory_iterator(registry / "processes"))

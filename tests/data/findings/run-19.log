@@ -1,0 +1,18 @@
+14 statements by models: 13 matters, 1 repeats
+20 more matters only a gate raised
+0 hand-offs: 0 came back, 0 of them from a holder that had it before
+4 turns within a loop (work tried again, findings taken, cards revised): 1 with nothing changed since the last answer
+0 requests answered: 0 closed by the harness with no evidence
+23 matters that ask for work are open at the end, 0 of them with nobody left to ask
+1 were closed on evidence: plan 1; 0 are ruled on and wait for it
+
+The first hand-off each invariant refuses, by finding:
+  F5 invariant 1, r3: plan revised to contract-owner:dev-app-controls refused: contract-owner:dev-app-controls answered it, and nothing that rested on has changed; next: arbitrator
+
+Matters raised again or handed on:
+  F5 plan [open] Its gate needs the real page ("tests/app-controls.test.mjs passes in full, including every test that needs the page") but deps are ["test-app-controls","dev-app-calc"], so it can run before index.html exists in its final form (dev-app-view writes it, and that item depends on dev-app-controls). Fix: add "dev-app-view" to dev-app-controls deps; remove "dev-app-controls" from deps of test-app-view and dev-app-view (the markup needs no controls code, only the script tag). The graph stays acyclic.
+    said s2 r2 plan-reviewer
+    said s5 r3 plan-reviewer
+
+Possibly the same (alike in words, not joined):
+  none
