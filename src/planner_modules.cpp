@@ -460,7 +460,8 @@ int planPerModule(PlanningRun& run)
             pair.kit = kitId;
             pair.items = {ti, di};
             for (auto& item : pair.items) std::erase_if(item.deps, [&](const std::string& d) { return d != testId; });
-            if (const auto ok = pair.validate(); !ok) return std::unexpected(ok.error());
+            const int modBudget = Plan::scaledCardBudget(Plan::kCardBudgetTokens, m.needs.size(), design->modules.size());
+            if (const auto ok = pair.validate(modBudget); !ok) return std::unexpected(ok.error());
             const bool usedByOthers = std::ranges::any_of(design->modules, [&](const DesignModule& other) {
                 return other.id != m.id && std::ranges::any_of(other.needs, [&](const std::string& need) { return need == m.id || m.id.starts_with(need + "."); }); });
             pair.scaffold = stubs;

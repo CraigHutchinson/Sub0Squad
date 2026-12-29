@@ -786,5 +786,36 @@ int main()
         const auto emptyProbs = checkWebScaffoldImports(p);
         CHECK(std::ranges::any_of(emptyProbs, [](const std::string& s) { return s.find("no export declarations") != std::string::npos; }));
     }
+    {   // Card budget scales smoothly with coordinator fan-in and project size, while keeping small/leaf projects strictly at base and capping at 2x base.
+        CHECK_EQ(Plan::scaledCardBudget(1500, 0, 1), 1500);
+        CHECK_EQ(Plan::scaledCardBudget(1500, 3, 6), 1500);
+        CHECK_EQ(Plan::scaledCardBudget(1500, 10, 12), 1500 + 7 * 60 + 6 * 20);
+        CHECK_EQ(Plan::scaledCardBudget(1500, 50, 50), 3000);   // capped at 2x base
+
+        Plan small = makePlan();
+        small.items[0].card.contract = std::string(1650 * 4, 'x');   // 1650 tokens on a small 2-item plan -> refused at 1500
+        CHECK(!small.validate().has_value());
+
+        Plan big;
+        big.task = "emberwake";
+        big.kit = "web/app@1";
+        for (int i = 0; i < 10; ++i) {
+            WorkItem ti; ti.id = "test-app-m" + std::to_string(i); ti.files = {"tests/m" + std::to_string(i) + ".test.mjs"}; ti.gate.tests = ti.files;
+            WorkItem di; di.id = "dev-app-m" + std::to_string(i); di.files = {"src/m" + std::to_string(i) + ".js"}; di.deps = {ti.id}; di.gate.tests = ti.files;
+            big.items.push_back(std::move(ti));
+            big.items.push_back(std::move(di));
+        }
+        WorkItem tIdx; tIdx.id = "test-app-index"; tIdx.files = {"tests/index.test.mjs"}; tIdx.gate.tests = tIdx.files;
+        tIdx.card.contract = std::string(1750 * 4, 'x');   // 1750 tokens: inherits dev-app-index's 10-dep fan-in + 11-module project scaling (budget 2020)
+        WorkItem dIdx; dIdx.id = "dev-app-index"; dIdx.files = {"src/index.js"}; dIdx.gate.tests = tIdx.files; dIdx.deps = {"test-app-index"};
+        for (int i = 0; i < 10; ++i) dIdx.deps.push_back("dev-app-m" + std::to_string(i));
+        big.items.push_back(tIdx);
+        big.items.push_back(dIdx);
+        CHECK(big.validate().has_value());
+
+        // Excessive coordinator card (> 2x base = 3000) is still refused.
+        big.items[big.items.size() - 2].card.contract = std::string(3100 * 4, 'x');
+        CHECK(!big.validate().has_value());
+    }
     return finish();
 }

@@ -92,9 +92,12 @@ struct PlanLimitation
 
 struct Plan
 {
-    static constexpr int kCardBudgetTokens = 1500;  ///< the size a work card is refused over: what the check enforces and what the planner is told
+    static constexpr int kCardBudgetTokens = 1500;  ///< base card size gate for leaf/small items; scales smoothly with fan-in and project size up to 2x
     static constexpr std::size_t kMaxStatements = 128;   ///< the most acceptance statements (or constraints) a list holds
     static constexpr std::size_t kStatementBytes = 400;  ///< the longest one, in bytes
+    /// Scaled per-item card token budget: keeps `base` for small/leaf items (<= 3 deps, <= 6 modules),
+    /// while loosening smoothly for high-fan-in coordinators and larger projects up to `2 * base`.
+    [[nodiscard]] static int scaledCardBudget(int base, std::size_t depCount, std::size_t moduleCount = 0);
     std::string task;
     std::string kit;                   ///< the root kit ("web/app@1")
     std::string project;               ///< project name

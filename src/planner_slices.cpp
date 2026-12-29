@@ -3,6 +3,7 @@
 #include "sub0squad/division.hpp"
 
 #include "sub0squad/design.hpp"
+#include "sub0squad/plan_checks.hpp"
 #include "sub0squad/planner.hpp"
 #include "sub0squad/prompts.hpp"
 
@@ -259,10 +260,16 @@ Judgement judge(agent::ModelCalls& model, EngineProfile engine, const std::strin
             out.raw += (out.sliced ? "## " + parts[i].name + "\n" : std::string{}) + reply->content + (out.sliced ? "\n" : "");
             out.said.dropped.insert(out.said.dropped.end(), said.dropped.begin(), said.dropped.end());
         }
-        // Two parts may find one thing; what one part says twice is left as it is said, as for a whole plan.
-        const auto earlier = out.said.findings;
-        for (PlanFinding& f : said.findings)
-            if (std::ranges::none_of(earlier, [&](const PlanFinding& had) { return had.item == f.item && had.text == f.text; })) out.said.findings.push_back(std::move(f));
+        // Two parts may find one thing (possibly worded slightly differently); what one part says twice is left as it is said, as for a whole plan.
+        const auto sevRank = [](std::string_view s) { return s == "blocking" ? 3 : s == "major" ? 2 : s == "minor" ? 1 : 0; };
+        const std::size_t earlierCount = out.said.findings.size();
+        for (PlanFinding& f : said.findings) {
+            auto dup = std::find_if(out.said.findings.begin(), out.said.findings.begin() + static_cast<std::ptrdiff_t>(earlierCount), [&](const PlanFinding& had) {
+                return had.item == f.item && (had.text == f.text || (had.category == f.category && sameMatter(had.text, f.text)));
+            });
+            if (dup == out.said.findings.begin() + static_cast<std::ptrdiff_t>(earlierCount)) out.said.findings.push_back(std::move(f));
+            else if (sevRank(f.severity) > sevRank(dup->severity)) *dup = std::move(f);
+        }
         unjudged = said.verdict == "none";
         revise = revise || said.verdict == "revise";
     }

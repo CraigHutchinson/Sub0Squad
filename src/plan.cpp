@@ -383,6 +383,14 @@ std::expected<void, std::string> validateContracts(const Plan& plan)
 }
 }  // namespace
 
+int Plan::scaledCardBudget(int base, std::size_t depCount, std::size_t moduleCount)
+{
+    if (base <= 0) return base;
+    const int fanInBonus = depCount > 3 ? static_cast<int>(depCount - 3) * 60 : 0;
+    const int projectBonus = moduleCount > 6 ? static_cast<int>(moduleCount - 6) * 20 : 0;
+    return std::min(base * 2, base + fanInBonus + projectBonus);
+}
+
 std::expected<void, std::string> Plan::validate(int cardBudgetTokens) const
 {
     const Plan& plan = *this;
@@ -407,14 +415,39 @@ std::expected<void, std::string> Plan::validate(int cardBudgetTokens) const
     const char* canvasTarget = std::getenv("SUB0SQUAD_CANVAS_TARGET");
     const bool regionsShare = plan.document == "shared" || (canvasTarget && std::string_view{canvasTarget} == "1");
     const auto holds = [](const std::string& outer, const std::string& inner) { return inner == outer || inner.starts_with(outer + "."); };
+    const auto baseMod = [](std::string_view id) -> std::string_view {
+        if (id.starts_with("dev-")) return id.substr(4);
+        if (id.starts_with("test-")) return id.substr(5);
+        return id;
+    };
+    std::set<std::string_view> distinctMods;
+    std::map<std::string_view, std::size_t> devExtDeps;
+    for (const auto& it : plan.items) {
+        const std::string_view mod = baseMod(it.id);
+        distinctMods.insert(mod);
+        if (it.id.starts_with("dev-")) {
+            const std::string pairedTest = "test-" + std::string{mod};
+            std::size_t ext = 0;
+            for (const auto& d : it.deps) if (d != pairedTest) ++ext;
+            devExtDeps[mod] = ext;
+        }
+    }
+    const std::size_t moduleCount = distinctMods.size();
     for (const auto& it : plan.items) {
         if (!validId(it.id)) return std::unexpected("invalid item id '" + it.id + "'");
         if (!ids.insert(it.id).second) return std::unexpected("duplicate item id '" + it.id + "'");
         if (it.complexity < 1 || it.complexity > 5) return std::unexpected("item '" + it.id + "': complexity must be 1..5");
         // a node with no files is a coordinator: it writes nothing, waits for its parts and runs its own level's tests over them (the V's ascent)
-        if (it.card.estimatedTokens() > cardBudgetTokens)
-            return std::unexpected("item '" + it.id + "': work card is about " + std::to_string(it.card.estimatedTokens()) + " tokens, over the budget of " + std::to_string(cardBudgetTokens) +
-                                   " (4 bytes a token over its context, contract, acceptance, notes and examples): cut at least " + std::to_string((it.card.estimatedTokens() - cardBudgetTokens) * 4) + " bytes");
+        const std::string_view mod = baseMod(it.id);
+        const std::string pairedTest = "test-" + std::string{mod};
+        std::size_t extDeps = 0;
+        for (const auto& d : it.deps) if (d != pairedTest) ++extDeps;
+        if (it.id.starts_with("test-"))
+            if (const auto dIt = devExtDeps.find(mod); dIt != devExtDeps.end()) extDeps = std::max(extDeps, dIt->second);
+        const int itemBudget = scaledCardBudget(cardBudgetTokens, extDeps, moduleCount);
+        if (it.card.estimatedTokens() > itemBudget)
+            return std::unexpected("item '" + it.id + "': work card is about " + std::to_string(it.card.estimatedTokens()) + " tokens, over the budget of " + std::to_string(itemBudget) +
+                                   " (4 bytes a token over its context, contract, acceptance, notes and examples): cut at least " + std::to_string((it.card.estimatedTokens() - itemBudget) * 4) + " bytes");
         if (it.gate.tests.empty()) return std::unexpected("item '" + it.id + "': a " + plan.kitOf(it) + " gate needs test files");
         for (const auto& t : it.gate.tests) if (!validPath(t)) return std::unexpected("item '" + it.id + "': bad gate test path '" + t + "'");
         for (const auto& t : it.card.include) if (!validPath(t)) return std::unexpected("item '" + it.id + "': bad include path '" + t + "'");
