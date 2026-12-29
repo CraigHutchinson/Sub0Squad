@@ -75,10 +75,10 @@ fs::path enhanced(const std::string& staleExpected)
     return d;
 }
 
-int validate(const fs::path& d, fake::Engine& engine, const char* rounds, const char* attempts = "1")
+int validate(const fs::path& d, fake::Engine& engine, const char* rounds, const char* attempts = "1", const char* profile = "")
 {
     gDrives = 0;
-    return runLlmValidator({"--workflow-dir", d.string(), "--request", "a page that says one", "--engine", engine.profile() + ",ctx=65536",
+    return runLlmValidator({"--workflow-dir", d.string(), "--request", "a page that says one", "--engine", engine.profile() + ",ctx=65536" + profile,
                             "--validation-rounds", rounds, "--repair-attempts", attempts, "--timeout", "30"});
 }
 
@@ -212,6 +212,18 @@ int main()
             CHECK(repairs[2].contains("# Edits Refused In Earlier Rounds") && repairs[2].contains("- not applied: "));
         }
         gDriven.clear();
+        removeTree(d);
+    }
+    {   // A hosted engine that answers 504 is asked by the engine client alone, three times in all: the validator does not multiply that.
+        const fs::path d = enhanced("1");
+        int audits = 0;
+        fake::Engine engine([&](const fake::Request& r, int) -> fake::Reply {
+            if (r.all().contains("VISUAL & UX REVIEWER")) return {"VISUAL_VERDICT: pass\n"};
+            ++audits;
+            return {.content = "upstream timed out", .status = 504};
+        });
+        CHECK_EQ(validate(d, engine, "1", "1", ",offmachine=1"), 2);
+        CHECK_EQ(audits, 3);
         removeTree(d);
     }
     return finish();

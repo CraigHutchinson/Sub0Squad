@@ -1113,6 +1113,10 @@ static int llmValidator(const std::vector<std::string>& args)
         for (const RefusedEdit& r : refusedEdits) notes += "- " + r.note + "\n";
         return notes;
     };
+    // A passing fault is the engine client's to ask again (chatCompleteMessages, for a hosted engine, where each asking may be paid for). Here a request is
+    // asked again only as a smaller one: one that did not fit, or one a server of this machine refused, at no cost, which may be for its size.
+    const auto askSmaller = [&](const std::vector<ChatMessage>& msgs) { return !engine->leavesMachine() || !replyBudget(*engine, msgs, 0).fits; };
+    const auto beforeAskingSmaller = [&](int netTry) { if (netTry > 0 && !engine->leavesMachine()) std::this_thread::sleep_for(seconds{3 * netTry}); };
     for (int round = 1; round <= validationRounds; ++round) {
         events::progress(round - 1, validationRounds + 1, std::format("integration/system test audit (round {})", round));
         const auto sources = readProductSources(project, kit.testSuffix);
@@ -1138,7 +1142,7 @@ static int llmValidator(const std::vector<std::string>& args)
             std::expected<ChatResult, std::string> auditReply = std::unexpected(std::string{"not run"});
             std::string user;
             for (int netTry = 0; netTry < 3 && !agent::providerStopped(); ++netTry) {
-                if (netTry > 0) std::this_thread::sleep_for(seconds{3 * netTry});
+                beforeAskingSmaller(netTry);
                 const auto sourcesAt = [&](std::size_t room) { return "# Assembled Product Sources\n" + productSources(sources, driveText, room, measured.charsPerToken); };
                 const auto documentAt = [&](const std::string& whole) { return [&whole, &measured](std::size_t room) { return fitText(whole, measured.chars(room)) + "\n\n"; }; };
                 const std::string head = "# Request\n" + request + "\n\n# Kit\n" + kit.id.str() + " (testSuffix: " + kit.testSuffix + ")\n" + kitBrief(kit) + "\n" + supplied + "\n";
@@ -1180,7 +1184,7 @@ static int llmValidator(const std::vector<std::string>& args)
                 const std::vector<ChatMessage> auditMsgs{{"system", renderPrompt("validator/test-audit-system", surfaceWords)}, {"user", user}};
                 auditReply = model.ask(*engine, auditMsgs, {std::format("call/validator/audit/r{}", round), std::format("validator audit r{}", round), "validator",
                                                             std::format("audit-r{}", round), "validator", 1, calls}, replyLimit(*engine, auditMsgs), timeoutSec);
-                if (auditReply) break;
+                if (auditReply || !askSmaller(auditMsgs)) break;
             }
             if (!auditReply) {
                 std::println(stderr, "llm-validate: audit round {}: {}", round, auditReply.error());
@@ -1380,7 +1384,7 @@ static int llmValidator(const std::vector<std::string>& args)
             std::expected<ChatResult, std::string> repReply = std::unexpected(std::string{"not run"});
             const agent::TokenScale measured = tokenScaleOf(curSources);
             for (int netTry = 0; netTry < 3 && !agent::providerStopped(); ++netTry) {
-                if (netTry > 0) std::this_thread::sleep_for(seconds{3 * netTry});
+                beforeAskingSmaller(netTry);
                 // Cache-friendly layout: stable prefix FIRST (request, brief, the sources by path, the test files), volatile diagnostics LAST (project checks,
                 // drive report, failing tests, reads, attempt note) so the prompt cache hits across retries.
                 const std::string briefText = brief.empty() ? std::string{} : "# Design Brief (what the product must do)\n" + brief;
@@ -1423,7 +1427,7 @@ static int llmValidator(const std::vector<std::string>& args)
                 const std::vector<ChatMessage> repMsgs{{"system", renderPrompt("validator/repair-system", surfaceWords)}, {"user", user, tryImgs}};
                 repReply = model.ask(*engine, repMsgs, {std::format("call/validator/repair/r{}-a{}", round, attempt), std::format("validator repair r{} a{}", round, attempt),
                                                         "validator", std::format("repair-r{}-a{}", round, attempt), "validator", attempt, calls}, replyLimit(*engine, repMsgs), timeoutSec);
-                if (repReply) break;
+                if (repReply || !askSmaller(repMsgs)) break;
             }
             if (!repReply) {
                 std::println(stderr, "llm-validate: repair r{} a{}: {}", round, attempt, repReply.error());
