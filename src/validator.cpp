@@ -834,7 +834,7 @@ static int llmValidator(const std::vector<std::string>& args)
 
     int calls = 0;
     // What a turn may hold, and what its sources may take of it: a third, so the failures, the tests and the reads always have the rest.
-    const std::size_t turnRoom = turnBudget(engine->contextTokens, maxTokens), sourceRoom = turnRoom / 3;
+    const std::size_t turnRoom = turnBudget(*engine, maxTokens), sourceRoom = turnRoom / 3;
     std::optional<agent::TokenScale> scale;   // the engine's characters per token, measured once when a turn first needs it
     const auto tokenScaleOf = [&](const std::map<std::string, std::string>& sources) {
         if (!scale) {

@@ -5,6 +5,7 @@
 #include "kit_run.hpp"
 #include "recorded.hpp"
 #include "sub0platform/file.hpp"
+#include "sub0squad/composer.hpp"
 #include "sub0squad/plan.hpp"
 #include "sub0squad/runner.hpp"
 #include "sub0squad/validator.hpp"
@@ -212,6 +213,49 @@ int main()
             CHECK(repairs[2].contains("# Edits Refused In Earlier Rounds") && repairs[2].contains("- not applied: "));
         }
         gDriven.clear();
+        removeTree(d);
+    }
+    {   // A validation killed during any of its calls is run again and makes only the calls it had not been answered, each as it was.
+        const fs::path d = enhanced("1"), killed = fs::path(d.string() + "-killed");
+        gDriven = "check opens: FAIL (the button did nothing)\n";
+        std::vector<std::string> asked;
+        bool keep = true;
+        const auto run = [&] {
+            fake::Engine engine([&](const fake::Request& r, int n) -> fake::Reply {
+                if (keep) fs::copy(d, killed / std::to_string(n), fs::copy_options::recursive);   // the disk as a kill here leaves it: n calls answered
+                asked.push_back(r.all());
+                if (r.all().contains("VISUAL & UX REVIEWER")) return {"VISUAL_VERDICT: pass\n"};
+                if (r.all().contains("CHECK JUDGE")) return {"The check stands."};
+                if (!r.all().contains("REPAIR ENGINEER")) return {"CONVERGED"};
+                return {"=== EDIT: src/one.js ===\n<<<<<<< SEARCH\nno such text\n=======\nother\n>>>>>>> REPLACE\n=== END EDIT ===\n"};
+            });
+            asked.clear();
+            CHECK_EQ(validate(d, engine, "2", "3", ",offmachine=1"), 1);
+            return asked;
+        };
+        fs::create_directories(killed);
+        const std::vector<std::string> full = run();
+        keep = false;
+        CHECK(full.size() > 3);
+        for (std::size_t n = 1; n < full.size(); ++n) {
+            removeTree(d);
+            fs::copy(killed / std::to_string(n), d, fs::copy_options::recursive);
+            const auto again = run();
+            const std::vector<std::string> missing(full.begin() + static_cast<std::ptrdiff_t>(n), full.end());
+            CHECK_EQ(again.size(), missing.size());
+            CHECK(again == missing);
+        }
+        gDriven.clear();
+        removeTree(killed);
+        removeTree(d);
+    }
+    {   // Under a price step a turn is composed to the step, not to the window.
+        const fs::path d = enhanced("1");
+        fake::Engine engine([](const fake::Request& r, int) -> fake::Reply {
+            return {r.all().contains("VISUAL & UX REVIEWER") ? "VISUAL_VERDICT: pass\n" : "CONVERGED"};
+        });
+        CHECK_EQ(validate(d, engine, "1", "1", ",step=30000"), 0);
+        CHECK(sub0platform::readFileText(d / "validator/compose.ndjson").contains("\"budget\":" + std::to_string(turnBudget(30000, 0)) + ","));
         removeTree(d);
     }
     {   // A hosted engine that answers 504 is asked by the engine client alone, three times in all: the validator does not multiply that.

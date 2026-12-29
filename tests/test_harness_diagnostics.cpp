@@ -205,6 +205,48 @@ int main()
         }
         removeTree(d);
     }
+    {   // a job killed after any of its calls is run again and makes only the calls it had not been answered, each as it was; one that returned asks afresh
+        const fs::path d = makeTempDir("killed-job"), replies = d / "replies" / "w", killed = d / "killed";
+        fs::create_directories(killed);
+        constexpr int kCalls = 4;
+        // Each question holds the answer before it, as a role's does, so a reply given out of turn changes every request after it.
+        std::vector<std::string> asked;
+        const auto job = [&](const std::function<void(int)>& after) {
+            fake::Engine engine([](const fake::Request& r, int) -> fake::Reply { return {"after " + r.last()}; });
+            const auto profile = *EngineProfile::parse(engine.profile() + ",offmachine=1");
+            asked.clear();
+            {
+                agent::ModelCalls calls(d, "w");
+                std::string last = "go";
+                for (int i = 0; i < kCalls; ++i) {
+                    const auto got = calls.ask(profile, {{"user", std::to_string(i) + ": " + last}}, {"call/x/" + std::to_string(i), "x", "x", "", "validator", 1, i}, 200, 30);
+                    CHECK(got.has_value());
+                    last = got ? got->content : std::string{};
+                    after(i + 1);
+                }
+            }
+            for (const auto& r : engine.requests()) asked.push_back(r.messages.back().second);
+            return asked;
+        };
+        // What is on disk when the job is killed: its replies as they stand after `n` calls, with the job still open.
+        const auto full = job([&](int n) { fs::copy(replies, killed / std::to_string(n), fs::copy_options::recursive); });
+        CHECK_EQ(full.size(), std::size_t{kCalls});
+        CHECK(job([](int) {}) == full);   // it returned, so the next job pays for its own answers
+        for (int n = 1; n <= kCalls && full.size() == kCalls; ++n) {
+            fs::remove_all(replies);
+            fs::copy(killed / std::to_string(n), replies, fs::copy_options::recursive);
+            CHECK(job([](int) {}) == std::vector<std::string>(full.begin() + n, full.end()));
+        }
+        fs::remove_all(replies);   // killed twice: the second job is killed too, after a call of its own
+        fs::copy(killed / "1", replies, fs::copy_options::recursive);
+        (void)job([&](int n) {
+            if (n == 3) fs::copy(replies, killed / "again", fs::copy_options::recursive);
+        });
+        fs::remove_all(replies);
+        fs::copy(killed / "again", replies, fs::copy_options::recursive);
+        CHECK(job([](int) {}) == std::vector<std::string>(full.begin() + 3, full.end()));
+        removeTree(d);
+    }
     setDiagnostics(true);
     {   // what makes two refusals the same one can be less than their text (an error that moved down a line), and each section has its own run
         const fs::path d = makeTempDir("diag-same");

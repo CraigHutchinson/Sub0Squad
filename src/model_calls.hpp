@@ -87,14 +87,16 @@ class ModelCalls
 public:
     /// `workflowDir` holds the run's `store/`; `writerName` names this job's segment in it.
     ModelCalls(const std::filesystem::path& workflowDir, const std::string& writerName);
+    /// The role has returned: a job run after it asks afresh, unless a call was lost.
+    ~ModelCalls();
 
     /// One completion. With harness diagnostics on (harness_diagnostics.hpp), the call is asked for harness reports, which are taken out of the reply
-    /// before it is returned and recorded with the run, as is a reply cut off at its limit. After a job of the same writer lost a call to the engine, a request identical to one already answered gets that answer without a call.
+    /// before it is returned and recorded with the run, as is a reply cut off at its limit. After a job of the same writer lost a call to the engine, or was killed with a hosted call made, a request identical to one already answered gets that answer without a call.
     /// `also` sees the stream beside the live feed; `guard` may cancel it.
     [[nodiscard]] std::expected<ChatResult, std::string> ask(const EngineProfile& engine, const std::vector<ChatMessage>& messages, const ModelCall& call, int maxTokens,
                                                              int timeoutSec, const DeltaSink& also = {}, const StreamGuard& guard = {});
-    /// Whether this job repeats one that lost a call, and so is given that job's replies.
-    [[nodiscard]] bool resuming() const { return !lost_.empty(); }
+    /// Whether this job repeats one that lost a call or was killed, and so is given that job's replies.
+    [[nodiscard]] bool resuming() const { return killed_ || !lost_.empty(); }
     /// The name a request is kept under, for `askAgain`.
     [[nodiscard]] std::string requestName(const EngineProfile& engine, const std::vector<ChatMessage>& messages, int maxTokens) const;
     /// The job ends because the replies to `requests` (`requestName`), in the order asked, judged nothing. To the next job they are what a lost call is: it is
@@ -113,13 +115,19 @@ public:
     [[nodiscard]] long completionTokens() const;
 
 private:
+    /// Marks the job open before its first hosted call; under `mutex_`.
+    void open();
+
     std::filesystem::path storeDir_;
     std::string document_;
     std::unique_ptr<RunStoreWriter> writer_;
-    /// Replies kept per request, so a job run again after an engine fault (a used-up cap, a timeout) is not charged twice for what it already had.
+    /// Replies kept per request, so a job run again after an engine fault (a used-up cap, a timeout) or a kill is not charged twice for what it already had.
     std::filesystem::path replies_;
-    std::set<std::filesystem::path> earlier_;   ///< the replies a job before this one left when a call failed, each given once
+    std::set<std::filesystem::path> earlier_;   ///< the replies a job before this one left when a call failed or it was killed, each given once
     std::set<std::filesystem::path> lost_;      ///< the markers of the calls it lost
+    bool killed_ = false;                       ///< the job before this one never returned
+    bool open_ = false;                         ///< the marker of an unreturned job stands
+    std::map<std::string, int> answered_;       ///< how often this job has been answered each request
     mutable std::mutex mutex_;
     CallUsage usage_;
     std::filesystem::path workflowDir_;

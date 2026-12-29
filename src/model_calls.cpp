@@ -20,6 +20,8 @@ namespace {
 constexpr const char* kLost = "lost-";
 /// A reply of a step that is finished once answered (`ModelCall::keep`).
 constexpr const char* kPassed = "passed-";
+/// Stands from a job's first hosted call until its role returns (`~ModelCalls`): a job that finds it follows one that was killed, so lost every call it had not kept.
+constexpr const char* kOpen = "open";
 
 /// What makes two requests the same one; the seed is not part of it.
 std::string requestKey(const EngineProfile& engine, const std::vector<ChatMessage>& messages, int maxTokens)
@@ -52,6 +54,9 @@ void recordRefusal(RunStoreWriter& writer, const std::filesystem::path& storeDir
     recordActivityTouch(&writer, "harness", "squad-harness", "harness", call.part, call.section, call.attempt, key,
                         "refused", "refused", refusal.path, "", 0, 0, refusal.path.empty() ? call.part : "", refusal.reason);
 }
+
+/// The file of the `n`th time a job is answered one request: a question asked again in a later round has its own reply.
+std::string nthName(const std::string& key, int n) { return n == 1 ? key : key + "." + std::to_string(n); }
 
 std::string runOf(const ModelCall& call) { return call.part + "\n" + call.section; }
 
@@ -134,11 +139,35 @@ ModelCalls::ModelCalls(const std::filesystem::path& workflowDir, const std::stri
 {
     std::error_code ec;
     std::set<std::filesystem::path> replies;
-    for (std::filesystem::directory_iterator it(replies_, ec), end; !ec && it != end; it.increment(ec))
-        (it->path().filename().string().starts_with(kLost) ? lost_ : replies).insert(it->path());
-    if (!lost_.empty()) earlier_ = std::move(replies);
+    for (std::filesystem::directory_iterator it(replies_, ec), end; !ec && it != end; it.increment(ec)) {
+        const std::string name = it->path().filename().string();
+        if (name == kOpen) open_ = killed_ = true;
+        else (name.starts_with(kLost) ? lost_ : replies).insert(it->path());
+    }
+    if (resuming()) earlier_ = std::move(replies);
     // The slot of the job's lease, so the portal can show a slot's activity on the node that raised it.
     if (const char* slot = std::getenv("SUB0SQUAD_LEASE_INDEX"); slot && *slot) events::metric("engine.slot", static_cast<double>(std::atoi(slot)));
+}
+
+ModelCalls::~ModelCalls()
+{
+    std::error_code ec;
+    if (open_) std::filesystem::remove(replies_ / kOpen, ec);
+}
+
+void ModelCalls::open()
+{
+    if (open_) return;
+    std::error_code ec;
+    std::filesystem::create_directories(replies_, ec);
+    // The job before this one ended by itself: what it was answered is not this job's, should this one be killed. A step it finished stays (`ModelCall::keep`).
+    if (lost_.empty()) {
+        std::vector<std::filesystem::path> old;
+        for (std::filesystem::directory_iterator it(replies_, ec), end; !ec && it != end; it.increment(ec))
+            if (!it->path().filename().string().starts_with(kPassed)) old.push_back(it->path());
+        for (const auto& file : old) std::filesystem::remove(file, ec);
+    }
+    open_ = sub0platform::writeFile(replies_ / kOpen, "").has_value();
 }
 
 std::expected<ChatResult, std::string> ModelCalls::ask(const EngineProfile& engine, const std::vector<ChatMessage>& messages, const ModelCall& call, int maxTokens,
@@ -152,7 +181,8 @@ std::expected<ChatResult, std::string> ModelCalls::ask(const EngineProfile& engi
     if (diagnostics) asked = withHarnessDiagnostics(messages);
     const std::vector<ChatMessage>& sent = diagnostics ? asked : messages;
     const std::string key = requestKey(engine, sent, maxTokens);
-    const std::filesystem::path kept = replies_ / key, lost = replies_ / (kLost + key), passed = replies_ / (kPassed + key);
+    std::filesystem::path kept, lost;
+    const std::filesystem::path passed = replies_ / (kPassed + key);
     std::unique_ptr<LiveFeedWriter> feed;
     {
         const std::scoped_lock lock(mutex_);
@@ -169,6 +199,9 @@ std::expected<ChatResult, std::string> ModelCalls::ask(const EngineProfile& engi
             return before;
         };
         if (std::error_code ec; call.keep && std::filesystem::exists(passed, ec)) return again(passed);
+        const std::string name = nthName(key, ++answered_[key]);   // given back below if the call gets no answer
+        kept = replies_ / name;
+        lost = replies_ / (kLost + name);
         if (std::error_code ec; paid && !earlier_.empty()) {
             if (earlier_.erase(kept) != 0) return again(kept);
             // The run is past what was lost: what fails from here on is not replayed by the next job.
@@ -181,8 +214,13 @@ std::expected<ChatResult, std::string> ModelCalls::ask(const EngineProfile& engi
         std::string why = std::format("the request does not fit engine '{}': about {} prompt tokens and a margin of {} in a window of {}; nothing was sent",
                                       engine.name, fit.promptEstimate, fit.margin, engine.contextTokens);
         const std::scoped_lock lock(mutex_);
+        --answered_[key];
         recordVerdictInStore(writer_.get(), storeDir_, call.part, call.section, call.attempt, call.turn, why);
         return std::unexpected(std::move(why));
+    }
+    if (paid) {
+        const std::scoped_lock lock(mutex_);
+        open();
     }
     ChatResult spent;
     auto reply = chatCompleteMessages(engine, sent, maxTokens, timeoutSec, combineDeltaSinks(also, feed->deltaSink()), guard, &spent);
@@ -192,6 +230,7 @@ std::expected<ChatResult, std::string> ModelCalls::ask(const EngineProfile& engi
     std::error_code ec;
     if (paid || call.keep) std::filesystem::create_directories(replies_, ec);
     if (!reply) {
+        --answered_[key];
         if (paid) (void)sub0platform::writeFile(lost, reply.error() + "\n");
         noteEngineError(reply.error(), call.title);
         if (providerStop(reply.error()) == FailureClass::providerRefused) {   // declined, and paid for: counted with what it says it cost
@@ -235,12 +274,13 @@ void ModelCalls::askAgain(const std::vector<std::string>& requests)
     const std::scoped_lock lock(mutex_);
     std::error_code ec;
     bool marked = false;   // one marker: it goes when its request, the first the next job has no reply to, is answered
-    for (const std::string& request : requests) {
-        if (!std::filesystem::exists(replies_ / request, ec)) continue;
-        if (marked) std::filesystem::remove(replies_ / request, ec);
-        else std::filesystem::rename(replies_ / request, replies_ / (kLost + request), ec);
-        marked = true;
-    }
+    for (const std::string& request : requests)
+        for (int n = 1; std::filesystem::exists(replies_ / nthName(request, n), ec); ++n) {
+            const std::string name = nthName(request, n);
+            if (marked) std::filesystem::remove(replies_ / name, ec);
+            else std::filesystem::rename(replies_ / name, replies_ / (kLost + name), ec);
+            marked = true;
+        }
 }
 
 void ModelCalls::verdict(const ModelCall& call, const std::string& text)
