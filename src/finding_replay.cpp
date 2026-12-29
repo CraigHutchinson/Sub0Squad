@@ -2,7 +2,6 @@
 
 #include "sub0canvas/content_id.hpp"
 #include "sub0squad/plan.hpp"
-#include "sub0squad/plan_checks.hpp"
 #include "sub0squad/supplied.hpp"
 #include "text_util.hpp"
 
@@ -236,7 +235,14 @@ private:
                 askedFor_.insert(name);   // once it asked, that it no longer does is a change
                 out[name] = {sub0canvas::contentId(lines), toString(Actor{"contract-owner", owner})};
             }
-        if (out.empty()) if (const auto card = cards_.find(node); card != cards_.end()) out["card-line/" + node] = {card->second.id, toString(Actor{"contract-owner", node})};
+        if (out.empty()) {
+            if (const auto card = cards_.find(node); card != cards_.end()) out["card-line/" + node] = {card->second.id, toString(Actor{"contract-owner", node})};
+            else if (!cards_.empty()) {   // filed on no card: it is about the plan as a whole
+                std::string all;
+                for (const auto& [owner, held] : cards_) all += held.id + "\n";
+                out["card-line"] = {sub0canvas::contentId(all), {}};
+            }
+        }
         if (test) {
             // A test written again measures something else: the change is its author's doing, not something learned of the work.
             const std::string name = test->file + " " + test->title;
@@ -443,17 +449,16 @@ private:
                 return entry(FindingEvent::check, holder, "the card was written again", {plan});
             });
         }
-        HistoryEvent round;
-        round.key = plan;
-        shown("card-line-changed", round, "the words it quotes no longer stand",
-              [&](const FindingRecord& record) { return subjectOf(record, MarkKind::span, [&](const std::string& words) { return askedForBy({{MarkKind::span, words}}).empty(); }); });
     }
 
     void said(const HistoryEvent& event)
     {
         if (std::ranges::none_of(types_, [&](const auto& type) { return std::ranges::contains(type.second.raisedBy, event.by); })) { ++out_.untyped; return; }
         const bool plan = event.by == "plan-reviewer";
-        std::vector<Mark> marks = plan ? priorIn(event.text) : std::vector<Mark>{};
+        // By the id the reviewer was shown; a run from before findings had one says it in its words, if at all.
+        const auto shownAs = planIds_.find(event.id);
+        std::vector<Mark> marks = !plan ? std::vector<Mark>{} : event.id.empty() ? priorIn(event.text)
+                                : shownAs != planIds_.end() ? std::vector<Mark>{markOf(out_.findings.all()[shownAs->second].id)} : std::vector<Mark>{};
         const std::vector<HistoryTest> tests = testsMeant(event);
         for (const HistoryTest& test : tests) for (Mark& mark : marksOf(test)) marks.push_back(std::move(mark));
         if (event.trace.starts_with('a')) marks.push_back({MarkKind::statement, event.node + " " + event.trace + " " + event.name});
@@ -463,16 +468,22 @@ private:
         FindingEntry given = entry(FindingEvent::raise, {event.by, event.node}, event.text, {event.key});
         given.disposition = event.severity == "decline" ? Disposition::declined
                           : event.severity == "minor" || event.severity == "register" || event.name == "better-idea" ? Disposition::registered : Disposition::now;
-        const bool acted = given.disposition == Disposition::now;
+        const bool overruled = event.severity == "overruled";   // the harness had refused the revision it asks for
+        const bool acted = given.disposition == Disposition::now && !overruled;
         given.grounds = groundsOf(marks, event.node);
         given.marks = std::move(marks);
         const FindingType* type = typeFor(types_, event.by, given.marks);
         if (!type) { ++out_.untyped; return; }
         ReplayedStatement statement{.by = event.by, .where = plan ? std::format("r{}", event.pass) : whereOf(event), .text = event.text};
-        if (!out_.findings.find(type->name, given.marks))
-            for (const ReplayedStatement& before : out_.statements)
-                if (sameMatter(before.text, event.text)) { statement.possibly = out_.findings.all()[before.finding].id; break; }
+        const std::string key = given.key;
         statement.finding = raise(*type, std::move(given));
+        if (const FindingRecord& record = out_.findings.all()[statement.finding]; record.first().key == key) statement.possibly = record.possibly;
+        if (plan && !event.id.empty()) planIds_.emplace(event.id, statement.finding);
+        if (overruled) {
+            FindingEntry fixed = entry(FindingEvent::withdraw, {"harness", ""}, "the harness refused the revision it asks for", {event.key});
+            fixed.closing = kFixedByHarness;
+            out_.findings.tell(statement.finding, std::move(fixed));
+        }
         for (const std::string& owner : event.owners) ++owners_[statement.finding][owner];
         statement.repeat = std::ranges::contains(out_.statements, statement.finding, &ReplayedStatement::finding);
         if (plan) {
@@ -481,6 +492,26 @@ private:
         }
         out_.statements.push_back(std::move(statement));
         actedOn_.push_back(acted);
+    }
+
+    /// What the plan reviewer answers of a finding it was shown. `open`, or one that another part of the same review says is there, is among the round's
+    /// findings already. A withdrawal nobody's return led to is its reading of the plan too: it no longer holds the finding.
+    void prior(const HistoryEvent& event)
+    {
+        const auto known = planIds_.find(event.id);
+        if (event.name == "open" || known == planIds_.end() || std::ranges::contains(thisRound_, known->second)) return;
+        const std::size_t finding = known->second;
+        const FindingRecord record = out_.findings.all()[finding];
+        if (event.name == "withdrawn") {
+            FindingEntry back = entry(FindingEvent::withdraw, record.first().by, event.text, {event.key});
+            back.grounds = groundsNow(finding);
+            if (!out_.findings.tell(finding, std::move(back))) return;
+        }
+        FindingEntry closed = entry(FindingEvent::close, {"plan-reviewer", ""}, event.text, {event.key});
+        closed.closing = "raiser-resolved";
+        closed.subject = toString(markOf(record.id));
+        closed.grounds = groundsNow(finding);
+        out_.findings.tell(finding, std::move(closed));
     }
 
     void gate(const HistoryEvent& event)
@@ -661,6 +692,7 @@ private:
     std::vector<bool> actedOn_;                       ///< beside `out_.statements`: it asked for work
     std::map<std::string, std::set<std::size_t>> requests_, planWork_;
     std::vector<std::size_t> lastRound_, thisRound_;
+    std::map<std::string, std::size_t> planIds_;      ///< the plan review's own ids (`F3`), and the finding each names
     std::set<std::string> changedCards_, askedFor_;
     std::map<std::string, std::string> guidance_;
     std::optional<HistoryEvent> disputedBy_;
@@ -673,6 +705,7 @@ void Replayer::tellEvent(const HistoryEvent& event)
         {"card", &Replayer::card},           {"reviewed", &Replayer::reviewed},   {"said", &Replayer::said},       {"gate", &Replayer::gate},
         {"ruled", &Replayer::ruled},         {"contract", &Replayer::contract},   {"guided", &Replayer::guided},   {"requested", &Replayer::requested},
         {"replied", &Replayer::replied},     {"decided", &Replayer::decided},     {"met", &Replayer::met},
+        {"prior", &Replayer::prior},
     };
     const auto adapter = std::ranges::find(kAdapters, event.kind, &Adapter::kind);
     if (adapter != std::end(kAdapters)) (this->*adapter->tell)(event);

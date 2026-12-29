@@ -27,7 +27,8 @@ struct HistoryTest
 ///
 /// | `card`      | a card or design text as it stands from here on: `node` (or `brief`, `design`), `id`, `files`, `lines` (those a statement quotes) |
 /// | `reviewed`  | a round of the plan review begins: `pass` its number                                                                  |
-/// | `said`      | a model's statement: `by` its role, `node`, `pass`, `name` its kind or question, `anchor`, `trace`, `text`, `severity`, `owners` |
+/// | `said`      | a model's statement: `by` its role, `node`, `pass`, `name` its kind or question, `anchor`, `trace`, `text`, `severity`, `owners`; `id` the plan review's own of the finding |
+/// | `prior`     | the plan reviewer's answer to a finding it was shown: `id`, `name` resolved, withdrawn or open, `text` why, `pass`       |
 /// | `met`       | a review found a statement of the node's contract met and had no finding on it: `id` the statement, `name` `test` when it cites one |
 /// | `gate`      | a pass was judged: `name` pass or fail, `tests` that failed, `passed` those that passed and failed at another time       |
 /// | `ruled`     | the judge of tests on trial: `name` the ruling (empty: it made none), `tests` the one, `id` that of the test put in its place |

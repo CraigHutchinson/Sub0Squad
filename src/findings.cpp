@@ -1,6 +1,7 @@
 #include "sub0squad/findings.hpp"
 
 #include "json_util.hpp"
+#include "sub0squad/plan_checks.hpp"
 #include "sub0squad/prompts.hpp"
 #include "sub0squad/registry_files.hpp"
 
@@ -49,7 +50,8 @@ constexpr EvidenceWord kEvidence[] = {
     {"test-passed", MarkKind::testId, "gate", "gate"},                        // the same test passed
     {"ruled-test-replaced", MarkKind::testId, "gate", "gate", true},          // the test a ruling put in its place passed
     {"statement-met", MarkKind::statement, "reviewer", "reviewer"},           // a later review found the statement met
-    {"card-line-changed", MarkKind::span, "harness", "plan-reviewer"},        // the words it quotes no longer stand
+    {"raiser-resolved", MarkKind::finding, "plan-reviewer", "plan-reviewer", false, true},   // its reviewer, asked by its id, says the plan no longer has it
+    {"carried-resolved", MarkKind::finding, "reviewer", "reviewer", false, true, true},      // the review of the node that carried it says so of the work
 };
 
 struct AmendWord { std::string_view name; };
@@ -144,20 +146,39 @@ std::optional<FindingRefusal> heardAlready(const FindingType& type, const Findin
                                       told.voided ? "the edit was refused" : measured ? "has looked again since the measurement changed; no text has" : "nothing that rested on has changed")};
 }
 
-/// Whether `entry` is the measurement that closes findings of the type failing again.
-bool failsAgain(const FindingType& type, const FindingEntry& entry)
+/// Whether `entry` is the measurement that closes findings of the type failing again; `measured` leaves out what is a reading of the finding.
+bool failsAgain(const FindingType& type, const FindingEntry& entry, bool measured = false)
 {
-    return !entry.evidence.empty() && std::ranges::any_of(type.closedBy, [&](const std::string& name) { return evidenceWord(name)->raisedBy == entry.by.role; });
+    return !entry.evidence.empty() && std::ranges::any_of(type.closedBy, [&](const std::string& name) {
+        const EvidenceWord& row = *evidenceWord(name);
+        return row.raisedBy == entry.by.role && !(measured && row.whole);
+    });
+}
+
+/// Whether a raise opens again what the entry `decided` had settled.
+bool opensAgain(const FindingType& type, const FindingRecord& record, std::size_t decided, const FindingEntry& raise)
+{
+    if (record.history[decided].entry.closing == kFixedByHarness) return failsAgain(type, raise, true);
+    return groundsChanged(type, record, decided) || failsAgain(type, raise);
+}
+
+/// Whether `by` raised the finding, measures its type, and the last answer to it before the entry just added is a return.
+bool mayTakeBack(const FindingType& type, const FindingRecord& record, const Actor& by)
+{
+    if (record.first().by != by || std::ranges::none_of(type.closedBy, [&](const std::string& name) { return evidenceWord(name)->shownBy == by.role; })) return false;
+    const auto last = std::find_if(record.history.rbegin() + 1, record.history.rend(), [](const ToldEntry& t) { return stands(t) && isAnswer(t.entry.event); });
+    return last != record.history.rend() && last->entry.event == FindingEvent::giveBack;
 }
 
 bool before(const FindingEntry& a, const FindingEntry& b) { return std::tie(a.at, a.key) < std::tie(b.at, b.key); }
 
-bool toBeActedOn(Disposition disposition) { return disposition == Disposition::now || disposition == Disposition::askParent; }
+bool toBeActedOn(Disposition disposition) { return disposition == Disposition::now || disposition == Disposition::askParent || disposition == Disposition::carried; }
 
-/// The stronger of two dispositions: one that must be acted on is not made less by a later raise that would only register it.
+/// The stronger of two dispositions: one that must be acted on is not made less by a later raise that would only register it, nor a carried one taken from
+/// its author by being raised again.
 Disposition stronger(Disposition a, Disposition b)
 {
-    constexpr auto rank = [](Disposition d) { return d == Disposition::now ? 3 : d == Disposition::askParent ? 2 : d == Disposition::registered ? 1 : 0; };
+    constexpr auto rank = [](Disposition d) { return d == Disposition::carried ? 4 : d == Disposition::now ? 3 : d == Disposition::askParent ? 2 : d == Disposition::registered ? 1 : 0; };
     return rank(a) >= rank(b) ? a : b;
 }
 
@@ -227,17 +248,25 @@ std::optional<FindingRefusal> refusalOf(const FindingType& type, const FindingRe
             if (!std::ranges::contains(type.closedBy, entry.closing))
                 return FindingRefusal{3, entry.closing.empty() ? std::string{"it is closed by evidence, and none is given"} : std::format("'{}' does not close a '{}' finding", entry.closing, type.name)};
             const EvidenceWord& shown = *evidenceWord(entry.closing);
+            if (shown.carried && !record.carriedBy) return FindingRefusal{3, std::format("'{}' closes a finding the plan was accepted with, and this is none", entry.closing)};
             if (entry.by.role != shown.shownBy) return FindingRefusal{3, std::format("'{}' is shown by the {}, not by {}", entry.closing, shown.shownBy, toString(entry.by))};
             if (entry.evidence.empty()) return FindingRefusal{3, std::format("'{}' names no record that shows it", entry.closing)};
             if (std::ranges::none_of(entry.grounds, [&](const auto& ground) { return std::ranges::contains(type.restsOn, ground.first.substr(0, ground.first.find('/'))); }))
                 return FindingRefusal{3, std::format("'{}' does not say what it rests on", entry.closing)};
-            const bool raised = std::ranges::any_of(record.subjects, [&](const Mark& mark) { return mark.kind == shown.about && toString(mark) == entry.subject; });
+            if (shown.whole && entry.text.empty()) return FindingRefusal{3, std::format("'{}' does not say what decides it", entry.closing)};
+            const bool raised = shown.whole ? entry.subject == toString(markOf(record.id)) : std::ranges::any_of(record.subjects, [&](const Mark& mark) { return mark.kind == shown.about && toString(mark) == entry.subject; });
             if (shown.ruledSubject ? !record.ruledSubjects.contains(entry.subject) : !raised)
                 return FindingRefusal{3, std::format("the evidence is about '{}', which {}", entry.subject, shown.ruledSubject ? "no ruling put there" : "is not what was raised")};
             return std::nullopt;
         }
         case FindingEvent::withdraw:
             if (ended) return noSuchStep(record, "withdrawn");
+            if (entry.by.role == "harness") {
+                if (entry.closing != kFixedByHarness) return FindingRefusal{3, "the harness withdraws only what it sets itself, and says so"};
+                if (entry.text.empty() || entry.evidence.empty()) return FindingRefusal{3, "the harness cites the rule or the refusal that nobody can answer it against"};
+                return std::nullopt;
+            }
+            if (mayTakeBack(type, record, entry.by)) return entry.text.empty() ? std::optional{FindingRefusal{3, "who raised it says why the return holds"}} : std::nullopt;
             if (!isJudge(entry.by.role) || !std::ranges::contains(type.holders, entry.by.role)) return FindingRefusal{3, std::format("{} is no judge of a '{}' finding", toString(entry.by), type.name)};
             if (entry.text.empty()) return FindingRefusal{3, "a judge says why there is no fault"};
             if (record.holder != entry.by) return heardAlready(type, record, entry.by, record.history.size() - 1);
@@ -248,6 +277,16 @@ std::optional<FindingRefusal> refusalOf(const FindingType& type, const FindingRe
             if (!groundsChanged(type, record, *decided)) return FindingRefusal{1, "nothing it rested on has changed"};
             return std::nullopt;
         }
+        case FindingEvent::carry:
+            if (!entry.to || entry.to->role != "author" || entry.to->node.empty()) return FindingRefusal{0, "it names no node whose author carries it"};
+            if (std::ranges::none_of(type.closedBy, [](const std::string& name) { return evidenceWord(name)->carried; })) return FindingRefusal{3, std::format("nothing would close a '{}' finding that is carried", type.name)};
+            if (!toBeActedOn(record.disposition)) return FindingRefusal{6, "it is only registered"};
+            if (record.carriedBy) return FindingRefusal{1, std::format("{} carries it", toString(*record.carriedBy))};
+            if (record.state != ItemState::open) return noSuchStep(record, "carried");
+            if (record.holder) return FindingRefusal{1, std::format("{} has it and has not answered", toString(*record.holder))};
+            if (std::ranges::none_of(record.history, [](const ToldEntry& t) { return !t.refusal && isAnswer(t.entry.event); })) return FindingRefusal{0, "nobody who could settle it was asked"};
+            if (entry.evidence.empty()) return FindingRefusal{3, "it does not name the plan that was accepted"};
+            return std::nullopt;
     }
     return std::nullopt;
 }
@@ -262,6 +301,7 @@ void open(FindingRecord& record)
 /// Whether evidence was given for every subject that evidence of this kind is about.
 bool allMet(const FindingRecord& record, const EvidenceWord& shown)
 {
+    if (shown.whole) return true;
     if (shown.ruledSubject) return std::ranges::all_of(record.ruledSubjects, [&](const std::string& subject) { return record.shownMet.contains(subject); });
     return std::ranges::all_of(record.subjects, [&](const Mark& mark) { return mark.kind != shown.about || record.shownMet.contains(toString(mark)); });
 }
@@ -274,15 +314,16 @@ void apply(const FindingType& type, FindingRecord& record)
     switch (entry.event) {
         case FindingEvent::raise: {
             told.attached = &record.first() != &entry;
-            record.disposition = told.attached ? stronger(record.disposition, entry.disposition) : entry.disposition;
+            const Disposition said = entry.disposition == Disposition::carried ? Disposition::now : entry.disposition;   // only `carry` makes it so
+            record.disposition = told.attached ? stronger(record.disposition, said) : said;
             addMarks(record.marks, entry.marks);
             std::set<MarkKind> known;   // the first raise that names a subject of a kind says what it is
             for (const Mark& mark : record.subjects) known.insert(mark.kind);
             for (const Mark& mark : entry.marks)
-                if (!known.contains(mark.kind) && std::ranges::contains(kEvidence, mark.kind, &EvidenceWord::about)) addMarks(record.subjects, {mark});
+                if (!known.contains(mark.kind) && std::ranges::any_of(kEvidence, [&](const EvidenceWord& row) { return !row.whole && row.about == mark.kind; })) addMarks(record.subjects, {mark});
             if (entry.to) record.named = entry.to;
             const auto decided = lastDecision(record);
-            if (record.state != ItemState::open && record.state != ItemState::held && decided && (groundsChanged(type, record, *decided) || failsAgain(type, entry))) open(record);
+            if (record.state != ItemState::open && record.state != ItemState::held && decided && opensAgain(type, record, *decided, entry)) open(record);
             break;
         }
         case FindingEvent::handOff:
@@ -294,6 +335,10 @@ void apply(const FindingType& type, FindingRecord& record)
         case FindingEvent::giveBack:
             open(record);
             record.named = entry.to;
+            if (record.carriedBy) {   // it cannot be settled in the work: back to who may change the plan
+                record.carriedBy.reset();
+                record.disposition = Disposition::now;
+            }
             break;
         case FindingEvent::rule:
             open(record);
@@ -321,6 +366,11 @@ void apply(const FindingType& type, FindingRecord& record)
             record.state = ItemState::dropped;
             break;
         case FindingEvent::reopen: open(record); break;
+        case FindingEvent::carry:
+            record.disposition = Disposition::carried;
+            record.carriedBy = record.holder = entry.to;
+            record.named.reset();
+            break;
     }
 }
 
@@ -412,7 +462,7 @@ std::expected<FindingType, std::string> FindingType::fromJson(std::string_view t
                                             Choice{&type.holders, &words.holders, "holders"}, Choice{&type.closedBy, &words.evidence, "closedBy"},
                                             Choice{&type.mayAmend, &words.amends, "mayAmend"}})
         if (std::string bad = badChoice(*choice.given, *choice.known, choice.key); !bad.empty()) return std::unexpected(std::move(bad));
-    if (std::ranges::none_of(type.closedBy, [&](const std::string& name) { const EvidenceWord& row = *evidenceWord(name); return !row.ruledSubject && row.about == subjectKind(type); }))
+    if (std::ranges::none_of(type.closedBy, [&](const std::string& name) { const EvidenceWord& row = *evidenceWord(name); return !row.ruledSubject && !row.carried && (row.whole || row.about == subjectKind(type)); }))
         return std::unexpected(std::format("nothing in 'closedBy' is about a '{}'", type.subject));
     if (std::ranges::none_of(type.holders, isJudge)) return std::unexpected("'holders' has no judge");
     return type;
@@ -441,6 +491,8 @@ const FindingTypes& findingTypes()
 
 std::string toString(const Mark& mark) { return std::format("{}:{}", kindName(mark.kind), mark.value); }
 
+Mark markOf(std::string_view id) { return {MarkKind::finding, std::string{id}}; }
+
 bool sameMark(const Mark& a, const Mark& b)
 {
     if (a.kind != b.kind) return false;
@@ -461,6 +513,7 @@ std::string_view toString(FindingEvent event)
         case FindingEvent::close: return "close";
         case FindingEvent::withdraw: return "withdraw";
         case FindingEvent::reopen: return "reopen";
+        case FindingEvent::carry: return "carry";
     }
     return "";
 }
@@ -473,7 +526,7 @@ std::vector<Actor> FindingRecord::asked() const
 {
     std::vector<Actor> out;
     for (const ToldEntry& told : history)
-        if (told.entry.event == FindingEvent::handOff && !told.refusal && !std::ranges::contains(out, *told.entry.to)) out.push_back(*told.entry.to);
+        if ((told.entry.event == FindingEvent::handOff || told.entry.event == FindingEvent::carry) && !told.refusal && !std::ranges::contains(out, *told.entry.to)) out.push_back(*told.entry.to);
     return out;
 }
 
@@ -521,7 +574,7 @@ bool groundsChanged(const FindingType& type, const FindingRecord& record, std::s
     if (isAnswer(record.history[answer].entry.event))
         for (std::size_t i = answer; i-- > 0;) {
             const ToldEntry& told = record.history[i];
-            if (told.refusal || told.entry.event != FindingEvent::handOff) continue;
+            if (told.refusal || (told.entry.event != FindingEvent::handOff && told.entry.event != FindingEvent::carry)) continue;
             if (told.entry.to == record.history[answer].entry.by) asked = i;
             break;
         }
@@ -548,7 +601,8 @@ bool groundsChanged(const FindingType& type, const FindingRecord& record, std::s
 
 std::optional<FindingRefusal> whyNotAsk(const FindingType& type, const FindingRecord& record, const Actor& holder)
 {
-    if (!std::ranges::contains(type.holders, holder.role)) return FindingRefusal{0, std::format("'{}' is no holder of a '{}' finding", holder.role, type.name)};
+    if (record.carriedBy && holder != *record.carriedBy) return FindingRefusal{0, std::format("{} carries it, not {}", toString(*record.carriedBy), toString(holder))};
+    if (!record.carriedBy && !std::ranges::contains(type.holders, holder.role)) return FindingRefusal{0, std::format("'{}' is no holder of a '{}' finding", holder.role, type.name)};
     if (!toBeActedOn(record.disposition)) return FindingRefusal{6, "it is only registered"};
     if (record.state == ItemState::done) return FindingRefusal{1, "it was ruled on, and nothing the ruling rested on has changed"};
     if (record.state != ItemState::open) return noSuchStep(record, "handed off");
@@ -558,6 +612,7 @@ std::optional<FindingRefusal> whyNotAsk(const FindingType& type, const FindingRe
 
 std::optional<Actor> nextHolder(const FindingType& type, const FindingRecord& record, std::span<const Actor> roster)
 {
+    if (record.carriedBy) return mayAsk(type, record, *record.carriedBy) ? record.carriedBy : std::nullopt;
     if (record.named && mayAsk(type, record, *record.named)) return record.named;
     for (const std::string& role : type.holders)
         for (const Actor& actor : roster)
@@ -583,10 +638,24 @@ std::optional<std::size_t> FindingRegister::find(std::string_view type, std::spa
             if (const auto raise = mark.value.starts_with('F') ? raises_.find(std::string_view{mark.value}.substr(1)) : raises_.end(); raise != raises_.end()) return raise->second;
             continue;
         }
+        if (mark.kind == MarkKind::span) continue;
         for (std::size_t i = 0; i < records_.size(); ++i)
             if (records_[i].type == type && std::ranges::any_of(records_[i].marks, [&](const Mark& known) { return sameMark(mark, known); })) return i;
     }
     return std::nullopt;
+}
+
+/// The finding a raise that begins a new one may be the same as: one of its type that is known by words it quotes, else one said in like words.
+std::string FindingRegister::alike(const FindingEntry& raise) const
+{
+    for (const FindingRecord& record : records_)
+        for (const Mark& mark : raise.marks)
+            if (record.type == raise.type && mark.kind == MarkKind::span && std::ranges::any_of(record.marks, [&](const Mark& known) { return sameMark(mark, known); })) return record.id;
+    if (raise.text.empty()) return {};
+    for (const FindingRecord& record : records_)
+        for (const ToldEntry& told : record.history)
+            if (told.entry.event == FindingEvent::raise && sameMatter(told.entry.text, raise.text)) return record.id;
+    return {};
 }
 
 std::optional<FindingRefusal> FindingRegister::place(FindingEntry entry)
@@ -598,13 +667,16 @@ std::optional<FindingRefusal> FindingRegister::place(FindingEntry entry)
     }
     const auto known = find(entry.type, entry.marks);
     if (!known) {
+        std::string possibly = alike(entry);
         FindingRecord& made = records_.emplace_back();
+        made.possibly = std::move(possibly);
         made.id = "F" + entry.key;
         made.type = entry.type;
     }
     const std::size_t at = known.value_or(records_.size() - 1);
-    // It speaks of another finding too: that one keeps its marks, or its own words would lead here from now on.
+    // It speaks of another finding too: that one keeps its marks, or its own words would lead here from now on. Quoted words lead nowhere, and stay with both.
     std::erase_if(entry.marks, [&](const Mark& mark) {
+        if (mark.kind == MarkKind::span) return false;
         for (std::size_t i = 0; i < records_.size(); ++i)
             if (i != at && records_[i].type == records_[at].type && std::ranges::any_of(records_[i].marks, [&](const Mark& theirs) { return sameMark(mark, theirs); })) return true;
         return false;
@@ -656,7 +728,7 @@ std::vector<std::size_t> FindingRegister::openAt(std::string_view node) const
     std::vector<std::size_t> out;
     for (std::size_t i = 0; i < records_.size(); ++i) {
         const FindingRecord& record = records_[i];
-        const bool here = (record.holder && record.holder->node == node)
+        const bool here = (record.holder && record.holder->node == node) || (record.carriedBy && record.carriedBy->node == node)
                        || std::ranges::any_of(record.history, [&](const ToldEntry& told) { return told.entry.event == FindingEvent::raise && told.entry.by.node == node; });
         if (here && isOpen(record)) out.push_back(i);
     }

@@ -1,4 +1,4 @@
-44 statements by models: 42 matters, 2 repeats
+44 statements by models: 43 matters, 1 repeats
 1 more matters only a gate raised
 1 hand-offs: 1 came back, 0 of them from a holder that had it before
 17 turns within a loop (work tried again, findings taken, cards revised): 0 with nothing changed since the last answer
@@ -13,11 +13,9 @@ Matters raised again or handed on:
   F1 plan [open] The Brief names the entry script `main.js` while the plan, scaffold and index.html use `src/app-wire.js`; the Brief must name one file.
     said s1 r1 plan-reviewer
     said s9 r2 plan-reviewer
-  F12 plan [open] Acceptance says "every test in tests/app-arith.test.mjs fails on the stub", but "a test reads src/app-arith.js as text and asserts it contains no 'document' or 'window' (R5)" passes on the stub, which has neither word. Fix: add `// intent: guard: R5 is a property of the source text, not of calculate` above that test, and change the acceptance to "every test except the R5 source-text guard, marked intent: guard, fails on the stub".
-    said s6 r2 plan-reviewer
-    said s24 r5 plan-reviewer
   F77 failing-test [open] "a decimal typed with a comma is reported as bad input when the browser delivers it" fails: S0Q-MISUSE: page.fill: the number field #first keeps "15" of "1,5": no one can type that text into it
     asked test-app-wire/p4 tests-author:test-app-wire (tests sent back), came back
 
 Possibly the same (alike in words, not joined):
+  F46 (r5): possibly F12
   F55 (dev-app-summary/p1): possibly F54

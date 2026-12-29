@@ -1,4 +1,5 @@
-// `replay findings` over recorded runs (docs/architecture/findings.md, section 6, phase 1). tests/data/findings holds, for calc-haiku-full-17 to 22 and, held out, 16 and 23:
+// `replay findings` over recorded runs (docs/architecture/findings.md, section 6, phase 1). tests/data/findings holds, for calc-haiku-full-17 to 22, held out 16 and 23, and
+// tennis-haiku-full-2 (the plan review of a large plan, which never passed):
 //   run-N.ndjson     what happened, trimmed (`replay findings <workflow> --extract`);
 //   run-N.hand.txt   the matters one person grouped the statements into: a line each, the statements in the order they were made;
 //   run-N.log        what the replay says of it, line for line (SUB0SQUAD_WRITE_GOLDENS=1 writes them again: read the difference).
@@ -23,10 +24,11 @@ namespace {
 
 const fs::path kData = fs::path{SUB0SQUAD_TEST_DATA} / "findings";
 
-/// How the replay's grouping compares with the hand's: repeats put under the right matter, under a wrong one, and repeats the hand counted.
+/// How the replay's grouping compares with the hand's: repeats put under the right matter, under a wrong one, and repeats the hand counted; and of the
+/// statements that began a finding, those told rightly, and wrongly, which one they may be the same as.
 struct Agreement
 {
-    int hand = 0, right = 0, wrong = 0;
+    int hand = 0, right = 0, wrong = 0, suggested = 0, misled = 0;
     bool operator==(const Agreement&) const = default;
 };
 
@@ -50,16 +52,22 @@ Agreement compare(const FindingReplay& replay, const std::string& hand)
     std::map<std::size_t, std::map<int, int>> members;   // finding to the hand's matters in it; -1 - n for a statement in none
     for (std::size_t n = 0; n < replay.statements.size(); ++n) {
         const int own = matter.contains(n) ? matter.at(n) : -1 - static_cast<int>(n);
+        const auto mostly = [](const std::map<int, int>& held) { return std::ranges::max_element(held, {}, [](const auto& m) { return m.second; })->first; };
         auto& before = members[replay.statements[n].finding];
-        if (!before.empty()) ++(std::ranges::max_element(before, {}, [](const auto& m) { return m.second; })->first == own ? out.right : out.wrong);
+        if (!before.empty()) ++(mostly(before) == own ? out.right : out.wrong);
+        else if (const std::string& possibly = replay.statements[n].possibly; !possibly.empty()) {
+            const auto& all = replay.findings.all();
+            const auto alike = members.find(static_cast<std::size_t>(std::ranges::find(all, possibly, &FindingRecord::id) - all.begin()));
+            ++(alike != members.end() && mostly(alike->second) == own ? out.suggested : out.misled);
+        }
         ++before[own];
     }
     return out;
 }
 
-FindingReplay replayed(int run)
+FindingReplay replayed(const std::string& run)
 {
-    const std::string name = "run-" + std::to_string(run);
+    const std::string name = "run-" + run;
     const std::string recorded = sub0platform::readFileText(kData / (name + ".ndjson"));
     const auto history = historyFromNdjson(recorded);
     CHECK(history.has_value());
@@ -82,17 +90,20 @@ FindingReplay replayed(int run)
 }
 
 /// Counts against the hand grouping. A repeat put under a wrong matter hides a fault; a missed one costs a question. The rules were made on runs 17 to 22;
-/// runs 16 and 23 were grouped and measured after they were settled, so theirs is what to expect of another run. Two statements of run 23 are put under a wrong
-/// matter: each quotes the same acceptance line as another and finds a different fault in it.
+/// runs 16 and 23 were grouped and measured after they were settled, so theirs is what to expect of another run. Quoted words joined two statements of run 23
+/// under a wrong matter (each quotes the acceptance line another does, and finds a different fault in it); they only suggest now, and nothing is joined wrongly.
+/// The plan of tennis-2 was reviewed before findings had ids, so nothing joins there; its matters were grouped by hand knowing what an earlier build made of it.
 void recordedRuns()
 {
-    struct Expected { int run; Agreement agreement; };
-    for (const Expected& expected : {Expected{17, {22, 12, 0}}, Expected{18, {17, 10, 0}}, Expected{19, {2, 1, 0}}, Expected{20, {26, 18, 0}}, Expected{21, {11, 2, 0}},
-                                     Expected{22, {31, 18, 0}}, Expected{16, {12, 6, 0}}, Expected{23, {12, 4, 2}}}) {
-        const std::string hand = sub0platform::readFileText(kData / ("run-" + std::to_string(expected.run) + ".hand.txt"));
+    struct Expected { std::string run; Agreement agreement; };
+    for (const Expected& expected : {Expected{"17", {22, 12, 0, 2, 0}}, Expected{"18", {17, 9, 0, 2, 0}}, Expected{"19", {2, 0, 0, 1, 0}}, Expected{"20", {26, 17, 0, 1, 0}},
+                                     Expected{"21", {11, 1, 0, 2, 0}}, Expected{"22", {31, 13, 0, 10, 2}}, Expected{"16", {12, 2, 0, 5, 2}}, Expected{"23", {12, 2, 0, 4, 4}},
+                                     Expected{"tennis-2", {45, 0, 0, 23, 3}}}) {
+        const std::string hand = sub0platform::readFileText(kData / ("run-" + expected.run + ".hand.txt"));
         const Agreement now = compare(replayed(expected.run), hand);
         if (now != expected.agreement)
-            std::fprintf(stderr, "run %d: %d of %d repeats found, %d wrong (expected %d, %d wrong)\n", expected.run, now.right, now.hand, now.wrong, expected.agreement.right, expected.agreement.wrong);
+            std::fprintf(stderr, "run %s: %d of %d repeats found, %d wrong, %d suggested, %d misled (expected %d, %d, %d, %d)\n", expected.run.c_str(), now.right, now.hand, now.wrong,
+                         now.suggested, now.misled, expected.agreement.right, expected.agreement.wrong, expected.agreement.suggested, expected.agreement.misled);
         CHECK(now == expected.agreement);
     }
 }
@@ -100,9 +111,9 @@ void recordedRuns()
 /// The two runs that sent one test back again and again: the core refuses the second time and names whose card asks for it.
 void secondHandOffIsRefused()
 {
-    struct Case { int run; Actor tester, owner; };
-    for (const Case& c : {Case{17, {"tests-author", "test-app-main"}, {"contract-owner", "dev-app-fields"}},
-                          Case{20, {"tests-author", "test-app-shell"}, {"contract-owner", "test-app-shell"}}}) {
+    struct Case { std::string run; Actor tester, owner; };
+    for (const Case& c : {Case{"17", {"tests-author", "test-app-main"}, {"contract-owner", "dev-app-fields"}},
+                          Case{"20", {"tests-author", "test-app-shell"}, {"contract-owner", "test-app-shell"}}}) {
         const FindingReplay replay = replayed(c.run);
         std::vector<const ReplayedHandOff*> sent;
         for (const ReplayedHandOff& h : replay.handOffs) if (h.to == c.tester && h.how == "tests sent back") sent.push_back(&h);
@@ -158,6 +169,44 @@ void aTypeIsData()
     CHECK(replay.findings.all().front().state == sub0canvas::ItemState::verified);
 }
 
+/// The plan reviewer answers by the ids it was shown: what closes, what is taken back, what the harness fixes, and what nobody answered stays open.
+void priorAnswers()
+{
+    const auto history = historyFromNdjson(R"({"schema":"run-history-1"}
+{"kind":"card","node":"dev-a","id":"a1","files":["src/a.js"],"lines":["the ball starts high"]}
+{"kind":"card","node":"dev-b","id":"b1","files":["src/b.js"]}
+{"kind":"reviewed","key":"planning/plan@r1","pass":1}
+{"kind":"said","node":"dev-a","by":"plan-reviewer","id":"F1","key":"v1","severity":"blocking","text":"the ball starts too high","pass":1}
+{"kind":"said","node":"dev-b","by":"plan-reviewer","id":"F2","key":"v1","severity":"major","text":"no colour is given","pass":1}
+{"kind":"said","node":"dev-b","by":"plan-reviewer","id":"F3","key":"v1","severity":"major","text":"it must wait for dev-a","pass":1}
+{"kind":"said","node":"dev-a","by":"plan-reviewer","id":"F4","key":"v1","severity":"major","text":"its speed has no unit","pass":1}
+{"kind":"said","node":"dev-a","by":"plan-reviewer","id":"F5","key":"v1","severity":"major","text":"nobody calls it","pass":1}
+{"kind":"card","node":"dev-a","id":"a2","files":["src/a.js"],"lines":["the ball starts low"]}
+{"kind":"reviewed","key":"planning/plan@r2","pass":2}
+{"kind":"said","node":"dev-b","by":"plan-reviewer","id":"F3","key":"v2","severity":"overruled","text":"dev-b waits for nothing","pass":2}
+{"kind":"said","node":"dev-a","by":"plan-reviewer","id":"F5","key":"v2","severity":"major","text":"still not called","pass":2}
+{"kind":"prior","by":"plan-reviewer","id":"F1","key":"v2","name":"resolved","text":"the ball starts low","pass":2}
+{"kind":"prior","by":"plan-reviewer","id":"F2","key":"v2","name":"withdrawn","text":"the brief gives it","pass":2}
+{"kind":"prior","by":"plan-reviewer","id":"F4","key":"v2","name":"resolved","pass":2}
+{"kind":"prior","by":"plan-reviewer","id":"F5","key":"v2","name":"resolved","text":"dev-b calls it","pass":2}
+{"kind":"prior","by":"plan-reviewer","id":"F9","key":"v2","name":"resolved","text":"none was shown","pass":2}
+)");
+    CHECK(history.has_value());
+    if (!history) { std::fprintf(stderr, "%s\n", history.error().c_str()); return; }
+    const FindingReplay replay = replayFindings(*history);
+    const auto& all = replay.findings.all();
+    CHECK_EQ(all.size(), 5u);
+    if (all.size() != 5) return;
+    using sub0canvas::ItemState;
+    const auto lastOf = [&](std::size_t finding) { return all[finding].history.back().entry.event; };
+    CHECK(all[0].state == ItemState::verified);
+    CHECK(all[1].state == ItemState::dropped && lastOf(1) == FindingEvent::withdraw);   // its author had left the card as it was
+    CHECK(all[2].state == ItemState::dropped && all[2].history.back().entry.closing == kFixedByHarness);
+    CHECK(all[3].state == ItemState::open);   // said to be resolved, and not by which words
+    CHECK(all[4].state == ItemState::open);   // one part of the review says it is there
+    CHECK_EQ(replay.repeats(), 2);
+}
+
 /// A run as its own writers leave it: a test that fails twice as the card asks for it, sent back once, answered by its author.
 void readsARun()
 {
@@ -183,6 +232,8 @@ void readsARun()
     page.card.notes = {"a line nobody quotes"};
     plan.items = {tests, page};
     recorded::put(run / "plan.json", plan.toJson());
+    recorded::put(run / "plan-review.json", R"({"schema":"plan-review-1","rounds":[{"round":1,"turn":1,"verdict":"accept","planKey":"planning/plan@r1",)"
+                  R"("answers":[{"id":"F1","state":"resolved","why":"it says so"}],"findings":[{"id":"F2","category":"domain","item":"dev-page","severity":"minor","text":"a hint"}]}]})");
 
     const auto pass = [&](int number, const std::string& source) {
         const fs::path dir = WorkflowLayout{run}.passDir("dev-page", number);
@@ -225,12 +276,14 @@ void readsARun()
     CHECK(*historyFromNdjson(toNdjson(*history)) == *history);
     CHECK(!toNdjson(*history).contains(base.string()));
     CHECK(!toNdjson(*history).contains("a line nobody quotes"));
+    const auto prior = std::ranges::find(*history, "prior", &HistoryEvent::kind);
+    CHECK(prior != history->end() && prior->id == "F1" && prior->name == "resolved" && prior->text == "it says so" && prior->pass == 1 && std::prev(prior)->id == "F2");
     const auto gate = std::ranges::find(*history, "gate", &HistoryEvent::kind);
     CHECK(gate != history->end() && gate->tests.size() == 1 && gate->tests.front().number == 2 && !gate->tests.front().id.empty() && gate->passed.empty());
 
     const FindingReplay replay = replayFindings(*history);
-    CHECK_EQ(replay.findings.all().size(), 1u);
-    CHECK_EQ(replay.statements.size(), 2u);
+    CHECK_EQ(replay.findings.all().size(), 2u);   // and the minor one of its plan review
+    CHECK_EQ(replay.statements.size(), 3u);
     CHECK_EQ(replay.repeats(), 1);
     CHECK_EQ(replay.handOffs.size(), 2u);
     if (replay.handOffs.size() == 2) {
@@ -249,6 +302,7 @@ int main()
     secondHandOffIsRefused();
     format();
     aTypeIsData();
+    priorAnswers();
     readsARun();
     return finish();
 }

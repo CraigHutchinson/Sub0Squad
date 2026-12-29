@@ -1,4 +1,4 @@
-40 statements by models: 30 matters, 10 repeats; 1 more of kinds no type covers yet
+40 statements by models: 31 matters, 9 repeats; 1 more of kinds no type covers yet
 0 more matters only a gate raised
 8 hand-offs: 5 came back, 2 of them from a holder that had it before
 14 turns within a loop (work tried again, findings taken, cards revised): 3 with nothing changed since the last answer
@@ -10,9 +10,6 @@ The first hand-off each invariant refuses, by finding:
   F48 invariant 1, dev-app-page/p4: tried again to author:dev-app-page refused: author:dev-app-page answered it, and nothing that rested on has changed; next: referee
 
 Matters raised again or handed on:
-  F2 plan [open] The `.ops` button rule sets `min-width 0` and then `min-width 44px` in one rule, so the second silently wins and the first is dead. Fix: keep `min-width 44px` for the tap target and drop the duplicate `min-width 0`, or state the intended single value.
-    said s2 r1 plan-reviewer
-    said s18 r5 plan-reviewer
   F38 failing-test [open] "a typed comma in the first field is reported as a plain decimal error" fails: S0Q-MISUSE: page.fill: the number field #a keeps "15" of "1,5": no one can type that text into it
     said s24 dev-app-controller/p2 author
     asked dev-app-controller/p2 tests-author:test-app-controller (tests sent back)
@@ -40,4 +37,5 @@ Matters raised again or handed on:
     asked test-app-page/p2 tests-author:test-app-page (enhancement), came back
 
 Possibly the same (alike in words, not joined):
+  F32 (r5): possibly F2
   F34 (r5): possibly F1

@@ -8,12 +8,14 @@ fail a plan outright, and compares fingerprints against pinned baselines. It nev
   invariants FP.json                                            the failures that need no baseline; exit 1 if any
   pin NAME FP.json [FP.json ...] --kind live|recorded --reason TEXT [--replace]   pin samples as validation/plan_bench/baseline/NAME.json; an existing baseline needs --replace and keeps its old reason in `history`
   check NAME FP.json [FP.json ...]                              candidate samples against the baseline's range; exit 1 on invariants or drift
+  churn WORKFLOW_DIR [--json]                                   how much of each plan review round is about what the last revision wrote (`churn` below)
   selftest
 
 Bands are distribution-free: a fingerprint number drifts when the candidate samples' range does not overlap the baseline samples' range. With fewer than
 two samples on either side the tool says the band is not reliable instead of reporting a pass. Live baselines (small and medium requests with a real
 engine) need an authorised run: `pin` accepts them when they exist, and `baseline/` holds only what has really been recorded. Standard library only.
 """
+import difflib
 import json
 import pathlib
 import re
@@ -146,6 +148,107 @@ def pin(name, fps, reason, kind, replace=False):
     return 0
 
 
+CARD_TEXTS = ("context", "contract", "acceptance", "notes", "examples")
+QUOTED = re.compile(r'"([^"]{6,})"|`([^`]{6,})`')
+
+
+def store_texts(wdir, kind):
+    """The revisions of a planning artefact in a run's store, by key (`planning/plan@r3`)."""
+    store, out = pathlib.Path(wdir) / "store", {}
+    for segment in sorted((store / "segments").glob("*.ndjson")):
+        for line in read(segment).splitlines():
+            entry = jload(line, {})
+            key, payload = entry.get("subject"), entry.get("payload")
+            if not str(entry.get("kind")).startswith("item.put") or not str(key).startswith(f"planning/{kind}@r") or not isinstance(payload, dict):
+                continue
+            body = (payload.get("data") or {}).get("bodyId")
+            if isinstance(body, str) and re.fullmatch(r"[0-9a-f]+", body):
+                out[key] = read(store / ".bodies" / body)
+    return out
+
+
+def cards_of(plan_text):
+    """The text of each item's card: a list of its paragraphs."""
+    out = {}
+    for item in jload(plan_text, {}).get("items", []):
+        card = item.get("card") if isinstance(item.get("card"), dict) else {}
+        texts = []
+        for name in CARD_TEXTS:
+            value = card.get(name) or []
+            texts += [value] if isinstance(value, str) else [str(v) for v in value]
+        out[item.get("id")] = [t for t in texts if t]
+    return out
+
+
+def sentences(card):
+    return [s for text in card for s in re.split(r"(?<=[.;\n])\s+", text) if s]
+
+
+def churn(wdir):
+    """What each round of a plan review was about, from the plan revisions in the run's store.
+
+    `on_new_words`: of the findings that quote a card, those with a quote whose words no earlier revision held in any card, first written by the revision under review. An upper bound: a
+    sentence worded anew counts as new. `rewritten`: developer cards that differ from the revision before; `unasked`: those of them on which no blocking or
+    major finding of the round before was filed. `gone`: the share of a rewritten card's sentences that the new one no longer has. Polish rounds are left out:
+    they rewrite a plan that was accepted."""
+    plans = store_texts(wdir, "plan")
+    rounds = [r for r in jload(read(pathlib.Path(wdir) / "plan-review.json"), {}).get("rounds", []) if isinstance(r, dict) and not r.get("polish")]
+    missing = [r.get("round") for r in rounds if not plans.get(r.get("planKey"))]
+    if not rounds or missing:
+        return {"schema": "plan-churn-1", "error": f"the store holds no plan for round(s) {missing}" if rounds else "no plan review rounds"}
+    order = sorted((k for k in plans if plans[k]), key=lambda k: int(k.rsplit("@r", 1)[1]))   # revisions no review saw are words that were there before, too
+    cards = {k: cards_of(plans[k]) for k in order}
+    held = {k: ["\n".join(card) for card in cards[k].values()] for k in order}
+    out, before = [], None
+    for r in rounds:
+        key = r["planKey"]
+        here, row = cards[key], {"round": r.get("round"), "plan": key}
+        since = before["planKey"] if before else None
+        earlier = [t for k in order if order.index(k) <= order.index(since) for t in held[k]] if since else []
+        for severity in ("blocking", "major"):
+            found = [f for f in r.get("findings", []) if f.get("severity") == severity]
+            quoting = new = 0
+            for f in found:
+                quotes = [a or b for a, b in QUOTED.findall(str(f.get("text", "")).split("Fix:")[0])]
+                on_plan = [q for q in quotes if any(q in t for t in held[key])]
+                quoting += bool(on_plan)
+                new += bool(before) and any(not any(q in t for t in earlier) for q in on_plan)
+            row[severity] = {"found": len(found), "quoting": quoting, "on_new_words": new}
+        if before:
+            was = cards[since]
+            asked = {f.get("item") for f in before.get("findings", []) if f.get("severity") in ("blocking", "major")}
+            gone = {}
+            for item, card in here.items():
+                if not str(item).startswith("dev-") or item not in was or was[item] == card:
+                    continue
+                old, now = sentences(was[item]), sentences(card)
+                kept = sum(m.size for m in difflib.SequenceMatcher(None, old, now, autojunk=False).get_matching_blocks())
+                gone[item] = round(1 - kept / max(1, len(old)), 2)
+            row.update(rewritten=len(gone), unasked=sum(item not in asked for item in gone), gone=gone)
+        out.append(row)
+        before = r
+    later = out[1:]
+    return {"schema": "plan-churn-1", "rounds": out,
+            "blocking_quoting_after_round_1": sum(r["blocking"]["quoting"] for r in later), "blocking_on_new_words": sum(r["blocking"]["on_new_words"] for r in later),
+            "major_quoting_after_round_1": sum(r["major"]["quoting"] for r in later), "major_on_new_words": sum(r["major"]["on_new_words"] for r in later),
+            "cards_rewritten": sum(r["rewritten"] for r in later), "cards_rewritten_unasked": sum(r["unasked"] for r in later)}
+
+
+def churn_text(c):
+    if "error" in c:
+        return "no churn: " + c["error"]
+    lines = ["round  blocking (quoting, on new words)  major (quoting, on new words)  cards rewritten (unasked)  most rewritten"]
+    for r in c["rounds"]:
+        b, m = r["blocking"], r["major"]
+        cards = f"{r['rewritten']} ({r['unasked']})" if "gone" in r else "-"
+        most = max(r.get("gone", {}).items(), key=lambda kv: kv[1], default=None)
+        lines.append(f"{r['round']:<6} {b['found']} ({b['quoting']}, {b['on_new_words']}){'':<27}{m['found']} ({m['quoting']}, {m['on_new_words']}){'':<20}{cards:<26} {f'{most[0]} {most[1]:.0%} of its sentences gone' if most else '-'}")
+    lines.append(f"after round 1: {c['blocking_on_new_words']} of {c['blocking_quoting_after_round_1']} blocking and {c['major_on_new_words']} of {c['major_quoting_after_round_1']} major findings"
+                 " that quote a card are on words the revision under review wrote")
+    lines.append(f"{c['cards_rewritten_unasked']} of {c['cards_rewritten']} developer cards rewritten had no blocking or major finding of that round")
+    return "\n".join(lines)
+
+
 def selftest():
     ok = True
 
@@ -178,6 +281,30 @@ def selftest():
             except Exception as e:  # noqa
                 chk(False, f"plan.json {bad!r} crashed: {e}")
         chk(invariants({"items": None}) == ["no plan items"], "a null count is tolerated")
+    with tempfile.TemporaryDirectory() as t:
+        w = pathlib.Path(t)
+        (w / "store" / "segments").mkdir(parents=True)
+        (w / "store" / ".bodies").mkdir()
+        revisions = [{"dev-a": "The ball starts high. It falls.", "dev-b": "The bar is blue."}, {"dev-a": "The ball starts low. It falls.", "dev-b": "The bar is green."},
+                     {"dev-a": "The ball starts low. It falls.", "dev-b": "The bar is red."}]
+        log = []
+        for n, cards in enumerate(revisions, 1):
+            (w / "store" / ".bodies" / f"{n:040x}").write_text(json.dumps({"items": [{"id": i, "card": {"context": c}} for i, c in cards.items()]}))
+            log.append(json.dumps({"kind": "item.put@1", "subject": f"planning/plan@r{n}", "payload": {"data": {"bodyId": f"{n:040x}"}}}))
+        (w / "store" / "segments" / "record-planner-root.ndjson").write_text("\n".join(log) + "\n")
+        said = lambda item, severity, text: {"item": item, "severity": severity, "text": text}
+        rounds = [{"round": 1, "planKey": "planning/plan@r1", "findings": [said("dev-a", "blocking", "\"The ball starts high\" is wrong. Fix: \"The ball starts low\"")]},
+                  {"round": 2, "planKey": "planning/plan@r2", "findings": [said("dev-a", "blocking", "\"The ball starts low\" is wrong"), said("dev-b", "major", "`It falls` has no floor")]},
+                  {"round": 3, "planKey": "planning/plan@r3", "polish": True, "findings": []}]
+        (w / "plan-review.json").write_text(json.dumps({"rounds": rounds}))
+        c = churn(w)
+        chk(c["blocking_quoting_after_round_1"] == 1 and c["blocking_on_new_words"] == 1, "a blocker on words the revision wrote is churn")
+        chk(c["major_quoting_after_round_1"] == 1 and c["major_on_new_words"] == 0, "a finding on words that stood before is none")
+        chk(c["cards_rewritten"] == 2 and c["cards_rewritten_unasked"] == 1 and c["rounds"][1]["gone"] == {"dev-a": 0.5, "dev-b": 1.0}, "cards rewritten, and the one no finding was filed on")
+        chk(len(c["rounds"]) == 2 and "1 of 1 blocking" in churn_text(c), "polish rounds are left out; the table says the counts")
+        rounds[1]["planKey"] = "planning/plan@r9"
+        (w / "plan-review.json").write_text(json.dumps({"rounds": rounds}))
+        chk("[2]" in churn_text(churn(w)), "a round whose plan is not in the store is named, not guessed")
     base = [{"items": 22}, {"items": 30}]
     chk(check(base, [{"items": 28}, {"items": 29}])["items"][0] == "ok", "overlapping ranges are in band")
     chk(check(base, [{"items": 117}, {"items": 120}])["items"][0] == "drift", "disjoint ranges drift")
@@ -222,6 +349,10 @@ def main(argv):
                 sys.exit("--out must not be inside the workflow directory")
             out.write_text(json.dumps(fp, indent=1) + "\n")
         return 0
+    if cmd == "churn":
+        c = churn(paths[0])
+        print(json.dumps(c, indent=1) if "--json" in rest else churn_text(c))
+        return 1 if "error" in c else 0
     if cmd == "invariants":
         found = invariants(sample(paths[0]))
         for f in found:

@@ -234,17 +234,28 @@ private:
     {
         int number = 0;
         std::string plan;
-        std::vector<HistoryEvent> said;
+        std::vector<HistoryEvent> said, answers;
         for (auto field : given) {
             const std::string name{json::keyOf(field)};
             if (name == "round") number = static_cast<int>(field.value().get_int64().value());
             else if (name == "planKey") plan = json::toString(field.value());
+            else if (name == "answers")
+                for (auto entry : field.value().get_array()) {
+                    HistoryEvent& event = answers.emplace_back(HistoryEvent{.kind = "prior", .by = "plan-reviewer", .key = key});
+                    for (auto part : entry.get_object()) {
+                        const std::string what{json::keyOf(part)};
+                        if (what == "id") event.id = json::toString(part.value());
+                        else if (what == "state") event.name = json::toString(part.value());
+                        else if (what == "why") event.text = json::toString(part.value());
+                    }
+                }
             else if (name == "findings")
                 for (auto entry : field.value().get_array()) {
                     HistoryEvent& event = said.emplace_back(HistoryEvent{.kind = "said", .by = "plan-reviewer", .key = key});
                     for (auto part : entry.get_object()) {
                         const std::string what{json::keyOf(part)};
-                        if (what == "item") event.node = json::toString(part.value());
+                        if (what == "id") event.id = json::toString(part.value());
+                        else if (what == "item") event.node = json::toString(part.value());
                         else if (what == "category") event.name = json::toString(part.value());
                         else if (what == "severity") event.severity = json::toString(part.value());
                         else if (what == "text") event.text = json::toString(part.value());
@@ -253,7 +264,8 @@ private:
         }
         textsUntil(timeOf(plan));
         add({.kind = "reviewed", .key = plan, .pass = number});
-        for (HistoryEvent& event : said) { event.pass = number; add(std::move(event)); }
+        for (auto* events : {&said, &answers})
+            for (HistoryEvent& event : *events) { event.pass = number; add(std::move(event)); }
     }
 
     /// Every pass of `node` up to `pass` that was not told yet: what the gate saw of it, what its judge ruled, then what its workers and reviewers said.

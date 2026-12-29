@@ -1,0 +1,40 @@
+152 statements by models: 152 matters, 0 repeats
+0 more matters only a gate raised
+0 hand-offs: 0 came back, 0 of them from a holder that had it before
+93 turns within a loop (work tried again, findings taken, cards revised): 0 with nothing changed since the last answer
+0 requests answered: 0 closed by the harness with no evidence
+100 matters that ask for work are open at the end, 0 of them with nobody left to ask
+0 were closed on evidence; 0 are ruled on and wait for it
+
+The first hand-off each invariant refuses, by finding:
+  none
+
+Matters raised again or handed on:
+
+Possibly the same (alike in words, not joined):
+  F66 (r2): possibly F65
+  F68 (r2): possibly F6
+  F121 (r3): possibly F58
+  F132 (r3): possibly F119
+  F172 (r4): possibly F3
+  F173 (r4): possibly F126
+  F175 (r4): possibly F132
+  F178 (r4): possibly F132
+  F180 (r4): possibly F174
+  F181 (r4): possibly F176
+  F216 (r5): possibly F119
+  F224 (r5): possibly F216
+  F225 (r5): possibly F214
+  F234 (r5): possibly F65
+  F274 (r6): possibly F125
+  F308 (r7): possibly F234
+  F313 (r7): possibly F308
+  F326 (r8): possibly F304
+  F327 (r8): possibly F306
+  F328 (r8): possibly F307
+  F329 (r8): possibly F305
+  F330 (r8): possibly F314
+  F333 (r8): possibly F307
+  F334 (r8): possibly F306
+  F335 (r8): possibly F329
+  F338 (r8): possibly F308

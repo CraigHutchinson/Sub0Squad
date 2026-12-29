@@ -9,7 +9,7 @@ Current state and immediate priorities. **Done work is in `git log`.** Direction
 - The 2026-12-28 hosted Qwen Lylat run failed in planning (`planner failed twice`). Its evidence is in the
   [requirements layer](../sessions/requirements-layer-2026-12-24.md#12-lylat-qwen-evidence-2026-12-28); the diagnostic path it asked for is the
   [harness-reviewer brief](../sessions/harness-resilience-2026-12-24.md#independent-harness-reviewer-owner-2026-12-28-provisional). Emberwake has since replaced the Lylat Wars brief.
-- Findings with a visible history: phase 1 is built ([design](../architecture/findings.md#6-phases)); phase 2 is backlog row 15.
+- Findings with a visible history: the core is built; next is stage 2 of the [findings desk](../architecture/findings-desk.md#5-stages), the plan review live on it (backlog row 15).
 
 ## Next Priorities
 

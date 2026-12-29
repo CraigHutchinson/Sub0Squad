@@ -89,6 +89,7 @@ backlog list in section 5 names those).
 | Review, critique | the reviewer's record of a pass; critique is the stage | review, critique | review as a QA step |
 | Check | one actor's recorded answer to a finding, with its evidence and what it rested on ([findings](findings.md)) | check | (none) |
 | Holder, holders | the actor that has to answer a finding now; a finding type's ordered list of who may be asked | holder, holders | ladder (for this) |
+| Carried | a finding a plan was accepted with, held by one node's author until its reviewer closes it | carried | (none) |
 | Decision | the decide stage's record and an arbitration's ruling | decision | (none) |
 | Plan | the flat projection of the node tree | plan | (none) |
 | Contract, card | one node's revisable part of the plan; the card is its model-facing part | contract, card | (none) |

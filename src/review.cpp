@@ -397,6 +397,7 @@ std::string_view toString(Disposition d)
         case Disposition::registered: return "register";
         case Disposition::declined: return "decline";
         case Disposition::askParent: return "ask-parent";
+        case Disposition::carried: return "carried";
     }
     return "now";
 }

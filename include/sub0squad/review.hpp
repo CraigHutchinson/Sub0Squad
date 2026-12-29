@@ -24,7 +24,8 @@ enum class Question { gap, depth, more, constraint, wrong, evidence };
 [[nodiscard]] std::string_view toString(Question q);
 /// What becomes of a finding. `now`, `registered` and `declined` are what a reviewer may propose (`now`, `register`, `decline` in a file); `askParent` is only ever
 /// the guard's: the finding is in scope but its cost does not fit what is left, or it is the contract's and not the work's, so the node asks its parent.
-enum class Disposition { now, registered, declined, askParent };
+/// `carried` is only ever the findings core's (findings.hpp): the plan was accepted with it open, and the author of one node has it.
+enum class Disposition { now, registered, declined, askParent, carried };
 [[nodiscard]] std::string_view toString(Disposition d);
 
 /// One finding of a review. `trace` is a statement id (`a3`), a root clause (`R1`), `contract` or `extra` (nothing in the request asks for it).

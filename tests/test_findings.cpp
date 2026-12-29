@@ -19,8 +19,8 @@ const Mark kTest{MarkKind::testId, "abc"};
 const Mark kReplaced{MarkKind::testId, "def"};
 const std::vector<Mark> kMatter{kTest, {MarkKind::statement, "n a1 wrong"}, {MarkKind::span, "as the card says"}};   // a subject for every kind of evidence
 
-/// The subject `evidence` is about, of a matter raised with `kMatter`.
-Mark subjectOf(const EvidenceWord& evidence) { return *std::ranges::find(kMatter, evidence.about, &Mark::kind); }
+/// The subject `evidence` is about, of a matter raised with `kMatter` as the finding `F1`.
+Mark subjectOf(const EvidenceWord& evidence) { return evidence.whole ? markOf("F1") : *std::ranges::find(kMatter, evidence.about, &Mark::kind); }
 /// The first piece of evidence of a type that needs no ruling.
 const EvidenceWord& direct(const FindingType& type)
 {
@@ -80,6 +80,10 @@ struct Told
             e.evidence = {"gate/n/p1/verdict@r1"};
             if (but) but(e);
         });
+    }
+    std::optional<FindingRefusal> carry(const Actor& to)
+    {
+        return tell(FindingEvent::carry, {"harness", ""}, [&](FindingEntry& e) { e.to = to; e.evidence = {"planning/plan@r4"}; });
     }
     std::optional<FindingRefusal> rule(const Actor& by) { return tell(FindingEvent::rule, by, [&](FindingEntry& e) { e.amends = {type.mayAmend.front()}; }); }
 };
@@ -171,7 +175,14 @@ void onlyEvidenceCloses(const FindingType& type)
         for (const std::string& role : findingWords().holders) CHECK_EQ(invariant(t.close(evidence, subject, [&](FindingEntry& e) { e.by = {role, "n"}; })), 3);
         CHECK(t.record.state == ItemState::open);
         if (!std::ranges::contains(type.closedBy, name)) { CHECK_EQ(invariant(t.close(evidence, subject)), 3); continue; }
-        if (!evidence.ruledSubject) {
+        if (evidence.whole) CHECK_EQ(invariant(t.close(evidence, subject, [](FindingEntry& e) { e.text.clear(); })), 3);   // it says what decides it
+        if (evidence.carried) {
+            CHECK_EQ(invariant(t.close(evidence, subject)), 3);
+            (void)t.ask(topJudge(type));
+            (void)t.giveBack(topJudge(type));
+            CHECK(!t.carry({"author", "n"}));
+            CHECK(!t.close(evidence, subject));
+        } else if (!evidence.ruledSubject) {
             CHECK(!t.close(evidence, subject));
         } else {
             CHECK_EQ(invariant(t.close(evidence, subject)), 3);
@@ -203,6 +214,14 @@ void onlyItsSubjectsClose(const FindingType& type)
     const EvidenceWord& evidence = direct(type);
     const Mark first = subjectOf(evidence), later{evidence.about, "written later"};
     Told t{type};
+    if (evidence.whole) {   // the finding itself, by its own id and no other, whatever it was raised about
+        (void)t.raise();
+        CHECK_EQ(invariant(t.close(evidence, later)), 3);
+        for (const Mark& mark : kMatter) CHECK_EQ(invariant(t.close(evidence, mark)), 3);
+        CHECK(!t.close(evidence, first));
+        CHECK(t.record.state == ItemState::verified);
+        return;
+    }
     (void)t.raise();
     (void)t.tell(FindingEvent::raise, {"somebody", "n"}, [&](FindingEntry& e) { e.marks = {first, later}; });
     CHECK(std::ranges::contains(t.record.marks, later));
@@ -458,6 +477,123 @@ void withdrawn(const FindingType& type)
     CHECK(!mayAsk(type, t.record, judge));
 }
 
+/// Who raised it takes it back only once a holder has returned it, only its own, and only where it is the one that measures the type.
+void takenBack(const FindingType& type)
+{
+    const Actor holder{type.holders.front(), "n"};
+    for (const std::string& role : findingWords().raisers) {
+        const Actor raiser{role, "n"};
+        const bool measures = std::ranges::any_of(type.closedBy, [&](const std::string& name) { return evidenceWord(name)->shownBy == role; });
+        const auto takeBack = [&](Told& t, const Actor& by) { return invariant(t.tell(FindingEvent::withdraw, by)); };
+        Told t{type};
+        (void)t.tell(FindingEvent::raise, raiser, [&](FindingEntry& e) { e.marks = kMatter; e.evidence = {"record"}; });
+        CHECK_EQ(takeBack(t, raiser), 3);
+        (void)t.ask(holder);
+        CHECK_EQ(takeBack(t, raiser), 3);
+        (void)t.giveBack(holder);
+        CHECK_EQ(takeBack(t, {role, "another"}), 3);
+        CHECK_EQ(invariant(t.tell(FindingEvent::withdraw, raiser, [](FindingEntry& e) { e.text.clear(); })), 3);
+        CHECK_EQ(takeBack(t, raiser), measures ? -1 : 3);
+        if (!measures) continue;
+        CHECK(t.record.state == ItemState::dropped);
+        // It says it again: open, and the return it gave way to counts once.
+        CHECK(!t.tell(FindingEvent::raise, raiser, [&](FindingEntry& e) { e.marks = kMatter; e.evidence = {"record"}; }));
+        CHECK(t.record.state == ItemState::open);
+        CHECK_EQ(takeBack(t, raiser), 3);
+
+        Told checked{type};   // work done is no reason to take it back: that is what its evidence says
+        (void)checked.tell(FindingEvent::raise, raiser, [&](FindingEntry& e) { e.marks = kMatter; });
+        (void)checked.ask(holder);
+        (void)checked.tell(FindingEvent::check, holder, [](FindingEntry& e) { e.evidence = {"x"}; });
+        CHECK_EQ(takeBack(checked, raiser), 3);
+    }
+}
+
+/// The harness withdraws what it sets itself, citing what says so. Said again, or with a text changed, it stays withdrawn; a measurement that fails is seen.
+void fixedByTheHarness(const FindingType& type)
+{
+    const Actor harness{"harness", ""};
+    const auto fixed = [&](Told& t, const std::function<void(FindingEntry&)>& but = {}) {
+        return t.tell(FindingEvent::withdraw, harness, [&](FindingEntry& e) {
+            e.closing = kFixedByHarness;
+            e.evidence = {"refusal/plan-deps"};
+            if (but) but(e);
+        });
+    };
+    Told t{type};
+    (void)t.raise();
+    (void)t.ask({type.holders.front(), "n"});   // whoever has it: its edit was refused
+    CHECK_EQ(invariant(fixed(t, [](FindingEntry& e) { e.closing.clear(); })), 3);
+    CHECK_EQ(invariant(fixed(t, [](FindingEntry& e) { e.evidence.clear(); })), 3);
+    CHECK_EQ(invariant(fixed(t, [](FindingEntry& e) { e.text.clear(); })), 3);
+    CHECK_EQ(invariant(fixed(t, [&](FindingEntry& e) { e.by = {type.holders.front(), "n"}; })), 3);   // nobody else says so
+    CHECK(!fixed(t));
+    CHECK(t.record.state == ItemState::dropped && !t.record.holder);
+    CHECK_EQ(invariant(fixed(t)), 0);
+    ++t.versions[type.restsOn.front()];
+    CHECK(!t.raise());
+    CHECK(t.record.state == ItemState::dropped);
+    CHECK_EQ(invariant(t.ask({type.holders.back(), "n"})), 0);
+    CHECK(shown(type, t.record).contains("harness, withdraw: said"));
+    CHECK(!t.failAgain(direct(type)));
+    CHECK(t.record.state == (direct(type).whole ? ItemState::dropped : ItemState::open));   // a reading of the finding is no measurement
+}
+
+/// A plan is accepted with a finding open: its author has it, nobody else is asked, and the review of the work closes it.
+void carriedIntoTheWork(const FindingType& type)
+{
+    const Actor holder{type.holders.front(), "n"}, author{"author", "built"}, reviewer{"reviewer", "built"};
+    const auto closes = std::ranges::find_if(type.closedBy, [](const std::string& name) { return evidenceWord(name)->carried; });
+    Told t{type};
+    (void)t.raise();
+    if (closes == type.closedBy.end()) {   // nothing would ever close it
+        (void)t.ask(holder);
+        (void)t.giveBack(holder);
+        CHECK_EQ(invariant(t.carry(author)), 3);
+        return;
+    }
+    const EvidenceWord& evidence = *evidenceWord(*closes);
+    const Mark subject = subjectOf(evidence);
+    CHECK_EQ(invariant(t.carry(author)), 0);   // whoever could settle it was not asked
+    (void)t.ask(holder);
+    CHECK_EQ(invariant(t.carry(author)), 1);   // nor has answered
+    (void)t.giveBack(holder);
+    CHECK_EQ(invariant(t.carry({"author", ""})), 0);
+    CHECK_EQ(invariant(t.carry({"reviewer", "built"})), 0);
+    CHECK_EQ(invariant(t.tell(FindingEvent::carry, {"harness", ""}, [&](FindingEntry& e) { e.to = author; })), 3);   // which plan was accepted
+    CHECK(!t.carry(author));
+    CHECK(t.record.disposition == Disposition::carried && t.record.holder == author && t.record.state == ItemState::open);
+    CHECK_EQ(invariant(t.carry({"author", "another"})), 1);
+    CHECK(!t.raise());   // said again: it is still that author's
+    CHECK(t.record.disposition == Disposition::carried);
+    CHECK(!t.tell(FindingEvent::check, author, [](FindingEntry& e) { e.evidence = {"work"}; }));
+    for (const std::string& role : type.holders) CHECK_EQ(invariant(whyNotAsk(type, t.record, {role, "n"})), 0);
+    CHECK(!nextHolder(type, t.record, everyone(type)));
+    CHECK(isGap(type, t.record, everyone(type)));   // left open to the end it is reported
+    const std::size_t before = t.record.history.size();
+    CHECK(!t.close(evidence, subject));
+    CHECK(t.record.state == ItemState::verified && t.record.history.size() == before + 1);
+    CHECK(!t.tell(FindingEvent::raise, reviewer, [&](FindingEntry& e) { e.marks = kMatter; e.evidence = {"record"}; }));
+    CHECK(t.record.state == ItemState::open && t.record.disposition == Disposition::carried);
+
+    // Its author cannot settle it in the work: it goes back to those who may change the plan, past the one that has had its say.
+    Told back{type};
+    (void)back.raise();
+    (void)back.ask(holder);
+    (void)back.giveBack(holder);
+    (void)back.carry(author);
+    CHECK(!back.giveBack(author));
+    CHECK(back.record.disposition == Disposition::now && !back.record.carriedBy);
+    CHECK(nextHolder(type, back.record, everyone(type)) == (Actor{type.holders[1], "n"}));
+
+    Told minor{type};
+    (void)minor.raise(Disposition::registered);
+    CHECK_EQ(invariant(minor.carry(author)), 6);
+    Told said{type};   // nobody makes it carried by saying so
+    (void)said.raise(Disposition::carried);
+    CHECK(said.record.disposition == Disposition::now && !said.record.carriedBy);
+}
+
 std::string summary(const FindingRecord& r)
 {
     std::string out = std::format("{}|{}|{}|{}|", sub0canvas::stateName(r.state), r.holder ? toString(*r.holder) : "", r.named ? toString(*r.named) : "", toString(r.disposition));
@@ -479,10 +615,10 @@ void anyHistory(const FindingType& type)
             if (random() % 5 == 0) ++t.versions[pick(words.grounds)];
             const Actor someone{pick(words.holders), random() % 2 ? "n" : "m"};
             const Actor by = t.record.holder && random() % 4 != 0 ? *t.record.holder : someone;
-            const auto event = static_cast<FindingEvent>(random() % 9);
+            const auto event = static_cast<FindingEvent>(random() % 10);
             const FindingRecord before = t.record;
             const auto refusal = t.tell(event, by, [&](FindingEntry& e) {
-                e.to = event == FindingEvent::handOff || random() % 2 ? std::optional{someone} : std::nullopt;
+                e.to = event == FindingEvent::carry ? std::optional{Actor{"author", someone.node}} : event == FindingEvent::handOff || random() % 2 ? std::optional{someone} : std::nullopt;
                 e.marks = event == FindingEvent::rule ? std::vector{kReplaced} : kMatter;
                 if (random() % 4 != 0) e.evidence = {"x"};
                 e.closing = pick(words.evidence);
@@ -495,7 +631,7 @@ void anyHistory(const FindingType& type)
             CHECK_EQ(t.record.history.size(), before.history.size() + 1);
             if (refusal) CHECK(t.record.state == before.state && t.record.holder == before.holder && t.record.disposition == before.disposition);
             if (!refusal && event == FindingEvent::handOff) {
-                CHECK(before.state == ItemState::open && !before.holder && before.disposition == Disposition::now);
+                CHECK(before.state == ItemState::open && !before.holder && (before.disposition == Disposition::now || before.carriedBy == t.record.holder));
                 // Nobody is asked what it has answered while every ground of the type is as it was then.
                 std::map<std::string, std::string, std::less<>> now;
                 for (const auto& [name, ground] : t.entries.back().grounds) now[name] = ground.id;
@@ -525,7 +661,7 @@ void manyFindings(const FindingType& type)
 {
     const FindingTypes types{{type.name, type}};
     std::mt19937 random{11};
-    const MarkKind kind = subjectKind(type);
+    const MarkKind kind = subjectKind(type) == MarkKind::span ? MarkKind::fingerprint : subjectKind(type);   // quoted words join nothing
     for (int run = 0; run < 60; ++run) {
         std::vector<FindingEntry> entries;
         std::vector<std::string> raises;
@@ -578,6 +714,9 @@ void conformance(const FindingType& type)
     rulings(type);
     answersAreTheHolders(type);
     withdrawn(type);
+    takenBack(type);
+    fixedByTheHarness(type);
+    carriedIntoTheWork(type);
     onlyItsSubjectsClose(type);
     failingAgainIsSeen(type);
     askingEnds(type);
@@ -610,6 +749,7 @@ void typeFiles()
     refused(",\"owner\"", "", "no judge");
     refused("[\"gate\"]", "[\"compiler\"]", "compiler");
     refused("test-passed", "statement-met", "about a 'test-id'");
+    refused("test-passed", "carried-resolved", "about a 'test-id'");   // it closes only what a plan was accepted with
     refused("test-passed", "accepted", "accepted");
     refused("card-line", "test-text", "test-text");
     refused("\"subject\":\"test-id\",", "", "subject");
@@ -632,9 +772,9 @@ void identity()
         entry.marks = std::move(marks);
         return all.raise(findingTypes().at(of), std::move(entry));
     };
-    CHECK_EQ(raise({{MarkKind::span, "the result is centred on the page"}}), 0u);
-    CHECK_EQ(raise({{MarkKind::span, "centred on the page"}}, "m"), 0u);      // part of what was quoted
-    CHECK_EQ(raise({{MarkKind::fingerprint, "centred on the page"}}), 1u);    // the same words as another kind of mark are not the same mark
+    CHECK_EQ(raise({{MarkKind::values, "42 | 41"}}), 0u);
+    CHECK_EQ(raise({{MarkKind::values, "42 | 41"}}, "m"), 0u);
+    CHECK_EQ(raise({{MarkKind::fingerprint, "42 | 41"}}), 1u);                // the same words as another kind of mark are not the same mark
     CHECK_EQ(raise({{MarkKind::statement, "n a1 wrong"}}), 2u);
     CHECK_EQ(raise({{MarkKind::statement, "n a1 depth"}}), 3u);               // doubt means a new finding
     CHECK_EQ(raise({{MarkKind::statement, "n a1 wrong"}, {MarkKind::finding, all.all()[1].id}}), 1u);   // the id it was shown comes first
@@ -645,13 +785,26 @@ void identity()
     CHECK_EQ(all.openAt("m").size(), 1u);
     CHECK_EQ(all.openAt("n").size(), 7u);
     // It quotes two: it is put under the first, and the second's words still lead to the second.
-    CHECK_EQ(raise({{MarkKind::span, "alpha beta"}}), 7u);
-    CHECK_EQ(raise({{MarkKind::span, "gamma delta"}}), 8u);
-    CHECK_EQ(raise({{MarkKind::span, "alpha beta"}, {MarkKind::span, "gamma delta"}}), 7u);
-    CHECK_EQ(raise({{MarkKind::span, "gamma delta"}}), 8u);
+    CHECK_EQ(raise({{MarkKind::test, "alpha beta"}}), 7u);
+    CHECK_EQ(raise({{MarkKind::test, "gamma delta"}}), 8u);
+    CHECK_EQ(raise({{MarkKind::test, "alpha beta"}, {MarkKind::test, "gamma delta"}}), 7u);
+    CHECK_EQ(raise({{MarkKind::test, "gamma delta"}}), 8u);
     // Another type's finding is not the same one: other evidence closes it.
-    CHECK_EQ(raise({{MarkKind::span, "alpha beta"}}, "n", "plan"), 9u);
+    CHECK_EQ(raise({{MarkKind::test, "alpha beta"}}, "n", "plan"), 9u);
     CHECK(all.typeOf(9).name == "plan" && all.typeOf(7) == type);
+    CHECK(std::ranges::all_of(all.all(), [](const FindingRecord& record) { return record.possibly.empty(); }));
+    // Two faults in one quoted line stay two findings (run 23): the quotation says only that they may be one. So do like words.
+    CHECK_EQ(raise({{MarkKind::span, "the result is centred on the page"}}, "n", "plan"), 10u);
+    CHECK_EQ(raise({{MarkKind::span, "centred on the page"}}, "m", "plan"), 11u);
+    CHECK(all.all()[10].possibly.empty() && all.all()[11].possibly == all.all()[10].id);
+    CHECK_EQ(raise({{MarkKind::span, "centred on the page"}, markOf(all.all()[10].id)}, "n", "plan"), 10u);   // the id joins
+    FindingEntry worded{.at = ++at, .key = std::to_string(at), .by = {"reviewer", "n"}, .text = "`clearToss` and `setSwing` are called in the wrong order"};
+    CHECK_EQ(all.raise(type, worded), 12u);
+    worded.at = ++at;
+    worded.key = std::to_string(at);
+    worded.text = "wrong order: `setSwing` comes before `clearToss`";
+    CHECK_EQ(all.raise(type, worded), 13u);
+    CHECK_EQ(all.all()[13].possibly, all.all()[12].id);
     CHECK_EQ(invariant(all.add({.key = "z", .type = "no-such-type"})), 0);
 }
 

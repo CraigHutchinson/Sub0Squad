@@ -20,7 +20,7 @@ struct ReplayedStatement
     std::string by, where, text;   ///< `where`: `<node>/p<pass>`, or `r<round>` of the plan review
     std::size_t finding = 0;
     bool repeat = false;           ///< a model had raised the matter before
-    std::string possibly{};        ///< the id of a finding whose words are alike (`sameMatter`): a suggestion, never a merge
+    std::string possibly{};        ///< the id of the finding it may be the same as (`FindingRecord::possibly`), where it began one of its own
 };
 
 /// One time the run asked somebody to act on a finding.
