@@ -239,6 +239,7 @@ std::string reviewModulePlan(PlanningRun& run, ModuleSet& modules, PlanPublisher
         std::vector<Topic> topics;
         std::size_t fewest = 0;
         int fewestAt = 0;
+        int judgedSinceBest = 0;
         Plan best;
         std::string bestPlanKey;
         std::vector<PlanFinding> bestOpen;
@@ -334,9 +335,10 @@ std::string reviewModulePlan(PlanningRun& run, ModuleSet& modules, PlanPublisher
             if (fewestAt > 0 && fewest == 0) {
                 fewest = static_cast<std::size_t>(std::ranges::count_if(rr.findings, [&](const PlanFinding& f) { return f.stops() && standsIn(f, finalPlan, best); }));
                 if (fewest > 0) std::println(stderr, "llm-planner: plan-review round {}: {} blocking finding(s) hold for the plan of round {} too", r, fewest, fewestAt);
-                if (fewest > 0 && blocking == fewest) { fewestAt = r; best = finalPlan; bestPlanKey = publisher.planKey; bestOpen = open; }   // no worse in that, and revised since
+                if (fewest > 0 && blocking == fewest) { fewestAt = r; judgedSinceBest = 0; best = finalPlan; bestPlanKey = publisher.planKey; bestOpen = open; }   // no worse in that, and revised since
             }
-            if (fewestAt == 0 || blocking < fewest) { fewest = blocking; fewestAt = r; best = finalPlan; bestPlanKey = publisher.planKey; bestOpen = open; }
+            if (fewestAt == 0 || blocking < fewest) { fewest = blocking; fewestAt = r; judgedSinceBest = 0; best = finalPlan; bestPlanKey = publisher.planKey; bestOpen = open; }
+            else ++judgedSinceBest;
             if (rr.verdict != "revise" || r == maxPlanReviews) break;
             // Nothing blocking was left and one round of revision for the rest has been had: further rounds mostly rewrite sound cards and bring blockers back.
             if (fewestAt > 0 && fewest == 0 && r > fewestAt) break;
@@ -345,7 +347,7 @@ std::string reviewModulePlan(PlanningRun& run, ModuleSet& modules, PlanPublisher
                 break;
             }
             prevFindingSig = curSig;
-            if (r - fewestAt >= 4) {
+            if (judgedSinceBest >= 4) {
                 std::println(stderr, "llm-planner: plan-review: no fewer blocking findings in four rounds (fewest {} at round {})", fewest, fewestAt);
                 break;
             }

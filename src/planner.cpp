@@ -257,6 +257,11 @@ std::string repairJson(const std::string& reply)
     std::string out;
     std::vector<char> stack;
     bool inString = false;
+    const auto stripTrailingComma = [&]() {
+        std::size_t end = out.size();
+        while (end > 0 && (out[end - 1] == ' ' || out[end - 1] == '\n' || out[end - 1] == '\t' || out[end - 1] == '\r')) --end;
+        if (end > 0 && out[end - 1] == ',') out.erase(end - 1, 1);
+    };
     for (std::size_t i = first; i < reply.size(); ++i) {
         const char c = reply[i];
         if (inString) {
@@ -289,8 +294,9 @@ std::string repairJson(const std::string& reply)
         if (c == '}' || c == ']') {
             const char want = c == '}' ? '{' : '[';
             if (std::find(stack.begin(), stack.end(), want) == stack.end()) continue;   // a closer nothing opened
-            while (stack.back() != want) { out += stack.back() == '{' ? '}' : ']'; stack.pop_back(); }   // a closer a level too early: close what is open
+            while (stack.back() != want) { stripTrailingComma(); out += stack.back() == '{' ? '}' : ']'; stack.pop_back(); }   // a closer a level too early: close what is open
             stack.pop_back();
+            stripTrailingComma();
             out += c;
             if (stack.empty()) return out;   // the object is complete; whatever follows is not part of it
             continue;

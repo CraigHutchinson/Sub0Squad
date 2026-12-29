@@ -1210,6 +1210,14 @@ Split: write
             CHECK(mended.has_value() || mended.error().find("not valid JSON") == std::string::npos);
         }
         CHECK(repairJson("no object here").empty());
+        // Trailing commas before ] or } (caught live on Emberwake dev-app-index/dev-app-combat replies) are stripped cleanly.
+        const std::string trailing =
+            "{\"schema\":\"plan-4\",\"task\":\"t\",\"kit\":\"web/app@1\",\"project\":\"app\",\"reasons\":[\"m\",],\"items\":["
+            "{\"id\":\"dev-a\",\"title\":\"A\",\"goal\":\"g\",\"files\":[\"src/a.js\",],\"deps\":[],\"complexity\":2,"
+            "\"card\":{\"context\":\"c\",\"contract\":\"k\",\"acceptance\":[\"ok\",],\"notes\":[],\"examples\":[\"a -> b\",],},\"gate\":{\"tests\":[\"tests/a.test.mjs\",],},},\n]}";
+        CHECK(!Plan::read(trailing).has_value());
+        const auto repairedTrailing = Plan::read(repairJson(trailing));
+        CHECK(repairedTrailing.has_value() && repairedTrailing->items.size() == 1 && repairedTrailing->items[0].card.examples == std::vector<std::string>{"a -> b"});
     }
     {   // The prompt agrees with the validator (docs/proving/prompt-review.md): its worked example is a plan the checks accept as written, with nothing to mend,
         // and the one minTests its form shows is the floor every gate accepts.
