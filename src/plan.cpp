@@ -1,4 +1,5 @@
 #include "sub0squad/plan.hpp"
+#include "sub0squad/division.hpp"
 #include "sub0squad/kit.hpp"
 #include "sub0squad/node.hpp"
 
@@ -6,6 +7,7 @@
 
 #include <algorithm>
 #include <cstdlib>
+#include <format>
 #include <map>
 #include <set>
 #include <stdexcept>
@@ -391,6 +393,39 @@ int Plan::scaledCardBudget(int base, std::size_t depCount, std::size_t moduleCou
     return std::min(base * 2, base + fanInBonus + projectBonus);
 }
 
+namespace {
+/// The module an item is of: its id without the role.
+std::string_view moduleOf(std::string_view id)
+{
+    for (const std::string_view role : {"dev-", "test-"})
+        if (id.starts_with(role)) return id.substr(role.size());
+    return id;
+}
+}  // namespace
+
+int Plan::cardBudgetOf(const WorkItem& item, int base) const
+{
+    const std::string_view module = moduleOf(item.id);
+    const std::string test = "test-" + std::string{module};
+    std::set<std::string_view> modules;
+    for (const WorkItem& one : items) modules.insert(moduleOf(one.id));
+    const auto waits = [&](const WorkItem& one) { return static_cast<std::size_t>(std::ranges::count_if(one.deps, [&](const std::string& d) { return d != test; })); };
+    std::size_t fanIn = waits(item);
+    if (item.id == test)
+        if (const WorkItem* developer = find("dev-" + std::string{module})) fanIn = std::max(fanIn, waits(*developer));
+    return scaledCardBudget(base, fanIn, modules.size());
+}
+
+int Plan::ownCardTokens(const WorkItem& item) const
+{
+    const bool copied = workOf(item) == Work::tests && std::ranges::any_of(items, [&](const WorkItem& other) { return std::ranges::contains(other.deps, item.id) && carriesContractOf(item, other); });
+    if (!copied) return item.card.estimatedTokens();
+    WorkCard own = item.card;
+    own.contract.clear();
+    own.examples.clear();
+    return own.estimatedTokens();
+}
+
 std::expected<void, std::string> Plan::validate(int cardBudgetTokens) const
 {
     const Plan& plan = *this;
@@ -415,39 +450,14 @@ std::expected<void, std::string> Plan::validate(int cardBudgetTokens) const
     const char* canvasTarget = std::getenv("SUB0SQUAD_CANVAS_TARGET");
     const bool regionsShare = plan.document == "shared" || (canvasTarget && std::string_view{canvasTarget} == "1");
     const auto holds = [](const std::string& outer, const std::string& inner) { return inner == outer || inner.starts_with(outer + "."); };
-    const auto baseMod = [](std::string_view id) -> std::string_view {
-        if (id.starts_with("dev-")) return id.substr(4);
-        if (id.starts_with("test-")) return id.substr(5);
-        return id;
-    };
-    std::set<std::string_view> distinctMods;
-    std::map<std::string_view, std::size_t> devExtDeps;
-    for (const auto& it : plan.items) {
-        const std::string_view mod = baseMod(it.id);
-        distinctMods.insert(mod);
-        if (it.id.starts_with("dev-")) {
-            const std::string pairedTest = "test-" + std::string{mod};
-            std::size_t ext = 0;
-            for (const auto& d : it.deps) if (d != pairedTest) ++ext;
-            devExtDeps[mod] = ext;
-        }
-    }
-    const std::size_t moduleCount = distinctMods.size();
+    std::string oversized;   // every card over its budget, for one refusal: told of one, an author cuts that one alone
     for (const auto& it : plan.items) {
         if (!validId(it.id)) return std::unexpected("invalid item id '" + it.id + "'");
         if (!ids.insert(it.id).second) return std::unexpected("duplicate item id '" + it.id + "'");
         if (it.complexity < 1 || it.complexity > 5) return std::unexpected("item '" + it.id + "': complexity must be 1..5");
         // a node with no files is a coordinator: it writes nothing, waits for its parts and runs its own level's tests over them (the V's ascent)
-        const std::string_view mod = baseMod(it.id);
-        const std::string pairedTest = "test-" + std::string{mod};
-        std::size_t extDeps = 0;
-        for (const auto& d : it.deps) if (d != pairedTest) ++extDeps;
-        if (it.id.starts_with("test-"))
-            if (const auto dIt = devExtDeps.find(mod); dIt != devExtDeps.end()) extDeps = std::max(extDeps, dIt->second);
-        const int itemBudget = scaledCardBudget(cardBudgetTokens, extDeps, moduleCount);
-        if (it.card.estimatedTokens() > itemBudget)
-            return std::unexpected("item '" + it.id + "': work card is about " + std::to_string(it.card.estimatedTokens()) + " tokens, over the budget of " + std::to_string(itemBudget) +
-                                   " (4 bytes a token over its context, contract, acceptance, notes and examples): cut at least " + std::to_string((it.card.estimatedTokens() - itemBudget) * 4) + " bytes");
+        if (const int tokens = plan.ownCardTokens(it), budget = plan.cardBudgetOf(it, cardBudgetTokens); tokens > budget)
+            oversized += std::format("{}item '{}': work card is about {} tokens, over the budget of {}: cut at least {} bytes", oversized.empty() ? "" : "; ", it.id, tokens, budget, (tokens - budget) * 4);
         if (it.gate.tests.empty()) return std::unexpected("item '" + it.id + "': a " + plan.kitOf(it) + " gate needs test files");
         for (const auto& t : it.gate.tests) if (!validPath(t)) return std::unexpected("item '" + it.id + "': bad gate test path '" + t + "'");
         for (const auto& t : it.card.include) if (!validPath(t)) return std::unexpected("item '" + it.id + "': bad include path '" + t + "'");
@@ -466,6 +476,7 @@ std::expected<void, std::string> Plan::validate(int cardBudgetTokens) const
             owners.push_back(&it);
         }
     }
+    if (!oversized.empty()) return std::unexpected(oversized + " (4 bytes a token over a card's context, contract, acceptance, notes and examples; what a test's card copies from its developer's counts there)");
     {
         std::set<std::string> seen;
         for (const auto& f : plan.base) {

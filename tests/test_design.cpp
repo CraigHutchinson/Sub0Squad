@@ -217,6 +217,12 @@ static void revised()
     const Revision renamed = keepRevision(brief, "# Brief\n## Shapes\n- HUD: `{score, mode, paused}`; 60 fps.\n## Controls\n- `onKey` pauses.\n## Audio\n- `beep` at 440 Hz.\n");
     CHECK_EQ(renamed.text, brief);
 
+    // The parts of its request a designer writes back after the brief are not the brief's (tennis-haiku-full-2); its own sections stay wherever they stand.
+    const std::string echoed = "# Kit brief (web/3d@1)\nThe harness's, and fixed.\n";
+    CHECK_EQ(briefAlone(brief + "\n" + echoed + "\n# Module Design (design.md)\n## app\nAll.\n\n## app.hud\nProvides: hud()\n"), brief.substr(0, brief.size() - 1));
+    CHECK_EQ(briefAlone(echoed + "## Shapes\n- a\n# Module Design (design.md)\n## app.hud\nx\n## Audio\n- b\n# Notes\n- c\n"), std::string{"## Shapes\n- a\n## Audio\n- b\n# Notes\n- c"});
+    CHECK_EQ(briefAlone("# Brief\nThe `# Module Design` is separate.\n"), std::string{"# Brief\nThe `# Module Design` is separate."});
+
     const Revision unrelated = keepRevision(brief, "## Design Polish\n- clarify `onKey`\n");
     CHECK_EQ(unrelated.text, brief);
     CHECK(!unrelated.lost.empty());

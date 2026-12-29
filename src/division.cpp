@@ -24,6 +24,16 @@ std::string testsContract(const WorkItem& developer, const std::string& testFile
     return renderPrompt("planner/tests-contract", {{"dev", developer.id}, {"files", files}, {"test", testFile}, {"contract", developer.card.contract}});
 }
 
+bool carriesContractOf(const WorkItem& test, const WorkItem& developer)
+{
+    if (test.files.size() != 1) return false;
+    WorkItem unsaid = developer;
+    unsaid.card.contract.clear();
+    std::string head = testsContract(unsaid, test.files.front());
+    head.erase(head.find_last_not_of(" \r\n") + 1);
+    return test.card.contract.starts_with(head);
+}
+
 std::vector<std::string> completeDivision(Plan& fragment, const WorkItem& parent, const KitManifest* kit)
 {
     if (!kit) kit = builtinKits().find(fragment.kit);

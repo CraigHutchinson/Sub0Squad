@@ -39,10 +39,7 @@ std::vector<Section> planReviewSections(const ReviewRequest& ask, const agent::T
     std::string prior;
     if (ask.priorOpen && !ask.priorOpen->empty()) {
         prior += "\n# Prior Open Findings\n";
-        for (std::size_t i = 0; i < ask.priorOpen->size(); ++i) {
-            const PlanFinding& f = (*ask.priorOpen)[i];
-            prior += "- F" + std::to_string(i + 1) + " [" + f.severity + "|" + f.category + "] " + f.item + ": " + f.text + "\n";
-        }
+        for (const PlanFinding& f : *ask.priorOpen) prior += "- " + f.id + " [" + f.severity + "|" + f.category + "] " + f.item + ": " + f.text + "\n";
     }
     if (!ask.disputes.empty()) prior += "\n# Findings Their Authors Dispute\n" + ask.disputes;
     const Plan& plan = ask.plan;
@@ -60,7 +57,7 @@ std::vector<Section> planReviewSections(const ReviewRequest& ask, const agent::T
     };
     return {
         {"request", "# Request\n" + ask.request + "\n", 9},
-        {"existing", existingSection(plan), 9},
+        {"existing", existingSection(ask.whole ? *ask.whole : plan), 9},
         {"design", ask.briefLast ? design + brief : brief + design, 9},   // each path's order as its prompts were measured
         {"plan", "\n# Candidate Plan (plan-4)\n" + planForJudges(plan) + "\n", 9},   // whole every round: a trace follows calls across cards
         {"sources", changedSources(plan), 1, 0, view},
@@ -106,6 +103,7 @@ PlanReply planReviewReply(agent::ModelCalls& model, const agent::ModelCall& call
     said.whole = !cutShort(reply.finishReason);
     // Its findings are then notes; what it did not get to is not judged.
     if (!verdictStands(reply.finishReason, said.verdict != "revise") || (!said.whole && !said.concluded)) said.verdict = "none";
+    if (!said.whole || said.verdict == "none") std::erase_if(said.answers, &PriorAnswer::closes);   // nor does it pass what was open before
     if (said.verdict != "none") model.accepted(call);
     // The count is not read: every caller asks a second time at most, and otherwise than before (without thinking), then holds the plan.
     else (void)model.refused(call, {.kind = "review-without-verdict", .reason = "the reply gave no verdict (finish " + reply.finishReason + ")", .reply = reply.content});
@@ -190,11 +188,13 @@ std::string reviewModulePlan(PlanningRun& run, ModuleSet& modules, PlanPublisher
     auto& designBriefText = run.designBriefText;
     auto& designDocText = run.designDocText;
     auto& writePlanReview = run.writePlanReview;
-    const auto issueKeyOf = [](const PlanFinding& f) {
+    std::map<std::string, std::string> issueKeys;   // by finding id: one issue however later rounds word it
+    const auto issueKeyOf = [&](const PlanFinding& f) {
+        if (const auto known = issueKeys.find(f.id); known != issueKeys.end()) return known->second;
         std::string norm = f.category + "/" + f.item;
         for (char& ch : norm) if (!std::isalnum(static_cast<unsigned char>(ch)) && ch != '/' && ch != '-') ch = '-';
         const std::size_t h = std::hash<std::string>{}(f.category + "|" + f.item + "|" + f.text.substr(0, 80));
-        return "plan-issue/" + norm.substr(0, 48) + "/" + std::to_string(h % 1000000);
+        return issueKeys[f.id] = "plan-issue/" + norm.substr(0, 48) + "/" + std::to_string(h % 1000000);
     };
     // The modules a finding goes to: every one it is about or names, so both sides of a disagreement hear of it, and all of them for one on the brief, to
     // which every card was written.
@@ -214,8 +214,9 @@ std::string reviewModulePlan(PlanningRun& run, ModuleSet& modules, PlanPublisher
     // A finding whose revision the harness refused (with the refusal): it asks for what the harness's fixed facts forbid, so it is
     // overruled from then on, never sent again and never holds the plan (calc-haiku-full-1: "classic scripts, no export" against the stub check).
     std::vector<Overruled> overruled;
-    // `open` after a review of `plan` that found `said`.
-    const auto reviewed = [&](const std::vector<PlanFinding>& said, const Plan& plan) {
+    int lastId = 0;   // of the findings' ids (`nameFindings`)
+    // `open` after a review of `plan` that found and answered `said`.
+    const auto reviewed = [&](const PlanReply& said, const Plan& plan) {
         open = stillOpen(open, said, plan, openIn, overruled, modules.disputes());
         openIn = plan;
     };
@@ -225,7 +226,7 @@ std::string reviewModulePlan(PlanningRun& run, ModuleSet& modules, PlanPublisher
         const std::string system = moduleReviewSystem();
         auto parts = reviewParts(plan, designDocText, priorOpen, true,
                                  [&](const Plan& part, const std::string& design, const std::vector<PlanFinding>* open, const std::string& closing) {
-                                     return planReviewRequest({.request = request, .plan = part, .designDoc = design, .designBrief = designBriefText,
+                                     return planReviewRequest({.request = request, .plan = part, .whole = &plan, .designDoc = design, .designBrief = designBriefText,
                                                                .briefLast = true, .priorOpen = open, .disputes = modules.disputes()},
                                                               reviewEngineBase, system, dir, round, closing);
                                  });
@@ -241,7 +242,7 @@ std::string reviewModulePlan(PlanningRun& run, ModuleSet& modules, PlanPublisher
         const agent::TokenScale scale = agent::tokenScale(reviewEngineBase, changedSources(plan), dir);
         const std::size_t room = reviewRoom(reviewEngineBase, system, scale);
         return reviewParts(plan, {}, nullptr, false, [&](const Plan& part, const std::string&, const std::vector<PlanFinding>*, const std::string& closing) {
-            ReviewText out{.user = "# Request\n" + request + "\n" + existingSection(part)};
+            ReviewText out{.user = "# Request\n" + request + "\n" + existingSection(plan)};
             if (!designBriefText.empty()) out.user += "\n# Design Brief\n" + designBriefText + "\n";
             out.user += "\n# Accepted Plan (plan-4)\n" + planForJudges(part) + "\n" + closing;
             const std::size_t tokens = scale.tokens(out.user);
@@ -333,7 +334,7 @@ std::string reviewModulePlan(PlanningRun& run, ModuleSet& modules, PlanPublisher
             ++totalCalls;
             const std::string cid = "call/plan-reviewer/r" + std::to_string(r);
             const agent::ModelCall revCall{cid, "plan-reviewer r" + std::to_string(r), "plan-reviewer", "", "reviewer", r, totalCalls};
-            const Judgement judged = judge(model, reviewEngine, moduleReviewSystem(), *parts, revCall, totalCalls, maxTokensArg, timeoutSec);
+            Judgement judged = judge(model, reviewEngine, moduleReviewSystem(), *parts, revCall, totalCalls, maxTokensArg, timeoutSec);
             if (!judged.answered) {
                 std::println(stderr, "llm-planner: plan-review round {} failed: {}", r, judged.failure);
                 refused = judged.refused;
@@ -341,9 +342,10 @@ std::string reviewModulePlan(PlanningRun& run, ModuleSet& modules, PlanPublisher
                 if (++unjudged > 1 || refused || judged.sliced) break;
                 continue;
             }
-            const PlanReply& said = judged.said;   // the verdict is worked out from the findings, not taken on trust
+            PlanReply& said = judged.said;   // the verdict is worked out from the findings, not taken on trust
+            nameFindings(said, priorOpen, lastId);
             PlanReviewRound rr{.round = r, .turn = totalCalls, .verdict = said.verdict, .raw = judged.raw, .findings = said.findings, .dropped = said.dropped,
-                               .planKey = publisher.planKey};
+                               .answers = said.answers, .planKey = publisher.planKey};
             if (overrule(rr.findings, overruled) > 0) {
                 std::println(stderr, "llm-planner: plan-review round {}: a finding the harness refused before is overruled", r);
                 if (std::ranges::none_of(rr.findings, [](const PlanFinding& f) { return f.needsWork(); }) && rr.verdict == "revise") rr.verdict = said.whole ? "accept" : "none";
@@ -364,7 +366,7 @@ std::string reviewModulePlan(PlanningRun& run, ModuleSet& modules, PlanPublisher
                 if (++unjudged > 1 || refused || judged.sliced) {
                     const bool clean = fewestAt > 0 && fewest == 0;   // a plan with nothing blocking stands: there is nothing to hold
                     if (refused || clean || r == maxPlanReviews || !mayReviseUnjudged(planReviewRounds)) break;
-                    reviewed(unjudgedNotes, finalPlan);
+                    reviewed({.findings = unjudgedNotes}, finalPlan);
                     priorOpen = open;
                     if (open.empty() || !answerFindings(unjudgedNotes)) break;
                     std::println(stderr, "llm-planner: plan-review round {}: the plan is revised to the {} finding(s) still open, and reviewed again", r, open.size());
@@ -381,7 +383,7 @@ std::string reviewModulePlan(PlanningRun& run, ModuleSet& modules, PlanPublisher
             everJudged = true;
             reviewEngine = thorough;
 
-            reviewed(rr.findings, finalPlan);
+            reviewed({.findings = rr.findings, .answers = said.answers}, finalPlan);
             // The run's `issues` layer: what was found is `open`, and what was open and is so no longer is verified.
             std::set<std::string> roundIssueKeys;
             for (const auto& f : open) roundIssueKeys.insert(issueKeyOf(f));
@@ -588,6 +590,7 @@ std::string reviewModulePlan(PlanningRun& run, ModuleSet& modules, PlanPublisher
                 const Judgement reply = parts ? judge(model, reviewEngine, moduleReviewSystem(), *parts, call, totalCalls, maxTokensArg, timeoutSec)
                                               : Judgement{};
                 PlanReply said = reply.said;
+                nameFindings(said, open, lastId);
                 if (overrule(said.findings, overruled) > 0 && said.verdict == "revise" && std::ranges::none_of(said.findings, [](const PlanFinding& f) { return f.needsWork(); }))
                     said.verdict = "accept";
                 const std::size_t stopping = static_cast<std::size_t>(std::ranges::count_if(said.findings, &PlanFinding::stops));
@@ -607,7 +610,7 @@ std::string reviewModulePlan(PlanningRun& run, ModuleSet& modules, PlanPublisher
                 (void)keepTexts(run, std::move(texts), latestKey(dir, artefact::planReview));
                 for (const auto& f : said.findings)
                     if (!f.outcome.empty()) std::println(stderr, "llm-planner: plan-review after polish: {}", f.outcome);
-                if (judged) reviewed(said.findings, finalPlan);
+                if (judged) reviewed(said, finalPlan);
                 if (kept) break;
                 if (revise) {
                     left = stopping;

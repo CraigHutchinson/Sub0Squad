@@ -261,6 +261,7 @@ Judgement judge(agent::ModelCalls& model, EngineProfile engine, const std::strin
             out.answered = true;
             out.raw += (out.sliced ? "## " + parts[i].name + "\n" : std::string{}) + reply->content + (out.sliced ? "\n" : "");
             out.said.dropped.insert(out.said.dropped.end(), said.dropped.begin(), said.dropped.end());
+            out.said.answers.insert(out.said.answers.end(), said.answers.begin(), said.answers.end());
         }
         // Two parts may find one thing (possibly worded slightly differently); what one part says twice is left as it is said, as for a whole plan.
         const auto sevRank = [](std::string_view s) { return s == "blocking" ? 3 : s == "major" ? 2 : s == "minor" ? 1 : 0; };

@@ -99,10 +99,15 @@ PASS 4 - EXISTING CODE. For every existing module the plan changes: list the cal
 
 A card that disagrees with the Kit brief is the defect; a fix that asks against it is never a finding, and is overruled if made.
 
-If `# Prior Open Findings` is shown, check each against the revised plan and emit it again if it remains. Under `# Findings Their Authors Dispute` a card's author says why a finding is wrong: drop the finding if the reason holds, else emit it again answering the reason.
+If `# Prior Open Findings` is shown, the cards were revised since. Check each against the plan as it is now and answer it by its id, one line each:
+PRIOR | <id> | <resolved|withdrawn|open> | <the words of the plan that decide it>
+- `resolved`: the plan no longer has the defect, even where a card still holds names or words the finding quotes.
+- `withdrawn`: the finding was wrong, or asks for what nobody may change. Under `# Findings Their Authors Dispute` a card's author says why one is wrong: withdraw it if the reason holds.
+- `open`: the defect is still there. It counts as found; write a FINDING for it only to correct its words or to answer its author's dispute, and begin that text with its id (`F3: `).
+Leave out only one about cards this request does not show.
 
 ## OUTPUT FORMAT
-The four passes, then one line for each defect the passes showed, then the verdict as the last line:
+The four passes, then the PRIOR lines, then one line for each other defect the passes showed, then the verdict as the last line:
 FINDING | <category> | <item id> | <blocking|major|minor> | <the defect with the quoted words, and the exact fix, on one line>
 VERDICT: accept|revise
 
@@ -114,7 +119,7 @@ Rules:
 - `blocking`: the program would not do what the request says, including every contradiction between cards of a name, unit, scale, arity or formula. `major`: a feature is weak or unproven. `minor`: polish.
 - Name the item that must change. When nothing owns the missing work, name the item that composes the area or would call it (an id from the plan) and begin the text with `unowned:`. When the missing work needs a module no item has, name that module's item `dev-app-<name>` in the finding, in backticks: the module is then added. When an existing file must change and no item writes it, say `no item edits src/<file>` in those words: an owner is then added.
 - A defect you did not trace to quoted words is not a finding. Report each defect once. At most 20 FINDING lines, the most severe first.
-- `VERDICT: revise` when any finding is `blocking` or `major`; otherwise `VERDICT: accept`.
+- `VERDICT: revise` when any finding, or a prior one that is `open`, is `blocking` or `major`; otherwise `VERDICT: accept`.
 === MESSAGE system ===
 ## ROLE
 You are the PLANNER of a small software squad. You translate a user request into an executable plan the squad can build and verify. Workers are small local models that see ONLY their own work card, so every card must be exact, self-contained and unambiguous.
@@ -1412,7 +1417,6 @@ a calculator web page
 Kit: web/app@1
 A page that shows `enter two numbers` for a wrong field.
 
-
 # Kit brief (web/app@1)
 The harness's, and fixed: the module format, the supplied files and how the deliverable is built, loaded and delivered. Nothing you write says otherwise, and where another text does, this holds.
 Plain browser JavaScript: ES modules, no dependencies, no build step. EVERY web capability is available, in a real Chrome: CSS and layout, 2D canvas, WebGL2 and WebGPU on the GPU, animation, Web Audio, storage, workers, pointer and keyboard input. The page cannot reach the internet and there are no third-party libraries: write what is needed, or declare it as a limitation.
@@ -1441,6 +1445,38 @@ Split: write
 # Request
 a calculator web page
 
+# Design Brief
+## Kit Selection
+Kit: web/app@1
+A page.
+
+# Kit brief (web/app@1)
+The harness's, and fixed: the module format, the supplied files and how the deliverable is built, loaded and delivered. Nothing you write says otherwise, and where another text does, this holds.
+Plain browser JavaScript: ES modules, no dependencies, no build step. EVERY web capability is available, in a real Chrome: CSS and layout, 2D canvas, WebGL2 and WebGPU on the GPU, animation, Web Audio, storage, workers, pointer and keyboard input. The page cannot reach the internet and there are no third-party libraries: write what is needed, or declare it as a limitation.
+A page that draws or animates sizes its canvases from the window on init and resize, draws with one shared camera, and runs every module in one live loop.
+The plan's scaffold supplies a STUB of every .js module a developer writes: it exports every name the tests import, with bodies that do nothing and never throw. A number that is not whole is compared with a tolerance (`assert.ok(Math.abs(got - 0.3) < 1e-9)`), never with `strictEqual`.
+index.html, at the root, loads modules by path (`<script type="module" src="./src/NAME.js">`), and a module in src/ imports another from './NAME.js'; never paste their code into it. Opened from disk (file:) index.html runs no modules: for that the harness builds standalone.html, the one-file copy, and what is said or checked about opening from disk names that file.
+The layout holds the longest value each element can ever show: text wraps (`overflow-wrap: anywhere`, `min-width: 0` on a flex or grid child) or scrolls in its own box, and never widens the page or covers what is beside it.
+Test anything a user sees, hears or does in the real browser, tests/helpers/browser.mjs: `import { openPage, withPage } from './helpers/browser.mjs'`; `openPage()` loads index.html served from the workspace, `openPage({ html })` a page of your own, whose script imports the module under test from '/src/<module>.js'. Every page method returns a promise: await it. Close every page you open: a shared page in `after(() => page?.close())`, or one test's with `withPage`. A test waits for a fact (page.waitFor), never for a fixed time, and asserts page.errors is empty. Write one `test()` per behaviour, at least three in a file: `let page; before(async () => { page = await openPage(); }); after(() => page?.close()); test('draws', async () => assert.equal(await page.isBlank('canvas'), false));`
+Pure logic that needs no screen may use the fast fake DOM, tests/helpers/dom-stub.mjs: `const { document, add, window, frame } = createDom()`; `add` takes a tag, then `{ id }`. Never for a page: it reads no HTML, and `getElementById` is null unless `add` made it.
+A tester's tests of new behaviour fail against the stubs, by a failed assertion rather than a hang; a test that rightly passes there has the comment `// intent: guard: <reason>` on the line above it.
+
+# Module Design (design.md)
+## app
+a calculator web page
+Check: every clause of the request is met in the assembled project
+
+## app.page
+Provides: index.html
+Check: x
+Split: write
+
+
+
+=== MESSAGE user ===
+# Request
+a calculator web page
+
 # Feature Vision
 ## Core Obligations (Must Deliver)
 - a page
@@ -1450,7 +1486,6 @@ a calculator web page
 ## Kit Selection
 Kit: web/3d@1
 A scene.
-
 
 # Kit brief (web/3d@1)
 The harness's, and fixed: the module format, the supplied files and how the deliverable is built, loaded and delivered. Nothing you write says otherwise, and where another text does, this holds.
@@ -1993,7 +2028,6 @@ A page.
 ## End-to-End Flows
 1. Load.
 
-
 # Kit brief (web/app@1)
 The harness's, and fixed: the module format, the supplied files and how the deliverable is built, loaded and delivered. Nothing you write says otherwise, and where another text does, this holds.
 Plain browser JavaScript: ES modules, no dependencies, no build step. EVERY web capability is available, in a real Chrome: CSS and layout, 2D canvas, WebGL2 and WebGPU on the GPU, animation, Web Audio, storage, workers, pointer and keyboard input. The page cannot reach the internet and there are no third-party libraries: write what is needed, or declare it as a limitation.
@@ -2027,7 +2061,6 @@ A page.
 
 ## End-to-End Flows
 1. Load.
-
 
 # Kit brief (web/app@1)
 The harness's, and fixed: the module format, the supplied files and how the deliverable is built, loaded and delivered. Nothing you write says otherwise, and where another text does, this holds.
@@ -2092,7 +2125,6 @@ Design brief (every obligation, flow, shared convention and risk must be covered
 Kit: web/3d@1
 A scene.
 
-
 # Kit brief (web/3d@1)
 The harness's, and fixed: the module format, the supplied files and how the deliverable is built, loaded and delivered. Nothing you write says otherwise, and where another text does, this holds.
 Browser 3D JavaScript (ES modules) with **vendored offline ThreeJS r170** and `GLTFLoader` in the workspace:
@@ -2124,7 +2156,6 @@ Design brief (every obligation, flow, shared convention and risk must be covered
 Kit: web/app@1
 A page that shows `enter two numbers` for a wrong field.
 
-
 # Kit brief (web/app@1)
 The harness's, and fixed: the module format, the supplied files and how the deliverable is built, loaded and delivered. Nothing you write says otherwise, and where another text does, this holds.
 Plain browser JavaScript: ES modules, no dependencies, no build step. EVERY web capability is available, in a real Chrome: CSS and layout, 2D canvas, WebGL2 and WebGPU on the GPU, animation, Web Audio, storage, workers, pointer and keyboard input. The page cannot reach the internet and there are no third-party libraries: write what is needed, or declare it as a limitation.
@@ -2149,7 +2180,6 @@ Design brief (every obligation, flow, shared convention and risk must be covered
 Kit: web/app@1
 A page.
 
-
 # Kit brief (web/app@1)
 The harness's, and fixed: the module format, the supplied files and how the deliverable is built, loaded and delivered. Nothing you write says otherwise, and where another text does, this holds.
 Plain browser JavaScript: ES modules, no dependencies, no build step. EVERY web capability is available, in a real Chrome: CSS and layout, 2D canvas, WebGL2 and WebGPU on the GPU, animation, Web Audio, storage, workers, pointer and keyboard input. The page cannot reach the internet and there are no third-party libraries: write what is needed, or declare it as a limitation.
@@ -2173,7 +2203,6 @@ Design brief (every obligation, flow, shared convention and risk must be covered
 ## Kit Selection
 Kit: web/app@1
 A page.
-
 
 # Kit brief (web/app@1)
 The harness's, and fixed: the module format, the supplied files and how the deliverable is built, loaded and delivered. Nothing you write says otherwise, and where another text does, this holds.

@@ -23,6 +23,8 @@ namespace sub0squad {
 /// The contract a test card carries: the developer card's, said to be `developer`'s, which writes its files, so that an instruction in it ("Write index.html
 /// only") is never read as the test author's, who writes `testFile` alone.
 [[nodiscard]] std::string testsContract(const WorkItem& developer, const std::string& testFile);
+/// Whether `test`'s card carries a contract `testsContract` wrote for `developer`, as that contract is now or as it was before a revision.
+[[nodiscard]] bool carriesContractOf(const WorkItem& test, const WorkItem& developer);
 
 /// The test paths visible to an architect choosing a flexible division: originally reachable, same-kit, accepted dependency files and immutable given tests,
 /// pinned to their owner, contract revision, accepted pass and content. The architect records this JSON alongside the proposed fragment.

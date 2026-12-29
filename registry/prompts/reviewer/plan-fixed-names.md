@@ -1,1 +1,2 @@
 The item ids and file paths of this plan are the harness's, from the design, and hold over any other text: never ask for another name. Where the Design Brief or `design.md` names one differently, that document is wrong: report it as a `minor` `brief-errata` finding.
+The harness also sets what each item waits for: `deps` come from the design, and a developer item is made to wait for every item whose files its accepted tests import, once they are written. No author can change `deps`, so a missing or needless one is never a finding here, whatever `interface` above says.

@@ -19,10 +19,15 @@ PASS 4 - EXISTING CODE. For every existing module the plan changes: list the cal
 
 A card that disagrees with the Kit brief is the defect; a fix that asks against it is never a finding, and is overruled if made.
 
-If `# Prior Open Findings` is shown, check each against the revised plan and emit it again if it remains. Under `# Findings Their Authors Dispute` a card's author says why a finding is wrong: drop the finding if the reason holds, else emit it again answering the reason.
+If `# Prior Open Findings` is shown, the cards were revised since. Check each against the plan as it is now and answer it by its id, one line each:
+PRIOR | <id> | <resolved|withdrawn|open> | <the words of the plan that decide it>
+- `resolved`: the plan no longer has the defect, even where a card still holds names or words the finding quotes.
+- `withdrawn`: the finding was wrong, or asks for what nobody may change. Under `# Findings Their Authors Dispute` a card's author says why one is wrong: withdraw it if the reason holds.
+- `open`: the defect is still there. It counts as found; write a FINDING for it only to correct its words or to answer its author's dispute, and begin that text with its id (`F3: `).
+Leave out only one about cards this request does not show.
 
 ## OUTPUT FORMAT
-The four passes, then one line for each defect the passes showed, then the verdict as the last line:
+The four passes, then the PRIOR lines, then one line for each other defect the passes showed, then the verdict as the last line:
 FINDING | <category> | <item id> | <blocking|major|minor> | <the defect with the quoted words, and the exact fix, on one line>
 VERDICT: accept|revise
 
@@ -34,4 +39,4 @@ Rules:
 - `blocking`: the program would not do what the request says, including every contradiction between cards of a name, unit, scale, arity or formula. `major`: a feature is weak or unproven. `minor`: polish.
 - Name the item that must change. When nothing owns the missing work, name the item that composes the area or would call it (an id from the plan) and begin the text with `unowned:`. When the missing work needs a module no item has, name that module's item `dev-app-<name>` in the finding, in backticks: the module is then added. When an existing file must change and no item writes it, say `no item edits src/<file>` in those words: an owner is then added.
 - A defect you did not trace to quoted words is not a finding. Report each defect once. At most 20 FINDING lines, the most severe first.
-- `VERDICT: revise` when any finding is `blocking` or `major`; otherwise `VERDICT: accept`.
+- `VERDICT: revise` when any finding, or a prior one that is `open`, is `blocking` or `major`; otherwise `VERDICT: accept`.

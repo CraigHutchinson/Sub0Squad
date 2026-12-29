@@ -1282,7 +1282,7 @@ Continue the open block and finish it with the original closing marker.
 === MESSAGE user ===
 Your reply was rejected: item 'test-games': card acceptance: each entry must be 1 to 400 bytes: entry 1 is 450 bytes. Reply again with the corrected JSON object only, changing just what the error names.
 === MESSAGE user ===
-Your reply was rejected: item 'test-games': work card is about 2245 tokens, over the budget of 1500 (4 bytes a token over its context, contract, acceptance, notes and examples): cut at least 2980 bytes. Reply again with the corrected JSON object only, changing just what the error names.
+Your reply was rejected: item 'test-games': work card is about 2245 tokens, over the budget of 1500: cut at least 2980 bytes (4 bytes a token over a card's context, contract, acceptance, notes and examples; what a test's card copies from its developer's counts there). Reply again with the corrected JSON object only, changing just what the error names.
 === MESSAGE user ===
 Your reply was rejected: the reply contained no JSON object. Reply again with the corrected JSON object only, changing just what the error names.
 === MESSAGE user ===

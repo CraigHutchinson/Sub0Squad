@@ -599,6 +599,23 @@ Revision keepRevision(std::string_view document, std::string_view revised)
     return out;
 }
 
+std::string briefAlone(std::string_view reply)
+{
+    constexpr std::string_view kDesign = "# Module Design";
+    constexpr std::string_view kParts[] = {"# Kit brief (", kDesign, "# Request", "# Feature Vision", "# Available Kits"};
+    std::string out;
+    std::string_view under;   // the part of the request being passed over; "": none
+    for (const TextSection& s : sectionsOf(reply)) {
+        const auto part = std::ranges::find_if(kParts, [&](std::string_view heading) { return s.heading.starts_with(heading); });
+        const bool ofDesign = under == kDesign && (s.heading == "## app" || s.heading.starts_with("## app."));
+        if (part != std::end(kParts)) under = *part;
+        else if (!ofDesign) under = {};
+        if (under.empty()) out += s.text;
+    }
+    out.erase(out.find_last_not_of(" \t\r\n") + 1);
+    return out;
+}
+
 std::string flattenedIds(std::string_view reply, const std::string& parent, const std::set<std::string>& known)
 {
     std::set<std::string> written;

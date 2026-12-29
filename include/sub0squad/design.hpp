@@ -110,6 +110,11 @@ struct Revision
 /// the document: `document` is returned.
 [[nodiscard]] Revision keepRevision(std::string_view document, std::string_view revised);
 
+/// A designer's reply as the design brief alone: without the other parts of its request it wrote back (the kit's brief, the module design, the request, the
+/// vision, the kits), which every later role is given on their own (tennis-haiku-full-2: 34,000 of the brief's 50,000 characters, in every request). A section of
+/// the brief that stands under one of them stays.
+[[nodiscard]] std::string briefAlone(std::string_view reply);
+
 /// The reply of a division of `parent` with each id written too deep (`app.input.desktop` under `app`) made a child of it (`app.desktop`), in headings and
 /// `Needs:` lines and prose alike. An id stays as written, for the refusal to name, where its short name is another module's (of this reply or `known`) or
 /// the reply writes the level between as a module too. Test ids are left for the division to drop.

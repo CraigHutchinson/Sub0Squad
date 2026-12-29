@@ -40,6 +40,7 @@ struct PlanReviewRound
     std::vector<PlanFinding> findings;
     bool polish = false;                  ///< a polish round, not a review
     std::vector<std::string> dropped;     ///< finding lines that could not be read
+    std::vector<PriorAnswer> answers{};   ///< what it said of the findings open before it
     std::string planKey;                  ///< the exact plan revision this round was shown
 };
 
@@ -148,6 +149,7 @@ struct ReviewRequest
 {
     const std::string& request;
     const Plan& plan;                ///< the plan reviewed: what exists and what it changes
+    const Plan* whole = nullptr;     ///< the plan it is a part of, which says what the kit supplies and no card writes; null: it is whole
     const std::string& designDoc;
     const std::string& designBrief;
     bool briefLast = false;

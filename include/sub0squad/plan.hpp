@@ -98,6 +98,11 @@ struct Plan
     /// Scaled per-item card token budget: keeps `base` for small/leaf items (<= 3 deps, <= 6 modules),
     /// while loosening smoothly for high-fan-in coordinators and larger projects up to `2 * base`.
     [[nodiscard]] static int scaledCardBudget(int base, std::size_t depCount, std::size_t moduleCount = 0);
+    /// The card budget of `item` in this plan: `base` scaled by what it (for a test, its developer too) waits for and by the modules there are.
+    [[nodiscard]] int cardBudgetOf(const WorkItem& item, int base = kCardBudgetTokens) const;
+    /// The tokens of `item`'s card that are its own to cut. The contract and the examples the harness copied into a test's card from its developer's
+    /// (division.hpp, `testsContract`) are counted once, there: a test's author told to cut them has nothing to cut (tennis-haiku-full-2: five refusals).
+    [[nodiscard]] int ownCardTokens(const WorkItem& item) const;
     std::string task;
     std::string kit;                   ///< the root kit ("web/app@1")
     std::string project;               ///< project name

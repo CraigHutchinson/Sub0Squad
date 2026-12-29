@@ -1440,7 +1440,26 @@ std::optional<PlanFinding> findingIn(std::string_view line)
         if (!marks.empty() && !label.ends_with(marks) && rest.starts_with(marks)) rest.remove_prefix(marks.size());
         out.text = trimRowField(rest);
     } else out.text = tail(textFrom);
+    static const std::regex named(R"(^[\s*`(\[]*(F\d+)[*`)\]]*\s*:(?:`(?=\s))?[*)\]]*\s*)");   // an earlier finding, said again by its id
+    if (std::smatch m; std::regex_search(out.text, m, named)) {
+        out.id = m[1];
+        out.text.erase(0, static_cast<std::size_t>(m.length()));
+    }
     if (out.text.find_first_not_of(" |") == std::string::npos) return std::nullopt;
+    return out;
+}
+
+/// The answers of a `PRIOR` line, one for each id it names; none when it names no id or no state.
+std::vector<PriorAnswer> answersIn(std::string_view line)
+{
+    static const std::regex id(R"(\bF\d+\b)"), state(R"(\b(resolved|withdrawn|open)\b)", std::regex::icase);
+    const auto parts = splitBars(line, 4);
+    std::vector<PriorAnswer> out;
+    std::smatch said;
+    if (parts.size() < 3 || !std::regex_search(parts[2], said, state)) return out;
+    std::string word = said[1];
+    std::ranges::transform(word, word.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    for (std::sregex_iterator it(parts[1].begin(), parts[1].end(), id), end; it != end; ++it) out.push_back({it->str(), word, parts.size() > 3 ? parts[3] : std::string{}});
     return out;
 }
 
@@ -1484,6 +1503,10 @@ PlanReply readPlanReply(std::string_view reply)
             } else out.dropped.push_back(line);
             attach(below);
             above = below;
+        } else if (line.starts_with("PRIOR") && line.find_first_not_of(" *`", 5) == line.find('|')) {
+            auto answers = answersIn(line);
+            if (answers.empty()) out.dropped.push_back(line);
+            std::ranges::move(answers, std::back_inserter(out.answers));
         } else if (line.starts_with("REPLACE") && line.find_first_not_of(" *`", 7) == line.find('|')) {
             const std::size_t old = line.find('|'), bar = old == std::string::npos ? old : line.find('|', old + 1);
             endsInEdit = bar != std::string::npos && line.find_first_not_of(" \t\r", bar + 1) != std::string::npos;
@@ -1525,39 +1548,92 @@ bool sameTopic(const std::set<std::string>& a, const std::set<std::string>& b)
     return shared >= 2 && shared * 2 >= std::min(a.size(), b.size()) && shared * 3 >= std::max(a.size(), b.size());
 }
 
-bool standsIn(const PlanFinding& finding, const Plan& judged, const Plan& earlier)
+namespace {
+
+/// Whether the card of item `id` holds the words `quoted`.
+bool cardSays(const Plan& plan, const std::string& id, std::string_view quoted)
 {
-    const auto says = [](const Plan& plan, const std::string& id, std::string_view quoted) {
-        const WorkItem* item = plan.find(id);
-        if (!item) return false;
-        const WorkCard& card = item->card;
-        const auto holds = [&](const std::string& text) { return text.contains(quoted); };
-        return holds(card.context) || holds(card.contract) || std::ranges::any_of(card.acceptance, holds) || std::ranges::any_of(card.notes, holds) ||
-               std::ranges::any_of(card.examples, holds);
-    };
+    const WorkItem* item = plan.find(id);
+    if (!item) return false;
+    const WorkCard& card = item->card;
+    const auto holds = [&](const std::string& text) { return text.contains(quoted); };
+    return holds(card.context) || holds(card.contract) || std::ranges::any_of(card.acceptance, holds) || std::ranges::any_of(card.notes, holds) ||
+           std::ranges::any_of(card.examples, holds);
+}
+
+/// What a finding quotes, in backticks or double quotes.
+std::set<std::string> quotesIn(const std::string& text)
+{
     std::set<std::string> quotes;
     for (const char mark : {'`', '"'})
-        for (std::size_t open = finding.text.find(mark); open != std::string::npos;) {
-            const std::size_t close = finding.text.find(mark, open + 1);
+        for (std::size_t open = text.find(mark); open != std::string::npos;) {
+            const std::size_t close = text.find(mark, open + 1);
             if (close == std::string::npos) break;
-            if (close - open > 3) quotes.insert(finding.text.substr(open + 1, close - open - 1));
-            open = finding.text.find(mark, close + 1);
+            if (close - open > 3) quotes.insert(text.substr(open + 1, close - open - 1));
+            open = text.find(mark, close + 1);
         }
+    return quotes;
+}
+
+/// Whether nothing was done about `finding` between the plans, as far as words can say: its card (every card, when it names none) still holds each word it
+/// quoted from it.
+bool wordsStand(const PlanFinding& finding, const Plan& judged, const Plan& earlier)
+{
+    const bool named = earlier.find(finding.item) != nullptr;
     bool found = false;
-    for (const std::string& quoted : quotes)
-        for (const WorkItem& item : judged.items) {
-            if (!says(judged, item.id, quoted)) continue;
-            if (!says(earlier, item.id, quoted)) return false;
+    for (const std::string& quoted : quotesIn(finding.text))
+        for (const WorkItem& item : earlier.items) {
+            if ((named && item.id != finding.item) || !cardSays(earlier, item.id, quoted)) continue;
+            if (!cardSays(judged, item.id, quoted)) return false;
             found = true;
         }
     return found;
 }
 
-std::vector<PlanFinding> stillOpen(const std::vector<PlanFinding>& before, const std::vector<PlanFinding>& now, const Plan& judged, const Plan& earlier,
+}  // namespace
+
+bool standsIn(const PlanFinding& finding, const Plan& judged, const Plan& earlier)
+{
+    bool found = false;
+    for (const std::string& quoted : quotesIn(finding.text))
+        for (const WorkItem& item : judged.items) {
+            if (!cardSays(judged, item.id, quoted)) continue;
+            if (!cardSays(earlier, item.id, quoted)) return false;
+            found = true;
+        }
+    return found;
+}
+
+void nameFindings(PlanReply& reply, const std::vector<PlanFinding>& asked, int& lastId)
+{
+    const auto rank = [](const PlanFinding& f) { return f.blocks() ? 2 : f.needsWork() ? 1 : 0; };
+    std::set<std::string> said;
+    std::vector<PlanFinding> once;   // one two parts of a review say again is one finding, at its greater weight
+    for (PlanFinding& f : reply.findings) {
+        if (!std::ranges::contains(asked, f.id, &PlanFinding::id)) f.id.clear();   // none that was shown
+        if (f.id.empty() || said.insert(f.id).second) { once.push_back(std::move(f)); continue; }
+        if (PlanFinding& had = *std::ranges::find(once, f.id, &PlanFinding::id); rank(f) > rank(had)) had = std::move(f);
+    }
+    reply.findings = std::move(once);
+    for (PlanFinding& f : reply.findings) {
+        if (!f.id.empty()) continue;
+        const auto same = std::ranges::find_if(asked, [&](const PlanFinding& a) { return !said.contains(a.id) && a.item == f.item && sameMatter(a.text, f.text); });
+        f.id = same != asked.end() ? same->id : "F" + std::to_string(++lastId);
+        said.insert(f.id);
+    }
+    for (const PriorAnswer& answer : reply.answers) {
+        const auto open = std::ranges::find(asked, answer.id, &PlanFinding::id);
+        if (answer.closes() || open == asked.end() || !said.insert(answer.id).second) continue;
+        reply.findings.push_back({.category = open->category, .item = open->item, .severity = open->severity, .text = open->text, .id = open->id});
+    }
+    if (reply.verdict == "accept" && std::ranges::any_of(reply.findings, &PlanFinding::needsWork)) reply.verdict = "revise";
+}
+
+std::vector<PlanFinding> stillOpen(const std::vector<PlanFinding>& before, const PlanReply& now, const Plan& judged, const Plan& earlier,
                                    const std::vector<Overruled>& overruled, std::string_view disputes)
 {
     std::vector<PlanFinding> out;
-    std::ranges::copy_if(now, std::back_inserter(out), &PlanFinding::needsWork);
+    std::ranges::copy_if(now.findings, std::back_inserter(out), &PlanFinding::needsWork);
     const auto untouched = [&](const std::string& id) {
         const WorkItem *is = judged.find(id), *was = earlier.find(id);
         if (!is || !was) return !is && !was && judged.toJson() == earlier.toJson();   // no one card: the plan as a whole
@@ -1568,16 +1644,19 @@ std::vector<PlanFinding> stillOpen(const std::vector<PlanFinding>& before, const
         std::istringstream lines{std::string{disputes}};
         for (std::string line; std::getline(lines, line);) {
             const std::string said = line.substr(std::min(line.find(": "), line.size()));   // past the author
+            if (!f.id.empty() && said.starts_with(": " + f.id) && (said.size() == f.id.size() + 2 || !std::isdigit(static_cast<unsigned char>(said[f.id.size() + 2])))) return true;
             for (auto colon = said.find(": ", 1); colon != std::string::npos; colon = said.find(": ", colon + 1))   // the finding may hold a colon of its own
                 if (sameMatter(said.substr(2, colon - 2), f.text)) return true;
         }
         return false;
     };
     for (const PlanFinding& f : before) {
-        const auto same = [&](const PlanFinding& other) { return other.item == f.item && sameMatter(other.text, f.text); };
+        const auto same = [&](const PlanFinding& other) { return (!f.id.empty() && other.id == f.id) || (other.item == f.item && sameMatter(other.text, f.text)); };
         if (std::ranges::any_of(out, same) || overruledBefore(overruled, f) != overruled.end() || f.outcome.contains("now says")) continue;
-        if (disputed(f)) continue;
-        if (standsIn(f, judged, earlier) || untouched(f.item)) out.push_back(f);
+        const auto closed = [&](const PriorAnswer& answer) { return answer.id == f.id && answer.closes(); };
+        const bool saidAgain = !f.id.empty() && std::ranges::contains(now.findings, f.id, &PlanFinding::id);   // called less, or open to another part of the review
+        if ((!saidAgain && std::ranges::any_of(now.answers, closed)) || disputed(f)) continue;
+        if (wordsStand(f, judged, earlier) || untouched(f.item)) out.push_back(f);
     }
     return out;
 }

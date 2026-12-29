@@ -288,6 +288,34 @@ int main()
         CHECK(plan.contains("alpha(n) returns n + 1 metres") && plan.contains("zero too"));
         removeTree(d);
     }
+    {   // what was open is put to the reviewer by an id it keeps, and its answer decides: closed though the card still holds the words quoted, or counted as
+        // found though it is not written again (tennis-haiku-full-2)
+        const fs::path d = makeTempDir("module-review-answers");
+        std::vector<std::string> asked;
+        std::atomic<bool> toldById{false};
+        fake::Engine engine([&](const fake::Request& r, int) {
+            if (about(r, "app.alpha")) {
+                if (r.all().contains("- F1 [domain] ")) toldById = true;
+                return fake::Reply{cards("app-alpha", "dev-app-alpha", "[]", r.all().contains("has no unit") ? "alpha(n) returns n + 1 metres" : "alpha(n) returns n + 1")};
+            }
+            if (about(r, "app.beta")) return fake::Reply{cards("app-beta", "dev-app-beta", "[]", "beta(n) returns n * 2")};
+            asked.push_back(r.all());
+            if (asked.size() == 1) return fake::Reply{"FINDING | domain | dev-app-alpha | blocking | \"alpha(n) returns n\" has no unit\nVERDICT: revise\n"};
+            if (asked.size() == 2) return fake::Reply{"PRIOR | F1 | resolved | metres\nFINDING | domain | dev-app-beta | major | `beta(n)` of zero is not said\nVERDICT: revise\n"};
+            return fake::Reply{"PRIOR | F2 | open | still not said\nVERDICT: accept\n"};
+        });
+        auto a = args(d, engine);
+        a.push_back("--plan-review");
+        CHECK_EQ(runLlmPlanner(a), 0);
+        CHECK(toldById && asked.size() == 3);
+        if (asked.size() == 3) {
+            CHECK(asked[1].contains("- F1 [blocking|domain] dev-app-alpha: ") && !asked[2].contains("- F1 [") && asked[2].contains("- F2 [major|domain] dev-app-beta: "));
+        }
+        const std::string review = slurp(d / "plan-review.json");
+        CHECK(review.contains("\"answers\":[{\"id\":\"F1\",\"state\":\"resolved\",\"why\":\"metres\"}]") && !review.contains("\"verdict\":\"accept\""));
+        CHECK(slurp(d / "planner.json").contains("open major finding on dev-app-beta: F2 [domain]"));
+        removeTree(d);
+    }
     {   // the revision that answered a clean round's findings is kept when no later review judged it worse
         const fs::path d = makeTempDir("module-review-revision-kept");
         std::atomic<int> reviews{0};

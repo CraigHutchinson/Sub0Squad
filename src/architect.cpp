@@ -220,11 +220,13 @@ std::string cardProblem(const Plan& plan, const fs::path& dir, const ContractCha
 }
 
 /// What a role that rewrites a card is told of its size: the card must hold all it held and what failed, in the room there is.
-std::string cardRoom(const WorkCard& card)
+std::string cardRoom(const Plan& plan, const WorkItem& item)
 {
     std::size_t examples = 0;
-    for (const auto& e : card.examples) examples += e.size();
-    return "\n" + renderPrompt("architect/card-room", {{"tokens", std::to_string(card.estimatedTokens())}, {"examples", std::to_string(examples / 4)}, {"limit", std::to_string(Plan::kCardBudgetTokens)}}) + "\n";
+    const int own = plan.ownCardTokens(item);
+    if (own == item.card.estimatedTokens())   // else its examples are its developer's, and counted there
+        for (const auto& e : item.card.examples) examples += e.size();
+    return "\n" + renderPrompt("architect/card-room", {{"tokens", std::to_string(own)}, {"examples", std::to_string(examples / 4)}, {"limit", std::to_string(plan.cardBudgetOf(item))}}) + "\n";
 }
 
 /// The brief and the design with the edits a ruling asks for, which every edit must fit (them or a card), or why the reply is refused.
@@ -695,12 +697,12 @@ static int llmArchitect(const std::vector<std::string>& args)
         const std::string history = failureHistory(dir, itemId, attempt);
         user = cardText(it) + (it.card.examples.empty() ? "" : "(The worked examples stay on the card whatever you write: the harness keeps them. Do not write a rule that forbids one.)\n") +
                (history.empty() ? "" : "\nWhy each attempt failed:\n" + history) + (failure.empty() ? "" : "\nThe latest failed check:\n" + failure + "\n") +
-               builtText + cardRoom(it.card) + "\nKeep every acceptance line the work still has to meet, as written. Rewrite the card.";
+               builtText + cardRoom(*plan, it) + "\nKeep every acceptance line the work still has to meet, as written. Rewrite the card.";
     } else if (mode == "answer") {
         system = renderPrompt("architect/answer-system", {{"statementBytes", std::to_string(Plan::kStatementBytes)}});
         const std::string asked = readArtefact(dir, artefact::concerns, {itemId, attempt - 1});
         if (asked.empty()) { std::println(stderr, "llm-architect: attempt {} of '{}' asked nothing", attempt - 1, itemId); return 1; }
-        user = cardText(it) + "\nThe worker asks:\n" + fitText(asked, windowRoom(engine->contextTokens, 4)) + (failure.empty() ? "" : "\nIts latest failed check:\n" + failure + "\n") + shownBrief + cardRoom(it.card) + "\nAnswer it.";
+        user = cardText(it) + "\nThe worker asks:\n" + fitText(asked, windowRoom(engine->contextTokens, 4)) + (failure.empty() ? "" : "\nIts latest failed check:\n" + failure + "\n") + shownBrief + cardRoom(*plan, it) + "\nAnswer it.";
     } else if (mode == "revise") {
         system = renderPrompt("architect/revise-system", {{"fields", revisablePaths()}, {"statementBytes", std::to_string(Plan::kStatementBytes)}, {"cardBudget", std::to_string(Plan::kCardBudgetTokens)}});
         const std::string asked = requestText(args, dir, itemId, attempt);

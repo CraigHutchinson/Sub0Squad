@@ -234,7 +234,7 @@ int main()
         alpha.card.contract = "alpha(n) returns a `total` of its `parts`";
         const PlanFinding major{"interface", "dev-alpha", "major", "the unit of `total` over its `parts` is not stated"};
         const auto open = [&](const std::vector<PlanFinding>& now, const Plan& plan, const std::vector<Overruled>& overruled = {}, std::string_view disputes = {}) {
-            return stillOpen({major}, now, plan, was, overruled, disputes);
+            return stillOpen({major}, {.findings = now}, plan, was, overruled, disputes);
         };
         PlanFinding less = major;
         less.severity = "minor";
@@ -245,6 +245,54 @@ int main()
         CHECK(open({}, is).empty() && open({less}, is).empty());   // its card was rewritten, and the reviewer says no more of it
         CHECK(open({}, was, {{major, "the request says so"}}).empty());
         CHECK(open({}, was, {}, "- dev-alpha: the unit of `total` over its `parts` is not stated: the request gives it\n").empty());
+        is.items[0].card.contract = "alpha(n) returns its sum of `parts` in metres";
+        is.items.emplace_back().id = "dev-beta";
+        is.items[1].card.contract = "shows the `total` of the `parts`";
+        CHECK(open({}, is).empty());   // a name left in it, or in a neighbour's card, does not keep it open (tennis-haiku-full-2)
+    }
+    {   // a finding keeps its id from round to round, and the reviewer's answer by it closes it or keeps it, whatever words the cards hold
+        Plan plan;
+        WorkItem& alpha = plan.items.emplace_back();
+        alpha.id = "dev-alpha"; alpha.card.contract = "alpha(n) returns a `total`";
+        std::vector<PlanFinding> asked{{"interface", "dev-alpha", "major", "the unit of `total` is not stated"}, {"domain", "dev-alpha", "blocking", "`total` may be negative"},
+                                       {"example", "dev-alpha", "major", "no example shows a `total` of zero"}};
+        int lastId = 0;
+        PlanReply first{.findings = asked};
+        nameFindings(first, {}, lastId);
+        asked = first.findings;
+        CHECK(asked[0].id == "F1" && asked[2].id == "F3" && lastId == 3 && asked[0].told() == "F1 [interface] the unit of `total` is not stated");
+        PlanReply said = readPlanReply("- PRIOR | F1 | resolved | \"in metres\"\n**PRIOR** | `F3` | Withdrawn: the harness adds it\nPRIOR | F2 | open | still so\nPRIOR | F9 | open | none such\n"
+                                       "PRIOR | all | resolved\nFINDING | domain | dev-alpha | minor | F7: `n` is not described\nVERDICT: accept\n");
+        CHECK(said.answers.size() == 4 && said.answers[1].state == "withdrawn" && said.dropped.size() == 1 && said.verdict == "accept");
+        nameFindings(said, asked, lastId);
+        CHECK(said.verdict == "revise" && said.findings.size() == 2 && said.findings[0].id == "F4" && said.findings[0].text == "`n` is not described" && said.findings[1].id == "F2" && said.findings[1].blocks());
+        const auto open = stillOpen(asked, said, plan, plan, {}, {});
+        CHECK(open.size() == 1 && open[0].id == "F2");
+        // said again in other words, by its id: it is the same finding, once, though two parts of the review say it and a third calls it resolved
+        PlanReply again = readPlanReply("PRIOR | F1, F3 | resolved | both are there\nFINDING | domain | dev-alpha | major | F2: a sum below zero is not refused\nFINDING | domain | dev-alpha | blocking | (F2): nothing refuses it\nVERDICT: revise\n");
+        again.answers.push_back({"F2", "resolved", ""});
+        nameFindings(again, asked, lastId);
+        CHECK(again.findings.size() == 1 && again.findings[0].blocks() && again.findings[0].text == "nothing refuses it");
+        CHECK(stillOpen(asked, again, plan, plan, {}, {}).size() == 1);
+        CHECK(stillOpen({asked[1]}, {}, plan, plan, {}, "- dev-alpha: F2: the request allows it\n").empty() && stillOpen({asked[1]}, {}, plan, plan, {}, "- dev-alpha: F21: no\n").size() == 1);
+    }
+    {   // every card over its budget is named in one refusal, and what the harness copied into a test's card is counted in its developer's only
+        Plan plan;
+        plan.kit = "web/app@1";
+        plan.items.resize(2);
+        WorkItem *const test = &plan.items[0], *const dev = &plan.items[1];
+        test->id = "test-app-main"; test->files = {"tests/app-main.test.mjs"}; test->gate.tests = test->files;
+        dev->id = "dev-app-main"; dev->files = {"src/app-main.js"}; dev->gate.tests = test->files; dev->deps = {test->id};
+        dev->card.contract = std::string(8000, 'c');
+        test->card.contract = testsContract(*dev, test->files.front());
+        const auto refused = plan.validate();
+        CHECK(!refused && refused.error().contains("'" + dev->id + "'") && !refused.error().contains("'" + test->id + "'"));
+        CHECK(plan.ownCardTokens(*test) < 1000 && plan.ownCardTokens(*dev) >= 2000);
+        dev->card.contract += "d";   // a revision of the developer's card leaves the copy a copy
+        CHECK(plan.ownCardTokens(*test) < 1000);
+        test->card.contract = "tests " + std::string(8000, 't');   // one of its own is its own
+        const auto both = plan.validate();
+        CHECK(!both && both.error().contains("'" + dev->id + "'") && both.error().contains("'" + test->id + "'"));
     }
     {   // taking an earlier round's plan back keeps the later cards nothing was found against whose contract did not move (calc-haiku-full-24)
         Plan was;

@@ -373,7 +373,7 @@ static int llmDesigner(const std::vector<std::string>& args)
         };
         const auto reply = askWhole(frameMsgs, {"call/designer/a1/t" + std::to_string(calls), "designer frame", "designer", "app", "designer", 1, calls, true});
         if (!reply) { std::println(stderr, "llm-designer: frame: {}", reply.error()); return 2; }
-        brief = reply->content;
+        brief = briefAlone(reply->content);
         (void)keepArtefact(dir, artefact::designBrief, {}, brief + "\n", "designer", vision.empty() ? std::string{} : latestKey(dir, artefact::designVision));
     }
     // Only a kit whose pages are built as modules has markup and styling that are no module of their own.
@@ -584,7 +584,7 @@ static int llmDesigner(const std::vector<std::string>& args)
             const std::string before = brief;
             if (!trimmed.starts_with("NONE") && !trimmed.starts_with("CONVERGED") && trimmed.size() > 16) {
                 // The brief is revised, not appended to: it goes whole to every author. A section that loses a heading, a name or a number stays as it was.
-                const Revision revision = keepRevision(brief, ownNames(trimmed));
+                const Revision revision = keepRevision(brief, ownNames(briefAlone(trimmed)));
                 if (!revision.lost.empty()) std::println(stderr, "llm-designer: polish {}: lost {} ({}), its section stays", pr, revision.lost.size(), revision.lost.front());
                 brief = revision.text;
             }

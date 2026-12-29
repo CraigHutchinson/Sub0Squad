@@ -130,8 +130,9 @@ struct PlanFinding
     std::string category, item, severity, text;
     std::vector<std::string> replaces{};   ///< the edits of the design brief it asks for, each the `<old> | <new>` of its `REPLACE` lines (brief_amend.hpp)
     std::string outcome{};                 ///< what became of them
-    /// The finding as the author of a card is told it: with what the design brief says since.
-    [[nodiscard]] std::string told() const { return "[" + category + "] " + text + (outcome.empty() ? "" : " (" + outcome + ")"); }
+    std::string id{};                      ///< `F<n>`, its name in every round it is open (`nameFindings`)
+    /// The finding as the author of a card is told it: by its id, with what the design brief says since.
+    [[nodiscard]] std::string told() const { return (id.empty() ? "" : id + " ") + "[" + category + "] " + text + (outcome.empty() ? "" : " (" + outcome + ")"); }
     [[nodiscard]] bool blocks() const { return severity == "blocking"; }
     [[nodiscard]] bool needsWork() const { return severity == "blocking" || severity == "major"; }
     /// It says that an item cannot pass its gate: no attempt at that item can succeed, whatever weight the reviewer gave it.
@@ -189,6 +190,14 @@ struct ModuleProximity
 /// The new modules an `unowned:` blocking finding asks for: each `dev-app-<name>` it names that no module of `leafIds` has, as the module's id.
 [[nodiscard]] std::vector<std::string> unownedNewModules(const PlanFinding& finding, const std::vector<std::string>& leafIds);
 
+/// A `PRIOR | <id> | resolved|withdrawn|open | <why>` line of a review: what the reviewer says of a finding that was open when it was asked. `resolved`: the
+/// plan no longer has the defect; `withdrawn`: it was none, or asks for what nobody may change.
+struct PriorAnswer
+{
+    std::string id, state, why;
+    [[nodiscard]] bool closes() const { return state != "open"; }
+};
+
 /// What a plan reviewer's reply says. `verdict` is worked out from the findings, not taken on trust: any blocking or major finding is "revise" whatever the
 /// reply ends with; a reply without a VERDICT line and without such a finding was cut off before it judged and is "none".
 /// A `FINDING` line with a column missing or a severity of its own making is still judged: by the severity wherever it stands, else as `major`.
@@ -199,10 +208,15 @@ struct PlanReply
     std::string verdict = "none";
     bool concluded = false;   ///< it gave a `VERDICT:` line
     bool whole = true;        ///< false: continued past its limit (`verdictStands`), so what it found counts and what it did not find does not
-    std::vector<PlanFinding> findings;
-    std::vector<std::string> dropped;   ///< `FINDING` lines that name nothing to judge, and `REPLACE` lines that are not two parts next to a finding
+    std::vector<PlanFinding> findings{};   ///< one whose text begins with the id of an earlier finding (`F3: `) is that finding in other words
+    std::vector<std::string> dropped{};    ///< `FINDING` lines that name nothing to judge, `REPLACE` lines that are not two parts next to a finding, `PRIOR` lines that answer nothing
+    std::vector<PriorAnswer> answers{};
 };
 [[nodiscard]] PlanReply readPlanReply(std::string_view reply);
+/// Gives each finding of `reply` its id: that of the finding of `asked` (what was open when the review was asked) it is, by the id it names or by being about the
+/// same item and matter, else the next after `lastId`. One of `asked` that the reply answers `open` without writing it again is a finding of it too, so the
+/// verdict counts it.
+void nameFindings(PlanReply& reply, const std::vector<PlanFinding>& asked, int& lastId);
 
 /// The names a finding is about (what it quotes in backticks, without argument lists), lower case.
 [[nodiscard]] std::set<std::string> findingNames(std::string_view text);
@@ -211,10 +225,12 @@ struct PlanReply
 /// Whether what `finding` says of `judged` was already so in `earlier`: it quotes the cards (in backticks or double quotes), and each card that holds a quote
 /// held it then too. A review that did not say it of `earlier` missed it. False when it quotes no card, or quotes words written since: what it is about may be new.
 [[nodiscard]] bool standsIn(const PlanFinding& finding, const Plan& judged, const Plan& earlier);
-/// The findings that need work after a review: what it says (`now`, of the plan `judged`), and of `before` (what was open on the plan `earlier`) each one it
-/// leaves out, or calls minor, though nothing was done about it: the words it quotes stand where they stood, or the card it is about is as it was. One is
-/// answered by an edit it asked for, by an overruling, or when its author disputed it (`disputes`, a line `- <item>: <finding>: <why>` each) and the reviewer, told so, did not say it again.
-[[nodiscard]] std::vector<PlanFinding> stillOpen(const std::vector<PlanFinding>& before, const std::vector<PlanFinding>& now, const Plan& judged, const Plan& earlier,
+/// The findings that need work after a review: what it says (`now`, of the plan `judged`, named by `nameFindings`), and of `before` (what was open on the plan
+/// `earlier`) each one nothing closed. The reviewer's answer closes one (one part of a sliced review that says it is open outweighs another that does not); so do
+/// an edit it asked for, an overruling, and its author's dispute (`disputes`, a line `- <item>: <finding>: <why>` each) when the reviewer, told so, did not say
+/// it again. One the reviewer did not answer, or calls minor, stays open only while its own card holds every word it quoted from it, or is as it was: a rewritten card keeps names a
+/// finding quotes long after the defect is gone (tennis-haiku-full-2: 10 of 18 open findings).
+[[nodiscard]] std::vector<PlanFinding> stillOpen(const std::vector<PlanFinding>& before, const PlanReply& now, const Plan& judged, const Plan& earlier,
                                                  const std::vector<Overruled>& overruled, std::string_view disputes);
 /// Two texts are about the same thing: they quote the same names (an item's id only says who is told), or quote none and use mostly the same words.
 [[nodiscard]] bool sameMatter(const std::string& a, const std::string& b);
