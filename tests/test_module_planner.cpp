@@ -393,12 +393,15 @@ int main()
         CHECK_EQ(FindingDesk::open(d, "plan")->session().outcome, std::string{"held"});
         mends = true;
         authored = reviews = 0;
-        a.insert(a.end(), {"--resume-held", "2"});
+        const fs::path copy = d.parent_path() / (d.filename().string() + "-copy");   // a run goes on from a copy of its directory too: how two settings are compared from one review
+        fs::rename(d, copy);
+        a = args(copy, engine);
+        a.insert(a.end(), {"--plan-review", "--resume-held", "2"});
         CHECK_EQ(runLlmPlanner(a), 0);
         CHECK(authored == 1 && reviews == 1 && shown.contains("# Settled Findings\n- F1 dev-app-alpha: the unit is not stated: ruled: the result is in metres"));
-        CHECK(slurp(d / "plan.json").contains("returns n + 1 metres"));
+        CHECK(slurp(copy / "plan.json").contains("returns n + 1 metres"));
         CHECK_EQ(runLlmPlanner(a), 1);   // it was accepted: there is nothing held to give rounds to
-        removeTree(d);
+        removeTree(copy);
     }
 #ifndef _WIN32
     {   // a planning job killed after any entry of the desk and run again ends as one that was not: the same plan, and the same standing of every finding
@@ -953,6 +956,22 @@ int main()
         CHECK_EQ(reviews.load(), 5);
         removeTree(d);
     }
+    {   // A hosted engine that answers 504 is asked by the engine client alone, three times in all: the plan review does not multiply that.
+        const fs::path d = makeTempDir("module-cards-gateway-timeout");
+        std::atomic<int> lost{0};
+        fake::Engine engine([&](const fake::Request& r, int) {
+            if (about(r, "app.alpha")) return fake::Reply{alpha};
+            if (about(r, "app.beta")) return fake::Reply{beta};
+            ++lost;
+            return fake::Reply{.content = "upstream timed out", .status = 504};
+        });
+        auto a = args(d, engine);
+        a[3] += ",offmachine=1";
+        a.push_back("--plan-review");
+        CHECK(runLlmPlanner(a) != 0);
+        CHECK_EQ(lost.load(), 3);
+        removeTree(d);
+    }
     {   // a review the provider refuses is not asked again: the plan is held as not reviewed (lylat-haiku-full-1)
         const fs::path d = makeTempDir("module-cards-review-refused");
         std::atomic<int> reviews{0};
@@ -1341,7 +1360,7 @@ int main()
         CHECK(engine.requestCount() == 3 && std::ranges::any_of(engine.requests(), [](const fake::Request& r) { return r.last().contains("was cut off at its limit of"); }));
         removeTree(d);
     }
-    {   // Round 6: a call lost and then answered leaves nothing lost: a planning job that fails later for what was said asks afresh when run again
+    {   // Round 6: a call lost in one job and answered in the next leaves nothing lost: that job, failing later for what was said, asks afresh when run again
         const fs::path d = makeTempDir("module-cards-survived");
         const auto paid = [&](const fake::Engine& e) {
             auto a = args(d, e);
@@ -1355,6 +1374,8 @@ int main()
             if (about(r, "app.beta")) return fake::Reply{beta};
             return fake::Reply{"no verdict here"};
         });
+        CHECK_EQ(runLlmPlanner(paid(flaky)), 1);   // the same request is not sent a second time from here
+        CHECK_EQ(alphaAsked.load(), 1);
         CHECK_EQ(runLlmPlanner(paid(flaky)), 1);
         const LoadedRunStore loaded = loadRunStore(d / "store");   // a review that judged nothing is a refusal like any other
         CHECK_EQ(std::ranges::count_if(loaded.store.items({}), [](const auto* it) { return it->item.key.ends_with("/review-without-verdict"); }), 2);

@@ -479,8 +479,8 @@ int planPerModule(PlanningRun& run)
         const fs::path kept = dir / "planner" / "cards" / (slug + "-" + std::to_string(std::hash<std::string>{}(modSysPrompt + mUser)) + ".md");
         if (reviewNotes.empty() && fs::exists(kept))
             if (const std::string before = slurp(kept); auto cards = cardsFrom(before, true)) { keep(std::move(*cards)); noteLacked(idx, before); return done(); }
-        std::string err, prevErr, refused;
-        int sameErrCount = 0, timesRefused = 0;
+        std::string err, refused;
+        int timesRefused = 0;
         bool hollowAsked = false;
         for (int attempt = 1; attempt <= 6; ++attempt) {
             if (agent::providerStopped()) {   // nothing more is asked: a module the stop skips is neither counted nor blamed
@@ -517,9 +517,8 @@ int planPerModule(PlanningRun& run)
                 if (timesRefused >= agent::kRefusalsToStop && !hollowOnce) break;
                 continue;
             }
-            err = reply.error();
-            if (err == prevErr) ++sameErrCount; else { prevErr = err; sameErrCount = 1; }
-            if (sameErrCount >= 2) break;
+            err = reply.error();   // a passing fault is the engine client's to ask again; the same request is not sent from here a second time
+            break;
         }
         if (!reviewNotes.empty() && timesRefused >= agent::kRefusalsToStop) {   // its cards stood before these findings, and the harness refuses what they ask: said, for the review
             const std::scoped_lock lk(sharedMu);

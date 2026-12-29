@@ -321,6 +321,7 @@ Judgement judge(agent::ModelCalls& model, EngineProfile engine, const std::strin
             if (!reply) {
                 out.failure = reply.error();
                 out.refused = providerRefusedRequest(reply.error());
+                if (engine.leavesMachine()) break;   // the engine client has asked a hosted engine again already
                 continue;
             }
             said = planReviewReply(model, one, *reply);

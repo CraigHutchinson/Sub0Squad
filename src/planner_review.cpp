@@ -286,7 +286,8 @@ PlanReviewer::Outcome PlanReviewer::review(const Plan& plan, ReviewStage stage)
             std::println(stderr, "llm-planner: plan-review round {} failed: {}", round, judged.failure);
             out.refused = judged.refused;
             out.asks.clear();   // the lost call is what the next job asks first
-            if (judged.sliced) break;
+            if (judged.sliced || engine.leavesMachine()) break;   // the engine client has asked a hosted engine again already
+            engine = inBrief(std::move(engine));
             continue;
         }
         writeFile(run_.dir / ("plan-trace-r" + of + ".md"), judged.raw + "\n");   // what was traced, for whoever checks the review

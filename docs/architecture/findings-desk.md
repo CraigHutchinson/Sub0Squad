@@ -198,7 +198,7 @@ Scores are judgement, 1 to 5: convergence x3, risk to quality x3 (5 is safe), co
 
 **The arm switch.** A planning job resumes from the desk and the plan revision, so an arm is a **copy of one run directory taken after review round 1**, resumed with another setting. Both arms
 share design, cards and first review. It needs `replay plan DIR --set findings.X=Y [--rounds N]`, about the size of `replay findings`. It is built with the first setting, at stage 3: before that there is nothing to set. The resuming half is there: the
-planner's own command on the copy, with `--resume-held N` when that run held its plan.
+planner's own command on the copy, with `--resume-held N` when that run held its plan. Tested: `test_module_planner` moves a held run and goes on there.
 
 | | Arms | Main measure | Must not get worse | Screening size and cost *(estimates)* |
 |---|---|---|---|---|
