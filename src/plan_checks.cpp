@@ -1040,21 +1040,34 @@ std::vector<std::string> checkWebScaffoldImports(const Plan& plan)
                     break;
                 }
             }
-            // Also catch multi-statement logic crammed into a single exported function body (even if minified onto one line).
+            // Also catch multi-statement logic crammed into a single exported function (or nested method) body,
+            // even if minified onto one line, while allowing factory stubs that return an object literal of trivial 1-statement method stubs.
             std::size_t fnPos = 0;
-            while ((fnPos = f.content.find("export function ", fnPos)) != std::string::npos) {
-                const std::size_t open = f.content.find('{', fnPos);
+            while ((fnPos = code.find("export function ", fnPos)) != std::string::npos) {
+                const std::size_t open = code.find('{', fnPos);
                 if (open == std::string::npos) break;
-                int depth = 1;
+                std::vector<int> blockSemis{0};
+                int maxBlockSemis = 0;
+                char quote = 0;
                 std::size_t i = open + 1;
-                int semis = 0;
-                for (; i < f.content.size() && depth > 0; ++i) {
-                    if (f.content[i] == '{') ++depth;
-                    else if (f.content[i] == '}') --depth;
-                    else if (f.content[i] == ';') ++semis;
+                for (; i < code.size() && !blockSemis.empty(); ++i) {
+                    const char c = code[i];
+                    if (quote != 0) {
+                        if (c == '\\') ++i;
+                        else if (c == quote) quote = 0;
+                    } else if (c == '\'' || c == '"' || c == '`') {
+                        quote = c;
+                    } else if (c == '{') {
+                        blockSemis.push_back(0);
+                    } else if (c == '}') {
+                        maxBlockSemis = std::max(maxBlockSemis, blockSemis.back());
+                        blockSemis.pop_back();
+                    } else if (c == ';') {
+                        ++blockSemis.back();
+                    }
                 }
-                if (semis > 2) {
-                    problems.push_back("scaffold '" + f.path + "' has an exported function with " + std::to_string(semis) + " statements: keep stub function bodies trivial (single neutral return) so intent:new tests fail against the stub");
+                if (maxBlockSemis > 2) {
+                    problems.push_back("scaffold '" + f.path + "' has an exported function with " + std::to_string(maxBlockSemis) + " statements: keep stub function bodies trivial (single neutral return) so intent:new tests fail against the stub");
                     break;
                 }
                 fnPos = i;

@@ -635,6 +635,11 @@ int main()
         CHECK(loose.has_value() && loose->items[0].card.notes.size() == 1 && loose->items[0].files.size() == 1 && loose->items[0].complexity == 2 && loose->items[0].gate.minTests == 3);
         const auto bad = Plan::fromJson(make("{\"x\":1}", "2", "[\"n\"]", "[\"t\"]", "3"));                                      // an object where a list is wanted: not repairable, but it names the field
         CHECK(!bad.has_value() && bad.error().find("item #1") != std::string::npos && bad.error().find("files") != std::string::npos);
+        // Prose lists (notes, examples) tolerate structured objects or null instead of aborting a whole module reply.
+        const auto structured = Plan::fromJson(make("[\"src/a.js\"]", "2", "[{\"topic\":\"order\",\"detail\":\"run first\"},null]", "[\"tests/a.test.mjs\"]", "3"));
+        CHECK(structured.has_value() && structured->items[0].card.notes.size() == 1 && structured->items[0].card.notes[0].contains("run first"));
+        const auto nullNotes = Plan::fromJson(make("[\"src/a.js\"]", "2", "null", "[\"tests/a.test.mjs\"]", "3"));
+        CHECK(nullNotes.has_value() && nullNotes->items[0].card.notes.empty());
     }
     { // plan-4 (loop-core.md section 5.3): no kind of worker, a contract revision, constraints, budget and narrowing per node, acceptance and constraints at the root.
         const auto text = [](const std::string& items, const std::string& root = "") {
@@ -746,6 +751,27 @@ int main()
             p.scaffold[0].content = std::string{"export const COURT_WIDTH = [];\nexport const byId = new Map();\nexport const held = "} + filled + ";\nexport function getBounds() { return {}; }\n";
             CHECK(!checkWebScaffoldImports(p).empty());
         }
+
+        // Factory stubs returning an object literal of trivial 1-statement method stubs MUST be allowed.
+        p.scaffold[0].content =
+            "export const COURT_WIDTH = undefined;\n"
+            "export function getBounds() {\n"
+            "  return {\n"
+            "    getWave: function() { return null; },\n"
+            "    getBriefing: function() { return []; },\n"
+            "    getEpilogue: function() { return []; },\n"
+            "    getRadioLine: function() { return null; },\n"
+            "    getNextBiome: function() { return ''; }\n"
+            "  };\n"
+            "}\n";
+        CHECK(checkWebScaffoldImports(p).empty());
+
+        // Multi-statement logic inside a nested factory method MUST still be refused.
+        p.scaffold[0].content =
+            "export const COURT_WIDTH = undefined;\n"
+            "export function getBounds() { return { calc() { const a = 1; const b = 2; return a + b; } }; }\n";
+        const auto nestedProbs = checkWebScaffoldImports(p);
+        CHECK(std::ranges::any_of(nestedProbs, [](const std::string& s) { return s.find("statements") != std::string::npos; }));
 
         // Structural implementation logic inside a stub (even short or single-line minified) MUST be refused
         p.scaffold[0].content = "export const COURT_WIDTH = undefined;\nexport function getBounds() { const m = new Map(); for (let i = 0; i < 3; ++i) m.set(i, i); return m; }\n";

@@ -171,8 +171,28 @@ namespace {
 // Tolerant reading, because small models write what comes naturally: a single string where a list is wanted, a number or a boolean written as text.
 void readStrings(simdjson::ondemand::value v, std::vector<std::string>& out)
 {
-    if (v.type().value() == simdjson::ondemand::json_type::string) { out.push_back(json::toString(v)); return; }
+    const auto t = v.type().value();
+    if (t == simdjson::ondemand::json_type::null) return;
+    if (t == simdjson::ondemand::json_type::string) { out.push_back(json::toString(v)); return; }
     for (auto x : v.get_array()) out.push_back(json::toString(x.value()));
+}
+// Prose lists (acceptance, notes, examples, reasons, constraints) also tolerate structured entries such as `{call, returns}` objects.
+void readProseStrings(simdjson::ondemand::value v, std::vector<std::string>& out)
+{
+    const auto elem = [](simdjson::ondemand::value x) -> std::string {
+        const auto t = x.type().value();
+        if (t == simdjson::ondemand::json_type::string) return json::toString(x);
+        if (t == simdjson::ondemand::json_type::null) return {};
+        return std::string{simdjson::to_json_string(x).value()};
+    };
+    const auto t = v.type().value();
+    if (t == simdjson::ondemand::json_type::null) return;
+    if (t != simdjson::ondemand::json_type::array) {
+        if (std::string s = elem(v); !s.empty()) out.push_back(std::move(s));
+        return;
+    }
+    for (auto x : v.get_array())
+        if (std::string s = elem(x.value()); !s.empty()) out.push_back(std::move(s));
 }
 /// A parse problem that is the plan's, not the JSON's: the message says what to write instead.
 struct PlanError : std::runtime_error { using std::runtime_error::runtime_error; };
@@ -220,9 +240,9 @@ std::expected<Plan, std::string> Plan::read(std::string_view text)
                 else if (k == "kit") plan.kit = json::toString(v);
                 else if (k == "project") plan.project = json::toString(v);
                 else if (k == "document") plan.document = json::toString(v);
-                else if (k == "reasons") { where = "the plan: reasons"; readStrings(v.value(), plan.reasons); }
-                else if (k == "acceptance") { where = "the plan: acceptance"; readStrings(v.value(), plan.acceptance); }
-                else if (k == "constraints") { where = "the plan: constraints"; readStrings(v.value(), plan.constraints); }
+                else if (k == "reasons") { where = "the plan: reasons"; readProseStrings(v.value(), plan.reasons); }
+                else if (k == "acceptance") { where = "the plan: acceptance"; readProseStrings(v.value(), plan.acceptance); }
+                else if (k == "constraints") { where = "the plan: constraints"; readProseStrings(v.value(), plan.constraints); }
                 else if (k == "limitations") {
                     where = "the plan: limitations";
                     for (auto entry : v.get_array()) {
@@ -266,7 +286,7 @@ std::expected<Plan, std::string> Plan::read(std::string_view text)
                             else if (gk == "goal") it.goal = json::toString(gv);
                             else if (gk == "complexity") it.complexity = readInt(gv.value());
                             else if (gk == "rev") it.rev = readInt(gv.value());
-                            else if (gk == "constraints") { where += ".constraints"; readStrings(gv.value(), it.constraints); }
+                            else if (gk == "constraints") readProseStrings(gv.value(), it.constraints);
                             else if (gk == "budget") {
                                 for (auto bf : gv.get_object()) {
                                     const std::string_view bk = bf.unescaped_key();
@@ -287,22 +307,26 @@ std::expected<Plan, std::string> Plan::read(std::string_view text)
                             }
                             else if (gk == "kit") it.kit = json::toString(gv);
                             else if (gk == "card") {
+                                const std::string cardWhere = where;
                                 for (auto cf : gv.get_object()) {
                                     const std::string_view ck = cf.unescaped_key();
                                     auto cv = cf.value();
+                                    where = cardWhere + "." + std::string{ck};
                                     if (ck == "context") it.card.context = json::toString(cv);
                                     else if (ck == "contract") it.card.contract = json::toString(cv);
-                                    else if (ck == "acceptance") { where += ".acceptance"; readStrings(cv.value(), it.card.acceptance); }
-                                    else if (ck == "include") { where += ".include"; readStrings(cv.value(), it.card.include); }
-                                    else if (ck == "notes") { where += ".notes"; readStrings(cv.value(), it.card.notes); }
-                                    else if (ck == "examples") { where += ".examples"; readStrings(cv.value(), it.card.examples); }
+                                    else if (ck == "acceptance") readProseStrings(cv.value(), it.card.acceptance);
+                                    else if (ck == "include") readStrings(cv.value(), it.card.include);
+                                    else if (ck == "notes") readProseStrings(cv.value(), it.card.notes);
+                                    else if (ck == "examples") readProseStrings(cv.value(), it.card.examples);
                                 }
                             } else if (gk == "gate") {
+                                const std::string gateWhere = where;
                                 for (auto cf : gv.get_object()) {
                                     const std::string_view ck = cf.unescaped_key();
                                     auto cv = cf.value();
+                                    where = gateWhere + "." + std::string{ck};
                                     if (ck == "minTests") it.gate.minTests = readInt(cv.value());
-                                    else if (ck == "tests") { where += ".tests"; readStrings(cv.value(), it.gate.tests); }
+                                    else if (ck == "tests") readStrings(cv.value(), it.gate.tests);
                                 }
                             }
                             else if (gk == "files") readStrings(gv.value(), it.files);
