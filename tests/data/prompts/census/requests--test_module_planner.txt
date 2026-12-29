@@ -1021,7 +1021,7 @@ beta(n) returns n * 2
 # Your Previous Cards
 These are your two items and your stubs as they stand. Amend them; keep what no finding touches. Reply with both items and the stubs that change: a field of a `card` you leave out stays as it is here, one you give replaces it whole, and an empty list clears it. A stub you leave out stays as it is too, and so does its place in `files`; a FILE block replaces that file whole. To take a file away, or give it another name, write after the JSON one line `=== REMOVE FILE: <path> ===` for the old path.
 {"items":[
- {"id":"test-app-alpha","title":"t","goal":"g","files":["tests/app-alpha.test.mjs"],"complexity":1,"card":{"context":"c","contract":"alpha(n) returns n + 1","acceptance":["the value is observed"],"include":["src/app-alpha.js"],"notes":[],"examples":["f(1) is 2","f(2) is 3","f(0) is 1"]}},
+ {"id":"test-app-alpha","title":"t","goal":"g","files":["tests/app-alpha.test.mjs"],"complexity":1,"card":{"context":"c","acceptance":["the value is observed"],"include":["src/app-alpha.js"],"notes":[]}},
  {"id":"dev-app-alpha","title":"t","goal":"g","files":["src/app-alpha.js"],"complexity":1,"card":{"context":"c","contract":"alpha(n) returns n + 1","acceptance":["the value is observed"],"include":["tests/app-alpha.test.mjs"],"notes":[],"examples":["f(1) is 2","f(2) is 3","f(0) is 1"]}}
 ]}
 === FILE: src/app-alpha.js ===
