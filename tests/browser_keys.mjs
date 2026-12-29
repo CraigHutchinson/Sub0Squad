@@ -40,6 +40,9 @@ if (findChrome()) {
     await assert.rejects(page.goto('http://'), /page\.goto: "http:\/\/" is no address; give a path/);
     // each refusal says what is taken, in the test's own terms
     await assert.rejects(page.waitFor(500), /takes a condition .* not 500/);
+    await assert.rejects(page.waitFor('() => window.ready'), /S0Q-MISUSE: page\.waitFor received a stringified arrow function/);
+    await assert.rejects(page.waitFor('#start-menu'), /S0Q-MISUSE: page\.waitFor takes a JS predicate function, not a CSS selector/);
+    await assert.rejects(withPage({ html: '<p>x</p>' }), /S0Q-MISUSE: withPage\(options, fn\) requires a callback function/);
     await assert.rejects(page.click('#nope'), /^Error: nothing visible matches #nope/);
     await assert.rejects(page.click(100, 50), /100 is no place: give a selector or \{ x, y \}/);
     await assert.rejects(page.press('Entr'), /'Entr' is no key this helper knows: .*Enter/);

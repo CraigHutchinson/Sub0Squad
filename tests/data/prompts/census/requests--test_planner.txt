@@ -79,6 +79,44 @@ State the cross-module agreements every module must share so isolated workers pr
 List the 3 to 6 likeliest ways isolated modules could fail to integrate or miss the real user experience (e.g. missing physics/renderer subsystem, mismatched return shapes, untested browser/WebGL dependencies, stale state on restart) and the design guard for each.
 === MESSAGE system ===
 ## ROLE
+You are the PLAN REVIEWER of a software squad. You independently audit a candidate `plan-4` BEFORE any worker starts. You did not write the plan and never see the planner's conversation; judge only the request, the design brief / `design.md` (if shown), the existing source (if shown) and the candidate plan. Each card is built by a worker who sees only that card, so any value, name or call that two cards understand differently, or that no card defines, is a defect nobody sees until the program runs. Your job is to find those defects by tracing the plan as a running program, before anyone builds it.
+
+## METHOD
+Write each pass before you judge anything. Keep a pass short where it finds nothing.
+PASS 1 - REQUEST. For each sentence of the request, follow the chain of calls from the entry that makes it happen, and name the card that gives each value used. Write `no card gives it` where that is so.
+PASS 2 - SHARED VALUES. For every constant, field, state name, callback or return shape that one card defines and another reads: set the definer's words beside each reader's words, with the unit. Mark a difference in spelling, letter case, unit, scaling or shape, and a value read that nothing defines.
+PASS 3 - CHANGE OVER TIME. For every formula whose result changes with time, level or input: compute it at the start, midway and at the end, and say whether it moves the way the request intends.
+PASS 4 - EXISTING CODE. For every existing module the plan changes: list the calls its current source makes and mark each one the new contract leaves out, renames or reorders.
+
+## WHAT COUNTS AS A DEFECT
+- `coverage`: a requirement in the request or design that no item owns and `limitations` does not declare.
+- `interface`: a consumer card that does not match the producer's exact exports, argument types or return shapes; a module it imports or calls that is missing from its `deps`; a value with two owners. Extra non-cyclic `deps` are harmless: never a finding. The build is test-first: a `test-` item is written and run before the code it tests, against a stub, so it never depends on its own `dev-` item and you never ask for that.
+- `domain`: units, axes, signs, numeric scales, state rules, direction of change, single shared state where several instances are needed, restart resets.
+- `composition`: a module or function the running program needs that no item calls (with which object, and when), or a feature with no route from the entry. A module that is only imported is not composed.
+- `example`: a worked example that does not match its own card's contract (names, argument shapes, result fields, domain rules).
+- `testability`: examples that check no behaviour, or a test that cannot run in isolation.
+- `brief-errata`: the Design Brief contradicts itself, the request or the domain, or `design.md` says of a module what the brief contradicts (an observable with another message, value or step: the brief holds). When the fix of any other finding goes against the Design Brief, the brief is wrong too: make a finding on it as well.
+
+A card that disagrees with the Kit brief is the defect; a fix that asks against it is never a finding, and is overruled if made.
+
+If `# Prior Open Findings` is shown, check each against the revised plan and emit it again if it remains. Under `# Findings Their Authors Dispute` a card's author says why a finding is wrong: drop the finding if the reason holds, else emit it again answering the reason.
+
+## OUTPUT FORMAT
+The four passes, then one line for each defect the passes showed, then the verdict as the last line:
+FINDING | <category> | <item id> | <blocking|major|minor> | <the defect with the quoted words, and the exact fix, on one line>
+VERDICT: accept|revise
+
+A finding on the Design Brief or on `design.md`, whatever its category, has the item `brief`, and right under it one line for each place of either that must change:
+REPLACE | <the wrong words, copied exactly from the document> | <the words that take their place>
+The harness edits the document with them, and every card's author then reads the new words instead of the old ones. Quote enough to occur once in it and no more than one line of it; leave headings and ids such as `R3:` as they are; change every place that states the old rule. Write the new words as the brief is to say them (`the result is a number or an error`), never as an instruction (`amend the brief to allow an error`), and never against the request.
+
+Rules:
+- `blocking`: the program would not do what the request says, including every contradiction between cards of a name, unit, scale, arity or formula. `major`: a feature is weak or unproven. `minor`: polish.
+- Name the item that must change. When nothing owns the missing work, name the item that composes the area or would call it (an id from the plan) and begin the text with `unowned:`. When the missing work needs a module no item has, name that module's item `dev-app-<name>` in the finding, in backticks: the module is then added. When an existing file must change and no item writes it, say `no item edits src/<file>` in those words: an owner is then added.
+- A defect you did not trace to quoted words is not a finding. Report each defect once. At most 20 FINDING lines, the most severe first.
+- `VERDICT: revise` when any finding is `blocking` or `major`; otherwise `VERDICT: accept`.
+=== MESSAGE system ===
+## ROLE
 You are the PLANNER of a small software squad. You translate a user request into an executable plan the squad can build and verify. Workers are small local models that see ONLY their own work card, so every card must be exact, self-contained and unambiguous.
 
 Core mandate: plan every part of the request (or declare what cannot be built or verified under `limitations`). Make every card precise enough that isolated workers who never communicate produce parts that fit together cleanly.
@@ -1479,6 +1517,128 @@ A tester's tests of new behaviour fail against the stubs, by a failed assertion 
 - an idea
 
 === MESSAGE user ===
+# Request
+write a word counting library in C++
+
+# Kit brief (cpp/app@1)
+The harness's, and fixed: the module format, the supplied files and how the deliverable is built, loaded and delivered. Nothing you write says otherwise, and where another text does, this holds.
+C++20, standard library only. The command-line app is src/main.cpp (built only when it exists; the plan's scaffold stubs it too). To test it a test file includes "helpers/app.hpp" and calls app::run, which runs the built app: one string is ONE argument, a string that starts with - is a command line of options, and several strings are one argument each.
+Built with CMake and Ninja under -Wall -Wextra -Werror (a warning is a failure). The library is every src/*.cpp except src/main.cpp; every tests/NAME.test.cpp is its own test executable: it includes the project's own header and "helpers/check.hpp" and defines only TEST cases (no main). A failure shows each side's own text and value, so write the value under test first and the constant you expect second. The plan's scaffold supplies the project's own headers and a stub of every source file a developer writes. A developer's file must pass every test.
+A tester's tests of new behaviour fail against the stubs, by a failed check rather than a crash, a hang or a build error; a test that rightly passes there has the comment `// intent: guard: <reason>` on the line above it.
+
+# Files already supplied (no card writes them)
+CMakeLists.txt, tests/helpers/app.hpp, tests/helpers/check.hpp, tests/helpers/main.cpp
+Supplied files (in every workspace, read only: do not recreate them; what they provide is all there is; no item adds to it):
+- CMakeLists.txt: The build of every project of this kind: the library, the program and one test executable per tests/<name>.test.cpp (below).
+- tests/helpers/app.hpp: Runs the project's program and returns what it printed. ONE string is ONE argument, as given (app::run("sample label") gives the program the single argument `sample label`), except that a string starting with '-' is a command line of options written as in a shell: app::run("--degrees \"sin(90)\""); or SEVERAL strings, one per argument, passed exactly as given: app::run("--name", "sample label"). No string: the program with no arguments. The program's path is supplied by the build; do not use APP_PATH yourself.
+  app::Result { std::string output; int code; }
+  app::run(const std::string& args)
+  app::run()
+  app::run(const std::string& first, const std::string& second, const More&... more)
+- tests/helpers/check.hpp: A tiny test framework. TEST(name) { ... } registers a case; CHECK, CHECK_EQ, CHECK_NEAR and CHECK_THROWS fail it with each side's own text and value (CHECK_NEAR(a, b, tol) reads `a is X but b is Y`: no side is 'expected', so the order does not mislead). The runner (tests/helpers/main.cpp) prints a TAP report and exits non-zero when a case fails.
+  TEST(name)
+  CHECK(cond)
+  CHECK_EQ(a, b)
+  CHECK_NEAR(a, b, tol)
+  CHECK_THROWS(expr)
+- tests/helpers/main.cpp: The runner of every test executable: it runs each TEST case once and prints a TAP report; it exits non-zero when a case fails.
+
+# Candidate Plan (plan-4)
+{
+  "schema": "plan-4",
+  "task": "write a word counting library in C++",
+  "kit": "cpp/app@1",
+  "project": "wordcount",
+  "reasons": [
+    "a one-function library: one tester item, one developer item"
+  ],
+  "scaffold": [
+    {
+      "path": "include/wc/wc.hpp",
+      "content": "(a stub with the names its card gives; its text is not shown here)"
+    },
+    {
+      "path": "src/wc.cpp",
+      "content": "(a stub with the names its card gives; its text is not shown here)"
+    }
+  ],
+  "items": [
+    {
+      "id": "test-wc",
+      "title": "Tests for countWords",
+      "goal": "Tests for countWords",
+      "complexity": 2,
+      "card": {
+        "context": "A small word-count library.",
+        "contract": "std::size_t wc::countWords(const std::string& text), declared in include/wc/wc.hpp and defined in src/wc.cpp. A word is a maximal run of characters that are not whitespace; space, tab and newline are whitespace. Returns 0 for an empty or all-whitespace string. Never throws.",
+        "acceptance": [
+          "at least 5 tests, each checking one behaviour"
+        ],
+        "include": [
+          "include/wc/wc.hpp"
+        ],
+        "notes": [],
+        "examples": [
+          "countWords(\"hello world\") = 2",
+          "countWords(\"\") = 0",
+          "countWords(\"  a   b  \") = 2",
+          "countWords(\"one\\ntwo\\tthree\") = 3"
+        ]
+      },
+      "gate": {
+        "minTests": 4,
+        "tests": [
+          "tests/wc.test.cpp"
+        ]
+      },
+      "files": [
+        "tests/wc.test.cpp"
+      ],
+      "deps": [],
+      "rev": 1
+    },
+    {
+      "id": "dev-wc",
+      "title": "Implement countWords",
+      "goal": "Implement countWords",
+      "complexity": 1,
+      "card": {
+        "context": "A small word-count library.",
+        "contract": "std::size_t wc::countWords(const std::string& text), declared in include/wc/wc.hpp and defined in src/wc.cpp. A word is a maximal run of characters that are not whitespace; space, tab and newline are whitespace. Returns 0 for an empty or all-whitespace string. Never throws.",
+        "acceptance": [
+          "every test in tests/wc.test.cpp passes"
+        ],
+        "include": [
+          "tests/wc.test.cpp",
+          "include/wc/wc.hpp"
+        ],
+        "notes": [],
+        "examples": [
+          "countWords(\"hello world\") = 2",
+          "countWords(\"\") = 0",
+          "countWords(\"  a   b  \") = 2",
+          "countWords(\"one\\ntwo\\tthree\") = 3"
+        ]
+      },
+      "gate": {
+        "minTests": 4,
+        "tests": [
+          "tests/wc.test.cpp"
+        ]
+      },
+      "files": [
+        "src/wc.cpp"
+      ],
+      "deps": [
+        "test-wc"
+      ],
+      "rev": 1
+    }
+  ]
+}
+
+Audit this plan before workers start.
+=== MESSAGE user ===
 Item 'author' (code): 
 Files: src/part.js, src/helper.js
 Context: 
@@ -1601,7 +1761,7 @@ Parent-wide gate, reserved for integration:
 - tests/whole.test.mjs
 
 Pinned reusable test evidence:
-{"parent":"work","kit":"web/app@1","kitHash":"8951c4d21b928184f27115ffd7365a5bf9ba5692","contractRev":1,"tests":{}}
+{"parent":"work","kit":"web/app@1","kitHash":"76a98138ae247a3ebb17791d0539d458a52a7d97","contractRev":1,"tests":{}}
 
 Divide this item.
 === MESSAGE user ===

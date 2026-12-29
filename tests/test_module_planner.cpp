@@ -12,6 +12,8 @@
 #include "sub0squad/run_store.hpp"
 #include "sub0squad/runner.hpp"
 
+#include <simdjson.h>
+
 #include <algorithm>
 #include <fstream>
 #include <map>
@@ -202,6 +204,55 @@ int main()
     // the round after a clean one and again after polish, and dropped both times).
     const std::string called = cards("app-alpha", "dev-app-alpha", "[]", "alpha(n) returns n + 1 and is called once at load");
     const char* const uncalled = "FINDING | composition | dev-app-alpha | blocking | `alpha(n) returns n + 1` is exported but nothing calls it. Fix: `is called once at load`\nVERDICT: revise\n";
+    {   // A held candidate is the best reviewed plan, with its own provenance even when a later revision introduced more blockers.
+        const fs::path d = makeTempDir("module-cards-candidate-provenance");
+        std::vector<std::string> reviewedKeys;
+        fake::Engine engine([&](const fake::Request& r, int) {
+            if (about(r, "app.alpha")) return fake::Reply{r.all().contains("# Plan Review Findings") ? called : alpha};
+            if (about(r, "app.beta")) return fake::Reply{beta};
+            reviewedKeys.push_back(latestKey(d, artefact::plan));
+            if (reviewedKeys.size() == 1) return fake::Reply{uncalled};
+            return fake::Reply{"FINDING | interface | dev-app-alpha | blocking | the caller is not named\n"
+                               "FINDING | domain | dev-app-beta | blocking | the units are missing\nVERDICT: revise\n"};
+        });
+        auto a = args(d, engine);
+        a.insert(a.end(), {"--plan-review", "--max-plan-reviews", "2"});
+        CHECK(runLlmPlanner(a) != 0);
+        CHECK(!fs::exists(d / "plan.json"));
+
+        const RunArtefacts record = RunArtefacts::load(d);
+        const auto plans = record.history(artefact::plan, {});
+        const auto candidate = record.latest(artefact::planCandidate, {});
+        CHECK(plans.size() == 2 && candidate.has_value());
+        if (plans.size() == 2 && candidate) {
+            CHECK((reviewedKeys == std::vector<std::string>{plans[0].key, plans[1].key}));
+            CHECK(!plans[0].text.contains("is called once at load") && plans[1].text.contains("is called once at load"));
+            CHECK_EQ(candidate->text, plans[0].text);
+            CHECK_EQ(slurp(d / "plan.candidate.json"), plans[0].text);
+            const auto* item = record.store().item(candidate->key);
+            CHECK(item);
+            if (item) {
+                std::set<std::string> source;
+                for (const auto& link : item->links)
+                    if (link.kind == "derived-from") source.insert(link.key);
+                CHECK(source == std::set<std::string>{plans[0].key});
+            }
+        }
+        const std::string review = record.text(artefact::planReview, {});
+        simdjson::dom::parser parser;
+        simdjson::dom::array rounds;
+        if (parser.parse(review)["rounds"].get(rounds) == simdjson::SUCCESS) {
+            std::vector<std::string> keys;
+            for (const auto round : rounds) {
+                std::string_view key;
+                CHECK_EQ(round["planKey"].get(key), simdjson::SUCCESS);
+                keys.emplace_back(key);
+            }
+            CHECK_EQ(keys.size(), std::size_t{2});
+            CHECK_EQ(keys, reviewedKeys);
+        } else CHECK(false);
+        removeTree(d);
+    }
     {
         const fs::path d = makeTempDir("module-cards-missed-before");
         std::atomic<int> reviews{0};
