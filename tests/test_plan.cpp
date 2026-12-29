@@ -176,7 +176,22 @@ int main()
             CHECK(transposed.findings[0].category == "composition" && transposed.findings[0].item == "dev-app-a" && transposed.findings[0].blocks());
             CHECK(transposed.findings[0].text == "unowned: nothing calls `dev-app-extra`");
             CHECK(unownedNewModules(transposed.findings[0], {"app.a"}) == std::vector<std::string>{"app.extra"});
-            CHECK(unownedNewModules({"coverage", "dev-app-loop", "blocking", "unowned: `dev-app-aipilot` handles cruise"}, {"app.aiPilot", "app.loop"}).empty());
+            const std::vector<std::string> sampleLeaves{"app.aiPilot", "app.enemy", "app.particles", "app.loop", "app.hud"};
+            // Separator/case-folded, plural-stem, and 1-edit typo variants match existing modules instead of spawning duplicates.
+            CHECK(unownedNewModules({"coverage", "dev-app-loop", "blocking", "unowned: `dev-app-aipilot` and `dev-app-ai-pilot` handle cruise"}, sampleLeaves).empty());
+            CHECK(unownedNewModules({"coverage", "dev-app-loop", "blocking", "unowned: `dev-app-enemies` spawns waves"}, sampleLeaves).empty());
+            CHECK(unownedNewModules({"coverage", "dev-app-loop", "blocking", "unowned: `dev-app-particls` emits sparks"}, sampleLeaves).empty());
+            // Distinct new modules are still added; close names carry a proximity hint without silently merging.
+            CHECK(unownedNewModules({"coverage", "dev-app-loop", "blocking", "unowned: `dev-app-aigunner` fires autonomously"}, sampleLeaves) == std::vector<std::string>{"app.aigunner"});
+            CHECK(matchModuleProximity("app.aigunner", sampleLeaves).existingId.empty());
+            const ModuleProximity nearLoop = matchModuleProximity("dev-app-gameloop", sampleLeaves);
+            CHECK(!nearLoop.sameModule && nearLoop.existingId == "app.loop" && !nearLoop.hint.empty());
+            const ModuleProximity nearHud = matchModuleProximity("app.hudoverlay", sampleLeaves);
+            CHECK(!nearHud.sameModule && nearHud.existingId == "app.hud" && !nearHud.hint.empty());
+            // Explicit parent/child hierarchy is intentional composition, not a proximity collision.
+            CHECK(matchModuleProximity("app.page", {"app.page.keys", "app.page.view"}).existingId.empty());
+            CHECK(matchModuleProximity("dev-app-page", {"app.page.keys", "app.page.view"}).existingId.empty());
+            CHECK(matchModuleProximity("app.page.keys", {"app.page"}).existingId.empty());
             CHECK(transposed.findings[1].category == "example" && transposed.findings[1].item == "dev-b" && transposed.findings[1].severity == "minor");
             CHECK(transposed.findings[1].text == "the example says `a|b` but the contract says `a||b`");
             CHECK(transposed.findings[2].category.empty() && transposed.findings[2].item == "dev-c" && transposed.findings[2].text == "the example uses `a|b`");

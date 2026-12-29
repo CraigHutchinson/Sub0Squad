@@ -174,6 +174,17 @@ std::vector<std::pair<const PlanFinding*, std::string>> overruledBy(const std::v
 /// Whether a contract declares any function (`name(`): a module whose contract declares none has nothing to export.
 [[nodiscard]] bool declaresFunctions(std::string_view contract);
 
+/// Proximity / closeness match of a candidate module name (or `dev-`/`test-` item slug) against existing `leafIds`.
+struct ModuleProximity
+{
+    std::string existingId;   ///< closest existing module id in `leafIds` ("" when none is close)
+    std::size_t index = 0;    ///< index in `leafIds` when `!existingId.empty()`
+    bool sameModule = false;  ///< separator/case-folded match, singular/plural stem match, or 1-edit typo on suffix >= 5 chars
+    int distance = 0;         ///< suffix edit distance (0 for normalized/stem match; 1..2 for typo/close match)
+    std::string hint;         ///< human-readable proximity hint when close (`sameModule` or near match)
+};
+[[nodiscard]] ModuleProximity matchModuleProximity(std::string_view candidate, const std::vector<std::string>& leafIds);
+
 /// The new modules an `unowned:` blocking finding asks for: each `dev-app-<name>` it names that no module of `leafIds` has, as the module's id.
 [[nodiscard]] std::vector<std::string> unownedNewModules(const PlanFinding& finding, const std::vector<std::string>& leafIds);
 

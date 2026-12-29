@@ -1214,6 +1214,94 @@ std::vector<std::string> unownedExistingFiles(const Plan& plan, std::string_view
     return out;
 }
 
+ModuleProximity matchModuleProximity(std::string_view candidate, const std::vector<std::string>& leafIds)
+{
+    const auto suffixOf = [](std::string_view raw) {
+        std::string s;
+        for (const char c : raw)
+            if (std::isalnum(static_cast<unsigned char>(c)) || c == '.' || c == '-' || c == '_')
+                s += (c == '.' || c == '_') ? '-' : static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        for (const std::string_view p : {"dev-", "test-"})
+            if (s.starts_with(p)) { s.erase(0, p.size()); break; }
+        if (s.starts_with("app-")) s.erase(0, 4);
+        std::string flat;
+        for (const char c : s) if (std::isalnum(static_cast<unsigned char>(c))) flat += c;
+        return flat;
+    };
+    const auto stemOf = [](std::string flat) {
+        if (flat.size() >= 4 && flat.ends_with("ies")) flat.replace(flat.size() - 3, 3, "y");
+        else if (flat.size() >= 4 && flat.ends_with('s') && !flat.ends_with("ss")) flat.pop_back();
+        return flat;
+    };
+    const auto editDist = [](std::string_view a, std::string_view b) {
+        std::vector<int> prev(b.size() + 1), cur(b.size() + 1);
+        for (std::size_t j = 0; j <= b.size(); ++j) prev[j] = static_cast<int>(j);
+        for (std::size_t i = 1; i <= a.size(); ++i) {
+            cur[0] = static_cast<int>(i);
+            for (std::size_t j = 1; j <= b.size(); ++j) {
+                const int cost = a[i - 1] == b[j - 1] ? 0 : 1;
+                cur[j] = std::min({prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + cost});
+            }
+            prev.swap(cur);
+        }
+        return prev[b.size()];
+    };
+    const auto slug = [](std::string_view id) {
+        std::string s;
+        for (const char c : id) s += (c == '.') ? '-' : static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        return s;
+    };
+
+    const auto lowerClean = [](std::string_view raw) {
+        std::string s;
+        for (const char c : raw)
+            if (std::isalnum(static_cast<unsigned char>(c)) || c == '.' || c == '-' || c == '_')
+                s += static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        for (const std::string_view p : {"dev-", "test-"})
+            if (s.starts_with(p)) { s.erase(0, p.size()); break; }
+        return s;
+    };
+    const std::string candLower = lowerClean(candidate);
+    std::string candDotted = candLower;
+    for (char& c : candDotted) if (c == '-' || c == '_') c = '.';
+    const std::string wantFlat = suffixOf(candidate);
+    if (wantFlat.empty()) return {};
+    const std::string wantStem = stemOf(wantFlat);
+
+    ModuleProximity best;
+    int bestRank = 100;   // lower is closer: 0 exact flat, 1 plural stem, 2 1-edit typo, 3 2-edit/containment hint
+    for (std::size_t i = 0; i < leafIds.size(); ++i) {
+        const std::string haveLower = lowerClean(leafIds[i]);
+        // Explicit parent/child hierarchy (e.g. app.page vs app.page.keys) is intentional composition, not a near-duplicate.
+        if (haveLower.starts_with(candDotted + ".") || candLower.starts_with(haveLower + ".")) continue;
+        const std::string haveFlat = suffixOf(leafIds[i]);
+        if (haveFlat.empty()) continue;
+        const std::string haveStem = stemOf(haveFlat);
+        int rank = 100;
+        int dist = 0;
+        bool same = false;
+        if (wantFlat == haveFlat) { rank = 0; same = true; }
+        else if (wantStem == haveStem) { rank = 1; same = true; }
+        else {
+            dist = editDist(wantFlat, haveFlat);
+            const std::size_t shorter = std::min(wantFlat.size(), haveFlat.size());
+            if (dist == 1 && shorter >= 5) { rank = 2; same = true; }
+            else if ((dist == 2 && shorter >= 5) || (shorter >= 3 && (wantFlat.contains(haveFlat) || haveFlat.contains(wantFlat)))) {
+                rank = 3 + dist;
+            }
+        }
+        if (rank < bestRank) {
+            bestRank = rank;
+            best.existingId = leafIds[i];
+            best.index = i;
+            best.sameModule = same;
+            best.distance = dist;
+            best.hint = "close to existing module '" + leafIds[i] + "' (`dev-" + slug(leafIds[i]) + "`): reuse or extend it if they cover the same concern";
+        }
+    }
+    return best;
+}
+
 std::vector<std::string> unownedNewModules(const PlanFinding& finding, const std::vector<std::string>& leafIds)
 {
     std::vector<std::string> out;
@@ -1222,13 +1310,10 @@ std::vector<std::string> unownedNewModules(const PlanFinding& finding, const std
     const std::string said = finding.item + " " + finding.text;
     for (std::sregex_iterator it(said.begin(), said.end(), item), end; it != end; ++it) {
         const std::string slug = it->str().substr(4);   // app-<name>
-        const bool exists = std::ranges::any_of(leafIds, [&](std::string leaf) {
-            for (char& c : leaf) c = (c == '.') ? '-' : static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-            return leaf == slug;
-        });
+        if (matchModuleProximity(slug, leafIds).sameModule) continue;
         std::string id = slug;
         id[3] = '.';
-        if (!exists && std::ranges::find(out, id) == out.end()) out.push_back(id);
+        if (std::ranges::find(out, id) == out.end()) out.push_back(id);
     }
     return out;
 }

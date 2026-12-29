@@ -367,7 +367,13 @@ std::vector<std::size_t> leavesForFinding(const std::string& item, const std::ve
         if (std::ranges::find(said, leaf) != said.end()) named.push_back(i);
         else if (std::ranges::any_of(said, [&](const std::string& name) { return leaf.starts_with(name + "-"); })) under.push_back(i);
     }
-    return named.empty() ? under : named;
+    if (!named.empty()) return named;
+    if (!under.empty()) return under;
+    // Proximity fallback: route separator/plural/1-edit aliases (e.g. `dev-app-ai-pilot` -> `app.aiPilot`, `dev-app-enemies` -> `app.enemy`).
+    for (const std::string& w : said)
+        if (const ModuleProximity p = matchModuleProximity(w, leafIds); p.sameModule && !std::ranges::contains(named, p.index))
+            named.push_back(p.index);
+    return named;
 }
 
 static int llmPlanner(const std::vector<std::string>& args)
