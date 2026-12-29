@@ -75,11 +75,11 @@ fs::path enhanced(const std::string& staleExpected)
     return d;
 }
 
-int validate(const fs::path& d, fake::Engine& engine, const char* rounds)
+int validate(const fs::path& d, fake::Engine& engine, const char* rounds, const char* attempts = "1")
 {
     gDrives = 0;
     return runLlmValidator({"--workflow-dir", d.string(), "--request", "a page that says one", "--engine", engine.profile() + ",ctx=65536",
-                            "--validation-rounds", rounds, "--repair-attempts", "1", "--timeout", "30"});
+                            "--validation-rounds", rounds, "--repair-attempts", attempts, "--timeout", "30"});
 }
 
 }  // namespace
@@ -191,6 +191,26 @@ int main()
         CHECK_EQ(validate(d, engine, "1"), 1);
         CHECK(judged == 1 && others == 0);
         CHECK(sub0platform::readFileText(d / "validation-report.md").contains("left to the check judge"));
+        gDriven.clear();
+        removeTree(d);
+    }
+    {   // A refused repair is not forgotten at the next round: it is told of, and the same refusal again ends that round's repairs at once.
+        const fs::path d = enhanced("1");
+        gDriven = "check opens: FAIL (the button did nothing)\n";
+        std::vector<std::string> repairs;
+        fake::Engine engine([&](const fake::Request& r, int) -> fake::Reply {
+            if (r.all().contains("VISUAL & UX REVIEWER")) return {"VISUAL_VERDICT: pass\n"};
+            if (r.all().contains("CHECK JUDGE")) return {"The check stands."};
+            if (!r.all().contains("REPAIR ENGINEER")) return {"CONVERGED"};
+            repairs.push_back(r.all());
+            return {"=== EDIT: src/one.js ===\n<<<<<<< SEARCH\nno such text\n=======\nother\n>>>>>>> REPLACE\n=== END EDIT ===\n"};
+        });
+        CHECK_EQ(validate(d, engine, "2", "3"), 1);
+        CHECK_EQ(repairs.size(), std::size_t{3});   // twice in the first round, once in the second
+        if (repairs.size() == 3) {
+            CHECK(!repairs[0].contains("# Edits Refused In Earlier Rounds"));
+            CHECK(repairs[2].contains("# Edits Refused In Earlier Rounds") && repairs[2].contains("- not applied: "));
+        }
         gDriven.clear();
         removeTree(d);
     }
