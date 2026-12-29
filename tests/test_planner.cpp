@@ -1256,6 +1256,12 @@ Split: write
         CHECK(std::ranges::any_of(faults, [](const HarnessReportGroup& g) {
             return g.subject == "craft critique" && g.roles.contains("craft-critic") && !g.texts.empty() && g.texts.front().contains("the product was not critiqued");
         }));
+        recorded::put(d / "validator" / "withdrawn-findings", "- VISUAL_FINDING | minor | drive.png | faint\nAnswered: it meets the contrast rule\n\n");
+        std::string asked;   // the critic is told what a dispute withdrew, so it does not ask for it again
+        fake::Engine engine([&](const fake::Request& r, int) -> fake::Reply { asked = r.all(); return {"POLISH_VERDICT: converged\n"}; });
+        engine.census = false;
+        CHECK_EQ(runEnhancer({"--workflow-dir", d.string(), "--engine", engine.profile(), "--polish", "high"}), 0);
+        CHECK(asked.contains("# Findings Withdrawn On Dispute") && asked.contains("it meets the contrast rule"));
         removeTree(d);
     }
     return finish();

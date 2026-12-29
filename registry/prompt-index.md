@@ -37,6 +37,7 @@ Call sites are by file, not line. This index is not embedded in the binary. The 
 | `designer/ideate-deepen-system` | Expansion brainstorm round over an earlier one | widens and fills gaps; does not converge | `designer.cpp` | - | none |
 | `designer/ideate-diverge-system` | First divergent brainstorm | widens ambition; no requirements yet | `designer.cpp` | - | none |
 | `reviewer/plan-decide-system` | Settle disagreements between cards that keep coming back | one rule each; not a review | `planner.cpp` | - | none |
+| `reviewer/plan-fixed-names` | Tell a per-module plan's reviewer which names the harness fixes | ids and file paths only; follows `reviewer/plan-review-system` | `planner_review.cpp` | - | none |
 | `scope/asked` | How far a run may go: only what was asked | one paragraph; part of design and polish prompts | `prompts.cpp` | - | none |
 | `scope/relevant` | How far a run may go: what this kind of product is expected to have (default) | one paragraph; part of design and polish prompts | `prompts.cpp` | - | none |
 | `scope/ambitious` | How far a run may go: beyond the expected | one paragraph; part of design and polish prompts | `prompts.cpp` | - | none |

@@ -1,0 +1,1 @@
+The item ids and file paths of this plan are the harness's, from the design, and hold over any other text: never ask for another name. Where the Design Brief or `design.md` names one differently, that document is wrong: report it as a `minor` `brief-errata` finding.

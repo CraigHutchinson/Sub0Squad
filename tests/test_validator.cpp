@@ -116,13 +116,15 @@ int main()
             return {"VISUAL_VERDICT: pass\nVISUAL_FINDING | minor | drive-b.png | a tight margin\n"};
         });
         CHECK_EQ(validate(d, engine, "1"), 0);
-        CHECK(sent == std::vector<int>{3} && !asked.contains("are not attached"));
+        CHECK(sent == std::vector<int>{3} && !asked.contains("not attached:") && !asked.contains("# Findings Withdrawn On Dispute"));
         CHECK_EQ(validate(d, engine, "1"), 0);
         CHECK_EQ(sent.size(), std::size_t{1});
         CHECK(sub0platform::readFileText(d / "validation-report.md").contains("## Final Visual Review\n- **PASS**\n- VISUAL_FINDING | minor | drive-b.png"));
         gShots["drive-a.png"] = "another a";
+        recorded::put(d / "validator" / "withdrawn-findings", "- VISUAL_FINDING | minor | drive-a.png | faint\nAnswered: it meets the contrast rule\n\n");
         CHECK_EQ(validate(d, engine, "1"), 0);
-        CHECK(sent == std::vector<int>({3, 1}) && asked.contains("- drive-a.png: ") && !asked.contains("- drive-b.png: ") && asked.contains("other 2 screenshot(s)"));
+        CHECK(sent == std::vector<int>({3, 1}) && asked.contains("- drive-a.png: ") && !asked.contains("- drive-b.png: ") && asked.contains("and not attached: drive.png, drive-b.png."));
+        CHECK(asked.contains("# Findings Withdrawn On Dispute") && asked.contains("it meets the contrast rule"));
         CHECK(sub0platform::readFileText(d / "visual-findings.txt").contains("a tight margin"));
         CHECK_EQ(gDrives, 1);   // the product is driven, every journey of it, in each validation
         gShots = {{"drive.png", "picture"}};

@@ -246,6 +246,32 @@ int main()
         CHECK(open({}, was, {{major, "the request says so"}}).empty());
         CHECK(open({}, was, {}, "- dev-alpha: the unit of `total` over its `parts` is not stated: the request gives it\n").empty());
     }
+    {   // taking an earlier round's plan back keeps the later cards nothing was found against whose contract did not move (calc-haiku-full-24)
+        Plan was;
+        const auto add = [&](const char* id, const char* file, const char* test, const char* contract) {
+            WorkItem& item = was.items.emplace_back();
+            item.id = id; item.files = {file}; item.gate.tests = {test}; item.card.contract = contract; item.card.acceptance = {"ok"};
+        };
+        add("test-app-view", "tests/view.test.mjs", "tests/view.test.mjs", "render()");
+        add("dev-app-view", "src/view.js", "tests/view.test.mjs", "render()");
+        add("test-app-model", "tests/model.test.mjs", "tests/model.test.mjs", "add()");
+        add("dev-app-model", "src/model.js", "tests/model.test.mjs", "add()");
+        add("test-app-parse", "tests/parse.test.mjs", "tests/parse.test.mjs", "parse()");
+        add("dev-app-parse", "src/parse.js", "tests/parse.test.mjs", "parse()");
+        Plan later = was;
+        for (WorkItem& item : later.items) item.card.acceptance = {"focus the box first"};
+        later.items[3].card.contract = "sum()";   // app.model's contract moved
+        const PlanFinding named{"interface", "dev-app-parse", "blocking", "`parse()` is never called"};
+        const PlanFinding minor{"testability", "test-app-view", "minor", "say it"};
+        Plan plan = was;
+        CHECK_EQ(carryUnfaulted(plan, later, {named, minor}), (std::vector<std::string>{"test-app-view", "dev-app-view"}));
+        CHECK(plan.items[0].card.acceptance == later.items[0].card.acceptance && plan.items[2].card.acceptance == was.items[2].card.acceptance &&
+              plan.items[4].card.acceptance == was.items[4].card.acceptance);
+        plan = was;   // one that names a module or a file holds its items; one that names none may be about any
+        CHECK(carryUnfaulted(plan, later, {named, {"domain", "brief", "major", "app.view shows nothing"}}).empty());
+        CHECK(carryUnfaulted(plan, later, {named, {"domain", "brief", "major", "`view.js` shows nothing"}}).empty());
+        CHECK(carryUnfaulted(plan, later, {named, {"domain", "brief", "major", "the rule is false"}}).empty());
+    }
     {   // the same disagreement, told twice in other words
         const auto first = findingNames("`SPAWN_Z` is negative and `fireEnemyBolt(slot, at)` aims at `+Z` from `app.bolts`");
         CHECK(sameTopic(first, findingNames("the card of `fireEnemyBolt` puts `SPAWN_Z` ahead")));

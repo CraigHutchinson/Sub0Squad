@@ -262,7 +262,12 @@ int main()
             std::string again;
             fake::Engine engine([&](const fake::Request& r, int) -> fake::Reply {
                 const std::string all = r.all();
-                if (all.contains("VISUAL & UX REVIEWER")) { sent.push_back(r.images); if (++reviews == 1) return {finding}; if (reviews == 2) again = all; return {"VISUAL_VERDICT: pass\n"}; }
+                if (all.contains("VISUAL & UX REVIEWER")) {
+                    sent.push_back(r.images);
+                    if (++reviews == 1) return {finding + "VISUAL_FINDING | minor | drive-sum.png | a tight margin\n"};
+                    if (reviews == 2) again = all;
+                    return {"VISUAL_VERDICT: pass\n"};
+                }
                 if (!all.contains("REPAIR ENGINEER")) return {"CONVERGED\n"};
                 ++repairs;
                 shown = r.images;
@@ -270,10 +275,14 @@ int main()
             });
             CHECK_EQ(validate(engine.profile(), "1"), 0);
             CHECK_EQ(repairs, 1);
-            CHECK_EQ(shown, 2);   // the page as it stands and the shot the finding names, not the third
-            CHECK(sent == std::vector<int>({3, 1}));   // the dispute shows the one in dispute
+            CHECK_EQ(shown, 3);   // the page as it stands and each shot a finding names
+            CHECK(sent == std::vector<int>({3, 2}));   // the dispute shows each a finding is about, the minor one too
             CHECK(again.contains("# Findings In Dispute") && again.contains("the message is what the brief asks for") && again.contains("- drive-empty.png: ") && !again.contains("- drive.png: "));
             CHECK(slurp(d / "validation-report.md").contains("withdrew its findings"));
+            CHECK(!fs::exists(d / "visual-findings.txt"));   // nothing rebutted is left for the enhancement
+            const std::string withdrawn = sub0squad::withdrawnSection(d);
+            CHECK(withdrawn.contains("a tight margin") && withdrawn.contains("the message is what the brief asks for"));
+            fs::remove(d / "validator" / "withdrawn-findings");
         }
         {   // a review that stands by its findings: the engineer is told so, and a second answer without an edit ends the round; the next round's dispute clears it
             int reviews = 0, repairs = 0;
@@ -413,7 +422,7 @@ int main()
             sub0squad::JudgedShots judged(file);
             CHECK_EQ(names(judged.unjudged(all)), std::string{",-a,-b,-view.dark,-view.narrow,"});
             judged.judge(all, said("VISUAL_VERDICT: fail\nVISUAL_FINDING | major | `drive-a.png` | clipped\nVISUAL_FINDING | minor | drive-b.png | tight\n"));
-            CHECK(judged.unjudged(all).empty() && names(judged.failing(all)) == "-a,");
+            CHECK(judged.unjudged(all).empty() && names(judged.found(all)) == "-a,-b,");   // a dispute takes in every finding, minor too
             const auto stands = judged.standing(all);
             CHECK(stands.judged && !stands.passed && stands.severityScore == 1 && stands.findings.contains("clipped") && stands.findings.contains("tight"));
         }
@@ -430,11 +439,16 @@ int main()
         later.judge(later.unjudged(mended), said("VISUAL_VERDICT: pass\n"));
         CHECK(later.standing(mended).passed && later.standing(mended).findings.contains("tight") && !later.standing(mended).findings.contains("clipped"));
         CHECK(!later.standing(all).passed && later.unjudged(all).empty());                              // put back as it was, it is as it was judged
-        later.judge(later.failing(all), said("VISUAL_VERDICT: pass\n"));                                // withdrawn when it was disputed
-        CHECK(later.standing(all).passed);
+        const std::string disputed = later.standing(all).findings;
+        later.judge(later.found(all), said("VISUAL_VERDICT: pass\n"));                                  // withdrawn when it was disputed, the minor one with it
+        CHECK(later.standing(all).passed && later.standing(all).findings.empty());
+        // What a dispute withdraws is kept with why; what its review still says of a screenshot is not.
+        CHECK(sub0squad::withdrawnSection(d).empty());
+        sub0squad::keepWithdrawn(d, disputed, "- VISUAL_FINDING | minor | `drive-b.png` | tight still\n", "the brief asks for the clip");
+        CHECK(sub0squad::withdrawnSection(d).contains("| clipped\nAnswered: the brief asks for the clip\n") && !sub0squad::withdrawnSection(d).contains("tight"));
         // A finding that names no screenshot is about all it was said of, and is asked again of those left when one of them changes; so is a failure that names none.
         later.judge(all, said("VISUAL_VERDICT: fail\n"));
-        CHECK(!later.standing(all).passed && names(later.failing(all)) == names(all));
+        CHECK(!later.standing(all).passed && names(later.found(all)) == names(all));
         CHECK_EQ(names(later.unjudged(mended)), std::string{",-b,-view.dark,-view.narrow,"});
         removeTree(d);
     }

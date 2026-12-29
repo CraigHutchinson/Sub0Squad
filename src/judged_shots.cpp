@@ -89,11 +89,42 @@ std::vector<DriveShot> JudgedShots::unjudged(const std::vector<DriveShot>& shown
     return out;
 }
 
-std::vector<DriveShot> JudgedShots::failing(const std::vector<DriveShot>& shown) const
+namespace {
+[[nodiscard]] std::filesystem::path withdrawnFile(const std::filesystem::path& sandbox) { return sandbox / "validator" / "withdrawn-findings"; }
+}  // namespace
+
+void keepWithdrawn(const std::filesystem::path& sandbox, std::string_view before, std::string_view after, std::string_view reason)
+{
+    const auto shotOf = [](std::string_view line) {
+        std::string_view shot = shotField(line);
+        const auto from = shot.find_first_not_of(" `"), to = shot.find_last_not_of(" `");
+        return from == std::string_view::npos ? std::string_view{} : shot.substr(from, to - from + 1);
+    };
+    std::set<std::string, std::less<>> still;
+    std::istringstream kept{std::string{after}};
+    for (std::string line; std::getline(kept, line);) still.emplace(shotOf(line));
+    std::string gone;
+    std::istringstream lines{std::string{before}};
+    for (std::string line; std::getline(lines, line);)
+        if (!line.empty() && !still.contains(shotOf(line))) gone += line + "\n";
+    if (gone.empty()) return;
+    std::error_code ec;
+    std::filesystem::create_directories(withdrawnFile(sandbox).parent_path(), ec);
+    files::writeFile(withdrawnFile(sandbox), files::slurp(withdrawnFile(sandbox)) + gone + "Answered: " + std::string{reason} + "\n\n");
+}
+
+std::string withdrawnSection(const std::filesystem::path& sandbox)
+{
+    const std::string held = files::slurp(withdrawnFile(sandbox));
+    if (held.empty()) return {};
+    return "# Findings Withdrawn On Dispute\nA review dropped these after the answer under them. Raise one again only if what you see shows that answer wrong.\n" + held;
+}
+
+std::vector<DriveShot> JudgedShots::found(const std::vector<DriveShot>& shown) const
 {
     std::set<std::string> about;
     for (const Said* one : holding(shown))
-        if (fails(one->finding)) about.insert(one->shots.begin(), one->shots.end());
+        if (!one->finding.empty()) about.insert(one->shots.begin(), one->shots.end());
     std::vector<DriveShot> out;
     for (const DriveShot& shot : shown)
         if (about.contains(shot.key)) out.push_back(shot);

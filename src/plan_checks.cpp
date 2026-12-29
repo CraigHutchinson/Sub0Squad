@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <cctype>
 #include <filesystem>
+#include <functional>
 #include <map>
 #include <regex>
 #include <set>
@@ -1578,6 +1579,67 @@ std::vector<PlanFinding> stillOpen(const std::vector<PlanFinding>& before, const
         if (standsIn(f, judged, earlier) || untouched(f.item)) out.push_back(f);
     }
     return out;
+}
+
+std::vector<std::string> carryUnfaulted(Plan& plan, const Plan& later, const std::vector<PlanFinding>& findings)
+{
+    const auto part = [](char c) { return std::isalnum(static_cast<unsigned char>(c)) != 0 || c == '_' || c == '-'; };
+    const auto says = [&](std::string_view text, std::string_view name) {   // `name` as a whole word; a full stop may end a sentence
+        for (auto at = text.find(name); at != std::string_view::npos; at = text.find(name, at + 1)) {
+            const std::size_t end = at + name.size();
+            if ((at == 0 || (!part(text[at - 1]) && text[at - 1] != '.')) && (end == text.size() || (!part(text[end]) && !(text[end] == '.' && end + 1 < text.size() && part(text[end + 1])))))
+                return true;
+        }
+        return false;
+    };
+    std::set<std::string> faulted;
+    for (const PlanFinding& finding : findings) {
+        if (!finding.needsWork()) continue;
+        bool named = false;
+        for (const WorkItem& item : later.items) {
+            std::string module = item.id.substr(item.id.find('-') + 1);
+            std::ranges::replace(module, '-', '.');
+            const auto inText = [&](const std::string& file) { return says(finding.text, file) || says(finding.text, std::filesystem::path{file}.filename().string()); };
+            if (finding.item != item.id && !says(finding.text, item.id) && !(module.contains('.') && says(finding.text, module)) && !std::ranges::any_of(item.files, inText))
+                continue;
+            faulted.insert(item.id);
+            named = true;
+        }
+        if (!named) return {};   // it may be about any of them
+    }
+    std::map<std::string, std::string> group;   // item id -> the id that stands for those that share a test file with it
+    const std::function<std::string(const std::string&)> root = [&](const std::string& id) { return group[id] == id ? id : root(group[id]); };
+    std::map<std::string, std::string> testedBy;
+    for (const WorkItem& item : plan.items) group[item.id] = item.id;
+    for (const WorkItem& item : plan.items)
+        for (const std::string& test : item.gate.tests)
+            if (const auto [at, first] = testedBy.try_emplace(test, item.id); !first) group[root(item.id)] = root(at->second);
+    const auto stubs = [](const Plan& of, const WorkItem& item) {
+        std::map<std::string, std::string> out;
+        for (const PlanFile& file : of.scaffold)
+            if (std::ranges::contains(item.files, file.path)) out[file.path] = file.content;
+        return out;
+    };
+    std::set<std::string> changed, held;
+    for (const WorkItem& was : plan.items) {
+        const WorkItem* is = later.find(was.id);
+        if (!is || faulted.contains(was.id) || is->card.contract != was.card.contract || is->files != was.files || is->deps != was.deps || is->gate.tests != was.gate.tests ||
+            is->card.include != was.card.include || is->region != was.region || is->kit != was.kit || stubs(later, *is) != stubs(plan, was)) {
+            held.insert(root(was.id));
+            continue;
+        }
+        const WorkCard &a = was.card, &b = is->card;
+        if (a.context != b.context || a.acceptance != b.acceptance || a.notes != b.notes || a.examples != b.examples || was.goal != is->goal || was.title != is->title)
+            changed.insert(root(was.id));
+    }
+    std::vector<std::string> taken;
+    for (WorkItem& item : plan.items) {
+        const std::string of = root(item.id);
+        if (!changed.contains(of) || held.contains(of)) continue;
+        item = *later.find(item.id);
+        taken.push_back(item.id);
+    }
+    return taken;
 }
 
 std::vector<std::string> mendScaffoldImports(Plan& plan, Canvas* transactions)

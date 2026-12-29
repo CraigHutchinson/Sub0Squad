@@ -20,6 +20,11 @@ namespace sub0squad::planning {
 namespace fs = std::filesystem;
 using files::writeFile;
 
+namespace {
+/// The review of a per-module plan, whose ids and files are the design's: what the reviewer is told besides.
+[[nodiscard]] std::string moduleReviewSystem() { return renderPrompt("reviewer/plan-review-system") + "\n\n" + renderPrompt("reviewer/plan-fixed-names"); }
+}  // namespace
+
 std::string planForJudges(Plan plan)
 {
     plan.base.clear();   // shown on its own, as what exists
@@ -202,7 +207,7 @@ std::string reviewModulePlan(PlanningRun& run, ModuleSet& modules, PlanPublisher
     std::string heldFor = "unresolved blocking findings (see plan-review.json)";
     // The requests a reviewer reads about a plan: the plan as its judges are shown it, and what was open before. Recorded as they are chosen.
     const auto reviewOf = [&](const Plan& plan, const std::vector<PlanFinding>* priorOpen, int round) {
-        const std::string system = renderPrompt("reviewer/plan-review-system");
+        const std::string system = moduleReviewSystem();
         auto parts = reviewParts(plan, designDocText, priorOpen, true,
                                  [&](const Plan& part, const std::string& design, const std::vector<PlanFinding>* open, const std::string& closing) {
                                      return planReviewRequest({.request = request, .plan = part, .designDoc = design, .designBrief = designBriefText,
@@ -241,6 +246,8 @@ std::string reviewModulePlan(PlanningRun& run, ModuleSet& modules, PlanPublisher
         int fewestAt = 0;
         int judgedSinceBest = 0;
         Plan best;
+        Plan lastReviewed;                        // the plan the last round that judged was about,
+        std::vector<PlanFinding> lastFindings;    // and what it said of it
         std::string bestPlanKey;
         std::vector<PlanFinding> bestOpen;
         std::vector<PlanFinding> priorOpen;
@@ -254,7 +261,7 @@ std::string reviewModulePlan(PlanningRun& run, ModuleSet& modules, PlanPublisher
             ++totalCalls;
             const std::string cid = "call/plan-reviewer/r" + std::to_string(r);
             const agent::ModelCall revCall{cid, "plan-reviewer r" + std::to_string(r), "plan-reviewer", "", "reviewer", r, totalCalls};
-            const Judgement judged = judge(model, reviewEngine, renderPrompt("reviewer/plan-review-system"), *parts, revCall, totalCalls, maxTokensArg, timeoutSec);
+            const Judgement judged = judge(model, reviewEngine, moduleReviewSystem(), *parts, revCall, totalCalls, maxTokensArg, timeoutSec);
             if (!judged.answered) {
                 std::println(stderr, "llm-planner: plan-review round {} failed: {}", r, judged.failure);
                 refused = judged.refused;
@@ -329,6 +336,8 @@ std::string reviewModulePlan(PlanningRun& run, ModuleSet& modules, PlanPublisher
             unresolvedBlocking = blocking > 0;
             lastJudged = r;
             lastBlocking = blocking;
+            lastReviewed = finalPlan;
+            lastFindings = rr.findings;
             if (blocking == 0) modules.cleared(finalPlan);
             // A blocking finding on words the best plan has too was missed there, not brought in since: that plan is no better for it, and is not taken as one
             // with nothing blocking (calc-haiku-full-10: a page that nothing started).
@@ -462,11 +471,16 @@ std::string reviewModulePlan(PlanningRun& run, ModuleSet& modules, PlanPublisher
                     std::println(stderr, "llm-planner: the revisions since review round {} are dropped: round {} found {} blocking finding(s) in them", fewestAt, lastJudged, lastBlocking);
                 std::println(stderr, "llm-planner: taking the plan of review round {}, which had nothing blocking", fewestAt);
                 finalPlan = best;
+                if (const auto carried = carryUnfaulted(finalPlan, lastReviewed, lastFindings); !carried.empty()) {
+                    std::string names;
+                    for (const std::string& id : carried) names += " " + id;
+                    std::println(stderr, "llm-planner: kept from the later revision, its contract unchanged and nothing found against it:{}", names);
+                }
                 publisher.publishPlan(finalPlan.toJson(), bestPlanKey);
             }
             unresolvedBlocking = false;
             open = bestOpen;
-            openIn = best;
+            openIn = finalPlan;
         }
         if (unresolvedBlocking && fewestAt > 0) (void)keepArtefact(dir, artefact::planCandidate, {}, best.toJson(), "planner", bestPlanKey);   // the best that was reviewed, for whoever decides
         if (!unresolvedBlocking && planPolishEnabled) {
@@ -520,7 +534,7 @@ std::string reviewModulePlan(PlanningRun& run, ModuleSet& modules, PlanPublisher
                 ++totalCalls;
                 const std::string again = review > 1 ? "-" + std::to_string(review) : std::string{};
                 const agent::ModelCall call{"call/plan-reviewer/polished" + again, "plan-reviewer after polish" + again, "plan-reviewer", "", "reviewer", round, totalCalls};
-                const Judgement reply = parts ? judge(model, reviewEngine, renderPrompt("reviewer/plan-review-system"), *parts, call, totalCalls, maxTokensArg, timeoutSec)
+                const Judgement reply = parts ? judge(model, reviewEngine, moduleReviewSystem(), *parts, call, totalCalls, maxTokensArg, timeoutSec)
                                               : Judgement{};
                 PlanReply said = reply.said;
                 if (overrule(said.findings, overruled) > 0 && said.verdict == "revise" && std::ranges::none_of(said.findings, [](const PlanFinding& f) { return f.needsWork(); }))

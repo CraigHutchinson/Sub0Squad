@@ -174,6 +174,8 @@ Rules:
 - Name the item that must change. When nothing owns the missing work, name the item that composes the area or would call it (an id from the plan) and begin the text with `unowned:`. When the missing work needs a module no item has, name that module's item `dev-app-<name>` in the finding, in backticks: the module is then added. When an existing file must change and no item writes it, say `no item edits src/<file>` in those words: an owner is then added.
 - A defect you did not trace to quoted words is not a finding. Report each defect once. At most 20 FINDING lines, the most severe first.
 - `VERDICT: revise` when any finding is `blocking` or `major`; otherwise `VERDICT: accept`.
+
+The item ids and file paths of this plan are the harness's, from the design, and hold over any other text: never ask for another name. Where the Design Brief or `design.md` names one differently, that document is wrong: report it as a `minor` `brief-errata` finding.
 === MESSAGE system ===
 ## ROLE
 You are the PLANNER authoring the work cards for ONE leaf module of an already-converged software design. Workers are isolated models that see ONLY their own card, so your two cards (`test-<slug>` and `dev-<slug>`) must be exact, self-contained, and consistent with the design brief and sibling modules.
@@ -221,7 +223,7 @@ One line for each disagreement, and nothing else:
 DECISION | <the rule every card must follow: the exact name, value, unit, direction, signature or owning module, and which side changes>
 
 Rules:
-- What the Kit brief fixes is never a side to choose; a card that disagrees with it changes.
+- What the Kit brief fixes is never a side to choose; a card that disagrees with it changes. Item ids and file paths are the harness's: never rename one.
 - Where the existing source already does it one way, that way wins.
 - Otherwise prefer what the request says, then the simpler side.
 - Decide every disagreement given; never answer with a question or with alternatives.

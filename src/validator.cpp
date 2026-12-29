@@ -932,7 +932,7 @@ static int llmValidator(const std::vector<std::string>& args)
         const std::string pcText = files::slurp(project / "project-checks.json");
         const std::vector<DriveShot> shown = driveShots(project, driveText, asked.str() + visualRubric(pcText));
         if (shown.empty()) return out;
-        const std::vector<DriveShot> sent = disputed.empty() ? judgedShots.unjudged(shown) : judgedShots.failing(shown);
+        const std::vector<DriveShot> sent = disputed.empty() ? judgedShots.unjudged(shown) : judgedShots.found(shown);
         if (!sent.empty()) {
             const auto among = [](const std::vector<DriveShot>& shots) { return [&shots](const std::string& file) { return std::ranges::contains(shots, file, &DriveShot::file); }; };
             std::ostringstream vu;
@@ -950,8 +950,14 @@ static int llmValidator(const std::vector<std::string>& args)
                 vu << "- " << shot.file << ": " << shotMoment(shot.file, surface.noun) << "\n";
                 uris.push_back(shot.image);
             }
-            if (sent.size() < shown.size()) vu << "\nThe drive's other " << shown.size() - sent.size() << " screenshot(s) are as they were when they were last judged, and are not attached.\n";
-            if (!disputed.empty()) vu << "\n" << disputed;
+            if (sent.size() < shown.size()) {
+                vu << "\nJudged already, unchanged, and not attached:";
+                const char* between = " ";
+                for (const DriveShot& shot : shown)
+                    if (!among(sent)(shot.file)) vu << std::exchange(between, ", ") << shot.file;
+                vu << ".\n";
+            }
+            vu << "\n" << (disputed.empty() ? withdrawnSection(dir) : disputed);
             ++calls;
             const std::vector<ChatMessage> msgs{
                 {"system", renderPrompt("validator/visual-review-system", surfaceWords)},
@@ -1428,6 +1434,7 @@ static int llmValidator(const std::vector<std::string>& args)
                     const VisualReviewOutcome again = runVisualReview(std::format("r{}-a{}", round, attempt), "# Findings In Dispute\n" + openVis.findings +
                                                                       "\n# Why The Repair Engineer Found Nothing To Repair\n" + fitText(repReply->content, documentRoom) + "\n");
                     if (agent::providerStopped()) break;
+                    if (again.ran) keepWithdrawn(dir, openVis.findings, again.findings, fitText(repReply->content, documentRoom));
                     if (again.ran && again.passed) {
                         fixed = true;
                         unresolvedCount = 0;

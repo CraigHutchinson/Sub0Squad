@@ -7,6 +7,7 @@
 #include "sub0squad/enhance.hpp"
 #include "sub0squad/gate_records.hpp"
 #include "sub0squad/harness_diagnostics.hpp"
+#include "sub0squad/judged_shots.hpp"
 #include "sub0squad/node.hpp"
 #include "sub0squad/paths.hpp"
 #include "sub0squad/plan.hpp"
@@ -136,6 +137,8 @@ int runEnhancer(const std::vector<std::string>& args)
                 if (!f.elsewhere) user << "- `" << f.node << "` (value " << f.value << "): " << f.text << "\n";
             user << "\n";
         }
+
+        user << withdrawnSection(sandbox);
 
         agent::ModelCalls model(sandbox, "enhancer");
         const std::vector<ChatMessage> msgs{

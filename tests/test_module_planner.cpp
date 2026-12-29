@@ -124,6 +124,7 @@ int main()
         CHECK_EQ(code, 0);
         CHECK_EQ(reviews.size(), std::size_t{1});
         CHECK(!reviews.empty() && reviews[0].all().contains("the same as `dev-app-left-part0`'s") && !reviews[0].all().contains("One Part Of Several"));
+        CHECK(!reviews.empty() && reviews[0].all().contains("never ask for another name"));   // the ids and files are the design's
         removeTree(d);
     }
     {   // one that does not fit even then is judged in parts: the wiring of every contract first, then the full cards by module group

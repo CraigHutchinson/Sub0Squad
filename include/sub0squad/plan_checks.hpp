@@ -217,6 +217,11 @@ struct PlanReply
 /// Two texts are about the same thing: they quote the same names (an item's id only says who is told), or quote none and use mostly the same words.
 [[nodiscard]] bool sameMatter(const std::string& a, const std::string& b);
 
+/// What `plan`, an earlier round's taken back, takes of `later`, the plan its round's `findings` were said of: the items that share a test file, together, when
+/// a later round changed them, each kept its contract, files, dependencies, gate and stubs, and no blocking or major finding names one (by id, module or
+/// file). Nothing when such a finding names none. Returns the ids taken.
+[[nodiscard]] std::vector<std::string> carryUnfaulted(Plan& plan, const Plan& later, const std::vector<PlanFinding>& findings);
+
 /// Faults of a scaffold that have only one right answer, put right without asking a model: a code item that imports a file another code item writes waits
 /// for it (where that makes no cycle), and a name its owner's contract states but its stub does not export is added to the stub. Describes each mend.
 /// The stubs are added as transactions on `transactions` when it is given, so a caller can log them.
