@@ -74,7 +74,8 @@ const tag = (p) => p.eval(() => {
   const shown = (e) => e.checkVisibility() && e.getBoundingClientRect().width > 0;
   const inputs = [...document.querySelectorAll('input')].filter((e) => !['hidden', 'checkbox', 'radio', 'button', 'submit'].includes(e.type) && shown(e));
   inputs.slice(0, 2).forEach((e, i) => { e.dataset.t = 'n' + i; });
-  const names = { add: /^(\+|plus|add)$/i, sub: /^(-|−|–|minus|subtract)$/i, mul: /^(×|\*|x|times|multiply)$/i, div: /^(÷|\/|divide)$/i };
+  // A sign, a word, or the sign then its word ("+ add").
+  const names = { add: /^(\+|(\+\s*)?(plus|add))$/i, sub: /^([-−–]|([-−–]\s*)?(minus|subtract))$/i, mul: /^([×*x]|([×*]\s*)?(times|multiply))$/i, div: /^([÷\/]|([÷\/]\s*)?divide)$/i };
   const buttons = [...document.querySelectorAll('button, input[type=button], input[type=submit], [role=button]')].filter(shown);
   const spoken = (e) => { const copy = e.cloneNode(true); copy.querySelectorAll('[aria-hidden=true]').forEach((x) => x.remove()); return copy.textContent; };   // "+ Add" with a decorative sign is named "Add"
   const found = {};
