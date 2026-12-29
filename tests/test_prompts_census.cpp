@@ -317,7 +317,7 @@ int main()
     census("enhancer.rubric-cpp-qt-app", "constant", renderPrompt("enhancer/rubric-cpp-qt-app"));
     census("enhancer.rubric-default", "constant", renderPrompt("enhancer/rubric-default"));
 
-    census("planner.module-card-system", "constant", renderPrompt("planner/module-card-system", {{"cardBudget", "@@cardBudget@@"}}));
+    census("planner.module-card-system", "constant", renderPrompt("planner/module-card-system"));
     census("planner.asked-of-module", "one", renderPrompt("planner/asked-of-module", {{"reader", "dev-a"}, {"what", "STEP, in units"}}));
     census("planner.revision", "one", renderPrompt("planner/revision", {{"previous", "## dev-a\ncontract: f() returns 1\n"}, {"findings", "- [interface] add g()\n"}}));
     censusStaticPrompts();

@@ -221,3 +221,4 @@ designer|llm-designer: ideate round {} reached per-round
 designer|llm-designer: ideate round {} trimmed to fit vis
 designer|llm-designer: ideate round {} omitted to fit vis
 planner_review|llm-planner: kept from the later revision, its c
+planner_review|llm-planner: a review request of about {} tokens

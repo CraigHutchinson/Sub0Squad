@@ -526,14 +526,14 @@ int main()
         auto budget = EngineProfile::parse("x=http://127.0.0.1:1/v1,reply=4000,offmachine=1");
         CHECK(budget.has_value());
         CHECK(budget && budget->toArg().find(",reply=4000") != std::string::npos && budget->toArg().find(",offmachine=1") != std::string::npos);
-        const std::string every = "x=http://127.0.0.1:1/v1,model=m,kind=k,ctx=9000,slots=3,thinking=1,temp=0.500000,top_p=0.900000,top_k=7,presence=1.500000,min_p=0.100000,effort=low,seed=5,cache=0,reply=4000,reasoning=1200,offmachine=1,telemetry=llama";
+        const std::string every = "x=http://127.0.0.1:1/v1,model=m,kind=k,ctx=9000,slots=3,thinking=1,temp=0.500000,top_p=0.900000,top_k=7,presence=1.500000,min_p=0.100000,effort=low,seed=5,cache=0,reply=4000,step=100000,reasoning=1200,offmachine=1,telemetry=llama";
         auto all = EngineProfile::parse(every);
         CHECK(all.has_value());
         if (all) CHECK_EQ(all->toArg(), every);
         auto plain = EngineProfile::parse("x=http://127.0.0.1:1/v1");
         CHECK(plain && plain->toArg().find("reply=") == std::string::npos && plain->toArg().find("reasoning=") == std::string::npos && plain->toArg().find("offmachine=") == std::string::npos && plain->toArg().find("telemetry=") == std::string::npos);
         CHECK(EngineProfile::parse("x=http://127.0.0.1:1/v1,reasoning=auto").has_value());
-        for (const char* bad : {"reply=0", "reply=many", "reasoning=lots", "offmachine=maybe", "replies=4"})
+        for (const char* bad : {"reply=0", "reply=many", "reasoning=lots", "offmachine=maybe", "replies=4", "step=0", "step=low"})
             CHECK(!EngineProfile::parse(std::string("x=http://127.0.0.1:1/v1,") + bad).has_value());
     }
     { // A division on a web project keeps the parent as a coordinator, and refuses parts graded by the parent's own tests.
@@ -867,8 +867,21 @@ int main()
         CHECK_EQ(Plan::scaledCardBudget(1500, 50, 50), 3000);   // capped at 2x base
 
         Plan small = makePlan();
-        small.items[0].card.contract = std::string(1650 * 4, 'x');   // 1650 tokens on a small 2-item plan -> refused at 1500
+        small.items[0].card.contract = std::string(1700 * 4, 'x');   // 1700 tokens on a small 2-item plan -> refused at 1500
         CHECK(!small.validate().has_value());
+        // up to a tenth over is taken, and listed
+        small.items[0].card = {};
+        CHECK(small.validate().has_value() && small.overLimit().empty());
+        small.items[0].card.contract = std::string(1600 * 4, 'x');
+        small.items[0].card.acceptance = {std::string(435, 'y')};
+        small.items[0].card.contract.resize(small.items[0].card.contract.size() - 435);
+        CHECK(small.validate().has_value());
+        const auto over = small.overLimit();
+        CHECK(over.size() == 2 && over[0].subject == small.items[0].id && over[0].text.contains("1600 tokens, its budget is 1500") && over[1].text.contains("entry 1 is 435 bytes"));
+        small.items[0].card.acceptance = {std::string(441, 'y')};
+        small.items[0].card.contract.clear();
+        const auto refused = small.validate();
+        CHECK(!refused && refused.error().contains("1 to 400 bytes: entry 1 is 441 bytes"));
 
         Plan big;
         big.task = "emberwake";

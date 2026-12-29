@@ -216,6 +216,58 @@ int main()
         const std::string existing = planning::existingSection(web);
         CHECK(existing.contains("Files already supplied") && existing.contains("openPage(") && existing.contains("startServer("));
     }
+    {   // An engine whose price steps up with the prompt: a turn is held under the step, and a review is cut into parts of near one size that pass it nowhere.
+        auto priced = *EngineProfile::parse("p=http://127.0.0.1:1/v1,ctx=200000,cpt=2.5");
+        const std::size_t window = turnBudget(priced, 50000);
+        CHECK_EQ(window, turnBudget(200000, 50000));
+        priced.priceStepTokens = 100000;
+        CHECK_EQ(turnBudget(priced, 50000), static_cast<std::size_t>(100000 - 100000 / 32));
+        CHECK_EQ(turnBudget(priced, 150000), turnBudget(200000, 150000));   // the window is the smaller
+        const auto planOf = [](int modules, std::size_t said) {
+            Plan plan;
+            plan.kit = "web/app@1";
+            for (int i = 0; i < modules; ++i) {
+                WorkItem item;
+                item.id = "dev-app-m" + std::to_string(i);
+                item.files = {"src/app-m" + std::to_string(i) + ".js"};
+                item.card.contract = "m" + std::to_string(i) + "()";
+                item.card.notes = {std::string(said, 'n')};
+                plan.items.push_back(std::move(item));
+            }
+            return plan;
+        };
+        const std::string design, brief(60000, 'b'), system = "judge it";
+        const auto partsOf = [&](const Plan& plan, const EngineProfile& engine, const std::string& shared) {
+            return planning::reviewParts(plan, design, nullptr, true, [&](const Plan& part, const std::string& text, const std::vector<PlanFinding>* prior, const std::string& closing) {
+                return planning::planReviewRequest({.request = "a game", .plan = part, .whole = &plan, .designDoc = text, .designBrief = shared, .priorOpen = prior}, engine, system, {}, 1, closing);
+            });
+        };
+        const Plan plan = planOf(17, 14000);   // about 97,000 tokens of cards beside 24,000 of brief: more than the step, less than the window
+        EngineProfile unpriced = priced;
+        unpriced.priceStepTokens = 0;
+        const auto whole = partsOf(plan, unpriced, brief), parts = partsOf(plan, priced, brief);
+        CHECK(whole && whole->size() == 1 && whole->front().name.empty() && !whole->front().text.record.contains("overStep"));
+        CHECK(parts && parts->size() == 3);   // the wiring, and the cards in two
+        std::size_t shown = 0, least = 1000000, most = 0;
+        for (const auto& part : parts ? *parts : std::vector<planning::ReviewPart>{}) {
+            CHECK(part.text.over == 0 && part.text.overStep == 0 && part.text.tokens < 100000);
+            if (!part.name.starts_with("cards")) continue;
+            least = std::min(least, part.text.tokens);
+            most = std::max(most, part.text.tokens);
+            for (const WorkItem& item : plan.items) shown += part.text.user.contains("\"id\": \"" + item.id + "\"") || part.text.user.contains("\"id\":\"" + item.id + "\"");
+        }
+        CHECK_EQ(shown, plan.items.size());
+        CHECK(least * 10 > most * 8);   // packed as full as they go, the last would hold what is left over
+        // One module past the step on its own is read all the same, by itself, and the record says what it is over.
+        Plan heavy = planOf(12, 14000);
+        heavy.items[3].card.notes = {std::string(230000, 'n')};
+        const auto mixed = partsOf(heavy, priced, brief);
+        CHECK(mixed && std::ranges::count_if(*mixed, [](const auto& part) { return part.text.overStep > 0; }) == 1);
+        CHECK(mixed && mixed->back().text.overStep > 0 && mixed->back().text.record.contains("\"overStep\":") && mixed->back().text.over == 0);
+        // What every part repeats is past the step already: parts would save nothing, so the plan is read whole.
+        const auto shared = partsOf(planOf(12, 4000), priced, std::string(260000, 'b'));
+        CHECK(shared && shared->size() == 1 && shared->front().name.empty() && shared->front().text.overStep > 0);
+    }
     {   // The author of the tests left a question open (calc-haiku-full-4): the developer those tests grade is told, as a question.
         const fs::path d = makeTempDir("tester-concern");
         Plan p;

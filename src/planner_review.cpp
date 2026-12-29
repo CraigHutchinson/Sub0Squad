@@ -65,15 +65,26 @@ std::vector<Section> planReviewSections(const ReviewRequest& ask, const agent::T
     };
 }
 
-std::size_t reviewRoom(const EngineProfile& engine, const std::string& system, const agent::TokenScale& scale)
+void ReviewRoom::measure(ReviewText& text, std::size_t tokens) const
 {
-    const std::size_t turn = turnBudget(engine.contextTokens, engine.contextTokens / 4), fixed = scale.tokens(system);
-    return turn > fixed ? turn - fixed : 0;
+    text.tokens = tokens;
+    text.over = tokens > window ? tokens - window : 0;
+    text.overStep = cheap < window && tokens > cheap ? tokens - cheap : 0;
+}
+
+ReviewRoom reviewRoom(const EngineProfile& engine, const std::string& system, const agent::TokenScale& scale)
+{
+    const std::size_t fixed = scale.tokens(system);
+    const auto beside = [&](std::size_t turn) { return turn > fixed ? turn - fixed : 0; };
+    const int reply = engine.contextTokens / 4;
+    return {beside(turnBudget(engine.contextTokens, reply)), beside(turnBudget(engine, reply))};
 }
 
 void recordCompose(const fs::path& dir, const ReviewText& text)
 {
     if (text.record.empty()) return;
+    if (text.overStep > 0)
+        std::println(stderr, "llm-planner: a review request of about {} tokens passes the engine's price step by {} and cannot be made smaller", text.tokens, text.overStep);
     std::error_code ec;
     fs::create_directories(dir / "planner", ec);
     std::ofstream(dir / "planner" / "compose.ndjson", std::ios::app | std::ios::binary) << text.record << '\n';
@@ -85,9 +96,14 @@ ReviewText planReviewRequest(const ReviewRequest& ask, const EngineProfile& engi
     const agent::TokenScale scale = agent::tokenScale(engine, sources, dir);
     std::vector<Section> sections = planReviewSections(ask, scale);
     sections.push_back({"closing", closing, 9});
-    const std::size_t budget = reviewRoom(engine, system, scale);
-    const Composed composed = compose(std::move(sections), budget, [&](std::string_view t) { return scale.tokens(t); });
-    ReviewText out{.user = {}, .record = composeLine(round, composed.record, "", budget, composed.over), .over = composed.over};
+    const ReviewRoom room = reviewRoom(engine, system, scale);
+    const auto count = [&](std::string_view t) { return scale.tokens(t); };
+    std::size_t budget = room.cheap;
+    Composed composed = compose(sections, budget, count);
+    if (composed.over > 0 && room.cheap < room.window) composed = compose(std::move(sections), budget = room.window, count);   // it pays the step whatever gives way
+    ReviewText out;
+    room.measure(out, composed.tokens);
+    out.record = composeLine(round, composed.record, "", budget, out.over, out.overStep);
     for (const std::string& text : composed.texts) out.user += text;
     return out;
 }
@@ -233,20 +249,20 @@ std::string reviewModulePlan(PlanningRun& run, ModuleSet& modules, PlanPublisher
         if (!parts) std::println(stderr, "llm-planner: plan-review: {}: nothing is sent", parts.error());
         else {
             for (const ReviewPart& part : *parts) recordCompose(dir, part.text);
-            if (parts->size() > 1) std::println(stderr, "llm-planner: plan-review round {}: the plan does not fit one request: {} parts", round, parts->size());
+            if (parts->size() > 1) std::println(stderr, "llm-planner: plan-review round {}: the plan does not fit one request{}: {} parts", round, reviewEngineBase.priceStepTokens > 0 ? " under the price step" : "", parts->size());
         }
         return parts;
     };
     // The polish turn's requests, fitted the same way; polish is about each card, so it has no wiring part.
     const auto polishOf = [&](const Plan& plan, const std::string& system) {
         const agent::TokenScale scale = agent::tokenScale(reviewEngineBase, changedSources(plan), dir);
-        const std::size_t room = reviewRoom(reviewEngineBase, system, scale);
+        const ReviewRoom room = reviewRoom(reviewEngineBase, system, scale);
         return reviewParts(plan, {}, nullptr, false, [&](const Plan& part, const std::string&, const std::vector<PlanFinding>*, const std::string& closing) {
             ReviewText out{.user = "# Request\n" + request + "\n" + existingSection(plan)};
             if (!designBriefText.empty()) out.user += "\n# Design Brief\n" + designBriefText + "\n";
             out.user += "\n# Accepted Plan (plan-4)\n" + planForJudges(part) + "\n" + closing;
-            const std::size_t tokens = scale.tokens(out.user);
-            out.over = tokens > room ? tokens - room : 0;
+            room.measure(out, scale.tokens(out.user));
+            if (out.overStep > 0) out.record = composeLine(0, {}, "polish", room.window, out.over, out.overStep);
             return out;
         });
     };
@@ -546,6 +562,7 @@ std::string reviewModulePlan(PlanningRun& run, ModuleSet& modules, PlanPublisher
                 const std::string system = renderPrompt("reviewer/plan-polish-system", {{"scope", scope.wording}});
                 const auto parts = polishOf(finalPlan, system);
                 if (!parts) { std::println(stderr, "llm-planner: plan-polish: {}: nothing is sent", parts.error()); break; }
+                for (const ReviewPart& part : *parts) recordCompose(dir, part.text);
                 ++totalCalls;
                 const std::string cid = "call/plan-polish/r" + std::to_string(pr);
                 const agent::ModelCall polCall{cid, "plan-polish r" + std::to_string(pr), "plan-reviewer", "", "reviewer", pr, totalCalls};

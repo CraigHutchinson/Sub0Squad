@@ -1,6 +1,7 @@
 #include "sub0squad/composer.hpp"
 
 #include "json_util.hpp"
+#include "sub0squad/engine.hpp"
 
 #include <algorithm>
 #include <numeric>
@@ -38,11 +39,13 @@ Composed compose(std::vector<Section> sections, std::size_t budget, const TokenC
     return out;
 }
 
-std::string composeLine(int turn, const std::vector<SectionRecord>& sections, const std::string& focus, std::size_t budget, std::size_t over)
+std::string composeLine(int turn, const std::vector<SectionRecord>& sections, const std::string& focus, std::size_t budget, std::size_t over,
+                        std::size_t overStep)
 {
     json::Writer w;
-    w.beginObject().kv("turn", static_cast<std::int64_t>(turn)).kv("focus", focus).kv("budget", static_cast<std::int64_t>(budget)).kv("over", static_cast<std::int64_t>(over))
-        .key("sections").beginArray();
+    w.beginObject().kv("turn", static_cast<std::int64_t>(turn)).kv("focus", focus).kv("budget", static_cast<std::int64_t>(budget)).kv("over", static_cast<std::int64_t>(over));
+    if (overStep > 0) w.kv("overStep", static_cast<std::int64_t>(overStep));
+    w.key("sections").beginArray();
     for (const SectionRecord& s : sections) {
         w.beginObject().kv("id", s.id).kv("full", static_cast<std::int64_t>(s.full)).kv("sent", static_cast<std::int64_t>(s.sent));
         if (s.revision > 0) w.kv("revision", static_cast<std::int64_t>(s.revision));
@@ -56,6 +59,12 @@ std::size_t turnBudget(int contextTokens, int replyTokens)
 {
     const int margin = std::max(256, contextTokens / 32);
     return static_cast<std::size_t>(std::max(0, contextTokens - replyTokens - margin));
+}
+
+std::size_t turnBudget(const EngineProfile& engine, int replyTokens)
+{
+    const std::size_t window = turnBudget(engine.contextTokens, replyTokens);
+    return engine.priceStepTokens > 0 ? std::min(window, turnBudget(engine.priceStepTokens, 0)) : window;
 }
 
 }  // namespace sub0squad

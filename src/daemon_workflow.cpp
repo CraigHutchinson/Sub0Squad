@@ -568,7 +568,7 @@ std::string Daemon::Impl::doWorkflowSubmit(const std::string& specJson)
                 .kv("minP", ep->minP).kv("presencePenalty", ep->presencePenalty)
                 .kv("seed", static_cast<std::int64_t>(ep->seed))
                 .kvBool("cachePrompt", ep->cachePrompt)
-                .kv("replyTokens", ep->replyTokens).kv("reasoningBudget", ep->reasoningBudget)
+                .kv("replyTokens", ep->replyTokens).kv("priceStepTokens", ep->priceStepTokens).kv("reasoningBudget", ep->reasoningBudget)
                 .kv("reasoningEffort", ep->reasoningEffort)
                 .kvBool("offMachine", ep->leavesMachine());
         }

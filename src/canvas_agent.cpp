@@ -360,7 +360,7 @@ int runCanvasAttempt(const AttemptContext& a)
     for (const auto& [path, textNow] : canvas.files()) sample += textNow;
     for (const auto& [path, entry] : project) if (sample.size() < 20000) sample += entry.text;
     const TokenScale scale = tokenScale(a.engine, sample, a.dir);
-    const std::size_t budget = turnBudget(a.engine.contextTokens, a.maxTokens);
+    const std::size_t budget = turnBudget(a.engine, a.maxTokens);
     KeptViews views(a.dir, toString(workOf(*a.item)), a.itemId);
     const auto currentTexts = [&] {   // what the reader can open: the project at the pin with the canvas over it
         std::map<std::string, std::string> texts;

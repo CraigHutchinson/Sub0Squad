@@ -46,6 +46,9 @@ struct EngineProfile
     std::string reasoningEffort;               ///< Qwen3.8 and the hosted bridges (xhigh | medium | low): the Qwen3.6 template has no such control; empty = not sent
     // What a call's budget is derived from beside `contextTokens` (docs/sessions/unified-workflow.md 7.1, 11.2). Each is optional and written back only when set.
     int replyTokens = 0;              ///< `reply=`: the server's or provider's limit on one reply, in tokens; 0: not stated
+    /// `step=`: the prompt size, in tokens, above which the provider charges the whole call more (`over.promptTokens` of validation/engines/prices.json). A turn
+    /// that can be made smaller is kept under it (`turnBudget`); 0: no step, and only the window limits a turn.
+    int priceStepTokens = 0;
     std::string reasoningBudget;      ///< `reasoning=`: the server's reasoning budget, in tokens or "auto"; empty: not stated
     bool offMachine = false;          ///< `offmachine=1`: prompts leave this machine (a hosted model or a bridge to one), whatever the endpoint's address says
     std::string telemetry;            ///< `telemetry=`: the name of the adapter that reports the server's state; empty: the default

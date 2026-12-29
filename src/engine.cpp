@@ -39,7 +39,7 @@ bool EngineProfile::leavesMachine() const
 std::string EngineProfile::toArg() const
 {
     return name + "=" + endpoint + ",model=" + model + ",kind=" + kind + ",ctx=" + std::to_string(contextTokens) + ",slots=" + std::to_string(maxConcurrent) + (thinking ? ",thinking=1" : "") + (temperature >= 0 ? ",temp=" + std::to_string(temperature) : "") + (topP >= 0 ? ",top_p=" + std::to_string(topP) : "") + (topK >= 0 ? ",top_k=" + std::to_string(topK) : "") + (presencePenalty != 0 ? ",presence=" + std::to_string(presencePenalty) : "") + (minP != 0 ? ",min_p=" + std::to_string(minP) : "") + (reasoningEffort.empty() ? "" : ",effort=" + reasoningEffort) + (seed >= 0 ? ",seed=" + std::to_string(seed) : "") + (cachePrompt ? "" : ",cache=0") +
-           (replyTokens > 0 ? ",reply=" + std::to_string(replyTokens) : "") + (reasoningBudget.empty() ? "" : ",reasoning=" + reasoningBudget) + (offMachine ? ",offmachine=1" : "") + (telemetry.empty() ? "" : ",telemetry=" + telemetry) + (charsPerToken > 0 ? ",cpt=" + std::to_string(charsPerToken) : "");
+           (replyTokens > 0 ? ",reply=" + std::to_string(replyTokens) : "") + (priceStepTokens > 0 ? ",step=" + std::to_string(priceStepTokens) : "") + (reasoningBudget.empty() ? "" : ",reasoning=" + reasoningBudget) + (offMachine ? ",offmachine=1" : "") + (telemetry.empty() ? "" : ",telemetry=" + telemetry) + (charsPerToken > 0 ? ",cpt=" + std::to_string(charsPerToken) : "");
 }
 
 std::expected<EngineProfile, std::string> EngineProfile::parse(const std::string& text)
@@ -66,6 +66,9 @@ std::expected<EngineProfile, std::string> EngineProfile::parse(const std::string
             else if (k == "reply") {
                 if (!wholeNumber(v) || std::atoi(v.c_str()) < 1) return std::unexpected("reply must be a number of tokens above 0");
                 p.replyTokens = std::atoi(v.c_str());
+            } else if (k == "step") {
+                if (!wholeNumber(v) || std::atoi(v.c_str()) < 1) return std::unexpected("step must be a number of tokens above 0");
+                p.priceStepTokens = std::atoi(v.c_str());
             } else if (k == "reasoning") {
                 if (v != "auto" && !wholeNumber(v)) return std::unexpected("reasoning must be a number of tokens or auto");
                 p.reasoningBudget = v;
