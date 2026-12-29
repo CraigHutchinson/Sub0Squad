@@ -213,6 +213,7 @@ planner_review|llm-planner: {} finding(s) block the polished pl
 planner_modules|llm-planner: taking the last plan that passed it
 designer|: left out of the second reply without a word, s
 planner_review|llm-planner: plan-review round {}: the plan does
+planner_review|llm-planner: plan-review round {}: focusing revi
 planner_review|llm-planner: round {} found nothing blocking: th
 planner_review|llm-planner: the revisions since review round {}
 designer|llm-designer: ideate round {} skipped to preserv

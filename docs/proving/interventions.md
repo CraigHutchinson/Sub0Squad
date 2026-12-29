@@ -3,7 +3,7 @@
 **Rule:** every manual fix is a missing self-mending rule—unfinished until it has (a) a regression fixture, (b) a detector, and (c) a mending action.
 Classes: **H** harness · **P** plan/architect · **M** model weakness · **C** contract/test · **I** infra/host · **O** operation.
 
-**Next new row number: `361`.**
+**Next new row number: `362`.**
 Resolved historical rows (1–106, pre-consolidation) are preserved verbatim in [../archive.md](../archive.md) (commit `9902b38`). Only **built self-mending tables** and **open / unverified rows** stay here.
 
 ## Built Self-Mending Data
@@ -298,6 +298,7 @@ Resolved historical rows (1–106, pre-consolidation) are preserved verbatim in 
 | 358 | H | Five revisions of a module were refused for the size of its test card, most of which was the contract the harness copies there; the developer card that held the contract was over too and never named (tennis-haiku-full-2). | A test's card is not charged with what it copies from its developer's (`Plan::ownCardTokens`), and one refusal names every card over its budget and by how much. | `test_plan` |
 | 359 | H | The design polish repeated the kit brief and the module design after the brief, and they were kept as sections of it: 34 of 50 KB, partly stale, sent to every author and reviewer (tennis-haiku-full-2, calc-haiku-6, 20, 24). | A designer's reply is kept without the documents it was shown (`briefAlone`). | `test_design`, `test_planner` |
 | 360 | H | Reviewers asked in seven rounds for test dependencies that no author can change (tennis-haiku-full-2). | The reviewer is told that the harness sets them, from the design and from what the accepted tests import, and that they are never a finding (`plan-fixed-names`). | prompt census |
+| 361 | I | `test_codex_ledger_shootout` reached its 120 s limit in a new worktree, with no fault in what it tests: its runner asks git for the state of the checkout without saving what git learns, so over an index never refreshed each of its runs read every file again, up to its limit of 5 s. | `verify.sh` refreshes the index before it tests. | full check |
 
 ## Unbuilt Self-Mending Infrastructure
 

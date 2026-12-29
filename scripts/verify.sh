@@ -93,6 +93,8 @@ if [ -z "${SUB0SQUAD_TEST_TMP:-}" ]; then
     testroot="$(mktemp -d "$builddir/test-tmp/verify.XXXXXX")"
     export SUB0SQUAD_TEST_TMP="$(cd "$testroot" && pwd)"
 fi
+# Tests read the state of this checkout without saving what git learns (`--no-optional-locks`): over an index never refreshed, each reads every file again.
+git update-index -q --refresh || true   # non-zero where a file has changed
 if [ "$tier" = quick ]; then
     step "testing (quick tier)" ctest --preset quick --test-dir "$builddir" -j2   # test_e2e failed one run in three at -j8
 else
