@@ -276,7 +276,7 @@ std::string reviewModulePlan(PlanningRun& run, ModuleSet& modules, PlanPublisher
         bool lastWhole = true;         // and whether its reply was whole: only such a review clears a plan
         bool decides = true;   // whether what keeps coming back is still put to a decision: not after two replies that decided nothing
         /// Sends `said`, a review's findings, and `priorOpen` to the authors of the modules they are about, and takes the plan they make. False: nobody to send to.
-        const auto answerFindings = [&](const std::vector<PlanFinding>& said) {
+        const auto answerFindings = [&](const std::vector<PlanFinding>& said, bool blockerFocus = false) {
             std::map<std::size_t, std::vector<std::string>> notesByMod;
             const auto add = [&](const std::string& id, const std::string& why) {
                 const auto displaced = modules.addModule(id, why);
@@ -309,6 +309,7 @@ std::string reviewModulePlan(PlanningRun& run, ModuleSet& modules, PlanPublisher
             }
             std::vector<std::pair<const PlanFinding*, std::set<std::size_t>>> routes;   // where each finding went: a revision refused there may overrule it
             for (const auto& f : priorOpen) {   // minor findings are for the polish pass: revising sound cards for them breeds new contradictions
+                if (blockerFocus && !f.stops()) continue;
                 std::set<std::size_t> hit = hearersOf(f);
                 for (const std::size_t i : hit) notesByMod[i].push_back(f.told());
                 if (f.needsWork()) routes.emplace_back(&f, std::move(hit));
@@ -430,13 +431,14 @@ std::string reviewModulePlan(PlanningRun& run, ModuleSet& modules, PlanPublisher
             if (stopping == 0) modules.cleared(finalPlan);
             // A blocking finding on words the best plan has too was missed there, not brought in since: that plan is no better for it, and is not taken as one
             // with nothing blocking (calc-haiku-full-10: a page that nothing started).
+            bool bestReset = false;
             if (fewestAt > 0 && fewest == 0) {
                 fewest = static_cast<std::size_t>(std::ranges::count_if(rr.findings, [&](const PlanFinding& f) { return f.stops() && standsIn(f, finalPlan, best); }));
                 if (fewest > 0) std::println(stderr, "llm-planner: plan-review round {}: {} blocking finding(s) hold for the plan of round {} too", r, fewest, fewestAt);
-                if (fewest > 0 && stopping == fewest) { fewestAt = r; judgedSinceBest = 0; best = finalPlan; bestPlanKey = publisher.planKey; bestOpen = open; }   // no worse in that, and revised since
+                if (fewest > 0 && stopping == fewest) { fewestAt = r; judgedSinceBest = 0; bestReset = true; best = finalPlan; bestPlanKey = publisher.planKey; bestOpen = open; }   // no worse in that, and revised since
             }
             if (fewestAt == 0 || stopping < fewest) { fewest = stopping; fewestAt = r; judgedSinceBest = 0; best = finalPlan; bestPlanKey = publisher.planKey; bestOpen = open; }
-            else ++judgedSinceBest;
+            else if (!bestReset) ++judgedSinceBest;
             if (rr.verdict != "revise" || r == maxPlanReviews) break;
             // Nothing blocking was left and one round of revision for the rest has been had: further rounds mostly rewrite sound cards and bring blockers back.
             if (fewestAt > 0 && fewest == 0 && r > fewestAt) break;
@@ -498,7 +500,12 @@ std::string reviewModulePlan(PlanningRun& run, ModuleSet& modules, PlanPublisher
                 }
             }
 
-            if (!answerFindings(rr.findings)) break;
+            // Once down to the final few blockers after initial broad rounds, stop rewriting sound modules for minor/major findings
+            // (which breeds fresh cross-module contradictions and prevents convergence); the dedicated polish pass handles them once blockers reach 0.
+            const bool blockerFocus = blocking > 0 && ((r >= 4 && blocking <= 2) || judgedSinceBest >= 2);
+            if (blockerFocus)
+                std::println(stderr, "llm-planner: plan-review round {}: focusing revisions on {} blocking finding(s) to converge", r, blocking);
+            if (!answerFindings(rr.findings, blockerFocus)) break;
         }
         if (!everJudged || unjudged > 0) {
             unresolvedBlocking = true;
