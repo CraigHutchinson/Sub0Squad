@@ -24,7 +24,7 @@ constexpr const char* kPassed = "passed-";
 /// What makes two requests the same one; the seed is not part of it.
 std::string requestKey(const EngineProfile& engine, const std::vector<ChatMessage>& messages, int maxTokens)
 {
-    std::string all = engine.name + '\0' + engine.model + '\0' + (engine.thinking ? "t" : "") + '\0' + std::to_string(maxTokens);
+    std::string all = engine.name + '\0' + engine.model + '\0' + (engine.thinking ? "t" : "") + '\0' + engine.reasoningEffort + '\0' + std::to_string(maxTokens);
     for (const ChatMessage& m : messages) {
         all += '\0' + m.role + '\0' + m.content;
         for (const std::string& image : m.images) all += '\0' + image;
