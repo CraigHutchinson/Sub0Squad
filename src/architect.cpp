@@ -227,21 +227,26 @@ std::string cardRoom(const WorkCard& card)
     return "\n" + renderPrompt("architect/card-room", {{"tokens", std::to_string(card.estimatedTokens())}, {"examples", std::to_string(examples / 4)}, {"limit", std::to_string(Plan::kCardBudgetTokens)}}) + "\n";
 }
 
-/// The edits a ruling asks for, made in the brief and the design and recorded. "" when they are, else why the reply is refused.
+/// The brief and the design with the edits a ruling asks for, which every edit must fit (them or a card), or why the reply is refused.
+std::expected<DesignTexts, std::string> amendedDocuments(const fs::path& dir, const Plan& plan, const std::vector<std::string>& edits)
+{
+    std::string cards;
+    for (const auto& item : plan.items) cards += cardText(item) + "\n";
+    Ruling ruling = amendByRuling({.brief = readArtefact(dir, artefact::designBrief, {}), .design = readArtefact(dir, artefact::design, {})}, edits, cards);
+    if (ruling.refused.empty()) return std::move(ruling.texts);
+    std::string why = "an amendment was not made:";
+    for (const auto& one : ruling.refused) why += "\n- " + one;
+    return std::unexpected(why);
+}
+
+/// `amendedDocuments`, recorded. "" when they are, else why the reply is refused.
 std::string amendDocuments(const fs::path& dir, const Plan& plan, const std::vector<std::string>& edits)
 {
     if (edits.empty()) return {};
-    std::string cards;
-    for (const auto& item : plan.items) cards += cardText(item) + "\n";
-    const DesignTexts held{.brief = readArtefact(dir, artefact::designBrief, {}), .design = readArtefact(dir, artefact::design, {})};
-    const Ruling ruling = amendByRuling(held, edits, cards);
-    if (!ruling.refused.empty()) {
-        std::string why = "an amendment was not made:";
-        for (const auto& one : ruling.refused) why += "\n- " + one;
-        return why;
-    }
-    if (ruling.texts.brief != held.brief && !keepArtefact(dir, artefact::designBrief, {}, ruling.texts.brief, "architect")) return "the amended brief could not be recorded";
-    if (ruling.texts.design != held.design && !keepArtefact(dir, artefact::design, {}, ruling.texts.design, "architect")) return "the amended design could not be recorded";
+    const auto now = amendedDocuments(dir, plan, edits);
+    if (!now) return now.error();
+    if (now->brief != readArtefact(dir, artefact::designBrief, {}) && !keepArtefact(dir, artefact::designBrief, {}, now->brief, "architect")) return "the amended brief could not be recorded";
+    if (now->design != readArtefact(dir, artefact::design, {}) && !keepArtefact(dir, artefact::design, {}, now->design, "architect")) return "the amended design could not be recorded";
     return {};
 }
 
@@ -274,7 +279,38 @@ std::vector<std::pair<std::string, std::string>> draftOnTrial(const fs::path& di
     return out;
 }
 
-/// What a judge may quote from: the request, both cards, the kit's facts and what was observed of each case.
+/// The other files of the plan that the draft and the tests on trial at `pass` ran with, as the pass's workspace has them, by path: those they use, themselves
+/// or through one they use. What a page does as it loads is in these, not in the page.
+std::vector<std::pair<std::string, std::string>> loadedOnTrial(const fs::path& dir, const Plan& plan, const WorkItem& it, int pass, const std::vector<TrialCase>& cases)
+{
+    const fs::path ws = WorkflowLayout{dir}.passDir(it.id, pass) / "ws";
+    std::vector<std::string> from, others;
+    for (const auto& [file, text] : draftOnTrial(dir, plan, it, pass)) from.push_back(file);
+    for (const TrialCase& one : cases)
+        if (!std::ranges::contains(from, one.failure.file)) from.push_back(one.failure.file);
+    const auto add = [&](const std::string& file) { if (!isTestPath(file) && !std::ranges::contains(from, file) && !std::ranges::contains(others, file)) others.push_back(file); };
+    for (const WorkItem& item : plan.items) std::ranges::for_each(item.files, add);
+    for (const auto* supplied : {&plan.scaffold, &plan.given}) std::ranges::for_each(*supplied, add, &PlanFile::path);
+    std::vector<std::pair<std::string, std::string>> out;
+    for (const std::string& file : from)
+        for (const std::string& used : filesUsed(ws, file, others))
+            if (std::string text = slurp(ws / used); !text.empty() && !std::ranges::contains(out, used, &std::pair<std::string, std::string>::first)) out.emplace_back(used, std::move(text));
+    return out;
+}
+
+/// `files` under a heading each, `title` and the path, in `room` characters: what a short one leaves goes to those after it.
+std::string shownFiles(std::string_view title, const std::vector<std::pair<std::string, std::string>>& files, std::size_t room)
+{
+    std::string out;
+    for (std::size_t n = 0; n < files.size(); ++n) {
+        const std::string text = fitText(files[n].second, room / (files.size() - n));
+        room -= std::min(room, text.size());
+        out += "\n# " + std::string{title} + ": " + files[n].first + "\n" + text + "\n";
+    }
+    return out;
+}
+
+/// What a judge may quote from, with the modules the draft ran with (`loadedOnTrial`): the request, both cards, the kit's facts and what was observed of each case.
 std::string trialEvidence(const Plan& plan, const WorkItem& it, const KitManifest& kit, const std::vector<TrialCase>& cases)
 {
     std::string out = "# The request\n" + plan.task + "\n";
@@ -291,8 +327,8 @@ std::string trialEvidence(const Plan& plan, const WorkItem& it, const KitManifes
     return out;
 }
 
-/// All a judge reads: the evidence, the tests, what the author said (and the reviewer, when both say that card and tests exclude each other), and the draft in
-/// `room` characters.
+/// All a judge reads: the evidence, the tests, what the author said (and the reviewer, when both say that card and tests exclude each other), the draft in
+/// `room` characters, and the modules it ran with in half as many.
 std::string trialText(const fs::path& dir, const Plan& plan, const WorkItem& it, int pass, const KitManifest& kit, const Trial& trial, std::size_t room)
 {
     const std::vector<TrialCase>& cases = trial.unjudged;
@@ -310,8 +346,8 @@ std::string trialText(const fs::path& dir, const Plan& plan, const WorkItem& it,
             for (const Finding& f : review->findings) out += "- " + f.text + "\n";
         }
     const auto draft = draftOnTrial(dir, plan, it, pass);
-    for (const auto& [file, text] : draft) out += "\n# The draft: " + file + "\n" + fitText(text, room / draft.size()) + "\n";
-    if (draft.empty()) out += "\n# The draft\nNone: the tests ran against stubs.\n";
+    out += draft.empty() ? "\n# The draft\nNone: the tests ran against stubs.\n" : shownFiles("The draft", draft, room);
+    out += shownFiles("Accepted, and loaded with it", loadedOnTrial(dir, plan, it, pass, cases), room / 2);
     return out + "\nRule on each case.";
 }
 
@@ -358,33 +394,83 @@ std::string cardEditsProblem(const fs::path& dir, const Plan& plan, const std::v
     return {};
 }
 
-/// A judge's reply on the trial of a pass, checked and recorded: the rulings (`referee.json`), and the edits of the cards as the contract revision they are.
-/// What was ruled, a line a test, or why the reply is refused.
-std::expected<std::string, std::string> ruleOnTrial(const fs::path& dir, const Plan& plan, const WorkItem& it, int pass, const KitManifest& kit, const Trial& trial,
-                                                    const std::string& reply)
+/// The trial of one pass before its judge, who may take several replies to rule on every case: a ruling that holds stands, and only the others are asked for again.
+class Hearing
 {
-    const std::vector<TrialCase>& cases = trial.unjudged;
-    auto judged = judgementFromReply(reply, cases, trialEvidence(plan, it, kit, cases));
-    if (!judged) return std::unexpected(judged.error());
-    std::string said;
-    for (std::size_t n = 0; n < cases.size(); ++n) {
-        const TestRuling& r = judged->rulings[n];
+public:
+    Hearing(const fs::path& dir, const Plan& plan, const WorkItem& it, int pass, const KitManifest& kit, const Trial& trial)
+        : dir_(dir), plan_(plan), it_(it), pass_(pass), trial_(trial), ruled_(trial.unjudged.size()), evidence_(trialEvidence(plan, it, kit, trial.unjudged))
+    {
+        for (const auto& [file, text] : loadedOnTrial(dir, plan, it, pass, trial.unjudged)) evidence_ += "\n" + text;
+    }
+
+    /// Takes the rulings of `reply` that hold on cases not ruled on yet. Why each of the others is refused, a line each; "" once every case is ruled on.
+    std::string take(const std::string& reply)
+    {
+        auto given = rulingsFromReply(reply, trial_.unjudged, evidence_);
+        if (!given) return given.error();
+        std::string refused;
+        for (std::size_t n = 0; n < ruled_.size(); ++n) {
+            if (ruled_[n]) continue;
+            const std::string why = (*given)[n] ? problemOf(trial_.unjudged[n], *(*given)[n]) : (*given)[n].error();
+            if (why.empty()) ruled_[n] = std::move(*(*given)[n]);
+            else refused += (refused.empty() ? "" : "\n") + ("case " + std::to_string(n + 1) + ": " + why);
+        }
+        return refused;
+    }
+
+    /// Whether any case is ruled on.
+    [[nodiscard]] bool ruled() const { return std::ranges::any_of(ruled_, [](const auto& r) { return r.has_value(); }); }
+
+    /// Records the rulings taken (`referee.json`), and the edits of the cards as the contract revision they are. What was ruled, a line a test.
+    std::expected<std::string, std::string> record() const
+    {
+        const Judgement judged = judgement();
+        std::string said;
+        for (const TestRuling& r : judged.rulings) said += "'" + r.name + "': " + r.ruling + ": " + r.why + " (\"" + r.quote + "\")\n";
+        const std::vector<std::string> edits = judged.amends();
+        if (const std::string unmade = amendDocuments(dir_, plan_, edits); !unmade.empty()) return std::unexpected(unmade);
+        if (!edits.empty()) {
+            ContractChange change = cardRevision(it_.id, pass_, {}, fitText(said, 1900));
+            change.amends = edits;
+            if (!keepArtefact(dir_, artefact::contract, {it_.id, pass_}, toJson(change), "architect")) return std::unexpected("the amended cards could not be recorded");
+        }
+        if (!keepArtefact(dir_, artefact::referee, {it_.id, pass_}, toJson(judged), "architect")) return std::unexpected("the rulings could not be recorded");
+        return said;
+    }
+
+private:
+    [[nodiscard]] Judgement judgement() const
+    {
+        Judgement out;
+        for (const auto& r : ruled_) if (r) out.rulings.push_back(*r);
+        if (std::ranges::any_of(out.rulings, [](const TestRuling& r) { return r.ruling != "product"; })) out.settles = trial_.contradiction;
+        return out;
+    }
+
+    /// Why what `r` changes cannot be changed so, beside what the rulings already taken change; "" when it can.
+    [[nodiscard]] std::string problemOf(const TrialCase& on, const TestRuling& r) const
+    {
         if (!r.test.empty())   // a test that cannot be read would fail every draft: the fault it was given to mend, made worse
-            if (const std::string wrong = checkOf(dir, it, pass, r.file, replaceTest(cases[n].source, r.name, r.test)); !wrong.empty() && checkOf(dir, it, pass, r.file, cases[n].source).empty())
-                return std::unexpected("case " + std::to_string(n + 1) + ": the corrected test cannot be read: " + wrong);
-        said += "'" + r.name + "': " + r.ruling + ": " + r.why + " (\"" + r.quote + "\")\n";
+            if (const std::string wrong = checkOf(dir_, it_, pass_, r.file, replaceTest(on.source, r.name, r.test)); !wrong.empty() && checkOf(dir_, it_, pass_, r.file, on.source).empty())
+                return "the corrected test cannot be read: " + wrong;
+        if (r.amends.empty()) return {};
+        if (std::string problem = cardEditsProblem(dir_, plan_, r.amends); !problem.empty()) return problem;
+        Judgement with = judgement();
+        with.rulings.push_back(r);
+        if (std::string problem = cardEditsProblem(dir_, plan_, with.amends()); !problem.empty()) return problem;
+        const auto documents = amendedDocuments(dir_, plan_, with.amends());
+        return documents ? std::string{} : documents.error();
     }
-    if (const std::string problem = cardEditsProblem(dir, plan, judged->amends); !problem.empty()) return std::unexpected(problem);
-    if (const std::string unmade = amendDocuments(dir, plan, judged->amends); !unmade.empty()) return std::unexpected(unmade);
-    if (!judged->amends.empty()) {
-        ContractChange change = cardRevision(it.id, pass, {}, fitText(said, 1900));
-        change.amends = judged->amends;
-        if (!keepArtefact(dir, artefact::contract, {it.id, pass}, toJson(change), "architect")) return std::unexpected("the amended cards could not be recorded");
-    }
-    if (std::ranges::any_of(judged->rulings, [](const TestRuling& r) { return r.ruling != "product"; })) judged->settles = trial.contradiction;
-    if (!keepArtefact(dir, artefact::referee, {it.id, pass}, toJson(*judged), "architect")) return std::unexpected("the rulings could not be recorded");
-    return said;
-}
+
+    const fs::path& dir_;
+    const Plan& plan_;
+    const WorkItem& it_;
+    int pass_;
+    const Trial& trial_;
+    std::vector<std::optional<TestRuling>> ruled_;   // by case
+    std::string evidence_;                           // what a ruling may quote
+};
 
 std::string joined(const std::vector<std::string>& lines)
 {
@@ -430,7 +516,10 @@ int runMockArchitect(const std::vector<std::string>& args)
         const std::string* scripted = script ? script->ruling(itemId, attempt) : nullptr;
         const auto kit = kitOfItem(dir, *plan, itemId);
         if (!scripted || !kit) { std::println(stderr, "mock-architect: {}", !script ? script.error() : !kit ? kit.error() : "no ruling is scripted for '" + itemId + "' pass " + std::to_string(attempt)); return 1; }
-        const auto said = ruleOnTrial(dir, *plan, it, attempt, *kit, trialOf(dir, *plan, it, attempt, {}), *scripted);
+        const Trial trial = trialOf(dir, *plan, it, attempt, {});
+        Hearing hearing(dir, *plan, it, attempt, *kit, trial);
+        const std::string refused = hearing.take(*scripted);
+        const auto said = refused.empty() ? hearing.record() : std::unexpected(refused);
         if (!said) { std::println(stderr, "mock-architect: the scripted ruling is refused: {}", said.error()); return 3; }
         std::print("{}", *said);
         return 0;
@@ -515,6 +604,7 @@ static int llmArchitect(const std::vector<std::string>& args)
     const std::string designBriefText = mode == "answer" || mode == "revise" ? readArtefact(dir, artefact::designBrief, {}) : std::string{};
     const std::string shownBrief = designBriefText.empty() ? std::string{} : "\n# Design Brief\n" + fitText(designBriefText, windowRoom(engine->contextTokens, 4)) + "\n";
     Trial trial;
+    std::optional<Hearing> hearing;   // of a trial (`referee`)
     std::string system, user, divisionEvidence;
     if (mode == "repair-review") {
         system = renderPrompt("architect/repair-review-system");
@@ -587,6 +677,7 @@ static int llmArchitect(const std::vector<std::string>& args)
         system = renderPrompt("architect/referee-system");
         if (!trial.contradiction.empty()) system += "\n" + renderPrompt("architect/referee-contradiction");
         user = trialText(dir, *plan, it, attempt, *kit, trial, windowRoom(engine->contextTokens, 4));
+        hearing.emplace(dir, *plan, it, attempt, *kit, trial);
     } else if (mode == "decompose") {
         system = renderPrompt(flexible ? "architect/flexible-decompose-system" : "architect/decompose-system", {{"kit", flexible ? kit->id.str() : plan->kit}, {"testSuffix", tsuffix}, {"kitText", describeKit(*kit)}, {"cardBudget", std::to_string(Plan::kCardBudgetTokens)}});
         user = cardText(it) + (failure.empty() ? "" : "\nFailures so far:\n" + failure + "\n") + builtText;
@@ -645,7 +736,11 @@ static int llmArchitect(const std::vector<std::string>& args)
         const agent::ModelCall call{"call/" + itemId + "/a" + std::to_string(attempt) + "/architect-" + mode + "/t" + std::to_string(turn), itemId + " " + mode + " t" + std::to_string(turn),
                                     itemId, "architect-" + mode, "architect", attempt, turn};
         auto reply = calls.ask(ep, convo, call, replyBudget(ep, convo, 0, answerTokens).tokens, timeoutSec);
-        if (!reply) { std::println(stderr, "llm-architect: engine call failed: {}", reply.error()); return 2; }
+        if (!reply) {
+            std::println(stderr, "llm-architect: engine call failed: {}", reply.error());
+            if (hearing && hearing->ruled() && !agent::providerStopped()) break;   // what was ruled before it stands
+            return 2;
+        }
         const std::string json = extractJson(reply->content);
         std::string error;
         if (json.empty()) error = "the reply contained no JSON object";
@@ -655,12 +750,10 @@ static int llmArchitect(const std::vector<std::string>& args)
             return 0;
         }
         else if (mode == "referee") {
-            const auto said = ruleOnTrial(dir, *plan, it, attempt, *kit, trial, json);
-            if (!said) error = said.error();
-            else {
-                calls.verdict(call, *said);
-                std::print("{}", *said);
-                return 0;
+            error = hearing->take(json);
+            if (error.empty()) {
+                calls.verdict(call, "accepted: every case is ruled on");
+                break;
             }
         }
         else if (mode == "decompose") {
@@ -786,6 +879,14 @@ static int llmArchitect(const std::vector<std::string>& args)
         std::println("turn {} rejected: {}", turn, error);
         convo.push_back({"assistant", reply->content});
         convo.push_back({"user", renderPrompt("architect/rejected-retry", {{"error", error}})});
+    }
+    if (hearing && hearing->ruled()) {   // a case no ruling held on is left without one, and costs the others nothing
+        const auto said = hearing->record();
+        if (said) {
+            std::print("{}", *said);
+            return 0;
+        }
+        lastError = said.error();
     }
     std::println("DECLINED: {}", lastError);
     return 3;

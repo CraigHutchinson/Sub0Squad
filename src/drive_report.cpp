@@ -1,6 +1,7 @@
 #include "sub0squad/drive_report.hpp"
 
 #include <algorithm>
+#include <cctype>
 #include <cstdlib>
 #include <format>
 #include <regex>
@@ -121,6 +122,28 @@ bool typesWhatNoFieldHolds(const DriveDefect& defect)
 {
     // The drive's own words (`typeInto`, and the window driver's); "did not take the focus" is another matter and may well be the product's.
     return defect.kind == DriveDefect::Kind::failedCheck && defect.text.contains(" did not take \"");
+}
+
+std::vector<ShotLines> linesByShot(const std::string& driven)
+{
+    constexpr std::string_view kViews = "views: ", kControls = "controls ";
+    static const std::regex kShot{R"([A-Za-z0-9_.-]+\.png)"};
+    const std::vector<std::string> whole{"drive.png"};
+    std::vector<ShotLines> out;
+    std::istringstream in(driven);
+    for (std::string line; std::getline(in, line);) {
+        DrivenJourney journey;
+        std::vector<std::string> shots;
+        if (line.starts_with(kViews)) shots.assign(std::sregex_token_iterator{line.begin(), line.end(), kShot}, {});
+        else if (readJourney(line, journey)) {
+            for (char& c : journey.id) if (std::isalnum(static_cast<unsigned char>(c)) == 0 && c != '_' && c != '-') c = '-';   // as the drive names its file
+            shots = {"drive-" + journey.id + ".png"};
+        } else if (!out.empty() && (line.starts_with(' ') || line.starts_with(kControls))) shots = out.back().shots;   // more of the line before it
+        if (shots.empty()) shots = whole;
+        if (out.empty() || out.back().shots != shots) out.push_back({std::move(shots), {}});
+        out.back().text += line + "\n";
+    }
+    return out;
 }
 
 std::string_view DriveReading::verdict() const

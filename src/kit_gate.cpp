@@ -404,19 +404,6 @@ void stubPromisedNames(const KitManifest& kit, const Plan& plan, const WorkItem&
     return out;
 }
 
-/// The plan's files that the file `path` of `root` uses, itself or through one it uses: those it names (`#include "x.hpp"`, `from './x.js'`).
-[[nodiscard]] std::vector<std::string> filesUsed(const fs::path& root, const std::string& path, const std::vector<std::string>& planFiles)
-{
-    std::vector<std::string> used{path};
-    for (std::size_t i = 0; i < used.size(); ++i) {
-        const std::string text = slurp(root / used[i]);
-        for (const std::string& file : planFiles)
-            if (!std::ranges::contains(used, file) && text.contains(fs::path{file}.filename().string())) used.push_back(file);
-    }
-    used.erase(used.begin());
-    return used;
-}
-
 /// Where every error is in files `seen.item` does not write: which of them fail the runner's check in the item's workspace without its work, and use none of
 /// it, so are broken whatever it writes. A file that uses the item's is never shown to be: an interface the item has yet to supply looks the same. Nor is one
 /// the runner cannot check by itself (a header) that no other source of the workspace uses.

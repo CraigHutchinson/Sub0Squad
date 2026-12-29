@@ -621,6 +621,16 @@ static void guardAndScope()
         CHECK(findingOwner(plan, code, f) == std::optional<std::string>{""});           // supplied: no node owns it
         f.anchor = "parseNumber";
         CHECK(!findingOwner(plan, code, f).has_value());                                // not a file of the plan
+        // About a test, with no anchor in a file: its author's too (calc-haiku-full-23: a test's no-op assertion was sent to the author of the code).
+        const std::vector<std::string> passing{"Escape after a result, from an operator button, clears", "adds two"};
+        const auto ownerOf = [&](const char* text, const char* anchor = "") { f.text = text; f.anchor = anchor; return findingOwner(plan, code, f, passing); };
+        for (const char* text : {"The \"Escape after a result, from an operator button\" test has a no-op assertion", "Test `adds two` asserts nothing", "tests/parse.test.mjs never presses a key",
+                                 "In parse.test.mjs the second case checks nothing", "No test checks that the field is cleared", "No unit test covers R2"})
+            CHECK(ownerOf(text) == std::optional<std::string>{"test-parse"});
+        for (const char* text : {"parse() drops the sign, which the \"adds two\" test does not see", "The \"adds two\" button does nothing", "The \"Speed\" test shows no unit",
+                                 "No error is shown when the test value is empty", "The parser throws in tests/parse.test.mjs"})
+            CHECK(!ownerOf(text).has_value());
+        CHECK(!ownerOf("The \"adds two\" test passes by accident: the sum is a constant", "src/parse.js:3").has_value());   // anchored in the code
     }
 
     // duplicates merge into the first, counted
@@ -893,7 +903,7 @@ static void records()
         R"("panel2":{"game":{"1":{"verdict":"accept","independence":"fresh-context","statements":[],"scope":[],"findings":[]}}},)"
         R"("arbitrations":{"game":{"3":{"decision":"accept-with-deficiencies","intent":true,"reasons":["x"],"findings":{}}}},)"
         R"("revisions":{"game":{"2":{"card.acceptance":["one","two"],"complexity":4,"title":"Game"}}},)"
-        R"("rulings":{"game":{"1":{"rulings":[{"case":1,"ruling":"product","quote":"q","why":"w"}],"amend":[]}}}})";
+        R"("rulings":{"game":{"1":{"rulings":[{"case":1,"ruling":"product","quote":"q","why":"w"}]}}}})";
     const auto script = loopScriptFromJson(scriptText);
     CHECK(script.has_value());
     if (script) {

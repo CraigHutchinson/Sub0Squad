@@ -112,26 +112,30 @@ struct TestRuling
     std::string testsItem, file, name, id;
     std::string ruling;                 ///< `product`, `test` or `card line`
     std::string quote, why;
-    std::string test{}, amendedId{};    ///< the corrected test and its id; empty for `product`, and for a `card line` that a passing test holds against
+    std::string test{}, amendedId{};    ///< the corrected test and its id; empty for `product`, and for a `card line` whose test holds as it is
     bool passes = false;                ///< `TrialCase::passes`: `product` then says that test and card hold together
+    std::vector<std::string> amends{};  ///< the card edits (`<old> | <new>`) of a `card line`
     bool operator==(const TestRuling&) const = default;
 };
 
-/// `referee.json`: a judge's rulings, and the card edits (`<old> | <new>`) that go with them.
+/// `referee.json`: a judge's rulings.
 struct Judgement
 {
     std::vector<TestRuling> rulings;
-    std::vector<std::string> amends;
     std::vector<std::string> settles{};   ///< the claims (`Trial::contradiction`) that these rulings put right
+    /// The card edits of all the rulings, each once: two tests can fall to the same line.
+    [[nodiscard]] std::vector<std::string> amends() const;
     bool operator==(const Judgement&) const = default;
 };
 [[nodiscard]] std::string toJson(const Judgement& judgement);
 [[nodiscard]] std::expected<Judgement, std::string> judgementFromJson(std::string_view json);
 
-/// A judge's reply on `cases` as a judgement, or why it is none: every case ruled on once, each ruling with words quoted from `evidence` (the cards, the kit's
-/// facts, the request, what was observed), a fault of the test or card with a corrected test that is another test, still asserts, and is not skipped, and a
-/// card line at fault with the edit that puts it right. A test that passes stands as it is when the card line is at fault.
-[[nodiscard]] std::expected<Judgement, std::string> judgementFromReply(std::string_view reply, const std::vector<TrialCase>& cases, std::string_view evidence);
+/// What a judge's reply rules of each of `cases`, in their order: the ruling, or why there is none that holds. One that does not hold costs no other. A ruling
+/// quotes words of `evidence` (the cards, the kit's facts, the request, what was observed, the modules the draft ran with). A test at fault comes with a
+/// corrected one that is another test, still asserts, and is not skipped. A card line at fault comes with the edit that puts it right, and with a corrected
+/// test when the test changes with it: left out or given as it was, the test holds. The error is a reply that cannot be read at all.
+[[nodiscard]] std::expected<std::vector<std::expected<TestRuling, std::string>>, std::string> rulingsFromReply(std::string_view reply, const std::vector<TrialCase>& cases,
+                                                                                                             std::string_view evidence);
 
 /// Puts the corrected tests of the judgement on a pass of `item` in the accepted tests of `testsItem`, or in the pass's own when `item` writes them. What was
 /// done and what could not be, a line each.

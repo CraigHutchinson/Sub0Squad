@@ -131,14 +131,14 @@ struct Case
 };
 
 struct Ruled { std::string ruling, quote, test; };
+/// `amends` go with each ruling `card line`.
 std::string reply(const std::vector<Ruled>& rulings, const std::vector<std::string>& amends = {})
 {
-    std::string out = "{\"rulings\":[";
+    std::string edits, out = "{\"rulings\":[";
+    for (const std::string& edit : amends) edits += (edits.empty() ? "" : ",") + quoted(edit);
     for (std::size_t n = 0; n < rulings.size(); ++n)
         out += (n ? "," : "") + std::string{"{\"case\":"} + std::to_string(n + 1) + ",\"ruling\":" + quoted(rulings[n].ruling) + ",\"quote\":" + quoted(rulings[n].quote) + ",\"why\":\"because\"" +
-               (rulings[n].test.empty() ? "" : ",\"test\":" + quoted(rulings[n].test)) + "}";
-    out += "],\"amend\":[";
-    for (std::size_t n = 0; n < amends.size(); ++n) out += (n ? "," : "") + quoted(amends[n]);
+               (rulings[n].test.empty() ? "" : ",\"test\":" + quoted(rulings[n].test)) + (rulings[n].ruling == "card line" ? ",\"amend\":[" + edits + "]" : "") + "}";
     return out + "]}";
 }
 
@@ -282,6 +282,58 @@ int main()
         CHECK_EQ(c.judge({{reply({{"card line", held, mended}}, {c.plan.task.substr(0, 40) + " | something else"})}}), 3);
         CHECK(!fs::exists(c.dir / "nodes" / c.dev / "pass-1" / "referee.json"));
         CHECK_EQ(c.judge({{"no json"}, {reply({{"test", held, mended}})}}), 0);
+    }
+    {   // a ruling that holds stands whatever is wrong with another, and only the other is asked for again (calc-haiku-full-23: four were lost for one)
+        const std::string line = "second field holds 1e400 (value parses to Infinity) and an input event fires = second-hint text 'too large to show', second aria-invalid 'true', second aria-describedby 'second-hint'";
+        const std::vector<std::string> edit{line + " | " + replaced(line, "too large to show", "not a number")};
+        const auto ruled = [](const Case& c) { return judgementFromJson(slurp(c.dir / "nodes" / c.dev / "pass-1" / "referee.json")); };
+        {   // refused twice for the same thing: what holds is recorded, and what does not is left unruled
+            Case c{"17-dev-app-fields"};
+            const std::string judging = c.only(c.firstFailure());
+            const std::string half = reply({{"card line", line, c.failing()[0].text}, {"test", line, c.failing()[1].text}}, edit);
+            CHECK_EQ(c.judge({{half}, {half}}), 0);
+            const auto held = ruled(c);
+            CHECK(held && held->rulings.size() == 1 && held->rulings[0].name == c.failing()[0].title && held->amends() == edit);
+            CHECK(held && held->rulings[0].test.empty());   // a card line's test, given as it was, holds as it is
+            c.finish(judging, JobState::succeeded);
+            const auto applied = c.sim.step();
+            CHECK(ofKind(applied, Kind::reviseContract) == 1 && ofKind(applied, Kind::amendTests) == 0 && started(applied, "gate") == 1);
+        }
+        {   // the second reply rules on the refused case alone
+            Case c{"17-dev-app-fields"};
+            (void)c.only(c.firstFailure());
+            const std::string first = reply({{"card line", line, ""}, {"product", "words that stand nowhere", ""}}, edit);
+            CHECK_EQ(c.judge({{first}, {R"({"rulings":[{"case":2,"ruling":"product","quote":)" + quoted(line) + R"(,"why":"because"}]})"}}), 0);
+            const auto held = ruled(c);
+            CHECK(held && held->rulings.size() == 2 && held->rulings[0].ruling == "card line" && held->rulings[1].ruling == "product");
+        }
+        {   // a card line whose edit cannot be made is refused alone
+            Case c{"17-dev-app-fields"};
+            (void)c.only(c.firstFailure());
+            const std::string bad = reply({{"product", line, ""}, {"card line", line, ""}}, {"no card says this | nor this"});
+            CHECK_EQ(c.judge({{bad}, {bad}}), 0);
+            const auto held = ruled(c);
+            CHECK(held && held->rulings.size() == 1 && held->rulings[0].ruling == "product" && held->amends().empty());
+        }
+    }
+    {   // what the page loads is before the judge, and can be quoted (calc-haiku-full-23: a module that takes the focus as it loads was read as the page's fault)
+        Case c{"20-dev-app-shell"};
+        const fs::path ws = c.dir / "nodes" / c.dev / "pass-1" / "ws";
+        (void)c.only(c.firstFailure());
+        const std::string page = c.plan.items[1].files.front(), other = "src/loaded-first.js", deep = "src/loaded-second.js", idle = "src/not-loaded.js";
+        Plan plan = c.plan;
+        plan.scaffold.push_back({other, "stub"});
+        plan.scaffold.push_back({deep, "stub"});
+        plan.scaffold.push_back({idle, "stub"});
+        recorded::put(c.dir / "plan.json", plan.toJson());
+        CHECK(sub0platform::writeFile(ws / page, "<script type=\"module\" src=\"./" + other + "\"></script>").has_value());
+        CHECK(sub0platform::writeFile(ws / other, "import { focusFirst } from './loaded-second.js';\nfocusFirst();\n").has_value());
+        CHECK(sub0platform::writeFile(ws / deep, "export const focusFirst = () => document.querySelector('#first').focus();\n" + std::string(200000, '/')).has_value());
+        CHECK(sub0platform::writeFile(ws / idle, "export const idle = 1;\n").has_value());
+        std::string prompt;
+        CHECK_EQ(c.judge({{reply({{"product", "document.querySelector('#first').focus()", ""}})}}, &prompt), 0);
+        CHECK(prompt.contains("loaded with it: " + other) && prompt.contains("loaded with it: " + deep) && !prompt.contains(idle));
+        CHECK(prompt.size() < 150000);   // in its room, however long a module is
     }
     {   // tests sent back whose failing test comes back as it was: set aside, reported, never settled, and no enhancement opens it again (calc-haiku-full-20)
         Case c{"20-dev-app-shell"};
@@ -454,7 +506,7 @@ int main()
         std::vector<Ruled> rulings(trial.unjudged.size(), Ruled{"product", quote, ""});
         rulings.front().ruling = "card line";
         std::string prompt;
-        CHECK_EQ(c.judge({{reply(rulings)}}), 3);   // no edit of the card
+        CHECK_EQ(c.judge({{reply(std::vector<Ruled>(rulings.size(), rulings.front()))}}), 3);   // no edit of the card
         CHECK_EQ(c.judge({{reply(rulings, {cardSays + " | " + testsHold})}}, &prompt), 0);
         CHECK(prompt.contains("both say that the card and these tests exclude each other") && prompt.contains("# What its reviewer said") && prompt.contains("the parent must settle the contract or the tests"));
         const std::string before = c.text();

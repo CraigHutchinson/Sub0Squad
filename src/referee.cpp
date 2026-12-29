@@ -547,6 +547,15 @@ std::vector<SetAside> openGaps(const fs::path& workflowDir, const Plan& plan, st
     return out;
 }
 
+std::vector<std::string> Judgement::amends() const
+{
+    std::vector<std::string> out;
+    for (const TestRuling& r : rulings)
+        for (const std::string& edit : r.amends)
+            if (!std::ranges::contains(out, edit)) out.push_back(edit);
+    return out;
+}
+
 std::string toJson(const Judgement& judgement)
 {
     json::Writer w;
@@ -555,10 +564,13 @@ std::string toJson(const Judgement& judgement)
         w.beginObject().kv("item", r.testsItem).kv("file", r.file).kv("name", r.name).kv("id", r.id).kv("ruling", r.ruling).kv("quote", r.quote).kv("why", r.why);
         if (!r.test.empty()) w.kv("test", r.test).kv("amendedId", r.amendedId);
         if (r.passes) w.kvBool("passes", true);
+        if (!r.amends.empty()) {
+            w.key("amend").beginArray();
+            for (const auto& edit : r.amends) w.str(edit);
+            w.endArray();
+        }
         w.endObject();
     }
-    w.endArray().key("amend").beginArray();
-    for (const auto& edit : judgement.amends) w.str(edit);
     w.endArray();
     if (!judgement.settles.empty()) {
         w.key("settles").beginArray();
@@ -571,7 +583,7 @@ std::string toJson(const Judgement& judgement)
 
 namespace {
 
-/// The rulings and edits a judgement or a judge's reply holds; `each(key, value, ruling)` reads what only one of the two has.
+/// The rulings a judgement or a judge's reply holds; `each(key, value, ruling)` reads what only one of the two has.
 template <class Each>
 [[nodiscard]] std::expected<Judgement, std::string> readJudgement(std::string_view text, Each&& each)
 {
@@ -580,8 +592,7 @@ template <class Each>
         json::withObject(text, [&](simdjson::ondemand::object& obj) {
             for (auto f : obj) {
                 const std::string_view key = json::keyOf(f);
-                if (key == "amend") for (auto edit : f.value().get_array()) out.amends.push_back(json::toString(edit.value()));
-                else if (key == "settles") for (auto claim : f.value().get_array()) out.settles.push_back(json::toString(claim.value()));
+                if (key == "settles") for (auto claim : f.value().get_array()) out.settles.push_back(json::toString(claim.value()));
                 else if (key == "rulings")
                     for (auto element : f.value().get_array()) {
                         simdjson::ondemand::object entry = element.get_object().value();
@@ -594,6 +605,12 @@ template <class Each>
                             else if (k == "quote") r.quote = json::toString(v);
                             else if (k == "why") r.why = json::toString(v);
                             else if (k == "test") { if (v.type().value() == simdjson::ondemand::json_type::string) r.test = json::toString(v); }
+                            else if (k == "amend") {
+                                simdjson::ondemand::array edits;
+                                std::string_view edit;
+                                if (v.get_array().get(edits)) continue;
+                                for (auto one : edits) r.amends.emplace_back(one.get_string().get(edit) ? std::string_view{} : edit);   // what is no text is no edit, and refused as one
+                            }
                             else each(k, v, r, index);
                         }
                         out.rulings.push_back(std::move(r));
@@ -618,53 +635,66 @@ std::expected<Judgement, std::string> judgementFromJson(std::string_view json)
     });
 }
 
-std::expected<Judgement, std::string> judgementFromReply(std::string_view reply, const std::vector<TrialCase>& cases, std::string_view evidence)
+namespace {
+
+/// `r` as the ruling on `on` it is, or why it does not hold (`rulingsFromReply`); `held`: the evidence without spaces.
+[[nodiscard]] std::expected<TestRuling, std::string> rulingOn(const TrialCase& on, TestRuling r, const std::string& held)
+{
+    const auto refuse = [](const char* why) { return std::unexpected(std::string{why}); };
+    const bool cardLine = r.ruling == "card line";
+    if (r.ruling != "product" && r.ruling != "test" && !cardLine) return refuse("\"ruling\" must be \"product\", \"test\" or \"card line\"");
+    const std::string quote = spaceless(trimmedValue(r.quote));
+    if (quote.empty() || !held.contains(quote)) return refuse("\"quote\" must hold the words that settle it, exactly as a card, the kit facts, the request, the observed failure or an accepted module has them");
+    if (r.why.empty()) return refuse("\"why\" is missing");
+    if (cardLine && (r.amends.empty() || !std::ranges::all_of(r.amends, [](const std::string& edit) { return edit.contains(" | "); })))
+        return refuse("a card line at fault needs its own \"amend\", a list of texts: \"<the words as they stand> | <the words that hold>\"");
+    if (!cardLine && !r.amends.empty()) return refuse("\"amend\" goes with a ruling \"card line\" only");
+    r.testsItem = on.testsItem;
+    r.file = on.failure.file;
+    r.name = on.failure.name;
+    r.id = on.test.id;
+    r.passes = on.passes;
+    if (r.ruling == "product" || (cardLine && (on.passes || spaceless(r.test).empty()))) {
+        r.test.clear();
+        return r;
+    }
+    const auto tests = testsIn(replaceTest(on.source, r.name, r.test));
+    const auto at = std::ranges::find(tests, on.test.from, &TestBlock::from);
+    static const std::regex kAsserts{R"(assert|expect|check|raise|throw)", std::regex::icase};
+    if (at == tests.end() || tests.size() != testsIn(on.source).size()) return refuse("\"test\" must hold the whole corrected test, declared as the one shown is, and nothing else");
+    const TestBlock& given = *at;
+    if (given.id == on.test.id) {
+        if (!cardLine) return refuse("the corrected test is the test as it was");
+        r.test.clear();
+        return r;
+    }
+    const bool byItself = std::regex_search(on.test.text, kAsserts);   // a test whose checks are all in a helper may go on so
+    if (given.skipped || !std::regex_search(byItself ? given.text : given.text + given.helpers, kAsserts)) return refuse("the corrected test checks nothing: what the request asks for may not be dropped");
+    r.amendedId = given.id;
+    return r;
+}
+
+}  // namespace
+
+std::expected<std::vector<std::expected<TestRuling, std::string>>, std::string> rulingsFromReply(std::string_view reply, const std::vector<TrialCase>& cases, std::string_view evidence)
 {
     std::map<std::size_t, std::int64_t> number;
-    auto said = readJudgement(reply, [&](const std::string& k, auto& v, TestRuling&, std::size_t index) { if (k == "case") number[index] = v.get_int64().value(); });
-    if (!said) return said;
-    said->settles.clear();   // not a judge's to write
-    const auto refuse = [](std::size_t n, const std::string& why) { return std::unexpected("case " + std::to_string(n) + ": " + why); };
+    auto said = readJudgement(reply, [&](const std::string& k, auto& v, TestRuling&, std::size_t index) {
+        std::int64_t n = 0;
+        if (k == "case" && !v.get_int64().get(n)) number[index] = n;
+    });
+    if (!said) return std::unexpected(said.error());
     const std::string held = spaceless(evidence);
-    std::vector<std::optional<TestRuling>> ruled(cases.size());
-    bool cardLine = false;
+    std::vector<std::expected<TestRuling, std::string>> out(cases.size(), std::unexpected(std::string{"no ruling gives its number as \"case\""}));
+    std::set<std::size_t> ruled;
     for (std::size_t i = 0; i < said->rulings.size(); ++i) {
-        TestRuling& r = said->rulings[i];
         const auto of = number.find(i);
-        if (of == number.end() || of->second < 1 || of->second > static_cast<std::int64_t>(cases.size())) return std::unexpected("each ruling needs \"case\", the number of the case it is on");
-        const std::size_t n = static_cast<std::size_t>(of->second);
-        if (ruled[n - 1]) return refuse(n, "it is ruled on twice");
-        const TrialCase& on = cases[n - 1];
-        if (r.ruling != "product" && r.ruling != "test" && r.ruling != "card line") return refuse(n, "\"ruling\" must be \"product\", \"test\" or \"card line\"");
-        const std::string quote = spaceless(trimmedValue(r.quote));
-        if (quote.empty() || !held.contains(quote)) return refuse(n, "\"quote\" must hold the words that settle it, exactly as a card, the kit facts, the request or the observed failure has them");
-        if (r.why.empty()) return refuse(n, "\"why\" is missing");
-        r.testsItem = on.testsItem;
-        r.file = on.failure.file;
-        r.name = on.failure.name;
-        r.id = on.test.id;
-        r.passes = on.passes;
-        cardLine = cardLine || r.ruling == "card line";
-        if (r.ruling == "product" || (on.passes && r.ruling == "card line")) r.test.clear();
-        else {
-            const auto tests = testsIn(replaceTest(on.source, r.name, r.test));
-            const auto at = std::ranges::find(tests, on.test.from, &TestBlock::from);
-            static const std::regex kAsserts{R"(assert|expect|check|raise|throw)", std::regex::icase};
-            if (at == tests.end() || tests.size() != testsIn(on.source).size()) return refuse(n, "\"test\" must hold the whole corrected test, declared as the one shown is, and nothing else");
-            const TestBlock& given = *at;
-            const bool byItself = std::regex_search(on.test.text, kAsserts);   // a test whose checks are all in a helper may go on so
-            if (given.skipped || !std::regex_search(byItself ? given.text : given.text + given.helpers, kAsserts)) return refuse(n, "the corrected test checks nothing: what the request asks for may not be dropped");
-            r.amendedId = given.id;
-            if (given.id == on.test.id) return refuse(n, "the corrected test is the test as it was");
-        }
-        ruled[n - 1] = std::move(r);
+        if (of == number.end() || of->second < 1 || of->second > static_cast<std::int64_t>(cases.size())) continue;
+        const std::size_t n = static_cast<std::size_t>(of->second) - 1;
+        if (ruled.insert(n).second) out[n] = rulingOn(cases[n], std::move(said->rulings[i]), held);
+        else out[n] = std::unexpected(std::string{"it is ruled on twice"});
     }
-    for (std::size_t n = 0; n < ruled.size(); ++n) if (!ruled[n]) return refuse(n + 1, "no ruling on it");
-    if (cardLine && said->amends.empty()) return std::unexpected(std::string{"a card line at fault needs \"amend\": the line as it stands and the words that hold"});
-    if (!cardLine && !said->amends.empty()) return std::unexpected(std::string{"\"amend\" goes with a ruling \"card line\" only"});
-    said->rulings.clear();
-    for (auto& r : ruled) said->rulings.push_back(std::move(*r));
-    return said;
+    return out;
 }
 
 namespace {

@@ -42,6 +42,14 @@ struct DriveReading
 };
 [[nodiscard]] DriveReading readDrive(const std::string& driven);
 
+/// The lines of a report that tell of the same screenshots, in the report's order.
+struct ShotLines
+{
+    std::vector<std::string> shots;   ///< their file names; a journey's line is about the screenshot it ends with, and what is about no journey or view about `drive.png`
+    std::string text;
+};
+[[nodiscard]] std::vector<ShotLines> linesByShot(const std::string& driven);
+
 /// A failed journey that typed what its field does not take (a comma into a number field): the check's fault, which no repair of the product is asked for.
 [[nodiscard]] bool typesWhatNoFieldHolds(const DriveDefect& defect);
 

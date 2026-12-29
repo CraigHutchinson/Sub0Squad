@@ -12,6 +12,7 @@
 #include "sub0squad/refusal.hpp"
 
 #include <cstddef>
+#include <filesystem>
 #include <optional>
 #include <map>
 #include <set>
@@ -220,5 +221,8 @@ struct PlanReply
 /// for it (where that makes no cycle), and a name its owner's contract states but its stub does not export is added to the stub. Describes each mend.
 /// The stubs are added as transactions on `transactions` when it is given, so a caller can log them.
 [[nodiscard]] std::vector<std::string> mendScaffoldImports(Plan& plan, Canvas* transactions = nullptr);
+
+/// Those of `files` that the file `path` of `root` uses, itself or through one it uses, nearest first: the ones it names (`#include "x.hpp"`, `from './x.js'`).
+[[nodiscard]] std::vector<std::string> filesUsed(const std::filesystem::path& root, const std::string& path, const std::vector<std::string>& files);
 
 }  // namespace sub0squad

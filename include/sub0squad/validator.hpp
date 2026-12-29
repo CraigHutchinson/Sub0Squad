@@ -123,9 +123,8 @@ struct VisualReading
 };
 [[nodiscard]] VisualReading readVisualReview(const std::string& content, const std::string& finishReason);
 
-/// Takes a judged review's `findings` (`VisualReading::findings`) into those still `open` from earlier ones: a `minor` one fails no verdict and nothing
-/// repairs it, so each stays; a blocking or major one stands only while the latest review says it.
-void keepOpenFindings(std::vector<std::string>& open, const std::string& findings, const std::set<std::string>& reshot = {});
+/// How far the `VISUAL_FINDING` lines of `findings` are from passing: 3 for each blocking one and 1 for each major; 0 when none fails a verdict.
+[[nodiscard]] int visualSeverityScore(const std::string& findings);
 
 /// `llm-validate --workflow-dir DIR --engine PROFILE --request TEXT [--validation-rounds N] [--repair-attempts N] [--max-tokens N] [--timeout SEC] [--drive-strict 0|1]`
 /// Exit 0 when all L1 + L2 + L3 tests and final delivery pass; 1 when unresolved integration/system defects remain; 2 on engine failure; 64 on usage error.

@@ -116,7 +116,7 @@ public:
     {
         const auto file = home_ / (item + ".script.json");
         CHECK(sub0platform::writeFile(file, "{\"schema\":\"loop-script-1\",\"rulings\":{\"" + item +
-                                                "\":{\"1\":{\"rulings\":[{\"case\":1,\"ruling\":\"product\",\"quote\":\"calculator\",\"why\":\"the defect is injected\"}],\"amend\":[]}}}}").has_value());
+                                                "\":{\"1\":{\"rulings\":[{\"case\":1,\"ruling\":\"product\",\"quote\":\"calculator\",\"why\":\"the defect is injected\"}]}}}}").has_value());
         return file.string();
     }
 

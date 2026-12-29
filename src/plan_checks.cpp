@@ -1,5 +1,6 @@
 #include "sub0squad/plan_checks.hpp"
 #include "code_names.hpp"
+#include "file_util.hpp"
 #include "model_rows.hpp"
 #include "sub0squad/stubs.hpp"
 #include "sub0squad/node.hpp"
@@ -1646,6 +1647,18 @@ bool PlanFinding::saysGateCannotPass() const
     static const std::regex held(R"(\b(?:can(?:not|'t| not| never)|could (?:not|never))\s+hold\b(?=\s*(?:[.,;:]|$|(?:when|while|until|before|at|as|because)\b)))", std::regex::icase);
     static const std::regex checked(R"(\b(?:gates?|tests?|acceptance)\b)", std::regex::icase);
     return (std::regex_search(text, said) && std::regex_search(text, judged)) || (std::regex_search(text, held) && std::regex_search(text, checked));
+}
+
+std::vector<std::string> filesUsed(const std::filesystem::path& root, const std::string& path, const std::vector<std::string>& files)
+{
+    std::vector<std::string> used{path};
+    for (std::size_t i = 0; i < used.size(); ++i) {
+        const std::string text = files::slurp(root / used[i]);
+        for (const std::string& file : files)
+            if (!std::ranges::contains(used, file) && text.contains(std::filesystem::path{file}.filename().string())) used.push_back(file);
+    }
+    used.erase(used.begin());
+    return used;
 }
 
 }  // namespace sub0squad
