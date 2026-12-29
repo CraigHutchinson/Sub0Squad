@@ -76,6 +76,10 @@ kit versions side by side. External kits and parts need an explicit flag and use
 ([rules](../architecture/tool-box.md#in-house-first-owner-2026-12-14)). Then: [Windows verification](../sessions/windows-verification.md) and the
 [kit designer](../architecture/kit-designer.md) follow-ons; the Three.js names in the `es-module` part's `hostCalls` ([why they stayed](../sessions/kit-modularity-plan-2026-12-24.md#7-outcome-2026-12-25)).
 
+**A contrast helper for page tests** (from intervention 355). The drive measures a text's contrast with every translucent layer composited and gives none over an
+image or gradient (`controlsAt`, `runner_node.cpp`); a test that wants the number writes its own arithmetic and can drop the alpha. Supply that one measure
+from the browser helper, shared with the drive.
+
 **Kit evolution and extension** (owner, 2026-12-24). A kit's rules may not fit a project, so kits must be able to change and to be extended. Today the only
 sharing is `parts` (helpers written once, `registry/parts/`); everything else is copied: `web/app@1` and `web/3d@1` have the same `kit.json` fields with 17
 of 26 values identical (`facts`, `planBrief`, `judge`, the briefs among them) and identical `roles.json`, and `Plan::amended`'s kit inheritance is a field

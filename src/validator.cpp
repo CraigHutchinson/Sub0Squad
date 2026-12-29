@@ -15,6 +15,7 @@
 #include "sub0canvas/canvas.hpp"
 #include "sub0squad/engine.hpp"
 #include "sub0squad/event_channel.hpp"
+#include "sub0squad/judged_shots.hpp"
 #include "sub0squad/kit.hpp"
 #include "sub0squad/kit_gate.hpp"
 #include "sub0squad/triage.hpp"
@@ -187,7 +188,6 @@ struct VisualReviewOutcome
     std::string notRun;      // why screenshots that exist were not reviewed
     int severityScore = 0;   // blocking = 3, major = 1 so visual progress (blocking -> major -> pass) ratchets forward
     std::string findings;
-    std::string raw;
 
     [[nodiscard]] std::string_view word() const { return ran ? (passed ? "PASS" : "FAIL") : notRun.empty() ? "no screenshots" : "NOT REVIEWED"; }
 };
@@ -519,6 +519,15 @@ struct ChecksFile
     return isKey(key) ? std::string{} : std::format("`{}` is no {}: one character, F1 to F12, Enter, Escape, Tab, Space, ArrowUp and the like", key, single ? "one key" : "key");
 }
 
+/// The `visualRubric` of the project checks `text`, as written; "" when they have none.
+[[nodiscard]] std::string visualRubric(std::string_view text)
+{
+    const auto checks = readChecks(text);
+    if (!checks) return {};
+    const auto rubric = std::ranges::find(checks->fields, "visualRubric", &std::pair<std::string, std::string>::first);
+    return rubric == checks->fields.end() ? std::string{} : rubric->second;
+}
+
 /// Why the drive of `surface` cannot read the step `raw`; empty when it can.
 [[nodiscard]] std::string stepFault(const std::string& raw, Surface::Kind surface)
 {
@@ -673,11 +682,22 @@ std::string visualFindingSeverity(const std::string& line)
     return field == "blocking" || field == "major" || field == "minor" ? field : std::string{};
 }
 
+int visualSeverityScore(const std::string& findings)
+{
+    int score = 0;
+    std::istringstream in(findings);
+    for (std::string line; std::getline(in, line);) {
+        const std::string severity = visualFindingSeverity(line);
+        score += severity == "blocking" ? 3 : severity == "major" ? 1 : 0;
+    }
+    return score;
+}
+
 VisualReading readVisualReview(const std::string& content, const std::string& finishReason)
 {
     VisualReading out;
     if (cutShort(finishReason)) { out.notRun = "the review was cut off at its limit"; return out; }
-    bool verdictFail = false, hasMajorOrBlocking = false;
+    bool verdictFail = false;
     std::ostringstream fOut;
     std::istringstream in(content);
     for (std::string line; std::getline(in, line);) {
@@ -693,34 +713,14 @@ VisualReading readVisualReview(const std::string& content, const std::string& fi
             else if (word == "pass") out.judged = true;
         } else if (line.starts_with("VISUAL_FINDING")) {
             fOut << "- " << line << "\n";
-            const std::string severity = visualFindingSeverity(line);
-            if (severity == "blocking") { hasMajorOrBlocking = true; out.severityScore += 3; }
-            else if (severity == "major") { hasMajorOrBlocking = true; out.severityScore += 1; }
         }
     }
     if (!out.judged) { out.notRun = "the review gave no VISUAL_VERDICT line"; return out; }
     out.findings = fOut.str();
-    out.passed = !(verdictFail || hasMajorOrBlocking);
-    if (!out.passed && out.severityScore == 0) out.severityScore = 1;
+    out.severityScore = visualSeverityScore(out.findings);
+    if (verdictFail) out.severityScore = std::max(out.severityScore, 1);
+    out.passed = out.severityScore == 0;
     return out;
-}
-
-/// The screenshot a `VISUAL_FINDING | <severity> | <screenshot> | ...` line is about.
-static std::string shotOf(const std::string& line)
-{
-    const auto severity = line.find('|'), from = severity == std::string::npos ? severity : line.find('|', severity + 1);
-    if (from == std::string::npos) return {};
-    std::string field = line.substr(from + 1, line.find('|', from + 1) - from - 1);
-    const auto first = field.find_first_not_of(" \t`*<>");
-    return first == std::string::npos ? std::string{} : field.substr(first, field.find_last_not_of(" \t\r`*<>") - first + 1);
-}
-
-void keepOpenFindings(std::vector<std::string>& open, const std::string& findings, const std::set<std::string>& reshot)
-{
-    std::erase_if(open, [&](const std::string& line) { return visualFindingSeverity(line) != "minor" || reshot.contains(shotOf(line)); });
-    std::istringstream in(findings);
-    for (std::string line; std::getline(in, line);)
-        if (!line.empty() && !std::ranges::contains(open, line)) open.push_back(line);
 }
 
 static int llmValidator(const std::vector<std::string>& args)
@@ -915,69 +915,70 @@ static int llmValidator(const std::vector<std::string>& args)
         return open.empty() && !now.notChecked.empty() ? stood : open;
     };
 
-    // `disputed`: the findings of an earlier review, with why the repair engineer found nothing to repair in them; the reviewer judges again knowing both.
-    std::string judged;                 // what the last verdict was given on: the turn and every screenshot
-    VisualReviewOutcome judgedOutcome;
-    std::vector<std::string> openFindings;   // of every round so far, for the enhancement to act on
-    std::string reviewed;                    // the product the last judged screenshots showed
+    // Each screenshot is judged once as it is (`JudgedShots`), here and in the validation of an enhanced product. `disputed`: the findings of an earlier review,
+    // with why the repair engineer found nothing to repair in them; the reviewer judges those screenshots again knowing both.
+    JudgedShots judgedShots(dir / "validator" / "judged-shots");
+    std::string openFindings;   // what the reviews hold against the product as it stands, for the enhancement to act on
     const auto runVisualReview = [&](const std::string& tag, const std::string& disputed = {}) -> VisualReviewOutcome {
         VisualReviewOutcome out;
-        const auto imgs = collectDriveImages(project);
-        if (imgs.empty()) return out;
-        std::ostringstream vu;
-        vu << "# Request\n" << request << "\n\n";
-        if (!vision.empty()) vu << "# Design Vision\n" << fitText(vision, documentRoom) << "\n\n";
+        std::ostringstream asked;
+        asked << "# Request\n" << request << "\n\n";
+        if (!vision.empty()) asked << "# Design Vision\n" << fitText(vision, documentRoom) << "\n\n";
         if (!obligations.empty()) {   // what the brief obliges, styling and layout among it: a screenshot is where some of it can be seen (calc-haiku-8)
-            vu << "# Obligations (design brief)\n";
-            for (const Obligation& o : obligations) vu << "- " << o.id << ": " << o.text << "\n";
-            vu << "\n";
+            asked << "# Obligations (design brief)\n";
+            for (const Obligation& o : obligations) asked << "- " << o.id << ": " << o.text << "\n";
+            asked << "\n";
         }
         const std::string pcText = files::slurp(project / "project-checks.json");
-        if (!pcText.empty()) vu << "# Project Checks & Visual Rubric (project-checks.json)\n" << fitText(pcText, documentRoom) << "\n\n";
-        if (!driveText.empty()) vu << "# " << surface.drive << " Drive Telemetry (drive.txt)\n" << driveText << "\n\n";
-        vu << "# Attached Screenshots (in order)\n";
-        std::vector<std::string> uris;
-        for (const auto& [fn, uri] : imgs) {
-            vu << "- " << fn << ": " << shotMoment(fn, surface.noun) << "\n";
-            uris.push_back(uri);
+        const std::vector<DriveShot> shown = driveShots(project, driveText, asked.str() + visualRubric(pcText));
+        if (shown.empty()) return out;
+        const std::vector<DriveShot> sent = disputed.empty() ? judgedShots.unjudged(shown) : judgedShots.failing(shown);
+        if (!sent.empty()) {
+            const auto among = [](const std::vector<DriveShot>& shots) { return [&shots](const std::string& file) { return std::ranges::contains(shots, file, &DriveShot::file); }; };
+            std::ostringstream vu;
+            vu << asked.str();
+            if (!pcText.empty()) vu << "# Project Checks & Visual Rubric (project-checks.json)\n" << fitText(pcText, documentRoom) << "\n\n";
+            if (!driveText.empty()) {   // all of it but what is about screenshots that are not sent
+                vu << "# " << surface.drive << " Drive Telemetry (drive.txt)\n";
+                for (const ShotLines& lines : linesByShot(driveText))
+                    if (std::ranges::contains(lines.shots, "drive.png") || std::ranges::any_of(lines.shots, among(sent)) || !std::ranges::all_of(lines.shots, among(shown))) vu << lines.text;
+                vu << "\n\n";
+            }
+            vu << "# Attached Screenshots (in order)\n";
+            std::vector<std::string> uris;
+            for (const DriveShot& shot : sent) {
+                vu << "- " << shot.file << ": " << shotMoment(shot.file, surface.noun) << "\n";
+                uris.push_back(shot.image);
+            }
+            if (sent.size() < shown.size()) vu << "\nThe drive's other " << shown.size() - sent.size() << " screenshot(s) are as they were when they were last judged, and are not attached.\n";
+            if (!disputed.empty()) vu << "\n" << disputed;
+            ++calls;
+            const std::vector<ChatMessage> msgs{
+                {"system", renderPrompt("validator/visual-review-system", surfaceWords)},
+                {"user", vu.str(), uris},
+            };
+            const auto reply = model.ask(*engine, msgs, {"call/validator/visual/" + tag, "visual reviewer " + tag, "visual-reviewer", tag, "reviewer", 1, calls},
+                                         replyBudget(*engine, msgs, 0, 2048).tokens, std::min(timeoutSec, 180));
+            if (!reply) {
+                std::println(stderr, "llm-validate: visual review ({}) skipped: {}", tag, reply.error());
+                out.notRun = reply.error();
+                return out;
+            }
+            const VisualReading read = readVisualReview(reply->content, reply->finishReason);
+            if (!read.judged) {   // a reply that judged nothing is not a pass: the report says nobody looked (calc-haiku-7's class: a failed check read as clean)
+                std::println(stderr, "llm-validate: visual review ({}) judged nothing: {}", tag, read.notRun);
+                out.notRun = read.notRun;
+                return out;
+            }
+            judgedShots.judge(sent, read);
         }
-        // The same page shown the same way is not judged again: a second opinion on it is noise, and one failed a finished run on it (calc-haiku-full-12).
-        std::string shown = vu.str();
-        for (const std::string& uri : uris) shown += uri;
-        // A dispute asks again, and a withdrawal stands for that page: it is not put to the question once more without the reason.
-        if (disputed.empty() && shown == judged) return judgedOutcome;
-        if (!disputed.empty()) vu << "\n" << disputed;
-        ++calls;
-        const std::vector<ChatMessage> msgs{
-            {"system", renderPrompt("validator/visual-review-system", surfaceWords)},
-            {"user", vu.str(), uris},
-        };
-        const auto reply = model.ask(*engine, msgs, {"call/validator/visual/" + tag, "visual reviewer " + tag, "visual-reviewer", tag, "reviewer", 1, calls},
-                                     replyBudget(*engine, msgs, 0, 2048).tokens, std::min(timeoutSec, 180));
-        if (!reply) {
-            std::println(stderr, "llm-validate: visual review ({}) skipped: {}", tag, reply.error());
-            out.notRun = reply.error();
-            return out;
-        }
-        out.raw = reply->content;
-        const VisualReading read = readVisualReview(reply->content, reply->finishReason);
-        if (!read.judged) {   // a reply that judged nothing is not a pass: the report says nobody looked (calc-haiku-7's class: a failed check read as clean)
-            std::println(stderr, "llm-validate: visual review ({}) judged nothing: {}", tag, read.notRun);
-            out.notRun = read.notRun;
-            return out;
-        }
+        const VisualReading stands = judgedShots.standing(shown);
         out.ran = true;
-        out.passed = read.passed;
-        out.severityScore = read.severityScore;
-        out.findings = read.findings;
-        // A product changed since the last review was shot again: what was said of those screenshots stands only if said again.
-        std::set<std::string> reshot;
-        std::string seen = productState();
-        if (!reviewed.empty() && seen != reviewed)
-            for (const auto& [fn, uri] : imgs) reshot.insert(fn);
-        reviewed = std::move(seen);
-        keepOpenFindings(openFindings, out.findings, reshot);
-        if (runStore && !out.passed) {
+        out.passed = stands.passed;
+        out.severityScore = stands.severityScore;
+        out.findings = stands.findings;
+        openFindings = stands.findings;
+        if (runStore && !sent.empty() && !out.passed) {
             const std::string vik = "issues/visual-" + tag;
             sub0canvas::ItemInput iss;
             iss.item = {"issues", 0, "visual-defect", "Visual review failure (" + tag + ")", out.findings.substr(0, 400), {}, vik};
@@ -985,8 +986,6 @@ static int llmValidator(const std::vector<std::string>& args)
             (void)runStore->putItem("issues", "visual-reviewer", iss);
             (void)runStore->setState(vik, sub0canvas::ItemState::open, "visual-reviewer", "visual review found blocking/major defects");
         }
-        judged = disputed.empty() || out.passed ? std::move(shown) : std::string{};
-        judgedOutcome = out;
         return out;
     };
 
@@ -1607,10 +1606,8 @@ static int llmValidator(const std::vector<std::string>& args)
         reportMd << "\n";
         if (!finalVis.passed && driveStrict) ++unresolvedCount;
     }
-    // What the reviews of every round left open (`minor` findings of a passing verdict among them), for the enhancement stage to act on.
-    std::string stillOpen;
-    for (const std::string& line : openFindings) stillOpen += line + "\n";
-    if (!stillOpen.empty()) (void)files::writeFile(dir / "visual-findings.txt", stillOpen);
+    // What the reviews left open (`minor` findings of a passing verdict among them), for the enhancement stage to act on.
+    if (!openFindings.empty()) (void)files::writeFile(dir / "visual-findings.txt", openFindings);
     else if (finalVis.ran) { std::error_code vec; fs::remove(dir / "visual-findings.txt", vec); }
 
     if (!moduleTests.empty()) {   // the modules' own tests, run once more on the product as delivered: the report says what they did, not what they were meant to do

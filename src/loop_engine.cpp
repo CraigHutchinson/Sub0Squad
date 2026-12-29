@@ -940,11 +940,12 @@ std::string critiqueAndDecide(const PassCtx& c, const LoopNode& node)
     const int tokensLeft = leftPercent(env, spent, NodeFacts::tokens);
     bool extraTaken = false;
     std::map<std::string, std::string> ownerOf;   // fingerprint to the item whose files a registered finding needs ("" none): this node cannot act on it
+    const auto passed = verdictFromJson(readArtefact(wf.spec.sandboxDir, artefact::verdict, {id, pass}));
     for (const Finding& f : merged.findings) {
         if (stayDropped.contains(f.fingerprint)) { overturnedAgain.push_back(f); continue; }   // overturned by the arbitrator: said again, and still not acted on
         if (trial.settled.contains(f.fingerprint)) { ruled.push_back(f); continue; }                    // a judge put the card or the test right since it was said
         if (std::ranges::contains(trial.contradiction, f.fingerprint)) { askParent.push_back(f); continue; }   // no judge could: the parent's, never the author's
-        if (const auto owner = wf.plan ? findingOwner(*wf.plan, item, f) : std::nullopt) {
+        if (const auto owner = findingOwner(*wf.plan, item, f, passed ? passed->passing : std::vector<std::string>{})) {
             ownerOf.emplace(f.fingerprint, *owner);
             registered.push_back(f);
             continue;

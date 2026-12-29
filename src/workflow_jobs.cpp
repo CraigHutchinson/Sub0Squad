@@ -1247,8 +1247,9 @@ bool onTrial(const WorkflowRecord& wf, const WorkflowSettings& st, const NodeRul
         const auto ruled = judgementFromJson(readArtefact(wf.spec.sandboxDir, artefact::referee, {v.item->id, n}));
         std::set<std::string> owners;
         if (ruled) for (const TestRuling& r : ruled->rulings) if (!r.test.empty()) owners.insert(r.testsItem);
-        if (ruled && !(owners.empty() && ruled->amends.empty())) {
-            if (!ruled->amends.empty()) reviseCard(wf, *v.item, n, out);
+        const bool amendsCards = ruled && !ruled->amends().empty();
+        if (amendsCards || !owners.empty()) {
+            if (amendsCards) reviseCard(wf, *v.item, n, out);
             for (const std::string& owner : owners) {
                 WorkflowAction a;
                 a.kind = WorkflowAction::Kind::amendTests;

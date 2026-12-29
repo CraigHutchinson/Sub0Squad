@@ -362,6 +362,22 @@ Reply with one JSON object and nothing after it:
 Write a calculator
 
 # Attached Screenshots (in order)
+- drive-empty.png: journey or step `empty`, when it ended
+
+The drive's other 2 screenshot(s) are as they were when they were last judged, and are not attached.
+
+# Findings In Dispute
+- VISUAL_FINDING | major | drive-empty.png | the message is shown, which is fine
+
+# Why The Repair Engineer Found Nothing To Repair
+NOTHING TO REPAIR: the message is what the brief asks for
+
+
+=== MESSAGE user ===
+# Request
+Write a calculator
+
+# Attached Screenshots (in order)
 - drive.png: the product as the whole drive left it, after its last step (not its first state)
 
 === MESSAGE user ===
@@ -386,22 +402,6 @@ Write a calculator
 - drive.png: the product as the whole drive left it, after its last step (not its first state)
 - drive-empty.png: journey or step `empty`, when it ended
 - drive-sum.png: journey or step `sum`, when it ended
-
-=== MESSAGE user ===
-# Request
-Write a calculator
-
-# Attached Screenshots (in order)
-- drive.png: the product as the whole drive left it, after its last step (not its first state)
-- drive-empty.png: journey or step `empty`, when it ended
-- drive-sum.png: journey or step `sum`, when it ended
-
-# Findings In Dispute
-- VISUAL_FINDING | major | drive-empty.png | the message is shown, which is fine
-
-# Why The Repair Engineer Found Nothing To Repair
-NOTHING TO REPAIR: the message is what the brief asks for
-
 
 === MESSAGE user ===
 # Request

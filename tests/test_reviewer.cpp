@@ -7,6 +7,7 @@
 #include "sub0squad/drive_report.hpp"
 #include "sub0squad/briefing.hpp"
 #include "sub0squad/coverage.hpp"
+#include "sub0squad/judged_shots.hpp"
 #include "sub0squad/node.hpp"
 #include "sub0squad/plan.hpp"
 #include "sub0squad/prompts.hpp"
@@ -252,14 +253,16 @@ int main()
         const std::string finding = "VISUAL_VERDICT: fail\nVISUAL_FINDING | major | drive-empty.png | the message is shown, which is fine\n";
         const std::string limit = "engine_unavailable: claude reported an error: success You've hit your 5-hour limit \u00b7 resets 12:30am (Europe/London)";
         const auto validate = [&](const std::string& profile, const char* rounds) {
+            fs::remove(d / "validator" / "judged-shots");   // each is a run of its own: no earlier review of these pictures
             return sub0squad::runLlmValidator({"--workflow-dir", d.string(), "--request", "Write a calculator", "--engine", profile + ",ctx=65536", "--validation-rounds", rounds, "--repair-attempts", "6"});
         };
         {   // the review is asked again with the reason, and withdraws: nothing is unresolved (calc-haiku-10: "no repair is needed" was refused six times)
             int reviews = 0, repairs = 0, shown = 0;
+            std::vector<int> sent;
             std::string again;
             fake::Engine engine([&](const fake::Request& r, int) -> fake::Reply {
                 const std::string all = r.all();
-                if (all.contains("VISUAL & UX REVIEWER")) { if (++reviews == 1) return {finding}; if (reviews == 2) again = all; return {"VISUAL_VERDICT: pass\n"}; }
+                if (all.contains("VISUAL & UX REVIEWER")) { sent.push_back(r.images); if (++reviews == 1) return {finding}; if (reviews == 2) again = all; return {"VISUAL_VERDICT: pass\n"}; }
                 if (!all.contains("REPAIR ENGINEER")) return {"CONVERGED\n"};
                 ++repairs;
                 shown = r.images;
@@ -268,10 +271,11 @@ int main()
             CHECK_EQ(validate(engine.profile(), "1"), 0);
             CHECK_EQ(repairs, 1);
             CHECK_EQ(shown, 2);   // the page as it stands and the shot the finding names, not the third
-            CHECK(again.contains("# Findings In Dispute") && again.contains("the message is what the brief asks for") && again.contains("not its first state"));
+            CHECK(sent == std::vector<int>({3, 1}));   // the dispute shows the one in dispute
+            CHECK(again.contains("# Findings In Dispute") && again.contains("the message is what the brief asks for") && again.contains("- drive-empty.png: ") && !again.contains("- drive.png: "));
             CHECK(slurp(d / "validation-report.md").contains("withdrew its findings"));
         }
-        {   // a review that stands by its findings: the engineer is told so, and a second answer without an edit ends the round; a later clean round clears it
+        {   // a review that stands by its findings: the engineer is told so, and a second answer without an edit ends the round; the next round's dispute clears it
             int reviews = 0, repairs = 0;
             fake::Engine engine([&](const fake::Request& r, int) -> fake::Reply {
                 const std::string all = r.all();
@@ -281,7 +285,8 @@ int main()
                 return {"No repair is needed.\n"};
             });
             CHECK_EQ(validate(engine.profile(), "2"), 0);
-            CHECK_EQ(repairs, 2);
+            CHECK_EQ(repairs, 3);
+            CHECK_EQ(reviews, 3);   // the first, and a dispute each round
             const std::string report = slurp(d / "validation-report.md");
             CHECK(report.contains("**UNRESOLVED**") && report.contains("## Final Visual Review\n- **PASS**"));
         }
@@ -391,16 +396,47 @@ int main()
         CHECK(sub0squad::keepCoverage(seven, other, carried).contains("\"id\":\"load\""));
         CHECK(carried == std::vector<std::string>({"load", "zero", "bare"}));
     }
-    {   // what the reviews of every round left open reaches the enhancement, not the last one's alone (calc-haiku-full-16)
-        std::vector<std::string> open;
-        sub0squad::keepOpenFindings(open, "- VISUAL_FINDING | minor | a.png | grey border\n- VISUAL_FINDING | major | a.png | clipped\n");
-        sub0squad::keepOpenFindings(open, "- VISUAL_FINDING | minor | b.png | tight\n- VISUAL_FINDING | minor | a.png | grey border\n");
-        CHECK(open == std::vector<std::string>({"- VISUAL_FINDING | minor | a.png | grey border", "- VISUAL_FINDING | minor | b.png | tight"}));
-        sub0squad::keepOpenFindings(open, "");
-        CHECK_EQ(open.size(), std::size_t{2});
-        // a screenshot shot again after a repair: what was said of it stands only if said again
-        sub0squad::keepOpenFindings(open, "- VISUAL_FINDING | minor | b.png | tight\n", {"a.png", "b.png"});
-        CHECK(open == std::vector<std::string>({"- VISUAL_FINDING | minor | b.png | tight"}));
+    {   // a screenshot is judged once as it is: again only when it, what the drive says of it or what it is held to changes (calc-haiku-full-23: 932 sent, 173 new)
+        const fs::path d = makeTempDir("judged-shots");
+        const auto shoot = [&](const char* file, const char* pixels) { recorded::put(d / file, std::string{"\x89PNG"} + pixels); };
+        for (const char* file : {"drive.png", "drive-a.png", "drive-b.png", "drive-view.dark.png", "drive-view.narrow.png"}) shoot(file, file);
+        const std::string driven = "drive: opened index.html\nviews: drive-view.dark.png and drive-view.narrow.png show the state\ncontrols 360 px wide: 40 x 40\n"
+                                   "check a [o1]: PASS\n  did: press\ncheck b: PASS\nerror: none\n";
+        const auto shots = [&](const std::string& report, const char* rubric = "rubric") { return sub0squad::driveShots(d, report, rubric); };
+        const auto names = [](const std::vector<sub0squad::DriveShot>& list) { std::string out; for (const auto& s : list) out += s.file.substr(5, s.file.size() - 9) + ","; return out; };
+        const auto said = [](const char* lines) { return sub0squad::readVisualReview(lines, "stop"); };
+        const auto lines = sub0squad::linesByShot(driven);
+        CHECK(lines.size() == 5 && lines[1].shots.size() == 2 && lines[1].text.contains("40 x 40") && lines[2].text == "check a [o1]: PASS\n  did: press\n" && lines[4].shots.front() == "drive.png");
+        const fs::path file = d / "validator" / "judged-shots";
+        const auto all = shots(driven);
+        {
+            sub0squad::JudgedShots judged(file);
+            CHECK_EQ(names(judged.unjudged(all)), std::string{",-a,-b,-view.dark,-view.narrow,"});
+            judged.judge(all, said("VISUAL_VERDICT: fail\nVISUAL_FINDING | major | `drive-a.png` | clipped\nVISUAL_FINDING | minor | drive-b.png | tight\n"));
+            CHECK(judged.unjudged(all).empty() && names(judged.failing(all)) == "-a,");
+            const auto stands = judged.standing(all);
+            CHECK(stands.judged && !stands.passed && stands.severityScore == 1 && stands.findings.contains("clipped") && stands.findings.contains("tight"));
+        }
+        sub0squad::JudgedShots later(file);   // the validation of the enhanced product
+        CHECK(later.unjudged(all).empty() && !later.standing(all).passed);
+        CHECK_EQ(names(later.unjudged(shots(driven, "another rubric"))), names(all));
+        CHECK_EQ(names(later.unjudged(shots(driven + "check c: PASS\n"))), std::string{});             // another journey's line is not about these
+        std::string smaller = driven;
+        smaller.replace(smaller.find("40 x 40"), 7, "20 x 20");
+        CHECK_EQ(names(later.unjudged(shots(smaller))), std::string{"-view.dark,-view.narrow,"});
+        shoot("drive-a.png", "mended");
+        const auto mended = shots(driven);
+        CHECK_EQ(names(later.unjudged(mended)), std::string{"-a,"});
+        later.judge(later.unjudged(mended), said("VISUAL_VERDICT: pass\n"));
+        CHECK(later.standing(mended).passed && later.standing(mended).findings.contains("tight") && !later.standing(mended).findings.contains("clipped"));
+        CHECK(!later.standing(all).passed && later.unjudged(all).empty());                              // put back as it was, it is as it was judged
+        later.judge(later.failing(all), said("VISUAL_VERDICT: pass\n"));                                // withdrawn when it was disputed
+        CHECK(later.standing(all).passed);
+        // A finding that names no screenshot is about all it was said of, and is asked again of those left when one of them changes; so is a failure that names none.
+        later.judge(all, said("VISUAL_VERDICT: fail\n"));
+        CHECK(!later.standing(all).passed && names(later.failing(all)) == names(all));
+        CHECK_EQ(names(later.unjudged(mended)), std::string{",-b,-view.dark,-view.narrow,"});
+        removeTree(d);
     }
     {   // a journey the check judge corrected is not written back by a later audit; the others are the audit's to write
         const std::string now = R"({"journeys":[{"id":"big","expect":{"domTextContains":["not a number"]}},{"id":"sum","expect":{"domTextContains":["9"]}}]})";

@@ -9,6 +9,7 @@
 #include "sub0squad/run_artefacts.hpp"
 #include "sub0squad/run_record.hpp"
 #include "sub0squad/stance.hpp"
+#include "sub0squad/verdict.hpp"
 
 #include "file_util.hpp"
 #include "json_util.hpp"
@@ -222,9 +223,10 @@ std::vector<RegisteredFinding> registeredFindings(const fs::path& sandbox)
         if (!review) continue;
         if (!record.latest(artefact::acceptance, {review->node})) continue;
         const WorkItem* item = plan ? plan->find(review->node) : nullptr;
+        const auto passed = verdictFromJson(record.text(artefact::verdict, {review->node, held.place.pass}));
         for (const Finding& f : review->findings) {
             // A finding that needs another's files is that owner's to act on, whatever was proposed: it never re-opens the node it was found on.
-            const auto owner = item ? findingOwner(*plan, *item, f) : std::nullopt;
+            const auto owner = item ? findingOwner(*plan, *item, f, passed ? passed->passing : std::vector<std::string>{}) : std::nullopt;
             if (!owner && f.proposed != Disposition::registered) continue;
             const std::string node = owner ? *owner : review->node;
             const std::string key = node + "|" + (f.fingerprint.empty() ? f.text : f.fingerprint);

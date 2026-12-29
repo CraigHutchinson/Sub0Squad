@@ -18,6 +18,8 @@ int gDrives = 0;
 std::string gDriven;   // what every scripted drive says beyond that the page opened
 
 /// The node runner, but for delivery: every check passes, and a drive leaves one screenshot and is counted.
+std::map<std::string, std::string> gShots{{"drive.png", "picture"}};   // what the drive shoots: file and pixels
+
 class ScriptedDrive final : public IRunner
 {
 public:
@@ -34,7 +36,7 @@ public:
         done.passed = 1;
         if (req.drive) {
             ++gDrives;
-            CHECK(sub0platform::writeFile(req.ws.root / "drive.png", "picture").has_value());
+            for (const auto& [file, pixels] : gShots) CHECK(sub0platform::writeFile(req.ws.root / file, pixels).has_value());
             done.driven = std::string{"drive: opened standalone.html (file:)\ndrive: errors: 0, canvases: 0, buttons clicked: 1, domChanged: true\n"} + gDriven;
         }
         return done;
@@ -100,6 +102,30 @@ int main()
         CHECK_EQ(sub0platform::readFileText(d / "product/project-checks.json"), kChecks);
         CHECK(sub0platform::readFileText(d / "validation-report.md").contains("## Round 1\n- Status: **CONVERGED**"));
         CHECK_EQ(gDrives, 1);
+        removeTree(d);
+    }
+    {   // Every validation drives and shoots the whole product, and sends the reviewer only what it has not judged as it is.
+        const fs::path d = enhanced("1");
+        gShots = {{"drive.png", "picture"}, {"drive-a.png", "a"}, {"drive-b.png", "b"}};
+        std::vector<int> sent;
+        std::string asked;
+        fake::Engine engine([&](const fake::Request& r, int) -> fake::Reply {
+            if (!r.all().contains("VISUAL & UX REVIEWER")) return {"CONVERGED"};
+            sent.push_back(r.images);
+            asked = r.all();
+            return {"VISUAL_VERDICT: pass\nVISUAL_FINDING | minor | drive-b.png | a tight margin\n"};
+        });
+        CHECK_EQ(validate(d, engine, "1"), 0);
+        CHECK(sent == std::vector<int>{3} && !asked.contains("are not attached"));
+        CHECK_EQ(validate(d, engine, "1"), 0);
+        CHECK_EQ(sent.size(), std::size_t{1});
+        CHECK(sub0platform::readFileText(d / "validation-report.md").contains("## Final Visual Review\n- **PASS**\n- VISUAL_FINDING | minor | drive-b.png"));
+        gShots["drive-a.png"] = "another a";
+        CHECK_EQ(validate(d, engine, "1"), 0);
+        CHECK(sent == std::vector<int>({3, 1}) && asked.contains("- drive-a.png: ") && !asked.contains("- drive-b.png: ") && asked.contains("other 2 screenshot(s)"));
+        CHECK(sub0platform::readFileText(d / "visual-findings.txt").contains("a tight margin"));
+        CHECK_EQ(gDrives, 1);   // the product is driven, every journey of it, in each validation
+        gShots = {{"drive.png", "picture"}};
         removeTree(d);
     }
     {   // A carried check the enhancement made stale is the check judge's to correct.
