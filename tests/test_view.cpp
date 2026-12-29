@@ -143,7 +143,7 @@ int main()
         CHECK(!agent::projectFiles({}, plan, dir, "dev-a").contains("@decisions/plan.md"));
         recorded::put(dir / "design-brief.md", decideInBrief("# Brief\nshape\n", {"names are lower case"}));
         CHECK(accept(dir, "dev-b", {{"dev-b.py", "def secret(x):\n    return x * 41\n"}}, "dev-b").has_value());
-        recorded::put(dir / "nodes/dev-a/pass-1/referee.json", setAsideJson({{"tests/t.py", "exact timing"}}));
+        recorded::put(dir / "nodes/dev-a/pass-1/gaps.json", setAsideJson({{.file = "tests/t.py", .name = "exact timing", .id = "i", .why = "w"}}));
         recorded::put(dir / "nodes/dev-a/pass-1/gate.txt", "GATE FAIL\n");
         Review earlier;
         earlier.node = "dev-a";

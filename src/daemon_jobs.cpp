@@ -403,8 +403,9 @@ void Daemon::Impl::finalizeWith(const std::string& id, JobState state, const std
         if (const WorkflowRecord* wf = wfStore.find(job->spec.workflow)) {
             const std::filesystem::path attemptDir = WorkflowLayout{std::filesystem::path{wf->spec.sandboxDir}}.passDir(job->spec.item, job->spec.attempt);
             const std::string have = attemptFailureJson(attemptDir);
-            const std::string role = job->spec.role == "gate" ? "gate" : job->spec.role == "agent" ? "agent" : job->spec.role;
-            if (have.find("\"role\":\"" + role + "\"") == std::string::npos)
+            const std::string& role = job->spec.role;
+            const bool ofAttempt = role == "agent" || role == "gate";   // a judge or architect that fails says nothing of why the attempt did
+            if (ofAttempt ? !have.contains("\"role\":\"" + role + "\"") : have.empty())
                 recordAttemptExit(attemptDir, role, std::string{toString(state)} + (finalNote.empty() ? std::string{} : ": " + finalNote) + " (" + job->spec.tool + ")");
         }
     if (job && !job->spec.workflow.empty()) {

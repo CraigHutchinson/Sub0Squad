@@ -111,6 +111,15 @@ public:
         return s.substr(p, e - p);
     }
 
+    /// A loop script (`--loop-script`) whose judge holds the product at fault for the one test the injected defect of `item` fails on its first pass.
+    std::string productFault(const std::string& item)
+    {
+        const auto file = home_ / (item + ".script.json");
+        CHECK(sub0platform::writeFile(file, "{\"schema\":\"loop-script-1\",\"rulings\":{\"" + item +
+                                                "\":{\"1\":{\"rulings\":[{\"case\":1,\"ruling\":\"product\",\"quote\":\"calculator\",\"why\":\"the defect is injected\"}],\"amend\":[]}}}}").has_value());
+        return file.string();
+    }
+
     bool waitState(const std::string& id, const std::string& want, int ms = 15000)
     {
         for (int i = 0; i < ms / 20; ++i) { if (statusField(id, "state") == want) return true; sleepMs(20); }

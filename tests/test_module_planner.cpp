@@ -990,8 +990,8 @@ int main()
         CHECK(record.history(artefact::planReview, {}).front().text.contains("\"outcome\":\"the Design Brief now says: exactly one of three shapes\""));
         removeTree(d);
     }
-    {   // Every finding is an issue of the run for as long as the review reports it: open with what it affects and the plan it was found in, verified by the
-        // first round that no longer says it, open again when it comes back; one still there at the end stays open.
+    {   // Every finding is an issue of the run until something is done about it: open with what it affects and the plan it was found in, verified by the
+        // first round that no longer says it once the brief says otherwise or its card is another; one no revision touched stays open to the end.
         const fs::path d = makeTempDir("module-cards-issues");
         recorded::put(d / "design-brief.md", "Kit: web/app@1\n\nA result has exactly one of two shapes.\n");
         using States = std::map<std::string, sub0canvas::ItemState>;
@@ -1025,10 +1025,10 @@ int main()
         if (before.size() == 4) {
             CHECK(before[0].empty());
             CHECK((before[1] == States{{kUnits, open}, {kShape, open}}));
-            CHECK((before[2] == States{{kUnits, verified}, {kShape, verified}, {kCaller, open}}));
-            CHECK((before[3] == States{{kUnits, open}, {kShape, verified}, {kCaller, verified}}));
+            CHECK((before[2] == States{{kUnits, open}, {kShape, verified}, {kCaller, open}}));
+            CHECK((before[3] == States{{kUnits, open}, {kShape, verified}, {kCaller, open}}));
         }
-        CHECK((states() == States{{kUnits, verified}, {kShape, verified}, {kCaller, verified}, {kName, open}}));
+        CHECK((states() == States{{kUnits, open}, {kShape, verified}, {kCaller, open}, {kName, open}}));
 
         const LoadedRunStore loaded = loadRunStore(d / "store");
         const auto linked = [&](const std::string& text, const std::string& kind) {

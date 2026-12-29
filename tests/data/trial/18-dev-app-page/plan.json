@@ -1,0 +1,122 @@
+{
+ "schema": "plan-4",
+ "task": "Write a tiny calculator as one static web page (HTML, CSS and plain browser JavaScript): two number inputs, buttons for plus, minus, times and divide, and a result line that says 'cannot divide by zero' when the divisor is zero. Keep the arithmetic in its own JavaScript module with node tests.",
+ "kit": "web/app@1",
+ "project": "app",
+ "items": [
+  {
+   "id": "test-app-page",
+   "title": "Browser tests for the calculator page",
+   "goal": "Write browser tests that check the calculator page's labels, ids, operator row, layout, live region, colour contrast in every coloured state, focus outline, pressed-state cue and standalone copy.",
+   "complexity": 1,
+   "card": {
+    "context": "Tests open index.html in the real browser with openPage() and check markup, layout, colours and focus; contrast uses a WCAG luminance helper in the test file.",
+    "contract": "What follows is the contract of `dev-app-page`, which writes `index.html`. You write only `tests/app-page.test.mjs`, the tests of that contract.\n\nMeets R1: plain HTML, CSS and one browser script. Meets R2: two number inputs. Meets R3: four operator buttons. Meets R4: a result line. Head: meta charset utf-8, meta viewport width=device-width initial-scale=1, title Calculator, and one style element. Body: main class=card, containing in this vertical order: label for=a with text first number; input type=number id=a; span id=a-error empty; label for=b with text second number; input type=number id=b; span id=b-error empty; div class=ops role=group aria-label=operation holding four button type=button elements: id=op-plus aria-label=plus aria-pressed=false with text +; id=op-minus aria-label=minus aria-pressed=false with text U+2212; id=op-times aria-label=times aria-pressed=false with text ×; id=op-divide aria-label=divide aria-pressed=false with text ÷; then div id=result aria-live=polite data-state=empty containing span id=result-echo aria-hidden=true with text choose an operation, and span id=result-spoken class=sr-only with text choose an operation. CSS: html and body box-sizing border-box, margin 0, min-width 0; no overflow hidden on html, body or .card. Body font-family system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif. .card width 100%, max-width 28rem, margin 1rem auto, padding 1rem, box-sizing border-box, min-width 0. Inputs width 100%, min-width 0, font-size 1.125rem, font-variant-numeric tabular-nums. .ops display flex, gap 0.5rem, flex-wrap nowrap. Each operator button flex 1 1 0, min-height 44px, min-width 44px, font-size 1.25rem, font-weight 400, font-variant-numeric tabular-nums. Button with aria-pressed=true has a filled background, inverted text and font-weight 700, so the pressed state is shown by weight as well as colour. #result has overflow-wrap anywhere, min-width 0, max-width 100%, font-variant-numeric tabular-nums, min-height 2.5rem. #result[data-state=error] uses the error colour. .sr-only: position absolute, width 1px, height 1px, overflow hidden, clip rect(0 0 0 0), white-space nowrap. :root color-scheme light dark. Light scheme: page background #ffffff, text #1a1a1a, error text #a40000, pressed button background #1a1a1a with text #ffffff. Dark scheme under prefers-color-scheme dark: background #1c1c1e, text #f2f2f2, error text #ff8a80, pressed button background #f2f2f2 with text #1c1c1e. Do not remove the browser focus outline: no outline: none rule anywhere. The last line of body is exactly one script tag: script type=module src=./src/app-controller.js. Add no other script, no inline JavaScript, and no other file link.",
+    "acceptance": [
+     "tests/app-page.test.mjs opens index.html with openPage({ path: 'index.html' }) and asserts page.errors is empty.",
+     "tests/app-page.test.mjs asserts ids a, b, op-plus, op-minus, op-times, op-divide, result, result-echo, result-spoken, a-error, b-error exist.",
+     "tests/app-page.test.mjs asserts labels 'first number' and 'second number' for a and b, both type number.",
+     "tests/app-page.test.mjs asserts operator buttons have names plus, minus, times, divide and text +, U+2212, × and ÷.",
+     "tests/app-page.test.mjs at 360 by 740 asserts the four operator buttons share one top, widths within 1 px, each at least 44 by 44 CSS pixels.",
+     "tests/app-page.test.mjs at width 360 asserts documentElement.scrollWidth is at most clientWidth.",
+     "tests/app-page.test.mjs asserts #result aria-live 'polite', data-state 'empty' at load, and #result-echo and #result-spoken both read 'choose an operation'.",
+     "tests/app-page.test.mjs asserts #result-spoken is visually hidden (width and height at most 1 px) and #result-echo aria-hidden 'true'.",
+     "tests/app-page.test.mjs sets #result-echo to a 200-character unbroken string and asserts its width is at most #result.closest('.card') width, no sideways scroll, overflow-wrap 'anywhere'.",
+     "tests/app-page.test.mjs asserts computed font-variant-numeric of #a, #b and #result-echo includes 'tabular-nums'.",
+     "tests/app-page.test.mjs asserts body text contrast at least 4.5 in light and dark schemes, via Emulation.setEmulatedMedia prefers-color-scheme dark and reload().",
+     "tests/app-page.test.mjs per scheme fills #a with 12, #b with 0, clicks #op-divide, asserts #result-echo contrast at least 4.5 (#a40000 on #ffffff light; #ff8a80 on #1c1c1e dark).",
+     "tests/app-page.test.mjs per scheme clicks #op-times, asserts contrast at least 4.5 (#1a1a1a on #ffffff light; #1c1c1e on #f2f2f2 dark).",
+     "tests/app-page.test.mjs asserts computed color-scheme is 'light dark' in the dark scheme.",
+     "tests/app-page.test.mjs calls page.press('Tab') from load, asserts document.activeElement id 'a' with computed outline-style not 'none'.",
+     "tests/app-page.test.mjs asserts index.html has exactly one script: type module, src ./src/app-controller.js, no inline script.",
+     "tests/app-page.test.mjs opens standalone.html, fills #a with 6 and #b with 7, clicks #op-times, asserts #result-echo reads '6 × 7 = 42'.",
+     "tests/app-page.test.mjs clicks #op-times and asserts computed font-weight of #op-times is at least 600 while unpressed #op-plus is below 600."
+    ],
+    "include": [
+     "index.html"
+    ],
+    "notes": [
+     "Use only the helpers in tests/helpers/browser.mjs; do not start a server.",
+     "Select elements by id or aria-label, never by position.",
+     "Read body background from document.body, or documentElement when body is transparent.",
+     "Compare font-weight as numbers."
+    ],
+    "examples": [
+     "label for #a textContent = 'first number'",
+     "label for #b textContent = 'second number'",
+     "#op-times textContent = '×' and aria-label = 'times' and aria-pressed = 'false' at load",
+     "#op-times after a click: aria-pressed = 'true' and computed font-weight = '700'",
+     "#result at load: data-state = 'empty', #result-echo textContent = 'choose an operation'",
+     "#a-error textContent at load = '' (empty)"
+    ]
+   },
+   "gate": {
+    "minTests": 3,
+    "tests": [
+     "tests/app-page.test.mjs"
+    ]
+   },
+   "files": [
+    "tests/app-page.test.mjs"
+   ],
+   "deps": [],
+   "rev": 1
+  },
+  {
+   "id": "dev-app-page",
+   "title": "Calculator page markup and CSS",
+   "goal": "Write index.html with the calculator card, its CSS and the single module script tag.",
+   "complexity": 2,
+   "card": {
+    "context": "index.html is the only page of the calculator. It holds the two number fields, the four operator buttons and the result line, all with the ids the controller and tests use, and it loads src/app-controller.js. It contains no logic of its own.",
+    "contract": "Write index.html only: plain HTML, one style element, one module script. No other file, no inline script, no other link. Head: meta charset utf-8; meta name viewport content width=device-width, initial-scale=1; title Calculator; one style element with the CSS below. Body, in this order: main class=card containing: label for=a text 'first number'; input type=number id=a; span id=a-error (empty); label for=b text 'second number'; input type=number id=b; span id=b-error (empty); div class=ops role=group aria-label=operation containing four button type=button: id=op-plus aria-label=plus aria-pressed=false text +; id=op-minus aria-label=minus aria-pressed=false text U+2212 (the minus sign character); id=op-times aria-label=times aria-pressed=false text × ; id=op-divide aria-label=divide aria-pressed=false text ÷; then div id=result aria-live=polite data-state=empty containing span id=result-echo aria-hidden=true text 'choose an operation' and span id=result-spoken class=sr-only text 'choose an operation'. The last child of body is exactly: script type=module src=./src/app-controller.js. CSS: html and body box-sizing border-box, margin 0, min-width 0; no overflow hidden on html, body or .card. Body font-family system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif. .card width 100%, max-width 28rem, margin 1rem auto, padding 1rem, box-sizing border-box, min-width 0. Inputs width 100%, min-width 0, font-size 1.125rem, font-variant-numeric tabular-nums. .ops display flex, gap 0.5rem, flex-wrap nowrap. Each operator button flex 1 1 0, min-height 44px, min-width 44px (its only min-width), font-size 1.25rem, font-weight 400, font-variant-numeric tabular-nums. button[aria-pressed=true] has a filled background, inverted text and font-weight 700. #result: overflow-wrap anywhere, min-width 0, max-width 100%, font-variant-numeric tabular-nums, min-height 2.5rem. #result[data-state=error] uses the error text colour. .sr-only: position absolute, width 1px, height 1px, overflow hidden, clip rect(0 0 0 0), white-space nowrap. :root color-scheme light dark. Light: page background #ffffff, text #1a1a1a, error text #a40000, pressed button background #1a1a1a with text #ffffff. Dark, under @media (prefers-color-scheme: dark): background #1c1c1e, text #f2f2f2, error text #ff8a80, pressed button background #f2f2f2 with text #1c1c1e.",
+    "acceptance": [
+     "every test in tests/app-page.test.mjs passes",
+     "index.html contains each of the ids a, b, op-plus, op-minus, op-times, op-divide, result, result-echo, result-spoken, a-error and b-error exactly once.",
+     "R1: index.html has no inline script and one module script with src ./src/app-controller.js, checked by tests/app-page.test.mjs.",
+     "R2: #a and #b are input type number, with visible labels first number and second number, checked by tests/app-page.test.mjs.",
+     "R3: the four buttons have accessible names plus, minus, times and divide, checked by tests/app-page.test.mjs.",
+     "R4: #result has aria-live polite and data-state empty at load, checked by tests/app-page.test.mjs.",
+     "The operator row fits one line at 360 CSS pixels with buttons at least 44 by 44, and the page does not scroll sideways, checked by tests/app-page.test.mjs.",
+     "A 200-character unbroken result wraps inside #result and inside the card, checked by tests/app-page.test.mjs.",
+     "Body text, error text and pressed-button pair each reach contrast at least 4.5 in both schemes, and color-scheme is light dark in the dark scheme, checked by tests/app-page.test.mjs.",
+     "The focus outline is not removed: after Tab, the focused #a has computed outline-style not none, checked by tests/app-page.test.mjs.",
+     "The pressed operator button has computed font-weight 700 while the unpressed ones are 400, so the pressed state is not conveyed by colour alone, checked by tests/app-page.test.mjs.",
+     "The standalone copy built by the harness shows a working calculator, checked by tests/app-page.test.mjs."
+    ],
+    "include": [
+     "tests/app-page.test.mjs"
+    ],
+    "notes": [
+     "The standalone check failed because index.html as last written lacked the ids a, b, op-times and result-echo. Write the whole body so every id in the contract appears as a literal id attribute in index.html, exactly once, on the element named there. Do not generate markup or ids by script.",
+     "Do not create src/app-page.js; the page needs no script of its own.",
+     "Keep all visible text spelt exactly as the contract states.",
+     "Use no double quotes in attribute values; use single quotes or none.",
+     "Do not write any outline: none rule. Do not add a second script tag or a link to any other file.",
+     "Only the operator buttons carry min-width 44px; .ops keeps flex-wrap nowrap so the row stays on one line."
+    ],
+    "examples": [
+     "label for #a textContent = 'first number'",
+     "label for #b textContent = 'second number'",
+     "#op-times textContent = '×' and aria-label = 'times' and aria-pressed = 'false' at load",
+     "#op-times after a click: aria-pressed = 'true' and computed font-weight = '700'",
+     "#result at load: data-state = 'empty', #result-echo textContent = 'choose an operation'",
+     "#a-error textContent at load = '' (empty)"
+    ]
+   },
+   "gate": {
+    "minTests": 1,
+    "tests": [
+     "tests/app-page.test.mjs"
+    ]
+   },
+   "files": [
+    "index.html"
+   ],
+   "deps": [
+    "test-app-page"
+   ],
+   "rev": 3
+  }
+ ]
+}

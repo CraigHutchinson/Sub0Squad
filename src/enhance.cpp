@@ -196,10 +196,13 @@ std::vector<RegisteredFinding> registeredFindings(const fs::path& sandbox)
         for (const WorkItem& item : plan->items)
             for (const auto& [path, by] : acceptedBy(sandbox, item.id))
                 if (by == "validator") repaired.insert(path);
-    // The gaps the harness itself made: tests it set aside, on a near pass or after a blind check. Asking for one back fails as it did (calc-haiku-full-18).
-    std::vector<std::pair<std::string, std::string>> setAside;
-    for (const auto kind : {artefact::gaps, artefact::referee})
-        for (const ArtefactRevision& held : record.everything(kind)) std::ranges::copy(setAsideIn(held.text), std::back_inserter(setAside));
+    // The gaps the harness itself made: tests it set aside. Asking for one back fails as it did (calc-haiku-full-18, -20).
+    std::vector<SetAside> setAside;
+    for (const ArtefactRevision& held : record.everything(artefact::gaps)) std::ranges::copy(setAsideIn(held.text), std::back_inserter(setAside));
+    const auto ofItsFile = [&](const std::string& node, const std::string& file) {   // it writes the test file, or is judged by that one alone
+        const WorkItem* item = plan ? plan->find(node) : nullptr;
+        return item && (std::ranges::contains(item->files, file) || (item->gate.tests.size() == 1 && item->gate.tests.front() == file));
+    };
     const auto add = [&](RegisteredFinding found, const ArtefactPlace& raisedAt, bool concern) {
         const int accepted = acceptedPassIn(record.text(artefact::acceptance, {raisedAt.node}));
         found.elsewhere = accepted > 0 && raisedAt.pass != accepted;
@@ -207,9 +210,9 @@ std::vector<RegisteredFinding> registeredFindings(const fs::path& sandbox)
         if (concern && !found.files.empty() && std::ranges::includes(repaired, found.files)) found.elsewhere = true;
         // The author of the accepted pass had the files in hand and delivered them: what it says of them is no second request for them.
         const WorkItem* own = plan ? plan->find(found.node) : nullptr;
-        // It names the test, or it misses evidence in a file that a test was taken out of.
-        if (found.recordOnly.empty() && std::ranges::any_of(setAside, [&](const auto& test) {
-                return found.text.contains(test.second) || (found.joins && own && std::ranges::contains(own->files, test.first));
+        // It is about the test, by its title, number or lines, or it misses evidence in a file that a test was taken out of.
+        if (found.recordOnly.empty() && std::ranges::any_of(setAside, [&](const SetAside& test) {
+                return test.meantBy(found.text + " " + found.anchor, ofItsFile(raisedAt.node, test.file)) || (found.joins && own && std::ranges::contains(own->files, test.file));
             }))
             found.recordOnly = "the harness set that test aside as a known gap";
         if (concern && found.recordOnly.empty() && found.node == raisedAt.node && accepted > 0 && raisedAt.pass == accepted && own &&

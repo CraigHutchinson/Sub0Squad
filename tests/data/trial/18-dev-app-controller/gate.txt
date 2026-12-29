@@ -1,0 +1,3 @@
+GATE FAIL: 1 of 18 tests failed
+FAIL 17 - a typed comma in the first field is reported as a plain decimal error: S0Q-MISUSE: page.fill: the number field #a keeps "15" of "1,5": no one can type that text into it
+Next: repair only what these failures name; the rest passes.

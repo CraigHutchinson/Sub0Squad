@@ -1,0 +1,3 @@
+GATE FAIL: 1 of 30 tests failed
+FAIL 16 - 1e400 in the first field says too large to show and keeps the prompt: not true within 3000 ms: () => document.getElementById('first-hint').textContent === 'too large to show' | the page: /index.html; page errors: none; console: nothing; scripts loaded: /src/app-main.js, /src/app-arith.js, /src/app-fields.js, /src/app-opsel.js, /src/app-keys.js, /src/app-result.js; #first-hint holds "not a number"
+Next: repair only what these failures name; the rest passes.

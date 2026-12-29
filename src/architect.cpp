@@ -18,6 +18,7 @@
 #include "sub0squad/division.hpp"
 #include "sub0squad/event_channel.hpp"
 #include "sub0squad/run_store.hpp"
+#include "sub0squad/kit_gate.hpp"
 #include "sub0squad/kit_snapshot.hpp"
 #include "sub0squad/last_verdict.hpp"
 #include "sub0squad/plan.hpp"
@@ -33,6 +34,7 @@
 #include <algorithm>
 #include <map>
 #include <optional>
+#include <regex>
 #include <set>
 #include <cstdio>
 #include <cstdlib>
@@ -90,19 +92,17 @@ std::string examplesText(const WorkCard& c)
     return out.empty() ? out : "Examples:\n" + out;
 }
 
-/// The item's whole card, so that whoever may replace a field has read it. `withNotes` is false for the blind referee only: a note may say what the code gave.
-std::string cardText(const WorkItem& it, bool withNotes = true)
+/// The item's whole card, so that whoever may replace a field has read it.
+std::string cardText(const WorkItem& it)
 {
     std::ostringstream o;
     o << "Item '" << it.id << "' (" << toString(workOf(it)) << "): " << it.goal << "\nFiles: ";
     for (std::size_t i = 0; i < it.files.size(); ++i) o << (i ? ", " : "") << it.files[i];
     o << "\nContext: " << it.card.context << "\nContract:\n" << it.card.contract << "\nAcceptance:\n";
     for (const auto& a : it.card.acceptance) o << "- " << a << "\n";
-    if (withNotes) {
-        o << "Notes:\n";
-        for (const auto& note : it.card.notes) o << "- " << note << "\n";
-        if (it.card.notes.empty()) o << "(none)\n";
-    }
+    o << "Notes:\n";
+    for (const auto& note : it.card.notes) o << "- " << note << "\n";
+    if (it.card.notes.empty()) o << "(none)\n";
     o << examplesText(it.card);
     return o.str();
 }
@@ -227,6 +227,124 @@ std::string cardRoom(const WorkCard& card)
     return "\n" + renderPrompt("architect/card-room", {{"tokens", std::to_string(card.estimatedTokens())}, {"examples", std::to_string(examples / 4)}, {"limit", std::to_string(Plan::kCardBudgetTokens)}}) + "\n";
 }
 
+/// The edits a ruling asks for, made in the brief and the design and recorded. "" when they are, else why the reply is refused.
+std::string amendDocuments(const fs::path& dir, const Plan& plan, const std::vector<std::string>& edits)
+{
+    if (edits.empty()) return {};
+    std::string cards;
+    for (const auto& item : plan.items) cards += cardText(item) + "\n";
+    const DesignTexts held{.brief = readArtefact(dir, artefact::designBrief, {}), .design = readArtefact(dir, artefact::design, {})};
+    const Ruling ruling = amendByRuling(held, edits, cards);
+    if (!ruling.refused.empty()) {
+        std::string why = "an amendment was not made:";
+        for (const auto& one : ruling.refused) why += "\n- " + one;
+        return why;
+    }
+    if (ruling.texts.brief != held.brief && !keepArtefact(dir, artefact::designBrief, {}, ruling.texts.brief, "architect")) return "the amended brief could not be recorded";
+    if (ruling.texts.design != held.design && !keepArtefact(dir, artefact::design, {}, ruling.texts.design, "architect")) return "the amended design could not be recorded";
+    return {};
+}
+
+/// What a judge may quote from: the request, both cards, the kit's facts and what was observed of each case.
+std::string trialEvidence(const Plan& plan, const WorkItem& it, const KitManifest& kit, const std::vector<TrialCase>& cases)
+{
+    std::string out = "# The request\n" + plan.task + "\n\n# The card the code is written to\n" + cardText(it);
+    std::set<std::string> shown;
+    for (const TrialCase& one : cases)
+        if (const WorkItem* tests = plan.find(one.testsItem); tests && shown.insert(tests->id).second) out += "\n# The card the tests are written to\n" + cardText(*tests);
+    out += "\n# The kit\n" + kitBrief(kit) + "\n" + kit.facts + "\n" + suppliedView(kit, SuppliedDetail::signatures, kSuppliedRoom) + "\n";
+    for (std::size_t n = 0; n < cases.size(); ++n) {
+        const FailedTest& f = cases[n].failure;
+        out += "\n# Case " + std::to_string(n + 1) + ": observed in " + f.file + (f.line > 0 ? ":" + std::to_string(f.line) : "") + "\n" + f.message + "\n";
+        if (!f.expected.empty() || !f.actual.empty()) out += "the test expected " + f.expected + " but the code gave " + f.actual + "\n";
+    }
+    return out;
+}
+
+/// All a judge reads: the evidence, the tests, what the author said, and the draft in `room` characters.
+std::string trialText(const fs::path& dir, const Plan& plan, const WorkItem& it, int pass, const KitManifest& kit, const std::vector<TrialCase>& cases, std::size_t room)
+{
+    std::string out = trialEvidence(plan, it, kit, cases);
+    std::set<std::string> shown;
+    for (std::size_t n = 0; n < cases.size(); ++n) {
+        out += "\n# Case " + std::to_string(n + 1) + ": the test\n";
+        if (!cases[n].test.helpers.empty() && shown.insert(cases[n].test.helpers).second) out += "What it uses of its file:\n" + cases[n].test.helpers + "\n";
+        out += cases[n].test.text;
+    }
+    if (const std::string concerns = readArtefact(dir, artefact::concerns, {it.id, pass}); !concerns.empty()) out += "\n# What the author of the draft said\n" + fitText(concerns, room / 4) + "\n";
+    for (const auto& file : it.files) out += "\n# The draft: " + file + "\n" + fitText(slurp(WorkflowLayout{dir}.passDir(it.id, pass) / "out" / file), room / it.files.size()) + "\n";
+    return out + "\nRule on each case.";
+}
+
+/// What the kit's own check finds wrong with `text` as `file` of the item's workspace, one line each.
+std::string checkOf(const fs::path& dir, const WorkItem& it, int pass, const std::string& file, const std::string& text)
+{
+    const fs::path candidate = WorkflowLayout{dir}.passDir(it.id, pass) / "trial";
+    std::string out;
+    if (writeFile(candidate / file, text)) {
+        GateRequest check;
+        check.workflowDir = dir;
+        check.itemId = it.id;
+        check.attempt = pass;
+        check.candidateDir = candidate;
+        for (const Diagnostic& found : runPrecheck(check)) out += found.message + "\n";
+    }
+    (void)sub0platform::removeTree(candidate);
+    return out;
+}
+
+/// "" or why the cards may not be changed by `edits`: the plan must stand with them, a line that names an obligation still name it, and the request's own words stay.
+std::string cardEditsProblem(const fs::path& dir, const Plan& plan, const std::vector<std::string>& edits)
+{
+    if (edits.empty()) return {};
+    for (const auto& edit : edits) {
+        const std::string from = edit.substr(0, std::min(edit.rfind(" | "), edit.size()));
+        if (plan.task.contains(from)) return "the request itself says \"" + from + "\": a card may not say otherwise";
+    }
+    static const std::regex kObligation{R"(\bR[0-9]+\b)"};
+    const auto named = [](const std::string& line) { return std::set<std::string>{std::sregex_token_iterator{line.begin(), line.end(), kObligation}, {}}; };
+    Plan amended = plan;
+    amendCards(amended, edits);
+    bool changed = false;
+    for (std::size_t i = 0; i < plan.items.size(); ++i) {
+        const WorkCard &was = plan.items[i].card, &now = amended.items[i].card;
+        changed = changed || cardText(plan.items[i]) != cardText(amended.items[i]);
+        for (std::size_t n = 0; n < was.acceptance.size(); ++n)
+            if (named(was.acceptance[n]) != named(now.acceptance[n])) return "an edit drops an `R<n>` of the line \"" + was.acceptance[n] + "\"";
+        if (named(was.contract) != named(now.contract)) return "an edit drops an `R<n>` of the contract of '" + plan.items[i].id + "'";
+    }
+    if (!changed) return "no card holds the words an edit quotes";
+    if (const auto ok = amended.validate(); !ok) return ok.error();
+    if (const auto held = validateAgainstSnapshot(amended, dir); !held) return held.error();
+    return {};
+}
+
+/// A judge's reply on the trial of a pass, checked and recorded: the rulings (`referee.json`), and the edits of the cards as the contract revision they are.
+/// What was ruled, a line a test, or why the reply is refused.
+std::expected<std::string, std::string> ruleOnTrial(const fs::path& dir, const Plan& plan, const WorkItem& it, int pass, const KitManifest& kit, const std::vector<TrialCase>& cases,
+                                                    const std::string& reply)
+{
+    const auto judged = judgementFromReply(reply, cases, trialEvidence(plan, it, kit, cases));
+    if (!judged) return std::unexpected(judged.error());
+    std::string said;
+    for (std::size_t n = 0; n < cases.size(); ++n) {
+        const TestRuling& r = judged->rulings[n];
+        if (!r.test.empty())   // a test that cannot be read would fail every draft: the fault it was given to mend, made worse
+            if (const std::string wrong = checkOf(dir, it, pass, r.file, replaceTest(cases[n].source, r.name, r.test)); !wrong.empty() && checkOf(dir, it, pass, r.file, cases[n].source).empty())
+                return std::unexpected("case " + std::to_string(n + 1) + ": the corrected test cannot be read: " + wrong);
+        said += "'" + r.name + "': " + r.ruling + ": " + r.why + " (\"" + r.quote + "\")\n";
+    }
+    if (const std::string problem = cardEditsProblem(dir, plan, judged->amends); !problem.empty()) return std::unexpected(problem);
+    if (const std::string unmade = amendDocuments(dir, plan, judged->amends); !unmade.empty()) return std::unexpected(unmade);
+    if (!judged->amends.empty()) {
+        ContractChange change = cardRevision(it.id, pass, {}, fitText(said, 1900));
+        change.amends = judged->amends;
+        if (!keepArtefact(dir, artefact::contract, {it.id, pass}, toJson(change), "architect")) return std::unexpected("the amended cards could not be recorded");
+    }
+    if (!keepArtefact(dir, artefact::referee, {it.id, pass}, toJson(*judged), "architect")) return std::unexpected("the rulings could not be recorded");
+    return said;
+}
+
 std::string joined(const std::vector<std::string>& lines)
 {
     std::string out;
@@ -264,6 +382,16 @@ int runMockArchitect(const std::vector<std::string>& args)
         if (!keepArtefact(dir, artefact::contract, {itemId, attempt}, toJson(change), "architect")) return 1;
         if (!publishDecision(change.decision, change.answer)) return 1;
         std::println("mock parent {} the request of '{}'", change.decision, itemId);
+        return 0;
+    }
+    if (mode == "referee") {   // the loop script's ruling, held to what a model's is
+        const auto script = readLoopScript(dir);
+        const std::string* scripted = script ? script->ruling(itemId, attempt) : nullptr;
+        const auto kit = kitOfItem(dir, *plan, itemId);
+        if (!scripted || !kit) { std::println(stderr, "mock-architect: {}", !script ? script.error() : !kit ? kit.error() : "no ruling is scripted for '" + itemId + "' pass " + std::to_string(attempt)); return 1; }
+        const auto said = ruleOnTrial(dir, *plan, it, attempt, *kit, trialOf(dir, *plan, it, attempt, {}).unjudged, *scripted);
+        if (!said) { std::println(stderr, "mock-architect: the scripted ruling is refused: {}", said.error()); return 3; }
+        std::print("{}", *said);
         return 0;
     }
     if (mode == "repair-review") {
@@ -345,24 +473,7 @@ static int llmArchitect(const std::vector<std::string>& args)
     // What a ruling on a contract may put right: the documents the plan was written to, shown so the words can be quoted, and every card that repeats them.
     const std::string designBriefText = mode == "answer" || mode == "revise" ? readArtefact(dir, artefact::designBrief, {}) : std::string{};
     const std::string shownBrief = designBriefText.empty() ? std::string{} : "\n# Design Brief\n" + fitText(designBriefText, windowRoom(engine->contextTokens, 4)) + "\n";
-    // "" when the ruling's edits are made (and recorded), else why the reply is refused.
-    const auto amendDocuments = [&](const std::vector<std::string>& edits) -> std::string {
-        if (edits.empty()) return {};
-        std::string cards;
-        for (const auto& item : plan->items) cards += cardText(item) + "\n";
-        const DesignTexts held{.brief = readArtefact(dir, artefact::designBrief, {}), .design = readArtefact(dir, artefact::design, {})};
-        const Ruling ruling = amendByRuling(held, edits, cards);
-        if (!ruling.refused.empty()) {
-            std::string why = "an amendment was not made:";
-            for (const auto& one : ruling.refused) why += "\n- " + one;
-            return why;
-        }
-        if (ruling.texts.brief != held.brief && !keepArtefact(dir, artefact::designBrief, {}, ruling.texts.brief, "architect")) return "the amended brief could not be recorded";
-        if (ruling.texts.design != held.design && !keepArtefact(dir, artefact::design, {}, ruling.texts.design, "architect")) return "the amended design could not be recorded";
-        return {};
-    };
-    std::vector<DisputedValue> disputed;
-    std::vector<std::pair<std::string, std::string>> roundedOnly;
+    std::vector<TrialCase> cases;
     std::string system, user, divisionEvidence;
     if (mode == "repair-review") {
         system = renderPrompt("architect/repair-review-system");
@@ -430,28 +541,10 @@ static int llmArchitect(const std::vector<std::string>& args)
             if (shown.insert(file).second) appendEvidence("Declared input " + file, workspaceFile(file));
         appendEvidence("Pinned kit brief and instrument facts", kitBrief(*kit) + "\n" + kit->facts + "\n" + suppliedView(*kit, SuppliedDetail::signatures, kSuppliedRoom));
     } else if (mode == "referee") {
-        std::vector<std::string> testFiles;
-        std::string testsFrom;
-        for (const auto& dep : it.deps)
-            if (const WorkItem* tests = plan->find(dep); tests && workOf(*tests) == Work::tests) { testFiles = tests->files; testsFrom = dep; break; }
-        std::string cases;
-        std::vector<std::pair<std::string, std::string>> rounded;
-        for (auto& v : disputedValues(readArtefact(dir, artefact::verdict, {itemId, attempt}), testFiles)) {
-            if (onlyRounding(v)) { rounded.emplace_back(v.file, v.name); continue; }
-            const std::string blind = blindCase(acceptedText(dir, testsFrom, v.file).value_or(std::string{}), v);
-            if (blind.empty()) continue;
-            cases += "\nCase " + std::to_string(disputed.size() + 1) + ":\n" + blind;
-            disputed.push_back(std::move(v));
-        }
-        roundedOnly = rounded;
-        if (disputed.empty() && !rounded.empty()) {   // nothing to ask
-            if (!ruled(artefact::referee, setAsideJson(rounded))) return 1;
-            std::println("rounding={}", rounded.size());
-            return 0;
-        }
-        if (disputed.empty()) { std::println(stderr, "llm-architect: attempt {} of '{}' disputes no value", attempt, itemId); return 1; }
+        cases = trialOf(dir, *plan, it, attempt, {}).unjudged;
+        if (cases.empty()) { std::println(stderr, "llm-architect: pass {} of '{}' puts no test on trial", attempt, itemId); return 1; }
         system = renderPrompt("architect/referee-system");
-        user = cardText(it, false) + cases;
+        user = trialText(dir, *plan, it, attempt, *kit, cases, windowRoom(engine->contextTokens, 4));
     } else if (mode == "decompose") {
         system = renderPrompt(flexible ? "architect/flexible-decompose-system" : "architect/decompose-system", {{"kit", flexible ? kit->id.str() : plan->kit}, {"testSuffix", tsuffix}, {"kitText", describeKit(*kit)}, {"cardBudget", std::to_string(Plan::kCardBudgetTokens)}});
         user = cardText(it) + (failure.empty() ? "" : "\nFailures so far:\n" + failure + "\n") + builtText;
@@ -520,28 +613,11 @@ static int llmArchitect(const std::vector<std::string>& args)
             return 0;
         }
         else if (mode == "referee") {
-            std::vector<std::string> values;
-            try {
-                json::withObject(json, [&](simdjson::ondemand::object& obj) {
-                    for (auto f : obj)
-                        if (json::keyOf(f) == "values")
-                            for (auto v : f.value().get_array()) values.emplace_back(simdjson::to_json_string(v.value()).value());
-                });
-            } catch (const simdjson::simdjson_error&) { values.clear(); }
-            if (values.size() != disputed.size()) error = "\"values\" must hold one string for each of the " + std::to_string(disputed.size()) + " cases";
+            const auto said = ruleOnTrial(dir, *plan, it, attempt, *kit, cases, json);
+            if (!said) error = said.error();
             else {
-                // Set aside only where the blind answer is the code's: an answer that is the test's, or neither, leaves the test as it is.
-                std::vector<std::pair<std::string, std::string>> aside = roundedOnly;
-                std::string said;
-                for (std::size_t n = 0; n < disputed.size(); ++n) {
-                    const DisputedValue& v = disputed[n];
-                    const bool wrong = sameValue(values[n], v.actual) && !sameValue(values[n], v.expected);
-                    said += "'" + v.name + "': the test expects " + v.expected + ", the code gives " + v.actual + ", the blind answer is " + values[n] + (wrong ? ": set aside\n" : ": kept\n");
-                    if (wrong) aside.emplace_back(v.file, v.name);
-                }
-                calls.verdict(call, said);
-                if (!ruled(artefact::referee, setAsideJson(aside))) return 1;
-                std::print("{}", said);
+                calls.verdict(call, *said);
+                std::print("{}", *said);
                 return 0;
             }
         }
@@ -590,7 +666,7 @@ static int llmArchitect(const std::vector<std::string>& args)
             else if (answer.empty()) error = "\"answer\" is missing: tell the tester what was decided and why";
             else if (include && !changes && amends.empty()) error = renderPrompt("architect/include-no-field");
             else if (const std::string problem = include ? cardProblem(*plan, dir, change) : std::string{}; !problem.empty()) error = problem;
-            else if (const std::string unmade = amendDocuments(amends); !unmade.empty()) error = unmade;
+            else if (const std::string unmade = amendDocuments(dir, *plan, amends); !unmade.empty()) error = unmade;
             else {
                 std::string reply = answer;
                 for (const auto& one : amends) reply += "\nAmended (old | new): " + one;
@@ -609,7 +685,7 @@ static int llmArchitect(const std::vector<std::string>& args)
             auto change = contractChangeFromReply(json);
             if (!change) error = change.error();
             else if (const std::string problem = change->decision == "revised" ? revisionProblem(*plan, dir, itemId, change->changes) : std::string{}; !problem.empty()) error = problem;
-            else if (const std::string unmade = amendDocuments(change->amends); !unmade.empty()) error = unmade;
+            else if (const std::string unmade = amendDocuments(dir, *plan, change->amends); !unmade.empty()) error = unmade;
             else {
                 change->node = itemId;
                 change->pass = attempt;

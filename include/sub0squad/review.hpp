@@ -128,6 +128,7 @@ struct LoopScript
     PerPass<Review> reviews, panel2;
     PerPass<Arbitration> arbitrations;
     PerPass<std::map<std::string, FieldChange>> revisions;     ///< by revisable path (`revisablePaths()`)
+    PerPass<std::string> rulings;                              ///< a judge's reply on the tests on trial at the pass (referee.hpp), as JSON
     bool operator==(const LoopScript&) const = default;
 
     [[nodiscard]] const std::string* author(std::string_view node, int pass) const { return at(authors, node, pass); }
@@ -136,6 +137,7 @@ struct LoopScript
     [[nodiscard]] const Review* secondReview(std::string_view node, int pass) const { return at(panel2, node, pass); }
     [[nodiscard]] const Arbitration* arbitration(std::string_view node, int pass) const { return at(arbitrations, node, pass); }
     [[nodiscard]] const std::map<std::string, FieldChange>* revision(std::string_view node, int pass) const { return at(revisions, node, pass); }
+    [[nodiscard]] const std::string* ruling(std::string_view node, int pass) const { return at(rulings, node, pass); }
 
 private:
     template <class T> static const T* at(const PerPass<T>& m, std::string_view node, int pass)

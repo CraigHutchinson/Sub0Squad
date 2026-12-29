@@ -1,0 +1,6 @@
+GATE FAIL: 2 of 9 tests failed
+FAIL 2 - 1e400 in second shows "too large to show", is visible, and marks second invalid: Expected values to be strictly equal: | + actual - expected | + 'not a number' | - 'too large to show'
+  the test expected too large to show but the code gave not a number (app-fields.test.mjs:63)
+FAIL 4 - clearing second after 1e400 hides its hint, empties it, and removes its aria state: Expected values to be strictly equal: | + actual - expected | + 'not a number' | - 'too large to show'
+  the test expected too large to show but the code gave not a number (app-fields.test.mjs:85)
+Next: fix the first failure above, then the next.

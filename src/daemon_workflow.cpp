@@ -178,23 +178,13 @@ void Daemon::Impl::executeWorkflowAction(const std::string& wfId, const Workflow
             logf("workflow %s: '%s' now waits for %s, which its tests import", wfId.c_str(), a.item.c_str(), a.note.c_str());
             break;
         }
-        case WorkflowAction::Kind::setAside: {
-            const WorkflowRecord* wf = wfStore.find(wfId);
-            if (!wf) break;
-            const WorkflowLayout layout{std::filesystem::path{wf->spec.sandboxDir}};
-            const std::filesystem::path pass = layout.passDir(a.fromItem, a.attempt);
-            // "failing": every test the pass's verdict names, when a near pass is taken with gaps; else the ones the blind check settled.
-            const auto aside = a.note == "failing" ? failingTestsIn(readArtefact(layout.dir, artefact::verdict, {a.fromItem, a.attempt})) : setAsideIn(readArtefact(layout.dir, artefact::referee, {a.fromItem, a.attempt}));
-            if (a.note == "failing") handOver(layout.dir, artefact::gaps, {a.fromItem, a.attempt}, setAsideJson(aside));
-            for (const auto& [file, name] : aside) {
-                const std::filesystem::path sandbox{wf->spec.sandboxDir};
-                if (const auto test = acceptedText(sandbox, a.item, file))
-                    (void)amendAccepted(sandbox, a.item, file, skipTest(*test, name), "harness");
-                logf("workflow %s: test '%s' of '%s' set aside for '%s' (%s)", wfId.c_str(), name.c_str(), a.item.c_str(), a.fromItem.c_str(), a.note == "failing" ? "a known gap: nothing left to try" : "a blind check or rounding showed it wrong");
-            }
-            if (a.note != "failing") (void)sub0platform::writeFile(pass / "referee-applied", "");
+        case WorkflowAction::Kind::setAside:
+        case WorkflowAction::Kind::amendTests:
+            if (const auto* wf = wfStore.find(wfId))
+                for (const std::string& line : a.kind == WorkflowAction::Kind::setAside ? applySetAside(wf->spec.sandboxDir, a.item, a.fromItem, a.attempt, a.note)
+                                                                                       : applyRulings(wf->spec.sandboxDir, a.item, a.fromItem, a.attempt))
+                    logf("workflow %s: %s", wfId.c_str(), line.c_str());
             break;
-        }
         case WorkflowAction::Kind::writeDispute: {
             const WorkflowRecord* wf = wfStore.find(wfId);
             if (!wf) break;

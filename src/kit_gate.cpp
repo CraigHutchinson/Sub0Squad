@@ -26,6 +26,7 @@
 #include "sub0squad/node.hpp"
 #include "sub0squad/plan_checks.hpp"
 #include "sub0squad/qa.hpp"
+#include "sub0squad/referee.hpp"
 #include "sub0squad/review.hpp"
 #include "sub0squad/sandbox.hpp"
 #include "sub0squad/surface.hpp"
@@ -905,6 +906,10 @@ void writeReport(const Plan& plan, const KitManifest& kit, const Delivery& deliv
         md += " |\n";
     }
     md += "\n## Verification\n\n" + delivery.verification + "\n";
+    std::string gaps;
+    for (const auto& it : plan.items)
+        for (const SetAside& gap : openGaps(workflowDir, plan, it.id)) gaps += "- `" + gap.name + "` (" + gap.file + ", checks " + it.id + "): " + gap.why + "\n";
+    if (!gaps.empty()) md += "\n## Known gaps\n\nThese tests were set aside, so nothing checks what they cover:\n" + gaps;
     if (!delivery.capture.empty()) {
         writeFile(workflowDir / "capture.txt", delivery.capture);
         md += "\n## The app's screen (capture)\n\n```\n" + delivery.capture + (delivery.capture.ends_with('\n') ? "" : "\n") + "```\n";

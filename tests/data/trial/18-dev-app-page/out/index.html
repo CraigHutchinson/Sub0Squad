@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang='en'>
+<head>
+<meta charset='utf-8'>
+<meta name='viewport' content='width=device-width, initial-scale=1'>
+<title>Calculator</title>
+<style>
+:root {
+  color-scheme: light dark;
+}
+
+html,
+body {
+  box-sizing: border-box;
+  margin: 0;
+  min-width: 0;
+}
+
+body {
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  background-color: #ffffff;
+  color: #1a1a1a;
+}
+
+.card {
+  width: 100%;
+  max-width: 28rem;
+  margin: 1rem auto;
+  padding: 1rem;
+  box-sizing: border-box;
+  min-width: 0;
+}
+
+label {
+  display: block;
+  margin-top: 0.75rem;
+}
+
+input {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  margin-top: 0.25rem;
+  font-size: 1.125rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.ops {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: nowrap;
+  margin-top: 0.75rem;
+}
+
+.ops button {
+  flex: 1 1 0;
+  min-width: 44px;
+  min-height: 44px;
+  font-family: inherit;
+  font-size: 1.25rem;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  color: inherit;
+  background-color: transparent;
+  border: 1px solid currentColor;
+  border-radius: 0.375rem;
+  cursor: pointer;
+}
+
+.ops button[aria-pressed='true'] {
+  background-color: #1a1a1a;
+  color: #ffffff;
+  font-weight: 700;
+}
+
+#result {
+  margin-top: 0.75rem;
+  min-height: 2.5rem;
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+
+#result[data-state='error'] {
+  color: #a40000;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+@media (prefers-color-scheme: dark) {
+  body {
+    background-color: #1c1c1e;
+    color: #f2f2f2;
+  }
+
+  .ops button[aria-pressed='true'] {
+    background-color: #f2f2f2;
+    color: #1c1c1e;
+  }
+
+  #result[data-state='error'] {
+    color: #ff8a80;
+  }
+}
+</style>
+</head>
+<body>
+<main class='card'>
+<label for='a'>first number</label>
+<input type='number' id='a'>
+<span id='a-error'></span>
+<label for='b'>second number</label>
+<input type='number' id='b'>
+<span id='b-error'></span>
+<div class='ops' role='group' aria-label='operation'>
+<button type='button' id='op-plus' aria-label='plus' aria-pressed='false'>+</button>
+<button type='button' id='op-minus' aria-label='minus' aria-pressed='false'>&minus;</button>
+<button type='button' id='op-times' aria-label='times' aria-pressed='false'>&times;</button>
+<button type='button' id='op-divide' aria-label='divide' aria-pressed='false'>&divide;</button>
+</div>
+<div id='result' aria-live='polite' data-state='empty'><span id='result-echo' aria-hidden='true'>choose an operation</span><span id='result-spoken' class='sr-only'>choose an operation</span></div>
+</main>
+<script type='module' src='./src/app-controller.js'></script>
+</body>
+</html>

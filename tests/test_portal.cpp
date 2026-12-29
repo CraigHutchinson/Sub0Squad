@@ -789,7 +789,7 @@ int main(int argc, char** argv)
         recorded::put(layout.passDir("engine", 1) / "verdict.json", R"({"status":"fail","passed":0,"failed":1})");
         recorded::put(layout.passDir("engine", 2) / "gate.txt", "GATE PASS\n2/2 tests passed\n");
         recorded::put(layout.passDir("engine", 2) / "verdict.json", R"({"status":"pass","passed":2,"failed":0})");
-        recorded::put(layout.passDir("engine", 2) / "gaps.json", R"({"setAside":[{"file":"tests/engine.test.mjs","name":"exact frame timing"}]})");
+        recorded::put(layout.passDir("engine", 2) / "gaps.json", R"({"setAside":[{"file":"tests/engine.test.mjs","name":"exact frame timing","id":"i","why":"it cannot pass"}]})");
         recorded::put(sb / "drive.txt", "PASS 3/3 journeys\n");
         recorded::put(sb / "validation-report.md", "# Validation Report\nAll visual checks passed.\n");
         recorded::put(sb / "project-checks.json", R"({"checks":[{"id":"boot","pass":true}]})");

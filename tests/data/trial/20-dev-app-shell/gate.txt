@@ -1,0 +1,4 @@
+GATE FAIL: 1 of 19 tests failed
+FAIL 19 - the standalone copy shows the prompt and an empty result, and runs no module: the controls module ran and focused the first field
+  the test expected first but the code gave first (app-shell.test.mjs:464)
+Next: repair only what these failures name; the rest passes.

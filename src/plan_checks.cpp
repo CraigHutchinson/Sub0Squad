@@ -1449,6 +1449,35 @@ bool standsIn(const PlanFinding& finding, const Plan& judged, const Plan& earlie
     return found;
 }
 
+std::vector<PlanFinding> stillOpen(const std::vector<PlanFinding>& before, const std::vector<PlanFinding>& now, const Plan& judged, const Plan& earlier,
+                                   const std::vector<Overruled>& overruled, std::string_view disputes)
+{
+    std::vector<PlanFinding> out;
+    std::ranges::copy_if(now, std::back_inserter(out), &PlanFinding::needsWork);
+    const auto untouched = [&](const std::string& id) {
+        const WorkItem *is = judged.find(id), *was = earlier.find(id);
+        if (!is || !was) return !is && !was && judged.toJson() == earlier.toJson();   // no one card: the plan as a whole
+        return is->files == was->files && is->card.context == was->card.context && is->card.contract == was->card.contract && is->card.acceptance == was->card.acceptance &&
+               is->card.notes == was->card.notes && is->card.examples == was->card.examples;
+    };
+    const auto disputed = [&](const PlanFinding& f) {
+        std::istringstream lines{std::string{disputes}};
+        for (std::string line; std::getline(lines, line);) {
+            const std::string said = line.substr(std::min(line.find(": "), line.size()));   // past the author
+            for (auto colon = said.find(": ", 1); colon != std::string::npos; colon = said.find(": ", colon + 1))   // the finding may hold a colon of its own
+                if (sameMatter(said.substr(2, colon - 2), f.text)) return true;
+        }
+        return false;
+    };
+    for (const PlanFinding& f : before) {
+        const auto same = [&](const PlanFinding& other) { return other.item == f.item && sameMatter(other.text, f.text); };
+        if (std::ranges::any_of(out, same) || overruledBefore(overruled, f) != overruled.end() || f.outcome.contains("now says")) continue;
+        if (disputed(f)) continue;
+        if (standsIn(f, judged, earlier) || untouched(f.item)) out.push_back(f);
+    }
+    return out;
+}
+
 std::vector<std::string> mendScaffoldImports(Plan& plan, Canvas* transactions)
 {
     Canvas local;

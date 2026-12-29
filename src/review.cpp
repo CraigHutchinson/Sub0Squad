@@ -628,6 +628,7 @@ std::string toJson(const LoopScript& s)
     writePerPass(w, "panel2", s.panel2, [](json::Writer& o, const Review& r) { writeReview(o, r, true); });
     writePerPass(w, "arbitrations", s.arbitrations, [](json::Writer& o, const Arbitration& a) { writeArbitration(o, a, true); });
     writePerPass(w, "revisions", s.revisions, [](json::Writer& o, const std::map<std::string, FieldChange>& changes) { writeChanges(o, changes); });
+    writePerPass(w, "rulings", s.rulings, [](json::Writer& o, const std::string& reply) { o.raw(reply); });
     w.endObject();
     return w.take();
 }
@@ -663,6 +664,8 @@ std::expected<LoopScript, std::string> loopScriptFromJson(std::string_view json)
                 perPass(x, at, [&](const std::string& n, int p, Value e, const std::string& ea) { s.panel2[n][p] = readReview(e, ea, true); });
             else if (k == "arbitrations")
                 perPass(x, at, [&](const std::string& n, int p, Value e, const std::string& ea) { s.arbitrations[n][p] = readArbitration(e, ea, true); });
+            else if (k == "rulings")
+                perPass(x, at, [&](const std::string& n, int p, Value e, const std::string&) { s.rulings[n][p] = std::string{std::string_view{e.raw_json()}}; });
             else if (k == "revisions")
                 perPass(x, at, [&](const std::string& n, int p, Value e, const std::string& ea) { s.revisions[n][p] = readChanges(e, ea); });
             else unknownKey(where, k);

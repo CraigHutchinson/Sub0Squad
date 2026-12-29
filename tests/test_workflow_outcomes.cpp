@@ -255,8 +255,8 @@ int main()
             CHECK_EQ(count(s, "reviseTests"), 1);
             CHECK_EQ(count(s, "disputed"), 1);
             CHECK_EQ(count(s, "retry"), 0);   // the first failure went to the tests, not to a retry
-            const auto& raised = s.wfs.find("w-000001")->requests;   // and the concern is closed as soon as the tests are written again and pass
-            CHECK(raised.size() == 1 && raised[0].status == "answered" && raised[0].answeredBy == "harness" && raised[0].answer.contains("written again"));
+            const auto& raised = s.wfs.find("w-000001")->requests;   // the concern is closed once a draft of the item passes, not because its tests were written again
+            CHECK(raised.size() == 1 && raised[0].status == "answered" && raised[0].answeredBy == "harness" && !raised[0].answer.contains("written again"));
         }
         {   // Tests written again after a dispute may be disputed once more, and no more than that
             SCENARIO("concern-disputes-rewritten-tests");

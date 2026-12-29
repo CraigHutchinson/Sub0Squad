@@ -63,8 +63,7 @@ struct Mine
 struct NodeView
 {
     const JobRecord* repairReview = nullptr; ///< the one adaptive repair review, if asked
-    const JobRecord* referee = nullptr;   ///< the latest blind check of this item's disputed values
-    int referees = 0;
+    const JobRecord* referee = nullptr;   ///< the latest judge of this item's tests on trial (referee.hpp)
     const WorkItem* item = nullptr;
     std::vector<const JobRecord*> attempts, gates;  ///< attempt-like jobs (agent, decompose, rearchitect, answer) and gate jobs
     bool accepted = false, active = false;
