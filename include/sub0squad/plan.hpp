@@ -95,6 +95,9 @@ struct Plan
     static constexpr int kCardBudgetTokens = 1500;  ///< base card size gate for leaf/small items; scales smoothly with fan-in and project size up to 2x
     static constexpr std::size_t kMaxStatements = 128;   ///< the most acceptance statements (or constraints) a list holds
     static constexpr std::size_t kStatementBytes = 400;  ///< the longest one, in bytes
+    /// Both sizes are estimates an author cannot measure while it writes, so what passes one by no more than a tenth is taken and listed by `overLimit`: a call to
+    /// have a few bytes cut costs more than they do (20 refusals of the ten Haiku runs of 2026-12-29 were by 8 % or less). Authors are told the limit alone.
+    [[nodiscard]] static constexpr std::size_t mostTaken(std::size_t limit) { return limit + limit / 10; }
     /// Scaled per-item card token budget: keeps `base` for small/leaf items (<= 3 deps, <= 6 modules),
     /// while loosening smoothly for high-fan-in coordinators and larger projects up to `2 * base`.
     [[nodiscard]] static int scaledCardBudget(int base, std::size_t depCount, std::size_t moduleCount = 0);
@@ -103,6 +106,9 @@ struct Plan
     /// The tokens of `item`'s card that are its own to cut. The contract and the examples the harness copied into a test's card from its developer's
     /// (division.hpp, `testsContract`) are counted once, there: a test's author told to cut them has nothing to cut (tennis-haiku-full-2: five refusals).
     [[nodiscard]] int ownCardTokens(const WorkItem& item) const;
+    /// What of this plan is past a stated limit, taken or not.
+    struct OverLimit { std::string subject, text; };   ///< the item (or "plan"), and by how much what of it is over
+    [[nodiscard]] std::vector<OverLimit> overLimit(int cardBudgetTokens = kCardBudgetTokens) const;
     std::string task;
     std::string kit;                   ///< the root kit ("web/app@1")
     std::string project;               ///< project name

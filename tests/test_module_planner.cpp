@@ -5,6 +5,7 @@
 #include "recorded.hpp"
 #include "fake_engine.hpp"
 #include "kit_run.hpp"
+#include "sub0squad/harness_diagnostics.hpp"
 #include "sub0squad/kit_snapshot.hpp"
 #include "sub0squad/plan.hpp"
 #include "sub0squad/plan_checks.hpp"
@@ -125,6 +126,20 @@ int main()
         CHECK_EQ(reviews.size(), std::size_t{1});
         CHECK(!reviews.empty() && reviews[0].all().contains("the same as `dev-app-left-part0`'s") && !reviews[0].all().contains("One Part Of Several"));
         CHECK(!reviews.empty() && reviews[0].all().contains("never ask for another name"));   // the ids and files are the design's
+        removeTree(d);
+    }
+    {   // an author is told the budget its cards are held to, and one a little over it is taken as it is and recorded (75 paid retries of the Haiku runs)
+        const fs::path d = makeTempDir("module-card-margin");
+        std::atomic<int> authors{0};
+        fake::Engine engine([&](const fake::Request& r, int) { ++authors; return fake::Reply{wideCards(r, 1600 * 4)}; });
+        engine.census = false;
+        auto a = args(d, engine);
+        recorded::put(d / "design.md", wideDesign(8));
+        CHECK_EQ(runLlmPlanner(a), 0);
+        CHECK_EQ(authors.load(), 8);
+        for (const auto& r : engine.requests()) CHECK(r.all().contains("\nCard budget: ") && !r.all().contains("over about 1500 tokens"));
+        const auto groups = harnessReportGroups(d);
+        CHECK(std::ranges::any_of(groups, [](const HarnessReportGroup& g) { return g.category == "over-limit" && g.subject.starts_with("dev-app-"); }));
         removeTree(d);
     }
     {   // one that does not fit even then is judged in parts: the wiring of every contract first, then the full cards by module group

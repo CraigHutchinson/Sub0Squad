@@ -15,6 +15,7 @@
 #include "json_util.hpp"
 #include "sub0squad/attempt_failure.hpp"
 #include "sub0squad/engine.hpp"
+#include "sub0squad/harness_diagnostics.hpp"
 #include "sub0squad/division.hpp"
 #include "sub0squad/event_channel.hpp"
 #include "sub0squad/run_store.hpp"
@@ -39,6 +40,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
+#include <format>
 #include <fstream>
 #include <sstream>
 #include <print>
@@ -583,6 +585,15 @@ static int llmArchitect(const std::vector<std::string>& args)
         if (!done) std::println(stderr, "llm-architect: {}", done.error());
         return done.has_value();
     };
+    const auto recordTaken = [&](const std::map<std::string, FieldChange>& changes) {   // what of an accepted card is past a limit, within the margin
+        Plan now = *plan;
+        for (WorkItem& item : now.items)
+            if (item.id == itemId)
+                if (auto revised = revisedItem(item, changes)) item = std::move(*revised);
+        std::vector<Plan::OverLimit> over = now.overLimit();
+        std::erase_if(over, [&](const Plan::OverLimit& one) { return one.subject != itemId; });
+        recordOverLimit(dir, "architect", std::format("{} {} pass {}", mode, itemId, attempt), over);
+    };
     const std::string failure = fitText(latestFailure(dir, itemId, attempt), windowRoom(engine->contextTokens, 8));
     const std::string repairGuidance = (mode == "decompose" || mode == "rearchitect")
         ? readArtefact(dir, artefact::repairGuidance, {itemId, attempt - 1}) : std::string{};
@@ -704,7 +715,7 @@ static int llmArchitect(const std::vector<std::string>& args)
         if (asked.empty()) { std::println(stderr, "llm-architect: attempt {} of '{}' asked nothing", attempt - 1, itemId); return 1; }
         user = cardText(it) + "\nThe worker asks:\n" + fitText(asked, windowRoom(engine->contextTokens, 4)) + (failure.empty() ? "" : "\nIts latest failed check:\n" + failure + "\n") + shownBrief + cardRoom(*plan, it) + "\nAnswer it.";
     } else if (mode == "revise") {
-        system = renderPrompt("architect/revise-system", {{"fields", revisablePaths()}, {"statementBytes", std::to_string(Plan::kStatementBytes)}, {"cardBudget", std::to_string(Plan::kCardBudgetTokens)}});
+        system = renderPrompt("architect/revise-system", {{"fields", revisablePaths()}, {"statementBytes", std::to_string(Plan::kStatementBytes)}, {"cardBudget", std::to_string(plan->cardBudgetOf(it))}});
         const std::string asked = requestText(args, dir, itemId, attempt);
         if (asked.empty()) { std::println(stderr, "llm-architect: pass {} of '{}' asked nothing", attempt, itemId); return 1; }
         std::string constraints;
@@ -809,6 +820,7 @@ static int llmArchitect(const std::vector<std::string>& args)
                 for (const auto& one : amends) reply += "\nAmended (old | new): " + one;
                 if (include || !amends.empty()) {
                     if (!ruled(artefact::contract, toJson(change))) return 1;
+                    recordTaken(change.changes);
                     if (changes)
                         if (const auto contract = changes->find("card.contract"); contract != changes->end()) reply += "\nThe contract is now:\n" + contract->second.values.front();
                 }
@@ -828,6 +840,7 @@ static int llmArchitect(const std::vector<std::string>& args)
                 change->pass = attempt;
                 calls.verdict(call, "accepted: the request is " + change->decision);
                 if (!ruled(artefact::contract, toJson(*change)) || !publishDecision(change->decision, change->answer)) return 1;
+                recordTaken(change->changes);
                 events::progress(kTurns, kTurns, "answered");
                 std::println("answered '{}': {}", itemId, change->decision);
                 return 0;
@@ -867,6 +880,7 @@ static int llmArchitect(const std::vector<std::string>& args)
                 }
                 calls.verdict(call, "accepted: the card was rewritten");
                 if (!ruled(artefact::contract, toJson(change))) return 1;
+                recordTaken(change.changes);
                 events::progress(kTurns, kTurns, "rewritten");
                 std::println("rewrote the card of '{}' (about {} tokens)", itemId, card.estimatedTokens());
                 return 0;

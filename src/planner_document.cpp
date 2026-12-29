@@ -239,6 +239,7 @@ int planAsDocument(PlanningRun& run)
                     auto ok = plan->validate();
                     if (ok) ok = runnable(*plan);
                     if (!ok) problems.push_back("the plan is refused: " + ok.error());
+                    else recordOverLimit(dir, "planner", "document turn " + std::to_string(turn), plan->overLimit());
                 }
                 // given tests are the owner's (Plan::given): a planner that wrote them would be grading its own plan
                 if (!plan->given.empty()) problems.push_back("the plan is refused: 'given' is for the owner's acceptance tests; the squad's tests come from tester items (leave 'given' out)");

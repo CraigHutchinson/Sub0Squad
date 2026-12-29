@@ -319,6 +319,14 @@ foreach(t test_agent test_canvas_agent test_fork test_planner test_module_planne
 endforeach()
 sub0squad_add_test(test_view agents)
 target_include_directories(test_view PRIVATE src)
+# What an engine profile makes of a kept review request, without a model (validation/plan_bench): a tool, run by its test on the kept case.
+add_executable(review_parts validation/plan_bench/review_parts.cpp)
+target_compile_options(review_parts PRIVATE ${SUB0SQUAD_STRICT})
+target_include_directories(review_parts PRIVATE src)
+target_link_libraries(review_parts PRIVATE sub0squad_agents simdjson::simdjson)
+add_test(NAME review_parts COMMAND review_parts ${CMAKE_CURRENT_SOURCE_DIR}/validation/plan_bench/review/combat-1.input.txt
+         "plan=http://127.0.0.1:1/v1,model=claude-haiku-5-5,ctx=200000,step=60000,cpt=2.6")
+set_tests_properties(review_parts PROPERTIES PASS_REGULAR_EXPRESSION "cards part 3" FAIL_REGULAR_EXPRESSION "over the price step")
 sub0squad_add_test(test_canvas_agent agents)
 set_tests_properties(test_canvas_agent PROPERTIES TIMEOUT 300)
 sub0squad_add_test(test_fork agents)

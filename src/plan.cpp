@@ -362,7 +362,7 @@ std::expected<void, std::string> validateContracts(const Plan& plan)
         if (list.size() > Plan::kMaxStatements) return std::format("{} has {} entries, over the limit of {}", where, list.size(), Plan::kMaxStatements);
         std::string wrong;   // every one at once
         for (std::size_t i = 0; i < list.size(); ++i)
-            if (list[i].empty() || list[i].size() > Plan::kStatementBytes)
+            if (list[i].empty() || list[i].size() > Plan::mostTaken(Plan::kStatementBytes))
                 wrong += std::format("{}entry {} is {} bytes", wrong.empty() ? "" : ", ", i + 1, list[i].size());
         return wrong.empty() ? std::string{} : std::format("{}: each entry must be 1 to {} bytes: {}", where, Plan::kStatementBytes, wrong);
     };
@@ -426,6 +426,24 @@ int Plan::ownCardTokens(const WorkItem& item) const
     return own.estimatedTokens();
 }
 
+std::vector<Plan::OverLimit> Plan::overLimit(int cardBudgetTokens) const
+{
+    std::vector<OverLimit> out;
+    const auto lines = [&](const std::string& subject, std::string_view list, const std::vector<std::string>& entries) {
+        for (std::size_t i = 0; i < entries.size(); ++i)
+            if (entries[i].size() > kStatementBytes) out.push_back({subject, std::format("{} entry {} is {} bytes, the limit is {}", list, i + 1, entries[i].size(), kStatementBytes)});
+    };
+    lines("plan", "acceptance", acceptance);
+    lines("plan", "constraints", constraints);
+    for (const WorkItem& item : items) {
+        if (const int tokens = ownCardTokens(item), budget = cardBudgetOf(item, cardBudgetTokens); tokens > budget)
+            out.push_back({item.id, std::format("the card is about {} tokens, its budget is {}", tokens, budget)});
+        lines(item.id, "constraints", item.constraints);
+        lines(item.id, "card.acceptance", item.card.acceptance);
+    }
+    return out;
+}
+
 std::expected<void, std::string> Plan::validate(int cardBudgetTokens) const
 {
     const Plan& plan = *this;
@@ -456,7 +474,7 @@ std::expected<void, std::string> Plan::validate(int cardBudgetTokens) const
         if (!ids.insert(it.id).second) return std::unexpected("duplicate item id '" + it.id + "'");
         if (it.complexity < 1 || it.complexity > 5) return std::unexpected("item '" + it.id + "': complexity must be 1..5");
         // a node with no files is a coordinator: it writes nothing, waits for its parts and runs its own level's tests over them (the V's ascent)
-        if (const int tokens = plan.ownCardTokens(it), budget = plan.cardBudgetOf(it, cardBudgetTokens); tokens > budget)
+        if (const int tokens = plan.ownCardTokens(it), budget = plan.cardBudgetOf(it, cardBudgetTokens); tokens > static_cast<int>(mostTaken(static_cast<std::size_t>(std::max(0, budget)))))
             oversized += std::format("{}item '{}': work card is about {} tokens, over the budget of {}: cut at least {} bytes", oversized.empty() ? "" : "; ", it.id, tokens, budget, (tokens - budget) * 4);
         if (it.gate.tests.empty()) return std::unexpected("item '" + it.id + "': a " + plan.kitOf(it) + " gate needs test files");
         for (const auto& t : it.gate.tests) if (!validPath(t)) return std::unexpected("item '" + it.id + "': bad gate test path '" + t + "'");

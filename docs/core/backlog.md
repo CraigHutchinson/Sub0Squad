@@ -45,6 +45,11 @@ run, calc-haiku-full-12/13/14 (US$1.15 / 0.66 / 0.85). No measurable time gain o
 - C. Reorder prompts within roles so stable text comes first: at most US$0.05 beyond B, days of work and the prompts proved again. Qwen already reuses 95 to 99%.
 - D. Messages API with the tail left uncached: at most US$0.08 beyond B, plan calls only; needs a new transport and an API key.
 
+**Prompts under the price step** (2026-12-29): Haiku 5.5 charges five times as much for a prompt over 100,000 tokens, and 16 of tennis's 358 calls, all plan
+reviews, took US$3.84 of its US$6.76. `step=100000` in the engine profile keeps composed turns under it and cuts a review into even parts. It is off until an
+A/B shows that parts find as much as one request does: `validation/plan_bench/review_bench.py` says how (`--parts`). Then: name it in the Haiku runs' `--engine`
+and take it up in the validator (`turnBudget(*engine, maxTokens)` in `validator.cpp`, which still budgets by the window alone).
+
 **Minor, from the review of calc-haiku-full-15** (2026-12-29): the craft critic scores states no screenshot shows (hover, inset shadow), and that score then ended polish
 (`enhancer.cpp`: give it the styles, or bar findings on uncaptured states); the review after plan polish amended the brief without the card that implements it
 (`planner_review.cpp`: apply such an amendment only with its card revision). The dark and narrow captures (rows 336 to 338) are not yet proved against a real judge.

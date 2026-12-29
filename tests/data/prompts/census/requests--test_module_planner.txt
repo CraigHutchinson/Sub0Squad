@@ -216,7 +216,8 @@ Reply with **ONLY** these two sections in order, with no markdown fences and no 
 - Keep scaffold stubs **thin and non-functional** (exported declarations only, no logic): each stub exports every name the tests import and gives no real value and no working logic (each function returns the language's empty value for its declared type, a factory the declared shape whose members have empty bodies; constants are never the final values), so tests of new behaviour fail on the stub; it never throws. Whenever a revision adds or renames an exported symbol in `card.contract`, you MUST also add/rename that exact `export` in the stub FILE block.
 - Keep contracts consistent with the shared conventions in the Design Brief and the `Provides` signatures of sibling modules.
 - For a module whose result a user sees or hears, require **per-node observable verification** in `card.acceptance`, with the Kit's own instruments (see the Kit brief): the output is really produced, visible or audible, and changes when it should.
-- For a module that assembles others (the entry, or any module that needs several), `card.contract` lists each module it registers or calls, the exact call and the object it passes, and when it calls it (at start, each frame or tick, on input, at stop); `card.acceptance` checks that each listed call happens at run time, not only that the module is imported. Write each call as one short line: a card over about 1500 tokens is refused.
+- For a module that assembles others (the entry, or any module that needs several), `card.contract` lists each module it registers or calls, the exact call and the object it passes, and when it calls it (at start, each frame or tick, on input, at stop); `card.acceptance` checks that each listed call happens at run time, not only that the module is imported. Write each call as one short line.
+- `Card budget` below is the most each of your two cards may be, in tokens, at 4 bytes a token over `context`, `contract`, `acceptance`, `notes` and `examples`: a card over it is refused. The contract and the examples count on `dev-<slug>` alone.
 === MESSAGE system ===
 ## ROLE
 You settle disagreements between the work cards of a plan. The same ones have come back round after round: each card's author sees mostly its own card, so revising them one at a time does not end it. You do not review and you do not rewrite cards. You choose, once, the single convention or owner each disagreement needs.
@@ -252,6 +253,7 @@ Test file: tests/app-alpha.test.mjs
 Source file: index.html, which you stub; a script of its own, only if it needs one, is src/app-alpha.js
 Test deps: dev-app-beta
 Dev deps: test-app-alpha, dev-app-beta
+Card budget: 1500 tokens
 Kit brief: A stub, as a scaffold FILE block, for every .js or .mjs file a developer item writes (exporting every name the tests import, with bodies that do nothing and never throw).
 The page loads the modules; the harness builds the one-file copy. A page's contract names the id of every element a test touches, and tests select by id or aria-label, never by position.
 This module writes the page `index.html` after the modules it waits for: what they must do on the assembled page is checked here, by the tests of this module.
@@ -326,6 +328,7 @@ Test file: tests/app-alpha.test.mjs
 Source file: index.html, which you stub; a script of its own, only if it needs one, is src/app-alpha.js
 Test deps: (none)
 Dev deps: test-app-alpha
+Card budget: 1500 tokens
 Kit brief: A stub, as a scaffold FILE block, for every .js or .mjs file a developer item writes (exporting every name the tests import, with bodies that do nothing and never throw).
 The page loads the modules; the harness builds the one-file copy. A page's contract names the id of every element a test touches, and tests select by id or aria-label, never by position.
 Supplied files (in every workspace, read only: do not recreate them; what they provide is all there is; no item adds to it):
@@ -379,6 +382,7 @@ Test file: tests/app-beta.test.mjs
 Source file: src/app-beta.js
 Test deps: (none)
 Dev deps: test-app-beta
+Card budget: 1500 tokens
 Kit brief: A stub, as a scaffold FILE block, for every .js or .mjs file a developer item writes (exporting every name the tests import, with bodies that do nothing and never throw).
 The page loads the modules; the harness builds the one-file copy. A page's contract names the id of every element a test touches, and tests select by id or aria-label, never by position.
 The page `index.html` is written after this module, by `dev-app-alpha`: an empty stub until then. No test of this module opens it; a test that needs a document loads the module into its own (`openPage({ html })`). The assembled page is checked by the tests of `dev-app-alpha`.
@@ -450,6 +454,7 @@ Test file: tests/app-alpha.test.mjs
 Source file: src/app-alpha.js
 Test deps: (none)
 Dev deps: test-app-alpha
+Card budget: 1500 tokens
 Kit brief: A stub, as a scaffold FILE block, for every .js or .mjs file a developer item writes (exporting every name the tests import, with bodies that do nothing and never throw).
 The page loads the modules; the harness builds the one-file copy. A page's contract names the id of every element a test touches, and tests select by id or aria-label, never by position.
 The page `index.html` is written after this module, by `dev-app-beta`: an empty stub until then. No test of this module opens it; a test that needs a document loads the module into its own (`openPage({ html })`). The assembled page is checked by the tests of `dev-app-beta`.
@@ -528,6 +533,7 @@ Test file: tests/app-alpha.test.mjs
 Source file: src/app-alpha.js
 Test deps: (none)
 Dev deps: test-app-alpha
+Card budget: 1500 tokens
 Kit brief: A stub, as a scaffold FILE block, for every .js or .mjs file a developer item writes (exporting every name the tests import, with bodies that do nothing and never throw).
 The page loads the modules; the harness builds the one-file copy. A page's contract names the id of every element a test touches, and tests select by id or aria-label, never by position.
 The page `index.html` is written after this module, by `dev-app-beta`: an empty stub until then. No test of this module opens it; a test that needs a document loads the module into its own (`openPage({ html })`). The assembled page is checked by the tests of `dev-app-beta`.
@@ -603,6 +609,7 @@ Test file: tests/app-alpha.test.mjs
 Source file: src/app-alpha.js
 Test deps: (none)
 Dev deps: test-app-alpha
+Card budget: 1500 tokens
 Kit brief: A stub, as a scaffold FILE block, for every .js or .mjs file a developer item writes (exporting every name the tests import, with bodies that do nothing and never throw).
 The page loads the modules; the harness builds the one-file copy. A page's contract names the id of every element a test touches, and tests select by id or aria-label, never by position.
 The page `index.html` is written after this module, by `dev-app-beta`: an empty stub until then. No test of this module opens it; a test that needs a document loads the module into its own (`openPage({ html })`). The assembled page is checked by the tests of `dev-app-beta`.
@@ -685,6 +692,7 @@ Test file: tests/app-alpha.test.mjs
 Source file: src/app-alpha.js
 Test deps: (none)
 Dev deps: test-app-alpha
+Card budget: 1500 tokens
 Kit brief: A stub, as a scaffold FILE block, for every .js or .mjs file a developer item writes (exporting every name the tests import, with bodies that do nothing and never throw).
 The page loads the modules; the harness builds the one-file copy. A page's contract names the id of every element a test touches, and tests select by id or aria-label, never by position.
 The page `index.html` is written after this module, by `dev-app-beta`: an empty stub until then. No test of this module opens it; a test that needs a document loads the module into its own (`openPage({ html })`). The assembled page is checked by the tests of `dev-app-beta`.
@@ -761,6 +769,7 @@ Test file: tests/app-alpha.test.mjs
 Source file: src/app-alpha.js
 Test deps: (none)
 Dev deps: test-app-alpha
+Card budget: 1500 tokens
 Kit brief: A stub, as a scaffold FILE block, for every .js or .mjs file a developer item writes (exporting every name the tests import, with bodies that do nothing and never throw).
 The page loads the modules; the harness builds the one-file copy. A page's contract names the id of every element a test touches, and tests select by id or aria-label, never by position.
 The page `index.html` is written after this module, by `dev-app-beta`: an empty stub until then. No test of this module opens it; a test that needs a document loads the module into its own (`openPage({ html })`). The assembled page is checked by the tests of `dev-app-beta`.
@@ -846,6 +855,7 @@ Test file: tests/app-alpha.test.mjs
 Source file: src/app-alpha.js
 Test deps: (none)
 Dev deps: test-app-alpha
+Card budget: 1500 tokens
 Kit brief: A stub, as a scaffold FILE block, for every .js or .mjs file a developer item writes (exporting every name the tests import, with bodies that do nothing and never throw).
 The page loads the modules; the harness builds the one-file copy. A page's contract names the id of every element a test touches, and tests select by id or aria-label, never by position.
 The page `index.html` is written after this module, by `dev-app-beta`: an empty stub until then. No test of this module opens it; a test that needs a document loads the module into its own (`openPage({ html })`). The assembled page is checked by the tests of `dev-app-beta`.
@@ -921,6 +931,7 @@ Test file: tests/app-alpha.test.mjs
 Source file: src/app-alpha.js
 Test deps: (none)
 Dev deps: test-app-alpha
+Card budget: 1500 tokens
 Kit brief: A stub, as a scaffold FILE block, for every .js or .mjs file a developer item writes (exporting every name the tests import, with bodies that do nothing and never throw).
 The page loads the modules; the harness builds the one-file copy. A page's contract names the id of every element a test touches, and tests select by id or aria-label, never by position.
 The page `index.html` is written after this module, by `dev-app-beta`: an empty stub until then. No test of this module opens it; a test that needs a document loads the module into its own (`openPage({ html })`). The assembled page is checked by the tests of `dev-app-beta`.
@@ -996,6 +1007,7 @@ Test file: tests/app-alpha.test.mjs
 Source file: src/app-alpha.js
 Test deps: (none)
 Dev deps: test-app-alpha
+Card budget: 1500 tokens
 Kit brief: A stub, as a scaffold FILE block, for every .js or .mjs file a developer item writes (exporting every name the tests import, with bodies that do nothing and never throw).
 The page loads the modules; the harness builds the one-file copy. A page's contract names the id of every element a test touches, and tests select by id or aria-label, never by position.
 The page `index.html` is written after this module, by `dev-app-beta`: an empty stub until then. No test of this module opens it; a test that needs a document loads the module into its own (`openPage({ html })`). The assembled page is checked by the tests of `dev-app-beta`.
@@ -1071,6 +1083,7 @@ Test file: tests/app-alpha.test.mjs
 Source file: src/app-alpha.js
 Test deps: (none)
 Dev deps: test-app-alpha
+Card budget: 1500 tokens
 Kit brief: A stub, as a scaffold FILE block, for every .js or .mjs file a developer item writes (exporting every name the tests import, with bodies that do nothing and never throw).
 The page loads the modules; the harness builds the one-file copy. A page's contract names the id of every element a test touches, and tests select by id or aria-label, never by position.
 The page `index.html` is written after this module, by `dev-app-beta`: an empty stub until then. No test of this module opens it; a test that needs a document loads the module into its own (`openPage({ html })`). The assembled page is checked by the tests of `dev-app-beta`.
@@ -1146,6 +1159,7 @@ Test file: tests/app-alpha.test.mjs
 Source file: src/app-alpha.js
 Test deps: (none)
 Dev deps: test-app-alpha
+Card budget: 1500 tokens
 Kit brief: A stub, as a scaffold FILE block, for every .js or .mjs file a developer item writes (exporting every name the tests import, with bodies that do nothing and never throw).
 The page loads the modules; the harness builds the one-file copy. A page's contract names the id of every element a test touches, and tests select by id or aria-label, never by position.
 The page `index.html` is written after this module, by `dev-app-beta`: an empty stub until then. No test of this module opens it; a test that needs a document loads the module into its own (`openPage({ html })`). The assembled page is checked by the tests of `dev-app-beta`.
@@ -1221,6 +1235,7 @@ Test file: tests/app-alpha.test.mjs
 Source file: src/app-alpha.js
 Test deps: (none)
 Dev deps: test-app-alpha
+Card budget: 1500 tokens
 Kit brief: A stub, as a scaffold FILE block, for every .js or .mjs file a developer item writes (exporting every name the tests import, with bodies that do nothing and never throw).
 The page loads the modules; the harness builds the one-file copy. A page's contract names the id of every element a test touches, and tests select by id or aria-label, never by position.
 The page `index.html` is written after this module, by `dev-app-beta`: an empty stub until then. No test of this module opens it; a test that needs a document loads the module into its own (`openPage({ html })`). The assembled page is checked by the tests of `dev-app-beta`.
@@ -1296,6 +1311,7 @@ Test file: tests/app-alpha.test.mjs
 Source file: src/app-alpha.js
 Test deps: (none)
 Dev deps: test-app-alpha
+Card budget: 1500 tokens
 Kit brief: A stub, as a scaffold FILE block, for every .js or .mjs file a developer item writes (exporting every name the tests import, with bodies that do nothing and never throw).
 The page loads the modules; the harness builds the one-file copy. A page's contract names the id of every element a test touches, and tests select by id or aria-label, never by position.
 The page `index.html` is written after this module, by `dev-app-beta`: an empty stub until then. No test of this module opens it; a test that needs a document loads the module into its own (`openPage({ html })`). The assembled page is checked by the tests of `dev-app-beta`.
@@ -1371,6 +1387,7 @@ Test file: tests/app-alpha.test.mjs
 Source file: src/app-alpha.js
 Test deps: (none)
 Dev deps: test-app-alpha
+Card budget: 1500 tokens
 Kit brief: A stub, as a scaffold FILE block, for every .js or .mjs file a developer item writes (exporting every name the tests import, with bodies that do nothing and never throw).
 The page loads the modules; the harness builds the one-file copy. A page's contract names the id of every element a test touches, and tests select by id or aria-label, never by position.
 The page `index.html` is written after this module, by `dev-app-beta`: an empty stub until then. No test of this module opens it; a test that needs a document loads the module into its own (`openPage({ html })`). The assembled page is checked by the tests of `dev-app-beta`.
@@ -1446,6 +1463,7 @@ Test file: tests/app-alpha.test.mjs
 Source file: src/app-alpha.js
 Test deps: (none)
 Dev deps: test-app-alpha
+Card budget: 1500 tokens
 Kit brief: A stub, as a scaffold FILE block, for every .js or .mjs file a developer item writes (exporting every name the tests import, with bodies that do nothing and never throw).
 The page loads the modules; the harness builds the one-file copy. A page's contract names the id of every element a test touches, and tests select by id or aria-label, never by position.
 The page `index.html` is written after this module, by `dev-app-beta`: an empty stub until then. No test of this module opens it; a test that needs a document loads the module into its own (`openPage({ html })`). The assembled page is checked by the tests of `dev-app-beta`.
@@ -1521,6 +1539,7 @@ Test file: tests/app-alpha.test.mjs
 Source file: src/app-alpha.js
 Test deps: (none)
 Dev deps: test-app-alpha
+Card budget: 1500 tokens
 Kit brief: A stub, as a scaffold FILE block, for every .js or .mjs file a developer item writes (exporting every name the tests import, with bodies that do nothing and never throw).
 The page loads the modules; the harness builds the one-file copy. A page's contract names the id of every element a test touches, and tests select by id or aria-label, never by position.
 The page `index.html` is written after this module, by `dev-app-beta`: an empty stub until then. No test of this module opens it; a test that needs a document loads the module into its own (`openPage({ html })`). The assembled page is checked by the tests of `dev-app-beta`.
@@ -1597,6 +1616,7 @@ Test file: tests/app-alpha.test.mjs
 Source file: src/app-alpha.js
 Test deps: (none)
 Dev deps: test-app-alpha
+Card budget: 1500 tokens
 Kit brief: A stub, as a scaffold FILE block, for every .js or .mjs file a developer item writes (exporting every name the tests import, with bodies that do nothing and never throw).
 The page loads the modules; the harness builds the one-file copy. A page's contract names the id of every element a test touches, and tests select by id or aria-label, never by position.
 The page `index.html` is written after this module, by `dev-app-beta`: an empty stub until then. No test of this module opens it; a test that needs a document loads the module into its own (`openPage({ html })`). The assembled page is checked by the tests of `dev-app-beta`.
@@ -1672,6 +1692,7 @@ Test file: tests/app-alpha.test.mjs
 Source file: src/app-alpha.js
 Test deps: (none)
 Dev deps: test-app-alpha
+Card budget: 1500 tokens
 Kit brief: A stub, as a scaffold FILE block, for every .js or .mjs file a developer item writes (exporting every name the tests import, with bodies that do nothing and never throw).
 The page loads the modules; the harness builds the one-file copy. A page's contract names the id of every element a test touches, and tests select by id or aria-label, never by position.
 The page `index.html` is written after this module, by `dev-app-ui`: an empty stub until then. No test of this module opens it; a test that needs a document loads the module into its own (`openPage({ html })`). The assembled page is checked by the tests of `dev-app-ui`.
@@ -1744,6 +1765,7 @@ Test file: tests/app-beta.test.mjs
 Source file: index.html, which you stub; a script of its own, only if it needs one, is src/app-beta.js
 Test deps: dev-app-alpha
 Dev deps: test-app-beta, dev-app-alpha
+Card budget: 1500 tokens
 Kit brief: A stub, as a scaffold FILE block, for every .js or .mjs file a developer item writes (exporting every name the tests import, with bodies that do nothing and never throw).
 The page loads the modules; the harness builds the one-file copy. A page's contract names the id of every element a test touches, and tests select by id or aria-label, never by position.
 This module writes the page `index.html` after the modules it waits for: what they must do on the assembled page is checked here, by the tests of this module.
@@ -1822,6 +1844,7 @@ Test file: tests/app-beta.test.mjs
 Source file: index.html, which you stub; a script of its own, only if it needs one, is src/app-beta.js
 Test deps: dev-app-alpha
 Dev deps: test-app-beta, dev-app-alpha
+Card budget: 1500 tokens
 Kit brief: A stub, as a scaffold FILE block, for every .js or .mjs file a developer item writes (exporting every name the tests import, with bodies that do nothing and never throw).
 The page loads the modules; the harness builds the one-file copy. A page's contract names the id of every element a test touches, and tests select by id or aria-label, never by position.
 This module writes the page `index.html` after the modules it waits for: what they must do on the assembled page is checked here, by the tests of this module.
@@ -1900,6 +1923,7 @@ Test file: tests/app-beta.test.mjs
 Source file: index.html, which you stub; a script of its own, only if it needs one, is src/app-beta.js
 Test deps: dev-app-alpha
 Dev deps: test-app-beta, dev-app-alpha
+Card budget: 1500 tokens
 Kit brief: A stub, as a scaffold FILE block, for every .js or .mjs file a developer item writes (exporting every name the tests import, with bodies that do nothing and never throw).
 The page loads the modules; the harness builds the one-file copy. A page's contract names the id of every element a test touches, and tests select by id or aria-label, never by position.
 This module writes the page `index.html` after the modules it waits for: what they must do on the assembled page is checked here, by the tests of this module.
@@ -1978,6 +2002,7 @@ Test file: tests/app-beta.test.mjs
 Source file: index.html, which you stub; a script of its own, only if it needs one, is src/app-beta.js
 Test deps: dev-app-alpha
 Dev deps: test-app-beta, dev-app-alpha
+Card budget: 1500 tokens
 Kit brief: A stub, as a scaffold FILE block, for every .js or .mjs file a developer item writes (exporting every name the tests import, with bodies that do nothing and never throw).
 The page loads the modules; the harness builds the one-file copy. A page's contract names the id of every element a test touches, and tests select by id or aria-label, never by position.
 This module writes the page `index.html` after the modules it waits for: what they must do on the assembled page is checked here, by the tests of this module.
@@ -2056,6 +2081,7 @@ Test file: tests/app-beta.test.mjs
 Source file: index.html, which you stub; a script of its own, only if it needs one, is src/app-beta.js
 Test deps: dev-app-alpha
 Dev deps: test-app-beta, dev-app-alpha
+Card budget: 1500 tokens
 Kit brief: A stub, as a scaffold FILE block, for every .js or .mjs file a developer item writes (exporting every name the tests import, with bodies that do nothing and never throw).
 The page loads the modules; the harness builds the one-file copy. A page's contract names the id of every element a test touches, and tests select by id or aria-label, never by position.
 This module writes the page `index.html` after the modules it waits for: what they must do on the assembled page is checked here, by the tests of this module.
@@ -2134,6 +2160,7 @@ Test file: tests/app-beta.test.mjs
 Source file: index.html, which you stub; a script of its own, only if it needs one, is src/app-beta.js
 Test deps: dev-app-alpha
 Dev deps: test-app-beta, dev-app-alpha
+Card budget: 1500 tokens
 Kit brief: A stub, as a scaffold FILE block, for every .js or .mjs file a developer item writes (exporting every name the tests import, with bodies that do nothing and never throw).
 The page loads the modules; the harness builds the one-file copy. A page's contract names the id of every element a test touches, and tests select by id or aria-label, never by position.
 This module writes the page `index.html` after the modules it waits for: what they must do on the assembled page is checked here, by the tests of this module.
@@ -2212,6 +2239,7 @@ Test file: tests/app-beta.test.mjs
 Source file: index.html, which you stub; a script of its own, only if it needs one, is src/app-beta.js
 Test deps: dev-app-alpha
 Dev deps: test-app-beta, dev-app-alpha
+Card budget: 1500 tokens
 Kit brief: A stub, as a scaffold FILE block, for every .js or .mjs file a developer item writes (exporting every name the tests import, with bodies that do nothing and never throw).
 The page loads the modules; the harness builds the one-file copy. A page's contract names the id of every element a test touches, and tests select by id or aria-label, never by position.
 This module writes the page `index.html` after the modules it waits for: what they must do on the assembled page is checked here, by the tests of this module.
@@ -2290,6 +2318,7 @@ Test file: tests/app-beta.test.mjs
 Source file: index.html, which you stub; a script of its own, only if it needs one, is src/app-beta.js
 Test deps: dev-app-alpha
 Dev deps: test-app-beta, dev-app-alpha
+Card budget: 1500 tokens
 Kit brief: A stub, as a scaffold FILE block, for every .js or .mjs file a developer item writes (exporting every name the tests import, with bodies that do nothing and never throw).
 The page loads the modules; the harness builds the one-file copy. A page's contract names the id of every element a test touches, and tests select by id or aria-label, never by position.
 This module writes the page `index.html` after the modules it waits for: what they must do on the assembled page is checked here, by the tests of this module.
@@ -2369,6 +2398,7 @@ Test file: tests/app-beta.test.mjs
 Source file: index.html, which you stub; a script of its own, only if it needs one, is src/app-beta.js
 Test deps: dev-app-alpha, dev-app-gamma
 Dev deps: test-app-beta, dev-app-alpha, dev-app-gamma
+Card budget: 1500 tokens
 Kit brief: A stub, as a scaffold FILE block, for every .js or .mjs file a developer item writes (exporting every name the tests import, with bodies that do nothing and never throw).
 The page loads the modules; the harness builds the one-file copy. A page's contract names the id of every element a test touches, and tests select by id or aria-label, never by position.
 This module writes the page `index.html` after the modules it waits for: what they must do on the assembled page is checked here, by the tests of this module.
@@ -2455,6 +2485,7 @@ Test file: tests/app-alpha.test.mjs
 Source file: src/app-alpha.js
 Test deps: (none)
 Dev deps: test-app-alpha
+Card budget: 1500 tokens
 Kit brief: A stub, as a scaffold FILE block, for every .js or .mjs file a developer item writes (exporting every name the tests import, with bodies that do nothing and never throw).
 The page loads the modules; the harness builds the one-file copy. A page's contract names the id of every element a test touches, and tests select by id or aria-label, never by position.
 The page `index.html` is written after this module, by `dev-app-beta`: an empty stub until then. No test of this module opens it; a test that needs a document loads the module into its own (`openPage({ html })`). The assembled page is checked by the tests of `dev-app-beta`.
@@ -2510,6 +2541,7 @@ Test file: tests/app-alpha.test.mjs
 Source file: src/app-alpha.js
 Test deps: (none)
 Dev deps: test-app-alpha
+Card budget: 1500 tokens
 Kit brief: A stub, as a scaffold FILE block, for every .js or .mjs file a developer item writes (exporting every name the tests import, with bodies that do nothing and never throw).
 The page loads the modules; the harness builds the one-file copy. A page's contract names the id of every element a test touches, and tests select by id or aria-label, never by position.
 The page `index.html` is written after this module, by `dev-app-beta`: an empty stub until then. No test of this module opens it; a test that needs a document loads the module into its own (`openPage({ html })`). The assembled page is checked by the tests of `dev-app-beta`.
@@ -2566,6 +2598,7 @@ Test file: tests/app-alpha.test.mjs
 Source file: src/app-alpha.js
 Test deps: (none)
 Dev deps: test-app-alpha
+Card budget: 1500 tokens
 Kit brief: A stub, as a scaffold FILE block, for every .js or .mjs file a developer item writes (exporting every name the tests import, with bodies that do nothing and never throw).
 The page loads the modules; the harness builds the one-file copy. A page's contract names the id of every element a test touches, and tests select by id or aria-label, never by position.
 The page `index.html` is written after this module, by `dev-app-beta`: an empty stub until then. No test of this module opens it; a test that needs a document loads the module into its own (`openPage({ html })`). The assembled page is checked by the tests of `dev-app-beta`.
@@ -2621,6 +2654,7 @@ Test file: tests/app-beta.test.mjs
 Source file: index.html, which you stub; a script of its own, only if it needs one, is src/app-beta.js
 Test deps: dev-app-alpha
 Dev deps: test-app-beta, dev-app-alpha
+Card budget: 1500 tokens
 Kit brief: A stub, as a scaffold FILE block, for every .js or .mjs file a developer item writes (exporting every name the tests import, with bodies that do nothing and never throw).
 The page loads the modules; the harness builds the one-file copy. A page's contract names the id of every element a test touches, and tests select by id or aria-label, never by position.
 This module writes the page `index.html` after the modules it waits for: what they must do on the assembled page is checked here, by the tests of this module.
@@ -2677,6 +2711,7 @@ Test file: tests/app-beta.test.mjs
 Source file: index.html, which you stub; a script of its own, only if it needs one, is src/app-beta.js
 Test deps: dev-app-alpha
 Dev deps: test-app-beta, dev-app-alpha
+Card budget: 1500 tokens
 Kit brief: A stub, as a scaffold FILE block, for every .js or .mjs file a developer item writes (exporting every name the tests import, with bodies that do nothing and never throw).
 The page loads the modules; the harness builds the one-file copy. A page's contract names the id of every element a test touches, and tests select by id or aria-label, never by position.
 This module writes the page `index.html` after the modules it waits for: what they must do on the assembled page is checked here, by the tests of this module.
@@ -2732,6 +2767,7 @@ Test file: tests/app-gamma.test.mjs
 Source file: src/app-gamma.js
 Test deps: (none)
 Dev deps: test-app-gamma
+Card budget: 1500 tokens
 Kit brief: A stub, as a scaffold FILE block, for every .js or .mjs file a developer item writes (exporting every name the tests import, with bodies that do nothing and never throw).
 The page loads the modules; the harness builds the one-file copy. A page's contract names the id of every element a test touches, and tests select by id or aria-label, never by position.
 The page `index.html` is written after this module, by `dev-app-beta`: an empty stub until then. No test of this module opens it; a test that needs a document loads the module into its own (`openPage({ html })`). The assembled page is checked by the tests of `dev-app-beta`.
@@ -2796,6 +2832,7 @@ Test file: tests/app-page.test.mjs
 Source file: index.html, which you stub; a script of its own, only if it needs one, is src/app-page.js
 Test deps: dev-app-alpha, dev-app-beta
 Dev deps: test-app-page, dev-app-alpha, dev-app-beta
+Card budget: 1500 tokens
 Kit brief: A stub, as a scaffold FILE block, for every .js or .mjs file a developer item writes (exporting every name the tests import, with bodies that do nothing and never throw).
 The page loads the modules; the harness builds the one-file copy. A page's contract names the id of every element a test touches, and tests select by id or aria-label, never by position.
 This module writes the page `index.html` after the modules it waits for: what they must do on the assembled page is checked here, by the tests of this module.
@@ -2868,6 +2905,7 @@ Test file: tests/app-alpha.test.mjs
 Source file: src/app-alpha.js
 Test deps: (none)
 Dev deps: test-app-alpha
+Card budget: 1500 tokens
 Kit brief: A stub, as a scaffold FILE block, for every .js or .mjs file a developer item writes (exporting every name the tests import, with bodies that do nothing and never throw).
 The page loads the modules; the harness builds the one-file copy. A page's contract names the id of every element a test touches, and tests select by id or aria-label, never by position.
 The page `index.html` is written after this module, by `dev-app-page`: an empty stub until then. No test of this module opens it; a test that needs a document loads the module into its own (`openPage({ html })`). The assembled page is checked by the tests of `dev-app-page`.
@@ -2924,6 +2962,7 @@ Test file: tests/app-beta.test.mjs
 Source file: src/app-beta.js
 Test deps: dev-app-alpha
 Dev deps: test-app-beta, dev-app-alpha
+Card budget: 1500 tokens
 Kit brief: A stub, as a scaffold FILE block, for every .js or .mjs file a developer item writes (exporting every name the tests import, with bodies that do nothing and never throw).
 The page loads the modules; the harness builds the one-file copy. A page's contract names the id of every element a test touches, and tests select by id or aria-label, never by position.
 The page `index.html` is written after this module, by `dev-app-page`: an empty stub until then. No test of this module opens it; a test that needs a document loads the module into its own (`openPage({ html })`). The assembled page is checked by the tests of `dev-app-page`.
@@ -2980,6 +3019,7 @@ Test file: tests/app-page.test.mjs
 Source file: index.html, which you stub; a script of its own, only if it needs one, is src/app-page.js
 Test deps: dev-app-alpha, dev-app-beta
 Dev deps: test-app-page, dev-app-alpha, dev-app-beta
+Card budget: 1500 tokens
 Kit brief: A stub, as a scaffold FILE block, for every .js or .mjs file a developer item writes (exporting every name the tests import, with bodies that do nothing and never throw).
 The page loads the modules; the harness builds the one-file copy. A page's contract names the id of every element a test touches, and tests select by id or aria-label, never by position.
 This module writes the page `index.html` after the modules it waits for: what they must do on the assembled page is checked here, by the tests of this module.
@@ -3034,6 +3074,7 @@ Test file: tests/app-ui.test.mjs
 Source file: index.html, which you stub; a script of its own, only if it needs one, is src/app-ui.js
 Test deps: dev-app-alpha
 Dev deps: test-app-ui, dev-app-alpha
+Card budget: 1500 tokens
 Kit brief: A stub, as a scaffold FILE block, for every .js or .mjs file a developer item writes (exporting every name the tests import, with bodies that do nothing and never throw).
 The page loads the modules; the harness builds the one-file copy. A page's contract names the id of every element a test touches, and tests select by id or aria-label, never by position.
 This module writes the page `index.html` after the modules it waits for: what they must do on the assembled page is checked here, by the tests of this module.
@@ -3098,6 +3139,7 @@ Test file: tests/app-page-keys.test.mjs
 Source file: src/app-page-keys.js
 Test deps: (none)
 Dev deps: test-app-page-keys
+Card budget: 1500 tokens
 Kit brief: A stub, as a scaffold FILE block, for every .js or .mjs file a developer item writes (exporting every name the tests import, with bodies that do nothing and never throw).
 The page loads the modules; the harness builds the one-file copy. A page's contract names the id of every element a test touches, and tests select by id or aria-label, never by position.
 The page `index.html` is written after this module, by `dev-app-page-view`: an empty stub until then. No test of this module opens it; a test that needs a document loads the module into its own (`openPage({ html })`). The assembled page is checked by the tests of `dev-app-page-view`.
@@ -3153,6 +3195,7 @@ Test file: tests/app-page-view.test.mjs
 Source file: index.html, which you stub; a script of its own, only if it needs one, is src/app-page-view.js
 Test deps: dev-app-page-keys
 Dev deps: test-app-page-view, dev-app-page-keys
+Card budget: 1500 tokens
 Kit brief: A stub, as a scaffold FILE block, for every .js or .mjs file a developer item writes (exporting every name the tests import, with bodies that do nothing and never throw).
 The page loads the modules; the harness builds the one-file copy. A page's contract names the id of every element a test touches, and tests select by id or aria-label, never by position.
 This module writes the page `index.html` after the modules it waits for: what they must do on the assembled page is checked here, by the tests of this module.
@@ -3208,6 +3251,7 @@ Test file: tests/app-page-view.test.mjs
 Source file: src/app-page-view.js
 Test deps: dev-app-page-keys
 Dev deps: test-app-page-view, dev-app-page-keys
+Card budget: 1500 tokens
 Kit brief: A stub, as a scaffold FILE block, for every .js or .mjs file a developer item writes (exporting every name the tests import, with bodies that do nothing and never throw).
 The page loads the modules; the harness builds the one-file copy. A page's contract names the id of every element a test touches, and tests select by id or aria-label, never by position.
 The page `index.html` is written after this module, by `dev-app-page`: an empty stub until then. No test of this module opens it; a test that needs a document loads the module into its own (`openPage({ html })`). The assembled page is checked by the tests of `dev-app-page`.
@@ -3287,6 +3331,7 @@ Test file: tests/app-page.test.mjs
 Source file: index.html, which you stub; a script of its own, only if it needs one, is src/app-page.js
 Test deps: dev-app-page-keys, dev-app-page-view
 Dev deps: test-app-page, dev-app-page-keys, dev-app-page-view
+Card budget: 1500 tokens
 Kit brief: A stub, as a scaffold FILE block, for every .js or .mjs file a developer item writes (exporting every name the tests import, with bodies that do nothing and never throw).
 The page loads the modules; the harness builds the one-file copy. A page's contract names the id of every element a test touches, and tests select by id or aria-label, never by position.
 This module writes the page `index.html` after the modules it waits for: what they must do on the assembled page is checked here, by the tests of this module.
@@ -3343,6 +3388,7 @@ Test file: tests/app-page-keys.test.mjs
 Source file: src/app-page-keys.js
 Test deps: (none)
 Dev deps: test-app-page-keys
+Card budget: 1500 tokens
 Kit brief: A stub, as a scaffold FILE block, for every .js or .mjs file a developer item writes (exporting every name the tests import, with bodies that do nothing and never throw).
 The page loads the modules; the harness builds the one-file copy. A page's contract names the id of every element a test touches, and tests select by id or aria-label, never by position.
 The page `index.html` is written after this module, by `dev-app-page`: an empty stub until then. No test of this module opens it; a test that needs a document loads the module into its own (`openPage({ html })`). The assembled page is checked by the tests of `dev-app-page`.
@@ -3399,6 +3445,7 @@ Test file: tests/app-page-view.test.mjs
 Source file: src/app-page-view.js
 Test deps: dev-app-page-keys
 Dev deps: test-app-page-view, dev-app-page-keys
+Card budget: 1500 tokens
 Kit brief: A stub, as a scaffold FILE block, for every .js or .mjs file a developer item writes (exporting every name the tests import, with bodies that do nothing and never throw).
 The page loads the modules; the harness builds the one-file copy. A page's contract names the id of every element a test touches, and tests select by id or aria-label, never by position.
 The page `index.html` is written after this module, by `dev-app-page`: an empty stub until then. No test of this module opens it; a test that needs a document loads the module into its own (`openPage({ html })`). The assembled page is checked by the tests of `dev-app-page`.
@@ -3457,6 +3504,7 @@ Test file: tests/app-page.test.mjs
 Source file: index.html, which you stub; a script of its own, only if it needs one, is src/app-page.js
 Test deps: dev-app-page-keys, dev-app-page-view
 Dev deps: test-app-page, dev-app-page-keys, dev-app-page-view
+Card budget: 1500 tokens
 Kit brief: A stub, as a scaffold FILE block, for every .js or .mjs file a developer item writes (exporting every name the tests import, with bodies that do nothing and never throw).
 The page loads the modules; the harness builds the one-file copy. A page's contract names the id of every element a test touches, and tests select by id or aria-label, never by position.
 This module writes the page `index.html` after the modules it waits for: what they must do on the assembled page is checked here, by the tests of this module.
@@ -3525,6 +3573,7 @@ Test file: tests/app-tally.test.cpp
 Source file: src/app-tally.cpp
 Test deps: (none)
 Dev deps: test-app-tally
+Card budget: 1500 tokens
 Kit brief: The interface comes first: the PLAN carries it as scaffold FILE blocks, a header (in include/ or src/) that declares what the developers implement and a STUB for every source file a developer writes (every declared function defined, returning a neutral value such as 0, an empty string or NaN, and never throwing, so the tester's tests fail against it instead of crashing). The stubs must compile with -Wall -Wextra -Werror (a parameter a stub does not use needs a cast to void). The harness supplies the build file and the test helpers (CMakeLists.txt, tests/helpers/); do not write those.
 Supplied files (in every workspace, read only: do not recreate them; what they provide is all there is; no item adds to it):
 - CMakeLists.txt: The build of every project of this kind: the library, the program and one test executable per tests/<name>.test.cpp (below).
@@ -3590,6 +3639,7 @@ Test file: tests/app-tally.test.cpp
 Source file: src/app-tally.cpp
 Test deps: (none)
 Dev deps: test-app-tally
+Card budget: 1500 tokens
 Kit brief: The interface comes first: the PLAN carries it as scaffold FILE blocks, a header (in include/ or src/) that declares what the developers implement and a STUB for every source file a developer writes (every declared function defined, returning a neutral value such as 0, an empty string or NaN, and never throwing, so the tester's tests fail against it instead of crashing). The stubs must compile with -Wall -Wextra -Werror (a parameter a stub does not use needs a cast to void). The harness supplies the build file and the test helpers (CMakeLists.txt, tests/helpers/); do not write those.
 Supplied files (in every workspace, read only: do not recreate them; what they provide is all there is; no item adds to it):
 - CMakeLists.txt: The build of every project of this kind: the library, the program and one test executable per tests/<name>.test.cpp (below).
@@ -3626,6 +3676,7 @@ Test file: tests/app-tally.test.cpp
 Source file: src/app-tally.cpp
 Test deps: (none)
 Dev deps: test-app-tally
+Card budget: 1500 tokens
 Kit brief: The interface comes first: the PLAN carries it as scaffold FILE blocks, a header (in include/ or src/) that declares what the developers implement and a STUB for every source file a developer writes (every declared function defined, returning a neutral value such as 0, an empty string or NaN, and never throwing, so the tester's tests fail against it instead of crashing). The stubs must compile with -Wall -Wextra -Werror (a parameter a stub does not use needs a cast to void). The harness supplies the build file and the test helpers (CMakeLists.txt, tests/helpers/); do not write those.
 A window's header declares its Q_OBJECT class with what others call and `struct Parts; std::unique_ptr<Parts> parts;` for the rest. Its contract names the objectName of every widget a test touches.
 Supplied files (in every workspace, read only: do not recreate them; what they provide is all there is; no item adds to it):
@@ -3670,6 +3721,7 @@ Test file: tests/app-window.test.cpp
 Source file: src/app-window.cpp, which you stub, and src/main.cpp, which starts the program (its stub is given)
 Test deps: dev-app-tally
 Dev deps: test-app-window, dev-app-tally
+Card budget: 1500 tokens
 Kit brief: The interface comes first: the PLAN carries it as scaffold FILE blocks, a header (in include/ or src/) that declares what the developers implement and a STUB for every source file a developer writes (every declared function defined, returning a neutral value such as 0, an empty string or NaN, and never throwing, so the tester's tests fail against it instead of crashing). The stubs must compile with -Wall -Wextra -Werror (a parameter a stub does not use needs a cast to void). The harness supplies the build file and the test helpers (CMakeLists.txt, tests/helpers/); do not write those.
 A window's header declares its Q_OBJECT class with what others call and `struct Parts; std::unique_ptr<Parts> parts;` for the rest. Its contract names the objectName of every widget a test touches.
 Supplied files (in every workspace, read only: do not recreate them; what they provide is all there is; no item adds to it):
@@ -3735,6 +3787,7 @@ Test file: tests/app-alpha.test.mjs
 Source file: src/app-alpha.js
 Test deps: (none)
 Dev deps: test-app-alpha
+Card budget: 1500 tokens
 Kit brief: A stub, as a scaffold FILE block, for every .js or .mjs file a developer item writes (exporting every name the tests import, with bodies that do nothing and never throw).
 The page loads the modules; the harness builds the one-file copy. A page's contract names the id of every element a test touches, and tests select by id or aria-label, never by position.
 The page `index.html` is written after this module, by `dev-app-beta`: an empty stub until then. No test of this module opens it; a test that needs a document loads the module into its own (`openPage({ html })`). The assembled page is checked by the tests of `dev-app-beta`.
@@ -3832,6 +3885,7 @@ Test file: tests/app-alpha.test.mjs
 Source file: src/app-alpha.js
 Test deps: (none)
 Dev deps: test-app-alpha
+Card budget: 1500 tokens
 Kit brief: A stub, as a scaffold FILE block, for every .js or .mjs file a developer item writes (exporting every name the tests import, with bodies that do nothing and never throw).
 The page loads the modules; the harness builds the one-file copy. A page's contract names the id of every element a test touches, and tests select by id or aria-label, never by position.
 The page `index.html` is written after this module, by `dev-app-beta`: an empty stub until then. No test of this module opens it; a test that needs a document loads the module into its own (`openPage({ html })`). The assembled page is checked by the tests of `dev-app-beta`.
@@ -3921,6 +3975,7 @@ Test file: tests/app-beta.test.mjs
 Source file: index.html, which you stub; a script of its own, only if it needs one, is src/app-beta.js
 Test deps: dev-app-alpha, dev-app-gamma
 Dev deps: test-app-beta, dev-app-alpha, dev-app-gamma
+Card budget: 1500 tokens
 Kit brief: A stub, as a scaffold FILE block, for every .js or .mjs file a developer item writes (exporting every name the tests import, with bodies that do nothing and never throw).
 The page loads the modules; the harness builds the one-file copy. A page's contract names the id of every element a test touches, and tests select by id or aria-label, never by position.
 This module writes the page `index.html` after the modules it waits for: what they must do on the assembled page is checked here, by the tests of this module.
@@ -4018,6 +4073,7 @@ Test file: tests/app-alpha.test.mjs
 Source file: src/app-alpha.js
 Test deps: (none)
 Dev deps: test-app-alpha
+Card budget: 1500 tokens
 Kit brief: A stub, as a scaffold FILE block, for every .js or .mjs file a developer item writes (exporting every name the tests import, with bodies that do nothing and never throw).
 The page loads the modules; the harness builds the one-file copy. A page's contract names the id of every element a test touches, and tests select by id or aria-label, never by position.
 The page `index.html` is written after this module, by `dev-app-beta`: an empty stub until then. No test of this module opens it; a test that needs a document loads the module into its own (`openPage({ html })`). The assembled page is checked by the tests of `dev-app-beta`.
@@ -4105,6 +4161,7 @@ Test file: tests/app-alpha.test.mjs
 Source file: src/app-alpha.js
 Test deps: (none)
 Dev deps: test-app-alpha
+Card budget: 1500 tokens
 Kit brief: A stub, as a scaffold FILE block, for every .js or .mjs file a developer item writes (exporting every name the tests import, with bodies that do nothing and never throw).
 The page loads the modules; the harness builds the one-file copy. A page's contract names the id of every element a test touches, and tests select by id or aria-label, never by position.
 The page `index.html` is written after this module, by `dev-app-beta`: an empty stub until then. No test of this module opens it; a test that needs a document loads the module into its own (`openPage({ html })`). The assembled page is checked by the tests of `dev-app-beta`.
@@ -4198,6 +4255,7 @@ Test file: tests/app-alpha.test.mjs
 Source file: src/app-alpha.js
 Test deps: (none)
 Dev deps: test-app-alpha
+Card budget: 1500 tokens
 Kit brief: A stub, as a scaffold FILE block, for every .js or .mjs file a developer item writes (exporting every name the tests import, with bodies that do nothing and never throw).
 The page loads the modules; the harness builds the one-file copy. A page's contract names the id of every element a test touches, and tests select by id or aria-label, never by position.
 The page `index.html` is written after this module, by `dev-app-beta`: an empty stub until then. No test of this module opens it; a test that needs a document loads the module into its own (`openPage({ html })`). The assembled page is checked by the tests of `dev-app-beta`.
@@ -4286,6 +4344,7 @@ Test file: tests/app-beta.test.mjs
 Source file: index.html, which you stub; a script of its own, only if it needs one, is src/app-beta.js
 Test deps: dev-app-alpha, dev-app-gamma
 Dev deps: test-app-beta, dev-app-alpha, dev-app-gamma
+Card budget: 1500 tokens
 Kit brief: A stub, as a scaffold FILE block, for every .js or .mjs file a developer item writes (exporting every name the tests import, with bodies that do nothing and never throw).
 The page loads the modules; the harness builds the one-file copy. A page's contract names the id of every element a test touches, and tests select by id or aria-label, never by position.
 This module writes the page `index.html` after the modules it waits for: what they must do on the assembled page is checked here, by the tests of this module.
@@ -4375,6 +4434,7 @@ Test file: tests/app-beta.test.mjs
 Source file: index.html, which you stub; a script of its own, only if it needs one, is src/app-beta.js
 Test deps: dev-app-alpha
 Dev deps: test-app-beta, dev-app-alpha
+Card budget: 1500 tokens
 Kit brief: A stub, as a scaffold FILE block, for every .js or .mjs file a developer item writes (exporting every name the tests import, with bodies that do nothing and never throw).
 The page loads the modules; the harness builds the one-file copy. A page's contract names the id of every element a test touches, and tests select by id or aria-label, never by position.
 This module writes the page `index.html` after the modules it waits for: what they must do on the assembled page is checked here, by the tests of this module.
@@ -4465,6 +4525,7 @@ Test file: tests/app-beta.test.mjs
 Source file: index.html, which you stub; a script of its own, only if it needs one, is src/app-beta.js
 Test deps: dev-app-alpha, dev-app-gamma
 Dev deps: test-app-beta, dev-app-alpha, dev-app-gamma
+Card budget: 1500 tokens
 Kit brief: A stub, as a scaffold FILE block, for every .js or .mjs file a developer item writes (exporting every name the tests import, with bodies that do nothing and never throw).
 The page loads the modules; the harness builds the one-file copy. A page's contract names the id of every element a test touches, and tests select by id or aria-label, never by position.
 This module writes the page `index.html` after the modules it waits for: what they must do on the assembled page is checked here, by the tests of this module.
@@ -4561,6 +4622,7 @@ Test file: tests/app-gamma.test.mjs
 Source file: src/app-gamma.js
 Test deps: (none)
 Dev deps: test-app-gamma
+Card budget: 1500 tokens
 Kit brief: A stub, as a scaffold FILE block, for every .js or .mjs file a developer item writes (exporting every name the tests import, with bodies that do nothing and never throw).
 The page loads the modules; the harness builds the one-file copy. A page's contract names the id of every element a test touches, and tests select by id or aria-label, never by position.
 The page `index.html` is written after this module, by `dev-app-beta`: an empty stub until then. No test of this module opens it; a test that needs a document loads the module into its own (`openPage({ html })`). The assembled page is checked by the tests of `dev-app-beta`.
@@ -4634,6 +4696,7 @@ Test file: tests/app-alpha.test.mjs
 Source file: src/app-alpha.js
 Test deps: (none)
 Dev deps: test-app-alpha
+Card budget: 1500 tokens
 Kit brief: A stub, as a scaffold FILE block, for every .js or .mjs file a developer item writes (exporting every name the tests import, with bodies that do nothing and never throw).
 The page loads the modules; the harness builds the one-file copy. A page's contract names the id of every element a test touches, and tests select by id or aria-label, never by position.
 The page `index.html` is written after this module, by `dev-app-beta`: an empty stub until then. No test of this module opens it; a test that needs a document loads the module into its own (`openPage({ html })`). The assembled page is checked by the tests of `dev-app-beta`.
@@ -4718,6 +4781,7 @@ Test file: tests/app-alpha.test.mjs
 Source file: src/app-alpha.js
 Test deps: (none)
 Dev deps: test-app-alpha
+Card budget: 1500 tokens
 Kit brief: A stub, as a scaffold FILE block, for every .js or .mjs file a developer item writes (exporting every name the tests import, with bodies that do nothing and never throw).
 The page loads the modules; the harness builds the one-file copy. A page's contract names the id of every element a test touches, and tests select by id or aria-label, never by position.
 The page `index.html` is written after this module, by `dev-app-beta`: an empty stub until then. No test of this module opens it; a test that needs a document loads the module into its own (`openPage({ html })`). The assembled page is checked by the tests of `dev-app-beta`.
@@ -4782,6 +4846,7 @@ Test file: tests/app-beta.test.mjs
 Source file: index.html, which you stub; a script of its own, only if it needs one, is src/app-beta.js
 Test deps: dev-app-alpha
 Dev deps: test-app-beta, dev-app-alpha
+Card budget: 1500 tokens
 Kit brief: A stub, as a scaffold FILE block, for every .js or .mjs file a developer item writes (exporting every name the tests import, with bodies that do nothing and never throw).
 The page loads the modules; the harness builds the one-file copy. A page's contract names the id of every element a test touches, and tests select by id or aria-label, never by position.
 This module writes the page `index.html` after the modules it waits for: what they must do on the assembled page is checked here, by the tests of this module.
@@ -4844,6 +4909,7 @@ Test file: tests/app-alpha.test.mjs
 Source file: src/app-alpha.js
 Test deps: (none)
 Dev deps: test-app-alpha
+Card budget: 1500 tokens
 Kit brief: A stub, as a scaffold FILE block, for every .js or .mjs file a developer item writes (exporting every name the tests import, with bodies that do nothing and never throw).
 The page loads the modules; the harness builds the one-file copy. A page's contract names the id of every element a test touches, and tests select by id or aria-label, never by position.
 The page `index.html` is written after this module, by `dev-app-beta`: an empty stub until then. No test of this module opens it; a test that needs a document loads the module into its own (`openPage({ html })`). The assembled page is checked by the tests of `dev-app-beta`.
@@ -4926,6 +4992,7 @@ Test file: tests/app-beta.test.mjs
 Source file: index.html, which you stub; a script of its own, only if it needs one, is src/app-beta.js
 Test deps: dev-app-alpha
 Dev deps: test-app-beta, dev-app-alpha
+Card budget: 1500 tokens
 Kit brief: A stub, as a scaffold FILE block, for every .js or .mjs file a developer item writes (exporting every name the tests import, with bodies that do nothing and never throw).
 The page loads the modules; the harness builds the one-file copy. A page's contract names the id of every element a test touches, and tests select by id or aria-label, never by position.
 This module writes the page `index.html` after the modules it waits for: what they must do on the assembled page is checked here, by the tests of this module.
@@ -5012,6 +5079,7 @@ Test file: tests/app-alpha.test.mjs
 Source file: src/app-alpha.js
 Test deps: (none)
 Dev deps: test-app-alpha
+Card budget: 1500 tokens
 Kit brief: A stub, as a scaffold FILE block, for every .js or .mjs file a developer item writes (exporting every name the tests import, with bodies that do nothing and never throw).
 The page loads the modules; the harness builds the one-file copy. A page's contract names the id of every element a test touches, and tests select by id or aria-label, never by position.
 The page `index.html` is written after this module, by `dev-app-beta`: an empty stub until then. No test of this module opens it; a test that needs a document loads the module into its own (`openPage({ html })`). The assembled page is checked by the tests of `dev-app-beta`.
@@ -5075,6 +5143,7 @@ Test file: tests/app-beta.test.mjs
 Source file: index.html, which you stub; a script of its own, only if it needs one, is src/app-beta.js
 Test deps: dev-app-alpha
 Dev deps: test-app-beta, dev-app-alpha
+Card budget: 1500 tokens
 Kit brief: A stub, as a scaffold FILE block, for every .js or .mjs file a developer item writes (exporting every name the tests import, with bodies that do nothing and never throw).
 The page loads the modules; the harness builds the one-file copy. A page's contract names the id of every element a test touches, and tests select by id or aria-label, never by position.
 This module writes the page `index.html` after the modules it waits for: what they must do on the assembled page is checked here, by the tests of this module.
@@ -5139,6 +5208,7 @@ Test file: tests/app-alpha.test.mjs
 Source file: src/app-alpha.js
 Test deps: (none)
 Dev deps: test-app-alpha
+Card budget: 1500 tokens
 Kit brief: A stub, as a scaffold FILE block, for every .js or .mjs file a developer item writes (exporting every name the tests import, with bodies that do nothing and never throw).
 The page loads the modules; the harness builds the one-file copy. A page's contract names the id of every element a test touches, and tests select by id or aria-label, never by position.
 The page `index.html` is written after this module, by `dev-app-page`: an empty stub until then. No test of this module opens it; a test that needs a document loads the module into its own (`openPage({ html })`). The assembled page is checked by the tests of `dev-app-page`.
@@ -5203,6 +5273,7 @@ Test file: tests/app-beta.test.mjs
 Source file: src/app-beta.js
 Test deps: dev-app-alpha
 Dev deps: test-app-beta, dev-app-alpha
+Card budget: 1500 tokens
 Kit brief: A stub, as a scaffold FILE block, for every .js or .mjs file a developer item writes (exporting every name the tests import, with bodies that do nothing and never throw).
 The page loads the modules; the harness builds the one-file copy. A page's contract names the id of every element a test touches, and tests select by id or aria-label, never by position.
 The page `index.html` is written after this module, by `dev-app-page`: an empty stub until then. No test of this module opens it; a test that needs a document loads the module into its own (`openPage({ html })`). The assembled page is checked by the tests of `dev-app-page`.
@@ -5270,6 +5341,7 @@ Test file: tests/app-page.test.mjs
 Source file: index.html, which you stub; a script of its own, only if it needs one, is src/app-page.js
 Test deps: dev-app-alpha, dev-app-beta
 Dev deps: test-app-page, dev-app-alpha, dev-app-beta
+Card budget: 1500 tokens
 Kit brief: A stub, as a scaffold FILE block, for every .js or .mjs file a developer item writes (exporting every name the tests import, with bodies that do nothing and never throw).
 The page loads the modules; the harness builds the one-file copy. A page's contract names the id of every element a test touches, and tests select by id or aria-label, never by position.
 This module writes the page `index.html` after the modules it waits for: what they must do on the assembled page is checked here, by the tests of this module.
@@ -5331,6 +5403,7 @@ Test file: tests/app-alpha.test.mjs
 Source file: src/app-alpha.js
 Test deps: (none)
 Dev deps: test-app-alpha
+Card budget: 1500 tokens
 Kit brief: A stub, as a scaffold FILE block, for every .js or .mjs file a developer item writes (exporting every name the tests import, with bodies that do nothing and never throw).
 The page loads the modules; the harness builds the one-file copy. A page's contract names the id of every element a test touches, and tests select by id or aria-label, never by position.
 The page `index.html` is written after this module, by `dev-app-beta`: an empty stub until then. No test of this module opens it; a test that needs a document loads the module into its own (`openPage({ html })`). The assembled page is checked by the tests of `dev-app-beta`.
@@ -5412,6 +5485,7 @@ Test file: tests/app-alpha.test.mjs
 Source file: src/app-alpha.js
 Test deps: (none)
 Dev deps: test-app-alpha
+Card budget: 1500 tokens
 Kit brief: A stub, as a scaffold FILE block, for every .js or .mjs file a developer item writes (exporting every name the tests import, with bodies that do nothing and never throw).
 The page loads the modules; the harness builds the one-file copy. A page's contract names the id of every element a test touches, and tests select by id or aria-label, never by position.
 The page `index.html` is written after this module, by `dev-app-beta`: an empty stub until then. No test of this module opens it; a test that needs a document loads the module into its own (`openPage({ html })`). The assembled page is checked by the tests of `dev-app-beta`.
@@ -5493,6 +5567,7 @@ Test file: tests/app-alpha.test.mjs
 Source file: src/app-alpha.js
 Test deps: (none)
 Dev deps: test-app-alpha
+Card budget: 1500 tokens
 Kit brief: A stub, as a scaffold FILE block, for every .js or .mjs file a developer item writes (exporting every name the tests import, with bodies that do nothing and never throw).
 The page loads the modules; the harness builds the one-file copy. A page's contract names the id of every element a test touches, and tests select by id or aria-label, never by position.
 The page `index.html` is written after this module, by `dev-app-beta`: an empty stub until then. No test of this module opens it; a test that needs a document loads the module into its own (`openPage({ html })`). The assembled page is checked by the tests of `dev-app-beta`.
@@ -5575,6 +5650,7 @@ Test file: tests/app-beta.test.mjs
 Source file: index.html, which you stub; a script of its own, only if it needs one, is src/app-beta.js
 Test deps: dev-app-alpha
 Dev deps: test-app-beta, dev-app-alpha
+Card budget: 1500 tokens
 Kit brief: A stub, as a scaffold FILE block, for every .js or .mjs file a developer item writes (exporting every name the tests import, with bodies that do nothing and never throw).
 The page loads the modules; the harness builds the one-file copy. A page's contract names the id of every element a test touches, and tests select by id or aria-label, never by position.
 This module writes the page `index.html` after the modules it waits for: what they must do on the assembled page is checked here, by the tests of this module.
@@ -5659,6 +5735,7 @@ Test file: tests/app-beta.test.mjs
 Source file: index.html, which you stub; a script of its own, only if it needs one, is src/app-beta.js
 Test deps: dev-app-alpha
 Dev deps: test-app-beta, dev-app-alpha
+Card budget: 1500 tokens
 Kit brief: A stub, as a scaffold FILE block, for every .js or .mjs file a developer item writes (exporting every name the tests import, with bodies that do nothing and never throw).
 The page loads the modules; the harness builds the one-file copy. A page's contract names the id of every element a test touches, and tests select by id or aria-label, never by position.
 This module writes the page `index.html` after the modules it waits for: what they must do on the assembled page is checked here, by the tests of this module.
@@ -5743,6 +5820,7 @@ Test file: tests/app-beta.test.mjs
 Source file: index.html, which you stub; a script of its own, only if it needs one, is src/app-beta.js
 Test deps: dev-app-alpha
 Dev deps: test-app-beta, dev-app-alpha
+Card budget: 1500 tokens
 Kit brief: A stub, as a scaffold FILE block, for every .js or .mjs file a developer item writes (exporting every name the tests import, with bodies that do nothing and never throw).
 The page loads the modules; the harness builds the one-file copy. A page's contract names the id of every element a test touches, and tests select by id or aria-label, never by position.
 This module writes the page `index.html` after the modules it waits for: what they must do on the assembled page is checked here, by the tests of this module.
@@ -5827,6 +5905,7 @@ Test file: tests/app-beta.test.mjs
 Source file: index.html, which you stub; a script of its own, only if it needs one, is src/app-beta.js
 Test deps: dev-app-alpha
 Dev deps: test-app-beta, dev-app-alpha
+Card budget: 1500 tokens
 Kit brief: A stub, as a scaffold FILE block, for every .js or .mjs file a developer item writes (exporting every name the tests import, with bodies that do nothing and never throw).
 The page loads the modules; the harness builds the one-file copy. A page's contract names the id of every element a test touches, and tests select by id or aria-label, never by position.
 This module writes the page `index.html` after the modules it waits for: what they must do on the assembled page is checked here, by the tests of this module.
@@ -5912,6 +5991,7 @@ Test file: tests/app-alpha.test.mjs
 Source file: src/app-alpha.js
 Test deps: (none)
 Dev deps: test-app-alpha
+Card budget: 1500 tokens
 Kit brief: A stub, as a scaffold FILE block, for every .js or .mjs file a developer item writes (exporting every name the tests import, with bodies that do nothing and never throw).
 The page loads the modules; the harness builds the one-file copy. A page's contract names the id of every element a test touches, and tests select by id or aria-label, never by position.
 The page `index.html` is written after this module, by `dev-app-beta`: an empty stub until then. No test of this module opens it; a test that needs a document loads the module into its own (`openPage({ html })`). The assembled page is checked by the tests of `dev-app-beta`.
@@ -5974,6 +6054,7 @@ Test file: tests/app-beta.test.mjs
 Source file: index.html, which you stub; a script of its own, only if it needs one, is src/app-beta.js
 Test deps: dev-app-alpha
 Dev deps: test-app-beta, dev-app-alpha
+Card budget: 1500 tokens
 Kit brief: A stub, as a scaffold FILE block, for every .js or .mjs file a developer item writes (exporting every name the tests import, with bodies that do nothing and never throw).
 The page loads the modules; the harness builds the one-file copy. A page's contract names the id of every element a test touches, and tests select by id or aria-label, never by position.
 This module writes the page `index.html` after the modules it waits for: what they must do on the assembled page is checked here, by the tests of this module.
@@ -6043,6 +6124,7 @@ Test file: tests/app-alpha.test.mjs
 Source file: src/app-alpha.js
 Test deps: (none)
 Dev deps: test-app-alpha
+Card budget: 1500 tokens
 Kit brief: A stub, as a scaffold FILE block, for every .js or .mjs file a developer item writes (exporting every name the tests import, with bodies that do nothing and never throw).
 The page loads the modules; the harness builds the one-file copy. A page's contract names the id of every element a test touches, and tests select by id or aria-label, never by position.
 The page `index.html` is written after this module, by `dev-app-beta`: an empty stub until then. No test of this module opens it; a test that needs a document loads the module into its own (`openPage({ html })`). The assembled page is checked by the tests of `dev-app-beta`.
@@ -6105,6 +6187,7 @@ Test file: tests/app-alpha.test.mjs
 Source file: src/app-alpha.js
 Test deps: (none)
 Dev deps: test-app-alpha
+Card budget: 1500 tokens
 Kit brief: A stub, as a scaffold FILE block, for every .js or .mjs file a developer item writes (exporting every name the tests import, with bodies that do nothing and never throw).
 The page loads the modules; the harness builds the one-file copy. A page's contract names the id of every element a test touches, and tests select by id or aria-label, never by position.
 The page `index.html` is written after this module, by `dev-app-beta`: an empty stub until then. No test of this module opens it; a test that needs a document loads the module into its own (`openPage({ html })`). The assembled page is checked by the tests of `dev-app-beta`.
@@ -6167,6 +6250,7 @@ Test file: tests/app-beta.test.mjs
 Source file: index.html, which you stub; a script of its own, only if it needs one, is src/app-beta.js
 Test deps: dev-app-alpha
 Dev deps: test-app-beta, dev-app-alpha
+Card budget: 1500 tokens
 Kit brief: A stub, as a scaffold FILE block, for every .js or .mjs file a developer item writes (exporting every name the tests import, with bodies that do nothing and never throw).
 The page loads the modules; the harness builds the one-file copy. A page's contract names the id of every element a test touches, and tests select by id or aria-label, never by position.
 This module writes the page `index.html` after the modules it waits for: what they must do on the assembled page is checked here, by the tests of this module.

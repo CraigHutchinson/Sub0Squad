@@ -19,6 +19,7 @@
 /// `validation/run_kpis.py` (which also groups across runs, so a fault that recurs stands out) all read it.
 
 #include "sub0squad/engine.hpp"
+#include "sub0squad/plan.hpp"
 #include "sub0squad/run_store.hpp"
 #include "sub0squad/stance.hpp"
 
@@ -49,7 +50,7 @@ inline constexpr const char* kHarnessLayer = "harness";
 struct HarnessReport
 {
     std::string source = "model";   ///< model | harness (a signal the harness noticed, not a model's words)
-    std::string category;           ///< missing | contradictory | refused | wasted | other; the harness's own: cut-off | repeated-refusal | dropped
+    std::string category;           ///< missing | contradictory | refused | wasted | other; the harness's own: cut-off | repeated-refusal | dropped | over-limit
     std::string subject;            ///< the file, helper, rule or instruction named, as written
     std::string text;               ///< the evidence
 };
@@ -90,6 +91,9 @@ bool publishHarnessReports(const std::filesystem::path& workflowDir, const std::
 /// file, item or line), `text` why, with its words where they are nowhere else.
 /// Threads of one process may call it at once. False when it could not be recorded, which is then said on standard error.
 bool recordDropped(const std::filesystem::path& workflowDir, const std::string& role, const std::string& call, const std::string& subject, const std::string& text);
+
+/// Records on the same layer, as `over-limit` reports, what was taken though it is past a stated limit (`Plan::overLimit`), so that what the margin lets by is seen.
+void recordOverLimit(const std::filesystem::path& workflowDir, const std::string& role, const std::string& call, const std::vector<Plan::OverLimit>& over);
 
 /// The reports of one fault: one category and one subject (compared without case, quotes or back-ticks).
 struct HarnessReportGroup

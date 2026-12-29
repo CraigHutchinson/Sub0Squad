@@ -12,6 +12,8 @@
 
 namespace sub0squad {
 
+struct EngineProfile;
+
 /// What text costs the reader, in tokens.
 using TokenCount = std::function<std::size_t(std::string_view)>;
 
@@ -45,10 +47,13 @@ struct Composed
 [[nodiscard]] Composed compose(std::vector<Section> sections, std::size_t budget, const TokenCount& count);
 
 /// One line of `compose.ndjson`. `focus` is the text whose named lines and symbols were kept open in the turn's views: with a view's revision and the budget,
-/// the view can be made again.
-[[nodiscard]] std::string composeLine(int turn, const std::vector<SectionRecord>& sections, const std::string& focus, std::size_t budget, std::size_t over);
+/// the view can be made again. `overStep`: by how much a turn that could not be made smaller passes the engine's price step; written only when it does.
+[[nodiscard]] std::string composeLine(int turn, const std::vector<SectionRecord>& sections, const std::string& focus, std::size_t budget, std::size_t over,
+                                      std::size_t overStep = 0);
 
 /// The tokens a turn may hold: the window less the reply and a margin for what the count misses (the chat template, an estimated ratio).
 [[nodiscard]] std::size_t turnBudget(int contextTokens, int replyTokens);
+/// The same for `engine`, and never more than its price step less that margin (`EngineProfile::priceStepTokens`): the reply does not count towards the step.
+[[nodiscard]] std::size_t turnBudget(const EngineProfile& engine, int replyTokens);
 
 }  // namespace sub0squad

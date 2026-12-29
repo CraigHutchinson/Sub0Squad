@@ -196,7 +196,7 @@ int planPerModule(PlanningRun& run)
     const auto slugOf = [](const std::string& id) { return moduleSlug(id); };
     const std::string modulePath = kitPtr ? kitPtr->modulePath : std::string{};
     const auto canonicalSrc = [&](const std::string& slug) { return moduleSource(modulePath, slug); };
-    const std::string modSysPrompt = renderPrompt("planner/module-card-system", {{"cardBudget", std::to_string(Plan::kCardBudgetTokens)}});
+    const std::string modSysPrompt = renderPrompt("planner/module-card-system");
     struct ModuleCards { WorkItem testItem, devItem; std::vector<PlanFile> stubs; };
     std::vector<ModuleCards> authored(design->modules.size());
     std::size_t entryLeaf = entryModule(design->modules, entryFile);   // from the design; only a design with no module that wires anything can lose it to an added one
@@ -279,6 +279,7 @@ int planPerModule(PlanningRun& run)
         const std::vector<std::string> testDeps = waitsOf(idx);
         std::vector<std::string> reqDeps{testId};
         reqDeps.insert(reqDeps.end(), testDeps.begin(), testDeps.end());
+        const int cardBudget = Plan::scaledCardBudget(Plan::kCardBudgetTokens, testDeps.size(), design->modules.size());   // `Plan::cardBudgetOf` of both cards, once assembled
         std::string depsStr, testDepsStr;
         for (std::size_t i = 0; i < reqDeps.size(); ++i) depsStr += (i ? ", " : "") + reqDeps[i];
         for (std::size_t i = 0; i < testDeps.size(); ++i) testDepsStr += (i ? ", " : "") + testDeps[i];
@@ -310,7 +311,7 @@ int planPerModule(PlanningRun& run)
         mUser += "\nKit: " + kitId + "\nTest id: " + testId + "\nDev id: " + devId + "\nTest file: " + testFile + "\nSource file: " +
                  (!isEntry ? srcFile
                   : isWebApp ? "index.html, which you stub; a script of its own, only if it needs one, is " + srcFile
-                             : srcFile + ", which you stub, and " + entryFile + ", which starts the program (its stub is given)") + "\nTest deps: " + (testDepsStr.empty() ? "(none)" : testDepsStr) + "\nDev deps: " + depsStr + "\n";
+                             : srcFile + ", which you stub, and " + entryFile + ", which starts the program (its stub is given)") + "\nTest deps: " + (testDepsStr.empty() ? "(none)" : testDepsStr) + "\nDev deps: " + depsStr + "\nCard budget: " + std::to_string(cardBudget) + " tokens\n";
         if (kitPtr && !kitPtr->planBrief.empty()) mUser += "Kit brief: " + kitPtr->planBrief + "\n";
         // What the kit already supplies, read from the files themselves with its signatures: an author not told writes a card for a helper that is there
         // (calc-haiku-8), and one told only the names writes a test contract that cannot name the call (calc-haiku-11: createDom, startServer).
@@ -461,15 +462,14 @@ int planPerModule(PlanningRun& run)
             Plan pair;
             pair.kit = kitId;
             pair.items = {ti, di};
-            const std::size_t depCount = std::max({m.needs.size(), di.deps.size(), isEntry && design->modules.size() > 1 ? design->modules.size() - 1 : std::size_t{0}});
             for (auto& item : pair.items) std::erase_if(item.deps, [&](const std::string& d) { return d != testId; });
-            const int modBudget = Plan::scaledCardBudget(Plan::kCardBudgetTokens, depCount, design->modules.size());
-            if (const auto ok = pair.validate(modBudget); !ok) return std::unexpected(ok.error());
+            if (const auto ok = pair.validate(cardBudget); !ok) return std::unexpected(ok.error());
             const bool usedByOthers = std::ranges::any_of(design->modules, [&](const DesignModule& other) {
                 return other.id != m.id && std::ranges::any_of(other.needs, [&](const std::string& need) { return need == m.id || m.id.starts_with(need + "."); }); });
             pair.scaffold = stubs;
             if (const std::string script = isWebApp && !usedByOthers ? unloadedScript(pair, pair.items[1]) : std::string{}; !script.empty())
                 return std::unexpected(renderPrompt("planner/unloaded-script", {{"problem", unloadedScriptText(script, devId)}, {"script", script}}));
+            recordOverLimit(dir, "planner", "cards of " + m.id, pair.overLimit(cardBudget));
             return ModuleCards{std::move(ti), std::move(di), std::move(stubs)};
         };
         const auto keep = [&](ModuleCards cards) {

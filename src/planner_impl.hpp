@@ -167,14 +167,23 @@ struct ReviewText
 {
     std::string user;
     std::string record{};      ///< its line of `planner/compose.ndjson`
-    std::size_t over = 0;      ///< tokens past the room: not 0, it is not sent as it is
+    std::size_t over = 0;      ///< tokens past the window's room: not 0, it is not sent as it is
+    std::size_t overStep = 0;  ///< tokens past the engine's price step: not 0, it costs more, and is sent only where no smaller request can be made
+    std::size_t tokens = 0;    ///< what it holds
 };
-/// The tokens a review turn's user message may take beside `system`, a quarter of the window being left to the reply.
-[[nodiscard]] std::size_t reviewRoom(const EngineProfile& engine, const std::string& system, const agent::TokenScale& scale);
+/// The tokens a review turn's user message may take beside `system`: in the window, a quarter of it being left to the reply, and without passing the
+/// engine's price step (`cheap`, the same as `window` when the engine has none).
+struct ReviewRoom
+{
+    std::size_t window = 0, cheap = 0;
+    /// What a request of `tokens` is past each.
+    void measure(ReviewText& text, std::size_t tokens) const;
+};
+[[nodiscard]] ReviewRoom reviewRoom(const EngineProfile& engine, const std::string& system, const agent::TokenScale& scale);
 /// The review turn's user message fitted to `engine`'s window beside `system`, as turn `round`. `closing` ends it.
 [[nodiscard]] ReviewText planReviewRequest(const ReviewRequest& ask, const EngineProfile& engine, const std::string& system, const fs::path& dir, int round,
                                            const std::string& closing = {});
-/// Adds `text`'s record to `<dir>/planner/compose.ndjson`.
+/// Adds `text`'s record to `<dir>/planner/compose.ndjson`, and says so when it passes the price step.
 void recordCompose(const fs::path& dir, const ReviewText& text);
 
 /// One request of a review: `name` says which part of the plan it holds, "" for the whole.
@@ -187,6 +196,8 @@ struct ReviewPart
 using ReviewWriter = std::function<ReviewText(const Plan& plan, const std::string& design, const std::vector<PlanFinding>* prior, const std::string& closing)>;
 /// The requests a plan is judged by: one over the whole when it fits; else one over the plan with what test and developer cards share said once; else parts,
 /// first (`wiring`) every contract and dependency, then the full cards by module group. Fails when the cards of one module fit no request.
+/// On an engine with a price step a request "fits" under the step: the parts are of near one size, a module that passes the step alone is read with the others
+/// that do, up to the window, and a plan no part of which would stay under it is read as if there were no step.
 [[nodiscard]] std::expected<std::vector<ReviewPart>, std::string> reviewParts(const Plan& plan, const std::string& design, const std::vector<PlanFinding>* prior,
                                                                               bool wiring, const ReviewWriter& write);
 

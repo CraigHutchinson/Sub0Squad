@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <format>
+#include <limits>
 #include <print>
 #include <set>
 #include <sstream>
@@ -168,15 +169,61 @@ std::expected<std::vector<Unit>, std::string> pack(const std::vector<Unit>& unit
     return parts;
 }
 
+/// `packed`, the parts `pack` made of `units`, as the same number of parts of near one size: a full part beside a nearly empty one is read less evenly and is
+/// closer to the limit than it need be. `weigh` says what a unit adds to a request. Parts that then do not fit are left as they were.
+std::vector<Unit> balanced(std::vector<Unit> packed, const std::vector<Unit>& units, const std::function<bool(const Unit&)>& fits, const std::function<double(const Unit&)>& weigh)
+{
+    const std::size_t count = packed.size();
+    if (count < 2) return packed;
+    std::vector<Unit> whole;   // what is not divided: a module group that fits a part, else each of its modules
+    for (std::size_t from = 0; from < units.size();) {
+        std::size_t to = from;
+        Unit group;
+        while (to < units.size() && groupOf(moduleOf(units[to].front()->id)) == groupOf(moduleOf(units[from].front()->id))) {
+            group.insert(group.end(), units[to].begin(), units[to].end());
+            ++to;
+        }
+        if (fits(group)) whole.push_back(std::move(group));
+        else whole.insert(whole.end(), units.begin() + static_cast<std::ptrdiff_t>(from), units.begin() + static_cast<std::ptrdiff_t>(to));
+        from = to;
+    }
+    std::vector<double> upTo{0};
+    for (const Unit& one : whole) upTo.push_back(upTo.back() + weigh(one));
+    // The least sum of squares over the ways to cut the list, in its order, into `count` parts: `least[i]` is that of its first i, `cut` where the last part began.
+    const std::size_t n = whole.size();
+    std::vector<double> least(n + 1, std::numeric_limits<double>::infinity());
+    least[0] = 0;
+    std::vector<std::vector<std::size_t>> cut(count, std::vector<std::size_t>(n + 1, 0));
+    for (std::size_t part = 0; part < count; ++part) {
+        std::vector<double> next(n + 1, std::numeric_limits<double>::infinity());
+        for (std::size_t to = part + 1; to <= n; ++to)
+            for (std::size_t from = part; from < to; ++from) {
+                const double size = upTo[to] - upTo[from], sum = least[from] + size * size;
+                if (sum < next[to]) { next[to] = sum; cut[part][to] = from; }
+            }
+        least = std::move(next);
+    }
+    std::vector<Unit> out(count);
+    for (std::size_t part = count, to = n; part-- > 0;) {
+        const std::size_t from = cut[part][to];
+        for (std::size_t i = from; i < to; ++i) out[part].insert(out[part].end(), whole[i].begin(), whole[i].end());
+        to = from;
+    }
+    return std::ranges::all_of(out, [&](const Unit& part) { return !part.empty() && fits(part); }) ? out : packed;
+}
+
 }  // namespace
 
 std::expected<std::vector<ReviewPart>, std::string> reviewParts(const Plan& plan, const std::string& design, const std::vector<PlanFinding>* prior, bool wiring,
                                                                 const ReviewWriter& write)
 {
     ReviewText whole = write(plan, design, prior, {});
-    if (whole.over == 0) return std::vector<ReviewPart>{{"", std::move(whole)}};
+    const auto cheap = [](const ReviewText& text) { return text.over == 0 && text.overStep == 0; };
+    if (cheap(whole)) return std::vector<ReviewPart>{{"", std::move(whole)}};
     const Plan small = folded(plan);
-    if (ReviewText one = write(small, design, prior, {}); one.over == 0) return std::vector<ReviewPart>{{"", std::move(one)}};
+    ReviewText one = write(small, design, prior, {});
+    if (cheap(one)) return std::vector<ReviewPart>{{"", std::move(one)}};
+    const bool stepped = whole.overStep > 0;   // the engine has a price step, and the plan passes it
 
     // What was open before is put to the part with the full cards it names; the first wiring part, which reads across items, is put all of it.
     std::vector<std::string> modules;
@@ -217,16 +264,36 @@ std::expected<std::vector<ReviewPart>, std::string> reviewParts(const Plan& plan
             const std::vector<PlanFinding> open = !isWiring ? priorOf(shown) : first && prior ? *prior : std::vector<PlanFinding>{};
             return write(partOf(of, shown), designOf(design, plan, ofShown), &open, renderPrompt("reviewer/plan-slice", {{"what", what}, {"index", indexOf(plan, shown)}}));
         };
-        const auto parts = pack(unitsOf(items), [&](const Unit& shown) { return text(shown, out.empty()).over == 0; });
+        const auto fitsWindow = [&, first = out.empty()](const Unit& shown) { return text(shown, first).over == 0; };
+        const auto fitsCheap = [&, first = out.empty()](const Unit& shown) { return cheap(text(shown, first)); };
+        std::vector<Unit> units = unitsOf(items), dear;   // `dear`: past the step however it is read, so read together
+        if (stepped) {
+            const auto from = std::ranges::stable_partition(units, fitsCheap);
+            dear.assign(from.begin(), from.end());
+            units.erase(from.begin(), from.end());
+        }
+        auto parts = pack(units, stepped ? std::function<bool(const Unit&)>{fitsCheap} : fitsWindow);
         if (!parts) return std::unexpected(parts.error());
+        if (stepped) {
+            const auto sizeOf = [&, first = out.empty()](const Unit& shown) { return static_cast<double>(text(shown, first).tokens); };
+            *parts = balanced(std::move(*parts), units, fitsCheap, [&, none = sizeOf({})](const Unit& shown) { return sizeOf(shown) - none; });
+            const auto rest = pack(dear, fitsWindow);
+            if (!rest) return std::unexpected(rest.error());
+            parts->insert(parts->end(), rest->begin(), rest->end());
+        }
         for (const Unit& shown : *parts) {
             out.push_back({std::format("{} part {}", isWiring ? "wiring" : "cards", out.size() + 1), text(shown, out.empty())});
         }
         return {};
     };
-    if (wiring)
-        if (const auto done = add(bare, wired, true); !done) return std::unexpected(done.error());
-    if (const auto done = add(small, carded, false); !done) return std::unexpected(done.error());
+    std::expected<void, std::string> done;
+    if (wiring) done = add(bare, wired, true);
+    if (done) done = add(small, carded, false);
+    if (stepped && (!done || std::ranges::none_of(out, [&](const ReviewPart& part) { return cheap(part.text); }))) {   // the parts would save nothing
+        if (whole.over == 0) return std::vector<ReviewPart>{{"", std::move(whole)}};
+        if (one.over == 0) return std::vector<ReviewPart>{{"", std::move(one)}};
+    }
+    if (!done) return std::unexpected(done.error());
     return out;
 }
 

@@ -386,7 +386,7 @@ static int llmAgent(const std::vector<std::string>& args)
             for (const auto& path : input.own) drafts += "=== DRAFT: " + path + " ===\n" + view.own.at(path) + "=== END DRAFT ===\n";
             return drafts;
         };
-        const std::size_t budget = turnBudget(engine->contextTokens, maxTokens), before = count(convo[0].content) + count(convo[1].content);
+        const std::size_t budget = turnBudget(*engine, maxTokens), before = count(convo[0].content) + count(convo[1].content);
         const std::size_t room = budget > before ? budget - before : 0, floor = scale->tokens(std::string(800, ' ')) * currentFiles.size();
         const std::string gateText = fitText(lastGate, windowRoom(engine->contextTokens, 16));
         const Composed composed = compose({{"lead", std::string{reply->finishReason == "length" ? "Your reply was cut off at the token limit, so the file is incomplete. " : ""} +
