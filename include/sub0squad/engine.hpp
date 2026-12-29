@@ -101,18 +101,25 @@ struct ReplyBudget
 {
     int tokens = 0, promptEstimate = 0, margin = 0;
     const char* boundBy = "window";   ///< "window", "reply" (the engine's own limit), "run" (the run's cap) or "least"
+    bool fits = true;                 ///< false: a hosted model's window has no room for a reply beside the prompt, so it is not sent; `tokens` is then 0
 };
 /// The one owner of a role's reply limit, derived from the engine and the run (docs/sessions/unified-workflow.md 7.1): the smallest of what the window has
 /// left after the prompt and a margin, the engine's own reply limit and the run's cap (`--max-tokens`; 0: none). A model that reasons before it answers spends
 /// the same limit on both, so a role's own guess of its answer's length is no limit (calc-haiku-11: reviews of four times 2500 tokens, all reasoning, cut
 /// off); it is `least`, what the role asks for when the window, as stated, seems to leave less. The prompt is not counted by the engine before the call, so
-/// it is estimated high (3 characters a token, 1600 tokens an image).
+/// it is estimated high (`promptCharsPerToken`, 1600 tokens an image).
 [[nodiscard]] ReplyBudget replyBudget(const EngineProfile& engine, const std::vector<ChatMessage>& messages, int runCap, int least = 256);
+/// The characters per token a prompt is estimated at before it is sent: the profile's measured `cpt=`, else 3, else for a hosted model, whose tokeniser cannot
+/// be asked, 2.4 (measured on a plan of 800,000 characters).
+[[nodiscard]] double promptCharsPerToken(const EngineProfile& engine);
+/// Whether a reply that ended this way is not the model's one whole answer: cut off at its limit (`length`), or continued past it by the provider's own tool
+/// and stitched together (`continued`). Such a reply may be kept for what it wrote, and is never a verdict.
+[[nodiscard]] bool cutShort(std::string_view finishReason);
 /// The run's cap (`--max-tokens`) is a worker's: a reply past it means the item is too big and is divided. No other role's work can be divided by its reply's
 /// length, and each reasons before it answers, so theirs is at least 48,000: a failsafe, not a size (calc-8: a check judge that reasoned through all of its
 /// 8,000 tokens corrected nothing, and nobody was told).
 [[nodiscard]] int longReplyCap(int runCap);
-/// `reply` for a role that needs all of it: one cut off at its limit is an error that says so, never a shorter answer.
+/// `reply` for a role that needs all of it: one cut short (`cutShort`) is an error that says so, never a shorter answer.
 [[nodiscard]] std::expected<ChatResult, std::string> wholeReply(std::expected<ChatResult, std::string> reply, int limit);
 /// Single system+user turn. A negative `temperature` means "use the profile's".
 [[nodiscard]] std::expected<ChatResult, std::string> chatComplete(const EngineProfile& engine, const std::string& system, const std::string& user,

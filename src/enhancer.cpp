@@ -154,7 +154,8 @@ int runEnhancer(const std::vector<std::string>& args)
             (void)recordDropped(sandbox, "craft-critic", "call/enhancer/critique/" + tag, "craft critique", "the product was not critiqued: " + why);
         };
         if (reply) {
-            const CraftCritique critique = parseCraftCritique(reply->content, &*plan);
+            CraftCritique critique = parseCraftCritique(reply->content, &*plan);
+            if (cutShort(reply->finishReason)) critique.judged = critique.converged = false;   // its findings stand as notes
             applyCritique(settled, critique);
             if (!critique.judged) uncritiqued("the reply gave no judgement: " + fitText(reply->content, 300));
             if (!wantFinalAudit) {

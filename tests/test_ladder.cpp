@@ -192,7 +192,7 @@ int main(int argc, char** argv)
         no.status = 422;
         no.content = "provider_refused: the model's provider refused this request under its usage policy";
         fake::Engine refusing({no, {recorded}});
-        const int rc = runLlmPlanner({"--workflow-dir", dRefused.string(), "--engine", refusing.profile() + ",offmachine=1", "--request", "write a hello world program in C++", "--max-turns", "4", "--timeout", "30"});
+        const int rc = runLlmPlanner({"--workflow-dir", dRefused.string(), "--engine", refusing.profile(65536) + ",offmachine=1", "--request", "write a hello world program in C++", "--max-turns", "4", "--timeout", "30"});
         CHECK_EQ(rc, 2);
         CHECK_EQ(refusing.requestCount(), static_cast<std::size_t>(1));
         CHECK(!fs::exists(dRefused / "plan.json"));

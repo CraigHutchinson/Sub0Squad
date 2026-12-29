@@ -67,6 +67,44 @@ std::vector<std::string> args(const fs::path& d, const fake::Engine& e)
     return {"--workflow-dir", d.string(), "--engine", e.profile(32768), "--request", "a counter", "--design", "--per-module", "--kit", "web/app@1", "--slots", "1", "--timeout", "30"};
 }
 
+/// `count` modules of two groups whose cards are long: `said` characters of contract each, the same on the test and the developer card.
+std::string wideDesign(int count)
+{
+    std::string design = "## app\nMany parts.\nSplit: divide\n";
+    for (int i = 0; i < count; ++i) {
+        if (i == 0 || i == count / 2) design += std::string{"\n## app."} + (i ? "right" : "left") + "\nHalf of them.\nSplit: divide\n";
+        const std::string name = std::string{i < count / 2 ? "left" : "right"} + ".part" + std::to_string(i);
+        design += "\n## app." + name + "\nProvides: f(n)\nObservable: it answers\nCheck: it is exported\nSplit: write - one function\n";
+    }
+    return design;
+}
+
+std::string wideCards(const fake::Request& r, std::size_t said)
+{
+    const std::string all = r.all(), mark = "# Target Module: app.";
+    const std::size_t at = all.find(mark) + mark.size();
+    std::string module = "app." + all.substr(at, all.find('\n', at) - at);
+    for (char& c : module) c = c == '.' ? '-' : c;
+    std::string contract = "f(n) returns n. ";
+    while (contract.size() < said) contract += "The part " + module + " keeps value " + std::to_string(contract.size()) + " in metres. ";
+    return cards(module, "dev-" + module, "[]", contract);
+}
+
+/// The review requests of a plan of `count` such modules, authored and then judged by `judged`; the planner's exit code in `code`.
+std::vector<fake::Request> reviewsOfWide(const fs::path& d, int count, std::size_t said, const std::function<fake::Reply(const fake::Request&)>& judged, int& code)
+{
+    fake::Engine engine([&](const fake::Request& r, int) { return r.all().contains("# Target Module: ") ? fake::Reply{wideCards(r, said)} : judged(r); });
+    engine.census = false;
+    auto a = args(d, engine);
+    recorded::put(d / "design.md", wideDesign(count));
+    a.push_back("--plan-review");
+    code = runLlmPlanner(a);
+    std::vector<fake::Request> reviews;
+    for (const auto& r : engine.requests())
+        if (!r.all().contains("# Target Module: ")) reviews.push_back(r);
+    return reviews;
+}
+
 bool about(const fake::Request& r, const char* module) { return r.all().find(std::string{"# Target Module: "} + module + "\n") != std::string::npos; }
 
 }  // namespace
@@ -74,6 +112,80 @@ bool about(const fake::Request& r, const char* module) { return r.all().find(std
 int main()
 {
     registerBuiltinRunners();
+    const auto accept = [](const fake::Request&) { return fake::Reply{"VERDICT: accept\n"}; };
+    {   // a plan too long as written that fits once what a test card shares with its developer card is said once: one request
+        const fs::path d = makeTempDir("module-review-folded");
+        int code = 1;
+        const auto reviews = reviewsOfWide(d, 12, 3800, accept, code);
+        CHECK_EQ(code, 0);
+        CHECK_EQ(reviews.size(), std::size_t{1});
+        CHECK(!reviews.empty() && reviews[0].all().contains("the same as `dev-app-left-part0`'s") && !reviews[0].all().contains("One Part Of Several"));
+        removeTree(d);
+    }
+    {   // one that does not fit even then is judged in parts: the wiring of every contract first, then the full cards by module group
+        const fs::path d = makeTempDir("module-review-sliced");
+        int code = 1;
+        const auto reviews = reviewsOfWide(d, 40, 3800, accept, code);
+        CHECK_EQ(code, 0);
+        CHECK(reviews.size() >= 3);
+        std::set<std::string> carded;
+        for (const auto& r : reviews) {
+            CHECK(r.all().contains("One Part Of Several") && r.all().size() < 90000);
+            if (!r.all().contains("This part holds the full cards")) continue;
+            for (int i = 0; i < 40; ++i) {
+                const std::string id = std::string{"dev-app-"} + (i < 20 ? "left" : "right") + "-part" + std::to_string(i);
+                if (r.all().contains("\"id\": \"" + id + "\"") || r.all().contains("\"id\":\"" + id + "\"")) carded.insert(id);
+            }
+        }
+        CHECK(!reviews.empty() && reviews.front().all().contains("This is a WIRING part"));
+        CHECK_EQ(carded.size(), std::size_t{40});
+        removeTree(d);
+    }
+    {   // ... and is not accepted while a part is unjudged: that part is asked twice, and the plan is held
+        const fs::path d = makeTempDir("module-review-slice-unjudged");
+        int code = 0;
+        std::atomic<int> cut{0};
+        const auto reviews = reviewsOfWide(d, 40, 3800, [&](const fake::Request& r) {
+            if (!r.all().contains("This part holds the full cards")) return fake::Reply{"VERDICT: accept\n"};
+            ++cut;
+            return fake::Reply{.content = "VERDICT: accept\n", .finish = "length"};
+        }, code);
+        CHECK(code != 0 && !fs::exists(d / "plan.json"));
+        CHECK_EQ(cut.load(), 2);
+        removeTree(d);
+    }
+    // A reply cut off, or stitched from continued turns, is no verdict: its findings are notes, it is no judged round, and two running hold the plan.
+    for (const char* finish : {"length", "continued"}) {
+        const fs::path d = makeTempDir("module-review-cut");
+        std::atomic<int> reviews{0};
+        fake::Engine engine([&](const fake::Request& r, int) {
+            if (about(r, "app.alpha")) return fake::Reply{cards("app-alpha", "dev-app-alpha", "[]", "alpha(n) returns n + 1")};
+            if (about(r, "app.beta")) return fake::Reply{cards("app-beta", "dev-app-beta", "[]", "beta(n) returns n * 2")};
+            ++reviews;
+            return fake::Reply{.content = "FINDING | domain | dev-app-alpha | major | the unit is not stated\nVERDICT: revise\n", .finish = finish};
+        });
+        auto a = args(d, engine);
+        a.push_back("--plan-review");
+        CHECK(runLlmPlanner(a) != 0);
+        CHECK_EQ(reviews.load(), 2);
+        CHECK(!fs::exists(d / "plan.json") && slurp(d / "plan-review.json").contains("the unit is not stated"));
+        removeTree(d);
+    }
+    {   // the revision that answered a clean round's findings is kept when no later review judged it worse
+        const fs::path d = makeTempDir("module-review-revision-kept");
+        std::atomic<int> reviews{0};
+        fake::Engine engine([&](const fake::Request& r, int) {
+            if (about(r, "app.alpha")) return fake::Reply{cards("app-alpha", "dev-app-alpha", "[]", r.all().contains("the unit is not stated") ? "alpha(n) returns n + 1 metres" : "alpha(n) returns n + 1")};
+            if (about(r, "app.beta")) return fake::Reply{cards("app-beta", "dev-app-beta", "[]", "beta(n) returns n * 2")};
+            if (reviews++ == 0) return fake::Reply{"FINDING | domain | dev-app-alpha | major | the unit is not stated\nVERDICT: revise\n"};
+            return fake::Reply{.content = "", .finish = "length"};
+        });
+        auto a = args(d, engine);
+        a.push_back("--plan-review");
+        CHECK_EQ(runLlmPlanner(a), 0);
+        CHECK(slurp(d / "plan.json").contains("returns n + 1 metres"));
+        removeTree(d);
+    }
     const std::string alpha = cards("app-alpha", "dev-app-alpha", "[]", "alpha(n) returns n + 1");
     const std::string beta = cards("app-beta", "dev-app-beta", "[\"test-app-beta\",\"dev-app-alpha\"]", "beta(n) returns n * 2");
     {   // an id that is no id and dependencies that go round are the harness's to set: no card is refused for them

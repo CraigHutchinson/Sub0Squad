@@ -160,9 +160,46 @@ struct ReviewRequest
 /// The request as the composer's sections (composer.hpp): every part whole, except the existing source, which gives way to one view of the existing project
 /// (the modules the plan changes opened as far as the room goes, their siblings folded to what they declare) when the whole does not fit the reader.
 [[nodiscard]] std::vector<Section> planReviewSections(const ReviewRequest& ask, const agent::TokenScale& scale);
-/// The review turn's user message fitted to `engine`'s window beside `system`, recorded in `<dir>/planner/compose.ndjson` as turn `round`. `closing` ends it.
-[[nodiscard]] std::string planReviewRequest(const ReviewRequest& ask, const EngineProfile& engine, const std::string& system, const fs::path& dir, int round,
-                                            const std::string& closing = {});
+/// What one review request holds, and how far past the reviewer's room it is.
+struct ReviewText
+{
+    std::string user;
+    std::string record{};      ///< its line of `planner/compose.ndjson`
+    std::size_t over = 0;      ///< tokens past the room: not 0, it is not sent as it is
+};
+/// The tokens a review turn's user message may take beside `system`, a quarter of the window being left to the reply.
+[[nodiscard]] std::size_t reviewRoom(const EngineProfile& engine, const std::string& system, const agent::TokenScale& scale);
+/// The review turn's user message fitted to `engine`'s window beside `system`, as turn `round`. `closing` ends it.
+[[nodiscard]] ReviewText planReviewRequest(const ReviewRequest& ask, const EngineProfile& engine, const std::string& system, const fs::path& dir, int round,
+                                           const std::string& closing = {});
+/// Adds `text`'s record to `<dir>/planner/compose.ndjson`.
+void recordCompose(const fs::path& dir, const ReviewText& text);
+
+/// One request of a review: `name` says which part of the plan it holds, "" for the whole.
+struct ReviewPart
+{
+    std::string name;
+    ReviewText text;
+};
+/// Writes the request over `plan` (the whole plan or a part of it), with `design` and the findings open before, ending in `closing`.
+using ReviewWriter = std::function<ReviewText(const Plan& plan, const std::string& design, const std::vector<PlanFinding>* prior, const std::string& closing)>;
+/// The requests a plan is judged by: one over the whole when it fits; else one over the plan with what test and developer cards share said once; else parts,
+/// first (`wiring`) every contract and dependency, then the full cards by module group. Fails when the cards of one module fit no request.
+[[nodiscard]] std::expected<std::vector<ReviewPart>, std::string> reviewParts(const Plan& plan, const std::string& design, const std::vector<PlanFinding>* prior,
+                                                                              bool wiring, const ReviewWriter& write);
+
+/// What the requests of one review said together.
+struct Judgement
+{
+    PlanReply said{};        ///< `none` unless every part was judged; its findings are then notes
+    std::string raw{};       ///< the replies
+    std::string failure{};   ///< the last error of a call that gave no reply
+    bool answered = false;   ///< some reply came
+    bool refused = false;    ///< the provider refused the request
+    bool sliced = false;     ///< more than one part: each was asked twice where it had to be, so the review is not asked again
+};
+[[nodiscard]] Judgement judge(agent::ModelCalls& model, EngineProfile engine, const std::string& system, const std::vector<ReviewPart>& parts,
+                              const agent::ModelCall& call, int& totalCalls, int maxTokens, int timeoutSec);
 
 /// A plan reviewer's or polisher's reply, read (`readPlanReply`). One without a verdict judged nothing: it is recorded as refused, for every path alike.
 [[nodiscard]] PlanReply planReviewReply(agent::ModelCalls& model, const agent::ModelCall& call, const ChatResult& reply);

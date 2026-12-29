@@ -147,11 +147,22 @@ int main()
         CHECK_EQ(replyBudget(*wide, asked, 0, 2500).tokens, 64000 - 1000 - 2 * 1600 - 2000);   // prompt, two images, margin
         CHECK_EQ(replyBudget(*wide, asked, 9000, 2500).tokens, 9000);
         CHECK_EQ(replyBudget(*EngineProfile::parse("e=http://127.0.0.1:1/v1,ctx=4096"), asked, 0, 2500).tokens, 2500);
+        // Where sending costs money, no room for a reply beside the prompt and the margin means it does not fit, whatever the role asks for.
+        const ReplyBudget over = replyBudget(*EngineProfile::parse("e=http://127.0.0.1:1/v1,ctx=4096,offmachine=1"), asked, 0, 2500);
+        CHECK(!over.fits && over.tokens == 0);
+        // A hosted model's tokeniser cannot be asked, so its prompts are estimated denser; a measured `cpt=` holds for either.
+        const std::vector<ChatMessage> plain{{"user", std::string(24000, 'r')}};
+        CHECK_EQ(replyBudget(*EngineProfile::parse("e=http://127.0.0.1:1/v1,ctx=64000"), plain, 0).promptEstimate, 8000);
+        CHECK_EQ(replyBudget(*EngineProfile::parse("e=http://127.0.0.1:1/v1,ctx=64000,offmachine=1"), plain, 0).promptEstimate, 10000);
+        CHECK_EQ(replyBudget(*EngineProfile::parse("e=http://127.0.0.1:1/v1,ctx=64000,offmachine=1,cpt=4"), plain, 0).promptEstimate, 6000);
+        CHECK(cutShort("length") && cutShort("continued") && !cutShort("stop"));
         CHECK_EQ(replyBudget(*EngineProfile::parse("e=http://127.0.0.1:1/v1,ctx=64000,reply=8000"), asked, 0, 2500).tokens, 8000);
         CHECK(longReplyCap(0) == 0 && longReplyCap(16000) == 48000 && longReplyCap(64000) == 64000);
         ChatResult said;
         said.finishReason = "length";
         const auto cut = wholeReply(said, 2500);
+        said.finishReason = "continued";   // stitched from turns past the limit: no role that judges takes it
+        CHECK(!wholeReply(said, 2500).has_value());
         CHECK(!cut.has_value() && cut.error().contains("cut off at its limit of 2500 tokens"));
         said.finishReason = "stop";
         CHECK(wholeReply(said, 2500).has_value());

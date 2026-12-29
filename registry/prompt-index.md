@@ -25,6 +25,9 @@ Call sites are by file, not line. This index is not embedded in the binary. The 
 | `common/flexible-plan-item-rules` | Field rules for that shape | ids, files, deps, gate | - | `architect/flexible-decompose-system` | `cardBudget` (partial) |
 | `common/gap-polish-framework` | Shared quality checklist: gaps, observable verification, polish | shared by reviewer, polish and specialist workers; must stay Kit-neutral | - | `reviewer/system`, `reviewer/plan-polish-system`, `stance/specialist-piece` | none (partial) |
 | `reviewer/stub-left-out` | Stands for a stub's text in the plan a reviewer is shown | says what is left out | `planner_review.cpp` | - | none |
+| `reviewer/plan-slice` | Says that a plan too large to read at once is reviewed in parts, and lists the items not shown | frames a part; adds no check of its own | `planner_slices.cpp` | `what`, `index` | none |
+| `reviewer/plan-slice-wiring` | What the wiring part holds and is judged for | how items work together, not their examples | `planner_slices.cpp` | - | none |
+| `reviewer/plan-slice-cards` | What a part with full cards holds | the cards shown, not the whole program's wiring | `planner_slices.cpp` | - | none |
 | `common/plan-item-form` | JSON shape of one plan item (test-first) | format only | - | `architect/decompose-system`, `planner/system`, `triage/needs-plan` | none (partial) |
 | `common/plan-item-rules` | Field rules for that shape | ids, files, deps, gate, card size | - | `architect/decompose-system`, `planner/system`, `triage/needs-plan` | `cardBudget` (partial) |
 | `designer/frame-system` | Think through subsystems and conventions before any module tree | design facts; writes no cards or code | `designer.cpp` | - | none |

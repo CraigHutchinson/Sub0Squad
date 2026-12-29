@@ -267,24 +267,34 @@ std::expected<ChatResult, std::string> chatComplete(const EngineProfile& e, cons
 
 ReplyBudget replyBudget(const EngineProfile& engine, const std::vector<ChatMessage>& messages, int runCap, int least)
 {
-    constexpr int kLeastMargin = 256, kImageTokens = 1600;
+    constexpr int kLeastMargin = 256, kLeastReply = 256, kImageTokens = 1600;
     std::size_t chars = 0, images = 0;
     for (const auto& m : messages) { chars += m.content.size(); images += m.images.size(); }
     ReplyBudget b;
-    b.promptEstimate = static_cast<int>(chars / 3 + images * kImageTokens);
+    b.promptEstimate = static_cast<int>(static_cast<double>(chars) / promptCharsPerToken(engine)) + static_cast<int>(images) * kImageTokens;
     b.margin = std::max(kLeastMargin, engine.contextTokens / 32);
     b.tokens = engine.contextTokens - b.promptEstimate - b.margin;
-    if (b.tokens < least) { b.tokens = least; if (least > 256) b.boundBy = "least"; }
+    // Only where sending costs money is the estimate, which is high, acted on: a server of this machine refuses what its window cannot hold, at no cost.
+    if (b.tokens < kLeastReply && engine.leavesMachine()) { b.tokens = 0; b.fits = false; return b; }
+    if (b.tokens < least) { b.tokens = least; if (least > kLeastReply) b.boundBy = "least"; }
     if (engine.replyTokens > 0 && engine.replyTokens < b.tokens) { b.tokens = engine.replyTokens; b.boundBy = "reply"; }
     if (runCap > 0 && runCap < b.tokens) { b.tokens = runCap; b.boundBy = "run"; }
     return b;
 }
 
+double promptCharsPerToken(const EngineProfile& engine)
+{
+    if (engine.charsPerToken > 0) return engine.charsPerToken;
+    return engine.leavesMachine() ? 2.4 : 3.0;
+}
+
+bool cutShort(std::string_view finishReason) { return finishReason == "length" || finishReason == "continued"; }
+
 int longReplyCap(int runCap) { return runCap > 0 ? std::max(runCap, 48000) : 0; }
 
 std::expected<ChatResult, std::string> wholeReply(std::expected<ChatResult, std::string> reply, int limit)
 {
-    if (reply && reply->finishReason == "length") return std::unexpected(std::format("the reply was cut off at its limit of {} tokens", limit));
+    if (reply && cutShort(reply->finishReason)) return std::unexpected(std::format("the reply was cut off at its limit of {} tokens", limit));
     return reply;
 }
 
