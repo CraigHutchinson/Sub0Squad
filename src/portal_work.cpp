@@ -367,39 +367,4 @@ std::string selectWorkSource(const std::string& state, const std::string& source
     return simdjson::to_string(entry);
 }
 
-std::string readWorkReport(const fs::path& registry, const std::string& id)
-{
-    if (!validId(id)) return {};
-    parser parse;
-    element config;
-    simdjson::dom::array reports;
-    if (parse.parse(readBounded(registry, 256 * 1024)).get(config)) return {};
-    if (!config["work"].get(reports)) for (auto spec : reports) {
-        if ("brief--" + text(spec, "project") + "--" + text(spec, "id") != id) continue;
-        const auto path = registeredFile(registry.parent_path(), spec, "brief");
-        return path && path->extension() == ".md" ? readBounded(*path, 400000) : std::string{};
-    }
-    if (!config["reports"].get(reports)) for (auto spec : reports) if (text(spec, "id") == id) {
-        const auto path = reportPath(registry.parent_path(), spec);
-        return path ? readBounded(*path, 400000) : std::string{};
-    }
-    if (!config["sandboxCampaigns"].get(reports)) for (auto spec : reports) {
-        const auto prefix = text(spec, "id") + "--";
-        if (!id.starts_with(prefix)) continue;
-        const auto trial = id.substr(prefix.size());
-        if (trial.size() < 24 || trial[8] != 'T' || !validId(trial)) return {};
-        const auto root = registeredPath(registry.parent_path(), text(spec, "root"));
-        if (!root) return {};
-        std::error_code ec;
-        const auto dir = *root / trial;
-        if (!fs::is_directory(fs::symlink_status(dir, ec))) return {};
-        const auto file = dir / "verdict.json";
-        if (fs::is_regular_file(fs::symlink_status(file, ec))) return readBounded(file, 400000);
-        const auto manifest = dir / "manifest.json";
-        if (!fs::is_regular_file(fs::symlink_status(manifest, ec))) return {};
-        return readBounded(manifest, 400000);
-    }
-    return {};
-}
-
 } // namespace sub0squad::portal

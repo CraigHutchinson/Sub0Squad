@@ -42,16 +42,6 @@ const NarrowKey* narrowKey(std::string_view key)
     return nullptr;
 }
 
-/// The setting of `key` the process itself has, as text (empty: the process has none, a `delegate` key without a delegate).
-std::string processSetting(const LoopProcess& p, std::string_view key)
-{
-    if (key == "critique.reviewer") return p.critique.reviewer;
-    if (key == "critique.panel") return std::to_string(p.critique.panel);
-    if (key == "critique.scope") return p.critique.scope;
-    if (key == "delegate.maxDepth" && p.delegate) return std::to_string(p.delegate->maxDepth);
-    return {};
-}
-
 std::string narrowNames()
 {
     std::string out;
@@ -234,37 +224,6 @@ std::string narrowingProblem(const WorkItem& before, const WorkItem& revised, co
             return who + ": a revision may narrow '" + key + "' further, never widen it ('" + was2->second + "' to '" + value + "')";
     }
     return {};
-}
-
-std::string planNarrowingProblem(const Plan& plan, const LoopProcess& process)
-{
-    for (const WorkItem& it : plan.items) {
-        const std::string who = "item '" + it.id + "'";
-        if (it.budget.any() && !listed(process.mayNarrow, "budget")) return who + ": process '" + process.name + "' does not let a node narrow its budget (child.mayNarrow lacks 'budget')";
-        for (const auto& [key, value] : it.narrow) {
-            if (auto problem = narrowKeyProblem(key, value); !problem.empty()) return who + ": narrow " + problem;
-            const NarrowKey* k = narrowKey(key);
-            if (!listed(process.mayNarrow, k->block)) return who + ": process '" + process.name + "' does not let a node narrow '" + key + "' (child.mayNarrow lacks '" + std::string{k->block} + "')";
-            // the nearest ancestor that narrows the key bounds it, else the process
-            std::string bound = processSetting(process, key);
-            std::string from = "the process";
-            for (const auto& a : ancestorsOf(it.id)) {
-                const WorkItem* parent = a.empty() ? nullptr : plan.find(a);
-                if (!parent) continue;
-                if (const auto at = parent->narrow.find(key); at != parent->narrow.end()) { bound = at->second; from = "'" + a + "'"; break; }
-            }
-            if (bound.empty()) return who + ": narrow '" + key + "': the process has no " + std::string{k->block} + " to narrow";
-            if (k->rank(value) > k->rank(bound)) return who + ": narrow '" + key + "' is '" + value + "', wider than " + from + " allows ('" + bound + "')";
-        }
-    }
-    return {};
-}
-
-int revisionAt(std::span<const ContractRevision> revisions, std::string_view node, std::uint64_t seq)
-{
-    int rev = 1;
-    for (const auto& r : revisions) if (r.node == node && r.seq <= seq) rev = std::max(rev, r.rev);
-    return rev;
 }
 
 Staleness stalenessOf(const Plan& plan, std::span<const ContractRevision> revisions, std::string_view node, std::uint64_t acceptedSeq)

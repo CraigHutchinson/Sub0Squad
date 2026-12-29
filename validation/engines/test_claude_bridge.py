@@ -2,6 +2,8 @@
 """The Claude bridge and its call without a model: a stand-in for `claude` records what it was given. No call leaves the machine.
 Run: python validation/engines/test_claude_bridge.py"""
 
+import contextlib
+import io
 import json
 import os
 import subprocess
@@ -9,6 +11,7 @@ import sys
 import tempfile
 import threading
 import unittest
+import unittest.mock
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -52,13 +55,16 @@ if 'POLICY' in prompt:
     print(json.dumps({'type': 'result', 'is_error': True, 'subtype': 'success', 'usage': usage, 'total_cost_usd': 0.25,
                       'result': "API Error: the model can't help with this. Learn more: https://www.anthropic.com/legal/aup Details: `[general_harms]`"}))
     sys.exit(1)
+if 'BIG' in prompt:
+    usage = {'input_tokens': 101434, 'output_tokens': 400}
 stop = 'refusal' if 'REFUSE' in prompt else 'max_tokens' if 'LONG' in prompt else 'end_turn'
 print(json.dumps({'type': 'system'}))
 if 'TURNS' in prompt:
     said('## one\\nfirst half, '); print(json.dumps({'type': 'user', 'message': {'content': [{'type': 'text', 'text': 'Output token limit hit.'}]}})); said('second half')
 print(json.dumps({'type': 'result', 'is_error': False, 'stop_reason': stop, 'total_cost_usd': 0.0001, 'num_turns': 1, 'modelUsage': {'claude-haiku-5-5': {}},
                   'result': json.dumps({'args': args, 'images': images, 'system': system, 'prompt': prompt, 'files': os.listdir('.'),
-                                        'maxOutput': os.environ.get('CLAUDE_CODE_MAX_OUTPUT_TOKENS')}),
+                                        'maxOutput': os.environ.get('CLAUDE_CODE_MAX_OUTPUT_TOKENS'),
+                                        'cache5m': os.environ.get('FORCE_PROMPT_CACHING_5M')}),
                   'usage': usage}))
 """
 # What one stand-in reply costs at Haiku 5.5's list price, in USD.
@@ -95,6 +101,16 @@ class CallTest(Fixture):
         self.assertAlmostEqual(result["listUsd"], ONE_CALL)
         self.assertEqual(claude_cli.charge_of(result)["tokens_in"], 6000)
 
+    def test_the_five_minute_cache_is_asked_for_and_a_cost_that_differs_from_list_is_said(self):
+        said = io.StringIO()
+        with contextlib.redirect_stderr(said):
+            result = claude_cli.call(self.cli, "claude-haiku-5-5", "", "task")   # the stand-in's own cost is $0.0001, its list price more
+        self.assertEqual(json.loads(result["text"])["cache5m"], "1")
+        self.assertIn("differ by more than 2%", said.getvalue())
+        with unittest.mock.patch.dict(os.environ, {"SUB0SQUAD_CLAUDE_CACHE_1H": "1"}), contextlib.redirect_stderr(io.StringIO()):
+            os.environ.pop("FORCE_PROMPT_CACHING_5M", None)
+            self.assertIsNone(json.loads(claude_cli.call(self.cli, "claude-haiku-5-5", "", "task")["text"])["cache5m"])
+
     def test_cut_offs_refusals_and_failures_are_named(self):
         self.assertEqual(claude_cli.call(self.cli, "claude-haiku-5-5", "", "LONG")["finish"], "length")
         self.assertEqual(claude_cli.call(self.cli, "claude-haiku-5-5", "", "REFUSE")["finish"], "content_filter")
@@ -109,6 +125,11 @@ class CallTest(Fixture):
     def test_a_reply_the_command_line_continued_is_all_its_turns(self):
         whole = claude_cli.call(self.cli, "claude-haiku-5-5", "", "TURNS")   # its `result` is the last turn's text alone
         self.assertEqual((whole["finish"], whole["text"]), ("continued", "## one\nfirst half, second half"))
+
+    def test_a_continued_reply_is_priced_by_the_prompt_of_each_turn(self):
+        # Two turns whose prompts pass Haiku's long-prompt step only when added together: neither is long (run 23: $0.179 listed for $0.041).
+        result = claude_cli.call(self.cli, "claude-haiku-5-5", "", "TURNS BIG")
+        self.assertAlmostEqual(result["listUsd"], (101434 * 0.10 + 400 * 0.50) / 1e6)
 
     def test_a_file_block_begun_again_replaces_the_cut_one(self):
         done = "=== FILE: a.js ===\nlet a;\n=== END FILE ===\n"

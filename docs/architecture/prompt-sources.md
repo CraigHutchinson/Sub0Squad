@@ -143,7 +143,7 @@ Each builder keeps its signature; its body becomes value gathering plus one `ren
 | Role | Where (unit: function or constant) | Shape |
 |---|---|---|
 | Worker, session | `agent_card`: `kFileSyntax`, `systemBlock`, `kEditSyntax`, `buildCard`, `answerProjectRead`; `llm_agent`: draft feedback, review findings, plan-first step, repair nudges (cut off, stopped, continue, reads used up, could not be applied, no requested files, checks failed) | static, conditional assembly |
-| Stance | `stance`: `concernSyntax`, `pushBack`, `roleSentence`, `stanceText` (3 stances x 3 shapes), `concernAcknowledgement` | conditional |
+| Stance | `stance`: `pushBack`, `roleSentence`, `stanceText` (3 stances x 3 shapes), `concernAcknowledgement` | conditional |
 | Worker, canvas | `canvas_agent`: `kFoldDescription`, `kReadInstruction`, `kCanvasSyntax`, `useVisibleRangePrompt`, `canvasSystemBlock`, `kThinkPlanNote`, `kThinkOptionsNote`, `kPlanStepNote`, restructure and cause notes, per-turn system swaps, turn closer (3 variants), carried reasoning, verdict nudges | static, in-place rewrite, conditional |
 | Worker, fork | `fork`: `forkSystemBlock`, `kPrimerAsk`, page primer note, primer system, contract note, section briefs, `writePrefix`, `writePrompt`, compile and tests round prompts, identical-reply lead | static, template |
 | Planner | `planner`: `plannerKitIndex`, `prosePlannerPrompt`, `plannerSystemPrompt`, user turns, repair turns, catalogue read answers | conditional |

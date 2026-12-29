@@ -50,9 +50,6 @@ struct Spend
 inline constexpr int kLifetimeBriefs = 2;   ///< the work that was asked for, and as much again for all that is asked of it later
 [[nodiscard]] Envelope envelopeOf(const LoopProcess& process, const Plan& plan, std::string_view node, const Envelope& root);
 
-/// "" or the first node whose own budget is wider than its share (C2), naming the node and the limit.
-[[nodiscard]] std::string budgetProblem(const LoopProcess& process, const Plan& plan, const Envelope& root);
-
 /// The spend of `node`'s subtree: the tokens (in plus out) and cost units of the ledger records whose `item` is the node or starts with `node + "."` (the root:
 /// every record), the wall time of the finished jobs of those items (`finishedAt - startedAt`), and `passes` and
 /// `lifetime` as the caller counted them (`NodeView::briefAttempts`, `taskAttempts`).

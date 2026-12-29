@@ -192,6 +192,19 @@ int main()
         setDiagnostics(false);
         removeTree(d);
     }
+    {   // a second asking at another effort is another request: it keeps its own reply (with thinking off, only the effort sets the two apart)
+        const fs::path d = makeTempDir("request-name");
+        {
+            const agent::ModelCalls calls(d, "w");
+            EngineProfile medium = *EngineProfile::parse("e=http://127.0.0.1:1/v1,model=m,effort=medium");
+            EngineProfile low = medium;
+            low.reasoningEffort = "low";
+            const std::vector<ChatMessage> convo{{"user", "Go."}};
+            CHECK(calls.requestName(medium, convo, 200) != calls.requestName(low, convo, 200));
+            CHECK_EQ(calls.requestName(medium, convo, 200), calls.requestName(medium, convo, 200));
+        }
+        removeTree(d);
+    }
     setDiagnostics(true);
     {   // what makes two refusals the same one can be less than their text (an error that moved down a line), and each section has its own run
         const fs::path d = makeTempDir("diag-same");

@@ -1,5 +1,6 @@
 // The stance texts and the CONCERN parser (include/sub0squad/stance.hpp). No model, no files except one temporary directory.
 #include "check.hpp"
+#include "sub0squad/prompts.hpp"
 #include "sub0squad/stance.hpp"
 #include "sub0squad/workflow.hpp"
 
@@ -20,7 +21,6 @@ int main()
                              "keep to your contract and the exact interfaces you are given so the other pieces fit, and change only the files you are asked to write. "
                              "Implement the contract so that the provided tests pass.\n"});
         CHECK_EQ(stanceText("closed", Work::code, WorkerShape::section), std::string{"You are the developer on a small software squad.\n"});
-        CHECK(concernSyntax("closed").empty());
         CHECK(isKnownStance("closed"));
     }
     {   // Every flow is two-way (owner, 2026-12-01): under every other stance, every work kind and shape is told openly that it can push back, to whom and how.
@@ -54,7 +54,7 @@ int main()
         const std::string section = stanceText("specialist", Work::code, WorkerShape::section);
         CHECK(section.find("ONE function") != std::string::npos);
         CHECK(section.find("before your edit block") != std::string::npos);
-        for (const auto& k : concernKinds()) CHECK(concernSyntax("specialist").find(k + " (") != std::string::npos);
+        for (const auto& k : concernKinds()) CHECK(renderPrompt("stance/concern-syntax").find(k + " (") != std::string::npos);
         CHECK(isKnownStance("baseline") && isKnownStance("specialist") && !isKnownStance("") && !isKnownStance("Specialist"));
     }
     {   // A concern with its END line, then the work: the concern comes out, the work is left exactly as it was.
@@ -107,7 +107,7 @@ int main()
         // It says only what happens today: nothing carries a concern to anyone.
         CHECK(ack.find("recorded with this attempt") != std::string::npos);
         CHECK(ack.find("for the owner") == std::string::npos);
-        CHECK(concernSyntax("baseline").find("for the owner") == std::string::npos);
+        CHECK(renderPrompt("stance/concern-syntax").find("for the owner") == std::string::npos);
     }
     {   // The concerns about one item's tests, for its author when the tests are disputed (calc-haiku-1): those that name a file or the item, each once.
         const auto dir = makeTempDir("stance-naming");

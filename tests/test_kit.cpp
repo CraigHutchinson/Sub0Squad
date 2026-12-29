@@ -20,6 +20,17 @@
 #include <sstream>
 
 using namespace sub0squad;
+
+namespace {
+/// The paths of a kit's instrument files, in the manifest's order.
+std::vector<std::string> instruments(const KitManifest& kit)
+{
+    std::vector<std::string> paths;
+    for (const auto& f : kit.files)
+        if (f.role == KitFile::Role::instrument) paths.push_back(f.path);
+    return paths;
+}
+}  // namespace
 namespace fs = std::filesystem;
 
 namespace {
@@ -144,11 +155,11 @@ void checkBuiltins()
     }
     const KitManifest& web = builtinKit("web/app@1");
     CHECK(web.file("index.html") != nullptr && web.file("index.html")->role == KitFile::Role::stub);
-    CHECK_EQ(web.instrumentPaths(), (std::vector<std::string>{"package.json", "serve.mjs", "tests/helpers/browser.mjs", "tests/helpers/dom-stub.mjs", "tests/helpers/net-guard.mjs"}));
+    CHECK_EQ(instruments(web), (std::vector<std::string>{"package.json", "serve.mjs", "tests/helpers/browser.mjs", "tests/helpers/dom-stub.mjs", "tests/helpers/net-guard.mjs"}));
     // A library has no page and no browser helper: the instruments of a suite run in Node, and nothing else.
     const KitManifest& library = builtinKit("web/library@1");
     CHECK_EQ(library.runner, std::string{"node-test"});
-    CHECK_EQ(library.instrumentPaths(), (std::vector<std::string>{"package.json", "tests/helpers/dom-stub.mjs", "tests/helpers/net-guard.mjs"}));
+    CHECK_EQ(instruments(library), (std::vector<std::string>{"package.json", "tests/helpers/dom-stub.mjs", "tests/helpers/net-guard.mjs"}));
     CHECK_EQ(library.files.size(), std::size_t{3});
     for (const char* shared : {"tests/helpers/dom-stub.mjs", "tests/helpers/net-guard.mjs"}) CHECK(library.file(shared)->content == web.file(shared)->content);   // one instrument, two kits
     // One brief serves a plan with a scaffold and one without (the calculator fixture's own brief names its stubs): it names the kit's helpers.
@@ -331,7 +342,7 @@ void checkKitDirs()
         CHECK(kit != nullptr);
         if (kit) {
             CHECK_EQ(kit->brief, std::string{"Mine."});   // the last line break ends the file, not the text
-            CHECK_EQ(kit->instrumentPaths(), std::vector<std::string>{"lib/helper.mjs"});
+            CHECK_EQ(instruments(*kit), std::vector<std::string>{"lib/helper.mjs"});
             CHECK(kit->file("page.html") != nullptr && kit->file("page.html")->role == KitFile::Role::stub);
         }
         CHECK_EQ(triage("map drawing", *loaded).projectType, triage("map drawing", builtinKits()).projectType);
@@ -969,7 +980,7 @@ int main()
         CHECK_EQ(kit->files[0].path, std::string{"index.html"});
         CHECK(kit->file("package.json") != nullptr && kit->file("package.json")->content == "{}\n");
         CHECK(kit->file("absent") == nullptr);
-        CHECK_EQ(kit->instrumentPaths(), (std::vector<std::string>{"package.json", "tests/helpers/dom-stub.mjs"}));
+        CHECK_EQ(instruments(*kit), (std::vector<std::string>{"package.json", "tests/helpers/dom-stub.mjs"}));
         CHECK_EQ(kit->contentHash.size(), 40u);
 
         // The canonical text parses back to the same kit: what a snapshot of the kit will write.

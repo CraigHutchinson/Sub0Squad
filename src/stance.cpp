@@ -26,12 +26,6 @@ const std::vector<std::string>& concernKinds()
     return kinds;
 }
 
-std::string concernSyntax(std::string_view stance)
-{
-    if (stance == "closed") return {};
-    return renderPrompt("stance/concern-syntax");
-}
-
 std::string stanceText(std::string_view stance, Work work, WorkerShape shape)
 {
     // `closed` is exactly the wording of every run up to 2026-12-01; `baseline` adds only the way to push back.

@@ -1092,6 +1092,31 @@ static int llmValidator(const std::vector<std::string>& args)
     const bool revalidating = carryValidatedChecks(dir);
     if (revalidating) refreshDrive();
     std::string journeysRefused;   // what the last audit wrote that no drive could read: the next is told
+    // A repair's edits that were not taken, kept across rounds until a check they concern changes: the check file, and each test the failures of that attempt
+    // name, as they stood then (calc-haiku-full-17: one refused change was sent again in the next round, and paid for again).
+    struct RefusedEdit { std::string note; std::map<std::string, std::string> checks; };
+    std::vector<RefusedEdit> refusedEdits;
+    const auto checksNow = [&](const std::string& failures) {
+        std::map<std::string, std::string> checks{{std::string{artefact::projectChecks.file}, files::slurp(project / artefact::projectChecks.file)}};
+        for (const auto& t : listTests(project, kit.testSuffix))
+            if (failures.contains(fs::path{t}.filename().string())) checks.emplace(t, files::slurp(project / t));
+        return checks;
+    };
+    const auto keepRefused = [&](const std::string& note, const std::string& failures) {
+        if (!std::ranges::contains(refusedEdits, note, &RefusedEdit::note)) refusedEdits.push_back({note, checksNow(failures)});
+    };
+    const auto stillRefused = [&] {
+        std::erase_if(refusedEdits, [&](const RefusedEdit& r) {
+            return std::ranges::any_of(r.checks, [&](const auto& check) { return files::slurp(project / check.first) != check.second; });
+        });
+        std::string notes;
+        for (const RefusedEdit& r : refusedEdits) notes += "- " + r.note + "\n";
+        return notes;
+    };
+    // A passing fault is the engine client's to ask again (chatCompleteMessages, for a hosted engine, where each asking may be paid for). Here a request is
+    // asked again only as a smaller one: one that did not fit, or one a server of this machine refused, at no cost, which may be for its size.
+    const auto askSmaller = [&](const std::vector<ChatMessage>& msgs) { return !engine->leavesMachine() || !replyBudget(*engine, msgs, 0).fits; };
+    const auto beforeAskingSmaller = [&](int netTry) { if (netTry > 0 && !engine->leavesMachine()) std::this_thread::sleep_for(seconds{3 * netTry}); };
     for (int round = 1; round <= validationRounds; ++round) {
         events::progress(round - 1, validationRounds + 1, std::format("integration/system test audit (round {})", round));
         const auto sources = readProductSources(project, kit.testSuffix);
@@ -1117,7 +1142,7 @@ static int llmValidator(const std::vector<std::string>& args)
             std::expected<ChatResult, std::string> auditReply = std::unexpected(std::string{"not run"});
             std::string user;
             for (int netTry = 0; netTry < 3 && !agent::providerStopped(); ++netTry) {
-                if (netTry > 0) std::this_thread::sleep_for(seconds{3 * netTry});
+                beforeAskingSmaller(netTry);
                 const auto sourcesAt = [&](std::size_t room) { return "# Assembled Product Sources\n" + productSources(sources, driveText, room, measured.charsPerToken); };
                 const auto documentAt = [&](const std::string& whole) { return [&whole, &measured](std::size_t room) { return fitText(whole, measured.chars(room)) + "\n\n"; }; };
                 const std::string head = "# Request\n" + request + "\n\n# Kit\n" + kit.id.str() + " (testSuffix: " + kit.testSuffix + ")\n" + kitBrief(kit) + "\n" + supplied + "\n";
@@ -1159,7 +1184,7 @@ static int llmValidator(const std::vector<std::string>& args)
                 const std::vector<ChatMessage> auditMsgs{{"system", renderPrompt("validator/test-audit-system", surfaceWords)}, {"user", user}};
                 auditReply = model.ask(*engine, auditMsgs, {std::format("call/validator/audit/r{}", round), std::format("validator audit r{}", round), "validator",
                                                             std::format("audit-r{}", round), "validator", 1, calls}, replyLimit(*engine, auditMsgs), timeoutSec);
-                if (auditReply) break;
+                if (auditReply || !askSmaller(auditMsgs)) break;
             }
             if (!auditReply) {
                 std::println(stderr, "llm-validate: audit round {}: {}", round, auditReply.error());
@@ -1346,6 +1371,7 @@ static int llmValidator(const std::vector<std::string>& args)
         std::vector<std::string> zoomedReads;   // whole answers, oldest first
         std::set<std::string> seenReads;
         int readRounds = 0;
+        const std::string earlierRefused = stillRefused();   // of the rounds before: this round's own are in its attempt note
         for (int attempt = 1; attempt <= repairAttempts && !fixed; ++attempt) {
             attemptsMade = attempt;
             events::progress(round - 1, validationRounds + 1, std::format("repairing integration/visual defects (round {}, attempt {})", round, attempt));
@@ -1358,7 +1384,7 @@ static int llmValidator(const std::vector<std::string>& args)
             std::expected<ChatResult, std::string> repReply = std::unexpected(std::string{"not run"});
             const agent::TokenScale measured = tokenScaleOf(curSources);
             for (int netTry = 0; netTry < 3 && !agent::providerStopped(); ++netTry) {
-                if (netTry > 0) std::this_thread::sleep_for(seconds{3 * netTry});
+                beforeAskingSmaller(netTry);
                 // Cache-friendly layout: stable prefix FIRST (request, brief, the sources by path, the test files), volatile diagnostics LAST (project checks,
                 // drive report, failing tests, reads, attempt note) so the prompt cache hits across retries.
                 const std::string briefText = brief.empty() ? std::string{} : "# Design Brief (what the product must do)\n" + brief;
@@ -1392,6 +1418,7 @@ static int llmValidator(const std::vector<std::string>& args)
                                                       {"failures", "# Failing Tests, Drive & Visual Findings\n" + lastSummary + "\n", 9, 0, {}},
                                                       {"reads", readsAt(turnRoom), 5, turnRoom / 16, readsAt},
                                                       {"note", extraNote.empty() && unapplied.empty() ? std::string{} : "# Previous Attempt Note\n" + extraNote + "\n" + unapplied + "\n", 9, 0, {}},
+                                                      {"refused", earlierRefused.empty() ? std::string{} : "# Edits Refused In Earlier Rounds\n" + earlierRefused + "\n", 9, 0, {}},
                                                       {"previous", previous.empty() ? previous : previous + "\n\n", 1, 0, fitted(previous)}},
                                                      focus);
                 ++calls;
@@ -1400,7 +1427,7 @@ static int llmValidator(const std::vector<std::string>& args)
                 const std::vector<ChatMessage> repMsgs{{"system", renderPrompt("validator/repair-system", surfaceWords)}, {"user", user, tryImgs}};
                 repReply = model.ask(*engine, repMsgs, {std::format("call/validator/repair/r{}-a{}", round, attempt), std::format("validator repair r{} a{}", round, attempt),
                                                         "validator", std::format("repair-r{}-a{}", round, attempt), "validator", attempt, calls}, replyLimit(*engine, repMsgs), timeoutSec);
-                if (repReply) break;
+                if (repReply || !askSmaller(repMsgs)) break;
             }
             if (!repReply) {
                 std::println(stderr, "llm-validate: repair r{} a{}: {}", round, attempt, repReply.error());
@@ -1413,9 +1440,12 @@ static int llmValidator(const std::vector<std::string>& args)
             previousReply = repReply->content;
             previousFate = "it held no edit";
             unapplied.clear();
-            for (const auto& problem : repair.problems) unapplied += "- not applied: " + problem + "\n";
+            for (const auto& problem : repair.problems) {
+                unapplied += "- not applied: " + problem + "\n";
+                keepRefused("not applied: " + problem, lastSummary);
+            }
             const agent::ModelCall asked{std::format("call/validator/repair/r{}-a{}", round, attempt), std::format("validator repair r{} a{}", round, attempt), "validator",
-                                         std::format("repair-r{}", round), "validator", attempt, calls};
+                                         "repair", "validator", attempt, calls};   // one run of refusals across the rounds
             if (!repair.hasEdits) {
                 // A reply of reads costs no attempt while it asks for something new (the one read rule of every worker, with its runaway ceiling).
                 const std::vector<std::string> readAns = answerProductReads(repReply->content, readRepairFiles(project), seenReads,
@@ -1449,7 +1479,8 @@ static int llmValidator(const std::vector<std::string>& args)
                     }
                 }
                 extraNote = renderPrompt(factsOpen ? "validator/repair-facts-stand" : "validator/repair-findings-stand");
-                if (model.refused(asked, {.kind = "repair-without-edits", .reason = extraNote, .reply = repReply->content}) >= agent::kRefusalsToStop) break;   // answered the same way twice running
+                // The same answer to the same failures: no edits for another round's findings is no repeat.
+                if (model.refused(asked, {.kind = "repair-without-edits", .reason = extraNote, .reply = repReply->content, .same = extraNote + lastSummary}) >= agent::kRefusalsToStop) break;
                 continue;
             }
 
@@ -1482,6 +1513,9 @@ static int llmValidator(const std::vector<std::string>& args)
                 undoneFor = formatFailureSummary(run);
                 previousFate = "rolled back: it broke the unit tests, the files shown are without it";
                 extraNote = "Rolled back: edit regressed " + broke + ":\n" + formatFailureSummary(run);
+                std::string edited;
+                for (const auto& e : acceptedEdits) edited += (edited.empty() ? "" : ", ") + e.path;
+                keepRefused("undone: an edit of " + edited + " broke the " + broke, lastSummary);
                 return model.refused(asked, {.kind = "repair-rolled-back", .reason = extraNote, .reply = repReply->content}) >= agent::kRefusalsToStop;
             };
             // Fast scoped L1 ratchet: run only L1 test files affected by the edited modules first (full L1 verified before accepting `fixed`).

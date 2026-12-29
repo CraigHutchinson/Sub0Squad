@@ -70,24 +70,6 @@ Envelope envelopeOf(const LoopProcess& process, const Plan& plan, std::string_vi
     return env;
 }
 
-std::string budgetProblem(const LoopProcess& process, const Plan& plan, const Envelope& root)
-{
-    for (const WorkItem& it : plan.items) {
-        if (!it.budget.any()) continue;
-        const Envelope parent = envelopeOf(process, plan, parentOf(it.id), root);
-        const Share share = shareOf(process, plan, it, parent);
-        const auto over = [&](const char* what, double own, double allowed) -> std::string {
-            return own > 0 && allowed > 0 && own > allowed
-                ? std::format("item '{}': its {} budget of {} is over its share of {:.0f} (a node may narrow its share, never widen it)", it.id, what, own, allowed)
-                : std::string{};
-        };
-        for (auto p : {over("token", static_cast<double>(it.budget.tokens), share.tokens), over("cost", it.budget.costUnits, share.costUnits),
-                       over("wall-time", static_cast<double>(it.budget.wallSeconds), share.wallSeconds)})
-            if (!p.empty()) return p;
-    }
-    return {};
-}
-
 Spend spendOf(std::string_view node, std::span<const LedgerRecord> ledger, std::span<const JobRecord* const> jobs, int passes, int lifetime)
 {
     Spend s;

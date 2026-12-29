@@ -357,19 +357,6 @@ long syncOrchestrationStore(RunStoreWriter& writer, const WorkflowRecord& wf, co
     return static_cast<long>(writer.store().events().size() - beforeCount);
 }
 
-long writeOrchestrationLayer(const std::filesystem::path& file, const WorkflowRecord& wf, const JobStore& jobs, std::uint64_t lastJournalSeq)
-{
-    if (file.empty()) return -1;
-    std::error_code ec;
-    if (!file.parent_path().empty()) {
-        std::filesystem::create_directories(file.parent_path(), ec);
-        if (ec) return -1;
-    }
-    RunStoreWriter writer(file, wf.id, "daemon");
-    (void)syncOrchestrationStore(writer, wf, jobs, lastJournalSeq);
-    return static_cast<long>(writer.store().events().size());
-}
-
 std::vector<sub0canvas::LayerItem> readOrchestrationLayer(const std::filesystem::path& file)
 {
     std::error_code ec;

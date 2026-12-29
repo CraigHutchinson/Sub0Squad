@@ -14,7 +14,4 @@ namespace sub0squad::portal {
 /// Select a registered home's cached state. An unknown source returns an empty string.
 [[nodiscard]] std::string selectWorkSource(const std::string& state, const std::string& source);
 
-/// Read a registered public report by opaque ID. Registry roots and allowed report names are checked at read time.
-[[nodiscard]] std::string readWorkReport(const std::filesystem::path& registry, const std::string& id);
-
 } // namespace sub0squad::portal

@@ -184,7 +184,6 @@ int main()
 
     const std::vector<std::string> briefs{std::string{}, std::string{"THE KIT BRIEF.\nSecond line."}};
     for (const char* stance : stances) {
-        census("stance.concern-syntax", stance, concernSyntax(stance));
         for (const Work work : works)
             for (const auto& shape : shapes)
                 census("stance.text", std::string{stance} + "-" + who(work) + "-" + shape.name, stanceText(stance, work, shape.shape));

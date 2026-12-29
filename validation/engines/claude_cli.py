@@ -9,13 +9,16 @@ account's e-mail, a line naming the Claude agent and a block about the call's ma
 Caching. The command line marks its prompt for Claude's prompt cache itself; this module decides only the layout. Text that is the same across calls
 goes in the system prompt, which is sent first, so a later call with the same system prompt reads it from the cache (at a tenth of the input price, or
 a twentieth on Sonnet 5.6) instead of paying for it again. A system prompt under the model's minimum (512 tokens on Haiku 5.5 and Sonnet 5.6) is not
-cached at all. What a call wrote to and read from the cache is in its usage, so a run shows whether the layout works.
+cached at all. What a call wrote to and read from the cache is in its usage, so a run shows whether the layout works. The command line is asked for the
+five-minute cache lifetime (FORCE_PROMPT_CACHING_5M), whose write price is the one in prices.json; its own default writes for an hour at a higher price.
+SUB0SQUAD_CLAUDE_CACHE_1H=1 leaves it at its default, for a run whose calls of one kind are more than five minutes apart.
 """
 import functools
 import json
 import os
 import re
 import subprocess
+import sys
 import tempfile
 import time
 from pathlib import Path
@@ -31,14 +34,17 @@ FAILURES = (("max_budget", "quota_exhausted"), ("rate_limit", "rate_limited"), (
             ("401", "auth_required"), ("auth", "auth_required"), ("login", "auth_required"), ("api key", "auth_required"))
 # What the command line says, as an error, of a reply that ran past CLAUDE_CODE_MAX_OUTPUT_TOKENS ("Claude's response exceeded the 2500 output token maximum").
 CUT_OFF = "output token maximum"
+# How far the command line's cost may stand from the list price before the table or the request is taken to be wrong.
+COST_TOLERANCE = 0.02
 
 
 class ClaudeError(RuntimeError):
     """A call that gave no reply: `kind` is the squad's failure class (quota_exhausted, rate_limited, auth_required, engine_timeout,
-    engine_unavailable, provider_refused), `usage` and `cost` (the command line's own figure) what it may still have cost."""
-    def __init__(self, kind, detail, usage=None, cost=0.0):
+    engine_unavailable, provider_refused), `usage` and `cost` (the command line's own figure) what it may still have cost, `calls` the model turns that usage
+    is the sum of."""
+    def __init__(self, kind, detail, usage=None, cost=0.0, calls=1):
         super().__init__(detail)
-        self.kind, self.usage, self.cost = kind, usage or {}, cost
+        self.kind, self.usage, self.cost, self.calls = kind, usage or {}, cost, calls
 
 
 # A subscription's spent allowance, in the command line's words ("You've hit your 5-hour limit · resets 12:30am", weekly and per-model alike): waiting for
@@ -124,7 +130,8 @@ def resumed(partial, turn):
 
 
 def reply_of(output):
-    """(the command line's `result` object, the model's whole text, whether the command line continued the reply past its limit). A reply that runs past CLAUDE_CODE_MAX_OUTPUT_TOKENS is continued by the command line
+    """(the command line's `result` object, the model's whole text, the turns the model took: more than one where the command line continued the reply past
+    its limit). A reply that runs past CLAUDE_CODE_MAX_OUTPUT_TOKENS is continued by the command line
     itself, up to three more turns ("Output token limit hit. Resume directly"), and `result` holds the LAST turn only: the reply is the text of every
     turn, joined by `resumed` where the model was told to pick up (calc-haiku-full-3: a design division lost its first half twice, was refused for the modules it no
     longer held, and the run failed). The command line's own messages carry the model `<synthetic>` and are no part of it."""
@@ -145,7 +152,7 @@ def reply_of(output):
                 turns += [str(block.get("text") or "") for block in message.get("content") or [] if block.get("type") == "text"]
     if result is None:
         raise ValueError("the stream has no result")
-    return result, functools.reduce(resumed, turns, ""), len(messages) > 1
+    return result, functools.reduce(resumed, turns, ""), max(1, len(messages))
 
 
 def call(cli, model, system, prompt, *, images=(), effort=None, max_output=None, budget_usd=None, timeout=300):
@@ -161,6 +168,8 @@ def call(cli, model, system, prompt, *, images=(), effort=None, max_output=None,
         env = {name: value for name, value in os.environ.items() if not name.startswith("CLAUDE") or name in SIGN_IN}
         if max_output:
             env["CLAUDE_CODE_MAX_OUTPUT_TOKENS"] = str(int(max_output))   # the reply's limit, thinking included
+        if env.get("SUB0SQUAD_CLAUDE_CACHE_1H") != "1":
+            env["FORCE_PROMPT_CACHING_5M"] = "1"
         try:
             done = subprocess.run(command(cli, model, effort, system_file, budget_usd, bool(images)),
                                   input=streamed(prompt, images) if images else prompt, capture_output=True, text=True,
@@ -170,12 +179,16 @@ def call(cli, model, system, prompt, *, images=(), effort=None, max_output=None,
         except OSError as error:
             raise ClaudeError("engine_unavailable", str(error)) from None
     try:
-        reply, text, continued = reply_of(done.stdout)
+        reply, text, calls = reply_of(done.stdout)
     except ValueError:
         detail = f"claude exited {done.returncode}: {(done.stderr or done.stdout).strip()[:500]}"
         raise ClaudeError(kind_of(detail), detail) from None
     usage = usage_of(reply)
-    listed = prices.cost(model, usage)
+    listed = prices.cost(model, usage, calls)   # the usage sums every turn: a long-prompt price is for one turn's prompt, not for their sum
+    billed = reply.get("total_cost_usd") or 0.0
+    if billed and listed and abs(billed - listed) > COST_TOLERANCE * listed:
+        print(f"claude_cli: {model}: the command line's cost ${billed:.6f} and the list price ${listed:.6f} (prices.json) differ by more than "
+              f"{COST_TOLERANCE:.0%}", file=sys.stderr, flush=True)
     if reply.get("is_error") and CUT_OFF in str(reply.get("result") or ""):
         # The command line reports a reply still unfinished after its continuations as an error: it is a cut-off, not an engine that is down, and the
         # caller is told so (`length`) and given what was written, as for any other reply that reached its limit (calc-haiku-7: three of these became
@@ -189,9 +202,9 @@ def call(cli, model, system, prompt, *, images=(), effort=None, max_output=None,
         kind = "provider_refused" if reply.get("stop_reason") == "refusal" else kind_of(detail)
         if kind == "provider_refused":
             detail = f"{REFUSED}: {said[:400]}"
-        raise ClaudeError(kind, detail, usage, reply.get("total_cost_usd") or 0.0)
+        raise ClaudeError(kind, detail, usage, reply.get("total_cost_usd") or 0.0, calls)
     finish = finish_of(reply.get("stop_reason"))
-    if continued and finish == "stop":
+    if calls > 1 and finish == "stop":
         finish = "continued"   # whole only as stitched text: the squad keeps what it wrote and takes no verdict from it
     return {"text": text or reply["result"], "stop": reply.get("stop_reason"), "finish": finish, "usage": usage,
             "costUsd": reply.get("total_cost_usd") or 0.0, "listUsd": listed, "seconds": round(time.monotonic() - began, 2),

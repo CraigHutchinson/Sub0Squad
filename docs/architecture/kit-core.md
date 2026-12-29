@@ -116,7 +116,6 @@ struct KitManifest
     std::string contentHash;                  ///< sub0canvas::contentId over toJson(*this) and every file (path, role, content), in path order
 
     [[nodiscard]] const KitFile* file(std::string_view path) const;
-    [[nodiscard]] std::vector<std::string> instrumentPaths() const;
 };
 
 /// The canonical kit.json: every field in one order, long texts inline. The hash is over this, so layout, `@file:` or a snapshot do not change it.

@@ -55,9 +55,6 @@ enum class Work { code, tests, mixed, compose };
 /// "" or why `revised` widens `before` (budget, constraints, narrow keys) or is not a revision of it (the id, files, dependencies, kit and region stay; the revision
 /// number is `before.rev + 1`). `mayNarrow` is the process's `child.mayNarrow`: a narrow key's block (`critique`, `delegate`) and the item's `budget` need to be in it.
 [[nodiscard]] std::string narrowingProblem(const WorkItem& before, const WorkItem& revised, const std::vector<std::string>& mayNarrow);
-/// "" or the first node whose `narrow` or `budget` the process does not allow, or does not narrow: a narrow key outside `process.mayNarrow`, a value wider than the
-/// nearest ancestor's (else the process's), a `delegate` key under a process that delegates nothing, an own budget when `budget` is not narrowable.
-[[nodiscard]] std::string planNarrowingProblem(const Plan& plan, const LoopProcess& process);
 
 /// A change to one field of a contract, as a script or a parent writes it: `values` holds the text (one value), the number as text, or the list.
 struct FieldChange
@@ -84,9 +81,6 @@ struct ContractRevision
     std::uint64_t seq = 0;
     bool operator==(const ContractRevision&) const = default;
 };
-/// The revision of `node`'s contract in force at journal sequence `seq` (1 when it was never revised up to then).
-[[nodiscard]] int revisionAt(std::span<const ContractRevision> revisions, std::string_view node, std::uint64_t seq);
-
 /// What a changed contract does to a node whose output was accepted.
 enum class Staleness
 {
