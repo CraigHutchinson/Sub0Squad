@@ -1222,7 +1222,10 @@ std::vector<std::string> unownedNewModules(const PlanFinding& finding, const std
     const std::string said = finding.item + " " + finding.text;
     for (std::sregex_iterator it(said.begin(), said.end(), item), end; it != end; ++it) {
         const std::string slug = it->str().substr(4);   // app-<name>
-        const bool exists = std::ranges::any_of(leafIds, [&](std::string leaf) { std::ranges::replace(leaf, '.', '-'); return leaf == slug; });
+        const bool exists = std::ranges::any_of(leafIds, [&](std::string leaf) {
+            for (char& c : leaf) c = (c == '.') ? '-' : static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+            return leaf == slug;
+        });
         std::string id = slug;
         id[3] = '.';
         if (!exists && std::ranges::find(out, id) == out.end()) out.push_back(id);

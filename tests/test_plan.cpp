@@ -176,6 +176,7 @@ int main()
             CHECK(transposed.findings[0].category == "composition" && transposed.findings[0].item == "dev-app-a" && transposed.findings[0].blocks());
             CHECK(transposed.findings[0].text == "unowned: nothing calls `dev-app-extra`");
             CHECK(unownedNewModules(transposed.findings[0], {"app.a"}) == std::vector<std::string>{"app.extra"});
+            CHECK(unownedNewModules({"coverage", "dev-app-loop", "blocking", "unowned: `dev-app-aipilot` handles cruise"}, {"app.aiPilot", "app.loop"}).empty());
             CHECK(transposed.findings[1].category == "example" && transposed.findings[1].item == "dev-b" && transposed.findings[1].severity == "minor");
             CHECK(transposed.findings[1].text == "the example says `a|b` but the contract says `a||b`");
             CHECK(transposed.findings[2].category.empty() && transposed.findings[2].item == "dev-c" && transposed.findings[2].text == "the example uses `a|b`");

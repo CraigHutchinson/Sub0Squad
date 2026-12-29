@@ -643,9 +643,9 @@ int planPerModule(PlanningRun& run)
         }
     }
     if (!run.planReviewEnabled) keepIfSound(finalPlan);   // else a review says first whether it may stand
-    std::set<std::string> sentStatic;   // a fault already sent back and unchanged is not sent again: it is logged once
     const auto fixStaticScaffolds = [&]() {
         if (!isWebApp) return;
+        std::set<std::string> sentStatic;   // a fault already sent back and unchanged in this pass is not sent again
         for (int sp = 0; sp < 2; ++sp) {
             const auto staticProbs = checkWebScaffoldImports(finalPlan);
             if (staticProbs.empty()) break;

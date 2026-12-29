@@ -407,6 +407,7 @@ std::string reviewModulePlan(PlanningRun& run, ModuleSet& modules, PlanPublisher
                 std::vector<std::string> leafIds;
                 for (const auto& leaf : design.modules) leafIds.push_back(leaf.id);
                 for (const std::string& id : unownedNewModules(f, leafIds)) {   // the reviewer names a module nobody has: its cards are authored like any other's
+                    if (std::ranges::any_of(design.modules, [&](const auto& m) { return slugOf(m.id) == slugOf(id); })) continue;
                     add(id, "No module owned this, so this one is added: " + f.text);   // told the finding by the routing below, which names it
                     std::println(stderr, "llm-planner: the review asks for a module no card had: {} added", id);
                 }
