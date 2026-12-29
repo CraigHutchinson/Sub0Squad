@@ -1,0 +1,140 @@
+{
+ "schema": "plan-4",
+ "task": "Write a tiny calculator as one static web page (HTML, CSS and plain browser JavaScript): two number inputs, buttons for plus, minus, times and divide, and a result line that says 'cannot divide by zero' when the divisor is zero. Keep the arithmetic in its own JavaScript module with node tests.",
+ "kit": "web/app@1",
+ "project": "app",
+ "items": [
+  {
+   "id": "test-app-arithmetic",
+   "title": "Node tests for calculate and formatNumber",
+   "goal": "Write node tests that pin the exact calculate and formatNumber results, the messages and the check order of the arithmetic module.",
+   "complexity": 1,
+   "card": {
+    "context": "Pure arithmetic module tests under node --test, with no browser, asserting exact strings and flags.",
+    "contract": "What follows is the contract of `dev-app-arithmetic`, which writes `src/app-arithmetic.js`. You write only `tests/app-arithmetic.test.mjs`, the tests of that contract.\n\nExport calculate(leftText, rightText, op) and formatNumber(value) from src/app-arithmetic.js. The file has no import and no reference to document, window or any DOM name (R6). Parse: trim the text; it is valid only if it matches the regex /^[+-]?(\\d+\\.?\\d*|\\.\\d+)(e[+-]?\\d+)?$/i and Number() of the trimmed text is finite; anything else, empty included, is invalid. Operations are keys add, subtract, multiply, divide. Glyphs: add '+', subtract '−' (U+2212), multiply '×' (U+00D7), divide '÷' (U+00F7). Checks run in this order: (1) first operand invalid, (2) second operand invalid, (3) op is divide and the right value === 0 (so -0 counts), (4) raw result is not finite, (5) op is multiply or divide, both values are non-zero and the raw result === 0. Failures: both operands invalid gives 'enter a number in both fields'; first only gives 'enter a number in the first field'; second only gives 'enter a number in the second field', each with invalid flags set to match. Zero divisor gives message 'cannot divide by zero', invalid {first: false, second: true}, divisorZero true. Overflow gives 'result too large to show' and underflow gives 'result too small to show', both with invalid {first: false, second: false} and divisorZero false. Every failure returns {ok: false, message, invalid: {first, second}, divisorZero} and no text key. Success returns {ok: true, value, text} where value is the raw number (it may be -0) and text is trimmedLeft + ' ' + glyph + ' ' + trimmedRight + ' = ' + formatNumber(value), with the trimmed typed text used as typed and not reformatted. formatNumber(value): if value === 0 return '0' (this covers -0). Otherwise let r = Number(value.toPrecision(12)), which rounds to 12 significant digits, and m = Math.abs(r). If m >= 1e21, or m > 0 and m < 1e-6, return exponent form: take r.toExponential(11), remove trailing zeros from the mantissa and then any trailing dot, then append 'e', then '+' or '-' and the absolute value of the exponent with no padding (1e+21, 1.5e-7, -1.5e+21). Otherwise return String(r), which is plain decimal, so 0.3 stays '0.3' and 0.000001 stays '0.000001'. Thresholds apply to r, after rounding.",
+    "acceptance": [
+     "tests/app-arithmetic.test.mjs passes under node --test tests/ on the finished src/app-arithmetic.js, importing only node:test, node:assert and '../src/app-arithmetic.js'.",
+     "Asserts calculate(' 6 ', '4', 'divide').text is '6 ÷ 4 = 1.5', formatNumber(0.1 + 0.2) is '0.3', formatNumber(1.5e21) is '1.5e+21' and formatNumber(-0) is '0'.",
+     "Asserts calculate('6', '0', 'divide') is exactly {ok: false, message: 'cannot divide by zero', invalid: {first: false, second: true}, divisorZero: true}, with no text key.",
+     "Asserts '1e308' times '10' gives 'result too large to show' and '1e-300' over '1e30' gives 'result too small to show', with flags false.",
+     "Asserts calculate('abc', '0', 'divide') gives 'enter a number in the first field', calculate('', 'abc', 'subtract') gives 'enter a number in both fields', and calculate('3', 'x', 'divide') gives 'enter a number in the second field' with invalid {first: false, second: true}.",
+     "Asserts calculate('0', '5', 'divide').text is '0 ÷ 5 = 0', and that 0 × 5, 0 + 0 and 5 − 0 compute normally.",
+     "Asserts formatNumber(9.99999999999999e20) is '1e+21' and formatNumber(9.9999999999999e-7) is '0.000001'.",
+     "Non-whole values use a tolerance of 1e-9, never strictEqual; against the stub the new-behaviour tests fail by failed assertion."
+    ],
+    "include": [
+     "src/app-arithmetic.js"
+    ],
+    "notes": [
+     "Cover P1 to P8, P11 and flows F4 and F5; one test() per behaviour.",
+     "The page `index.html` is written after this module, by `dev-app-shell`: an empty stub until then. No test of this module opens it; a test that needs a document loads the module into its own (`openPage({ html })`). The assembled page is checked by the tests of `dev-app-shell`."
+    ],
+    "examples": [
+     "calculate(' 6 ', '4', 'divide') = {ok: true, value: 1.5, text: '6 ÷ 4 = 1.5'}",
+     "calculate('6', '0', 'divide') = {ok: false, message: 'cannot divide by zero', invalid: {first: false, second: true}, divisorZero: true}",
+     "calculate('6', '-0', 'divide') = {ok: false, message: 'cannot divide by zero', invalid: {first: false, second: true}, divisorZero: true}",
+     "calculate('6', '0', 'add') = {ok: true, value: 6, text: '6 + 0 = 6'}",
+     "calculate('0', '5', 'divide') = {ok: true, value: 0, text: '0 ÷ 5 = 0'}",
+     "calculate('0', '5', 'multiply') = {ok: true, value: 0, text: '0 × 5 = 0'}",
+     "calculate('5', '0', 'subtract') = {ok: true, value: 5, text: '5 − 0 = 5'}",
+     "calculate('abc', '0', 'divide') = {ok: false, message: 'enter a number in the first field', invalid: {first: true, second: false}, divisorZero: false}",
+     "calculate('', 'abc', 'subtract') = {ok: false, message: 'enter a number in both fields', invalid: {first: true, second: true}, divisorZero: false}",
+     "calculate('3', 'x', 'divide') = {ok: false, message: 'enter a number in the second field', invalid: {first: false, second: true}, divisorZero: false}",
+     "calculate('1e308', '10', 'multiply') = {ok: false, message: 'result too large to show', invalid: {first: false, second: false}, divisorZero: false}",
+     "calculate('1e-300', '1e30', 'divide') = {ok: false, message: 'result too small to show', invalid: {first: false, second: false}, divisorZero: false}",
+     "calculate('-0', '5', 'multiply') = {ok: true, value: -0, text: '-0 × 5 = 0'}",
+     "calculate('0.1', '0.2', 'add') = {ok: true, value: 0.3, text: '0.1 + 0.2 = 0.3'}",
+     "calculate('1.5e10', '1e11', 'multiply') = {ok: true, value: 1.5e21, text: '1.5e10 × 1e11 = 1.5e+21'}",
+     "formatNumber(0.1 + 0.2) = '0.3'",
+     "formatNumber(1.5e21) = '1.5e+21'",
+     "formatNumber(-0) = '0'",
+     "formatNumber(0.000001) = '0.000001'",
+     "formatNumber(1.5e-7) = '1.5e-7'",
+     "formatNumber(-1.5e21) = '-1.5e+21'",
+     "formatNumber(1 / 3) = '0.333333333333'",
+     "formatNumber(9.99999999999999e20) = '1e+21'",
+     "formatNumber(9.9999999999999e-7) = '0.000001'"
+    ]
+   },
+   "gate": {
+    "minTests": 3,
+    "tests": [
+     "tests/app-arithmetic.test.mjs"
+    ]
+   },
+   "files": [
+    "tests/app-arithmetic.test.mjs"
+   ],
+   "deps": [],
+   "rev": 1
+  },
+  {
+   "id": "dev-app-arithmetic",
+   "title": "Arithmetic module: parse, calculate and formatNumber",
+   "goal": "Implement the parsing rule, the four operations with the fixed check order, and the 12-significant-digit formatter in src/app-arithmetic.js.",
+   "complexity": 2,
+   "card": {
+    "context": "This pure module is used by app-controls, which calls calculate on each operator press and displays only the text or message it returns and only formatNumber output. The module has no DOM access.",
+    "contract": "Export calculate(leftText, rightText, op) and formatNumber(value) from src/app-arithmetic.js. The file has no import and no reference to document, window or any DOM name (R6). Parse: trim the text; it is valid only if it matches the regex /^[+-]?(\\d+\\.?\\d*|\\.\\d+)(e[+-]?\\d+)?$/i and Number() of the trimmed text is finite; anything else, empty included, is invalid. Operations are keys add, subtract, multiply, divide. Glyphs: add '+', subtract '−' (U+2212), multiply '×' (U+00D7), divide '÷' (U+00F7). Checks run in this order: (1) first operand invalid, (2) second operand invalid, (3) op is divide and the right value === 0 (so -0 counts), (4) raw result is not finite, (5) op is multiply or divide, both values are non-zero and the raw result === 0. Failures: both operands invalid gives 'enter a number in both fields'; first only gives 'enter a number in the first field'; second only gives 'enter a number in the second field', each with invalid flags set to match. Zero divisor gives message 'cannot divide by zero', invalid {first: false, second: true}, divisorZero true. Overflow gives 'result too large to show' and underflow gives 'result too small to show', both with invalid {first: false, second: false} and divisorZero false. Every failure returns {ok: false, message, invalid: {first, second}, divisorZero} and no text key. Success returns {ok: true, value, text} where value is the raw number (it may be -0) and text is trimmedLeft + ' ' + glyph + ' ' + trimmedRight + ' = ' + formatNumber(value), with the trimmed typed text used as typed and not reformatted. formatNumber(value): if value === 0 return '0' (this covers -0). Otherwise let r = Number(value.toPrecision(12)), which rounds to 12 significant digits, and m = Math.abs(r). If m >= 1e21, or m > 0 and m < 1e-6, return exponent form: take r.toExponential(11), remove trailing zeros from the mantissa and then any trailing dot, then append 'e', then '+' or '-' and the absolute value of the exponent with no padding (1e+21, 1.5e-7, -1.5e+21). Otherwise return String(r), which is plain decimal, so 0.3 stays '0.3' and 0.000001 stays '0.000001'. Thresholds apply to r, after rounding.",
+    "acceptance": [
+     "Every test in tests/app-arithmetic.test.mjs passes under node --test tests/.",
+     "src/app-arithmetic.js has no import statement and no reference to document, window or any DOM global (R6).",
+     "node --test tests/ runs tests/app-arithmetic.test.mjs with no browser, which satisfies R7.",
+     "calculate('6', '4', 'divide').text equals '6 ÷ 4 = 1.5' and calculate('6', '0', 'divide') returns message 'cannot divide by zero' with only second invalid (R5).",
+     "formatNumber(0.1 + 0.2) equals '0.3', formatNumber(1.5e21) equals '1.5e+21', and formatNumber(-0) equals '0'.",
+     "calculate('1.5e10', '1e11', 'multiply').text equals '1.5e10 × 1e11 = 1.5e+21'.",
+     "calculate('abc', '0', 'divide') returns the first-field message, showing the check order holds.",
+     "calculate('0', '5', 'divide').text equals '0 ÷ 5 = 0', and zero operands compute normally for add, subtract and multiply (P6).",
+     "formatNumber(9.99999999999999e20) equals '1e+21' and formatNumber(9.9999999999999e-7) equals '0.000001', so thresholds apply after rounding (P2 boundaries).",
+     "The file exports exactly calculate and formatNumber, with the stated return shapes."
+    ],
+    "include": [
+     "tests/app-arithmetic.test.mjs"
+    ],
+    "notes": [
+     "Covers P1 to P8 and P11: 12-digit rounding, exponent thresholds applied after rounding, negative zero, zero divisor only for divide, overflow, underflow, parse messages and check order.",
+     "Use String and Number only; no locale formatting."
+    ],
+    "examples": [
+     "calculate(' 6 ', '4', 'divide') = {ok: true, value: 1.5, text: '6 ÷ 4 = 1.5'}",
+     "calculate('6', '0', 'divide') = {ok: false, message: 'cannot divide by zero', invalid: {first: false, second: true}, divisorZero: true}",
+     "calculate('6', '-0', 'divide') = {ok: false, message: 'cannot divide by zero', invalid: {first: false, second: true}, divisorZero: true}",
+     "calculate('6', '0', 'add') = {ok: true, value: 6, text: '6 + 0 = 6'}",
+     "calculate('0', '5', 'divide') = {ok: true, value: 0, text: '0 ÷ 5 = 0'}",
+     "calculate('0', '5', 'multiply') = {ok: true, value: 0, text: '0 × 5 = 0'}",
+     "calculate('5', '0', 'subtract') = {ok: true, value: 5, text: '5 − 0 = 5'}",
+     "calculate('abc', '0', 'divide') = {ok: false, message: 'enter a number in the first field', invalid: {first: true, second: false}, divisorZero: false}",
+     "calculate('', 'abc', 'subtract') = {ok: false, message: 'enter a number in both fields', invalid: {first: true, second: true}, divisorZero: false}",
+     "calculate('3', 'x', 'divide') = {ok: false, message: 'enter a number in the second field', invalid: {first: false, second: true}, divisorZero: false}",
+     "calculate('1e308', '10', 'multiply') = {ok: false, message: 'result too large to show', invalid: {first: false, second: false}, divisorZero: false}",
+     "calculate('1e-300', '1e30', 'divide') = {ok: false, message: 'result too small to show', invalid: {first: false, second: false}, divisorZero: false}",
+     "calculate('-0', '5', 'multiply') = {ok: true, value: -0, text: '-0 × 5 = 0'}",
+     "calculate('0.1', '0.2', 'add') = {ok: true, value: 0.3, text: '0.1 + 0.2 = 0.3'}",
+     "calculate('1.5e10', '1e11', 'multiply') = {ok: true, value: 1.5e21, text: '1.5e10 × 1e11 = 1.5e+21'}",
+     "formatNumber(0.1 + 0.2) = '0.3'",
+     "formatNumber(1.5e21) = '1.5e+21'",
+     "formatNumber(-0) = '0'",
+     "formatNumber(0.000001) = '0.000001'",
+     "formatNumber(1.5e-7) = '1.5e-7'",
+     "formatNumber(-1.5e21) = '-1.5e+21'",
+     "formatNumber(1 / 3) = '0.333333333333'",
+     "formatNumber(9.99999999999999e20) = '1e+21'",
+     "formatNumber(9.9999999999999e-7) = '0.000001'"
+    ]
+   },
+   "gate": {
+    "minTests": 1,
+    "tests": [
+     "tests/app-arithmetic.test.mjs"
+    ]
+   },
+   "files": [
+    "src/app-arithmetic.js"
+   ],
+   "deps": [
+    "test-app-arithmetic"
+   ],
+   "rev": 1
+  }
+ ]
+}

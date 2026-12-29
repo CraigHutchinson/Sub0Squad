@@ -32,7 +32,7 @@ sub0squad_label_tests(kernel    smoke test_job_spec test_journal test_layout tes
 sub0squad_label_tests(kernel    full  test_job_store test_shim test_idle test_host_guard test_archive test_adapter m0_graph_growth)
 sub0squad_label_tests(workflow  smoke test_policy test_workflow test_workflow_outcomes test_workflow_checkpoints test_plan test_backbone test_failure_class test_engine_ladder test_engine_health test_ladder_failover)
 sub0squad_label_tests(workflow  smoke test_loop_process)
-sub0squad_label_tests(workflow  full  test_nodes test_loop_engine)
+sub0squad_label_tests(workflow  full  test_nodes test_loop_engine test_trial)
 sub0squad_label_tests(workflow  full  test_workflow_stages test_workflow_mends test_predicate test_stance test_clarify test_design)
 sub0squad_label_tests(harness   smoke test_qa test_kit test_kit_lint test_judge)
 sub0squad_label_tests(harness   full  test_platforms test_project test_kit_process test_runner_node test_runner_ctest test_runner_unittest test_window_drive test_kit_gate)

@@ -1,0 +1,4 @@
+GATE FAIL: 1 of 49 tests failed
+FAIL 14 - negative zero as the left operand multiplies normally: Expected values to be strictly equal: | + actual - expected | + -0 | - 0
+  the test expected 0 but the code gave -0 (app-arithmetic.test.mjs:95)
+Next: repair only what these failures name; the rest passes.

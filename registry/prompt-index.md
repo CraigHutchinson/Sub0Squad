@@ -16,7 +16,7 @@ Call sites are by file, not line. This index is not embedded in the binary. The 
 | `architect/include-no-field` | Repair turn: an answer that includes a rule but gives no card field that can be read | format only | `architect.cpp` | - | none |
 | `architect/invalid-card` | Repair turn: a rewritten card that cannot be read, and the shape it must have | format only | `architect.cpp` | - | none |
 | `architect/rearchitect-system` | Rewrite a work card a small model keeps failing | the card and its examples; not the obligations | `architect.cpp`; census | - | `statementBytes` |
-| `architect/referee-system` | Work out an expected test value from the contract | one value per case; no code, no opinion | `architect.cpp` | - | none |
+| `architect/referee-system` | Rule on a failing test no draft has passed: product, test or card line at fault | quotes the words that settle it; corrects the test and the card line, drops nothing asked for | `architect.cpp`; census | - | none |
 | `architect/rejected-retry` | Re-prompt after an unreadable reply | quotes the error; changes nothing else | `architect.cpp`; census | - | `error` |
 | `architect/repair-review-system` | Choose one action for repeated failed passes | proposes among offered actions only | `architect.cpp`; census | - | none |
 | `architect/revise-system` | Rule on a node's request to change its contract | the parent contract; accept, reject or amend | `architect.cpp`; census | - | `fields` (list, joined with `, `), `statementBytes`, `cardBudget` |

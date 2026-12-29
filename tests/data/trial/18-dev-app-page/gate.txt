@@ -1,0 +1,3 @@
+GATE FAIL: 1 of 26 tests failed
+FAIL 26 - standalone.html computes 6 × 7 = 42 with no modules: page.fill: nothing matches #a; the page has no field | the page: /standalone.html; page errors: none; console: nothing; scripts loaded: none
+Next: repair only what these failures name; the rest passes.

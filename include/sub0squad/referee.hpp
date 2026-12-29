@@ -1,10 +1,18 @@
 #pragma once
 /// @file referee.hpp
-/// The blind check of a disputed test value. A tester's arithmetic slip holds back correct code for good: the tester, asked again, reads its own value and
-/// keeps it. So a fresh architect job is asked what the value must be from the contract and the inputs alone, seeing neither the test's answer nor the code's.
-/// When it says what the code says, the test is set aside.
+/// A check is on trial until some draft passes it. A test nobody has passed yet may be wrong itself, or follow a card line that cannot hold, and a worker
+/// sent back to it spends pass after pass on code that was right. So the first time such a test fails, one judge reads it with both cards, the kit's facts,
+/// the draft and what was observed, and rules what is at fault: the `product` (the worker is sent back, told why), the `test`, or the `card line`. A test or
+/// a card line at fault is put right and the same draft judged again. A failing test that its author hands back unchanged is set aside: skipped, and
+/// reported as a gap. A test is known by what it does, not by its title: `TestBlock::id`.
 
 #include "sub0squad/kit.hpp"
+#include "sub0squad/plan.hpp"
+
+#include <expected>
+#include <filesystem>
+#include <optional>
+#include <set>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -12,40 +20,128 @@
 
 namespace sub0squad {
 
-/// One failed assertion the gate reported with both its values.
-struct DisputedValue
+/// One failed test of a gate's `verdict.json`.
+struct FailedTest
 {
     std::string name, file;   ///< the test's name, and its file in the project
     int line = 0;
     std::string expected, actual, message;
 };
+[[nodiscard]] std::vector<FailedTest> failedTestsIn(std::string_view verdictJson);
+
+/// `failedTestsIn`, as (file, name).
+[[nodiscard]] std::vector<std::pair<std::string, std::string>> failingTestsIn(std::string_view verdictJson);
 
 /// The two values are the same number to one part in a thousand million and written differently, and the assertion compared numbers (its message quotes no
 /// text): a test that asks for more digits than arithmetic gives is wrong whatever the code, and needs nobody to say so.
-[[nodiscard]] bool onlyRounding(const DisputedValue& value);
-
-/// The failures of a gate's `verdict.json` that a blind check can settle: those with both values and in one of `testFiles`, of a run of five tests or more
-/// with at most two failing. Empty otherwise: a part that is mostly wrong is not a disputed value.
-[[nodiscard]] std::vector<DisputedValue> disputedValues(std::string_view verdictJson, const std::vector<std::string>& testFiles);
-
-/// Every failing test a gate's `verdict.json` names, as (file, name).
-[[nodiscard]] std::vector<std::pair<std::string, std::string>> failingTestsIn(std::string_view verdictJson);
+[[nodiscard]] bool onlyRounding(const FailedTest& test);
 
 /// Whether a gate's `verdict.json` is a near pass under `rules` (`JudgeRules::nearPass`): code that is repaired, not divided.
 [[nodiscard]] bool mostlyPassing(std::string_view verdictJson, const JudgeRules& rules = {});
 
-/// The test of `value` as a reader who must not see its answer gets it: the file's setup and that one test, its title and comments gone and the expected
-/// value replaced by `__VALUE__`. Empty when the value cannot be hidden.
-[[nodiscard]] std::string blindCase(std::string_view source, const DisputedValue& value);
+/// A test as its file declares it.
+struct TestBlock
+{
+    std::string title;            ///< as written; a template literal keeps its `${...}`
+    std::size_t from = 0, to = 0; ///< its first and last line, from 1
+    std::string text;             ///< those lines
+    std::string helpers;          ///< the file's own top-level statements it uses, directly or through one another
+    std::string id;               ///< the content id of what it does: `text` and `helpers` without titles, comments or layout, so a renamed test is the same test
+    bool skipped = false;
+    bool skippable = false;       ///< a call with a plain title: one that is not can stand for several tests, or cannot be marked
 
-/// The same value, as a number or as text, quotes apart.
-[[nodiscard]] bool sameValue(std::string_view a, std::string_view b);
+    /// Whether it is the test a report calls `name`.
+    [[nodiscard]] bool named(std::string_view name) const;
+};
 
-/// `source` with the test called `name` marked `.skip`; unchanged when there is none.
-[[nodiscard]] std::string skipTest(std::string source, std::string_view name);
+/// The tests `source` declares: a call that opens a line with a title and more (`test('..', ..)`, `it(..)`, a wrapper of the file's own), a `def test..`, a
+/// `TEST(..)`. One declared in any other way is not found.
+[[nodiscard]] std::vector<TestBlock> testsIn(std::string_view source);
+/// The one a report calls `name`; a plain title before a template that could give it.
+[[nodiscard]] std::optional<TestBlock> testNamed(std::string_view source, std::string_view name);
 
-/// `referee.json`: the tests to set aside, as (file, name).
-[[nodiscard]] std::string setAsideJson(const std::vector<std::pair<std::string, std::string>>& tests);
-[[nodiscard]] std::vector<std::pair<std::string, std::string>> setAsideIn(std::string_view json);
+/// `source` with the test called `name` marked `.skip`; unchanged when there is none that can be.
+[[nodiscard]] std::string skipTest(std::string_view source, std::string_view name);
+
+/// `source` with the test called `name` replaced by `text`; unchanged when there is none.
+[[nodiscard]] std::string replaceTest(std::string_view source, std::string_view name, std::string_view text);
+
+/// A test the harness set aside: a known gap of the delivery.
+struct SetAside
+{
+    std::string file, name, id;   ///< `id`: `TestBlock::id`
+    int number = 0;               ///< what the gate called it in its report (`FAIL 19 - ..`), 0 when it did not say
+    std::size_t from = 0, to = 0; ///< its lines
+    std::string why;
+    bool operator==(const SetAside&) const = default;
+
+    /// Whether `text` is about this test: it gives its title, its number in the report, or a line of it. `ofItsFile`: a bare number means a test of its file.
+    [[nodiscard]] bool meantBy(std::string_view text, bool ofItsFile) const;
+};
+
+/// `gaps.json`: the tests set aside at a pass.
+[[nodiscard]] std::string setAsideJson(const std::vector<SetAside>& tests);
+[[nodiscard]] std::vector<SetAside> setAsideIn(std::string_view json);
+
+/// Sets `tests` (`setAsideJson`) of `testsItem` aside for a pass of `item`: each is skipped in the accepted tests and added to the pass's `gaps.json`. What was
+/// done and what could not be, a line each.
+[[nodiscard]] std::vector<std::string> applySetAside(const std::filesystem::path& workflowDir, const std::string& testsItem, const std::string& item, int pass, std::string_view tests);
+
+/// The tests set aside for `item` on any of its passes that are still skipped in the accepted tests.
+[[nodiscard]] std::vector<SetAside> openGaps(const std::filesystem::path& workflowDir, const Plan& plan, std::string_view item);
+
+/// A failing test as the judge gets it.
+struct TrialCase
+{
+    std::string testsItem;   ///< the item that writes it
+    FailedTest failure;
+    TestBlock test;
+    int number = 0;          ///< what the gate called it in its report, 0 when it did not say
+    std::string source;      ///< its whole file
+};
+
+/// What a judge ruled of one test.
+struct TestRuling
+{
+    std::string testsItem, file, name, id;
+    std::string ruling;                 ///< `product`, `test` or `card line`
+    std::string quote, why;
+    std::string test{}, amendedId{};    ///< the corrected test and its id; empty for `product`
+    bool operator==(const TestRuling&) const = default;
+};
+
+/// `referee.json`: a judge's rulings, and the card edits (`<old> | <new>`) that go with them.
+struct Judgement
+{
+    std::vector<TestRuling> rulings;
+    std::vector<std::string> amends;
+    bool operator==(const Judgement&) const = default;
+};
+[[nodiscard]] std::string toJson(const Judgement& judgement);
+[[nodiscard]] std::expected<Judgement, std::string> judgementFromJson(std::string_view json);
+
+/// A judge's reply on `cases` as a judgement, or why it is none: every case ruled on once, each ruling with words quoted from `evidence` (the cards, the kit's
+/// facts, the request, what was observed), a fault of the test or card with a corrected test that is another test, still asserts, and is not skipped, and a
+/// card line at fault with the edit that puts it right.
+[[nodiscard]] std::expected<Judgement, std::string> judgementFromReply(std::string_view reply, const std::vector<TrialCase>& cases, std::string_view evidence);
+
+/// Puts the corrected tests of the judgement on a pass of `item` in the accepted tests of `testsItem`. What was done and what could not be, a line each.
+[[nodiscard]] std::vector<std::string> applyRulings(const std::filesystem::path& workflowDir, const std::string& testsItem, const std::string& item, int pass);
+
+/// The failing tests of one pass that no draft of the item has passed.
+struct Trial
+{
+    std::vector<TrialCase> unjudged;                             ///< no judge has ruled on them
+    std::vector<std::pair<std::string, SetAside>> aside;         ///< to set aside, with the item that writes each
+};
+/// The trial of `item` at `pass`. `sentBack`: the passes after which its tests went back to their author, so one that failed by then and fails now as it was
+/// is set aside, unless a judge held that the cards ask for it (`product`): then its author and a judge agree on it, and the failure is the product's.
+/// So is one set aside before, and one that only asks for more digits than arithmetic gives. Never one that is the only cover of an obligation of the
+/// request (`R<n>`), or that cannot be skipped.
+[[nodiscard]] Trial trialOf(const std::filesystem::path& workflowDir, const Plan& plan, const WorkItem& item, int pass, const std::set<int>& sentBack);
+
+/// The tests `failed` at `pass` as they would be set aside, each with the item that writes it; nullopt when one cannot be (`trialOf`), whose failure stands.
+[[nodiscard]] std::optional<std::vector<std::pair<std::string, SetAside>>> gapsOf(const std::filesystem::path& workflowDir, const Plan& plan, const WorkItem& item, int pass,
+                                                                                 const std::string& why);
 
 }  // namespace sub0squad

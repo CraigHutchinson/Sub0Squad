@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Calculator</title>
+<style>
+:root {
+  --card: #ffffff;
+  --text: #1b1b1f;
+  --muted: #55555f;
+  --hint: #b42318;
+  --focus: #1a56db;
+  --btn-bg: #f0f0f4;
+  --btn-text: #1b1b1f;
+  --btn-border: #8a8a96;
+  --btn-hover: #e2e2ea;
+  --press-bg: #1b1b1f;
+  --press-text: #ffffff;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --card: #1d1e24;
+    --text: #ececf1;
+    --muted: #b4b4bf;
+    --hint: #ff8a80;
+    --focus: #8ab4ff;
+    --btn-bg: #2a2b33;
+    --btn-text: #ececf1;
+    --btn-border: #6b6b78;
+    --btn-hover: #36373f;
+    --press-bg: #ececf1;
+    --press-text: #1d1e24;
+  }
+}
+
+html,
+body {
+  margin: 0;
+}
+
+body {
+  min-height: 100vh;
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  place-items: center;
+  padding: 1rem;
+  font-family: system-ui, sans-serif;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+.card {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  width: 100%;
+  min-width: 0;
+  max-width: 28rem;
+  padding: 1.25rem;
+  background: var(--card);
+  color: var(--text);
+  border-radius: 12px;
+}
+
+label {
+  font-weight: 600;
+}
+
+input {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  padding: 0.5rem 0.6rem;
+  font-family: inherit;
+  font-size: 1.125rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+  background: var(--card);
+  border: 1px solid var(--btn-border);
+  border-radius: 6px;
+}
+
+.hint {
+  margin: 0;
+  color: var(--hint);
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+
+.ops {
+  order: 1;
+  display: flex;
+  gap: 8px;
+  min-width: 0;
+}
+
+.op {
+  flex: 1 1 0;
+  min-width: 44px;
+  min-height: 44px;
+  font-family: inherit;
+  font-size: 1.25rem;
+  color: var(--btn-text);
+  background: var(--btn-bg);
+  border: 1px solid var(--btn-border);
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.op:hover {
+  background: var(--btn-hover);
+}
+
+button.op[aria-pressed='true'] {
+  background: var(--press-bg);
+  color: var(--press-text);
+}
+
+.prompt {
+  margin: 0;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+
+.result {
+  margin: 0;
+  min-height: 2.5rem;
+  font-size: 1.25rem;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+
+.result.stale {
+  color: var(--muted);
+}
+
+:focus {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition: none !important;
+  }
+}
+</style>
+</head>
+<body>
+<main class="card">
+  <label for="first">First number</label>
+  <input id="first" type="number" inputmode="decimal" step="any">
+  <label for="second">Second number</label>
+  <input id="second" type="number" inputmode="decimal" step="any">
+  <p id="second-hint" class="hint" hidden>divisor is zero</p>
+  <div class="ops" role="group" aria-label="Operations">
+    <button type="button" class="op" data-op="add" aria-pressed="false">+</button>
+    <button type="button" class="op" data-op="subtract" aria-pressed="false">&minus;</button>
+    <button type="button" class="op" data-op="multiply" aria-pressed="false">&times;</button>
+    <button type="button" class="op" data-op="divide" aria-pressed="false">&divide;</button>
+  </div>
+  <p id="prompt" class="prompt">enter two numbers and choose an operation</p>
+  <p id="result" class="result" aria-live="polite"></p>
+</main>
+<script type="module" src="./src/app-controls.js"></script>
+</body>
+</html>

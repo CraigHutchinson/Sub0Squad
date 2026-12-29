@@ -1,0 +1,10 @@
+GATE FAIL: 4 of 14 tests failed
+FAIL 2 - divide of 6 by 4 writes the result line, presses divide and hides the prompt: Expected values to be strictly equal: | '' !== '6 ÷ 4 = 1.5'
+  the test expected 6 ÷ 4 = 1.5 but the code gave  (app-controls.test.mjs:37)
+FAIL 5 - pressing divide after fixing the divisor shows the new result without stale: Expected values to be strictly equal: | + actual - expected | + 'cannot divide by zero' | - '6 ÷ 2 = 3'
+  the test expected 6 ÷ 2 = 3 but the code gave cannot divide by zero (app-controls.test.mjs:37)
+FAIL 9 - Enter in the second field repeats the last operator on the new values: Expected values to be strictly equal: | '' !== '3 × 4 = 12'
+  the test expected 3 × 4 = 12 but the code gave  (app-controls.test.mjs:37)
+FAIL 14 - calling start a second time leaves one result after one plus press: Expected values to be strictly equal: | '' !== '1 + 2 = 3'
+  the test expected 1 + 2 = 3 but the code gave  (app-controls.test.mjs:37)
+Next: fix the first failure above, then the next.

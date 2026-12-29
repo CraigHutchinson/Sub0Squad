@@ -1,0 +1,113 @@
+{
+ "schema": "plan-4",
+ "task": "Write a tiny calculator as one static web page (HTML, CSS and plain browser JavaScript): two number inputs, buttons for plus, minus, times and divide, and a result line that says 'cannot divide by zero' when the divisor is zero. Keep the arithmetic in its own JavaScript module with node tests.",
+ "kit": "web/app@1",
+ "project": "app",
+ "items": [
+  {
+   "id": "test-app-controller",
+   "title": "Test: page controller",
+   "goal": "Tests that the controller loads its state, renders results, wires the operator buttons and field messages, and handles bad input and error-to-value recovery in node and Chrome.",
+   "complexity": 1,
+   "card": {
+    "context": "Tests for the page controller: mountCalculator wires buttons and field messages; renderResult writes the result line. Fake DOM for node checks; Chrome flows on a test page.",
+    "contract": "What follows is the contract of `dev-app-controller`, which writes `src/app-controller.js`. You write only `tests/app-controller.test.mjs`, the tests of that contract.\n\nExports mountCalculator(doc) and renderResult(doc, result, opKey). Imports parseOperand and compute from ./app-arithmetic.js. mountCalculator(doc): get by id the inputs a and b, the buttons op-plus, op-minus, op-times and op-divide (keys plus, minus, times, divide), the spans a-error and b-error, and the result parts result, result-echo and result-spoken. On load set #result-echo and #result-spoken to 'choose an operation', set #result data-state to 'empty', and set aria-pressed 'false' on all four buttons. Add a click listener to each operator button that calls the handler with its opKey. The handler reads each input: if input.validity.badInput is true it uses the text 'x', otherwise input.value. It calls parseOperand(aText, 'first number') and parseOperand(bText, 'second number'). For each field: if ok is false, set its span textContent to 'Error: ' plus message and set aria-describedby on the input to the span id; if ok is true, set the span textContent to '' and remove aria-describedby. Then call compute(opKey, aText, bText) and renderResult(doc, result, opKey). Top level: if typeof document is not 'undefined', call mountCalculator(document) once, so node can import the module. renderResult(doc, result, opKey): for state 'value' set #result-echo to text and #result-spoken to spoken; for state 'error' set both to text; set #result data-state to result.state; set aria-pressed 'true' on the button for opKey and 'false' on the other three. Read only state, text and spoken from result.",
+    "acceptance": [
+     "tests/app-controller.test.mjs fails on the stub and passes on src/app-controller.js when run with node --test tests/",
+     "node: mountCalculator sets #result-echo and #result-spoken to 'choose an operation', #result data-state 'empty', and all four operator aria-pressed 'false'",
+     "node: renderResult writes echo and spoken from text and spoken for a value, and text for both on an error, with data-state 'value' or 'error', and aria-pressed 'true' only on opKey's button",
+     "node: a fake input with value '1,5' and badInput false, #b '6', times pressed gives #a-error 'Error: use a full stop, not a comma', #a aria-describedby 'a-error', echo and spoken equal to that text, data-state 'error'",
+     "openPage with its own html (ids a, b, op-plus, op-minus, op-times, op-divide, result, result-echo, result-spoken, a-error, b-error) importing /src/app-controller.js",
+     "Chrome: 7 and 6 with times gives '7 × 6 = 42', data-state 'value', #op-times aria-pressed 'true', #result-spoken '7 times 6 equals 42'",
+     "Chrome: 12 and 0 with divide gives 'Error: cannot divide by zero' with data-state 'error'; then #b 4 with divide gives data-state 'value', echo '12 ÷ 4 = 3', spoken '12 divided by 4 equals 3'",
+     "Chrome: an empty #b with times sets #b-error 'Error: enter a value for the second number' and #b aria-describedby 'b-error'",
+     "Chrome: after a value is shown, changing #a leaves #result unchanged until an operator is pressed; then 12 and 0 with divide gives data-state 'error'",
+     "Chrome: typed '1,5' in #a with times sets #a-error 'Error: the first number must be a plain decimal number', echo the same text, data-state 'error', and #a aria-describedby 'a-error'",
+     "Chrome: a valid operator press clears both field spans and removes aria-describedby from both inputs; page.errors is empty after each flow"
+    ],
+    "include": [
+     "src/app-controller.js"
+    ],
+    "notes": [
+     "Arithmetic results come from the real src/app-arithmetic.js, not a stand-in",
+     "Flows use the test's own page, not index.html; Chrome bad input relies on the declared badInput limit",
+     "The node comma case uses a fake input with badInput false so the parseOperand comma message is reached through the value path",
+     "The stub exports mountCalculator and renderResult unchanged"
+    ],
+    "examples": [
+     "mountCalculator(document) on the load page = #result-echo 'choose an operation', #result data-state 'empty', and all four buttons aria-pressed 'false'",
+     "renderResult(doc, {state:'value', text:'7 × 6 = 42', spoken:'7 times 6 equals 42'}, 'times') = #result-echo '7 × 6 = 42', #result-spoken '7 times 6 equals 42', #result data-state 'value', #op-times aria-pressed 'true', other three 'false'",
+     "renderResult(doc, {state:'error', text:'Error: cannot divide by zero'}, 'divide') = #result-echo and #result-spoken 'Error: cannot divide by zero', #result data-state 'error', #op-divide aria-pressed 'true', other three 'false'",
+     "renderResult(doc, {state:'value', text:'1 ÷ 3 = ≈0.333333333333', spoken:'1 divided by 3 equals approximately 0.333333333333'}, 'divide') = #result-echo '1 ÷ 3 = ≈0.333333333333', #result-spoken '1 divided by 3 equals approximately 0.333333333333'",
+     "click #op-times with #a '' and #b '7' = #a-error 'Error: enter a value for the first number', #a aria-describedby 'a-error', #result-echo 'Error: enter a value for the first number', #result data-state 'error', #op-times aria-pressed 'true'",
+     "click #op-times with #a '7' and #b '' = #b-error 'Error: enter a value for the second number', #b aria-describedby 'b-error', #a-error empty and #a aria-describedby removed",
+     "click #op-times with #a '7' and #b '6' = #result-echo '7 × 6 = 42', #result-spoken '7 times 6 equals 42', #result data-state 'value', #a-error and #b-error empty",
+     "click #op-times with #a value '1,5' and badInput false, #b '6' = #a-error 'Error: use a full stop, not a comma', #a aria-describedby 'a-error', #result-echo 'Error: use a full stop, not a comma', #result data-state 'error'",
+     "after '7 × 6 = 42' is shown, #a changed to '9' with no operator press = #result still shows '7 × 6 = 42' with data-state 'value'"
+    ]
+   },
+   "gate": {
+    "minTests": 3,
+    "tests": [
+     "tests/app-controller.test.mjs"
+    ]
+   },
+   "files": [
+    "tests/app-controller.test.mjs"
+   ],
+   "deps": [],
+   "rev": 1
+  },
+  {
+   "id": "dev-app-controller",
+   "title": "Dev: page controller",
+   "goal": "Builds the controller that reads the inputs, shows field messages, and renders the result line from compute.",
+   "complexity": 2,
+   "card": {
+    "context": "Page controller for the calculator: it reads the two inputs on each operator press, shows field messages beside the inputs, and renders the result line from compute.",
+    "contract": "Exports mountCalculator(doc) and renderResult(doc, result, opKey). Imports parseOperand and compute from ./app-arithmetic.js. mountCalculator(doc): get by id the inputs a and b, the buttons op-plus, op-minus, op-times and op-divide (keys plus, minus, times, divide), the spans a-error and b-error, and the result parts result, result-echo and result-spoken. On load set #result-echo and #result-spoken to 'choose an operation', set #result data-state to 'empty', and set aria-pressed 'false' on all four buttons. Add a click listener to each operator button that calls the handler with its opKey. The handler reads each input: if input.validity.badInput is true it uses the text 'x', otherwise input.value. It calls parseOperand(aText, 'first number') and parseOperand(bText, 'second number'). For each field: if ok is false, set its span textContent to 'Error: ' plus message and set aria-describedby on the input to the span id; if ok is true, set the span textContent to '' and remove aria-describedby. Then call compute(opKey, aText, bText) and renderResult(doc, result, opKey). Top level: if typeof document is not 'undefined', call mountCalculator(document) once, so node can import the module. renderResult(doc, result, opKey): for state 'value' set #result-echo to text and #result-spoken to spoken; for state 'error' set both to text; set #result data-state to result.state; set aria-pressed 'true' on the button for opKey and 'false' on the other three. Read only state, text and spoken from result.",
+    "acceptance": [
+     "src/app-controller.js exports mountCalculator and renderResult and imports parseOperand and compute from ./app-arithmetic.js",
+     "every test in tests/app-controller.test.mjs passes",
+     "in Chrome with 12 and 0 entered, pressing #op-divide shows 'Error: cannot divide by zero' in #result with data-state 'error' (R4, R5)",
+     "in Chrome on load, #result reads 'choose an operation' with data-state 'empty', and no operator button has aria-pressed 'true' (R4)",
+     "in Chrome with 7 and 6 entered, pressing #op-times shows '7 × 6 = 42' in #result-echo and '7 times 6 equals 42' in #result-spoken"
+    ],
+    "include": [
+     "src/app-arithmetic.js",
+     "tests/app-controller.test.mjs"
+    ],
+    "notes": [
+     "Set the aria-pressed value on every press, including a press that returns a field error",
+     "The controller adds the 'Error: ' prefix only to the field spans; all result-line text comes from compute",
+     "Bind the click listeners once, inside mountCalculator",
+     "When validity.badInput is false the controller passes input.value unchanged, so a typed '1,5' reaches parseOperand as-is"
+    ],
+    "examples": [
+     "mountCalculator(document) on the load page = #result-echo 'choose an operation', #result data-state 'empty', and all four buttons aria-pressed 'false'",
+     "renderResult(doc, {state:'value', text:'7 × 6 = 42', spoken:'7 times 6 equals 42'}, 'times') = #result-echo '7 × 6 = 42', #result-spoken '7 times 6 equals 42', #result data-state 'value', #op-times aria-pressed 'true', other three 'false'",
+     "renderResult(doc, {state:'error', text:'Error: cannot divide by zero'}, 'divide') = #result-echo and #result-spoken 'Error: cannot divide by zero', #result data-state 'error', #op-divide aria-pressed 'true', other three 'false'",
+     "renderResult(doc, {state:'value', text:'1 ÷ 3 = ≈0.333333333333', spoken:'1 divided by 3 equals approximately 0.333333333333'}, 'divide') = #result-echo '1 ÷ 3 = ≈0.333333333333', #result-spoken '1 divided by 3 equals approximately 0.333333333333'",
+     "click #op-times with #a '' and #b '7' = #a-error 'Error: enter a value for the first number', #a aria-describedby 'a-error', #result-echo 'Error: enter a value for the first number', #result data-state 'error', #op-times aria-pressed 'true'",
+     "click #op-times with #a '7' and #b '' = #b-error 'Error: enter a value for the second number', #b aria-describedby 'b-error', #a-error empty and #a aria-describedby removed",
+     "click #op-times with #a '7' and #b '6' = #result-echo '7 × 6 = 42', #result-spoken '7 times 6 equals 42', #result data-state 'value', #a-error and #b-error empty",
+     "click #op-times with #a value '1,5' and badInput false, #b '6' = #a-error 'Error: use a full stop, not a comma', #a aria-describedby 'a-error', #result-echo 'Error: use a full stop, not a comma', #result data-state 'error'",
+     "after '7 × 6 = 42' is shown, #a changed to '9' with no operator press = #result still shows '7 × 6 = 42' with data-state 'value'"
+    ]
+   },
+   "gate": {
+    "minTests": 1,
+    "tests": [
+     "tests/app-controller.test.mjs"
+    ]
+   },
+   "files": [
+    "src/app-controller.js"
+   ],
+   "deps": [
+    "test-app-controller"
+   ],
+   "rev": 1
+  }
+ ]
+}

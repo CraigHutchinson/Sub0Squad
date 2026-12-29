@@ -189,11 +189,15 @@ std::string reviewModulePlan(PlanningRun& run, ModuleSet& modules, PlanPublisher
     };
     std::set<std::string> openIssueKeys;
     bool unresolvedBlocking = false;
-    std::vector<PlanFinding> open;   // the blocking and major findings no later review has said are put right: the planner's record keeps them
-    const auto needingWork = [](const std::vector<PlanFinding>& findings) {
-        std::vector<PlanFinding> out;
-        std::ranges::copy_if(findings, std::back_inserter(out), &PlanFinding::needsWork);
-        return out;
+    std::vector<PlanFinding> open;   // the blocking and major findings nothing was done about yet, whether or not a later review says them again
+    Plan openIn;                     // the plan they were open in
+    // A finding whose revision the harness refused (with the refusal): it asks for what the harness's fixed facts forbid, so it is
+    // overruled from then on, never sent again and never holds the plan (calc-haiku-full-1: "classic scripts, no export" against the stub check).
+    std::vector<Overruled> overruled;
+    // `open` after a review of `plan` that found `said`.
+    const auto reviewed = [&](const std::vector<PlanFinding>& said, const Plan& plan) {
+        open = stillOpen(open, said, plan, openIn, overruled, modules.disputes());
+        openIn = plan;
     };
     std::string heldFor = "unresolved blocking findings (see plan-review.json)";
     // The requests a reviewer reads about a plan: the plan as its judges are shown it, and what was open before. Recorded as they are chosen.
@@ -241,9 +245,6 @@ std::string reviewModulePlan(PlanningRun& run, ModuleSet& modules, PlanPublisher
         std::vector<PlanFinding> priorOpen;
         int lastJudged = 0;            // the last round that judged
         std::size_t lastBlocking = 0;  // and what it found blocking
-        // A finding whose revision the harness refused (with the refusal): it asks for what the harness's fixed facts forbid, so it is
-        // overruled from then on, never sent again and never holds the plan (calc-haiku-full-1: "classic scripts, no export" against the stub check).
-        std::vector<Overruled> overruled;
         bool decides = true;   // whether what keeps coming back is still put to a decision: not after two replies that decided nothing
         reviewEngine.thinking = true;   // a trace needs to reason before it judges
         for (int r = 1; r <= maxPlanReviews; ++r) {
@@ -285,8 +286,10 @@ std::string reviewModulePlan(PlanningRun& run, ModuleSet& modules, PlanPublisher
             everJudged = true;
             reviewEngine.thinking = true;
 
-            // Sync Canvas `issues` layer: emit new/continuing defects as `open`, resolve previously open issues no longer reported.
+            reviewed(rr.findings, finalPlan);
+            // The run's `issues` layer: what was found is `open`, and what was open and is so no longer is verified.
             std::set<std::string> roundIssueKeys;
+            for (const auto& f : open) roundIssueKeys.insert(issueKeyOf(f));
             if (runStore) {
                 for (const auto& f : rr.findings) {
                     const std::string ik = issueKeyOf(f);
@@ -312,14 +315,13 @@ std::string reviewModulePlan(PlanningRun& run, ModuleSet& modules, PlanPublisher
             for (const auto& f : rr.findings)
                 if (!f.outcome.empty()) std::println(stderr, "llm-planner: plan-review round {}: {}", r, f.outcome);
 
-            open = needingWork(rr.findings);
-            priorOpen.clear();
+            priorOpen = open;   // what the next round is asked about, and the authors are told of
             std::string curSig;
             std::size_t blocking = 0;
             for (const auto& f : rr.findings) {
                 if (f.stops()) ++blocking;
+                if (!f.needsWork() && planReviewStrict) priorOpen.push_back(f);   // strict carries minor findings forward too
                 if (f.needsWork() || planReviewStrict) {
-                    priorOpen.push_back(f);
                     curSig += f.category + "|" + f.item + "|" + f.severity + "\n";
                 }
             }
@@ -427,8 +429,7 @@ std::string reviewModulePlan(PlanningRun& run, ModuleSet& modules, PlanPublisher
                 }
             }
             std::vector<std::pair<const PlanFinding*, std::set<std::size_t>>> routes;   // where each finding went: a revision refused there may overrule it
-            for (const auto& f : rr.findings) {   // minor findings are for the polish pass: revising sound cards for them breeds new contradictions
-                if (!f.needsWork() && !planReviewStrict) continue;   // strict carries minor findings forward, so their authors are told of them
+            for (const auto& f : priorOpen) {   // minor findings are for the polish pass: revising sound cards for them breeds new contradictions
                 std::set<std::size_t> hit = hearersOf(f);
                 for (const std::size_t i : hit) notesByMod[i].push_back(f.told());
                 if (f.needsWork()) routes.emplace_back(&f, std::move(hit));
@@ -463,6 +464,7 @@ std::string reviewModulePlan(PlanningRun& run, ModuleSet& modules, PlanPublisher
             }
             unresolvedBlocking = false;
             open = bestOpen;
+            openIn = best;
         }
         if (unresolvedBlocking && fewestAt > 0) (void)keepArtefact(dir, artefact::planCandidate, {}, best.toJson(), "planner", bestPlanKey);   // the best that was reviewed, for whoever decides
         if (!unresolvedBlocking && planPolishEnabled) {
@@ -538,7 +540,7 @@ std::string reviewModulePlan(PlanningRun& run, ModuleSet& modules, PlanPublisher
                 (void)keepTexts(run, std::move(texts), latestKey(dir, artefact::planReview));
                 for (const auto& f : said.findings)
                     if (!f.outcome.empty()) std::println(stderr, "llm-planner: plan-review after polish: {}", f.outcome);
-                if (judged) open = needingWork(said.findings);
+                if (judged) reviewed(said.findings, finalPlan);
                 if (kept) break;
                 if (revise) {
                     left = stopping;
@@ -566,6 +568,7 @@ std::string reviewModulePlan(PlanningRun& run, ModuleSet& modules, PlanPublisher
                 std::println(stderr, "llm-planner: the polished plan {}: the plan as it stood before polish is kept", judged ? "has blocking findings" : "was not judged");
                 finalPlan = unpolished;
                 open = unpolishedOpen;
+                openIn = unpolished;
                 (void)keepTexts(run, unpolishedTexts, latestKey(dir, artefact::planReview));   // what a revision of polished cards amended goes with them
                 publisher.publishPlan(finalPlan.toJson());
                 break;

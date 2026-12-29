@@ -209,7 +209,7 @@ struct WorkflowSettings
 /// What the engine asks the daemon to do, in order.
 struct WorkflowAction
 {
-    enum class Kind { startJob, loadPlan, recordDecision, cancelJob, finish, amendPlan, writeDispute, sendDown, raiseRequest, setStrategy, settleBrief, answerRequest, settleRequest, reviseContract, addWaits, setAside } kind = Kind::finish;
+    enum class Kind { startJob, loadPlan, recordDecision, cancelJob, finish, amendPlan, writeDispute, sendDown, raiseRequest, setStrategy, settleBrief, answerRequest, settleRequest, reviseContract, addWaits, setAside, amendTests } kind = Kind::finish;
     JobSpec job;                                       ///< startJob
     std::string jobId;                                 ///< cancelJob
     std::string item;                                  ///< recordDecision; reviseContract: the node whose `contract.json` of pass `attempt` the daemon validates, writes into `plan.json` and journals
@@ -217,9 +217,9 @@ struct WorkflowAction
     std::string decisionAction, decisionTier, decisionJson;  ///< recordDecision
     std::string settledReview;                         ///< recordDecision of a reviewed pass: the review as this decision settled it, kept for the node's next pass (`settledReview`, review.hpp)
     RequestRecord request;                             ///< raiseRequest (the daemon assigns the id); answerRequest: its id and the answer; settleRequest: its id and why the harness closes it (no node reads that as guidance)
-    std::string fromItem;                              ///< writeDispute: the item whose failure disputes `item`'s output (attempt is that item's attempt)
+    std::string fromItem;                              ///< writeDispute, setAside, amendTests: the item whose failure is about `item`'s output (attempt is that item's attempt)
     WorkflowState finalState = WorkflowState::failed;  ///< finish
-    std::string note;                                  ///< finish
+    std::string note;                                  ///< finish; setAside: the tests, as `setAsideJson` (referee.hpp)
     /// The action as one JSON object: its kind and every field that kind uses. The golden action logs (tests/data/actions) are lists of these, and the
     /// shadow comparison of two engines is a comparison of their serialised lists.
     [[nodiscard]] std::string toJson() const;

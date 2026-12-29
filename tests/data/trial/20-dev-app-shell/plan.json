@@ -1,0 +1,114 @@
+{
+ "schema": "plan-4",
+ "task": "Write a tiny calculator as one static web page (HTML, CSS and plain browser JavaScript): two number inputs, buttons for plus, minus, times and divide, and a result line that says 'cannot divide by zero' when the divisor is zero. Keep the arithmetic in its own JavaScript module with node tests.",
+ "kit": "web/app@1",
+ "project": "app",
+ "items": [
+  {
+   "id": "test-app-shell",
+   "title": "Browser tests for the calculator page shell",
+   "goal": "Test that the real index.html has the required markup, load state, live region, tab order, layout, numerals and visible styles in a real browser.",
+   "complexity": 1,
+   "card": {
+    "context": "Static index.html loading ./src/app-controls.js. These tests check the real page through openPage() and never read index.html directly.",
+    "contract": "What follows is the contract of `dev-app-shell`, which writes `index.html`. You write only `tests/app-shell.test.mjs`, the tests of that contract.\n\nindex.html is one static page with no external CSS and no build step. Head: meta charset utf-8; meta name viewport content 'width=device-width, initial-scale=1'; meta name color-scheme content 'light dark'; title 'Calculator'; one style element. Body, in this order: main class card containing (1) label for first with text 'First number' then input id first type number inputmode decimal step any; (2) label for second with text 'Second number' then input id second type number inputmode decimal step any; (3) p id second-hint class hint hidden with text 'divisor is zero'; (4) div class ops role group aria-label 'Operations' holding four button type button class op, in this order: data-op add text '+', data-op subtract text U+2212 minus sign, data-op multiply text U+00D7, data-op divide text U+00F7, each with aria-pressed 'false'; (5) p id prompt class prompt with text 'enter two numbers and choose an operation' and no hidden attribute; (6) p id result class result aria-live polite, empty, after the prompt and outside it, and not inside the prompt. No form element anywhere, no inline event handler attributes, no aria-invalid, no aria-describedby and no class stale in markup. Last element of body: script type module src ./src/app-controls.js and no other script. Style: html and body margin 0, body min-height 100vh, display grid, place-items center, padding 1rem, box-sizing border-box, font-family system-ui. .card max-width 28rem, width 100%, min-width 0, box-sizing border-box, padding 1.25rem. input width 100%, min-width 0, box-sizing border-box, font-size 1.125rem, font-variant-numeric tabular-nums. .ops display flex, gap 8px. .op flex 1 1 0, min-width 44px, min-height 44px, font-size 1.25rem. .result and .prompt and .hint overflow-wrap anywhere and min-width 0. .result font-variant-numeric tabular-nums, min-height 2.5rem, and .ops sits below .result so a wrapped result never overlaps the buttons. .result.stale sets colour to the muted colour and changes no opacity: light #55555f on #ffffff, dark #b4b4bf on #1d1e24, both above 4.5:1. Add the rule [hidden] display none with !important so hidden elements stay hidden. Light colours: card #ffffff, text #1b1b1f, muted #55555f, hint #b42318, focus outline 3px solid #1a56db with outline-offset 2px, button resting background #f0f0f4 text #1b1b1f border 1px solid #8a8a96, button hover background #e2e2ea, button pressed selector button[aria-pressed='true'] background #1b1b1f text #ffffff. Dark colours under @media (prefers-color-scheme: dark): card #1d1e24, text #ececf1, muted #b4b4bf, hint #ff8a80, focus outline #8ab4ff, button resting #2a2b33 text #ececf1 border #6b6b78, hover #36373f, pressed background #ececf1 text #1d1e24. Under @media (prefers-reduced-motion: reduce) set transition none on all elements. Hover, focus and pressed styles each differ from the resting style.",
+    "acceptance": [
+     "tests/app-shell.test.mjs passes, and every test() asserts page.errors is empty",
+     "at load: #prompt visible with text 'enter two numbers and choose an operation'; #result empty with aria-live 'polite' and not inside #prompt; #second-hint hidden; document.activeElement is #first",
+     "at load: buttons data-op add, subtract, multiply, divide have aria-pressed 'false' and text '+', U+2212, U+00D7, U+00F7 in DOM order",
+     "no form element; the only script is type=module with src ./src/app-controls.js",
+     "at 1280 px each operator box is at least 44 by 44 CSS px, with at least 8 CSS px between neighbouring boxes",
+     "at 360 px scrollWidth equals the viewport width; with #first '60-digit number', #second '1' and '+', #result lies inside .card, its bottom is at or above the top of .ops, and there is no horizontal scroll",
+     "Tab from #first reaches #second, then the four operators in order, never #second-hint, #prompt or #result",
+     "a focused input or operator shows an outline of at least 3px in both schemes; the outline against the card is at least 3:1",
+     "a pressed operator's background differs from its resting background, and a hovered one's differs too",
+     "prompt, #second-hint and #result text against the card is at least 4.5:1 in light and dark; after #first '6', #second '4', ÷, then editing #second, #result has class 'stale' and is at least 4.5:1 in both schemes",
+     "with prefers-reduced-motion reduce, operator buttons have transition-duration 0s",
+     "#first, #second and #result compute font-variant-numeric containing tabular-nums",
+     "openPage({ url }) of the harness-built standalone.html shows the prompt and an empty result, and runs no module"
+    ],
+    "include": [
+     "index.html"
+    ],
+    "notes": [
+     "Use openPage() and openPage({ width: 360 }); close pages in after().",
+     "Contrast uses WCAG relative luminance on computed rgb(); thresholds 4.5 and 3, no tolerance.",
+     "One test() per behaviour; a test passing against the stub needs '// intent: guard: <reason>' above it.",
+     "The stale and press checks need the controls module, so they run only on the assembled page.",
+     "This module writes the page `index.html` after the modules it waits for: what they must do on the assembled page is checked here, by the tests of this module."
+    ],
+    "examples": [
+     "open index.html at load = prompt visible with text 'enter two numbers and choose an operation'; result textContent '' ; result aria-live 'polite'; second-hint hidden; activeElement id 'first'",
+     "Tab x6 from first field = focus order second, add, subtract, multiply, divide in that order; no focus stop on second-hint, prompt or result",
+     "document.querySelectorAll('form').length = 0",
+     "button data-op 'divide' = textContent '÷' and aria-pressed 'false' at load",
+     "viewport 360 px = document.documentElement.scrollWidth 360 (no horizontal scroll)",
+     "dark scheme, computed color of #result.stale against card background = at least 4.5:1 contrast"
+    ]
+   },
+   "gate": {
+    "minTests": 3,
+    "tests": [
+     "tests/app-shell.test.mjs"
+    ]
+   },
+   "files": [
+    "tests/app-shell.test.mjs"
+   ],
+   "deps": [],
+   "rev": 1
+  },
+  {
+   "id": "dev-app-shell",
+   "title": "Calculator page markup and stylesheet",
+   "goal": "Write index.html with the labelled inputs, hint, operator buttons, prompt and live result region, plus its stylesheet, loading only the controls module.",
+   "complexity": 2,
+   "card": {
+    "context": "index.html is the only page of the calculator: a centred card with two labelled number inputs, a hint under the second field, four operator buttons, a neutral prompt, and one live result region. Its one script is the controls module, loaded by path.",
+    "contract": "index.html is one static page with no external CSS and no build step. Head: meta charset utf-8; meta name viewport content 'width=device-width, initial-scale=1'; meta name color-scheme content 'light dark'; title 'Calculator'; one style element. Body, in this order: main class card containing (1) label for first with text 'First number', then input id first type number inputmode decimal step any; (2) label for second with text 'Second number', then input id second type number inputmode decimal step any; (3) p id second-hint class hint hidden with text 'divisor is zero'; (4) div class ops role group aria-label 'Operations' holding four button type button class op, in this order: data-op add text '+'; data-op subtract text U+2212; data-op multiply text U+00D7; data-op divide text U+00F7; each with aria-pressed 'false'; (5) p id prompt class prompt with text 'enter two numbers and choose an operation' and no hidden attribute; (6) p id result class result aria-live polite, empty, after the prompt and outside it. No form element anywhere, no inline event handler attributes, no autofocus attribute anywhere, no tabindex attribute on any element, no aria-invalid, no aria-describedby, and no class stale in markup. Last element of body: script type module src ./src/app-controls.js and no other script. Style: html and body margin 0; body min-height 100vh, display grid, place-items center, padding 1rem, box-sizing border-box, font-family system-ui. .card max-width 28rem, width 100%, min-width 0, box-sizing border-box, padding 1.25rem, display flex, flex-direction column. .ops order 1, so it draws below .result while DOM order stays as listed. input width 100%, min-width 0, box-sizing border-box, font-size 1.125rem, font-variant-numeric tabular-nums. .ops display flex, gap 8px. .op flex 1 1 0, min-width 44px, min-height 44px, font-size 1.25rem. .prompt, .hint and .result overflow-wrap anywhere and min-width 0. .result font-variant-numeric tabular-nums and min-height 2.5rem. .result.stale sets colour to the muted colour and changes no opacity. Rule [hidden] display none !important. Light: card #ffffff, text #1b1b1f, muted #55555f, hint #b42318, focus outline 3px solid #1a56db with outline-offset 2px, button resting background #f0f0f4 text #1b1b1f border 1px solid #8a8a96, hover background #e2e2ea, selector button[aria-pressed='true'] background #1b1b1f text #ffffff. Dark, under @media (prefers-color-scheme: dark): card #1d1e24, text #ececf1, muted #b4b4bf, hint #ff8a80, focus outline #8ab4ff, button resting #2a2b33 text #ececf1 border #6b6b78, hover #36373f, pressed background #ececf1 text #1d1e24. Under @media (prefers-reduced-motion: reduce) set transition none on all elements. Hover, focus and pressed styles each differ from the resting style.",
+    "acceptance": [
+     "every test in tests/app-shell.test.mjs passes",
+     "index.html loads only ./src/app-controls.js as a module, has no other script, and contains no form element",
+     "at load the prompt is visible with its text, the result is empty and has aria-live 'polite', the result is not inside the prompt, second-hint is hidden, the first field is focused, and all four operator buttons have aria-pressed 'false'",
+     "the four buttons read '+', U+2212, U+00D7 and U+00F7 in DOM order with data-op add, subtract, multiply and divide, and each is at least 44 by 44 CSS px with at least 8 CSS px between neighbouring boxes at 1280 px",
+     "at 360 px wide the card shrinks and document.documentElement.scrollWidth equals the viewport width",
+     "a 60-digit first operand with '+' and second '1' at 360 px: the result wraps inside the card, does not overlap .ops, and the page does not scroll sideways",
+     "Tab from the first field goes to the second field and then the four operator buttons, and never to second-hint, prompt or result",
+     "a focused input or button shows a 3px outline in both schemes, a pressed operator differs in background from its resting state, and a hovered operator differs in background from its resting state",
+     "computed text colours of the prompt, second-hint and result against the card meet 4.5:1 in both light and dark schemes, the stale result meets 4.5:1 in both schemes, and the focus outline meets 3:1",
+     "#first, #second and #result compute font-variant-numeric containing tabular-nums"
+    ],
+    "include": [
+     "tests/app-shell.test.mjs"
+    ],
+    "notes": [
+     "Focus at load comes only from app-controls.js. Do not put autofocus on #first or any element, and do not add a focus call in markup. The standalone copy (index.html with the script removed) must show the prompt and an empty result and must leave document.activeElement as body, not #first.",
+     "Do not set display on .hint or on the prompt, since that would override the hidden attribute.",
+     "Keep the page to these elements and this one script; the controls module supplies all behaviour and the stale class.",
+     "Focus order: first, second, then the four operator buttons in DOM order. No tabindex attributes anywhere."
+    ],
+    "examples": [
+     "open index.html at load = prompt visible with text 'enter two numbers and choose an operation'; result textContent '' ; result aria-live 'polite'; second-hint hidden; activeElement id 'first'",
+     "Tab x6 from first field = focus order second, add, subtract, multiply, divide in that order; no focus stop on second-hint, prompt or result",
+     "document.querySelectorAll('form').length = 0",
+     "button data-op 'divide' = textContent '÷' and aria-pressed 'false' at load",
+     "viewport 360 px = document.documentElement.scrollWidth 360 (no horizontal scroll)",
+     "dark scheme, computed color of #result.stale against card background = at least 4.5:1 contrast"
+    ]
+   },
+   "gate": {
+    "minTests": 1,
+    "tests": [
+     "tests/app-shell.test.mjs"
+    ]
+   },
+   "files": [
+    "index.html"
+   ],
+   "deps": [
+    "test-app-shell"
+   ],
+   "rev": 3
+  }
+ ]
+}

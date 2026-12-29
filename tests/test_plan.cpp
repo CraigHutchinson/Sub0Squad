@@ -227,6 +227,25 @@ int main()
         const auto parsed = readPlanReply("FINDING | interface | dev-main | blocking | `read() -> string|null` is contradicted\nVERDICT: revise\n");
         CHECK(parsed.findings.size() == 1 && standsIn(parsed.findings[0], judged, earlier));
     }
+    {   // a finding that needs work is open until something is done about it, whatever a later review leaves out or calls less (calc-haiku-full-19)
+        Plan was;
+        WorkItem& alpha = was.items.emplace_back();
+        alpha.id = "dev-alpha"; alpha.title = "Alpha"; alpha.goal = "g"; alpha.files = {"src/alpha.js"};
+        alpha.card.contract = "alpha(n) returns a `total` of its `parts`";
+        const PlanFinding major{"interface", "dev-alpha", "major", "the unit of `total` over its `parts` is not stated"};
+        const auto open = [&](const std::vector<PlanFinding>& now, const Plan& plan, const std::vector<Overruled>& overruled = {}, std::string_view disputes = {}) {
+            return stillOpen({major}, now, plan, was, overruled, disputes);
+        };
+        PlanFinding less = major;
+        less.severity = "minor";
+        CHECK(open({}, was).size() == 1 && open({less}, was).size() == 1 && open({less}, was)[0].severity == "major");
+        CHECK_EQ(open({major}, was).size(), 1u);   // said again: once
+        Plan is = was;
+        is.items[0].card.contract = "alpha(n) returns its sum in metres";
+        CHECK(open({}, is).empty() && open({less}, is).empty());   // its card was rewritten, and the reviewer says no more of it
+        CHECK(open({}, was, {{major, "the request says so"}}).empty());
+        CHECK(open({}, was, {}, "- dev-alpha: the unit of `total` over its `parts` is not stated: the request gives it\n").empty());
+    }
     {   // the same disagreement, told twice in other words
         const auto first = findingNames("`SPAWN_Z` is negative and `fireEnemyBolt(slot, at)` aims at `+Z` from `app.bolts`");
         CHECK(sameTopic(first, findingNames("the card of `fireEnemyBolt` puts `SPAWN_Z` ahead")));
@@ -499,26 +518,13 @@ int main()
         CHECK(!wrongImports("import { nope } from './controller.js';", built).empty());
         CHECK(wrongImports("import { createController as make } from './controller.js'; imports evaluate from './evaluator.js'; reads entries from controller.js", built).empty());
     }
-    { // A tester's slip held back a right parser for eight passes: -(3 + 2) was expected to be -1. A blind check settles the value without seeing either answer.
-        const std::string source = "import { test } from 'node:test';\nimport { parse } from '../src/p.js';\nconst run = (s) => parse(s);\n"
-                                   "test('first', () => {\n  assert.equal(run('1'), 1);\n});\n"
-                                   "test('brackets: -(3 + 2) = -1', () => {\n  // -(5) is -1\n  assert.equal(\n    run('-(3 + 2)'),\n    -1,\n    'gives -1'\n  );\n});\n";
+    { // what a gate's verdict says of the tests that failed (what is done about them: test_trial.cpp)
         const std::string verdict = R"({"tests":20,"failed":1,"findings":[{"class":"near_pass","test":"brackets: -(3 + 2) = -1","file":"tests/p.test.mjs","line":9,"expected":"-1","actual":"-5","hint":"x"}]})";
-        const auto disputed = disputedValues(verdict, {"tests/p.test.mjs"});
-        CHECK(disputed.size() == 1 && disputedValues(verdict, {"tests/other.test.mjs"}).empty());
-        if (!disputed.empty()) {
-            const std::string blind = blindCase(source, disputed[0]);
-            CHECK(blind.contains("run('-(3 + 2)')") && blind.contains("const run") && blind.contains("__VALUE__"));
-            CHECK(!blind.contains("-1") && !blind.contains("first"));
-        }
         CHECK(onlyRounding({"n", "f", 1, "0.3", "0.30000000000000004", "Expected values to be strictly equal: + 0.30000000000000004 - 0.3"}));
         CHECK(!onlyRounding({"n", "f", 1, "0.3", "0.30000000000000004", "'0.30000000000000004' !== '0.3'"}) && !onlyRounding({"n", "f", 1, "8", "10", "10 !== 8"}));
+        CHECK(!onlyRounding({"n", "f", 1, "0", "-0", "+ -0 - 0"}));   // a sign is no digit
         CHECK(failingTestsIn(verdict) == (std::vector<std::pair<std::string, std::string>>{{"tests/p.test.mjs", "brackets: -(3 + 2) = -1"}}));
         CHECK(mostlyPassing(verdict) && !mostlyPassing(R"({"tests":20,"failed":4})") && mostlyPassing(R"({"tests":8,"failed":1})") && !mostlyPassing(R"({"tests":8,"failed":2})"));
-        CHECK(sameValue("\"-5\"", "-5") && sameValue("-5.0", "-5") && !sameValue("-1", "-5"));
-        CHECK(skipTest(source, "brackets: -(3 + 2) = -1").contains("test.skip('brackets"));
-        CHECK_EQ(skipTest(source, "absent"), source);
-        CHECK(setAsideIn(setAsideJson({{"tests/p.test.mjs", "n"}})) == (std::vector<std::pair<std::string, std::string>>{{"tests/p.test.mjs", "n"}}));
     }
     { // A keyboard module's tests drove the page, which was written only after the module: no code of its could pass them.
         Plan plan;

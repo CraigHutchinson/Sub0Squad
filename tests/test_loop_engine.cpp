@@ -440,7 +440,7 @@ int main()
         SCENARIO(revised ? "loop-contract-request-revised" : "loop-contract-request-declined");
         Sandbox sb;
         Sim s = startLoop(sb, process, planOf());
-        Scope scope;
+        sub0squad::Scope scope;
         scope.node = "a";
         scope.questions = {"is the grid 8 or 10 wide?"};
         auto acts = authorAndGate(s, "a", 1);
@@ -821,7 +821,7 @@ int main()
         Plan plan = simPlan({{"p", "P", "goal p", {}, {}, 2}, {"p.a", "A", "goal a", {"src/calc.js"}, {}, 2}, {"p.b", "B", "goal b", {"src/ui.js"}, {}, 2}});
         Sim s = startLoop(sb, process, plan);
         const auto finishAll = [&](const std::vector<std::string>& ids) { for (const auto& id : ids) s.finishJob(id, JobState::succeeded); };
-        Scope scope;
+        sub0squad::Scope scope;
         scope.questions = {"is the grid 8 or 10 wide?"};
         auto ids = s.run(s.step());   // the branch's round and the first pass of both children
         CHECK(ids.size() == 3);

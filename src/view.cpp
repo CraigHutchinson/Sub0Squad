@@ -105,8 +105,10 @@ std::map<std::string, ProjectFile> projectFiles(const std::map<std::string, std:
                 for (const auto& reason : ruling->reasons) decided += "\n- " + reason;
                 decided += "\n";
             }
-            for (const auto& [file, name] : setAsideIn(record.text(artefact::referee, at)))
-                decided += "pass " + std::to_string(pass) + ": the test `" + name + "` of " + file + " is set aside\n";
+            if (const auto judged = judgementFromJson(record.text(artefact::referee, at)))
+                for (const TestRuling& r : judged->rulings) decided += "pass " + std::to_string(pass) + ": the test `" + r.name + "` of " + r.file + " failed, " + r.ruling + " at fault: " + r.why + "\n";
+            for (const SetAside& gap : setAsideIn(record.text(artefact::gaps, at)))
+                decided += "pass " + std::to_string(pass) + ": the test `" + gap.name + "` of " + gap.file + " is set aside: " + gap.why + "\n";
         }
         if (!decided.empty()) files["@decisions/" + mine->id + ".md"] = {decided, "what was arbitrated for " + mine->id};
         const ItemVerdicts verdicts{dir, mine->id};

@@ -374,7 +374,8 @@ agents' whole input beyond today's `--inject`:
  "reviews":   {"game": {"1": {"verdict": "revise", "independence": "other-engine", "findings": [ ... ]}, "2": {"verdict": "accept"}}},
  "panel2":    {"game": {"1": {"verdict": "accept"}}},
  "arbitrations": {"game": {"3": {"decision": "accept-with-deficiencies"}}},
- "revisions": {"game": {"2": {"card.acceptance": ["...", "..."]}}}}
+ "revisions": {"game": {"2": {"card.acceptance": ["...", "..."]}}},
+ "rulings":   {"game": {"1": {"rulings": [{"case": 1, "ruling": "product", "quote": "...", "why": "..."}], "amend": []}}}}
 ```
 
 `authors` per pass: `ok` (reference files), `bug` (the fixture's defect), `same` (the previous pass's files). A node or pass not named:
@@ -390,7 +391,7 @@ reviews `accept` with no findings, arbitrations `fail`, authors as `--inject` sa
 | 2 harness evidence | the evidence named is a `kit-gate` (or `regate`, root `kit-integrate`) job's verdict | `unverified:aN` |
 | 3 test intent | the gate's verdict passed (it applies the rule) | (the gate fails instead) |
 | 4 reviewer | `acceptance.reviewer` is `none`; or a review by a reviewer whose actor is not the author's; or the node is trivial (mark `mechanical`) | `unreviewed` (marks: `fresh-context`, `scripted`) |
-| 5 requests | no open blocking request in scope | holds the node; an open non-blocking one adds `open-requests`, unless it is a worker's own (closed by the harness once its node is accepted, or once the tests it is about were written again and pass) or the arbitrator's question to the owner (its decision stands; the question stays in the inbox and the run's note names it) |
+| 5 requests | no open blocking request in scope | holds the node; an open non-blocking one adds `open-requests`, unless it is a worker's own (closed by the harness once a pass of its node is accepted; one about a test that was set aside stays open, and is named when the run ends) or the arbitrator's question to the owner (its decision stands; the question stays in the inbox and the run's note names it) |
 | 6 children | a branch's last integration round passed after every child was accepted | holds the node |
 
 Plus `budget-spent` (accepted at the budget's end with `now` findings open), `contract-request-declined:<rid>` and `restored` (an earlier
@@ -641,7 +642,7 @@ struct Review { std::string node; int pass = 1; std::string reviewer, independen
 struct Scope { std::string node; int contractRev = 1; std::vector<std::pair<std::string, std::string>> statements;
                std::vector<std::string> assumptions, exclusions, questions; };
 struct Arbitration { std::string node, question, decision; int pass = 1; bool intent = false; std::vector<std::string> reasons; std::map<std::string, std::string> findings; };
-struct LoopScript { /* authors, concerns, reviews, panel2, arbitrations, revisions, as section 5.5 */ };
+struct LoopScript { /* authors, concerns, reviews, panel2, arbitrations, revisions, rulings, as section 5.5 */ };
 // toJson / ...FromJson for each (unknown keys refused, limits as 5.5); fingerprintOf(text, anchor).
 [[nodiscard]] Disposition guardDisposition(const Finding& f, int tokensLeftPercent, bool extraTakenThisPass, bool changesOtherContract, const FindingStanding& standing = {});
 [[nodiscard]] std::vector<std::string> scopeProblems(const Scope& scope, const WorkItem& item);
@@ -718,7 +719,7 @@ serialised). `WorkflowSpec` gains `bool loopCore` (written only when true, so sp
 | `loop_engine` | L2 | `advanceLoop`, `nodeStatuses` |
 | `predicate`, `verdict`, `plan`, `policy`, `ledger`, `workflow` | L2 (existing) | loop facts; intent rule; plan-4; `RulePolicy` deleted in step 9; unchanged; dispatch and records |
 | `kit_gate`, `kit_replay` | L3 (existing) | baseline run, statements, `--test-rule`; replay under `intent` |
-| `sandbox` | L3 (existing) | `mock-reviewer`, `mock-arbitrator`, loop-script authors in `mock-agent`, `mock-architect --mode revise\|arbitrate` |
+| `sandbox` | L3 (existing) | `mock-reviewer`, `mock-arbitrator`, loop-script authors in `mock-agent`, `mock-architect --mode revise\|arbitrate\|referee` |
 | `reviewer` | L4 agents (new) | `llm-reviewer` |
 | `architect`, `briefing`, `llm_agent`, `fork`, `canvas_agent` | L4 (existing) | modes `revise`, `arbitrate`; feedback reads the previous pass's `review.json`; the author writes `scope.json` under `iterative` |
 | `daemon_workflow`, `daemon_jobs` | L5 | `reviseContract`; ledger cache for budgets |
@@ -775,7 +776,7 @@ the processes differ in root steps, executors and moves, and every other setting
 | `rearchitect` | `rearchitect` | `allow.rearchitect` |
 | `escalate` | the frontier stub, once, when it has a reference | `allow.escalate` |
 | `repair-near-pass` | listed by a process that wants it, before the rungs it replaces: at most 15 % failing and passes left: `retry` | — |
-| `accept-near-pass` | listed by a process that wants it: nothing left to try and at most 15 % failing: the failing tests are set aside as declared gaps (`gaps.json`) and the pass is judged again | — |
+| `accept-near-pass` | listed by a process that wants it: nothing left to try and at most 15 % failing: the failing tests are set aside as declared gaps (`gaps.json`) and the pass is judged again; not when one cannot be skipped or is a statement's only cover | — |
 | (end) | `fail`, with today's reason | — |
 
 Each guard is a function `bool guard<Move>(const DecisionContext&, Decision&)` holding today's condition and reason text verbatim (corrected from the sketch `std::optional<Decision> guard(ctx)`: three of today's reasons are NOTES added to a decision whose rung did not fire, so a guard must be able to write to the decision it does not take: "the failed attempt already ran as forked sections ..." from `sections`, "no test of this item has failed yet ..." from `revise-tests`, and "local attempts exhausted (N)", which `chooseMove` writes before the first move of the spent half of the ladder, or before `fail` when none is left);

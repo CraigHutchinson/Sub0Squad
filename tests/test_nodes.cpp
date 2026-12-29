@@ -887,7 +887,8 @@ static void records()
         R"("2":{"verdict":"accept","independence":"mechanical","statements":[],"scope":[],"findings":[]}}},)"
         R"("panel2":{"game":{"1":{"verdict":"accept","independence":"fresh-context","statements":[],"scope":[],"findings":[]}}},)"
         R"("arbitrations":{"game":{"3":{"decision":"accept-with-deficiencies","intent":true,"reasons":["x"],"findings":{}}}},)"
-        R"("revisions":{"game":{"2":{"card.acceptance":["one","two"],"complexity":4,"title":"Game"}}}})";
+        R"("revisions":{"game":{"2":{"card.acceptance":["one","two"],"complexity":4,"title":"Game"}}},)"
+        R"("rulings":{"game":{"1":{"rulings":[{"case":1,"ruling":"product","quote":"q","why":"w"}],"amend":[]}}}})";
     const auto script = loopScriptFromJson(scriptText);
     CHECK(script.has_value());
     if (script) {
@@ -901,6 +902,7 @@ static void records()
         CHECK(script->arbitration("game", 3) && script->arbitration("game", 3)->intent);
         CHECK(script->revision("game", 2) && script->revision("game", 2)->at("complexity").values == Strings{"4"});
         CHECK(script->revision("game", 2)->at("card.acceptance").list);
+        CHECK(script->ruling("game", 1) && script->ruling("game", 1)->contains("\"ruling\":\"product\"") && !script->ruling("game", 2));
         CHECK(loopScriptFromJson(toJson(*script)).value() == *script);
     }
     CHECK(has(loopScriptFromJson(replaced(scriptText, R"("authors")", R"("writers")")).error_or(""), "no key 'writers'"));

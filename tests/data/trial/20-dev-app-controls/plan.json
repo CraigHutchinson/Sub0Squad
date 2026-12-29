@@ -1,0 +1,111 @@
+{
+ "schema": "plan-4",
+ "task": "Write a tiny calculator as one static web page (HTML, CSS and plain browser JavaScript): two number inputs, buttons for plus, minus, times and divide, and a result line that says 'cannot divide by zero' when the divisor is zero. Keep the arithmetic in its own JavaScript module with node tests.",
+ "kit": "web/app@1",
+ "project": "app",
+ "items": [
+  {
+   "id": "test-app-controls",
+   "title": "Browser tests of the controls script",
+   "goal": "Write browser tests that drive the real page against the real arithmetic module and check each event's result text, aria attributes and classes.",
+   "complexity": 1,
+   "card": {
+    "context": "Browser tests of the controls script. Each test loads the script with openPage({ html }) importing '/src/app-controls.js'.",
+    "contract": "What follows is the contract of `dev-app-controls`, which writes `src/app-controls.js`. You write only `tests/app-controls.test.mjs`, the tests of that contract.\n\nTop of module: import { calculate } from './app-arithmetic.js'; export function start(doc); then call start(document) once at evaluation. start(doc): if doc is already in a module-level WeakSet of started documents, return; else add it, get the elements by id #first, #second, #second-hint, #prompt, #result and the buttons from querySelectorAll('[data-op]'); if any element is missing, return without throwing. Initial state, held in three variables: lastOp null, outcomeShown false, hintShowing false. Set every operator aria-pressed to 'false', #result textContent to '', #second-hint hidden to true, remove aria-describedby from #second and aria-invalid from #first and #second, then call #first.focus(). Listeners, attached once: click on each operator button calls press(button.dataset.op); keydown on #first and #second, when key is 'Enter': if lastOp is null do nothing, else call preventDefault and press(lastOp); focus on #first and #second calls el.select(). input on #first and #second: if the trimmed value matches /^[+-]?(\\d+\\.?\\d*|\\.\\d+)(e[+-]?\\d+)?$/i and Number(trimmed) is finite, remove that field's aria-invalid (never set it). Then, only if outcomeShown is true: add class 'stale' to #result and set every operator aria-pressed to 'false'; if outcomeShown is false, the input event changes nothing else. input on #second additionally hides #second-hint, removes #second aria-describedby and sets hintShowing false. press(op): lastOp = op; r = calculate(#first.value, #second.value, op), which the calls are made with the raw input values; set aria-pressed 'true' on the button with data-op op and 'false' on the others; set #first aria-invalid to 'true' if r.invalid.first else remove it; same for #second with r.invalid.second; if r.divisorZero, set #second-hint textContent to 'divisor is zero', unhide it, set #second aria-describedby to 'second-hint', hintShowing true; otherwise hide the hint, remove its aria-describedby, hintShowing false; set #prompt.hidden = true; set #result textContent to r.ok ? r.text : r.message; remove class 'stale' from #result; outcomeShown = true. Calls: press runs on each operator click, and on Enter in a field when lastOp is set; calculate runs only inside press; start is called at module evaluation and at no other time.",
+    "acceptance": [
+     "tests/app-controls.test.mjs: on load #first focused, #prompt visible, #result empty, #second-hint hidden, data-op aria-pressed all 'false'.",
+     "tests/app-controls.test.mjs: '6', '4', divide: #result '6 ÷ 4 = 1.5', divide aria-pressed 'true', #prompt hidden (F2).",
+     "tests/app-controls.test.mjs: '6', '0', divide: #result 'cannot divide by zero' (R5), #second aria-invalid 'true', #second-hint 'divisor is zero', #second aria-describedby 'second-hint'.",
+     "tests/app-controls.test.mjs: #second '2' clears hint, describedby and invalid, adds 'stale' keeping text, clears aria-pressed; divide gives '6 ÷ 2 = 3' without 'stale' (F3).",
+     "tests/app-controls.test.mjs: empty fields then minus gives 'enter a number in both fields' (F4); blank #first, #second '0', divide gives 'enter a number in the first field', no hint.",
+     "tests/app-controls.test.mjs: after 3 × 4, #second '5', Enter gives '3 × 5 = 15', times aria-pressed 'true', no 'stale' (F6).",
+     "tests/app-controls.test.mjs: Enter before any press leaves #result empty, #prompt visible, no navigation, page.errors empty.",
+     "tests/app-controls.test.mjs: input before any press adds no 'stale' and leaves aria-pressed all 'false' (P13); typing sets no aria-invalid.",
+     "tests/app-controls.test.mjs: focusing #second calls select() once; start called twice leaves one result after one plus press.",
+     "tests/app-controls.test.mjs checks that a press writes the operator result line into #result (R4) and that a zero divisor writes 'cannot divide by zero' (R5)"
+    ],
+    "include": [
+     "src/app-controls.js"
+    ],
+    "notes": [
+     "Use page.fill and press('Enter'); select by id or data-op; wait with page.waitFor.",
+     "No test here opens index.html; dev-app-shell checks the assembled page.",
+     "The page `index.html` is written after this module, by `dev-app-shell`: an empty stub until then. No test of this module opens it; a test that needs a document loads the module into its own (`openPage({ html })`). The assembled page is checked by the tests of `dev-app-shell`."
+    ],
+    "examples": [
+     "#first '6', #second '4', press ÷ = #result text '6 ÷ 4 = 1.5'; ÷ button aria-pressed 'true'; #prompt hidden true; no aria-invalid on either field",
+     "#first '6', #second '0', press ÷ = #result text 'cannot divide by zero'; #second aria-invalid 'true' and aria-describedby 'second-hint'; #second-hint text 'divisor is zero' and not hidden",
+     "after the ÷ zero case, input '2' into #second = #second-hint hidden, #second has no aria-invalid or aria-describedby, #result has class 'stale' and text still 'cannot divide by zero', ÷ aria-pressed 'false'",
+     "then press ÷ with #first '6' and #second '2' = #result text '6 ÷ 2 = 3', stale class removed, ÷ aria-pressed 'true'",
+     "#first '' and #second '', press − = #result text 'enter a number in both fields'; #first and #second aria-invalid 'true'; − aria-pressed 'true'",
+     "#first '' and #second '0', press ÷ = #result text 'enter a number in the first field'; #first aria-invalid 'true'; #second-hint stays hidden and #second has no aria-invalid",
+     "no operator press yet, input '5' into #second = #result has no class 'stale', text '' and every aria-pressed 'false'",
+     "no operator press yet, keydown Enter in #second = #result text '' unchanged and #prompt still visible, no aria-pressed 'true' on any button",
+     "after 3 × 4 gives #result '3 × 4 = 12', input '5' into #second then keydown Enter in #second = #result text '3 × 5 = 15', × aria-pressed 'true', no stale class",
+     "start(document) called twice, then one click on + with #first '1' and #second '2' = #result text '1 + 2 = 3' only once"
+    ]
+   },
+   "gate": {
+    "minTests": 3,
+    "tests": [
+     "tests/app-controls.test.mjs"
+    ]
+   },
+   "files": [
+    "tests/app-controls.test.mjs"
+   ],
+   "deps": [],
+   "rev": 1
+  },
+  {
+   "id": "dev-app-controls",
+   "title": "Controls script wiring fields to calculate",
+   "goal": "Write src/app-controls.js so the page computes on each operator press, shows the outcome, and keeps the stale, hint and pressed states as the contract says.",
+   "complexity": 2,
+   "card": {
+    "context": "The one browser script the page loads. It reads #first and #second, runs calculate from app-arithmetic on each operator press or Enter, and writes the result line, the hint and the operator state into the page.",
+    "contract": "Top of module: import { calculate } from './app-arithmetic.js'; export function start(doc); then call start(document) once at evaluation. start(doc): if doc is already in a module-level WeakSet of started documents, return; else add it, get the elements by id #first, #second, #second-hint, #prompt, #result and the buttons from querySelectorAll('[data-op]'); if any element is missing, return without throwing. Initial state, held in three variables: lastOp null, outcomeShown false, hintShowing false. Set every operator aria-pressed to 'false', #result textContent to '', #second-hint hidden to true, remove aria-describedby from #second and aria-invalid from #first and #second, then call #first.focus(). Listeners, attached once: click on each operator button calls press(button.dataset.op); keydown on #first and #second, when key is 'Enter': if lastOp is null do nothing, else call preventDefault and press(lastOp); focus on #first and #second calls el.select(). input on #first and #second: if the trimmed value matches /^[+-]?(\\d+\\.?\\d*|\\.\\d+)(e[+-]?\\d+)?$/i and Number(trimmed) is finite, remove that field's aria-invalid (never set it). Then, only if outcomeShown is true: add class 'stale' to #result and set every operator aria-pressed to 'false'; if outcomeShown is false, the input event changes nothing else. input on #second additionally hides #second-hint, removes #second aria-describedby and sets hintShowing false. press(op): lastOp = op; r = calculate(#first.value, #second.value, op), which the calls are made with the raw input values; set aria-pressed 'true' on the button with data-op op and 'false' on the others; set #first aria-invalid to 'true' if r.invalid.first else remove it; same for #second with r.invalid.second; if r.divisorZero, set #second-hint textContent to 'divisor is zero', unhide it, set #second aria-describedby to 'second-hint', hintShowing true; otherwise hide the hint, remove its aria-describedby, hintShowing false; set #prompt.hidden = true; set #result textContent to r.ok ? r.text : r.message; remove class 'stale' from #result; outcomeShown = true. Calls: press runs on each operator click, and on Enter in a field when lastOp is set; calculate runs only inside press; start is called at module evaluation and at no other time.",
+    "acceptance": [
+     "every test in tests/app-controls.test.mjs passes",
+     "the file src/app-controls.js imports calculate only from './app-arithmetic.js' and has no other import",
+     "start called twice on one document adds no second set of listeners (one press gives one result line)",
+     "Enter before any operator press changes no element, and Enter after a press recomputes from the current fields",
+     "an input event on either field before any outcome leaves #result without class 'stale' and every aria-pressed 'false'"
+    ],
+    "include": [
+     "tests/app-controls.test.mjs"
+    ],
+    "notes": [
+     "No form element is used or assumed; Enter is handled only by the keydown listeners on #first and #second.",
+     "calculate returns the object shape defined in dev-app-arithmetic; use r.ok, r.text, r.message, r.invalid and r.divisorZero exactly.",
+     "Keep the regex in the file exactly as written in the contract, with each backslash escaped in the source."
+    ],
+    "examples": [
+     "#first '6', #second '4', press ÷ = #result text '6 ÷ 4 = 1.5'; ÷ button aria-pressed 'true'; #prompt hidden true; no aria-invalid on either field",
+     "#first '6', #second '0', press ÷ = #result text 'cannot divide by zero'; #second aria-invalid 'true' and aria-describedby 'second-hint'; #second-hint text 'divisor is zero' and not hidden",
+     "after the ÷ zero case, input '2' into #second = #second-hint hidden, #second has no aria-invalid or aria-describedby, #result has class 'stale' and text still 'cannot divide by zero', ÷ aria-pressed 'false'",
+     "then press ÷ with #first '6' and #second '2' = #result text '6 ÷ 2 = 3', stale class removed, ÷ aria-pressed 'true'",
+     "#first '' and #second '', press − = #result text 'enter a number in both fields'; #first and #second aria-invalid 'true'; − aria-pressed 'true'",
+     "#first '' and #second '0', press ÷ = #result text 'enter a number in the first field'; #first aria-invalid 'true'; #second-hint stays hidden and #second has no aria-invalid",
+     "no operator press yet, input '5' into #second = #result has no class 'stale', text '' and every aria-pressed 'false'",
+     "no operator press yet, keydown Enter in #second = #result text '' unchanged and #prompt still visible, no aria-pressed 'true' on any button",
+     "after 3 × 4 gives #result '3 × 4 = 12', input '5' into #second then keydown Enter in #second = #result text '3 × 5 = 15', × aria-pressed 'true', no stale class",
+     "start(document) called twice, then one click on + with #first '1' and #second '2' = #result text '1 + 2 = 3' only once"
+    ]
+   },
+   "gate": {
+    "minTests": 1,
+    "tests": [
+     "tests/app-controls.test.mjs"
+    ]
+   },
+   "files": [
+    "src/app-controls.js"
+   ],
+   "deps": [
+    "test-app-controls"
+   ],
+   "rev": 1
+  }
+ ]
+}

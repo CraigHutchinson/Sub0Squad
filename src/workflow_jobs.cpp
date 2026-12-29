@@ -177,7 +177,6 @@ NodeView viewOf(const WorkItem& it, const Mine& mine, const WorkflowRecord& wf)
             v.repairReview = j;
         } else if (role == "referee") {
             v.referee = j;
-            ++v.referees;
         } else if (role == "gate") {
             v.gates.push_back(j);
             if (voidsTaskAttempt(*j)) ++v.voidedAttempts;
@@ -1248,38 +1247,87 @@ void reviseCard(const WorkflowRecord& wf, const WorkItem& item, int pass, std::v
     out.push_back(std::move(a));
 }
 
-/// The blind check of a disputed value (referee.hpp), asked after a second failing attempt and before the ladder spends another, again only when other tests
-/// fail (at most `kMostReferees` times): true while it is being asked, or its result applied. It takes no attempt: the same pass is judged again once a wrong test is set aside.
-bool refereed(const WorkflowRecord& wf, const WorkflowSettings& st, const NodeRules& rules, const NodeView& v, int n, std::vector<WorkflowAction>& out)
+namespace {
+/// What asks the daemon to set `tests` aside for a failing pass, one action for each item that writes some.
+void setAside(const std::vector<std::pair<std::string, SetAside>>& tests, const std::string& item, int pass, std::vector<WorkflowAction>& out)
 {
-    constexpr int kMostReferees = 3;
-    const WorkflowLayout layout{std::filesystem::path{wf.spec.sandboxDir}};
-    if (v.referee && static_cast<int>(v.referee->spec.attempt) == n) {
-        if (asksAgain(st, *v.referee)) { out.push_back(start(architectJob(wf, st, *v.item, n, "referee", rules.wall))); return true; }
-        if (std::filesystem::exists(layout.passDir(v.item->id, n) / "referee-applied")) return false;
-        if (setAsideIn(readArtefact(layout.dir, artefact::referee, {v.item->id, n})).empty()) return false;
-        for (const auto& dep : v.item->deps)
-            if (const WorkItem* tests = wf.plan->find(dep); tests && workOf(*tests) == Work::tests) {
-                WorkflowAction a; a.kind = WorkflowAction::Kind::setAside; a.item = tests->id; a.fromItem = v.item->id; a.attempt = n; out.push_back(std::move(a));
-                out.push_back(start(gateJob(wf, st, *v.item, n, v.latestTier, rules.wall.gate)));
-                return true;
-            }
-        return false;
+    std::map<std::string, std::vector<SetAside>> byOwner;
+    for (const auto& [owner, test] : tests) byOwner[owner].push_back(test);
+    for (const auto& [owner, theirs] : byOwner) {
+        WorkflowAction a;
+        a.kind = WorkflowAction::Kind::setAside;
+        a.item = owner; a.fromItem = item; a.attempt = pass; a.note = setAsideJson(theirs);
+        out.push_back(std::move(a));
     }
-    if (v.referees >= kMostReferees || n < 2 || wf.spec.agent != "llm" || !chatEngine(wf, st, "architect") || !writesCode(workOf(*v.item))) return false;
-    for (const auto& dep : v.item->deps)
-        if (const WorkItem* tests = wf.plan->find(dep); tests && workOf(*tests) == Work::tests) {
-            const auto values = disputedValues(readArtefact(layout.dir, artefact::verdict, {v.item->id, n}), tests->files);
-            if (v.referee) {   // asked before: only a failure it has not been asked about is worth another call
-                const auto asked = disputedValues(readArtefact(layout.dir, artefact::verdict, {v.item->id, static_cast<int>(v.referee->spec.attempt)}), tests->files);
-                if (std::ranges::all_of(values, [&](const DisputedValue& d) { return std::ranges::any_of(asked, [&](const DisputedValue& a) { return a.name == d.name; }); })) return false;
+}
+
+/// Whether anyone is there to judge a pass: a model that may be asked, or a scripted ruling.
+bool hasJudge(const WorkflowRecord& wf, const WorkflowSettings& st, const std::string& item, int pass)
+{
+    if (wf.spec.agent == "llm") return chatEngine(wf, st, "architect").has_value();
+    if (wf.spec.loopScript.empty()) return false;
+    const auto script = loopScriptFromJson(wf.spec.loopScript);
+    return script && script->ruling(item, pass);
+}
+}  // namespace
+
+/// The trial of the failing tests that no draft has passed (referee.hpp), before anything is spent on the failure: true while it goes on. What comes back
+/// unchanged is set aside; what no judge has ruled on is put to one, once a pass; a test or card line at fault is put right. Each time the same pass is
+/// judged again, which takes no attempt. What is left is the product's, or stands because nobody could rule on it: the ladder's.
+bool onTrial(const WorkflowRecord& wf, const WorkflowSettings& st, const NodeRules& rules, const NodeView& v, int n, std::vector<WorkflowAction>& out)
+{
+    if (!writesCode(workOf(*v.item))) return false;
+    const JobRecord* gate = nullptr;
+    for (const JobRecord* g : v.gates) if (g->spec.attempt == n) gate = g;
+    if (!gate) return false;
+    const auto judgeAgain = [&] { out.push_back(start(gateJob(wf, st, *v.item, n, v.latestTier, rules.wall.gate))); return true; };
+    const JobRecord* judge = v.referee && v.referee->spec.attempt == n ? v.referee : nullptr;
+    if (judge && asksAgain(st, *judge)) { out.push_back(start(architectJob(wf, st, *v.item, n, "referee", rules.wall))); return true; }
+    if (judge && judge->state == JobState::succeeded && gate->submittedSeq < judge->submittedSeq) {
+        const auto ruled = judgementFromJson(readArtefact(wf.spec.sandboxDir, artefact::referee, {v.item->id, n}));
+        std::set<std::string> owners;
+        if (ruled) for (const TestRuling& r : ruled->rulings) if (!r.test.empty()) owners.insert(r.testsItem);
+        if (!owners.empty()) {
+            if (!ruled->amends.empty()) reviseCard(wf, *v.item, n, out);
+            for (const std::string& owner : owners) {
+                WorkflowAction a;
+                a.kind = WorkflowAction::Kind::amendTests;
+                a.item = owner; a.fromItem = v.item->id; a.attempt = n;
+                out.push_back(std::move(a));
             }
-            const bool hideable = std::ranges::any_of(values, [&](const DisputedValue& d) { return onlyRounding(d) || !blindCase(acceptedText(layout.dir, dep, d.file).value_or(std::string{}), d).empty(); });
-            if (!hideable) return false;
-            out.push_back(start(architectJob(wf, st, *v.item, n, "referee", rules.wall)));
-            return true;
+            return judgeAgain();
         }
-    return false;
+    }
+    std::set<int> sentBack;
+    for (const DecisionRecord& d : wf.decisions)
+        if (d.item == v.item->id && (d.action == "reviseTests" || d.action == "sendBackTests")) sentBack.insert(d.attempt);
+    const Trial trial = trialOf(wf.spec.sandboxDir, *wf.plan, *v.item, n, sentBack);
+    if (!trial.aside.empty()) { setAside(trial.aside, v.item->id, n, out); return judgeAgain(); }
+    if (trial.unjudged.empty() || judge || !hasJudge(wf, st, v.item->id, n)) return false;
+    out.push_back(start(architectJob(wf, st, *v.item, n, "referee", rules.wall)));
+    return true;
+}
+
+/// What the judge of pass `n` held the product at fault for, for whoever works on it next; `all` when that is every test the pass failed.
+struct ProductFaults
+{
+    std::string told;
+    bool all = false;
+};
+static ProductFaults productFaults(const std::string& sandbox, const std::string& item, int n)
+{
+    ProductFaults out;
+    const auto ruled = judgementFromJson(readArtefact(sandbox, artefact::referee, {item, n}));
+    if (!ruled) return out;
+    const auto failing = failingTestsIn(readArtefact(sandbox, artefact::verdict, {item, n}));
+    std::size_t held = 0;
+    for (const TestRuling& r : ruled->rulings) {
+        if (r.ruling != "product" || !std::ranges::contains(failing, std::pair{r.file, r.name})) continue;
+        ++held;
+        out.told += "A judge read the failing test \"" + r.name + "\" against the cards and holds the code at fault: " + r.why + " (\"" + r.quote + "\")\n";
+    }
+    out.all = held > 0 && held == failing.size();
+    return out;
 }
 
 /// Whether the node has used every pass it may ever have (`Envelope::lifetime`), whatever its present brief has left.
@@ -1415,6 +1463,7 @@ void advanceLeaf(const NodeCtx& nc, const NodeView& v, std::vector<WorkflowActio
                 return;
             }
         }
+        if (!d && failed && !disputed && role == "agent" && onTrial(wf, st, rules, v, n, out)) return;
         // Two-way (docs/sessions/unified-workflow.md 3.9): a tester's failed attempt that asked for something is answered before any rung is spent. The
         // request is recorded, the planner's job answers it, and the part waits for that. Bounded: after kMaxRequests the ladder decides as ever.
         constexpr int kMaxRequests = 2;
@@ -1492,7 +1541,6 @@ void advanceLeaf(const NodeCtx& nc, const NodeView& v, std::vector<WorkflowActio
                                                                    ladderRung(wf, workRoute(wf, *v.item), v.item->id, n)))
                         ctx.nextSiblingEngine = nextEng->name;
             }
-            if (refereed(wf, st, rules, v, n, out)) return;
             {
                 const auto kit = kitOfItem(wf.spec.sandboxDir, plan, v.item->id);
                 ctx.mostlyPasses = mostlyPassing(readArtefact(wf.spec.sandboxDir, artefact::verdict, {v.item->id, n}),
@@ -1547,6 +1595,8 @@ void advanceLeaf(const NodeCtx& nc, const NodeView& v, std::vector<WorkflowActio
             const WorkItem* tester = nullptr;
             for (const auto& depId : v.item->deps) { const WorkItem* dep = plan.find(depId); if (dep && workOf(*dep) == Work::tests) { tester = dep; ctx.hasTestDep = true; break; } }
             if (tester && role == "agent" && rules.requests) ctx.concernDisputesTests = concernDisputesTests(latest->exitJson, tester->files, failingTestsIn(readArtefact(wf.spec.sandboxDir, artefact::verdict, {v.item->id, n})));
+            const ProductFaults faults = role == "agent" ? productFaults(wf.spec.sandboxDir, v.item->id, n) : ProductFaults{};
+            if (faults.all) ctx.concernDisputesTests = false;   // the judge read the tests, the cards and what the worker said of them
             // Tests sent back once and rewritten (not put back as they were) are new tests: a fault a worker finds in them is heard too, once.
             if (ctx.concernDisputesTests && sentBack == 1) {
                 const Disputed redone = disputedOf(wf, tester->id);
@@ -1666,22 +1716,15 @@ void advanceLeaf(const NodeCtx& nc, const NodeView& v, std::vector<WorkflowActio
             const bool defer = dec.action == Action::fail && !restore && !strategy && !sendBack && wf.spec.ask;  // governance on and every strategy tried: ask the owner instead of failing
             // Nothing left to try on code that nearly passes: a process that says so takes it, with the tests it fails declared as gaps, rather than losing the run.
             if (dec.action == Action::fail && !restore && !strategy && !defer && ctx.mostlyPasses && writesCode(workOf(*v.item)) && std::ranges::find(rules.moves, Move::acceptNearPass) != rules.moves.end()) {
-                const std::filesystem::path sandbox{wf.spec.sandboxDir};
-                const auto failing = failingTestsIn(readArtefact(sandbox, artefact::verdict, {v.item->id, n}));
-                for (const auto& dep : v.item->deps)
-                    if (const WorkItem* tests = plan.find(dep); tests && workOf(*tests) == Work::tests) {
-                        std::vector<std::string> sources, names;
-                        for (const auto& file : tests->files) sources.push_back(acceptedText(sandbox, dep, file).value_or(std::string{}));
-                        for (const auto& [file, name] : failing) names.push_back(name);
-                        // A statement only failing tests cover would be delivered unchecked: the run fails on it instead.
-                        if (!onlyCoveredBy(sources, names).empty()) break;
-                        WorkflowAction note; note.kind = WorkflowAction::Kind::recordDecision; note.item = v.item->id; note.attempt = n; note.decisionAction = "accepted-with-gaps"; note.decisionTier = "local";
-                        note.decisionJson = "{\"action\":\"accepted-with-gaps\",\"reasons\":[\"nothing left to try on a near pass: the failing tests are set aside and the code is accepted\"]}";
-                        out.push_back(std::move(note));
-                        WorkflowAction a; a.kind = WorkflowAction::Kind::setAside; a.item = tests->id; a.fromItem = v.item->id; a.attempt = n; a.note = "failing"; out.push_back(std::move(a));
-                        out.push_back(start(gateJob(wf, st, *v.item, n, v.latestTier, rules.wall.gate)));
-                        return;
-                    }
+                // A statement only failing tests cover would be delivered unchecked: the run fails on it instead.
+                if (const auto gaps = gapsOf(wf.spec.sandboxDir, plan, *v.item, n, "nothing was left to try on a near pass")) {
+                    WorkflowAction note; note.kind = WorkflowAction::Kind::recordDecision; note.item = v.item->id; note.attempt = n; note.decisionAction = "accepted-with-gaps"; note.decisionTier = "local";
+                    note.decisionJson = "{\"action\":\"accepted-with-gaps\",\"reasons\":[\"nothing left to try on a near pass: the failing tests are set aside and the code is accepted\"]}";
+                    out.push_back(std::move(note));
+                    setAside(*gaps, v.item->id, n, out);
+                    out.push_back(start(gateJob(wf, st, *v.item, n, v.latestTier, rules.wall.gate)));
+                    return;
+                }
             }
             WorkflowAction rec;
             rec.kind = WorkflowAction::Kind::recordDecision;
@@ -1691,7 +1734,7 @@ void advanceLeaf(const NodeCtx& nc, const NodeView& v, std::vector<WorkflowActio
             if (sendBack) dec.reasons.push_back("the ladder is spent: the contract goes back to the parent before the item fails");
             if (defer) dec.reasons.push_back("the ladder is exhausted: deferred to the owner (a blocking request), who can guide another attempt or stop");
             rec.decisionJson = toJson(ctx, dec);
-            rec.note = repairGuidance;
+            rec.note = faults.told + repairGuidance;
             out.push_back(std::move(rec));
             if (restore) return;   // the node is accepted as it was: nothing the ladder chose is started
             switch (dec.action) {

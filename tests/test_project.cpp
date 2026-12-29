@@ -235,10 +235,10 @@ int main(int, char** argv)
         CHECK_EQ(of("Nothing is wrong").recordOnly, std::string{"it says nothing is wrong"});
         CHECK(of("asserts 2").recordOnly.empty() && of("asserts 2").node == "test-a");
         // a test the harness set aside is not asked back, as missing evidence or by name (calc-haiku-full-18)
-        recorded::put(dir / "nodes" / "dev-a" / "pass-1" / "gaps.json", setAsideJson({{"tests/a_test.py", "test_exports"}}));
-        CHECK(recordConcerns(dir, "dev-a", 1, "dev-a", 2, {{"missing", "the check test_exports was skipped"}}));
+        recorded::put(dir / "nodes" / "dev-a" / "pass-1" / "gaps.json", setAsideJson({{.file = "tests/a_test.py", .name = "test_exports", .id = "i", .number = 19, .from = 40, .to = 44, .why = "w"}}));
+        CHECK(recordConcerns(dir, "dev-a", 1, "dev-a", 2, {{"missing", "the check test_exports was skipped"}, {"wrong", "it cannot pass (tests/a_test.py, test 19)"}, {"wrong", "tests/a_test.py:42 reads a file built later"}}));
         const auto after = registeredFindings(dir);
-        for (const auto text : {"no test checks the exports", "test_exports was skipped"}) {
+        for (const auto text : {"no test checks the exports", "test_exports was skipped", "test 19)", "a_test.py:42"}) {
             const auto at = std::ranges::find_if(after, [&](const RegisteredFinding& f) { return f.text.contains(text); });
             CHECK(at != after.end() && at->recordOnly == "the harness set that test aside as a known gap");
         }
@@ -898,7 +898,7 @@ int main(int, char** argv)
     { // The web project with personas, test-first handoff, retry, escalation, and the work-versus-harness metrics.
         Squad sq(exe, "projweb");
         sq.startDaemon(4);
-        const Result d = sq.cli({"do", "write a scientific calculator as a web page", "--inject", "test-engine:1", "--inject", "dev-engine"});
+        const Result d = sq.cli({"do", "write a scientific calculator as a web page", "--inject", "test-engine:1", "--inject", "dev-engine", "--loop-script", sq.productFault("dev-engine")});
         CHECK(d.exitCode == 0 && d.out.find("architect: not needed") != std::string::npos);
         const std::string wf = "w-000001";
         CHECK(waitWorkflow(sq, wf, "succeeded", 90000));
@@ -916,7 +916,7 @@ int main(int, char** argv)
       // the producer), a rearchitect job rewrites the card, then one escalation to the stub tier. Every rung counts as an attempt.
         Squad sq(exe, "projladder");
         sq.startDaemon(4);
-        sq.cli({"do", "write a scientific calculator as a web page", "--inject", "dev-engine"});
+        sq.cli({"do", "write a scientific calculator as a web page", "--inject", "dev-engine", "--loop-script", sq.productFault("dev-engine")});
         const std::string wf = "w-000001";
         CHECK(waitWorkflow(sq, wf, "succeeded", 120000));
         const std::string s = wfStatus(sq, wf);

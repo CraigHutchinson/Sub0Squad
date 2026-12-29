@@ -1,0 +1,104 @@
+{
+ "schema": "plan-4",
+ "task": "Write a tiny calculator as one static web page (HTML, CSS and plain browser JavaScript): two number inputs, buttons for plus, minus, times and divide, and a result line that says 'cannot divide by zero' when the divisor is zero. Keep the arithmetic in its own JavaScript module with node tests.",
+ "kit": "web/app@1",
+ "project": "app",
+ "items": [
+  {
+   "id": "test-app-fields",
+   "title": "Browser tests for the operand fields and their hints",
+   "goal": "Browser tests show that the two inputs, their hints and their aria state behave as the contract says.",
+   "complexity": 1,
+   "card": {
+    "context": "app.fields holds the two number inputs first and second, their hint elements first-hint and second-hint, and the aria state that links them. It reads each field through parseOperand, reports whether a field holds a value, and clears fields on request.",
+    "contract": "What follows is the contract of `dev-app-fields`, which writes `src/app-fields.js`. You write only `tests/app-fields.test.mjs`, the tests of that contract.\n\nImport parseOperand from ./app-arith.js and touch only the elements with ids first, second, first-hint and second-hint; the page markup is supplied by the page, not by this module. bindFields(onChange): hide both hints, remove aria-invalid and aria-describedby from both inputs, then for each input add an input listener that updates that field and calls onChange(false), and a change listener that updates that field and calls onChange(true). Field update for a name: read validity.badInput first; if true, set the hint text to 'not a number', unhide the hint, set aria-invalid to 'true' and aria-describedby to the hint id; else if the trimmed value is empty, hide the hint, clear its text, and remove aria-invalid and aria-describedby; else call parseOperand(value, false), and if its reason is 'not-finite' show 'too large to show' the same way; otherwise hide the hint and remove the aria attributes. readFields(): read validity.badInput before value for first and then second, and return {first: parseOperand(firstValue, firstBadInput), second: parseOperand(secondValue, secondBadInput)}. clearField(name): set that input's value to the empty string, then run the field update for name so its hint clears. clearFields(): clearField('first') then clearField('second'). focusedField(): return 'first' or 'second' when document.activeElement is that input, otherwise null. fieldHasValue(name): true when validity.badInput is true or the trimmed value is not empty, otherwise false. No timers, no loops beyond the two fields, no other state.",
+    "acceptance": [
+     "tests/app-fields.test.mjs opens a page with its own markup (inputs first and second of type number with autocomplete off, hint elements first-hint and second-hint carrying the hidden attribute), wires bindFields from /src/app-fields.js, closes every page and asserts page.errors is empty",
+     "tests/app-fields.test.mjs types an unreadable value into first and asserts first-hint text is 'not a number', first-hint is visible, first has aria-invalid 'true' and aria-describedby 'first-hint'",
+     "tests/app-fields.test.mjs types 1e400 into second and asserts second-hint text is 'too large to show', visible, with second aria-invalid 'true' and aria-describedby 'second-hint'",
+     "tests/app-fields.test.mjs types a valid number into first after an unreadable value and asserts first-hint is hidden and first has no aria-invalid or aria-describedby attribute",
+     "tests/app-fields.test.mjs clears second after 1e400 and asserts second-hint is hidden with empty text, and second has no aria-invalid or aria-describedby attribute",
+     "tests/app-fields.test.mjs asserts readFields gives first {ok: false, reason: 'unreadable'} for unreadable text, first {ok: true, value: 7} for 7, and second {ok: false, reason: 'empty'} for an empty field",
+     "tests/app-fields.test.mjs asserts clearFields empties both inputs and hides both hints, that fieldHasValue is true for unreadable text, and that fieldHasValue is false after clearing",
+     "tests/app-fields.test.mjs asserts focusedField returns 'first' with focus on the first input and null with focus on the page body",
+     "tests/app-fields.test.mjs asserts that typing calls the onChange given to bindFields with false, and that a change event calls it with true, counted by the inline setup",
+     "tests/app-fields.test.mjs shows an unreadable value gives first-hint text 'not a number', visible, with aria-invalid 'true' and aria-describedby 'first-hint' on first",
+     "tests/app-fields.test.mjs shows 1e400 gives second-hint text 'too large to show', visible, with aria-invalid 'true' and aria-describedby 'second-hint' on second",
+     "tests/app-fields.test.mjs shows clearing a field hides its hint and removes its aria-invalid and aria-describedby attributes",
+     "tests/app-fields.test.mjs shows readFields returns the parseOperand results with badInput read first, so unreadable text gives reason 'unreadable' and empty gives reason 'empty'",
+     "tests/app-fields.test.mjs shows that typing calls onChange(false) and a change event calls onChange(true)"
+    ],
+    "include": [
+     "src/app-fields.js"
+    ],
+    "notes": [
+     "Open pages with openPage from tests/helpers/browser.mjs using the html option; wait for visible facts with waitFor rather than fixed sleeps.",
+     "Compare display strings exactly. Compare numbers with tolerance 1e-9.",
+     "The module imports parseOperand from ./app-arith.js, which dev-app-arith provides; this test does not import arith directly.",
+     "Tests of new behaviour fail against the stub by assertion; any guard test that passes on the stub needs // intent: guard: <reason> on the line above."
+    ],
+    "examples": [
+     "first field 7 and second field empty (badInput false for both) = readFields() returns {first: {ok: true, value: 7}, second: {ok: false, reason: 'empty'}}",
+     "first field holds unreadable text (badInput true) and an input event fires = first-hint text 'not a number', first-hint not hidden, first aria-invalid 'true', first aria-describedby 'first-hint'",
+     "second field holds 1e400 (value parses to Infinity) and an input event fires = second-hint text 'too large to show', second aria-invalid 'true', second aria-describedby 'second-hint'",
+     "first field then holds 5 after unreadable text and an input event fires = first-hint hidden with text '', first has no aria-invalid and no aria-describedby attribute",
+     "second field holds 3 and clearField('second') runs = second value '', fieldHasValue('second') false, second-hint hidden",
+     "focus on the first input = focusedField() returns 'first'; focus on the page body = focusedField() returns null"
+    ]
+   },
+   "gate": {
+    "minTests": 3,
+    "tests": [
+     "tests/app-fields.test.mjs"
+    ]
+   },
+   "files": [
+    "tests/app-fields.test.mjs"
+   ],
+   "deps": [],
+   "rev": 1
+  },
+  {
+   "id": "dev-app-fields",
+   "title": "Operand field module",
+   "goal": "Implement src/app-fields.js so the two number inputs, their hints and aria state, and their reads and clears meet the contract and pass the browser tests.",
+   "complexity": 2,
+   "card": {
+    "context": "app.fields binds the number inputs first and second and their hints first-hint and second-hint. It is the only place that reads the inputs and sets their hint and aria state, and it hands each value to parseOperand from ./app-arith.js.",
+    "contract": "Import parseOperand from ./app-arith.js and touch only the elements with ids first, second, first-hint and second-hint; the page markup is supplied by the page, not by this module. bindFields(onChange): hide both hints, remove aria-invalid and aria-describedby from both inputs, then for each input add an input listener that updates that field and calls onChange(false), and a change listener that updates that field and calls onChange(true). Field update for a name: read validity.badInput first; if true, set the hint text to 'not a number', unhide the hint, set aria-invalid to 'true' and aria-describedby to the hint id; else if the trimmed value is empty, hide the hint, clear its text, and remove aria-invalid and aria-describedby; else call parseOperand(value, false), and if its reason is 'not-finite' show 'too large to show' the same way; otherwise hide the hint and remove the aria attributes. readFields(): read validity.badInput before value for first and then second, and return {first: parseOperand(firstValue, firstBadInput), second: parseOperand(secondValue, secondBadInput)}. clearField(name): set that input's value to the empty string, then run the field update for name so its hint clears. clearFields(): clearField('first') then clearField('second'). focusedField(): return 'first' or 'second' when document.activeElement is that input, otherwise null. fieldHasValue(name): true when validity.badInput is true or the trimmed value is not empty, otherwise false. No timers, no loops beyond the two fields, no other state.",
+    "acceptance": [
+     "every test in tests/app-fields.test.mjs passes"
+    ],
+    "include": [
+     "tests/app-fields.test.mjs"
+    ],
+    "notes": [
+     "A browser's number input reports badInput true with value empty for unreadable text, so check badInput before value.",
+     "Use the hidden attribute to show and hide hints, not inline display styles.",
+     "Do not create markup; the page supplies first, second, first-hint and second-hint."
+    ],
+    "examples": [
+     "first field 7 and second field empty (badInput false for both) = readFields() returns {first: {ok: true, value: 7}, second: {ok: false, reason: 'empty'}}",
+     "first field holds unreadable text (badInput true) and an input event fires = first-hint text 'not a number', first-hint not hidden, first aria-invalid 'true', first aria-describedby 'first-hint'",
+     "second field holds 1e400 (value parses to Infinity) and an input event fires = second-hint text 'too large to show', second aria-invalid 'true', second aria-describedby 'second-hint'",
+     "first field then holds 5 after unreadable text and an input event fires = first-hint hidden with text '', first has no aria-invalid and no aria-describedby attribute",
+     "second field holds 3 and clearField('second') runs = second value '', fieldHasValue('second') false, second-hint hidden",
+     "focus on the first input = focusedField() returns 'first'; focus on the page body = focusedField() returns null"
+    ]
+   },
+   "gate": {
+    "minTests": 1,
+    "tests": [
+     "tests/app-fields.test.mjs"
+    ]
+   },
+   "files": [
+    "src/app-fields.js"
+   ],
+   "deps": [
+    "test-app-fields"
+   ],
+   "rev": 1
+  }
+ ]
+}

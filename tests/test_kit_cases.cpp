@@ -87,9 +87,9 @@ void defects(const std::string& exe)
     Squad sq(exe, "kit-defects");
     sq.startDaemon(2);
     const std::vector<std::vector<std::string>> submits = {
-        {"project", "submit", "--task", "calculator-web", "--inject", "dev-engine"},
-        {"project", "submit", "--task", "calculator-py", "--inject", "dev-engine:2", "--inject", "dev-app"},
-        {"project", "submit", "--task", "calculator-cpp", "--inject", "dev-engine"},
+        {"project", "submit", "--task", "calculator-web", "--inject", "dev-engine", "--loop-script", sq.productFault("dev-engine")},
+        {"project", "submit", "--task", "calculator-py", "--inject", "dev-engine:2", "--inject", "dev-app", "--loop-script", sq.productFault("dev-app")},
+        {"project", "submit", "--task", "calculator-cpp", "--inject", "dev-engine", "--loop-script", sq.productFault("dev-engine")},
     };
     int n = 0;
     for (const auto& submit : submits) {

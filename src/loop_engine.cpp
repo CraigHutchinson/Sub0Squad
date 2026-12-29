@@ -141,11 +141,14 @@ std::vector<LoopNode> nodesOf(const WorkflowRecord& wf, const Mine& mine, bool a
             }
             v.accepted = restored || (passed && (!asks || hasAction(wf, it.id, latest, "accept")));
             if (v.accepted && passed && !restored && !wf.revisions.empty()) {
-                switch (stalenessOf(*wf.plan, wf.revisions, it.id, n.author ? n.author->submittedSeq : 0)) {
+                // A draft judged again after a ruling (`onTrial`) was judged by the cards and tests as ruled: a revision the ruling made asks nothing more of it.
+                const bool ruled = v.referee && v.referee->spec.attempt == latest && v.referee->submittedSeq < gate->submittedSeq;
+                const std::uint64_t since = ruled ? gate->submittedSeq : n.author ? n.author->submittedSeq : 0;
+                switch (stalenessOf(*wf.plan, wf.revisions, it.id, since)) {
                     case Staleness::fresh: break;
                     case Staleness::reopen: v.accepted = false; n.reopen = true; break;
                     case Staleness::stale: {
-                        n.staleSeq = latestRevisionAfter(wf, it, n.author ? n.author->submittedSeq : 0);
+                        n.staleSeq = latestRevisionAfter(wf, it, since);
                         for (const JobRecord* j : mine.of(it.id)) if (j->spec.role == "regate" && j->submittedSeq > n.staleSeq) n.regate = j;
                         if (!(n.regate && n.regate->state == JobState::succeeded)) { v.accepted = false; n.stale = true; }
                         break;
@@ -1231,8 +1234,8 @@ WorkflowAction handUp(const WorkflowRecord& wf, const Mine& mine, const Workflow
     return record(node, pass, "handUp", "local", w.take());
 }
 
-/// Closes the workers' own requests that the work has settled, each with the reason in words: one whose node a later pass had accepted, and a concern about
-/// tests that were written again since and pass. The concern stays on the node's record and in the report; a question nobody answered is still named when the run ends.
+/// Closes the workers' own requests once a pass of the node, the one that asked or a later one, was accepted. The concern stays on the node's record and in the
+/// report. Nothing else settles one: tests written again since say nothing of the check it is about, which may stand as it stood.
 void settleRequests(const PassCtx& c, const std::vector<LoopNode>& nodes)
 {
     const auto nodeOf = [&](const std::string& id) { return std::ranges::find_if(nodes, [&](const LoopNode& n) { return n.view.item->id == id; }); };
@@ -1241,29 +1244,17 @@ void settleRequests(const PassCtx& c, const std::vector<LoopNode>& nodes)
         if (n.view.accepted && !n.view.active) for (const JobRecord* g : n.view.gates) if (g->state == JobState::succeeded) pass = std::max(pass, static_cast<int>(g->spec.attempt));
         return pass;
     };
-    const auto authorOf = [](const LoopNode& n, int pass) -> const JobRecord* {
-        const auto at = std::ranges::find_if(n.view.attempts, [&](const JobRecord* j) { return j->spec.role == "agent" && j->spec.attempt == pass; });
-        return at == n.view.attempts.end() ? nullptr : *at;
-    };
     for (const RequestRecord& r : c.wf.requests) {
         if (r.status != "open" || !ofWorker(c.wf, r)) continue;
         const auto from = nodeOf(r.from);
         if (from == nodes.end()) continue;
-        std::string why;
-        if (const int pass = passOf(*from); pass > r.attempt) {
-            why = std::format("'{}' was accepted at pass {}{}", r.from, pass, r.kind == "question" ? " without an answer from the planner" : "; the concern stays on its record");
-        } else if (const JobRecord* raised = r.kind == "proposal" ? authorOf(*from, r.attempt) : nullptr) {
-            bool disputes = false, revised = true;
-            for (const std::string& id : r.scope) {
-                const auto tests = nodeOf(id);
-                if (tests == nodes.end() || workOf(*tests->view.item) != Work::tests || !concernDisputesTests(raised->exitJson, tests->view.item->files, failingTestsIn(readArtefact(c.wf.spec.sandboxDir, artefact::verdict, {r.from, static_cast<int>(r.attempt)})))) continue;
-                const JobRecord* rewritten = authorOf(*tests, passOf(*tests));
-                disputes = true;
-                revised = revised && rewritten && rewritten->submittedSeq > raised->submittedSeq;
-            }
-            if (disputes && revised) why = "the tests it is about were written again since, and pass";
-        }
-        if (why.empty()) continue;
+        const int pass = passOf(*from);
+        if (pass < r.attempt) continue;
+        // One about a test that was set aside is not settled by an acceptance without that test: it stays open, and is named when the run ends.
+        if (r.kind == "proposal" && std::ranges::any_of(openGaps(c.wf.spec.sandboxDir, *c.wf.plan, r.from), [&](const SetAside& gap) {
+                return gap.meantBy(r.detail, from->view.item->gate.tests.size() == 1 && from->view.item->gate.tests.front() == gap.file);
+            })) continue;
+        const std::string why = std::format("'{}' was accepted at pass {}{}", r.from, pass, r.kind == "question" ? " without an answer from the planner" : "; the concern stays on its record");
         WorkflowAction settled;
         settled.kind = WorkflowAction::Kind::settleRequest;
         settled.request.id = r.id;

@@ -12,7 +12,9 @@
 #include <string>
 #include <string_view>
 #include <vector>
+#include "sub0squad/brief_amend.hpp"
 #include "sub0squad/loop_process.hpp"
+#include "sub0squad/referee.hpp"
 #include "sub0squad/review.hpp"
 #include "sub0squad/run_artefacts.hpp"
 #include "sub0squad/workflow.hpp"
@@ -118,6 +120,7 @@ struct Sim
                     if (!revised) break;
                     Plan next = *wf.plan;
                     for (auto& item : next.items) if (item.id == a.item) item = *revised;
+                    amendCards(next, change->amends);
                     feed("workflowContractRevised", wfbody::contractRevised("w-000001", a.item, revised->rev, change->answer, "architect", next));
                     break;
                 }
@@ -140,7 +143,8 @@ struct Sim
                     feed("workflowPlanWaits", wfbody::planAmended("w-000001", a.item, next));
                     break;
                 }
-                case WorkflowAction::Kind::setAside: break;   // the daemon's: it edits an accepted test file
+                case WorkflowAction::Kind::setAside: (void)applySetAside(wfs.find("w-000001")->spec.sandboxDir, a.item, a.fromItem, a.attempt, a.note); break;
+                case WorkflowAction::Kind::amendTests: (void)applyRulings(wfs.find("w-000001")->spec.sandboxDir, a.item, a.fromItem, a.attempt); break;
                 case WorkflowAction::Kind::amendPlan: {
                     auto merged = Plan::amended(*wfs.find("w-000001")->plan, a.item, fragment);
                     if (merged) feed("workflowPlanAmended", wfbody::planAmended("w-000001", a.item, *merged));

@@ -1,0 +1,322 @@
+// A check is on trial until some draft passes it (referee.hpp). The cases are the first gate failures of recorded runs (tests/data/trial: the two cards, the
+// tests as judged, the draft and the verdict), driven through the engine with a scripted judge: a fault of the check costs no second pass of the worker, a
+// fault of the product does, and a test that comes back unchanged is set aside and never called settled.
+#include "workflow_sim.hpp"
+#include "fake_engine.hpp"
+#include "kit_run.hpp"
+#include "recorded.hpp"
+#include "sub0squad/enhance.hpp"
+#include "sub0squad/referee.hpp"
+#include "sub0squad/run_record.hpp"
+#include "sub0squad/runner.hpp"
+#include "sub0squad/sandbox.hpp"
+#include "sub0squad/stance.hpp"
+#include "sub0squad/workflow_jobs.hpp"
+#include "sub0squad/workflow_status.hpp"
+#include "sub0platform/file.hpp"
+
+#include <functional>
+#include <optional>
+#include <print>
+
+namespace fs = std::filesystem;
+using Kind = WorkflowAction::Kind;
+
+namespace {
+
+std::string slurp(const fs::path& file) { return sub0platform::readFileText(file); }
+
+std::string quoted(const std::string& text)
+{
+    std::string out = "\"";
+    for (const char c : text) out += c == '\n' ? std::string{"\\n"} : c == '"' || c == '\\' ? std::string{'\\', c} : std::string{c};
+    return out + "\"";
+}
+
+std::string replaced(std::string text, const std::string& from, const std::string& to)
+{
+    CHECK(text.contains(from));
+    for (auto at = text.find(from); at != std::string::npos; at = text.find(from, at + to.size())) text.replace(at, from.size(), to);
+    return text;
+}
+
+/// One recorded first failure as a run at that point: the plan, the accepted tests, and the worker's first pass with its verdict.
+struct Case
+{
+    fs::path from, dir;
+    Plan plan;
+    std::string tests, dev, file;
+    Sim sim = startSim(2, OffMachinePolicy::off, false, builtinProcess("standard"), true);
+
+    explicit Case(const char* name) : from(fs::path{SUB0SQUAD_TEST_DATA} / "trial" / name), dir(makeTempDir("trial"))
+    {
+        gScenario = name;
+        adoptKits(dir);
+        plan = *Plan::fromJson(slurp(from / "plan.json"));
+        tests = plan.items[0].id;
+        dev = plan.items[1].id;
+        file = plan.items[0].files.front();
+        recorded::put(dir / "plan.json", plan.toJson());
+        CHECK(accept(dir, tests, {{file, slurp(from / "ws" / file)}}, tests).has_value());
+        sim = Sim{};
+        WorkflowSpec spec;
+        spec.task = plan.task;
+        spec.sandboxDir = dir.string();
+        spec.agent = "llm";
+        spec.engines = {"e=http://127.0.0.1:9/v1"};
+        spec.process = builtinProcess("standard");
+        spec.process.decide.requests = true;
+        sim.submit(spec);
+        sim.feed("workflowPlanned", wfbody::planned("w-000001", plan));
+        for (int job = 0; job < 2; ++job) finish(only(sim.step()), JobState::succeeded);   // the tests, written and accepted
+    }
+    ~Case() { fs::remove_all(dir); }
+
+    /// The one job `acts` start, submitted.
+    std::string only(const std::vector<WorkflowAction>& acts)
+    {
+        const auto ids = sim.run(acts);
+        CHECK_EQ(ids.size(), 1u);
+        return ids.empty() ? std::string{} : ids[0];
+    }
+    void finish(const std::string& id, JobState state, const std::string& exit = "") { if (!id.empty()) sim.finishJob(id, state, exit); }
+    const JobSpec& spec(const std::string& id) { return sim.job(id)->spec; }
+    std::string text() const { return *acceptedText(dir, tests, file); }
+
+    /// Pass `n` of the worker, judged by the tests as they stand, with the recorded failure; what the engine does next. `said`: a concern its job reported.
+    std::vector<WorkflowAction> failed(int n, const std::string& agentJob, const std::string& said = "")
+    {
+        CHECK(spec(agentJob).role == "agent" && spec(agentJob).item == dev && spec(agentJob).attempt == n);
+        finish(agentJob, JobState::succeeded, said.empty() ? "" : R"({"result":{"concerns":[{"kind":"wrong","text":)" + quoted(said) + "}]}}");
+        const std::string gate = only(sim.step());
+        CHECK(spec(gate).role == "gate" && spec(gate).attempt == n);
+        const fs::path pass = dir / "nodes" / dev / ("pass-" + std::to_string(n));
+        CHECK(sub0platform::writeFile(pass / "ws" / file, text()).has_value());
+        for (const auto& draft : plan.items[1].files)
+            if (fs::exists(from / "out" / draft)) CHECK(sub0platform::writeFile(pass / "out" / draft, slurp(from / "out" / draft)).has_value());
+        recorded::put(pass / "verdict.json", slurp(from / "verdict.json"));
+        recorded::put(pass / "gate.txt", slurp(from / "gate.txt"));
+        finish(gate, JobState::failed, "{\"code\":3}");
+        return sim.step();
+    }
+    std::vector<WorkflowAction> firstFailure() { return failed(1, only(sim.step())); }
+
+    /// The judge's job, run with `replies` as the model's; its exit code.
+    int judge(const std::vector<fake::Reply>& replies, std::string* prompt = nullptr)
+    {
+        fake::Engine engine(replies);
+        const int rc = runLlmArchitect({"--mode", "referee", "--workflow-dir", dir.string(), "--item", dev, "--attempt", "1", "--engine", engine.profile(65536), "--timeout", "30"});
+        if (prompt && engine.requestCount() > 0) *prompt = engine.requests()[0].all();
+        return rc;
+    }
+    /// The failing tests of the first pass as their file declares them.
+    std::vector<TestBlock> failing() const
+    {
+        std::vector<TestBlock> out;
+        for (const auto& [at, name] : failingTestsIn(slurp(from / "verdict.json"))) out.push_back(*testNamed(slurp(from / "ws" / at), name));
+        return out;
+    }
+};
+
+struct Ruled { std::string ruling, quote, test; };
+std::string reply(const std::vector<Ruled>& rulings, const std::vector<std::string>& amends = {})
+{
+    std::string out = "{\"rulings\":[";
+    for (std::size_t n = 0; n < rulings.size(); ++n)
+        out += (n ? "," : "") + std::string{"{\"case\":"} + std::to_string(n + 1) + ",\"ruling\":" + quoted(rulings[n].ruling) + ",\"quote\":" + quoted(rulings[n].quote) + ",\"why\":\"because\"" +
+               (rulings[n].test.empty() ? "" : ",\"test\":" + quoted(rulings[n].test)) + "}";
+    out += "],\"amend\":[";
+    for (std::size_t n = 0; n < amends.size(); ++n) out += (n ? "," : "") + quoted(amends[n]);
+    return out + "]}";
+}
+
+int started(const std::vector<WorkflowAction>& acts, std::string_view role)
+{
+    return static_cast<int>(std::ranges::count_if(acts, [&](const WorkflowAction& a) { return a.kind == Kind::startJob && a.job.role == role; }));
+}
+int ofKind(const std::vector<WorkflowAction>& acts, Kind kind) { return static_cast<int>(std::ranges::count(acts, kind, &WorkflowAction::kind)); }
+
+/// A fault of the check: judged before anything else is tried, put right, and the same draft judged again with no second pass and no charge.
+void checkFault(const char* name, const std::vector<Ruled>& rulings, const std::vector<std::string>& amends, const std::vector<std::string>& cardsSay)
+{
+    Case c{name};
+    const auto acts = c.firstFailure();
+    CHECK(acts.size() == 1 && started(acts, "referee") == 1 && acts[0].job.attempt == 1);
+    const std::string judging = c.only(acts);
+    CHECK(c.sim.step().empty());   // nothing else is started while it rules
+    std::string prompt;
+    CHECK_EQ(c.judge({{reply(rulings, amends)}}, &prompt), 0);
+    for (const TestBlock& test : c.failing()) CHECK(prompt.contains(test.text));
+    for (const WorkItem& item : c.plan.items) CHECK(prompt.contains(item.card.contract));
+    CHECK(prompt.contains("# The kit") && prompt.contains(c.plan.task) && prompt.contains("# The draft: " + c.plan.items[1].files.front()));
+    c.finish(judging, JobState::succeeded);
+    const auto applied = c.sim.step();
+    CHECK(ofKind(applied, Kind::amendTests) == 1 && ofKind(applied, Kind::reviseContract) == (amends.empty() ? 0 : 1));
+    CHECK(started(applied, "gate") == 1 && started(applied, "agent") == 0 && ofKind(applied, Kind::recordDecision) == 0);
+    const std::string again = c.only(applied);
+    CHECK_EQ(c.spec(again).attempt, 1);
+    for (const Ruled& ruled : rulings) CHECK(c.text().contains(ruled.test));
+    CHECK_EQ(testsIn(c.text()).size(), testsIn(slurp(c.from / "ws" / c.file)).size());   // none was dropped
+    const Plan& now = *c.sim.wfs.find("w-000001")->plan;
+    for (const std::string& words : cardsSay)
+        CHECK(std::ranges::all_of(now.items, [&](const WorkItem& i) { return std::ranges::contains(i.card.examples, words) || std::ranges::contains(i.card.acceptance, words) || &i != &now.items[0]; }));
+    c.finish(again, JobState::succeeded);
+    (void)c.sim.step();
+    const auto items = itemStatuses(*c.sim.wfs.find("w-000001"), c.sim.jobs);
+    CHECK_EQ(items[1].status, std::string{"accepted"});
+    CHECK_EQ(items[1].attempts, 1);
+    CHECK(c.sim.wfs.find("w-000001")->decisions.empty());
+}
+
+}  // namespace
+
+int main()
+{
+    registerBuiltinRunners();
+    {   // what a test is: found however its file declares it, the same when only its title, comments or layout change, another when a helper it uses does
+        const std::string source = "import { test } from 'node:test';\nconst LIMIT = 5;\nfunction run(name, fn) {\n  test(name, async () => {\n    await fn(LIMIT);\n  });\n}\n\n"
+                                   "// covers: R1\nrun('one', async (n) => {\n  assert.equal(n, 5);   // five\n});\n\ntest('two', () => { assert.ok(1); });\n"
+                                   "for (const c of cases) {\n  test(`case ${c.name} holds`, () => {\n    assert.ok(c.ok);\n  });\n}\n"
+                                   "test(\n  'three',\n  () => {\n    assert.ok(`\n)`);\n  },\n);\ndescribe('group', () => {\n  it('four', () => {\n    assert.ok(4);\n  });\n});\n";
+        std::vector<std::string> titles;
+        for (const TestBlock& test : testsIn(source)) titles.push_back(test.title);
+        CHECK(titles == (std::vector<std::string>{"one", "two", "case ${c.name} holds", "three", "four"}));
+        const auto one = testNamed(source, "one"), loop = testNamed(source, "case empty holds"), three = testNamed(source, "three");
+        CHECK(one && one->from == 10 && one->to == 12 && one->helpers.contains("const LIMIT") && one->helpers.contains("function run") && one->skippable);
+        CHECK(loop && !loop->skippable && !testNamed(source, "case empty fails"));
+        CHECK(three && three->to - three->from == 6);
+        const auto idIn = [](const std::string& text, std::string_view name) { return testNamed(text, name)->id; };
+        CHECK_EQ(idIn(replaced(replaced(source, "'one'", "'uno'"), "   // five", ""), "uno"), one->id);
+        CHECK(idIn(replaced(source, "LIMIT = 5", "LIMIT = 6"), "one") != one->id);
+        CHECK_EQ(idIn(replaced(source, "LIMIT = 5", "LIMIT = 6"), "two"), idIn(source, "two"));
+        CHECK(skipTest(source, "one").contains("\ntest.skip('one'") && testNamed(skipTest(source, "one"), "one")->skipped);
+        CHECK(skipTest(source, "four").contains("  it.skip('four'") && skipTest(source, "case empty holds") == source && skipTest(source, "absent") == source);
+        CHECK_EQ(testsIn(replaceTest(source, "three", "test('three', () => {\n  assert.ok(3);\n});")).size(), 5u);
+        const auto python = testsIn("class T(unittest.TestCase):\n    def test_a(self):\n        self.assertEqual(1, 1)\n\n    def test_b(self):\n        pass\n");
+        CHECK(python.size() == 2 && python[0].to == 3 && !python[0].skippable && python[0].named("T.test_a"));
+        const auto cpp = testsIn("TEST(adds) { CHECK_EQ(1, 1); }\nTEST(takes)\n{\n    CHECK_EQ(1, 1);\n}\n");
+        CHECK(cpp.size() == 2 && cpp[1].title == "takes" && cpp[1].to == 5);
+    }
+    {   // a set-aside test is known by its title, its number in the report or its lines, whichever a concern gives
+        const SetAside gap{"tests/app-shell.test.mjs", "the copy runs no module", "id", 19, 460, 480, "why"};
+        CHECK(gap.meantBy("the copy runs no module fails", false) && gap.meantBy("it cannot pass (tests/app-shell.test.mjs, test 19)", false) && gap.meantBy("test #19 cannot pass", true));
+        CHECK(gap.meantBy("app-shell.test.mjs:464 reads the focus", false) && gap.meantBy("line 464 reads the focus", true));
+        CHECK(!gap.meantBy("test 19 cannot pass", false) && !gap.meantBy("test 190 cannot pass", true) && !gap.meantBy("latest 19", true) && !gap.meantBy("app-shell.test.mjs:12", true));
+        CHECK(setAsideIn(setAsideJson({gap})) == std::vector<SetAside>{gap});
+    }
+    // The check faults: a browser that never gives the state a card line names, a text no one can type, a file the harness builds later, a sign the card itself states.
+    {
+        const auto fix = [](const Case& c, std::size_t n, const std::string& from, const std::string& to) { return replaced(c.failing()[n].text, from, to); };
+        {
+            const Case c{"17-dev-app-main"};
+            checkFault("17-dev-app-main", {{"card line", "#first-hint holds \"not a number\"", fix(c, 0, "too large to show", "not a number")}},
+                       {"'1e400' in first: first-hint 'too large to show', first-field prompt kept | '1e400' in first: first-hint 'not a number', first-field prompt kept"},
+                       {"'1e400' in first: first-hint 'not a number', first-field prompt kept"});
+        }
+        {
+            const Case c{"17-dev-app-fields"};
+            const std::string line = "second field holds 1e400 (value parses to Infinity) and an input event fires = second-hint text 'too large to show', second aria-invalid 'true', second aria-describedby 'second-hint'";
+            const std::string held = "second field holds 1e400 (the browser reports bad input) and an input event fires = second-hint text 'not a number', second aria-invalid 'true', second aria-describedby 'second-hint'";
+            checkFault("17-dev-app-fields", {{"card line", line, fix(c, 0, "too large to show", "not a number")}, {"card line", line, fix(c, 1, "too large to show", "not a number")}},
+                       {line + " | " + held}, {held});
+        }
+        {
+            const Case c{"18-dev-app-controller"};
+            checkFault("18-dev-app-controller", {{"test", "no one can type that text into it", fix(c, 0, "'1,5'", "'1e'")}}, {}, {});
+        }
+        {
+            const Case c{"18-dev-app-page"};
+            checkFault("18-dev-app-page", {{"test", "nothing matches #a; the page has no field", fix(c, 0, "{ path: 'standalone.html' }", "{ path: 'index.html' }")}}, {}, {});
+        }
+        {
+            const Case c{"20-dev-app-arithmetic"};
+            checkFault("20-dev-app-arithmetic", {{"test", "{ok: true, value: -0, text: '-0 × 5 = 0'}", fix(c, 0, "assert.equal(r.value, 0)", "assert.equal(r.value, -0)")}}, {}, {});
+        }
+        {
+            const Case c{"20-dev-app-shell"};
+            checkFault("20-dev-app-shell", {{"card line", "openPage({ url }) of the harness-built standalone.html shows the prompt and an empty result, and runs no module",
+                                             fix(c, 0, "assert.notEqual(state.focusedId, 'first', 'the controls module ran and focused the first field');", "assert.equal(state.focusedId, 'first');")}},
+                       {"openPage({ url }) of the harness-built standalone.html shows the prompt and an empty result, and runs no module | openPage({ url }) of the harness-built standalone.html shows the prompt and an empty result"},
+                       {"openPage({ url }) of the harness-built standalone.html shows the prompt and an empty result"});
+        }
+    }
+    {   // a real fault of the product: the worker is sent back, told what the judge found, and its tests stay as they are
+        Case c{"20-dev-app-controls"};
+        const std::string judging = c.only(c.firstFailure());
+        const std::string quote = c.plan.items[1].card.contract.substr(0, 60);
+        CHECK_EQ(c.judge({{reply({4, Ruled{"product", quote, ""}})}}), 0);
+        c.finish(judging, JobState::succeeded);
+        const auto next = c.sim.step();
+        CHECK(started(next, "agent") == 1 && ofKind(next, Kind::amendTests) == 0 && ofKind(next, Kind::setAside) == 0);
+        const auto decided = std::ranges::find(next, Kind::recordDecision, &WorkflowAction::kind);
+        CHECK(decided != next.end() && decided->decisionAction == "retry" && decided->note.contains("holds the code at fault: because"));
+        CHECK_EQ(c.text(), slurp(c.from / "ws" / c.file));
+        // the same failure again is not put to another judge
+        const auto after = c.failed(2, c.only(next));
+        CHECK(started(after, "referee") == 0);
+    }
+    {   // a ruling that quotes nothing, drops the check, or takes the request's words off a card is refused and asked for again
+        Case c{"20-dev-app-shell"};
+        (void)c.only(c.firstFailure());
+        const std::string test = c.failing()[0].text, held = "runs no module";
+        const std::string mended = replaced(test, "'first', 'the controls module ran and focused the first field'", "'second'");
+        CHECK_EQ(c.judge({{reply({{"test", "words that stand nowhere", mended}})}}), 3);
+        CHECK_EQ(c.judge({{reply({{"test", held, test}})}}), 3);                                                  // the test as it was
+        CHECK_EQ(c.judge({{reply({{"test", held, "test('the standalone copy', () => {});\n"}})}}), 3);            // checks nothing
+        CHECK_EQ(c.judge({{reply({{"test", held, replaced(test, "test(", "test.skip(")}})}}), 3);
+        CHECK_EQ(c.judge({{reply({{"test", held, mended + "test('another', () => { assert.ok(1); });\n"}})}}), 3);
+        CHECK_EQ(c.judge({{reply({{"test", held, replaced(mended, "} finally {", "")}})}}), 3);                    // cannot be read
+        CHECK_EQ(c.judge({{reply({{"card line", held, mended}})}}), 3);                                           // no edit of the card
+        CHECK_EQ(c.judge({{reply({{"card line", held, mended}}, {c.plan.task.substr(0, 40) + " | something else"})}}), 3);
+        CHECK(!fs::exists(c.dir / "nodes" / c.dev / "pass-1" / "referee.json"));
+        CHECK_EQ(c.judge({{"no json"}, {reply({{"test", held, mended}})}}), 0);
+    }
+    {   // tests sent back whose failing test comes back as it was: set aside, reported, never settled, and no enhancement opens it again (calc-haiku-full-20)
+        Case c{"20-dev-app-shell"};
+        const std::string concern = "The check cannot pass (" + c.file + ", test 19).";
+        const std::string judging = c.only(c.firstFailure());
+        c.finish(judging, JobState::failed);   // nobody ruled on it
+        auto acts = c.failed(2, c.only(c.sim.step()), concern);
+        CHECK_EQ(started(acts, "referee"), 1);   // still on trial
+        c.finish(c.only(acts), JobState::failed);
+        acts = c.sim.step();
+        (void)c.sim.run(acts);
+        const std::string back = c.only(c.sim.step());   // sent back: the tests are written again, renamed and no more
+        CHECK(c.spec(back).role == "agent" && c.spec(back).item == c.tests);
+        CHECK(accept(c.dir, c.tests, {{c.file, replaced(c.text(), "// ", "//  ")}}, c.tests).has_value());
+        c.finish(back, JobState::succeeded);
+        c.finish(c.only(c.sim.step()), JobState::succeeded);
+        const auto open = [&] {
+            const auto& asked = c.sim.wfs.find("w-000001")->requests;
+            return std::ranges::any_of(asked, [&](const RequestRecord& r) { return r.detail.contains("test 19") && r.status == "open"; });
+        };
+        acts = c.sim.step();
+        CHECK(open());   // written again and accepted: that says nothing of the check
+        acts = c.failed(3, c.only(acts));
+        CHECK(ofKind(acts, Kind::setAside) == 1 && started(acts, "gate") == 1 && started(acts, "agent") == 0 && started(acts, "referee") == 0);
+        const std::string again = c.only(acts);
+        CHECK_EQ(c.spec(again).attempt, 3);
+        CHECK(testNamed(c.text(), c.failing()[0].title)->skipped);
+        c.finish(again, JobState::succeeded);
+        (void)c.sim.run(c.sim.step());
+        CHECK(open());
+        const auto gaps = openGaps(c.dir, c.plan, c.dev);
+        CHECK(gaps.size() == 1 && gaps[0].number == 19 && gaps[0].why.contains("as it was"));
+        recorded::put(c.dir / "nodes" / c.dev / "accepted.json", "{\"attempt\":3,\"gate\":\"kit\",\"tests\":18}");
+        const auto items = workflowStatusJson(c.sim.wfs, c.sim.jobs, "w-000001", "test");
+        CHECK(items.contains("\"gapCount\":1") && items.contains(c.failing()[0].title));
+        CHECK(recordConcerns(c.dir, c.dev, 2, c.dev, 0, {{"wrong", concern}}));
+        const auto registered = registeredFindings(c.dir);
+        CHECK(registered.size() == 1 && registered[0].recordOnly == "the harness set that test aside as a known gap");
+    }
+    {   // ... but one a judge held the cards to ask for, and its author stands by, stays: the failure is the product's, and the ladder goes on
+        Case c{"20-dev-app-shell"};
+        (void)c.only(c.firstFailure());
+        const auto trial = [&] { return trialOf(c.dir, c.plan, c.plan.items[1], 2, {1}); };
+        for (const char* record : {"verdict.json", "gate.txt"}) recorded::put(c.dir / "nodes" / c.dev / "pass-2" / record, slurp(c.from / record));
+        CHECK_EQ(trial().aside.size(), 1u);
+        CHECK_EQ(c.judge({{reply({{"product", "runs no module", ""}})}}), 0);
+        CHECK(trial().aside.empty() && trial().unjudged.empty());
+    }
+    return finish();
+}

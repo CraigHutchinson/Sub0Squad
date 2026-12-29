@@ -208,6 +208,11 @@ struct PlanReply
 /// Whether what `finding` says of `judged` was already so in `earlier`: it quotes the cards (in backticks or double quotes), and each card that holds a quote
 /// held it then too. A review that did not say it of `earlier` missed it. False when it quotes no card, or quotes words written since: what it is about may be new.
 [[nodiscard]] bool standsIn(const PlanFinding& finding, const Plan& judged, const Plan& earlier);
+/// The findings that need work after a review: what it says (`now`, of the plan `judged`), and of `before` (what was open on the plan `earlier`) each one it
+/// leaves out, or calls minor, though nothing was done about it: the words it quotes stand where they stood, or the card it is about is as it was. One is
+/// answered by an edit it asked for, by an overruling, or when its author disputed it (`disputes`, a line `- <item>: <finding>: <why>` each) and the reviewer, told so, did not say it again.
+[[nodiscard]] std::vector<PlanFinding> stillOpen(const std::vector<PlanFinding>& before, const std::vector<PlanFinding>& now, const Plan& judged, const Plan& earlier,
+                                                 const std::vector<Overruled>& overruled, std::string_view disputes);
 /// Two texts are about the same thing: they quote the same names (an item's id only says who is told), or quote none and use mostly the same words.
 [[nodiscard]] bool sameMatter(const std::string& a, const std::string& b);
 

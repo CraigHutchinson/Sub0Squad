@@ -167,7 +167,7 @@ struct LiveItemInfo
     std::string id, title, status, tier;
     std::int64_t attempts = 0;
     LiveRungInfo rung;
-    std::vector<std::pair<std::string, std::string>> gaps;
+    std::vector<SetAside> gaps;
 };
 
 struct LiveWorkflowInfo
@@ -604,12 +604,12 @@ std::string overviewTurn(const RunStores& runStores, std::string_view stateJson)
                     it->kind = "accepted-with-gaps";
                     it->detail += "; " + std::to_string(li.gaps.size()) + " set-aside test(s)";
                     for (std::size_t index = 0; index < li.gaps.size(); ++index) {
-                        const auto& [file, name] = li.gaps[index];
+                        const SetAside& aside = li.gaps[index];
                         OverviewItem gap;
                         gap.id = wf.id + "/gap/" + li.id + "/" + std::to_string(index);
                         gap.kind = "deficiency";
                         gap.title = li.id + ": accepted with gap";
-                        gap.detail = file + ": " + name;
+                        gap.detail = aside.file + ": " + aside.name + (aside.why.empty() ? "" : " (" + aside.why + ")");
                         gap.state = "open";
                         gap.links.emplace_back("about", it->id);
                         json::Writer data;
@@ -1644,7 +1644,7 @@ std::uint64_t stateSnapshotHash(std::string_view stateJson)
             addNum(it.rung.level);
             addStr(it.rung.name);
             addStr(it.rung.engineId);
-            for (const auto& [file, name] : it.gaps) { addStr(file); addStr(name); }
+            for (const SetAside& gap : it.gaps) { addStr(gap.file); addStr(gap.name); }
         }
     }
     for (const auto& jb : live.jobs) {
