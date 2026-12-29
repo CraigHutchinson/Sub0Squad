@@ -900,6 +900,10 @@ std::string critiqueAndDecide(const PassCtx& c, const LoopNode& node)
     }
     if (haveSecond && winner == 2) review = std::move(secondReview);
 
+    // ---- the trial: author and reviewer both say that the card and the passing tests exclude each other, which neither can put right ----------------
+    if (!decisionFor(wf, id, pass) && onTrial(wf, c.st, c.rules, node.view, pass, c.out)) return {};
+    const Trial trial = trialOf(wf.spec.sandboxDir, *wf.plan, item, pass, {});
+
     // ---- findings: the review's, and the scope check's -------------------------------------------------------------------------
     std::vector<Finding> findings = review.findings;
     std::set<std::string> reviewers;   // fingerprints of what the reviewer itself said: only that can be polish, never what the harness adds below
@@ -932,12 +936,14 @@ std::string critiqueAndDecide(const PassCtx& c, const LoopNode& node)
     }
     for (auto& f : findings) if (f.fingerprint.empty()) f.fingerprint = fingerprintOf(f.text, f.anchor);
     const MergedFindings merged = mergeFindings(findings);
-    std::vector<Finding> now, registered, declined, askParent, overturnedAgain;
+    std::vector<Finding> now, registered, declined, askParent, overturnedAgain, ruled;
     const int tokensLeft = leftPercent(env, spent, NodeFacts::tokens);
     bool extraTaken = false;
     std::map<std::string, std::string> ownerOf;   // fingerprint to the item whose files a registered finding needs ("" none): this node cannot act on it
     for (const Finding& f : merged.findings) {
         if (stayDropped.contains(f.fingerprint)) { overturnedAgain.push_back(f); continue; }   // overturned by the arbitrator: said again, and still not acted on
+        if (trial.settled.contains(f.fingerprint)) { ruled.push_back(f); continue; }                    // a judge put the card or the test right since it was said
+        if (std::ranges::contains(trial.contradiction, f.fingerprint)) { askParent.push_back(f); continue; }   // no judge could: the parent's, never the author's
         if (const auto owner = wf.plan ? findingOwner(*wf.plan, item, f) : std::nullopt) {
             ownerOf.emplace(f.fingerprint, *owner);
             registered.push_back(f);
@@ -963,7 +969,9 @@ std::string critiqueAndDecide(const PassCtx& c, const LoopNode& node)
 
     // ---- the parent: what the guard or the scope cannot settle goes to the parent as a contract request -------------------------------
     std::string declinedRid;
+    bool unsettled = false;   // only the parent could settle it, and it can no longer be asked
     if (env.lifetime > 0 && spent.lifetime >= env.lifetime) {   // a revised contract would need a pass the node no longer has: what was to be asked is registered
+        unsettled = std::ranges::contains(askParent, Question::wrong, &Finding::question);
         registered.insert(registered.end(), std::make_move_iterator(askParent.begin()), std::make_move_iterator(askParent.end()));
         askParent.clear();
         for (std::string& question : std::exchange(scopeQuestions, {})) {
@@ -1104,6 +1112,7 @@ std::string critiqueAndDecide(const PassCtx& c, const LoopNode& node)
         w.endArray();
         writeFindings(w, "askParent", askParent);
         if (!overturnedAgain.empty()) writeFindings(w, "overturnedAgain", overturnedAgain);
+        if (!ruled.empty()) writeFindings(w, "ruled", ruled);
         w.endObject();
     };
 
@@ -1112,6 +1121,7 @@ std::string critiqueAndDecide(const PassCtx& c, const LoopNode& node)
         std::vector<std::string> deficiencies = floor.deficiencies;
         if (action == StopAction::acceptWithDeficiency) deficiencies.emplace_back(deficiencyOf(verdict.kind));
         if (!declinedRid.empty()) deficiencies.push_back("contract-request-declined:" + declinedRid);
+        if (unsettled) deficiencies.emplace_back("contract-unsettled");
         const std::vector<Finding> moved = verdict.kind != StopKind::none && verdict.kind != StopKind::done ? now : std::vector<Finding>{};   // the findings the budget leaves open are registered, none is dropped
         json::Writer w;
         base(w, "accept");

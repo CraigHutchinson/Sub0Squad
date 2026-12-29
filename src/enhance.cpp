@@ -196,6 +196,10 @@ std::vector<RegisteredFinding> registeredFindings(const fs::path& sandbox)
         for (const WorkItem& item : plan->items)
             for (const auto& [path, by] : acceptedBy(sandbox, item.id))
                 if (by == "validator") repaired.insert(path);
+    std::set<std::string> settled;   // what a judge put right on the card or the test since it was said
+    for (const ArtefactRevision& held : record.everything(artefact::referee))
+        if (const auto judged = judgementFromJson(held.text)) settled.insert(judged->settles.begin(), judged->settles.end());
+    constexpr const char* kSettled = "a judge settled it between the card and the tests";
     // The gaps the harness itself made: tests it set aside. Asking for one back fails as it did (calc-haiku-full-18, -20).
     std::vector<SetAside> setAside;
     for (const ArtefactRevision& held : record.everything(artefact::gaps)) std::ranges::copy(setAsideIn(held.text), std::back_inserter(setAside));
@@ -241,6 +245,7 @@ std::vector<RegisteredFinding> registeredFindings(const fs::path& sandbox)
             const std::string key = node + "|" + (f.fingerprint.empty() ? f.text : f.fingerprint);
             RegisteredFinding found{node, key, f.text, f.anchor, f.value, owner ? review->node : std::string{}};
             const WorkItem* on = plan ? plan->find(node) : nullptr;
+            if (settled.contains(f.fingerprint.empty() ? fingerprintOf(f.text, f.anchor) : f.fingerprint)) found.recordOnly = kSettled;
             found.joins = f.question == Question::evidence && on && workOf(*on) == Work::tests;
             add(std::move(found), {review->node, held.place.pass}, false);
         }
@@ -256,6 +261,7 @@ std::vector<RegisteredFinding> registeredFindings(const fs::path& sandbox)
             RegisteredFinding found{node, key, text, "", kConcernValue, node == raiser ? std::string{} : raiser};
             if (!std::ranges::contains(concernKinds(), c.kind)) found.recordOnly = "not a kind of concern";
             else if (saysNothingWrong(c.text)) found.recordOnly = "it says nothing is wrong";
+            else if (settled.contains(fingerprintOf(c.text, ""))) found.recordOnly = kSettled;
             add(std::move(found), held.place, true);
         }
     }
@@ -288,7 +294,64 @@ std::vector<RegisteredFinding> registeredFindings(const fs::path& sandbox)
     return out;
 }
 
-CraftCritique parseCraftCritique(std::string_view text, const Plan* plan)
+namespace {
+
+/// The names `text` gives what is on a page or in the code: `#id`, `.class`, and a name in backticks; a colour (`#fff`) is none.
+[[nodiscard]] std::set<std::string> elementsNamed(std::string_view text)
+{
+    static const std::regex kNamed{R"((?:^|[\s(,;:'"`])([#.]?)([A-Za-z_][\w-]*)(`?))", std::regex::optimize};
+    static const std::regex kColour{R"([0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})"};
+    std::set<std::string> out;
+    for (std::cregex_iterator at{text.data(), text.data() + text.size(), kNamed}, end; at != end; ++at) {
+        const std::string mark = (*at)[1], name = (*at)[2];
+        const bool quoted = at->str().contains('`') && (*at)[3].length() > 0;
+        if (mark == "#" ? !std::regex_match(name, kColour) : mark == "." || quoted) out.insert(name);
+    }
+    return out;
+}
+
+/// The passages of `source` that hold `name` as a whole word: its line, and where that opens a block, the block.
+[[nodiscard]] std::vector<std::string> passagesWith(const std::string& source, const std::string& name)
+{
+    const auto part = [](char c) { return std::isalnum(static_cast<unsigned char>(c)) != 0 || c == '_' || c == '-'; };
+    std::vector<std::string> out;
+    for (std::size_t at = source.find(name); at != std::string::npos; at = source.find(name, at + 1)) {
+        if ((at > 0 && part(source[at - 1])) || (at + name.size() < source.size() && part(source[at + name.size()]))) continue;
+        const std::size_t before = source.rfind('\n', at), from = before == std::string::npos ? 0 : before + 1;
+        std::size_t to = std::min(source.find('\n', at), source.size());
+        if (to > from && source[to - 1] == '{') to = std::min(source.find('}', to), source.size());
+        out.push_back(source.substr(from, to - from));
+    }
+    return out;
+}
+
+}  // namespace
+
+std::string fixOwner(const Plan& plan, const AcceptedWork& accepted, const std::string& node, std::string_view text)
+{
+    const auto writes = [&](const std::string& id) { const WorkItem* item = plan.find(id); return item && writesCode(workOf(*item)); };
+    const auto held = accepted.find(node);
+    if (held == accepted.end() || !writes(node)) return node;
+    const std::set<std::string> below = plan.dependencyClosure(node);
+    std::set<std::string> owners;
+    for (const std::string& name : elementsNamed(text)) {
+        std::vector<std::string> own;
+        for (const auto& [file, source] : held->second) std::ranges::move(passagesWith(source, name), std::back_inserter(own));
+        std::set<std::string> others;
+        for (const auto& [id, files] : accepted) {
+            if (id == node || !writes(id)) continue;
+            const auto holds = [&](const auto& inSource) { return std::ranges::any_of(files, [&](const auto& file) { return inSource(file.second); }); };
+            if (own.empty() ? holds([&](const std::string& source) { return !passagesWith(source, name).empty(); })
+                            : below.contains(id) && std::ranges::all_of(own, [&](const std::string& passage) { return holds([&](const std::string& source) { return source.contains(passage); }); }))
+                others.insert(id);
+        }
+        if (own.empty() && others.empty()) continue;   // nobody's word: it says nothing of the owner
+        owners.insert(others.size() == 1 ? *others.begin() : node);
+    }
+    return owners.size() == 1 ? *owners.begin() : node;
+}
+
+CraftCritique parseCraftCritique(std::string_view text, const Plan* plan, const AcceptedWork& accepted)
 {
     CraftCritique out;
     const auto trim = [](std::string_view s) {
@@ -343,6 +406,7 @@ CraftCritique parseCraftCritique(std::string_view text, const Plan* plan)
                 else if (const std::string byFile = concernOwner(plan, "", desc); !byFile.empty()) node = byFile;
                 else continue;
             }
+            if (plan) node = fixOwner(*plan, accepted, node, desc);
             const std::string key = node + "|craft-" + fingerprintOf(desc, shot);
             RegisteredFinding rf;
             rf.node = node;

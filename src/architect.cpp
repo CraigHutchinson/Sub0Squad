@@ -291,9 +291,11 @@ std::string trialEvidence(const Plan& plan, const WorkItem& it, const KitManifes
     return out;
 }
 
-/// All a judge reads: the evidence, the tests, what the author said, and the draft in `room` characters.
-std::string trialText(const fs::path& dir, const Plan& plan, const WorkItem& it, int pass, const KitManifest& kit, const std::vector<TrialCase>& cases, std::size_t room)
+/// All a judge reads: the evidence, the tests, what the author said (and the reviewer, when both say that card and tests exclude each other), and the draft in
+/// `room` characters.
+std::string trialText(const fs::path& dir, const Plan& plan, const WorkItem& it, int pass, const KitManifest& kit, const Trial& trial, std::size_t room)
 {
+    const std::vector<TrialCase>& cases = trial.unjudged;
     std::string out = trialEvidence(plan, it, kit, cases);
     std::set<std::string> shown;
     for (std::size_t n = 0; n < cases.size(); ++n) {
@@ -302,6 +304,11 @@ std::string trialText(const fs::path& dir, const Plan& plan, const WorkItem& it,
         out += cases[n].test.text;
     }
     if (const std::string concerns = readArtefact(dir, artefact::concerns, {it.id, pass}); !concerns.empty()) out += "\n# What the author of the draft said\n" + fitText(concerns, room / 4) + "\n";
+    if (!trial.contradiction.empty())
+        if (const auto review = reviewFromJson(readArtefact(dir, artefact::review, {it.id, pass}))) {
+            out += "\n# What its reviewer said\n";
+            for (const Finding& f : review->findings) out += "- " + f.text + "\n";
+        }
     const auto draft = draftOnTrial(dir, plan, it, pass);
     for (const auto& [file, text] : draft) out += "\n# The draft: " + file + "\n" + fitText(text, room / draft.size()) + "\n";
     if (draft.empty()) out += "\n# The draft\nNone: the tests ran against stubs.\n";
@@ -353,10 +360,11 @@ std::string cardEditsProblem(const fs::path& dir, const Plan& plan, const std::v
 
 /// A judge's reply on the trial of a pass, checked and recorded: the rulings (`referee.json`), and the edits of the cards as the contract revision they are.
 /// What was ruled, a line a test, or why the reply is refused.
-std::expected<std::string, std::string> ruleOnTrial(const fs::path& dir, const Plan& plan, const WorkItem& it, int pass, const KitManifest& kit, const std::vector<TrialCase>& cases,
+std::expected<std::string, std::string> ruleOnTrial(const fs::path& dir, const Plan& plan, const WorkItem& it, int pass, const KitManifest& kit, const Trial& trial,
                                                     const std::string& reply)
 {
-    const auto judged = judgementFromReply(reply, cases, trialEvidence(plan, it, kit, cases));
+    const std::vector<TrialCase>& cases = trial.unjudged;
+    auto judged = judgementFromReply(reply, cases, trialEvidence(plan, it, kit, cases));
     if (!judged) return std::unexpected(judged.error());
     std::string said;
     for (std::size_t n = 0; n < cases.size(); ++n) {
@@ -373,6 +381,7 @@ std::expected<std::string, std::string> ruleOnTrial(const fs::path& dir, const P
         change.amends = judged->amends;
         if (!keepArtefact(dir, artefact::contract, {it.id, pass}, toJson(change), "architect")) return std::unexpected("the amended cards could not be recorded");
     }
+    if (std::ranges::any_of(judged->rulings, [](const TestRuling& r) { return r.ruling != "product"; })) judged->settles = trial.contradiction;
     if (!keepArtefact(dir, artefact::referee, {it.id, pass}, toJson(*judged), "architect")) return std::unexpected("the rulings could not be recorded");
     return said;
 }
@@ -421,7 +430,7 @@ int runMockArchitect(const std::vector<std::string>& args)
         const std::string* scripted = script ? script->ruling(itemId, attempt) : nullptr;
         const auto kit = kitOfItem(dir, *plan, itemId);
         if (!scripted || !kit) { std::println(stderr, "mock-architect: {}", !script ? script.error() : !kit ? kit.error() : "no ruling is scripted for '" + itemId + "' pass " + std::to_string(attempt)); return 1; }
-        const auto said = ruleOnTrial(dir, *plan, it, attempt, *kit, trialOf(dir, *plan, it, attempt, {}).unjudged, *scripted);
+        const auto said = ruleOnTrial(dir, *plan, it, attempt, *kit, trialOf(dir, *plan, it, attempt, {}), *scripted);
         if (!said) { std::println(stderr, "mock-architect: the scripted ruling is refused: {}", said.error()); return 3; }
         std::print("{}", *said);
         return 0;
@@ -505,7 +514,7 @@ static int llmArchitect(const std::vector<std::string>& args)
     // What a ruling on a contract may put right: the documents the plan was written to, shown so the words can be quoted, and every card that repeats them.
     const std::string designBriefText = mode == "answer" || mode == "revise" ? readArtefact(dir, artefact::designBrief, {}) : std::string{};
     const std::string shownBrief = designBriefText.empty() ? std::string{} : "\n# Design Brief\n" + fitText(designBriefText, windowRoom(engine->contextTokens, 4)) + "\n";
-    std::vector<TrialCase> cases;
+    Trial trial;
     std::string system, user, divisionEvidence;
     if (mode == "repair-review") {
         system = renderPrompt("architect/repair-review-system");
@@ -573,10 +582,11 @@ static int llmArchitect(const std::vector<std::string>& args)
             if (shown.insert(file).second) appendEvidence("Declared input " + file, workspaceFile(file));
         appendEvidence("Pinned kit brief and instrument facts", kitBrief(*kit) + "\n" + kit->facts + "\n" + suppliedView(*kit, SuppliedDetail::signatures, kSuppliedRoom));
     } else if (mode == "referee") {
-        cases = trialOf(dir, *plan, it, attempt, {}).unjudged;
-        if (cases.empty()) { std::println(stderr, "llm-architect: pass {} of '{}' puts no test on trial", attempt, itemId); return 1; }
+        trial = trialOf(dir, *plan, it, attempt, {});
+        if (trial.unjudged.empty()) { std::println(stderr, "llm-architect: pass {} of '{}' puts no test on trial", attempt, itemId); return 1; }
         system = renderPrompt("architect/referee-system");
-        user = trialText(dir, *plan, it, attempt, *kit, cases, windowRoom(engine->contextTokens, 4));
+        if (!trial.contradiction.empty()) system += "\n" + renderPrompt("architect/referee-contradiction");
+        user = trialText(dir, *plan, it, attempt, *kit, trial, windowRoom(engine->contextTokens, 4));
     } else if (mode == "decompose") {
         system = renderPrompt(flexible ? "architect/flexible-decompose-system" : "architect/decompose-system", {{"kit", flexible ? kit->id.str() : plan->kit}, {"testSuffix", tsuffix}, {"kitText", describeKit(*kit)}, {"cardBudget", std::to_string(Plan::kCardBudgetTokens)}});
         user = cardText(it) + (failure.empty() ? "" : "\nFailures so far:\n" + failure + "\n") + builtText;
@@ -645,7 +655,7 @@ static int llmArchitect(const std::vector<std::string>& args)
             return 0;
         }
         else if (mode == "referee") {
-            const auto said = ruleOnTrial(dir, *plan, it, attempt, *kit, cases, json);
+            const auto said = ruleOnTrial(dir, *plan, it, attempt, *kit, trial, json);
             if (!said) error = said.error();
             else {
                 calls.verdict(call, *said);

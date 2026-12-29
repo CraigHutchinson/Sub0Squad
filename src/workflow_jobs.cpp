@@ -1233,19 +1233,21 @@ bool hasJudge(const WorkflowRecord& wf, const WorkflowSettings& st, const std::s
 /// The trial of the failing tests that no draft has passed (referee.hpp), before anything is spent on the failure of pass (or integration round) `n`: true
 /// while it goes on. What comes back unchanged is set aside; what no judge has ruled on is put to one, once a pass; a test or card line at fault is put right.
 /// Each time the same pass is judged again, which takes no attempt. What is left is the product's, or stands because nobody could rule on it: the ladder's.
-static bool onTrial(const WorkflowRecord& wf, const WorkflowSettings& st, const NodeRules& rules, const NodeView& v, int n, std::vector<WorkflowAction>& out)
+bool onTrial(const WorkflowRecord& wf, const WorkflowSettings& st, const NodeRules& rules, const NodeView& v, int n, std::vector<WorkflowAction>& out)
 {
     const JobRecord* gate = nullptr;
     for (const JobRecord* g : v.gates) if (g->spec.attempt == n) gate = g;
     if (!gate) return false;
     const auto judgeAgain = [&] { out.push_back(start(gateJob(wf, st, *v.item, n, v.latestTier.empty() ? "local" : v.latestTier, rules.wall.gate))); return true; };
     const JobRecord* judge = v.referee && v.referee->spec.attempt == n ? v.referee : nullptr;
+    // A pass that passed its gate has a judge of its own: one before that gate ruled on what failed then.
+    if (judge && gate->state == JobState::succeeded && judge->submittedSeq < gate->submittedSeq) judge = nullptr;
     if (judge && asksAgain(st, *judge)) { out.push_back(start(architectJob(wf, st, *v.item, n, "referee", rules.wall))); return true; }
     if (judge && judge->state == JobState::succeeded && gate->submittedSeq < judge->submittedSeq) {
         const auto ruled = judgementFromJson(readArtefact(wf.spec.sandboxDir, artefact::referee, {v.item->id, n}));
         std::set<std::string> owners;
         if (ruled) for (const TestRuling& r : ruled->rulings) if (!r.test.empty()) owners.insert(r.testsItem);
-        if (!owners.empty()) {
+        if (ruled && !(owners.empty() && ruled->amends.empty())) {
             if (!ruled->amends.empty()) reviseCard(wf, *v.item, n, out);
             for (const std::string& owner : owners) {
                 WorkflowAction a;

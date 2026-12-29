@@ -499,7 +499,9 @@ On a failing gate the moves decide (section 9); their `budget-spent` is rule 2 f
 false) rules 3 and 4 accept with deficiencies `converged` or `oscillating`.
 
 **The scope guard** (`guardDisposition`, pure, the design's section 6): `constraint` and `wrong` are always `now` (one traced to `extra` is what its
-reviewer proposed); a finding traced to a
+reviewer proposed; a `wrong` one traced to `contract` that an accepting review only registered is `askParent`: work and contract differ, and the author can
+change neither side. When the node may make no further pass, what the parent was to settle is registered with the deficiency `contract-unsettled`).
+Where the author objects too, and both speak of the tests, the judge of the tests on trial settles it first (`Trial::contradiction`, `referee.hpp`). A finding traced to a
 statement, a root clause or `contract` is `now` when its cost fits `budget.left(tokens)` (S ≥ 10 %, M ≥ 25 %, L ≥ 50 %), else an
 `askParent` contract request; an `extra` finding is `register`, except one per pass with cost S, value 3, more than half the budget left
 and no change to a contract outside the node. Ahead of all of that, a reviewer's finding worth 1 (not `extra`) is

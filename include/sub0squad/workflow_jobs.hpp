@@ -197,6 +197,9 @@ struct NodeCtx
 /// A coordinator ascends: when its parts are accepted its own tests run over them, a gate per round; a failing round is sent down to the part it points at, up to
 /// `rules.maxRoundTrips` times, then the node fails. Sets `failed` when the node ends.
 void advanceBranch(const NodeCtx& nc, const NodeView& v, std::vector<WorkflowAction>& out, std::string& failed);
+/// The trial of the tests of pass `n` that has been judged (referee.hpp): the failing ones no draft has passed, or the passing ones said to exclude the card.
+/// True while it goes on.
+[[nodiscard]] bool onTrial(const WorkflowRecord& wf, const WorkflowSettings& st, const NodeRules& rules, const NodeView& v, int n, std::vector<WorkflowAction>& out);
 /// A leaf: its attempt, its gate, then, when it did not pass, the mends, the two-way requests and the ladder. Sets `failed` when the node ends.
 void advanceLeaf(const NodeCtx& nc, const NodeView& v, std::vector<WorkflowAction>& out, std::string& failed);
 /// Whether a fault of the plan that is on record (a `fail` decision of tier `plan`, made or among `out`) breaks the build of `item` as well: nothing starts
