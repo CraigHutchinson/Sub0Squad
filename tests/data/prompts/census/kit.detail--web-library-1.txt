@@ -3,7 +3,7 @@
   Themes: 2D geometry, 3D geometry, vectors, transforms, mesh data
 - "web/library@1" (test files end in ".test.mjs"; runs in: node, browser): Plain JavaScript library: ES modules with no dependency, build step or page. Importing a module touches no browser global (`document`, `window`): it takes what it needs as arguments.
 The plan's scaffold supplies a STUB of every .js module a developer writes: it exports every name the tests import, with bodies that do nothing and never throw. A number that is not whole is compared with a tolerance (`assert.ok(Math.abs(got - 0.3) < 1e-9)`), never with `strictEqual`.
-Pure logic that needs no screen may use the fast fake DOM, tests/helpers/dom-stub.mjs: `const { document, add, window, frame } = createDom()`; `add` takes a tag, then `{ id }`. Never for a page: it reads no HTML, and `getElementById` is null unless `add` made it.
+Pure logic needing no screen may use the fake DOM tests/helpers/dom-stub.mjs: `const { document, add, window, frame } = createDom()` (sets no globals); `add` takes a tag, then `{ id }`. Never for a page: it reads no HTML; `getElementById` is null unless `add` made it.
   It cannot: reach the internet; use third-party packages; show or check a page.
   Supplied (read only; nothing can be added to them): tests/helpers/dom-stub.mjs (createDom); tests/helpers/net-guard.mjs (nothing to import).
   Its plan must supply: A stub, as a scaffold FILE block, for every .js or .mjs file a developer item writes (exporting every name the tests import, with bodies that do nothing and never throw).
@@ -11,7 +11,7 @@ Pure logic that needs no screen may use the fast fake DOM, tests/helpers/dom-stu
   Needs: node
   Specialist guidance: For numeric 2D or 3D geometry in an ES module, state dimensions, axes and units, winding or handedness, tolerances and degenerate cases. Give Node tests known numerical results and invariants. Vertices, indices and normals can be checked as data. A rendered scene or standalone mesh file needs its own delivery and validation proof.
 runner: node-test
-content: 1107c97019659b682031d7ca4d03d301037a5554
+content: 03b3b6d34eff2f9b1b0040c9d6350164b144c07a
 files:
   instrument package.json
   instrument tests/helpers/dom-stub.mjs

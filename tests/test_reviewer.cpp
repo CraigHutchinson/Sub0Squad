@@ -96,6 +96,13 @@ int main()
         CHECK(table.contains("| o5 | e saves | claimed by `old` (the report does not say what it did) |") && !table.contains("proved"));
         CHECK(table.contains("\n- m: tests/m.test.mjs: 2 pass\n"));   // a module's test file is no evidence for one observable, so it is in no row
         CHECK(sub0squad::observableTable({}, drive).empty());
+        {   // a value put in by script is put in by no person: a journey that did so shows nothing (calc-haiku-full-26: a typed 1e-12 gave 1e12)
+            const auto scripted = readDrive("drive: errors: 0, canvases: 0\ncheck s [o1]: PASS\n  scripted: a step ran `eval`, so this journey covers nothing\n"
+                                            "  did: eval \"x\"\n  held: #out holds \"1e-12\"\n");
+            CHECK(scripted.journeys.size() == 1 && scripted.journeys[0].scripted);
+            CHECK(sub0squad::observableTable({"a small number is shown"}, scripted)
+                      .contains("| o1 | a small number is shown | claimed by `s` (it put input in by `eval`, not by typing or clicking; did: eval \"x\"; held: #out holds \"1e-12\") |"));
+        }
         {   // that something is on the page shows no more than that (calc-haiku-qt-3: "the focus is on the first field" was shown by "the fields are shown")
             const auto visible = readDrive("drive: errors: 0, canvases: 0\ncheck v [o1,o2]: PASS\n  did: press \"Tab\"\n  held: a is shown, b is hidden, new errors: 0\n"
                                            "check f [o3]: PASS\n  did: press \"Tab\"\n  held: a is shown, b has the focus\ncheck q [o4]: PASS\n  did: x\n  held: a holds \"it, now, is shown\"\n");

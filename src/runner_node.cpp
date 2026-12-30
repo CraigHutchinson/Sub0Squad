@@ -713,6 +713,10 @@ if (projectChecks && Array.isArray(projectChecks.journeys) && projectChecks.jour
       if (said >= 0 && !(views[kind]?.score >= score)) views[kind] = { score, index: jIdx, id: jid };
     }
     journeyLines.push('check ' + jid + coversOf(j) + ': ' + (fails.length ? 'FAIL (' + fails.join('; ') + ')' : 'PASS'));
+    // What `eval` puts in is nothing a person can do, and the input handling it goes round is left unchecked (calc-haiku-full-26: a typed 1e-12 gave
+    // 1e12, and the journey that set the field by script passed). Its value is never read, so a script step is there to change something.
+    if ((j.steps || []).slice(0, 25).some((s) => s?.action === 'eval'))
+      journeyLines.push('  scripted: a step ran `eval`, so this journey covers nothing: put every input in with `type`, `click` or `press`');
     const said = (list) => list.join(', ').replace(/[\r\n]+/g, ' ');
     if (!fails.length) {
       journeyLines.push('  did: ' + (did.length ? said(did) : fresh ? 'nothing, the page as it opened' : 'nothing after the journey before'));

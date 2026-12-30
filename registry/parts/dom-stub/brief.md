@@ -1,1 +1,1 @@
-Pure logic that needs no screen may use the fast fake DOM, tests/helpers/dom-stub.mjs: `const { document, add, window, frame } = createDom()`; `add` takes a tag, then `{ id }`. Never for a page: it reads no HTML, and `getElementById` is null unless `add` made it.
+Pure logic needing no screen may use the fake DOM tests/helpers/dom-stub.mjs: `const { document, add, window, frame } = createDom()` (sets no globals); `add` takes a tag, then `{ id }`. Never for a page: it reads no HTML; `getElementById` is null unless `add` made it.

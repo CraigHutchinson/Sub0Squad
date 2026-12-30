@@ -12,7 +12,7 @@ namespace sub0squad {
 namespace {
 
 constexpr std::string_view kOpened = "drive: opened ", kNotChecked = "drive: not checked: ", kErrors = "drive: errors: ", kCheck = "check ", kDid = "  did: ",
-                           kHeld = "  held: ", kNothingHeld = "nothing on the page was checked";
+                           kHeld = "  held: ", kScripted = "  scripted: ", kNothingHeld = "nothing on the page was checked";
 
 /// `check ID [o1,o2]: PASS` or `...: FAIL (why)`; false for a line that is no journey's result.
 [[nodiscard]] bool readJourney(const std::string& line, DrivenJourney& out)
@@ -106,6 +106,7 @@ constexpr std::string_view kOpened = "drive: opened ", kNotChecked = "drive: not
         if (!std::ranges::contains(j.covers, id)) continue;
         const std::string name = "`" + j.id + "`";
         if (!j.passed) add(failed, name);
+        else if (j.scripted) add(claimed, std::format("{} (it put input in by `eval`, not by typing or clicking; did: {}; held: {})", name, j.did, j.held));
         else if (j.lookedAtPage && visibilityOnly(j.held) && !aboutVisibility(observable)) add(claimed, std::format("{} (only visibility was checked; did: {}; held: {})", name, j.did, j.held));
         else if (j.lookedAtPage) add(shown, std::format("{} (did: {}; held: {})", name, j.did, j.held));
         else if (j.held.empty()) add(claimed, name + " (the report does not say what it did)");
@@ -165,7 +166,8 @@ DriveReading readDrive(const std::string& driven)
         if (line.starts_with("  ")) {
             if (out.journeys.empty()) continue;
             DrivenJourney& last = out.journeys.back();
-            if (line.starts_with(kDid)) last.did = line.substr(kDid.size());
+            if (line.starts_with(kScripted)) last.scripted = true;
+            else if (line.starts_with(kDid)) last.did = line.substr(kDid.size());
             else if (line.starts_with(kHeld)) {
                 last.held = line.substr(kHeld.size());
                 last.lookedAtPage = !last.held.starts_with(kNothingHeld);

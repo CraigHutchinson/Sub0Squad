@@ -400,6 +400,7 @@ void checkKitDirs()
         CHECK(parted->runner == "node-test" && parted->testSuffix == ".test.mjs" && parted->lineComment == "//");
         CHECK((parted->cannot == std::vector<std::string>{"reach the internet", "fly"}));
         CHECK_EQ(parted->brief, "Mine.\n" + kitParts().at("dom-stub").texts.at("brief"));
+        CHECK(parted->brief.contains("sets no globals"));
         const std::string sources = kitSources(*parted);
         for (const char* line : {"runner                             part node-test\n    \"node-test\"", "brief                              the kit\n    Mine.",
                                  "brief                              part dom-stub\n", "files/tests/helpers/dom-stub.mjs   part dom-stub", "files/lib/helper.mjs               the kit"})
