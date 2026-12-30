@@ -74,6 +74,10 @@ struct ReadableChecks
 /// The ids of the journeys that `after` writes differently from `before`.
 [[nodiscard]] std::set<std::string> changedJourneys(std::string_view before, std::string_view after);
 
+/// The lines `was` and `now` differ in, `- ` before each that went and `+ ` before each that came: a few of them, a long one from where the two part. "" for texts
+/// with the same lines.
+[[nodiscard]] std::string changedLines(std::string_view was, std::string_view now);
+
 /// A check validation wrote itself (a `sys-*` test or `project-checks.json`): the only files a wrong expectation may be corrected in.
 [[nodiscard]] bool isCheckFile(const std::string& path);
 

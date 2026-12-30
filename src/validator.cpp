@@ -31,6 +31,7 @@
 #include "agent_impl.hpp"
 #include "json_util.hpp"
 #include "model_calls.hpp"
+#include "text_util.hpp"
 #include "file_util.hpp"
 #include "view.hpp"
 
@@ -637,6 +638,38 @@ std::set<std::string> changedJourneys(std::string_view before, std::string_view 
     return out;
 }
 
+std::string changedLines(std::string_view was, std::string_view now)
+{
+    const auto linesOf = [](std::string_view text) {
+        std::vector<std::string> out;
+        for (const auto part : std::views::split(text, '\n'))
+            if (std::string line{text::trimmedLine(std::string_view{part})}; !line.empty()) out.push_back(std::move(line));
+        return out;
+    };
+    std::vector<std::string> gone = linesOf(was), come = linesOf(now);
+    std::erase_if(gone, [&](const std::string& line) {
+        const auto same = std::ranges::find(come, line);
+        if (same == come.end()) return false;
+        come.erase(same);
+        return true;
+    });
+    constexpr std::size_t kLines = 6, kRoom = 400, kBefore = 80;
+    std::string out;
+    const auto show = [&](const std::vector<std::string>& lines, const std::vector<std::string>& others, const char* mark) {
+        for (std::size_t i = 0; i < std::min(lines.size(), kLines); ++i) {
+            const std::string& line = lines[i];
+            if (line.size() <= kRoom) { out += mark + line + "\n"; continue; }
+            const auto parted = i < others.size() ? static_cast<std::size_t>(std::ranges::mismatch(line, others[i]).in1 - line.begin()) : 0;
+            const std::size_t from = parted > kBefore ? parted - kBefore : 0;
+            out += mark + std::string{from > 0 ? "..." : ""} + text::validUtf8(std::string_view{line}.substr(from, kRoom)) + (from + kRoom < line.size() ? "..." : "") + "\n";
+        }
+        if (lines.size() > kLines) out += mark + std::format("({} more lines)\n", lines.size() - kLines);
+    };
+    show(gone, come, "- ");
+    show(come, gone, "+ ");
+    return out;
+}
+
 std::string keepJudged(std::string_view current, std::string_view after, const std::set<std::string>& judged, std::vector<std::string>& kept)
 {
     kept.clear();
@@ -1005,6 +1038,20 @@ static int llmValidator(const std::vector<std::string>& args)
         if (line.starts_with("journey ")) judgedJourneys.insert(line.substr(8));
         else if (line.starts_with("file ")) judgedFiles.insert(line.substr(5));
     }
+    // Every correction itself, kept beside the list: an audit that knows only which file was corrected writes the same wrong step into a new one
+    // (calc-haiku-full-25: a field was given `5.` again after a polish of the page, and judged wrong again).
+    const fs::path correctionsMade = dir / "validator" / "corrections";
+    std::string corrections = files::slurp(correctionsMade);
+    const auto keepCorrection = [&](const std::string& path, const std::string& was, const std::string& now, const std::string& failures) {
+        std::string change = changedLines(was, now);
+        if (change.empty()) return;
+        std::string why;
+        std::istringstream lines(failures);
+        for (std::string line; why.empty() && std::getline(lines, line);)
+            if (line.contains(fs::path{path}.filename().string())) why = "It failed: " + fitText(line, 300) + "\n";
+        const std::string one = "## " + path + "\n" + change + why;
+        if (!corrections.contains(one)) files::writeFile(correctionsMade, corrections += one);
+    };
     const auto keepJudgedList = [&] {
         std::string out;
         for (const auto& one : judgedJourneys) out += "journey " + one + "\n";
@@ -1027,6 +1074,7 @@ static int llmValidator(const std::vector<std::string>& args)
         const std::string checks = files::slurp(project / "project-checks.json");
         if (!checks.empty()) u << shownFile("project-checks.json", checks);
         u << "# Failures\n" << failures << "\n";
+        if (!corrections.empty()) u << "\n# Corrections Made Before (settled: `-` as it was, `+` as it was put right)\n" << corrections << "\n";
         if (!checksRefused.empty()) u << "\n# Your Corrections Not Applied Last Round\n" << checksRefused << "\n";
 
         EngineProfile judge = *engine;
@@ -1069,6 +1117,10 @@ static int llmValidator(const std::vector<std::string>& args)
         std::vector<std::string> corrected;
         for (const auto& [path, content] : repair.changed) {
             if (!isCheckFile(path)) continue;
+            if (const std::string was = files::slurp(project / path); !was.empty()) {
+                fs::create_directories(correctionsMade.parent_path(), ec);
+                keepCorrection(path, was, content, failures);
+            }
             if (ruling.made.empty()) {
                 if (path == artefact::projectChecks.file) judgedJourneys.merge(changedJourneys(files::slurp(project / path), content));
                 else if (fs::exists(project / path, ec)) judgedFiles.insert(path);
@@ -1154,10 +1206,11 @@ static int llmValidator(const std::vector<std::string>& args)
                     middle += "\n";
                 }
                 if (!driveText.empty()) middle += "# " + std::string{surface.drive} + " Drive Report (drive.txt)\n" + driveText + "\n\n";
-                if (!judgedJourneys.empty() || !judgedFiles.empty()) {
-                    middle += "# Checks The Check Judge Corrected (they stand as corrected: expect the earlier value nowhere again, not in these and not in a new check)\n";
+                if (!judgedJourneys.empty() || !judgedFiles.empty() || !corrections.empty()) {
+                    middle += "# Checks The Check Judge Corrected (they stand as corrected: write the earlier value or step nowhere again, not in these and not in a new check)\n";
                     for (const auto& one : judgedJourneys) middle += "- journey " + one + "\n";
                     for (const auto& one : judgedFiles) middle += "- " + one + "\n";
+                    if (!corrections.empty()) middle += "What was corrected, `-` as it was and `+` as it was put right:\n" + corrections;
                     middle += "\n";
                 }
                 if (!journeysRefused.empty())
