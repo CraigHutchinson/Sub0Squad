@@ -107,8 +107,83 @@ std::string designOf(const std::string& design, const Plan& plan, const std::set
     return out;
 }
 
+/// Identifiers (len >= 3) appearing in `text`, used to match calls from shown items against unlisted items' contracts.
+std::set<std::string> identifiersIn(std::string_view text)
+{
+    std::set<std::string> out;
+    const auto isWord = [](unsigned char c) { return std::isalnum(c) || c == '_'; };
+    for (std::size_t i = 0; i < text.size();) {
+        if (!std::isalpha(static_cast<unsigned char>(text[i])) && text[i] != '_') { ++i; continue; }
+        std::size_t j = i + 1;
+        while (j < text.size() && isWord(static_cast<unsigned char>(text[j]))) ++j;
+        if (j - i >= 3) out.emplace(text.substr(i, j - i));
+        i = j;
+    }
+    return out;
+}
+
+/// Clauses (lines or sentences) of `contract` that define or describe an export symbol called by `wanted`.
+/// Bounded per listed item so an index stays compact while showing every called export's contract line.
+std::string calledContractLines(std::string_view contract, const std::set<std::string>& wanted)
+{
+    if (contract.empty() || wanted.empty()) return {};
+    constexpr std::size_t kMaxPerItem = 1200;
+    std::string out;
+    const auto isWord = [](unsigned char c) { return std::isalnum(c) || c == '_'; };
+    const auto addClause = [&](std::string_view clause) {
+        while (!clause.empty() && (clause.front() == ' ' || clause.front() == '\t' || clause.front() == '\r')) clause.remove_prefix(1);
+        while (!clause.empty() && (clause.back() == ' ' || clause.back() == '\t' || clause.back() == '\r')) clause.remove_suffix(1);
+        if (clause.empty()) return;
+        // Match a code symbol named in `wanted` (a call `foo(`, backticked `` `foo` ``, or declared identifier `export ... foo`).
+        bool hits = false;
+        for (std::size_t i = 0; i < clause.size() && !hits;) {
+            if (!std::isalpha(static_cast<unsigned char>(clause[i])) && clause[i] != '_') { ++i; continue; }
+            std::size_t j = i + 1;
+            while (j < clause.size() && isWord(static_cast<unsigned char>(clause[j]))) ++j;
+            if (j - i >= 3) {
+                const bool callLike = (j < clause.size() && clause[j] == '(') || (i > 0 && clause[i - 1] == '`' && j < clause.size() && clause[j] == '`');
+                if (callLike && wanted.contains(std::string{clause.substr(i, j - i)})) hits = true;
+            }
+            i = j;
+        }
+        if (!hits) return;
+        if (out.size() + clause.size() + 14 > kMaxPerItem) return;
+        out += "  contract: ";
+        out += clause;
+        out += "\n";
+    };
+    std::size_t lineFrom = 0;
+    while (lineFrom < contract.size()) {
+        const std::size_t nl = contract.find('\n', lineFrom);
+        const std::string_view line = nl == std::string_view::npos ? contract.substr(lineFrom) : contract.substr(lineFrom, nl - lineFrom);
+        if (line.size() > 260) {
+            for (const std::string& s : sentences(std::string{line})) addClause(s);
+        } else {
+            addClause(line);
+        }
+        if (nl == std::string_view::npos) break;
+        lineFrom = nl + 1;
+    }
+    return out;
+}
+
 std::string indexOf(const Plan& plan, const std::vector<const WorkItem*>& shown)
 {
+    std::set<std::string> wanted;
+    std::set<std::string> shownDeps;
+    std::set<std::string> shownFiles;
+    for (const WorkItem* item : shown) {
+        for (const std::string& dep : item->deps) shownDeps.insert(dep);
+        for (const std::string& f : item->files) shownFiles.insert(f);
+        for (const std::string& id : identifiersIn(item->card.contract)) wanted.insert(id);
+        for (const std::string& ex : item->card.examples)
+            for (const std::string& id : identifiersIn(ex)) wanted.insert(id);
+        for (const std::string& ac : item->card.acceptance)
+            for (const std::string& id : identifiersIn(ac)) wanted.insert(id);
+    }
+    for (const PlanFile& stub : plan.scaffold)
+        if (shownFiles.contains(stub.path))
+            for (const std::string& id : identifiersIn(stub.content)) wanted.insert(id);
     std::string out;
     for (const WorkItem& item : plan.items) {
         if (std::ranges::any_of(shown, [&](const WorkItem* at) { return at->id == item.id; })) continue;
@@ -118,6 +193,8 @@ std::string indexOf(const Plan& plan, const std::vector<const WorkItem*>& shown)
             return all;
         };
         out += "- " + item.id + " | " + list(item.files) + " | " + list(item.deps) + "\n";
+        if (!item.id.starts_with("test-") && (shownDeps.contains(item.id) || !item.card.contract.empty()))
+            out += calledContractLines(item.card.contract, wanted);
     }
     return out;
 }

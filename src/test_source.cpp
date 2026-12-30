@@ -716,4 +716,143 @@ bool assertsIn(std::string_view text)
     return std::regex_search(text.begin(), text.end(), kAsserts);
 }
 
+std::vector<Refusal> skippedStepRefusals(const std::string& path, std::string_view source)
+{
+    if (!path.ends_with(".js") && !path.ends_with(".mjs") && !path.ends_with(".ts") && !path.ends_with(".jsx") && !path.ends_with(".tsx")) return {};
+    // Mask comments with spaces (keeping newlines) so byte offsets match `source` for `refusalAt`.
+    std::string masked{source};
+    for (std::size_t i = 0; i < masked.size();) {
+        const char c = masked[i], next = i + 1 < masked.size() ? masked[i + 1] : '\0';
+        if (c == '\'' || c == '"' || c == '`') { i = endOfString(source, i); continue; }
+        if (c == '/' && next == '/') {
+            while (i < masked.size() && masked[i] != '\n') masked[i++] = ' ';
+            continue;
+        }
+        if (c == '/' && next == '*') {
+            masked[i++] = ' ';
+            masked[i++] = ' ';
+            while (i < masked.size()) {
+                if (masked[i] == '*' && i + 1 < masked.size() && masked[i + 1] == '/') {
+                    masked[i++] = ' ';
+                    masked[i++] = ' ';
+                    break;
+                }
+                if (masked[i] != '\n') masked[i] = ' ';
+                ++i;
+            }
+            continue;
+        }
+        ++i;
+    }
+
+    const Lines lines{source};
+    const auto skipWs = [](std::string_view s, std::size_t at) {
+        while (at < s.size() && text::isSpace(s[at])) ++at;
+        return at;
+    };
+    const auto balanced = [&](std::string_view s, std::size_t open, char o, char c) -> std::size_t {
+        if (open >= s.size() || s[open] != o) return std::string_view::npos;
+        int depth = 1;
+        for (std::size_t i = open + 1; i < s.size();) {
+            if (s[i] == '\'' || s[i] == '"' || s[i] == '`') { i = endOfString(s, i); continue; }
+            if (s[i] == o) ++depth;
+            else if (s[i] == c && --depth == 0) return i + 1;
+            ++i;
+        }
+        return std::string_view::npos;
+    };
+    const auto hasElseAfter = [&](std::string_view s, std::size_t bodyStart) -> bool {
+        const std::size_t at = skipWs(s, bodyStart);
+        if (at >= s.size()) return false;
+        std::size_t after = std::string_view::npos;
+        if (s[at] == '{') {
+            after = balanced(s, at, '{', '}');
+        } else {
+            // Single-statement `if (x) x.click();`: advance to `;` or `\n` outside strings/parens.
+            int parens = 0;
+            for (std::size_t i = at; i < s.size();) {
+                if (s[i] == '\'' || s[i] == '"' || s[i] == '`') { i = endOfString(s, i); continue; }
+                if (s[i] == '(') ++parens;
+                else if (s[i] == ')' && parens > 0) --parens;
+                else if (parens == 0 && (s[i] == ';' || s[i] == '\n')) { after = i + 1; break; }
+                ++i;
+            }
+        }
+        if (after == std::string_view::npos) return false;
+        const std::size_t next = skipWs(s, after);
+        return s.substr(next).starts_with("else") && (next + 4 >= s.size() || !text::isIdentifier(s[next + 4]));
+    };
+
+    static const std::regex kDomAssign{R"(\b(?:const|let|var)\s+([A-Za-z_$][A-Za-z0-9_$]*)\s*=[^;]*\b(?:querySelector(?:All)?|getElementById|getElementsBy(?:ClassName|TagName))\s*\()"};
+    static const std::regex kDirectOpt{R"(\b(?:querySelector|getElementById)\s*\([^)\n]*\)\s*\?\.\s*(?:click|submit|dispatchEvent)\s*\()"};
+    static const std::regex kIfVar{R"(\bif\s*\(\s*([A-Za-z_$][A-Za-z0-9_$]*)\s*\))"};
+    static const std::regex kOptVar{R"(\b([A-Za-z_$][A-Za-z0-9_$]*)\s*\?\.\s*(click|submit|dispatchEvent)\s*\()"};
+
+    std::vector<Refusal> out;
+    std::set<std::pair<int, std::string>> seen;
+    const auto add = [&](std::size_t offset, std::string match, std::string msg) {
+        Refusal r = refusalAt("skipped-step", path, source, offset, std::move(match), std::move(msg));
+        if (seen.insert({r.line, r.match}).second) out.push_back(std::move(r));
+    };
+
+    for (const TestBlock& test : testsIn(source)) {
+        if (test.from == 0 || test.from > lines.starts.size()) continue;
+        const std::size_t base = lines.starts[test.from - 1];
+        const std::size_t end = test.to < lines.starts.size() ? lines.starts[test.to] : source.size();
+        if (end <= base) continue;
+        const std::string block = masked.substr(base, end - base);
+
+        std::set<std::string> domVars;
+        for (std::sregex_iterator it(block.begin(), block.end(), kDomAssign), stop; it != stop; ++it) domVars.insert((*it)[1].str());
+
+        for (std::sregex_iterator it(block.begin(), block.end(), kDirectOpt), stop; it != stop; ++it) {
+            const std::size_t pos = static_cast<std::size_t>(it->position());
+            add(base + pos, it->str(), path + ": a test silently skips an interaction via optional chaining when no element matches; assert the element exists (or use page.click / page.clickRequired) so a missing control fails the test instead of continuing");
+        }
+
+        const auto varAsserted = [&](const std::string& var) {
+            const std::regex kAssert{"\\b(?:assert(?:\\.[A-Za-z_$]+)?|expect)\\s*\\(\\s*" + var + "\\b"};
+            const std::regex kThrow{"\\bif\\s*\\(\\s*!\\s*" + var + "\\b[^\\n;]*\\bthrow\\b"};
+            return std::regex_search(block, kAssert) || std::regex_search(block, kThrow);
+        };
+
+        for (std::sregex_iterator it(block.begin(), block.end(), kOptVar), stop; it != stop; ++it) {
+            const std::string var = (*it)[1].str();
+            if (!domVars.contains(var) || varAsserted(var)) continue;
+            const std::size_t pos = static_cast<std::size_t>(it->position());
+            add(base + pos, var + "?." + (*it)[2].str(), path + ": a test silently skips '" + var + "." + (*it)[2].str() + "()' via optional chaining when nothing matches; assert '" + var + "' exists (or use page.click / page.clickRequired)");
+        }
+
+        for (std::sregex_iterator it(block.begin(), block.end(), kIfVar), stop; it != stop; ++it) {
+            const std::string var = (*it)[1].str();
+            if (!domVars.contains(var) || varAsserted(var)) continue;
+            const std::size_t pos = static_cast<std::size_t>(it->position());
+            const std::size_t bodyStart = pos + static_cast<std::size_t>(it->length());
+            if (hasElseAfter(block, bodyStart)) continue;
+            // Inspect only this `if` statement's own body for `<var>.(click|submit|dispatchEvent)(`.
+            const std::size_t at = skipWs(block, bodyStart);
+            std::size_t bodyEnd = std::string::npos;
+            if (at < block.size() && block[at] == '{') bodyEnd = balanced(block, at, '{', '}');
+            else {
+                int parens = 0;
+                for (std::size_t i = at; i < block.size();) {
+                    if (block[i] == '\'' || block[i] == '"' || block[i] == '`') { i = endOfString(block, i); continue; }
+                    if (block[i] == '(') ++parens;
+                    else if (block[i] == ')' && parens > 0) --parens;
+                    else if (parens == 0 && (block[i] == ';' || block[i] == '\n')) { bodyEnd = i + 1; break; }
+                    ++i;
+                }
+            }
+            if (bodyEnd == std::string::npos || bodyEnd <= at) continue;
+            const std::string body = block.substr(at, bodyEnd - at);
+            const std::regex kAction{"\\b" + var + "\\s*\\.\\s*(click|submit|dispatchEvent)\\s*\\("};
+            std::smatch m;
+            if (std::regex_search(body, m, kAction)) {
+                add(base + pos, "if (" + var + ") " + var + "." + m[1].str(), path + ": a test guards '" + var + "." + m[1].str() + "()' with 'if (" + var + ")' and no 'else', silently skipping the step when nothing matches; assert '" + var + "' exists (or use page.click / page.clickRequired)");
+            }
+        }
+    }
+    return out;
+}
+
 }  // namespace sub0squad

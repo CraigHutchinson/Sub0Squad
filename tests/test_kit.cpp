@@ -10,6 +10,7 @@
 #include "sub0squad/plan_checks.hpp"
 #include "sub0squad/kit_snapshot.hpp"
 #include "sub0squad/supplied.hpp"
+#include "sub0squad/test_source.hpp"
 #include "sub0squad/triage.hpp"
 #include "sub0squad/verdict.hpp"
 
@@ -925,6 +926,7 @@ void checkCorpus()
                 std::vector<std::string> why;
                 for (const Refusal& r : unsuppliedUses(*kit, file, source)) why.push_back(describe(r));
                 if (const auto page = unpassablePageTest(*plan, file, source)) why.push_back(describe(*page));
+                for (const Refusal& r : skippedStepRefusals(file, source)) why.push_back(describe(r));
                 refusal(name + "/" + file, why);
             }
     }

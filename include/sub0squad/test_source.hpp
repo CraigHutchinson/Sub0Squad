@@ -4,6 +4,8 @@
 /// syntax tree: the canvas's tree names what a file declares, and a hook, a `let page;` or a `describe` body declares nothing. A statement ends where its
 /// indentation closes, so a file that does not parse is still read.
 
+#include "sub0squad/refusal.hpp"
+
 #include <cstddef>
 #include <expected>
 #include <optional>
@@ -59,6 +61,10 @@ struct TestCorrection
 
 /// Whether `text` checks anything, by the words of the test frameworks.
 [[nodiscard]] bool assertsIn(std::string_view text);
+
+/// Refusals (`skipped-step`) for tests that look up a DOM control and silently skip clicking or triggering it when nothing matches
+/// (`if (btn) btn.click()` with no `else`, or `querySelector(...)?.click()`), letting the test continue and misattribute the failure.
+[[nodiscard]] std::vector<Refusal> skippedStepRefusals(const std::string& path, std::string_view source);
 
 /// "" or why `after` may not take the place of `before`, a file in which the test at line `corrected` (`TestBlock::from`) was put right: it declares other tests, or its
 /// setup changes for a test that `mayChange` does not allow, or leaves one that checked something with nothing checked.

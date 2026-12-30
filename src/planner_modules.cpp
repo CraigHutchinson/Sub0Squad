@@ -250,7 +250,8 @@ int planPerModule(PlanningRun& run)
     const auto slugOf = [](const std::string& id) { return moduleSlug(id); };
     const std::string modulePath = kitPtr ? kitPtr->modulePath : std::string{};
     const auto canonicalSrc = [&](const std::string& slug) { return moduleSource(modulePath, slug); };
-    const std::string modSysPrompt = renderPrompt("planner/module-card-system");
+    const std::string modSysPlain = renderPrompt("planner/module-card-system", {{"obligations", false}});
+    const std::string modSysWithObligations = renderPrompt("planner/module-card-system", {{"obligations", true}});
     struct ModuleCards { WorkItem testItem, devItem; std::vector<PlanFile> stubs; };
     std::vector<ModuleCards> authored(design->modules.size());
     std::size_t entryLeaf = entryModule(design->modules, entryFile);   // from the design; only a design with no module that wires anything can lose it to an added one
@@ -350,12 +351,16 @@ int planPerModule(PlanningRun& run)
         for (const auto& o : m.observable) target += "Observable: " + o + "\n";
         if (!m.check.empty()) target += "Check: " + m.check + "\n";
         say("target", std::move(target));
+        bool hasObligations = false;
         {   // the brief's obligations the design gave this module (`Covers:`): its card is where each gets a check, or none does
             std::string owned;
             const std::vector<std::string> ids = coveredIds(m.covers);
             for (const Obligation& o : obligationsOf(designBriefText))
                 if (std::ranges::contains(ids, o.id)) owned += "- " + o.id + ": " + o.text + "\n";
-            if (!owned.empty()) say("obligations", "\n# Obligations it meets\n" + owned);   // which of the brief's they are is what it says: never "as said above"
+            if (!owned.empty()) {
+                hasObligations = true;
+                say("obligations", "\n# Obligations it meets\n" + owned);   // which of the brief's they are is what it says: never "as said above"
+            }
         }
         std::string names = "\nKit: " + kitId + "\nTest id: " + testId + "\nDev id: " + devId + "\nTest file: " + testFile + "\nSource file: " +
                  (!isEntry ? srcFile
@@ -369,6 +374,31 @@ int planPerModule(PlanningRun& run)
         say("names", std::move(names));
         if (kitPtr)
             if (const std::string supplied = suppliedView(*kitPtr, SuppliedDetail::signatures, kSuppliedRoom); !supplied.empty()) say("supplied", supplied + "\n");
+        std::string upstreamContracts;
+        {
+            std::vector<std::string> leafIds;
+            for (const auto& leaf : design->modules) leafIds.push_back(leaf.id);
+            std::set<std::size_t> around;
+            if (!reviewNotes.empty()) {
+                std::string allNotes;
+                for (const auto& note : reviewNotes) allNotes += "- " + note + "\n";
+                around = leavesNamed(allNotes, leafIds);
+            }
+            for (std::size_t j = 0; j < design->modules.size(); ++j) {
+                const bool neededByMe = std::ranges::find(m.needs, design->modules[j].id) != m.needs.end() ||
+                                        std::ranges::contains(testDeps, "dev-" + slugOf(design->modules[j].id));
+                const bool needsMe = !reviewNotes.empty() && std::ranges::find(design->modules[j].needs, m.id) != design->modules[j].needs.end();
+                if (neededByMe || needsMe) around.insert(j);
+            }
+            around.erase(idx);
+            std::string others;
+            for (const std::size_t j : around)
+                if (const WorkItem* other = cardOf(j)) others += "## " + other->id + "\n" + other->card.contract + "\n";
+            if (!others.empty()) {
+                if (reviewNotes.empty()) upstreamContracts = "\n# Upstream Module Contracts\n" + others;
+                else say("neighbours", "\n# Contracts you must agree with\n" + others, true);
+            }
+        }
         if (!reviewNotes.empty()) {   // a revision amends its own earlier cards; authored afresh it repeats what the design says and drops the finding
             std::string previous, findings;
             {
@@ -376,23 +406,19 @@ int planPerModule(PlanningRun& run)
                 if (!authored[idx].devItem.id.empty()) previous = cardsText({&authored[idx].testItem, &authored[idx].devItem}, authored[idx].stubs);
             }
             for (const auto& note : reviewNotes) findings += "- " + note + "\n";
-            // The author is answerable for agreeing with the cards around it, so it is shown them: what it calls, what calls it and what the findings name.
-            std::vector<std::string> leafIds;
-            for (const auto& leaf : design->modules) leafIds.push_back(leaf.id);
-            std::set<std::size_t> around = leavesNamed(findings, leafIds);
-            for (std::size_t j = 0; j < design->modules.size(); ++j)
-                if (std::ranges::find(m.needs, design->modules[j].id) != m.needs.end() || std::ranges::find(design->modules[j].needs, m.id) != design->modules[j].needs.end()) around.insert(j);
-            around.erase(idx);
-            std::string others;
-            for (const std::size_t j : around)
-                if (const WorkItem* other = cardOf(j)) others += "## " + other->id + "\n" + other->card.contract + "\n";
-            if (!others.empty()) say("neighbours", "\n# Contracts you must agree with\n" + others, true);
             say("revision", "\n" + renderPrompt("planner/revision", {{"previous", previous}, {"findings", findings}, {"edits", run.policy.edits() && revising}}) + "\n");
         }
         // Fitted like any other turn, and recorded. Nothing here can give way: a request past the window is refused by the engine client, and says so.
+        const std::string& modSysPrompt = hasObligations ? modSysWithObligations : modSysPlain;
         const agent::TokenScale scale = agent::tokenScale(*engine, {}, dir);
         const std::string system = mayRead ? modSysPrompt + "\n" + agent::howToAsk(mayRead->as({.role = agent::ContextRole::cardAuthor, .item = m.id})) : modSysPrompt;
         const ReviewRoom room = reviewRoom(*engine, system, scale);
+        std::string baseUser;
+        if (!upstreamContracts.empty()) {
+            const Composed baseComposed = compose(asked, room.cheap, [&](std::string_view t) { return scale.tokens(t); });
+            for (const std::string& text : baseComposed.texts) baseUser += text;
+            say("neighbours", upstreamContracts, true);
+        }
         const Composed composed = compose(std::move(asked), room.cheap, [&](std::string_view t) { return scale.tokens(t); });
         std::string mUser;
         for (const std::string& text : composed.texts) mUser += text;
@@ -431,8 +457,35 @@ int planPerModule(PlanningRun& run)
                                             + rawJson.substr(arrOpen + 1, arrClose - arrOpen - 1) + "]}";
                 parsed = Plan::read(itemsRead);
                 if (!parsed) return std::unexpected(parsed.error());
-                if (parsed->items.size() != 2) return std::unexpected(std::string{"expected 2 items"});
                 given = cardFieldsGiven(itemsRead);
+                if (parsed->items.size() != 2) {
+                    // Match by id/role to report exactly which expected item is missing, duplicated, or extra.
+                    std::vector<std::string> seenIds, duplicates, extra;
+                    std::map<std::string, int> counts;
+                    int testCount = 0, devCount = 0;
+                    for (const WorkItem& it : parsed->items) {
+                        seenIds.push_back(it.id.empty() ? "(unnamed)" : it.id);
+                        if (!it.id.empty() && ++counts[it.id] == 2) duplicates.push_back(it.id);
+                        if (it.id == testId || workOf(it) == Work::tests) ++testCount;
+                        else if (it.id == devId || workOf(it) == Work::code) ++devCount;
+                        if (!it.id.empty() && it.id != testId && it.id != devId) extra.push_back(it.id);
+                    }
+                    std::string detail;
+                    const auto addPart = [&](std::string_view label, const std::vector<std::string>& list) {
+                        if (list.empty()) return;
+                        if (!detail.empty()) detail += "; ";
+                        detail += label;
+                        for (std::size_t i = 0; i < list.size(); ++i) detail += (i ? ", " : "") + ("'" + list[i] + "'");
+                    };
+                    std::vector<std::string> missing;
+                    if (testCount == 0) missing.push_back(testId);
+                    if (devCount == 0) missing.push_back(devId);
+                    addPart("missing ", missing);
+                    addPart("duplicate ", duplicates);
+                    addPart("extra ", extra);
+                    if (detail.empty()) addPart("got ", seenIds);
+                    return std::unexpected(std::format("expected 2 items ({} and {}), got {}: {}", testId, devId, parsed->items.size(), detail));
+                }
             }
             given.resize(2);
             WorkItem& ti = parsed->items[0];
@@ -547,9 +600,14 @@ int planPerModule(PlanningRun& run)
             authored[idx] = std::move(cards);
         };
         // Cards authored for this very request are on disk: a planning job run again pays only for the modules that failed.
-        const fs::path kept = dir / "planner" / "cards" / (slug + "-" + std::to_string(std::hash<std::string>{}(system + mUser)) + ".md");
-        if (reviewNotes.empty() && fs::exists(kept))
-            if (const std::string before = slurp(kept); auto cards = cardsFrom(before, true)) { keep(std::move(*cards)); out.lacks = missingIn(before); return done(); }
+        const auto keptFor = [&](const std::string& userText) { return dir / "planner" / "cards" / (slug + "-" + std::to_string(std::hash<std::string>{}(system + userText)) + ".md"); };
+        const fs::path kept = keptFor(mUser);
+        const auto tryKept = [&](const fs::path& file) {
+            if (!fs::exists(file)) return false;
+            if (const std::string before = slurp(file); auto cards = cardsFrom(before, true)) { keep(std::move(*cards)); out.lacks = missingIn(before); return true; }
+            return false;
+        };
+        if (reviewNotes.empty() && (tryKept(kept) || (!baseUser.empty() && tryKept(keptFor(baseUser))))) return done();
         std::string err, refused;
         int timesRefused = 0;
         bool hollowAsked = false;
@@ -837,9 +895,17 @@ int planPerModule(PlanningRun& run)
         finalPlan = *run.takenUp.plan;   // `reviewModulePlan` adopts it, once the modules its rounds added are known
     } else {
         beginAuthoring(run);
+        const bool deferEntry = design->modules.size() > 1 && !entryFile.empty() && entryLeaf < design->modules.size();
         std::vector<std::pair<std::size_t, std::vector<std::string>>> initialBatch;
-        for (std::size_t i = 0; i < design->modules.size(); ++i) initialBatch.push_back({i, {}});
-        const std::vector<ModuleRevision> made = runBatch(initialBatch);
+        for (std::size_t i = 0; i < design->modules.size(); ++i)
+            if (!deferEntry || i != entryLeaf) initialBatch.push_back({i, {}});
+        std::vector<ModuleRevision> made = runBatch(initialBatch);
+        if (deferEntry && !agent::providerStopped()) {
+            // Author the entry/integrator after the modules it wires so it reads their finished contracts on its first pass;
+            // still run even if an earlier module failed so a single failure never stops other cards from being authored and kept.
+            std::vector<ModuleRevision> entryMade = runBatch({{entryLeaf, {}}});
+            made.push_back(std::move(entryMade.front()));
+        }
         if (!std::ranges::all_of(made, &ModuleRevision::written)) { record(false, totalCalls); return 1; }
         finalPlan = assemble();
         noteStubWriters();

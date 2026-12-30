@@ -63,7 +63,7 @@ class TapResult(unittest.TestResult):
         super().addSuccess(test)
         self.n += 1
         self.passed += 1
-        print("ok %d - %s" % (self.n, self._name(test)))
+        print("ok %d - %s" % (self.n, self._name(test)), flush=True)
 
     def _bad(self, test, err):
         self.n += 1
@@ -77,7 +77,7 @@ class TapResult(unittest.TestResult):
         frames = [f for f in traceback.extract_tb(err[2]) if os.path.basename(f.filename) == os.path.basename(self.path)]
         if frames:
             print("  location: '%s:%d'" % (self.path, frames[-1].lineno))
-        print("  ...")
+        print("  ...", flush=True)
 
     def addFailure(self, test, err):
         super().addFailure(test, err)
@@ -99,7 +99,7 @@ def main(path, timeout=0):
         traceback.print_exc()
         return 1
     suite = unittest.defaultTestLoader.loadTestsFromModule(module)
-    print("TAP version 13")
+    print("TAP version 13", flush=True)
     result = TapResult(path, timeout)
     suite.run(result)
     print("1..%d\n# tests %d\n# pass %d\n# fail %d" % (result.n, result.n, result.passed, result.failed))

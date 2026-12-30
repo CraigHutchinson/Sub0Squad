@@ -1,3 +1,3 @@
-Plan a modular 3D browser application using vendored offline ThreeJS (`vendor/three.module.min.js`).
-Use sculpted procedural geometry (displaced rocks/terrain, composite silhouettes, varied materials, 3D particle scatter) instead of bare primitives.
-Support `?stage=<n>` when there are multiple stages so each environment can be visually inspected directly.
+Plan a modular 3D browser app with vendored offline ThreeJS (`vendor/three.module.min.js`).
+Match geometry to the design: sculpted procedural geometry for natural terrain/organic forms, clean geometry where designed.
+Support `?stage=<n>` only when the design has multiple stages.

@@ -138,6 +138,8 @@ struct AcceptanceParams
 struct WallParams
 {
     int agentLlm = 10800, agentOther = 120, gate = 120, architectLlm = 5400, architectOther = 120, reviewLlm = 1800, reviewOther = 120;
+    std::string gateBudget = "fixed";   ///< fixed | scaled: when scaled, a gate whose tests keep finishing before timing out scales once up to `gateMax`
+    int gateMax = 300;                  ///< ceiling in seconds for `gateBudget = scaled`
     bool operator==(const WallParams&) const = default;
 };
 

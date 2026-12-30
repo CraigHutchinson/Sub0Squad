@@ -318,7 +318,12 @@ int main()
     census("enhancer.rubric-cpp-qt-app", "constant", renderPrompt("enhancer/rubric-cpp-qt-app"));
     census("enhancer.rubric-default", "constant", renderPrompt("enhancer/rubric-default"));
 
-    census("planner.module-card-system", "constant", renderPrompt("planner/module-card-system"));
+    const std::string modPlain = renderPrompt("planner/module-card-system", {{"obligations", false}});
+    const std::string modObl = renderPrompt("planner/module-card-system", {{"obligations", true}});
+    CHECK(!modPlain.contains("# Obligations it meets") && modObl.contains("# Obligations it meets"));
+    CHECK(modPlain.contains("copies them onto") && !modPlain.contains("gives `test-<slug>` the same two"));
+    census("planner.module-card-system", "constant", modPlain);
+    census("planner.module-card-system", "obligations", modObl);
     census("planner.asked-of-module", "one", renderPrompt("planner/asked-of-module", {{"reader", "dev-a"}, {"what", "STEP, in units"}}));
     census("planner.revision", "one", renderPrompt("planner/revision", {{"previous", "## dev-a\ncontract: f() returns 1\n"}, {"findings", "- [interface] add g()\n"}, {"edits", false}}));
     census("planner.revision", "edits", renderPrompt("planner/revision", {{"previous", "## dev-a\ncontract: f() returns 1\n"}, {"findings", "- [interface] add g()\n"}, {"edits", true}}));

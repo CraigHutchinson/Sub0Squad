@@ -35,8 +35,15 @@ struct GateRequest
     std::optional<std::filesystem::path> candidateDir{};   ///< precheck only: files not yet the attempt's output
     bool partial = false;   ///< precheck only: a file still being written in sections
     std::chrono::milliseconds budget{110'000};           ///< what the caller can wait; the job passes its wall minus 10 s
+    bool scaleBudget = false;                            ///< when true and tests kept finishing before timing out, scale once from measured per-test time up to `maxBudget`
+    std::chrono::milliseconds maxBudget{0};              ///< ceiling for `scaleBudget`; 0 disables scaling
     std::filesystem::path runDir{};                      ///< where the job's `result.json` goes; empty: none
 };
+
+/// Structural budget for a suite that timed out while tests kept finishing (`ran > 0 && declaredTests > ran`): measured time per test times declared tests with
+/// headroom, clamped to `[currentBudget, maxBudget]`. Returns 0 when the run hung (`ran == 0`), finished all declared tests, or cannot grow further.
+[[nodiscard]] std::chrono::milliseconds scaledGateBudget(const RunReport& report, int declaredTests, std::chrono::milliseconds currentBudget,
+                                                         std::chrono::milliseconds maxBudget);
 
 struct GateOutcome
 {

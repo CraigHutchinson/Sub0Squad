@@ -32,6 +32,7 @@
 #include "sub0squad/review.hpp"
 #include "sub0squad/sandbox.hpp"
 #include "sub0squad/surface.hpp"
+#include "sub0squad/test_source.hpp"
 #include "sub0squad/verdict.hpp"
 
 #include <algorithm>
@@ -578,6 +579,7 @@ void gate(const GateRequest& req, GateOutcome& out, std::unique_ptr<Loaded>& l, 
             files += file + '\0' + source + '\0';
             if (auto page = unpassablePageTest(l->plan, file, source)) refused.refusals.push_back(std::move(*page));
             for (auto& r : unsuppliedUses(l->kit, file, source)) refused.refusals.push_back(std::move(r));
+            for (auto& r : skippedStepRefusals(file, source)) refused.refusals.push_back(std::move(r));
         }
         refused.filesId = sub0canvas::contentId(files);
         const std::string concerns = readArtefact(req.workflowDir, artefact::concerns, {req.itemId, req.attempt});
@@ -661,6 +663,18 @@ void gate(const GateRequest& req, GateOutcome& out, std::unique_ptr<Loaded>& l, 
         if (!now.missing.empty()) {
             seen.scope = std::move(now.missing);
             return done();
+        }
+        if (req.scaleBudget && req.maxBudget > req.budget && now.run && now.run->timedOut && now.precheck.empty()) {
+            int declared = 0;
+            for (const std::string& t : item.gate.tests) declared += static_cast<int>(testsIn(slurp(ws.root / t)).size());
+            const auto nextBudget = scaledGateBudget(*now.run, declared, req.budget, req.maxBudget);
+            if (nextBudget > req.budget) {
+                RunRequest extended = run;
+                extended.deadline = Deadline{nextBudget};
+                Observed again = observeWorkspace(*l->runner, extended, {});
+                took.run += again.runMs;
+                if (again.run) now.run = std::move(again.run);
+            }
         }
         observed.precheck = std::move(now.precheck);
         observed.run = std::move(now.run);
@@ -1163,6 +1177,18 @@ std::expected<bool, std::string> restoreValidated(const fs::path& workflowDir, c
     return true;
 }
 
+std::chrono::milliseconds scaledGateBudget(const RunReport& report, int declaredTests, std::chrono::milliseconds currentBudget, std::chrono::milliseconds maxBudget)
+{
+    if (!report.timedOut || maxBudget <= currentBudget || currentBudget.count() <= 0) return std::chrono::milliseconds{0};
+    const int ran = report.leafCount();
+    if (ran <= 0 || declaredTests <= ran) return std::chrono::milliseconds{0};
+    const std::int64_t tookMs = report.took.count() > 0 ? report.took.count() : currentBudget.count();
+    const std::int64_t perTestMs = std::max<std::int64_t>(1, (tookMs + ran - 1) / ran);
+    const std::int64_t neededMs = perTestMs * declaredTests * 3 / 2;
+    const auto clamped = std::min(maxBudget, std::chrono::milliseconds{neededMs});
+    return clamped > currentBudget ? clamped : std::chrono::milliseconds{0};
+}
+
 int runKitGate(const std::vector<std::string>& args)
 {
     GateRequest req;
@@ -1173,9 +1199,11 @@ int runKitGate(const std::vector<std::string>& args)
     req.ratchet = jobArg(args, "ratchet") == "1";
     req.accepted = jobArg(args, "accepted") == "1";
     if (const std::string budget = jobArg(args, "budget-ms"); !budget.empty()) req.budget = milliseconds{std::atoll(budget.c_str())};
+    req.scaleBudget = jobArg(args, "scale-budget") == "1";
+    if (const std::string cap = jobArg(args, "max-budget-ms"); !cap.empty()) req.maxBudget = milliseconds{std::atoll(cap.c_str())};
     req.runDir = sub0platform::getEnvironment("SUB0SQUAD_RUN_DIR").value_or("");
     if (req.workflowDir.empty() || req.itemId.empty()) {
-        std::println("usage: sub0squad kit-gate --workflow-dir D --item I --attempt N [--no-publish 1] [--ratchet 1] [--accepted 1] [--budget-ms B]");
+        std::println("usage: sub0squad kit-gate --workflow-dir D --item I --attempt N [--no-publish 1] [--ratchet 1] [--accepted 1] [--budget-ms B] [--scale-budget 1] [--max-budget-ms M]");
         return 1;
     }
     const GateOutcome out = runGate(req);

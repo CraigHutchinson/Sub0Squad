@@ -2,6 +2,7 @@
 // recorded gates of one real-browser run (tests/data/gate-replay), and the old gate's own fixtures, judged with the meaning of its exit code.
 #include "check.hpp"
 #include "sub0squad/mends.hpp"
+#include "sub0squad/test_source.hpp"
 #include "sub0squad/verdict.hpp"
 
 #include <algorithm>
@@ -1104,6 +1105,52 @@ void impossibleTestsAreRefused()
         CHECK(run("1 !== 2", std::string{"test('t1', () => { "} + holds + " });\n").outcome == Outcome::pass);
 }
 
+void skippedStepsAreRefused()
+{
+    // Emberwake's restart test: looks up restartBtn, clicks only `if (restartBtn)`, and asserts score === 0 without failing on missing button.
+    const std::string emberwakeRestart =
+        "it('pause sets phase to paused, resume returns to playing, restart resets score', async () => {\n"
+        "  const menuContainer = document.getElementById('menu-container');\n"
+        "  const resumeBtn = menuContainer.querySelector('[data-action=\"resume\"]');\n"
+        "  if (resumeBtn) {\n"
+        "    resumeBtn.click();\n"
+        "  } else {\n"
+        "    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));\n"
+        "  }\n"
+        "  const restartBtn = menuContainer.querySelector('[data-action=\"restart\"]') ||\n"
+        "    Array.from(menuContainer.querySelectorAll('button')).find(b => b.textContent.includes('restart'));\n"
+        "  if (restartBtn) {\n"
+        "    restartBtn.click();\n"
+        "  }\n"
+        "  assert.equal(gameState.score, 0);\n"
+        "});\n";
+    const auto found = skippedStepRefusals("tests/app-index.test.mjs", emberwakeRestart);
+    CHECK_EQ(found.size(), std::size_t{1});
+    if (!found.empty()) {
+        CHECK(found[0].rule == "skipped-step" && found[0].match.contains("restartBtn") && !found[0].match.contains("resumeBtn"));
+    }
+
+    // Optional chaining directly on a DOM lookup or DOM variable without asserting it exists is also refused.
+    const std::string optChain =
+        "test('clicks button', () => {\n"
+        "  document.querySelector('#go')?.click();\n"
+        "  const startBtn = document.getElementById('start');\n"
+        "  startBtn?.click();\n"
+        "  assert.ok(true);\n"
+        "});\n";
+    CHECK_EQ(skippedStepRefusals("tests/a.test.mjs", optChain).size(), std::size_t{2});
+
+    // When the element is asserted to exist or has an `else` fallback, it is NOT refused.
+    const std::string safe =
+        "test('asserts button before clicking', () => {\n"
+        "  const restartBtn = document.querySelector('[data-action=\"restart\"]');\n"
+        "  assert.ok(restartBtn, 'restart button must exist');\n"
+        "  if (restartBtn) { restartBtn.click(); }\n"
+        "  assert.equal(gameState.score, 0);\n"
+        "});\n";
+    CHECK(skippedStepRefusals("tests/safe.test.mjs", safe).empty());
+}
+
 }  // namespace
 
 int main()
@@ -1121,5 +1168,6 @@ int main()
     firstCauseIsTheUnwrittenSection();
     stubRejectsBrokenTests();
     impossibleTestsAreRefused();
+    skippedStepsAreRefused();
     return finish();
 }
