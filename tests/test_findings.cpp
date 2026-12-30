@@ -17,7 +17,7 @@ namespace {
 
 const Mark kTest{MarkKind::testId, "abc"};
 const Mark kReplaced{MarkKind::testId, "def"};
-const std::vector<Mark> kMatter{kTest, {MarkKind::statement, "n a1 wrong"}, {MarkKind::span, "as the card says"}};   // a subject for every kind of evidence
+const std::vector<Mark> kMatter{kTest, {MarkKind::statement, "n a1 wrong"}, {MarkKind::span, "as the card says"}, {MarkKind::planRule, "card-budget | dev-a |"}};   // a subject for every kind of evidence
 
 /// The subject `evidence` is about, of a matter raised with `kMatter` as the finding `F1`.
 Mark subjectOf(const EvidenceWord& evidence) { return evidence.whole ? markOf("F1") : *std::ranges::find(kMatter, evidence.about, &Mark::kind); }

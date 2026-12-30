@@ -897,10 +897,11 @@ std::string openPlanFindings(const std::filesystem::path& workflowDir)
         std::string item = "brief";
         for (const auto& [name, ground] : raised.grounds)
             if (name.starts_with("card-line/") && name != "card-line/brief") item = name.substr(10);
+        if (const auto rule = std::ranges::find(raised.marks, MarkKind::planRule, &Mark::kind); rule != raised.marks.end()) item = rule->value.substr(0, rule->value.find(' '));   // a check of the harness is told by its name
         const std::string_view was = record.disposition == Disposition::registered ? "noted" : record.carriedBy ? "given to its author with the plan" : "to be put right";
         out += std::format("- `{}` ({}, {}): {}\n", item, record.id, was, raised.text);
     }
-    return out.empty() ? out : "\n## Open plan findings\n\nThe plan review raised these, and nothing on record says that they are settled:\n" + out;
+    return out.empty() ? out : "\n## Open plan findings\n\nThe plan review and the checks of the plan raised these, and nothing on record says that they are settled:\n" + out;
 }
 
 }  // namespace

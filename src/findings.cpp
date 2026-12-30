@@ -23,10 +23,11 @@ constexpr SubjectWord kSubjects[] = {
     {"test-id", MarkKind::testId, MarkKind::test},             // a test, by what it does; by its name where its file does not show it
     {"statement-id", MarkKind::statement, std::nullopt, true},   // a statement of the node's contract, or the work as a whole
     {"quoted-span", MarkKind::span, std::nullopt, true},         // the words of a card or the brief, or the text as a whole
+    {"plan-rule", MarkKind::planRule},                           // a check of the plan, on the items it failed for
 };
 
 struct RaiserWord { std::string_view name; };
-constexpr RaiserWord kRaisers[] = {{"gate"}, {"author"}, {"tests-author"}, {"reviewer"}, {"plan-reviewer"}, {"visual-reviewer"}, {"validator"}};
+constexpr RaiserWord kRaisers[] = {{"gate"}, {"author"}, {"tests-author"}, {"reviewer"}, {"plan-reviewer"}, {"visual-reviewer"}, {"validator"}, {"harness"}};
 
 struct GroundWord { std::string_view name; bool measured = false; };
 constexpr GroundWord kGrounds[] = {
@@ -52,6 +53,7 @@ constexpr EvidenceWord kEvidence[] = {
     {"ruled-test-replaced", MarkKind::testId, "gate", "gate", true},          // the test a ruling put in its place passed
     {"statement-met", MarkKind::statement, "reviewer", "reviewer"},           // a later review found the statement met
     {"raiser-resolved", MarkKind::finding, "plan-reviewer", "plan-reviewer", false, true},   // its reviewer, asked by its id, says the plan no longer has it
+    {"check-passed", MarkKind::planRule, "harness", "harness"},               // the same check passed on the same items
     {"carried-resolved", MarkKind::finding, "reviewer", "reviewer", false, true, true},      // the review of the node that carried it says so of the work
 };
 
@@ -89,6 +91,7 @@ std::string_view kindName(MarkKind kind)
         case MarkKind::test: return "test";
         case MarkKind::values: return "values";
         case MarkKind::statement: return "statement";
+        case MarkKind::planRule: return "plan-rule";
         case MarkKind::span: return "span";
         case MarkKind::fingerprint: return "fingerprint";
     }
@@ -262,7 +265,7 @@ std::optional<FindingRefusal> refusalOf(const FindingType& type, const FindingRe
         }
         case FindingEvent::withdraw:
             if (ended) return noSuchStep(record, "withdrawn");
-            if (entry.by.role == "harness") {
+            if (entry.by.role == "harness" && (!entry.closing.empty() || !mayTakeBack(type, record, entry.by))) {
                 if (entry.closing != kFixedByHarness && entry.closing != kNotTaken) return FindingRefusal{3, "the harness withdraws only what it sets itself, and says so"};
                 if (entry.text.empty() || entry.evidence.empty()) return FindingRefusal{3, "the harness cites the rule or the refusal that nobody can answer it against"};
                 return std::nullopt;

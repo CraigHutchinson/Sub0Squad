@@ -232,6 +232,25 @@ bool PlanFindings::sameCards(const PlanFinding& finding, const Plan& other) cons
     return !to.holders.empty() && std::ranges::all_of(to.holders, [&](std::size_t i) { return cardsOf(other, modules_[i]) == cardsOf(*plan_, modules_[i]); });
 }
 
+HolderAnswer answerOf(const std::string& id, const std::vector<std::size_t>& modules, const std::vector<ModuleRevision>& revisions, const std::vector<std::string>& ids,
+                      const std::function<bool(std::size_t)>& differs)
+{
+    using enum HolderAnswer::Kind;
+    std::vector<const ModuleRevision*> of;
+    for (const ModuleRevision& revision : revisions)
+        if (std::ranges::contains(modules, revision.module)) of.push_back(&revision);
+    if (!of.empty() && std::ranges::all_of(of, [](const ModuleRevision* r) { return !r->refused.empty(); })) return {refused, of.front()->refused};
+    for (const ModuleRevision* revision : of)
+        for (const FindingDispute& dispute : revision->disputes) {
+            if (dispute.id != id) continue;
+            HolderAnswer out{disputed, dispute.why};
+            if (const auto whose = leavesForFinding(dispute.whose, ids); whose.size() == 1 && !std::ranges::contains(modules, whose.front())) out.whose = Actor{"contract-owner", ids[whose.front()]};
+            return out;
+        }
+    if (std::ranges::none_of(of, &ModuleRevision::written)) return {};
+    return {std::ranges::any_of(modules, differs) ? changed : same};
+}
+
 // ---- A review's reply -------------------------------------------------------------------------------------------------------------------------------------
 
 void PlanFindings::take(PlanReply& reply, int round, const std::string& call, const std::vector<std::string>& asked)
@@ -475,30 +494,25 @@ void PlanFindings::answered(int round, const PlanHandOff& asked, const std::vect
         if (ruling != history.rend()) tell(id, step, entry(FindingEvent::amend, ruling->entry.by, "the cards were written again to it", {planKey}, asked.finding));
         return;
     }
-    std::vector<const ModuleRevision*> of;
-    for (const ModuleRevision& revision : revisions)
-        if (std::ranges::contains(asked.modules, revision.module)) of.push_back(&revision);
-    if (!of.empty() && std::ranges::all_of(of, [](const ModuleRevision* r) { return !r->refused.empty(); })) {
-        FindingEntry fixed = entry(FindingEvent::withdraw, kHarness, of.front()->refused, {planKey}, asked.finding);
-        fixed.closing = kFixedByHarness;
-        tell(id, step, std::move(fixed));
-        std::println(stderr, "llm-planner: plan-review: {} {} is overruled: its revision was refused twice by the harness: {}", asked.finding.category, asked.finding.item, of.front()->refused);
-        return;
-    }
-    for (const ModuleRevision* revision : of)
-        for (const FindingDispute& dispute : revision->disputes) {
-            if (dispute.id != id) continue;
-            FindingEntry back = entry(FindingEvent::giveBack, asked.holder, dispute.why, {}, asked.finding);
-            if (const auto whose = leavesForFinding(dispute.whose, modules_); whose.size() == 1 && !std::ranges::contains(asked.modules, whose.front()))
-                back.to = Actor{"contract-owner", modules_[whose.front()]};
+    const HolderAnswer answer = answerOf(id, asked.modules, revisions, modules_, [&](std::size_t i) { return cardsOf(were, modules_[i]) != cardsOf(*plan_, modules_[i]); });
+    switch (modules_.empty() ? (were.toJson() != plan_->toJson() ? HolderAnswer::Kind::changed : HolderAnswer::Kind::same) : answer.kind) {
+        case HolderAnswer::Kind::none: return;
+        case HolderAnswer::Kind::refused: {
+            FindingEntry fixed = entry(FindingEvent::withdraw, kHarness, answer.why, {planKey}, asked.finding);
+            fixed.closing = kFixedByHarness;
+            tell(id, step, std::move(fixed));
+            std::println(stderr, "llm-planner: plan-review: {} {} is overruled: its revision was refused twice by the harness: {}", asked.finding.category, asked.finding.item, answer.why);
+            return;
+        }
+        case HolderAnswer::Kind::disputed: {
+            FindingEntry back = entry(FindingEvent::giveBack, asked.holder, answer.why, {}, asked.finding);
+            back.to = answer.whose;
             tell(id, step, std::move(back));
             return;
         }
-    if (!modules_.empty() && std::ranges::none_of(of, &ModuleRevision::written)) return;   // no answer came: it is still asked
-    const bool changed = modules_.empty() ? were.toJson() != plan_->toJson()
-                                          : std::ranges::any_of(asked.modules, [&](std::size_t i) { return cardsOf(were, modules_[i]) != cardsOf(*plan_, modules_[i]); });
-    tell(id, step, changed ? entry(FindingEvent::check, asked.holder, "the card was written again", {planKey}, asked.finding)
-                           : entry(FindingEvent::giveBack, asked.holder, "the card was left as it was", {}, asked.finding));
+        case HolderAnswer::Kind::changed: tell(id, step, entry(FindingEvent::check, asked.holder, "the card was written again", {planKey}, asked.finding)); return;
+        case HolderAnswer::Kind::same: tell(id, step, entry(FindingEvent::giveBack, asked.holder, "the card was left as it was", {}, asked.finding)); return;
+    }
 }
 
 bool PlanFindings::acted(int round) const

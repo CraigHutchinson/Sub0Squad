@@ -1109,7 +1109,9 @@ bool advanceJobStep(const WorkflowRecord& wf, const Mine& mine, const WorkflowSe
         s.argv = {st.exe, command};
         const std::string engineArg = engine ? engine->toArg() : std::string{};
         for (const auto& a : p.args) s.argv.push_back(substituted(a, wf, engineArg));
-        if (const std::string policy = wf.spec.process.findings.toArg(); command == "llm-planner" && !policy.empty()) s.argv.insert(s.argv.end(), {"--findings", policy});
+        if (command == "llm-planner")   // the settings that are not at their default
+            for (const auto& [flag, policy] : {std::pair{"--findings", wf.spec.process.findings.toArg()}, std::pair{"--context", wf.spec.process.context.toArg()}})
+                if (!policy.empty()) s.argv.insert(s.argv.end(), {flag, policy});
         if (command == "kit-integrate") s.argv.insert(s.argv.end(), {"--budget-ms", budgetArg(p.wallSeconds)});
         if (engine) {
             s.leaseResource = engine->endpoint;

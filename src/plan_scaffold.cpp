@@ -39,7 +39,16 @@ namespace fs = std::filesystem;
     return text;
 }
 
-[[nodiscard]] std::string checkCppInterface(const KitManifest& kit, const Plan& plan, const IRunner& runner)
+/// The stubs of `plan` that `fault` names: whoever writes one of them puts it right.
+[[nodiscard]] std::vector<std::string> filesIn(const Plan& plan, std::string_view fault)
+{
+    std::vector<std::string> out;
+    for (const PlanFile& f : plan.scaffold)
+        if (fault.contains(f.path) || fault.contains(fs::path{f.path}.filename().string())) out.push_back(f.path);
+    return out;
+}
+
+[[nodiscard]] PlanProblems checkCppInterface(const KitManifest& kit, const Plan& plan, const IRunner& runner)
 {
     const CheckDirectory scratch;
     RunRequest req = scaffoldWorkspace(kit, plan, scratch.path());
@@ -48,21 +57,25 @@ namespace fs = std::filesystem;
     std::vector<std::string> units;
     for (const auto& f : plan.scaffold)
         if (fs::path(f.path).extension() == ".cpp") units.push_back(f.path);
-    std::string bad;
+    PlanProblems bad;
     for (const CheckFault& f : runner.check(req, units, false))
-        bad += "the scaffold file '" + f.file + "' does not compile (a stub ignores its parameters: leave them unnamed, for example `double evaluate(const std::string&)`, and never use a name the stub does not read):\n" + f.excerpt;
+        bad.push_back({"stub-compile", {}, {f.file}, "the scaffold file '" + f.file + "' does not compile (a stub ignores its parameters: leave them unnamed, for example `double evaluate(const std::string&)`, and never use a name the stub does not read):\n" +
+                                                         namedFrom(req.ws.root, f.excerpt)});
     // The stubs must LINK as the build links them (every src/*.cpp with src/main.cpp): a function the headers declare that no stub defines would fail every
     // tester's build with an undefined reference, and nobody could pass (the first supplied-plan run: `calc::run` was declared and called, never defined).
     const bool hasMain = std::any_of(plan.scaffold.begin(), plan.scaffold.end(), [](const PlanFile& f) { return f.path == "src/main.cpp"; });
     if (bad.empty() && hasMain)
-        if (const std::string fault = runner.linkFault(req, units); !fault.empty())
-            bad += "the scaffold stubs do not link together (as src/main.cpp with the other src files): every function a header declares and a stub or main calls needs a stub body in some src file (main.cpp itself defines only main):\n" + fault;
-    return namedFrom(req.ws.root, std::move(bad));
+        if (const std::string fault = namedFrom(req.ws.root, runner.linkFault(req, units)); !fault.empty()) {
+            std::vector<std::string> named = filesIn(plan, fault);
+            if (named.empty()) named.emplace_back("src/main.cpp");
+            bad.push_back({"stubs-link", {}, std::move(named), "the scaffold stubs do not link together (as src/main.cpp with the other src files): every function a header declares and a stub or main calls needs a stub body in some src file (main.cpp itself defines only main):\n" + fault});
+        }
+    return bad;
 }
 
-[[nodiscard]] std::string checkWebScaffold(const KitManifest& kit, const Plan& plan, const IRunner& runner)
+[[nodiscard]] PlanProblems checkWebScaffold(const KitManifest& kit, const Plan& plan, const IRunner& runner)
 {
-    if (std::string missing = checkWebModules(plan); !missing.empty() || plan.scaffold.empty()) return missing;
+    if (PlanProblems missing = checkWebModules(plan); !missing.empty() || plan.scaffold.empty()) return missing;
     const CheckDirectory scratch;
     RunRequest req = scaffoldWorkspace(kit, plan, scratch.path());
     req.ws.scratch.clear();
@@ -70,29 +83,30 @@ namespace fs = std::filesystem;
     std::vector<std::string> stubs;
     for (const auto& f : plan.scaffold)
         if (f.path.ends_with(".js") || f.path.ends_with(".mjs")) stubs.push_back(f.path);
-    std::string broken;
-    for (const CheckFault& f : runner.check(req, stubs, false)) broken += "the stub '" + f.file + "' does not parse:\n" + namedFrom(req.ws.root, f.output).substr(0, 400) + "\n";
+    PlanProblems broken;
+    for (const CheckFault& f : runner.check(req, stubs, false))
+        broken.push_back({"stub-parse", {}, {f.file}, "the stub '" + f.file + "' does not parse:\n" + namedFrom(req.ws.root, f.output).substr(0, 400)});
     return broken;
 }
 
 }  // namespace
 
-std::string checkPlanScaffold(const KitManifest& kit, const Plan& plan)
+PlanProblems checkPlanScaffold(const KitManifest& kit, const Plan& plan)
 {
     if (kit.planRules.empty()) return {};
     registerBuiltinRunners();
     const IRunner* runner = findRunner(kit.runner);
-    if (!runner) return "no runner is called '" + kit.runner + "': the plan's scaffold cannot be checked";
+    if (!runner) return {{"kit-missing", {}, {kit.runner}, "no runner is called '" + kit.runner + "': the plan's scaffold cannot be checked"}};
     if (!runner->probe(kit).empty()) return {};   // a tool this host lacks is no fault of the plan's: `doctor` names it, and so does the first gate
     return kit.planRules == "cpp-interface" ? checkCppInterface(kit, plan, *runner) : checkWebScaffold(kit, plan, *runner);
 }
 
-std::expected<void, std::string> canRun(const Plan& plan, const KitCatalogue& kits)
+std::expected<void, PlanProblems> canRun(const Plan& plan, const KitCatalogue& kits)
 {
-    if (const auto ok = plan.validate(); !ok) return ok;
-    if (const auto ok = plan.validateKits(kits); !ok) return ok;
+    if (auto ok = plan.validate(); !ok) return std::unexpected(PlanProblems{std::move(ok.error())});
+    if (auto ok = plan.validateKits(kits); !ok) return std::unexpected(PlanProblems{std::move(ok.error())});
     const KitManifest* kit = kits.find(plan.kit);
-    if (std::string bad = kit ? checkPlanScaffold(*kit, plan) : std::string{}; !bad.empty()) return std::unexpected(std::move(bad));
+    if (PlanProblems bad = kit ? checkPlanScaffold(*kit, plan) : PlanProblems{}; !bad.empty()) return std::unexpected(std::move(bad));
     return {};
 }
 

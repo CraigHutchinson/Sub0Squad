@@ -114,6 +114,7 @@ std::vector<Field> settingFields(LoopProcess& p)
     f.text("findings.carry", p.findings.carry, "none");
     f.text("findings.review", p.findings.review, "whole");
     f.text("findings.parts", p.findings.parts, "full");
+    f.text("context.ask", p.context.ask, "current");
     f.num("wallSeconds.agentLlm", p.wall.agentLlm);
     f.num("wallSeconds.agentOther", p.wall.agentOther);
     f.num("wallSeconds.gate", p.wall.gate);
@@ -324,8 +325,8 @@ std::string predicateProblem(const std::string& text, const Vocabulary& vocabula
 }
 
 /// The keys of a file. A step or the delegate block may not take one of them as its name (`set` reads the first part of a path as a step's name or a block).
-constexpr std::string_view kBlocks[] = {"delegate", "author", "critique", "decide", "budget", "stop", "acceptance", "findings", "wallSeconds", "resume", "child"};
-const std::string kTopKeys = "schema, name, version, description, root, delegate, author, critique, decide, budget, stop, acceptance, findings, wallSeconds, resume, child";
+constexpr std::string_view kBlocks[] = {"delegate", "author", "critique", "decide", "budget", "stop", "acceptance", "findings", "context", "wallSeconds", "resume", "child"};
+const std::string kTopKeys = "schema, name, version, description, root, delegate, author, critique, decide, budget, stop, acceptance, findings, context, wallSeconds, resume, child";
 bool reservedName(std::string_view n)
 {
     return n == "schema" || n == "name" || n == "version" || n == "description" || n == "root" || std::find(std::begin(kBlocks), std::end(kBlocks), n) != std::end(kBlocks);
@@ -497,6 +498,7 @@ std::string LoopProcess::validate() const
     if (const std::string bad = oneOf(acceptance.reviewer, {"none", "not-author"}, "acceptance.reviewer"); !bad.empty()) return bad;
     if (acceptance.reviewer == "not-author" && !reviewed) return "acceptance.reviewer 'not-author' needs critique.reviewer 'independent': no node could ever be reviewed";
     if (std::string bad = findings.problem(); !bad.empty()) return bad;
+    if (std::string bad = context.problem(); !bad.empty()) return bad;
     // wall times
     for (const std::string& bad : {range(wall.agentLlm, 60, 604800, "wallSeconds.agentLlm"), range(wall.agentOther, 10, 3600, "wallSeconds.agentOther"), range(wall.gate, 10, 3600, "wallSeconds.gate"),
                                    range(wall.architectLlm, 60, 86400, "wallSeconds.architectLlm"), range(wall.architectOther, 10, 3600, "wallSeconds.architectOther"),

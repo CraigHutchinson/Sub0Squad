@@ -318,7 +318,7 @@ int main()
         const auto checkWeb = [](const std::string& json) {
             const auto plan = Plan::fromJson(json);
             CHECK(plan.has_value());
-            return plan ? checkPlanScaffold(builtinKit("web/app@1"), *plan) : plan.error();
+            return plan ? toText(checkPlanScaffold(builtinKit("web/app@1"), *plan)) : plan.error();
         };
         {   // A module a developer writes needs the plan's stub (the kit has none of another project's names), and the stub must parse.
             CHECK_EQ(checkWeb(planJson), std::string{});   // a page alone needs no stub
@@ -337,10 +337,10 @@ int main()
             CHECK(canRun(*modules, builtinKits()).has_value());   // the one rule for a plan from any source holds the scaffold too
             Plan broken = *modules;
             broken.scaffold = {{"src/app.js", "export function start( {\n"}};
-            CHECK(!canRun(broken, builtinKits()) && canRun(broken, builtinKits()).error().contains("does not parse"));
+            CHECK(!canRun(broken, builtinKits()) && canRun(broken, builtinKits()).error()[0].rule == "stub-parse" && toText(canRun(broken, builtinKits()).error()).contains("does not parse"));
             CHECK(canRun(broken, builtinKits()).error() == canRun(broken, builtinKits()).error());   // an author is told of the file, not of the scratch folder it was checked in
             broken.kit = "web/none@1";
-            CHECK(!canRun(broken, builtinKits()) && canRun(broken, builtinKits()).error().contains("is not installed"));
+            CHECK(!canRun(broken, builtinKits()) && toText(canRun(broken, builtinKits()).error()).contains("is not installed"));
             auto blind = *modules;   // the page and its module in two items, the page not depending on the module's
             blind.items[1].files = {"index.html"};
             blind.items.push_back(blind.items[1]);

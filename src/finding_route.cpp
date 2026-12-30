@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <optional>
 #include <regex>
 #include <string_view>
 
@@ -92,6 +93,35 @@ PlanRoute routeOf(const PlanFinding& finding, const std::vector<std::string>& mo
     for (const std::size_t i : named)
         if (!std::ranges::contains(route.holders, i)) route.beside.push_back(i);
     return route;
+}
+
+PlanRoute routeOf(const PlanProblem& problem, const std::vector<std::string>& modules, const FileWriter& writerOf)
+{
+    PlanRoute route;
+    const auto add = [&route](std::vector<std::size_t>& to, std::size_t module) {
+        if (!std::ranges::contains(route.holders, module) && !std::ranges::contains(to, module)) to.push_back(module);
+    };
+    const auto ofItem = [&](std::string_view id) -> std::optional<std::size_t> {   // the whole name: these are the harness's own words
+        for (std::size_t i = 0; i < modules.size(); ++i)
+            if (const std::string slug = moduleSlug(modules[i]); id == "dev-" + slug || id == "test-" + slug) return i;
+        return std::nullopt;
+    };
+    for (const std::string& item : problem.items)
+        if (const auto at = ofItem(item)) add(route.holders, *at);
+    route.together = route.holders.size() > 1;
+    if (route.holders.empty())
+        for (const std::string& path : problem.over)
+            if (const auto at = writerOf(path)) add(route.holders, *at);
+    for (const std::string& name : problem.over)
+        if (const auto at = ofItem(name) ? ofItem(name) : writerOf(name)) add(route.beside, *at);
+    return route;
+}
+
+bool harnessSets(std::string_view rule)
+{
+    constexpr std::string_view kSets[] = {"plan-kit", "document-mode", "no-items", "kit-missing", "kit-not-allowed", "item-id", "item-rev", "item-budget", "item-parent", "item-complexity",
+                                          "gate-tests", "test-suffix", "test-file-name", "no-tester", "include-tests", "unknown-dependency", "dependency-cycle", "base-path", "given-tests"};
+    return std::ranges::contains(kSets, rule);
 }
 
 }  // namespace sub0squad

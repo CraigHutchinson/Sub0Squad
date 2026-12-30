@@ -25,7 +25,7 @@
 namespace sub0squad::agent {
 
 /// Who asks: the roles that may ask today. A role is added here with its line in `kAskers` and what it is not shown in `kContextRules`.
-enum class ContextRole { author, tester, reviewer, planner, validator };
+enum class ContextRole { author, tester, reviewer, planner, validator, planReviewer, cardAuthor };
 /// The role of the worker of a node.
 [[nodiscard]] ContextRole workerRole(Work work);
 
@@ -37,6 +37,8 @@ inline constexpr Asker kAskers[] = {
     {ContextRole::reviewer, "reviewer", "say so in a FINDING line of your review"},
     {ContextRole::planner, "planner", "decide it in the plan you return"},
     {ContextRole::validator, "validator", "settle it from the Request and the Design Brief"},
+    {ContextRole::planReviewer, "plan reviewer", "say so in a FINDING line of your review, on the item that needs it"},
+    {ContextRole::cardAuthor, "card author", "ask its owner on a line of its own beside your cards, `MISSING | <module id> | <name, meaning and unit>`, and go on under that name"},
 };
 [[nodiscard]] const Asker& askerOf(ContextRole role);
 
@@ -128,6 +130,7 @@ inline constexpr Mount kReviews[] = {Mount::findings, Mount::passFindings};
 inline constexpr Mount kConcerns[] = {Mount::passConcerns};
 inline constexpr std::string_view kTestsWouldRepeat = "your tests judge '{}', and tests written from its code repeat its faults.";
 inline constexpr std::string_view kNotBuiltWith = "'{}' is not part of your build, so only its function names are yours to use.";
+inline constexpr std::string_view kPlanFirst = "a plan is judged on its cards, and '{}' was written to an earlier one.";
 inline constexpr ContextRule kContextRules[] = {
     {ContextRole::tester, Whose::judged, kWorkFiles, true, kTestsWouldRepeat},
     {ContextRole::tester, Whose::judged, kPassRecords, false, kTestsWouldRepeat},
@@ -137,6 +140,8 @@ inline constexpr ContextRule kContextRules[] = {
     {ContextRole::author, Whose::notBuiltWith, kPassRecords, false, kNotBuiltWith},
     {ContextRole::reviewer, Whose::any, kReviews, false, "a review judges the work afresh, so earlier findings are not shown to it."},
     {ContextRole::reviewer, Whose::any, kConcerns, false, "a review judges the work, not what its author says of it."},
+    {ContextRole::planReviewer, Whose::any, kWorkFiles, true, kPlanFirst},
+    {ContextRole::planReviewer, Whose::any, kPassRecords, false, kPlanFirst},
 };
 
 /// How a request was answered.
@@ -161,6 +166,9 @@ public:
     /// `plan` may be null: a role that works before there is one reads only what belongs to the workflow.
     [[nodiscard]] static ContextScope open(const std::filesystem::path& workflowDir, const Plan* plan, ContextReader reader);
 
+    /// The same snapshot for another reader of the workflow (one with no item of the plan).
+    [[nodiscard]] ContextScope as(ContextReader reader) const { ContextScope out = *this; out.reader_ = std::move(reader); return out; }
+
     /// Also answers `kit-catalogue`, for a planner that is offered the catalogue. `kits` outlives the scope.
     void offerCatalogue(const KitCatalogue& kits) { kits_ = &kits; }
     /// True for a path of the catalogue.
@@ -172,7 +180,8 @@ public:
     /// What a canvas worker's view of the project is made of (`ContextMount::inView`), as this reader may see it. `starting`: with the files the project starts with.
     [[nodiscard]] ProjectTexts view(bool starting = true) const;
     /// One line for each mount that holds something and is not in the view: what may be asked for beside the project's files.
-    [[nodiscard]] std::string index() const;
+    /// `all`: the mounts of the view too, for a role that is given no view.
+    [[nodiscard]] std::string index(bool all = false) const;
     [[nodiscard]] const ContextReader& reader() const { return reader_; }
 
 private:

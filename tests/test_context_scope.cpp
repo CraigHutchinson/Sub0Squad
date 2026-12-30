@@ -130,6 +130,8 @@ int main()
                 const bool ofItem = mount.mount == Mount::gate || mount.mount == Mount::findings;   // the last pass of the item the reader is about
                 if (ofItem && scope.reader().item != "dev-b") expected = Answered::unrecorded;
                 else if (asker.role == ContextRole::reviewer && (mount.mount == Mount::findings || mount.mount == Mount::passFindings || mount.mount == Mount::passConcerns)) expected = Answered::denied;
+                else if (asker.role == ContextRole::planReviewer && (mount.mount == Mount::accepted || mount.mount == Mount::drafts)) expected = Answered::names;   // written to an earlier plan
+                else if (asker.role == ContextRole::planReviewer && (mount.mount == Mount::passGate || mount.mount == Mount::passFindings || mount.mount == Mount::passConcerns)) expected = Answered::denied;
                 const auto got = scope.find({paths.at(mount.mount), 0, 0, {}}, {}, kRoom);
                 if (got.how != expected) std::fprintf(stderr, "%s asks for %s: %s\n", std::string{asker.name}.c_str(), paths.at(mount.mount).c_str(), std::string{toString(got.how)}.c_str());
                 CHECK(got.how == expected);

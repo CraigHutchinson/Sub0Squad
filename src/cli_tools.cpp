@@ -194,7 +194,7 @@ static int replayRunFindings(const RuntimePaths& paths, int argc, char** argv)
     return 0;
 }
 
-/// sub0squad replay plan DIR --set findings.X=Y... [--rounds N] [--after N] [--out DIR] [--engine PROFILE] [--review-engine PROFILE] [--prepare] [-- PLANNER ARGS]
+/// sub0squad replay plan DIR --set findings.X=Y|context.X=Y... [--rounds N] [--after N] [--out DIR] [--engine PROFILE] [--review-engine PROFILE] [--prepare] [-- PLANNER ARGS]
 int replayPlanReview(const RuntimePaths& paths, int argc, char** argv)
 {
     PlanReplayOptions o;
@@ -211,9 +211,11 @@ int replayPlanReview(const RuntimePaths& paths, int argc, char** argv)
         };
         if (a == "--set") {
             const std::string setting = value();
-            const auto equals = setting.find('=');
-            if (!setting.starts_with("findings.") || equals == std::string::npos) { std::println(stderr, "replay plan: --set takes findings.NAME=WORD, not '{}'", setting); return 2; }
-            if (const auto set = o.policy.set(setting.substr(9, equals - 9), setting.substr(equals + 1)); !set) { std::println(stderr, "replay plan: {}", set.error()); return 2; }
+            const auto dot = setting.find('.'), equals = setting.find('=');
+            const std::string block = setting.substr(0, dot);
+            if ((block != "findings" && block != "context") || equals == std::string::npos || equals < dot) { std::println(stderr, "replay plan: --set takes findings.NAME=WORD or context.NAME=WORD, not '{}'", setting); return 2; }
+            const std::string name = setting.substr(dot + 1, equals - dot - 1), word = setting.substr(equals + 1);
+            if (const auto set = block == "context" ? o.context.set(name, word) : o.policy.set(name, word); !set) { std::println(stderr, "replay plan: {}", set.error()); return 2; }
         }
         else if (a == "--rounds") { if (!number(o.rounds)) return 2; }
         else if (a == "--after") { if (!number(o.after)) return 2; }

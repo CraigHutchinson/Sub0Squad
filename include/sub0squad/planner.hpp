@@ -18,11 +18,6 @@ namespace sub0squad {
 /// Whether a card's acceptance says nothing but that the tests pass (or is empty): a plan is judged on what can be observed, so such a card is sent back.
 [[nodiscard]] bool hollowAcceptance(const std::vector<std::string>& acceptance);
 
-/// The item a plan check's line is about: every check names its subject first (`item 'X' ...`, `tester item 'X': ...`) or in brackets after a file
-/// (`... for 'src/x.js' (item 'X')`); other items a line names are what it concerns. Empty when the line names no subject. Its owner alone can meet it
-/// (calc-haiku-6: "item A ... does not depend on item B" went to B's author and a third, who could not change A's deps).
-[[nodiscard]] std::string planCheckSubject(const std::string& line);
-
 /// `llm-planner --workflow-dir DIR --engine PROFILE --request TEXT [--max-turns N] [--timeout SEC] [--max-tokens N] [--wall SEC] [--slots N] [--prose] [--min-speedup X]
 /// [--stance baseline|specialist] [--kit-discovery]` (slots default to the engine profile's): exit 0 plan written (with `--min-speedup`, the plan that reaches that expected speedup on the
 /// slots, else the best valid one, said so in `planner.json` as `barMet`; a plan that is serial only because the work is small is taken at once, with the reason in

@@ -103,7 +103,7 @@ void plans()
         CHECK(tool.has_value());
         if (tool) {
             const auto ok = tool->validateKits(builtinKits());
-            CHECK(!ok.has_value() && has(ok.error(), "'py/tool@1' is not installed"));
+            CHECK(!ok.has_value() && has(ok.error().text, "'py/tool@1' is not installed"));
         }
     }
     refused(swapped("\"kit\":\"py/app@1\"", "\"kit\":\"py\""), "the plan's kit");
@@ -113,7 +113,7 @@ void plans()
     const auto invalid = [&](Plan p, const std::string& why) {
         const auto ok = p.validateKits(builtinKits());
         CHECK(!ok.has_value());
-        if (!ok) CHECK(has(ok.error(), why));
+        if (!ok) CHECK(has(ok.error().text, why) && !ok.error().rule.empty());
     };
     Plan p = three;
     p.items[0].kit = "web/missing@1";

@@ -2490,7 +2490,6 @@ Request: write a word counting library in C++
 You wrote the plan below (as files; `N| ` is a line number, not part of the file). It was refused for these reasons:
 - item 'dev-page' loads 'src/arith.js' but does not depend on item 'dev-arith': add it to deps
 
-
 Fix exactly these problems with the SMALLEST edits; do not rewrite what is right. A missing bracket is an insert at that line. A new file (for example a header) is a === FILE: path === block. The `=== path ===` and `=== END path ===` lines around each file below only show where it starts and ends: they are not reply forms.
 
 === index.html ===

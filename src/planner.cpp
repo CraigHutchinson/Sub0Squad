@@ -32,7 +32,6 @@
 #include <filesystem>
 #include <fstream>
 #include <map>
-#include <regex>
 #include <mutex>
 #include <set>
 #include <sstream>
@@ -215,14 +214,6 @@ bool hollowAcceptance(const std::vector<std::string>& acceptance)
     });
 }
 
-std::string planCheckSubject(const std::string& line)
-{
-    static const std::regex first(R"(^(?:tester |developer )?item '([^']+)')"), bracketed(R"(\(item '([^']+)'\))");
-    std::smatch m;
-    if (std::regex_search(line, m, first) || std::regex_search(line, m, bracketed)) return m[1].str();
-    return {};
-}
-
 static int llmPlanner(const std::vector<std::string>& args)
 {
     std::setvbuf(stdout, nullptr, _IOLBF, 0);
@@ -249,9 +240,9 @@ static int llmPlanner(const std::vector<std::string>& args)
     const auto rootKit = [&](const Plan& plan) { return kits.find(plan.kit); };   // nullptr: the checks take the built-in kit
     // Whether the snapshot's kits can gate the plan at all.
     const auto runnable = [&](const Plan& plan) { return plan.validateKits(kits); };
-    const auto scaffoldProblems = [&](const Plan& plan) -> std::string {
+    const auto scaffoldProblems = [&](const Plan& plan) {
         const KitManifest* kit = rootKit(plan);
-        return kit ? checkPlanScaffold(*kit, plan) : std::string{};
+        return kit ? checkPlanScaffold(*kit, plan) : PlanProblems{};
     };
     // A plan the owner supplied (`do --plan-file`): not re-planned. It still goes through the mends and the plan's checks, so a plan from any source is held to the same bar.
     if (fs::exists(dir / "plan.supplied")) {
@@ -259,8 +250,8 @@ static int llmPlanner(const std::vector<std::string>& args)
         if (!supplied) { std::println(stderr, "llm-planner: the supplied plan is refused: {}", supplied.error()); return 1; }
         const std::vector<std::string> suppliedMends = mendPlan(*supplied, rootKit(*supplied));
         for (const auto& m : suppliedMends) std::println(stderr, "llm-planner: supplied plan mended: {}", m);
-        for (const auto& problem : checkPlan(*supplied, rootKit(*supplied))) std::println(stderr, "llm-planner: supplied plan: {}", problem);
-        if (const auto ok = canRun(*supplied, kits); !ok) { std::println(stderr, "llm-planner: the supplied plan is refused: {}", ok.error()); return 1; }
+        for (const auto& problem : checkPlan(*supplied, rootKit(*supplied))) std::println(stderr, "llm-planner: supplied plan: {}", problem.text);
+        if (const auto ok = canRun(*supplied, kits); !ok) { std::println(stderr, "llm-planner: the supplied plan is refused: {}", toText(ok.error())); return 1; }
         if (const auto written = writeArtefact(dir, artefact::plan, {}, supplied->toJson(), "planner"); !written) { std::println(stderr, "llm-planner: {}", written.error()); return 1; }
         {   // the record the portal reads: no turns, and what was mended on the way in
             json::Writer w;
@@ -276,6 +267,8 @@ static int llmPlanner(const std::vector<std::string>& args)
     if (!engine) { std::println(stderr, "llm-planner: {}", engine.error()); return 64; }
     const auto policy = FindingPolicy::fromArg(jobArg(args, "findings"));   // the process's `findings` block: what is not at its default
     if (!policy) { std::println(stderr, "llm-planner: --findings: {}", policy.error()); return 64; }
+    const auto context = ContextPolicy::fromArg(jobArg(args, "context"));   // ... and its `context` block
+    if (!context) { std::println(stderr, "llm-planner: --context: {}", context.error()); return 64; }
     agent::ModelCalls model(dir, "planner");
     const fs::path& storeDir = model.storeDir();
     RunStoreWriter* const runStore = model.store();
@@ -453,6 +446,7 @@ static int llmPlanner(const std::vector<std::string>& args)
                     .planPolishEnabled = planPolishEnabled,
                     .maxPlanReviews = maxPlanReviews,
                     .policy = *policy,
+                    .context = *context,
                     .reviewEngineBase = reviewEngineBase,
                     .planReviewRounds = planReviewRounds,
                     .findings = findings,

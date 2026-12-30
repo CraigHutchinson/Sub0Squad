@@ -10,6 +10,7 @@
 
 #include <expected>
 #include <filesystem>
+#include <functional>
 #include <map>
 #include <optional>
 #include <set>
@@ -54,7 +55,19 @@ struct ModuleRevision
     bool written = false;                      ///< its cards were written again
     std::string refused{};                     ///< the harness refused them twice running for this reason: what was asked cannot be done
     std::vector<FindingDispute> disputes{};
+    std::vector<MissingValue> lacks{};         ///< what its author says it needs of another module and was not given
 };
+
+/// What whoever was asked of a finding answered with its revision: one reading, whoever raised it.
+struct HolderAnswer
+{
+    enum class Kind { none, refused, disputed, changed, same } kind = Kind::none;   ///< `none`: no cards came, so it is still asked; `same`: the cards are as they were
+    std::string why{};              ///< the harness's refusal, or the reason of the dispute
+    std::optional<Actor> whose{};   ///< a dispute: who it says has to change instead
+};
+/// The answer of `modules` (of the modules `ids`) about the finding `id`; `changed` says whether a module's cards differ from those it was asked about.
+[[nodiscard]] HolderAnswer answerOf(const std::string& id, const std::vector<std::size_t>& modules, const std::vector<ModuleRevision>& revisions, const std::vector<std::string>& ids,
+                                    const std::function<bool(std::size_t)>& changed);
 
 /// A finding put to whoever can settle it.
 struct PlanHandOff

@@ -78,7 +78,7 @@ const char* const kUsage =
     "  replay WF NODE [--seeds 1,2,3] [--think] [--decompose] [--fork [--parallel N | --sequential-reason TEXT]] [--stance baseline|specialist] [--accepted ITEM:FILE=PATH]...   run one node again in isolation, several seeds side by side (minutes, not a whole workflow); --accepted replaces a dependency's accepted file in every variant (an A/B case: correct against faulty tests)\n"
     "  replay findings WF|FILE [--extract FILE]   what a finished run raised, how often again, who was asked, and the hand-offs the findings rules refuse; reads only.\n"
     "                                       --extract writes the trimmed history it read (run-history-1), which it also takes in place of a workflow\n"
-    "  replay plan WF|DIR --set findings.NAME=WORD... [--rounds N] [--after N] [--out DIR] [--engine PROFILE] [--review-engine PROFILE] [--prepare] [-- PLANNER ARGS]\n"
+    "  replay plan WF|DIR --set findings.NAME=WORD|context.NAME=WORD... [--rounds N] [--after N] [--out DIR] [--engine PROFILE] [--review-engine PROFILE] [--prepare] [-- PLANNER ARGS]\n"
     "                                       go through a run's plan review again from round --after (1) with another setting, in a copy of the run; --prepare makes the copy\n"
     "                                       and prints the command without asking a model\n"
     "  kit list [--task T] [--theme T] [--target T] [--runner R] [--query TEXT] [--workflow-dir DIR] [--json]   search installed or pinned kits\n"

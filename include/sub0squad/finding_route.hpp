@@ -7,7 +7,10 @@
 
 #include <cstddef>
 #include <set>
+#include <functional>
+#include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace sub0squad {
@@ -28,5 +31,12 @@ struct PlanRoute
 /// In order: the item it is filed on (several: one after another; a parent module: its leaves together); for one on the brief the modules it names, or all; else
 /// the first module its text names.
 [[nodiscard]] PlanRoute routeOf(const PlanFinding& finding, const std::vector<std::string>& modules);
+/// The module of `modules` that writes a file, nullopt for a file none does.
+using FileWriter = std::function<std::optional<std::size_t>(const std::string& path)>;
+/// The same for what a check of the harness found, read from its data alone: the modules of its items (several: each of them has to change); for one with no item,
+/// whoever writes a file it is over, one after another. Whoever else has an item or a file it is over is beside it. Nobody: it is the plan's own.
+[[nodiscard]] PlanRoute routeOf(const PlanProblem& problem, const std::vector<std::string>& modules, const FileWriter& writerOf);
+/// Whether, in a plan made by module, the harness itself sets what `rule` is about (ids, dependencies, tests, gates): no author can put it right.
+[[nodiscard]] bool harnessSets(std::string_view rule);
 
 }  // namespace sub0squad

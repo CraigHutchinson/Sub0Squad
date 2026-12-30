@@ -16,6 +16,33 @@ namespace sub0squad {
 
 bool isTestPath(std::string_view path) { return path.starts_with("tests/"); }
 
+std::string PlanProblem::key() const
+{
+    std::string out = rule;
+    for (const auto* list : {&items, &over}) {
+        std::vector<std::string> sorted = *list;
+        std::ranges::sort(sorted);
+        out += " |";
+        for (const std::string& one : sorted) out += " " + one;
+    }
+    return out;
+}
+
+std::string toText(const PlanProblems& problems)
+{
+    std::string out;
+    for (const PlanProblem& problem : problems) out += (out.empty() || out.ends_with('\n') ? "" : "\n") + problem.text;
+    return out;
+}
+
+namespace {
+/// The refusal of a plan by `rule`.
+std::unexpected<PlanProblem> refusedBy(std::string rule, std::vector<std::string> items, std::vector<std::string> over, std::string text)
+{
+    return std::unexpected(PlanProblem{std::move(rule), std::move(items), std::move(over), std::move(text)});
+}
+}  // namespace
+
 std::string Plan::kitOf(const WorkItem& item) const { return item.kit.empty() ? kit : item.kit; }
 
 std::set<std::string> Plan::dependencyClosure(const std::string& id) const
@@ -31,25 +58,25 @@ std::set<std::string> Plan::dependencyClosure(const std::string& id) const
     return seen;
 }
 
-std::expected<void, std::string> Plan::validateKits(const KitCatalogue& kits) const
+std::expected<void, PlanProblem> Plan::validateKits(const KitCatalogue& kits) const
 {
     const KitManifest* root = kits.find(kit);
-    if (!root) return std::unexpected("the plan's kit '" + kit + "' is not installed");
+    if (!root) return refusedBy("kit-missing", {}, {kit}, "the plan's kit '" + kit + "' is not installed");
     std::map<std::string, std::string> fileKit;   // path: the kit of the items that own it
     for (const auto& it : items) {
         const KitManifest* own = kits.find(kitOf(it));
-        if (!own) return std::unexpected("item '" + it.id + "': kit '" + kitOf(it) + "' is not installed");
+        if (!own) return refusedBy("kit-missing", {it.id}, {kitOf(it)}, "item '" + it.id + "': kit '" + kitOf(it) + "' is not installed");
         if (own->id != root->id && std::ranges::find(root->children, own->id.family + "/" + own->id.kind) == root->children.end())
-            return std::unexpected("item '" + it.id + "': kit '" + own->id.str() + "' is not one a '" + root->id.str() + "' project may contain");
+            return refusedBy("kit-not-allowed", {it.id}, {own->id.str()}, "item '" + it.id + "': kit '" + own->id.str() + "' is not one a '" + root->id.str() + "' project may contain");
         for (const auto& f : it.files)
             if (const auto [at, added] = fileKit.try_emplace(f, own->id.str()); !added && at->second != own->id.str())
-                return std::unexpected("'" + f + "' is owned by items of two kits (" + at->second + " and " + own->id.str() + ")");
+                return refusedBy("file-of-two-kits", {it.id}, {f}, "'" + f + "' is owned by items of two kits (" + at->second + " and " + own->id.str() + ")");
         for (const auto& t : it.gate.tests)
             if (!own->testSuffix.empty() && !t.ends_with(own->testSuffix))
-                return std::unexpected("item '" + it.id + "': the test file '" + t + "' of a " + own->id.str() + " item must end in '" + own->testSuffix + "'");
+                return refusedBy("test-suffix", {it.id}, {t}, "item '" + it.id + "': the test file '" + t + "' of a " + own->id.str() + " item must end in '" + own->testSuffix + "'");
         for (const auto& f : scaffold)
             if (const KitFile* mine = own->file(f.path); mine && mine->role == KitFile::Role::instrument)
-                return std::unexpected("scaffold: '" + f.path + "' is an instrument of the kit " + own->id.str() + " and may not be replaced");
+                return refusedBy("kit-file", {}, {f.path}, "scaffold: '" + f.path + "' is an instrument of the kit " + own->id.str() + " and may not be replaced");
     }
     return {};
 }
@@ -210,7 +237,7 @@ std::expected<Plan, std::string> Plan::fromJson(std::string_view text, int cardB
 {
     auto plan = read(text);
     if (!plan) return plan;
-    if (auto ok = plan->validate(cardBudgetTokens); !ok) return std::unexpected(ok.error());
+    if (auto ok = plan->validate(cardBudgetTokens); !ok) return std::unexpected(ok.error().text);
     return plan;
 }
 
@@ -338,7 +365,7 @@ std::expected<Plan, std::string> Plan::read(std::string_view text)
 
 namespace {
 /// The contract fields (docs/architecture/loop-core.md section 5.3): within limits, and a dotted id has its parent in the plan (a node's parent is its id up to the last dot).
-std::expected<void, std::string> validateContracts(const Plan& plan)
+std::expected<void, PlanProblem> validateContracts(const Plan& plan)
 {
     const auto listProblem = [](const std::string& where, const std::vector<std::string>& list) -> std::string {
         if (list.size() > Plan::kMaxStatements) return std::format("{} has {} entries, over the limit of {}", where, list.size(), Plan::kMaxStatements);
@@ -348,18 +375,18 @@ std::expected<void, std::string> validateContracts(const Plan& plan)
                 wrong += std::format("{}entry {} is {} bytes", wrong.empty() ? "" : ", ", i + 1, list[i].size());
         return wrong.empty() ? std::string{} : std::format("{}: each entry must be 1 to {} bytes: {}", where, Plan::kStatementBytes, wrong);
     };
-    if (auto p = listProblem("the plan's acceptance", plan.acceptance); !p.empty()) return std::unexpected(p);
-    if (auto p = listProblem("the plan's constraints", plan.constraints); !p.empty()) return std::unexpected(p);
+    if (auto p = listProblem("the plan's acceptance", plan.acceptance); !p.empty()) return refusedBy("entry-length", {}, {}, p);
+    if (auto p = listProblem("the plan's constraints", plan.constraints); !p.empty()) return refusedBy("entry-length", {}, {}, p);
     for (const auto& it : plan.items) {
         const std::string who = "item '" + it.id + "'";
-        if (it.rev < 1 || it.rev > 1000) return std::unexpected(who + ": rev must be 1 to 1000");
-        if (auto p = listProblem(who + ": constraints", it.constraints); !p.empty()) return std::unexpected(p);
-        if (auto p = listProblem(who + ": card acceptance", it.card.acceptance); !p.empty()) return std::unexpected(p);
+        if (it.rev < 1 || it.rev > 1000) return refusedBy("item-rev", {it.id}, {}, who + ": rev must be 1 to 1000");
+        if (auto p = listProblem(who + ": constraints", it.constraints); !p.empty()) return refusedBy("entry-length", {it.id}, {"constraints"}, p);
+        if (auto p = listProblem(who + ": card acceptance", it.card.acceptance); !p.empty()) return refusedBy("entry-length", {it.id}, {"card.acceptance"}, p);
         if (it.budget.passes < 0 || it.budget.passes > 100 || it.budget.tokens < 0 || it.budget.costUnits < 0 || it.budget.wallSeconds < 0)
-            return std::unexpected(who + ": budget passes must be 0 to 100 and no limit may be negative");
-        if (!it.id.empty() && (it.id.find("..") != std::string::npos || it.id.front() == '.' || it.id.back() == '.')) return std::unexpected(who + ": an id may not have an empty part between dots");
+            return refusedBy("item-budget", {it.id}, {}, who + ": budget passes must be 0 to 100 and no limit may be negative");
+        if (!it.id.empty() && (it.id.find("..") != std::string::npos || it.id.front() == '.' || it.id.back() == '.')) return refusedBy("item-id", {it.id}, {}, who + ": an id may not have an empty part between dots");
         if (const std::string parent = parentOf(it.id); !parent.empty() && !plan.find(parent))
-            return std::unexpected(who + ": its parent '" + parent + "' (the id up to the last dot) is not in the plan");
+            return refusedBy("item-parent", {it.id}, {parent}, who + ": its parent '" + parent + "' (the id up to the last dot) is not in the plan");
     }
     return {};
 }
@@ -424,23 +451,23 @@ std::vector<Plan::OverLimit> Plan::overLimit(int cardBudgetTokens) const
     return out;
 }
 
-std::expected<void, std::string> Plan::validate(int cardBudgetTokens) const
+std::expected<void, PlanProblem> Plan::validate(int cardBudgetTokens) const
 {
     const Plan& plan = *this;
-    if (const auto root = KitId::parse(plan.kit); !root) return std::unexpected("the plan's kit: " + root.error());
+    if (const auto root = KitId::parse(plan.kit); !root) return refusedBy("plan-kit", {}, {}, "the plan's kit: " + root.error());
     if (!plan.document.empty() && plan.document != "exclusive" && plan.document != "shared")
-        return std::unexpected("plan document mode must be 'exclusive' or 'shared', not '" + plan.document + "'");
-    if (plan.items.empty()) return std::unexpected("plan has no items");
+        return refusedBy("document-mode", {}, {}, "plan document mode must be 'exclusive' or 'shared', not '" + plan.document + "'");
+    if (plan.items.empty()) return refusedBy("no-items", {}, {}, "plan has no items");
     if (auto ok = validateContracts(plan); !ok) return ok;
     {
         std::set<std::string> seen;
         for (const auto& f : plan.scaffold) {
-            if (!validPath(f.path)) return std::unexpected("scaffold: bad path '" + f.path + "'");
+            if (!validPath(f.path)) return refusedBy("scaffold-path", {}, {f.path}, "scaffold: bad path '" + f.path + "'");
             // the kit owns the build files and the test helpers: a plan supplies the PROJECT's interface and stubs, never the instruments that judge it
             if (f.path == "CMakeLists.txt" || f.path.rfind("tests/helpers/", 0) == 0 || f.path.rfind("tests/", 0) == 0)
-                return std::unexpected("scaffold: '" + f.path + "' belongs to the kit or to a tester, not to the plan's scaffold (a plan supplies headers and stubs under include/ and src/)");
-            if (f.content.empty() || f.content.size() > 262144) return std::unexpected("scaffold: '" + f.path + "' must be 1 to 262144 bytes");
-            if (!seen.insert(f.path).second) return std::unexpected("scaffold: '" + f.path + "' is listed twice");
+                return refusedBy("scaffold-path", {}, {f.path}, "scaffold: '" + f.path + "' belongs to the kit or to a tester, not to the plan's scaffold (a plan supplies headers and stubs under include/ and src/)");
+            if (f.content.empty() || f.content.size() > 262144) return refusedBy("scaffold-size", {}, {f.path}, "scaffold: '" + f.path + "' must be 1 to 262144 bytes");
+            if (!seen.insert(f.path).second) return refusedBy("scaffold-twice", {}, {f.path}, "scaffold: '" + f.path + "' is listed twice");
         }
     }
     std::set<std::string> ids;
@@ -448,58 +475,63 @@ std::expected<void, std::string> Plan::validate(int cardBudgetTokens) const
     const char* canvasTarget = std::getenv("SUB0SQUAD_CANVAS_TARGET");
     const bool regionsShare = plan.document == "shared" || (canvasTarget && std::string_view{canvasTarget} == "1");
     const auto holds = [](const std::string& outer, const std::string& inner) { return inner == outer || inner.starts_with(outer + "."); };
-    std::string oversized;   // every card over its budget, for one refusal: told of one, an author cuts that one alone
+    PlanProblem oversized{.rule = "card-budget", .text = {}};   // every card over its budget, for one refusal: told of one, an author cuts that one alone
     for (const auto& it : plan.items) {
-        if (!validId(it.id)) return std::unexpected("invalid item id '" + it.id + "'");
-        if (!ids.insert(it.id).second) return std::unexpected("duplicate item id '" + it.id + "'");
-        if (it.complexity < 1 || it.complexity > 5) return std::unexpected("item '" + it.id + "': complexity must be 1..5");
+        if (!validId(it.id)) return refusedBy("item-id", {it.id}, {}, "invalid item id '" + it.id + "'");
+        if (!ids.insert(it.id).second) return refusedBy("item-id", {it.id}, {}, "duplicate item id '" + it.id + "'");
+        if (it.complexity < 1 || it.complexity > 5) return refusedBy("item-complexity", {it.id}, {}, "item '" + it.id + "': complexity must be 1..5");
         // a node with no files is a coordinator: it writes nothing, waits for its parts and runs its own level's tests over them (the V's ascent)
-        if (const int tokens = plan.ownCardTokens(it), budget = plan.cardBudgetOf(it, cardBudgetTokens); tokens > static_cast<int>(mostTaken(static_cast<std::size_t>(std::max(0, budget)))))
-            oversized += std::format("{}item '{}': work card is about {} tokens, over the budget of {}: cut at least {} bytes", oversized.empty() ? "" : "; ", it.id, tokens, budget, (tokens - budget) * 4);
-        if (it.gate.tests.empty()) return std::unexpected("item '" + it.id + "': a " + plan.kitOf(it) + " gate needs test files");
-        for (const auto& t : it.gate.tests) if (!validPath(t)) return std::unexpected("item '" + it.id + "': bad gate test path '" + t + "'");
-        for (const auto& t : it.card.include) if (!validPath(t)) return std::unexpected("item '" + it.id + "': bad include path '" + t + "'");
+        if (const int tokens = plan.ownCardTokens(it), budget = plan.cardBudgetOf(it, cardBudgetTokens); tokens > static_cast<int>(mostTaken(static_cast<std::size_t>(std::max(0, budget))))) {
+            oversized.text += std::format("{}item '{}': work card is about {} tokens, over the budget of {}: cut at least {} bytes", oversized.items.empty() ? "" : "; ", it.id, tokens, budget, (tokens - budget) * 4);
+            oversized.items.push_back(it.id);
+        }
+        if (it.gate.tests.empty()) return refusedBy("gate-tests", {it.id}, {}, "item '" + it.id + "': a " + plan.kitOf(it) + " gate needs test files");
+        for (const auto& t : it.gate.tests) if (!validPath(t)) return refusedBy("gate-tests", {it.id}, {t}, "item '" + it.id + "': bad gate test path '" + t + "'");
+        for (const auto& t : it.card.include) if (!validPath(t)) return refusedBy("include-path", {it.id}, {t}, "item '" + it.id + "': bad include path '" + t + "'");
         // a node's work is derived from its files: no files is a node that composes its children (or what it waits for) and runs its own tests over them
         if (it.files.empty() && it.deps.empty() && childrenOf(plan, it.id).empty())
-            return std::unexpected("item '" + it.id + "': a node with no files composes other nodes' work and needs children or dependencies");
+            return refusedBy("item-files", {it.id}, {}, "item '" + it.id + "': a node with no files composes other nodes' work and needs children or dependencies");
         for (const auto& f : it.files) {
-            if (!validPath(f)) return std::unexpected("item '" + it.id + "': bad file path '" + f + "'");
+            if (!validPath(f)) return refusedBy("item-files", {it.id}, {f}, "item '" + it.id + "': bad file path '" + f + "'");
             auto& owners = fileOwner[f];
             for (const WorkItem* other : owners) {
                 const std::string both = "items '" + other->id + "' and '" + it.id + "' both edit '" + f + "'";
-                if (!regionsShare || it.region.empty() || other->region.empty()) return std::unexpected(both + " (editable sets must be disjoint)");
+                if (!regionsShare || it.region.empty() || other->region.empty()) return refusedBy("file-of-two-items", {it.id}, {other->id, f}, both + " (editable sets must be disjoint)");
                 if (holds(other->region, it.region) || holds(it.region, other->region))
-                    return std::unexpected(both + " and region '" + it.region + "' overlaps region '" + other->region + "'");
+                    return refusedBy("file-of-two-items", {it.id}, {other->id, f}, both + " and region '" + it.region + "' overlaps region '" + other->region + "'");
             }
             owners.push_back(&it);
         }
     }
-    if (!oversized.empty()) return std::unexpected(oversized + " (4 bytes a token over a card's context, contract, acceptance, notes and examples; what a test's card copies from its developer's counts there)");
+    if (!oversized.items.empty()) {
+        oversized.text += " (4 bytes a token over a card's context, contract, acceptance, notes and examples; what a test's card copies from its developer's counts there)";
+        return std::unexpected<PlanProblem>{std::move(oversized)};
+    }
     {
         std::set<std::string> seen;
         for (const auto& f : plan.base) {
-            if (!validPath(f.path)) return std::unexpected("base: bad path '" + f.path + "'");
-            if (f.content.size() > 262144) return std::unexpected("base: '" + f.path + "' is over 262144 bytes");
-            if (!seen.insert(f.path).second) return std::unexpected("base: '" + f.path + "' is listed twice");
+            if (!validPath(f.path)) return refusedBy("base-path", {}, {f.path}, "base: bad path '" + f.path + "'");
+            if (f.content.size() > 262144) return refusedBy("base-path", {}, {f.path}, "base: '" + f.path + "' is over 262144 bytes");
+            if (!seen.insert(f.path).second) return refusedBy("base-path", {}, {f.path}, "base: '" + f.path + "' is listed twice");
         }
     }
     {   // the author's acceptance tests: under tests/ (never the kit's helpers), and no item may edit what grades it
-        if (plan.given.size() > 8) return std::unexpected("the plan gives more than 8 test files");
+        if (plan.given.size() > 8) return refusedBy("given-tests", {}, {}, "the plan gives more than 8 test files");
         std::set<std::string> seen;
         for (const auto& f : plan.given) {
-            if (!validPath(f.path)) return std::unexpected("given: bad path '" + f.path + "'");
+            if (!validPath(f.path)) return refusedBy("given-tests", {}, {f.path}, "given: bad path '" + f.path + "'");
             if (f.path.rfind("tests/", 0) != 0 || f.path.rfind("tests/helpers/", 0) == 0)
-                return std::unexpected("given: '" + f.path + "' is not a test file (given files are acceptance tests under tests/, outside tests/helpers/)");
-            if (f.content.empty() || f.content.size() > 262144) return std::unexpected("given: '" + f.path + "' must be 1 to 262144 bytes");
-            if (!seen.insert(f.path).second) return std::unexpected("given: '" + f.path + "' is listed twice");
+                return refusedBy("given-tests", {}, {f.path}, "given: '" + f.path + "' is not a test file (given files are acceptance tests under tests/, outside tests/helpers/)");
+            if (f.content.empty() || f.content.size() > 262144) return refusedBy("given-tests", {}, {f.path}, "given: '" + f.path + "' must be 1 to 262144 bytes");
+            if (!seen.insert(f.path).second) return refusedBy("given-tests", {}, {f.path}, "given: '" + f.path + "' is listed twice");
             if (const auto owner = fileOwner.find(f.path); owner != fileOwner.end())
-                return std::unexpected("given: '" + f.path + "' is the plan author's test, but item '" + owner->second.front()->id + "' would edit it");
+                return refusedBy("given-tests", {owner->second.front()->id}, {f.path}, "given: '" + f.path + "' is the plan author's test, but item '" + owner->second.front()->id + "' would edit it");
         }
     }
     for (const auto& it : plan.items)
         for (const auto& d : it.deps) {
-            if (!ids.count(d)) return std::unexpected("item '" + it.id + "' depends on unknown item '" + d + "'");
-            if (d == it.id) return std::unexpected("item '" + it.id + "' depends on itself");
+            if (!ids.count(d)) return refusedBy("unknown-dependency", {it.id}, {d}, "item '" + it.id + "' depends on unknown item '" + d + "'");
+            if (d == it.id) return refusedBy("unknown-dependency", {it.id}, {d}, "item '" + it.id + "' depends on itself");
         }
     // Acyclic: repeatedly remove items whose dependencies are gone.
     std::set<std::string> done;
@@ -510,7 +542,12 @@ std::expected<void, std::string> Plan::validate(int cardBudgetTokens) const
             if (std::all_of(it.deps.begin(), it.deps.end(), [&](const std::string& d) { return done.count(d) > 0; })) { done.insert(it.id); progress = true; }
         }
     }
-    if (done.size() != plan.items.size()) return std::unexpected("plan dependencies contain a cycle");
+    if (done.size() != plan.items.size()) {
+        PlanProblem cycle{.rule = "dependency-cycle", .text = "plan dependencies contain a cycle"};
+        for (const auto& it : plan.items)
+            if (!done.contains(it.id)) cycle.items.push_back(it.id);
+        return std::unexpected<PlanProblem>{std::move(cycle)};
+    }
     return {};
 }
 
@@ -588,7 +625,7 @@ std::expected<Plan, std::string> Plan::amended(const Plan& base, const std::stri
     for (const auto& stub : fragment.scaffold)
         if (std::none_of(out.scaffold.begin(), out.scaffold.end(), [&](const PlanFile& have) { return have.path == stub.path; })) out.scaffold.push_back(stub);
     // include lists that named the parent's output stay valid: children deliver the same files
-    if (auto ok = out.validate(cardBudgetTokens); !ok) return std::unexpected("the division is not a valid plan: " + ok.error());
+    if (auto ok = out.validate(cardBudgetTokens); !ok) return std::unexpected("the division is not a valid plan: " + ok.error().text);
     return out;
 }
 

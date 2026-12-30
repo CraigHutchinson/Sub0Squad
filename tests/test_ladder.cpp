@@ -140,8 +140,8 @@ int main(int argc, char** argv)
             // A tests node states no acceptance: its statements could only be met by a passing test, and a tester's tests fail on the stub (verdict.cpp `addEvidence`: the node
             // that consumes the tests is judged on them). The plan checks ask for acceptance on every item, so the only problems the fixture may have are those.
             for (const auto& pr : checkPlan(*l1)) {
-                const bool testsNode = pr.find("item 'test-") != std::string::npos && pr.find("has no acceptance") != std::string::npos;
-                if (!testsNode) std::fprintf(stderr, "L1 problem: %s\n", pr.c_str());
+                const bool testsNode = pr.rule == "no-acceptance" && pr.items.front().starts_with("test-");
+                if (!testsNode) std::fprintf(stderr, "L1 problem: %s\n", pr.text.c_str());
                 CHECK(testsNode);
             }
             CHECK(checkPlanScaffold(builtinKit("cpp/app@1"), *l1).empty());

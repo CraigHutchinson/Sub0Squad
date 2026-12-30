@@ -1,0 +1,10 @@
+{
+  "schema": "finding-type-1", "name": "plan-check", "version": 1,
+  "subject": "plan-rule",
+  "raisedBy": ["harness"],
+  "restsOn": ["card-line", "observed-values"],
+  "holders": ["contract-owner", "arbitrator", "owner"],
+  "closedBy": ["check-passed"],
+  "mayAmend": ["card", "brief"],
+  "shownAs": "finding/plan-check"
+}

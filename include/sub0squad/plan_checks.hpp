@@ -18,6 +18,7 @@
 #include <map>
 #include <set>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace sub0squad {
@@ -76,15 +77,17 @@ struct OpenedPage
 [[nodiscard]] std::optional<Refusal> unpassablePageTest(const Plan& plan, const std::string& testFile, std::string_view source);
 
 /// Problems with `plan`, empty when it passes. Pure: no files, no engine. `kit` as for mendPlan.
-[[nodiscard]] std::vector<std::string> checkPlan(const Plan& plan, const KitManifest* kit = nullptr);
+[[nodiscard]] PlanProblems checkPlan(const Plan& plan, const KitManifest* kit = nullptr);
 
 /// The "web-modules" rules that need no program (the syntax of the stubs is plan_scaffold.hpp's): a stub for every script a developer writes, an item that
-/// writes the page, and a dependency wherever an item loads another's file. One line per problem; "" when there is none.
-[[nodiscard]] std::string checkWebModules(const Plan& plan);
+/// writes the page, and a dependency wherever an item loads another's file. Empty when there is none.
+[[nodiscard]] PlanProblems checkWebModules(const Plan& plan);
 
 /// Deterministic static checks on web ESM scaffolds: every relative `import` resolves to a scaffold file, every named imported symbol is exported by the target
 /// scaffold, the importing developer item depends on the target's owner, and local HTML `<script type="module" src="...">` paths resolve to scaffold files.
-[[nodiscard]] std::vector<std::string> checkWebScaffoldImports(const Plan& plan);
+[[nodiscard]] PlanProblems checkWebScaffoldImports(const Plan& plan);
+/// Whether `rule` is one of `checkWebScaffoldImports`.
+[[nodiscard]] bool ofScaffoldImports(std::string_view rule);
 
 /// Calls a developer's contract makes on another module (`boss.activate()`, "calls ai.getStates") that neither the item nor anything it depends on names:
 /// the two sides disagree about the name, or nobody writes it. Only receivers that name a module of the plan count, so library calls are not reported; nor is
@@ -106,6 +109,9 @@ struct UnmetCall
     [[nodiscard]] std::string toText() const;
 };
 [[nodiscard]] std::vector<UnmetCall> unmetCalls(const Plan& plan);
+/// `call` as a problem of `plan` (rule `kUnmetCall`): the item that has to say the name, and over it the call, whoever makes it and the item of the module it is made on.
+[[nodiscard]] PlanProblem problemOf(const UnmetCall& call, const Plan& plan);
+inline constexpr std::string_view kUnmetCall = "unmet-call";
 
 /// A call a developer's contract makes on a module it does not depend on, where exactly one item of that module declares it: the dependency is added, where
 /// it makes no cycle. Describes each one added.

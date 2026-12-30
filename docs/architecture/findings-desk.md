@@ -4,7 +4,7 @@ Design and staged plan of 2026-12-29, extending [findings](findings.md) (the cor
 shared module that would make its whole class impossible; review the design first; and keep an unclear decision as a **setting**, or settle it by an **A/B experiment**,
 with its pros and cons weighed ([standing rules](../core/status.md#5-standing-rules)).
 
-**Status.** Stages 0 (ids and answers in the plan review), 1 (core and evidence), 2 (the desk, with the plan review live on it) and 3 (convergence, each setting at today's behaviour until its experiment is won) are built. Stages 4 to 8 are design.
+**Status.** Stages 0 (ids and answers in the plan review), 1 (core and evidence), 2 (the desk, with the plan review live on it) 3 (convergence, each setting at today's behaviour until its experiment is won) and 4 (the harness's own checks of a plan) are built. Stages 5 to 8 are design.
 Sections 2 and 3 describe the code as it was before stage 2.
 
 ## 1. Conclusion
@@ -121,7 +121,7 @@ repeats its steps without asking whether they were done. `Asked`, `shownTo` and 
 3. An anchor or a named file: its writer. A named element: its only definer.
 4. The item the finding is filed on.
 
-It absorbs `findingOwner`, `fileOwner`, `fixOwner`, `hearersOf`, `modulesNaming`, `leavesNamed` and `unownedNewModules`. **One holder**: the other side of a mismatch is shown the finding as information
+It absorbs `findingOwner`, `fileOwner`, `fixOwner`, `hearersOf`, `leavesNamed` and `unownedNewModules`; `modulesNaming` is gone (stage 4). **One holder**: the other side of a mismatch is shown the finding as information
 in its next request, and becomes the holder only if the first returns it with `to`. For rule 2, `Plan::validate`, `checkPlan` and `canRun` return `PlanProblem{rule, items, over, text}`; nobody parses the text.
 
 ### `finding_reply.hpp`
@@ -145,7 +145,7 @@ On the 342 author requests kept from tennis-haiku-full-2 and -3 it would have le
 | Type | Raised by | Holders in order | Closed by |
 |---|---|---|---|
 | `plan` (version 3, built; rests on the card and on what the reviewer reads in it) | plan-reviewer | contract-owner, arbitrator, owner | `raiser-resolved`; once carried, `carried-resolved` too |
-| `plan-check` (new) | harness | contract-owner, arbitrator, owner | `check-passed`: the same rule on the same items |
+| `plan-check` (built) | harness | contract-owner, arbitrator, owner | `check-passed`: the same rule on the same items, over the same things |
 | `failing-test`, `review` | as built | as built | as built |
 | `visual`, `system-test`, `journey`, `refusal`, `harness` | as in [findings, section 5](findings.md#5-what-exists-and-what-becomes-of-it) | | |
 
@@ -159,7 +159,7 @@ Each is one merge that deletes the path it replaces. All proofs are offline.
 | 1. Core and evidence (**built**) | the core changes above; the history reader takes ids and answers; `run-tennis-2` recorded and grouped by hand; `bench.py churn` | `card-line-changed`; joining by quoted words | [replay figures](findings.md#what-the-replay-of-the-six-runs-says); conformance suite over every type; golden logs; `churn` gives section 2 |
 | 2. Desk, plan review live (**built**) | `finding_desk`, `finding_reply`, `finding_route` for plans; one round loop for review, polish re-review and the document planner; resume from the latest plan revision and the desk | `stillOpen`, `nameFindings`, `Overruled`, `overruledBy`, `topics`, `issueKeyOf`, the `disputes` and `refusedRevisions` closures, plan items on `issues`, two of the three loops, `--plan-review-strictness` | `test_module_planner` fixtures; **the scripted planner killed after every entry in turn: same final desk and plan**; the swap as a fixture, one author asked |
 | 3. Convergence (**built**) | the `findings` settings below: edits, carry, the churn stop, what later rounds read, smaller parts; carried findings reach author and tester; author requests through `compose()` with the duplicate guard; `replay plan`; a prior finding is put to one part of a review, which shows what it is about | the hand-built author request; asking a wiring part of everything. `blockerFocus`, `sinceBest >= 4` and the settled-topic count of 6 are the control arm of B: they act under `carry=none` alone and go with it | scripted: a localised blocker is carried, one across modules holds the plan; an edit touches only its words; a carrying planner killed after every entry; the replayed run unchanged |
-| 4. Harness checks of a plan | `PlanProblem`; type `plan-check`; the planner's side loops go through the desk | `modulesNaming`, `planCheckSubject`, `disputedCalls`, `prevFaults`, `sentStatic` | an oversized pair names both cards as data; a case for each check |
+| 4. Harness checks of a plan (**built**) | `PlanProblem`; type `plan-check`; the planner's side loops go through the desk (`plan_check_desk`), as named passes of one session that begins with the authors | `modulesNaming`, `planCheckSubject`, `disputedCalls`, `prevFaults`, `sentStatic` | an oversized pair names both cards as data; each check's items and what it is over; the planner killed after every entry of the side loops, with a review and without |
 | 5. Delegation | failing tests, concerns, requests ([findings, phase 2](findings.md#6-phases)) | both kinds of `dispute.txt`, `concernsNaming`, `settleRequests`, `reviseTried`, `testsRewritten`, `sentBack`, the `gaps.json` scans | scripted loops of runs 17, 18 and 20; golden action logs; the kill test |
 | 6. Node review, enhancement | findings phase 3; carried findings closed by id | `review-settled.json`, `findingOwner`, `fixOwner`, the `Enhancement` lists | loop scripts; replay of run 22 |
 | 7. Validation, gate rules | findings phase 5; `JudgedShots` keeps its content rule and loses its store | `issues/val-*`, `issues/visual-*`, `visual-findings.txt`, `trialsOf` | validator fixtures; the corpus replay |
@@ -209,6 +209,17 @@ Scores are judgement, 1 to 5: convergence x3, risk to quality x3 (5 is safe), co
 | What `review=changed` ends on | **What changed**: three of the 13 later blockers of tennis-haiku-full-2 were on old words. **The whole plan** | The whole: a plan is accepted only on a review of all of it, and the last review allowed is one |
 | A prior finding, when the plan is read in parts | **Every wiring part, and the cards' part**: a wiring part answered `left out`, of acceptance lines and test cards it is not shown (tennis-haiku-full-3, 8 lines). **One part, which shows its evidence** | One: full cards for a finding on one module, on a test card, or quoting what the wiring part leaves out; else the wiring part. On that record each of 158 prior findings goes to one part, and the 8 to one with their card |
 | How large the parts are | **As full as fits**; **twice as many over the full cards** (`parts=small`): 12% more tokens on that record, with card parts of 29,000 to 38,000 tokens for 51,000 to 65,000 | A setting; experiment E |
+
+### Decided while building stage 4
+
+| Question | Options weighed | Taken |
+|---|---|---|
+| What makes two failures of a check one matter | **Rule and items**, as sketched: two unmet calls of one card are one finding, closed when either is mended. **Rule, items and what it is over** | The latter (`PlanProblem::key`); the text, which holds counts, is a measured ground |
+| An author whose cards still fail the check it was asked of | **Ask again each round** (as before, until every line was the same). **Never again on the same cards.** **Once more when the check says something else** | The last: a card cut from 1900 tokens to 1700 is progress and earns another look, the same words do not. Then whoever else the check names, then nobody: a kept signature is written into the contract by the harness |
+| A dispute of what the harness found | **It stands until measured again**: a call read from prose would be sent for ever. **It settles it**: an author could talk away a stub that does not parse | By rule: an `unmet-call` is read from prose, so its author's word withdraws it; what is measured stays open, and is not asked of that author again |
+| What no author can put right (ids, dependencies, tests, gates) | **Ask all authors** (as before, a line that named nobody went to everyone). **Nobody** | Nobody: it is on record as the harness's own (`harnessSets`), and the plan is refused if it cannot run |
+| When the session of a plan begins | **At its first review**: what was found while the cards were written has no record. **At the first card**, marked as authoring until a review begins | The latter. A job stopped while authoring asks nobody twice; `--resume-held` still needs a review |
+| Whose a stub is that no card lists | **The entry module's** once a plan is taken up again (as before): the wrong author was asked. **On record** | On record, as a fact of the session (found by the kill test) |
 
 ### Experiments
 

@@ -9,6 +9,7 @@
 /// Built-in processes are files under `registry/processes/NAME@2.json`, embedded in the binary (no C++ builder): one copy of each. `process-2` is the only
 /// process format: a user's file in an earlier schema is refused ("<schema> is retired: write process-2").
 
+#include "sub0squad/context_policy.hpp"
 #include "sub0squad/finding_policy.hpp"
 #include "sub0squad/moves.hpp"
 
@@ -155,6 +156,7 @@ struct LoopProcess
     AcceptanceParams acceptance;
     WallParams wall;
     FindingPolicy findings;                     ///< how what the reviews find is revised, carried and reviewed again; a file holds only what is not at its default
+    ContextPolicy context;                      ///< who may ask for more of the run than it was given; the same
     std::string lostJob = "rerun";              ///< rerun | attempt: a lost job runs again at the same pass, or counts as a failed attempt
     std::vector<std::string> mayNarrow = {"budget"};   ///< what a node may set narrower than its share: `budget`, or nothing
 

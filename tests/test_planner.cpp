@@ -1,6 +1,7 @@
 // The planner role (docs/proving/experiments.md): a model plans from the request alone, with no blueprint. A fake engine plays the model (recorded replies); the real
 // plan validator, the mechanical plan checks, the harness's scaffold compile check and the real C++ gate judge the result. The fixture is a project the
 // harness has never heard of (a word counter): the plan carries its own interface and stubs, so nothing calculator-shaped is in the workspace.
+#include "sub0squad/finding_route.hpp"
 #include "sub0squad/plan_scaffold.hpp"
 #include "recorded.hpp"
 #include "kit_run.hpp"
@@ -21,7 +22,6 @@
 #include "sub0squad/plan_checks.hpp"
 #include "sub0squad/plan_lint.hpp"
 #include "sub0squad/finding_desk.hpp"
-#include "sub0squad/finding_route.hpp"
 #include "sub0squad/planner.hpp"
 #include "sub0squad/reply.hpp"
 #include "sub0squad/recall.hpp"
@@ -65,7 +65,7 @@ static std::string scaffoldProblems(const std::string& json)
 {
     const auto plan = Plan::fromJson(json);
     CHECK(plan.has_value());
-    return plan ? checkPlanScaffold(builtinKit("cpp/app@1"), *plan) : plan.error();
+    return plan ? toText(checkPlanScaffold(builtinKit("cpp/app@1"), *plan)) : plan.error();
 }
 
 static std::vector<std::string> plannerArgs(const fs::path& d, const fake::Engine& e, int turns = 4)
@@ -102,11 +102,22 @@ int main()
         CHECK_EQ(leavesForFinding("app.ui", leaves), (std::vector<std::size_t>{0, 1}));
         CHECK_EQ(leavesForFinding("`app.ui`", leaves), (std::vector<std::size_t>{0, 1}));
         CHECK(leavesForFinding("plan", leaves).empty());
-        // a plan check's line is for the owner of the item it is about, not for every item it names (calc-haiku-6)
-        CHECK_EQ(planCheckSubject("item 'dev-app-page' loads 'src/app-wiring.js' but does not depend on item 'dev-app-wiring': add it to deps"), std::string("dev-app-page"));
-        CHECK_EQ(planCheckSubject("developer item 'dev-a' has no gate.tests: name the tester's test files it must pass"), std::string("dev-a"));
-        CHECK_EQ(planCheckSubject("the plan has no stub for 'src/b.js' (item 'dev-b'): add a scaffold file block"), std::string("dev-b"));
-        CHECK(planCheckSubject("no developer item writes index.html: it is the page").empty());
+        // What a check found is for the owner of the item it is on, not for every item it names (calc-haiku-6); a file nobody's item is named with is its writer's.
+        const std::vector<std::string> ids{"app.page", "app.wiring", "app.entry"};
+        const auto writerOf = [](const std::string& path) -> std::optional<std::size_t> {
+            const std::vector<std::string> files{"src/app-page.js", "src/app-wiring.js", "index.html"};
+            const auto at = std::ranges::find(files, path);
+            return at == files.end() ? std::nullopt : std::optional{static_cast<std::size_t>(at - files.begin())};
+        };
+        const auto route = [&](const PlanProblem& problem) { return routeOf(problem, ids, writerOf); };
+        const PlanRoute loads = route({"load-without-dependency", {"dev-app-page"}, {"dev-app-wiring", "src/app-wiring.js"}, ""});
+        CHECK(loads.holders == std::vector<std::size_t>{0} && loads.beside == std::vector<std::size_t>{1} && !loads.together);
+        const PlanRoute pair = route({"card-budget", {"test-app-page", "dev-app-page", "dev-app-entry"}, {}, ""});
+        CHECK(pair.holders == std::vector<std::size_t>({0, 2}) && pair.together && pair.beside.empty());
+        CHECK(route({"stub-compile", {}, {"src/app-wiring.js"}, ""}).holders == std::vector<std::size_t>{1});
+        CHECK(route({"no-page", {}, {"index.html"}, ""}).holders == std::vector<std::size_t>{2});
+        CHECK(route({"no-tester", {}, {}, "it says dev-app-page and app.wiring, and that routes nothing"}).holders.empty());
+        CHECK(harnessSets("dependency-cycle") && !harnessSets("card-budget"));
         CHECK(hollowAcceptance({}));
         CHECK(hollowAcceptance({"every test in tests/a.test.mjs passes"}));
         CHECK(hollowAcceptance({"All tests in tests/a.test.mjs pass"}));
@@ -353,7 +364,7 @@ int main()
             for (auto& f : plan->scaffold)
                 if (f.path.starts_with("include/")) f.path = "src/" + fs::path(f.path).filename().string();
             const auto problems = checkPlan(*plan);
-            CHECK(std::ranges::none_of(problems, [](const std::string& p) { return p.find("no header under") != std::string::npos; }));
+            CHECK(std::ranges::none_of(problems, [](const PlanProblem& p) { return p.rule == "no-header"; }));
         }
     }
     {   // The checks name what to change: no examples, no stub for a developer's file, no tester dependency, a stub that does not compile.
@@ -375,20 +386,22 @@ int main()
             Plan p = *plan;
             p.items[0].card.examples.clear();
             const auto problems = checkPlan(p);
-            CHECK(!problems.empty() && problems[0].find("worked examples") != std::string::npos);
+            CHECK(!problems.empty() && problems[0].rule == "worked-examples" && problems[0].items == std::vector<std::string>{p.items[0].id});
             Plan q = *plan;
             q.scaffold.pop_back();   // the stub of src/wc.cpp
             const auto noStub = checkPlan(q);
-            CHECK(!noStub.empty() && noStub[0].find("has no stub in the scaffold") != std::string::npos);
+            CHECK(!noStub.empty() && noStub[0].rule == "stub-missing" && noStub[0].items == std::vector<std::string>{q.items[1].id} && noStub[0].over == std::vector<std::string>{"src/wc.cpp"});
             Plan r = *plan;
             r.items[1].deps.clear();
             bool sawDeps = false;
-            for (const auto& s : checkPlan(r)) sawDeps = sawDeps || s.find("depends on no tester item") != std::string::npos;
+            for (const auto& s : checkPlan(r)) sawDeps = sawDeps || (s.rule == "no-tester" && s.items == std::vector<std::string>{r.items[1].id});
             CHECK(sawDeps);
             Plan broken = *plan;
             broken.scaffold[1].content = "#include \"wc/wc.hpp\"\nnamespace wc { std::size_t countWords(const std::string& t) { return 0 } }\n";
             const std::string bad = scaffoldProblems(broken.toJson());
             CHECK(bad.find("does not compile") != std::string::npos && bad.find("src/wc.cpp") != std::string::npos);
+            const auto stubs = checkPlanScaffold(builtinKit("cpp/app@1"), broken);
+            CHECK(stubs.size() == 1 && stubs[0].rule == "stub-compile" && stubs[0].items.empty() && stubs[0].over == std::vector<std::string>{"src/wc.cpp"});   // whoever writes the file puts it right
             // The kit's account of a plan's own scaffold names no project's files (the calculator's fixture brief does, test_kit).
             CHECK(workerBrief(builtinKit("cpp/app@1"), *plan).find("calc") == std::string::npos && workerBrief(builtinKit("cpp/app@1"), *plan).find("helpers/app.hpp") != std::string::npos);
             // A plan may not supply the kit's instruments or a tester's files.
@@ -928,7 +941,7 @@ Split: write
         auto plan = Plan::fromJson(data("planner-nsmismatch.json"));
         CHECK(plan.has_value());
         bool said = false;
-        if (plan) for (const auto& x : checkPlan(*plan)) said = said || x.find("declares a namespace or type 'calc'") != std::string::npos;
+        if (plan) for (const auto& x : checkPlan(*plan)) said = said || (x.rule == "undeclared-name" && x.over == std::vector<std::string>{"calc"});
         CHECK(said);
     }
     {   // The parallelism bar: a valid but serial plan goes back to the planner as a problem; when no turn reaches the bar the best valid plan stands and the record says so.
@@ -1060,7 +1073,7 @@ Split: write
             // Nor on its length: asked to be shorter, a planner deletes detail, or sends the same plan until its turns are gone (the fourth browser OS run: all
             // 8 turns refused for the size alone).
             CHECK(many->toJson().size() > 16000);
-            for (const auto& problem : checkPlan(*many)) CHECK(problem.find("items; use at most") == std::string::npos && problem.find("bytes; keep it under") == std::string::npos);
+            for (const auto& problem : checkPlan(*many)) CHECK(!problem.text.contains("items; use at most") && !problem.text.contains("bytes; keep it under"));
         }
         for (const int slots : {0, 2}) {
             const std::string prompt = plannerSystemPrompt(slots, "baseline");
@@ -1341,7 +1354,7 @@ Split: write
                 example->scaffold = files;
                 CHECK(mendPlan(*example).empty());
                 const auto problems = checkPlan(*example);
-                for (const auto& p : problems) std::fprintf(stderr, "the worked example: %s\n", p.c_str());
+                for (const auto& p : problems) std::fprintf(stderr, "the worked example: %s\n", p.text.c_str());
                 CHECK(problems.empty());
             }
         }

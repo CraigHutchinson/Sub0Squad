@@ -102,13 +102,15 @@ std::string wideCards(const fake::Request& r, std::size_t said)
 }
 
 /// The review requests of a plan of `count` such modules, authored and then judged by `judged`; the planner's exit code in `code`.
-std::vector<fake::Request> reviewsOfWide(const fs::path& d, int count, std::size_t said, const std::function<fake::Reply(const fake::Request&)>& judged, int& code)
+std::vector<fake::Request> reviewsOfWide(const fs::path& d, int count, std::size_t said, const std::function<fake::Reply(const fake::Request&)>& judged, int& code,
+                                        const std::vector<std::string>& more = {})
 {
     fake::Engine engine([&](const fake::Request& r, int) { return r.all().contains("# Target Module: ") ? fake::Reply{wideCards(r, said)} : judged(r); });
     engine.census = false;
     auto a = args(d, engine);
     recorded::put(d / "design.md", wideDesign(count));
     a.push_back("--plan-review");
+    a.insert(a.end(), more.begin(), more.end());
     code = runLlmPlanner(a);
     std::vector<fake::Request> reviews;
     for (const auto& r : engine.requests())
@@ -178,6 +180,39 @@ int main()
         CHECK(!reviews.empty() && reviews.front().all().contains("This is a WIRING part"));
         CHECK_EQ(carded.size(), std::size_t{40});
         removeTree(d);
+    }
+    {   // `context.ask=all`: a part may read the card another part holds, and is told how to say what nobody has recorded; as the setting stands, it may not
+        const fs::path d = makeTempDir("module-review-slice-asks");
+        const std::string read = "=== READ: @plan/dev-app-left-part0.md SYMBOL f ===\n=== READ: @plan/dev-app-left-part0.md LINES 1-8 ===\n=== READ: @design/units.md ===\n";
+        std::atomic<int> asked{0}, answered{0};
+        int code = 1;
+        const auto judged = [&](const fake::Request& r) {
+            CHECK(r.messages.front().second.contains("Reading More Of The Run") && r.messages.front().second.contains("dev-app-left-part0.md"));
+            if (r.last().contains("Now give your review.")) {
+                ++answered;
+                CHECK(r.last().contains("=== @plan/dev-app-left-part0.md: read only, the plan's card for dev-app-left-part0 ===") && r.last().contains("## Contract"));
+                CHECK(r.last().contains("@design/units.md: no such file in the project: nobody has recorded it") && r.last().contains("say so in a FINDING line of your review"));
+                return fake::Reply{"VERDICT: accept\n"};
+            }
+            if (!r.all().contains("This part holds the full cards") || r.all().contains("\"id\": \"dev-app-left-part0\"") || r.all().contains("\"id\":\"dev-app-left-part0\"")) return fake::Reply{"VERDICT: accept\n"};
+            ++asked;
+            return fake::Reply{read};
+        };
+        (void)reviewsOfWide(d, 40, 3800, judged, code, {"--context", "ask=all"});
+        CHECK_EQ(code, 0);
+        CHECK(asked.load() > 0 && answered.load() == asked.load());
+        removeTree(d);
+        const fs::path e = makeTempDir("module-review-asks-not");
+        std::size_t reads = 0;
+        const auto plain = reviewsOfWide(e, 12, 3400, [&](const fake::Request&) { ++reads; return fake::Reply{read}; }, code);
+        CHECK(code != 0 && reads == 2 && std::ranges::none_of(plain, [](const fake::Request& r) { return r.all().contains("Reading More Of The Run") || r.all().contains("read only, "); }));
+        removeTree(e);
+        for (const char* wrong : {"ask=some", "asks=all", "ask"}) {
+            const fs::path f = makeTempDir("module-context-refused");
+            (void)reviewsOfWide(f, 2, 20, [](const fake::Request&) { return fake::Reply{"VERDICT: accept\n"}; }, code, {"--context", wrong});
+            CHECK_EQ(code, 64);
+            removeTree(f);
+        }
     }
     {   // ... and is not accepted while a part is unjudged: that part is asked twice, and the plan is held
         const fs::path d = makeTempDir("module-review-slice-unjudged");
@@ -640,13 +675,13 @@ int main()
         };
         struct Ending { int code = -1; std::string plan, brief; std::vector<std::string> findings; std::size_t entries = 0; };
         // Runs the planner in a child that stops at the `last`th entry (0: never), then once more here if it did.
-        const auto run = [&](std::size_t last, const std::function<fake::Reply(const fake::Request&)>& script, const std::vector<std::string>& more) {
+        const auto run = [&](std::size_t last, const std::function<fake::Reply(const fake::Request&)>& script, const std::vector<std::string>& more, bool review = true) {
             const fs::path d = makeTempDir("module-findings-killed");
             fake::Engine engine([&](const fake::Request& r, int) { return script(r); });
             engine.census = false;
             auto a = args(d, engine);
             recorded::put(d / "design-brief.md", "Kit: web/app@1\n\nThey are whole numbers.\n");
-            a.push_back("--plan-review");
+            if (review) a.push_back("--plan-review");
             a.insert(a.end(), more.begin(), more.end());
             Ending out;
             if (last > 0) {
@@ -718,6 +753,66 @@ int main()
             CHECK_EQ(resumed.plan, polished.plan);
             CHECK_EQ(resumed.findings, polished.findings);
         }
+        // `context.ask=all`: an author reads the design of another module, is told that what it looks for was never decided, says so, and the module's owner is
+        // handed it; and all of it is the same wherever the job is stopped.
+        const std::vector<std::string> asks{"--context", "ask=all"};
+        const auto asking = [](const fake::Request& r) {
+            const std::string all = r.all();
+            const auto has = [&](std::string_view text) { return all.contains(text); };
+            if (about(r, "app.alpha")) {
+                if (has("`LIMIT` is 9")) return fake::Reply{cards("app-alpha", "dev-app-alpha", "[]", "alpha(n) returns n + 1, at most LIMIT")};
+                if (!r.last().contains("Now write your cards.")) return fake::Reply{"I need these.\n=== READ: @design/app.beta.md ===\n=== READ: @design/limits.md ===\n"};
+                const bool told = r.last().contains("beta doubles") && r.last().contains("nobody has recorded it") && r.last().contains("`MISSING | <module id> | <name, meaning and unit>`");
+                return fake::Reply{cards("app-alpha", "dev-app-alpha", "[]", told ? "alpha(n) returns n + 1, at most LIMIT" : "alpha(n) was told nothing") + "MISSING | app.beta | LIMIT, the largest result, a number\n"};
+            }
+            if (about(r, "app.beta")) return fake::Reply{cards("app-beta", "dev-app-beta", "[]", has("`dev-app-alpha` needs from this module") && has("LIMIT, the largest result") ? "beta(n) returns n * 2; `LIMIT` is 9" : "beta(n) returns n * 2")};
+            return fake::Reply{"VERDICT: accept\n"};
+        };
+        const Ending asked = run(0, asking, asks);
+        CHECK(asked.code == 0 && asked.plan.contains("at most LIMIT") && asked.plan.contains("`LIMIT` is 9") && !asked.plan.contains("was told nothing"));
+        CHECK(asked.findings.size() == 1 && asked.findings.front().contains("asked-value") && asked.findings.front().contains("/close/"));
+        for (std::size_t last = 1; last <= asked.entries; ++last) {
+            const Ending resumed = run(last, asking, asks);
+            CHECK_EQ(resumed.code, 0);
+            CHECK_EQ(resumed.plan, asked.plan);
+            CHECK_EQ(resumed.findings, asked.findings);
+        }
+        // ... and of what the harness finds itself, before a review, in one and after it: a value asked for, a stub that holds logic, one that does not parse, and a
+        // call an author says is none. Each is on record under one id, told once, and closed by the check that passed or by its author's word.
+        const auto checking = [](const fake::Request& r) {
+            const std::string all = r.all();
+            const auto has = [&](std::string_view text) { return all.contains(text); };
+            if (about(r, "app.alpha")) {
+                std::string made = cards("app-alpha", "dev-app-alpha", "[]", has("STEP, the amount") || has("STEP = 1") ? "alpha(n) returns n + STEP; STEP = 1" : "alpha(n) returns n + 1");
+                if (!has("[stub-with-logic]") && (has("a += 1") || !has("# Your Previous Cards"))) made.replace(made.find("throw new Error('not implemented');"), 35, "let a = n; a += 1; a -= 1; return a;");
+                if (has("[stub-with-logic]")) made += "=== FILE: src/more.js ===\nexport function more( {\n=== END FILE ===\n";
+                if (has("[stub-parse]")) made += "=== FILE: src/more.js ===\nexport function more() {}\n=== END FILE ===\n";
+                return fake::Reply{made};
+            }
+            if (about(r, "app.beta"))
+                return fake::Reply{(has("[unmet-call]") ? "DISPUTE | app.alpha.missing() | a word of the request\n" : "") + cards("app-beta", "dev-app-beta", "[]", "beta(n) returns n * 2 and calls app.alpha.missing()") +
+                                   (has("# Your Previous Cards") ? "" : "MISSING | app.alpha | STEP, the amount added\n")};
+            return fake::Reply{"VERDICT: accept\n"};
+        };
+        for (const bool review : {false, true}) {
+            const Ending checked = run(0, checking, {}, review);
+            CHECK_EQ(checked.code, 0);
+            CHECK(checked.plan.contains("STEP = 1") && checked.plan.contains("more() {}") && !checked.plan.contains("a += 1"));
+            const auto ends = [&](std::string_view cause) { return std::ranges::count_if(checked.findings, [&](const std::string& line) { return line.contains(cause); }); };
+            CHECK_EQ(checked.findings.size(), std::size_t{4});
+            CHECK_EQ(ends("/close/"), 3);
+            CHECK_EQ(ends("/taken-back/"), 1);
+            CHECK(std::ranges::none_of(checked.findings, [](const std::string& line) { return line.contains("refused"); }));
+            for (const std::string& line : checked.findings) std::println("checked (review {}): {}", review, line);
+            for (std::size_t last = 1; last <= checked.entries; ++last) {
+                const Ending resumed = run(last, checking, {}, review);
+                CHECK_EQ(resumed.code, 0);
+                CHECK_EQ(resumed.plan, checked.plan);
+                CHECK_EQ(resumed.findings, checked.findings);
+                for (std::size_t i = 0; i < resumed.findings.size() && resumed.findings != checked.findings; ++i)
+                    std::println("killed at entry {} (review {}): {}\n  against {}", last, review, resumed.findings[i], i < checked.findings.size() ? checked.findings[i] : "none");
+            }
+        }
     }
 #endif
     const std::string alpha = cards("app-alpha", "dev-app-alpha", "[]", "alpha(n) returns n + 1");
@@ -754,6 +849,25 @@ int main()
         // the test card says whose contract it holds, so that "write this file only" in it is never read as the test author's (calc-haiku-full-16)
         CHECK(plan && plan->find("test-app-beta")->card.contract ==
                           "What follows is the contract of `dev-app-beta`, which writes `src/app-beta.js`, `index.html`. You write only `tests/app-beta.test.mjs`, the tests of that contract.\n\nbeta(n) returns n * 2");
+        removeTree(d);
+    }
+    {   // ... and so is what a revision asks for, on a later round; one that no module has is on record, and nobody is asked
+        const fs::path d = makeTempDir("module-cards-asked-late");
+        std::atomic<int> alphaAsked{0}, reviews{0};
+        fake::Engine engine([&](const fake::Request& r, int) {
+            if (about(r, "app.alpha")) { ++alphaAsked; return fake::Reply{r.all().contains("STEP, the amount") ? cards("app-alpha", "dev-app-alpha", "[]", "alpha(n) returns n + STEP; STEP = 1") : alpha}; }
+            if (about(r, "app.beta")) return fake::Reply{r.all().contains("F1 [domain]") ? cards("app-beta", "dev-app-beta", "[]", "beta(n) returns n * 2 metres") + "MISSING | app.alpha | STEP, the amount added\nMISSING | app.gamma | the colour\n" : beta};
+            return fake::Reply{reviews++ == 0 ? "FINDING | domain | dev-app-beta | blocking | the unit is not stated\nVERDICT: revise\n" : "PRIOR | F1 | resolved | metres\nVERDICT: accept\n"};
+        });
+        auto a = args(d, engine);
+        a.push_back("--plan-review");
+        CHECK_EQ(runLlmPlanner(a), 0);
+        CHECK_EQ(alphaAsked.load(), 2);
+        CHECK(slurp(d / "plan.json").contains("STEP = 1"));
+        const auto desk = FindingDesk::open(d, "plan");
+        CHECK(desk && desk->all().size() == 3);
+        if (desk)
+            for (const FindingRecord& record : desk->all()) CHECK(isOpen(record) == record.first().text.contains("the colour"));
         removeTree(d);
     }
     {   // a module whose card cannot be made costs that module only: the other is kept for the next run, and the refused reply is shown back to its author

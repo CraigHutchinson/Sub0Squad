@@ -369,7 +369,7 @@ ProjectTexts ContextScope::view(bool starting) const
     return out;
 }
 
-std::string ContextScope::index() const
+std::string ContextScope::index(bool all) const
 {
     std::set<Mount> held;
     for (const auto& [path, entry] : entries_) held.insert(entry.mount);
@@ -377,11 +377,11 @@ std::string ContextScope::index() const
     if (kits_) held.insert(Mount::catalogue);
     std::string out;
     for (const ContextMount& mount : kMounts) {
-        if (mount.inView || mount.what.empty() || !held.contains(mount.mount)) continue;
+        if ((mount.inView && !all) || mount.what.empty() || !held.contains(mount.mount)) continue;
         std::set<std::string> names;
         for (const auto& [path, entry] : entries_)
             if (entry.mount == mount.mount) names.insert(path);
-        out += "- `" + std::string{mount.path} + "`: " + std::string{mount.what} + (names.empty() ? "" : " (" + joined(names) + ")") + "\n";
+        out += (mount.path.empty() ? std::string{"- "} : "- `" + std::string{mount.path} + "`: ") + std::string{mount.what} + (names.empty() ? "" : " (" + joined(names) + ")") + "\n";
     }
     return out;
 }

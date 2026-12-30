@@ -89,6 +89,22 @@ struct PlanLimitation
     std::string wants{};   ///< the kit that would have it
 };
 
+/// Something a check of the harness finds wrong with a plan, as data: whoever sends it on reads whose it is here, and nobody reads it back out of the text.
+struct PlanProblem
+{
+    std::string rule;                 ///< the check, by its name: one word, the same whatever it was found in
+    std::vector<std::string> items{};   ///< the items whose cards have to change; empty: it is the plan's, or that of whoever writes a file of `over`
+    std::vector<std::string> over{};    ///< what it is over besides: the other items, the files and the names
+    std::string text;                 ///< the sentence whoever puts it right is shown
+
+    /// What it is known by from one plan to the next: the rule, on the same items, over the same things.
+    [[nodiscard]] std::string key() const;
+    friend bool operator==(const PlanProblem&, const PlanProblem&) = default;
+};
+using PlanProblems = std::vector<PlanProblem>;
+/// The sentences, a line each.
+[[nodiscard]] std::string toText(const PlanProblems& problems);
+
 struct Plan
 {
     static constexpr int kCardBudgetTokens = 1500;  ///< base card size gate for leaf/small items; scales smoothly with fan-in and project size up to 2x
@@ -137,9 +153,10 @@ struct Plan
     [[nodiscard]] std::string kitOf(const WorkItem& item) const;
     /// The checks that need the kits: every kit installed; an item's kit is the root or one the root lists in `children`; a file belongs to items of
     /// one kit; a gate's test files end in their kit's `testSuffix`; the plan's scaffold never replaces a kit instrument.
-    [[nodiscard]] std::expected<void, std::string> validateKits(const KitCatalogue& kits) const;
-    /// All structural checks (ids, dependencies, cycles, disjoint files, cards, gates). `fromJson` runs this after parsing.
-    [[nodiscard]] std::expected<void, std::string> validate(int cardBudgetTokens = kCardBudgetTokens) const;
+    [[nodiscard]] std::expected<void, PlanProblem> validateKits(const KitCatalogue& kits) const;
+    /// All structural checks (ids, dependencies, cycles, disjoint files, cards, gates): the first that fails; a card's size names every card
+    /// over it. `fromJson` runs this after parsing.
+    [[nodiscard]] std::expected<void, PlanProblem> validate(int cardBudgetTokens = kCardBudgetTokens) const;
     /// Divide and conquer: replace item `parentId` by the items of `fragment` (a self-contained plan). Fragment ids are prefixed with
     /// `parentId + "."`; fragment roots inherit the parent's dependencies; whatever depended on the parent now depends on the fragment's
     /// leaves; the fragment's files must cover the parent's; the depth limit is the ladder's (`delegate.maxDepth`). The result is validated.

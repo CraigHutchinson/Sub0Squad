@@ -12,13 +12,13 @@
 
 namespace sub0squad {
 
-/// The problems a planner must fix, as its repair turn reads them; "" when the scaffold is sound. Works in a scratch directory of its own.
+/// The problems a planner must fix; empty when the scaffold is sound. Works in a scratch directory of its own.
 /// Nothing is found wrong where the kit's tools are missing: the gate says so before any worker is charged.
-[[nodiscard]] std::string checkPlanScaffold(const KitManifest& kit, const Plan& plan);
+[[nodiscard]] PlanProblems checkPlanScaffold(const KitManifest& kit, const Plan& plan);
 
 /// Whether a run may start from `plan`: it is well formed, `kits` can gate it and its scaffold is sound (`checkPlanScaffold`). The one rule for a plan from
 /// any source, authored, supplied or revised: every worker starts from the scaffold, so one that is broken fails every item, whatever is written
 /// (calc-haiku-qt-2: a stub that included a header the plan had lost).
-[[nodiscard]] std::expected<void, std::string> canRun(const Plan& plan, const KitCatalogue& kits);
+[[nodiscard]] std::expected<void, PlanProblems> canRun(const Plan& plan, const KitCatalogue& kits);
 
 }  // namespace sub0squad

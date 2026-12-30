@@ -49,7 +49,8 @@ int main()
         }
         for (const char* carry : {"none", "localised"}) {   // the planner is passed the `findings` settings that are not at their default, and nothing else changes
             auto process = LoopProcess::fromJson("{\"schema\":\"process-2\",\"name\":\"p\",\"root\":[{\"name\":\"plan\",\"stage\":\"shape\",\"job\":{\"step\":\"planner\",\"tool\":\"llm-planner\",\"args\":[\"--engine\",\"\"]}}]}");
-            CHECK(process && process->set("findings.carry", carry).has_value());
+            const bool asks = std::string{carry} == "localised";
+            CHECK(process && process->set("findings.carry", carry).has_value() && process->set("context.ask", asks ? "all" : "current").has_value());
             if (!process) continue;
             Sim s;
             WorkflowSpec spec;
@@ -60,6 +61,8 @@ int main()
             const std::vector<std::string> argv = acts.empty() ? std::vector<std::string>{} : acts[0].job.argv;
             const auto at = std::ranges::find(argv, "--findings");
             CHECK(!argv.empty() && (std::string{carry} == "none" ? at == argv.end() : at != argv.end() && at + 1 != argv.end() && *(at + 1) == "carry=localised"));
+            const auto context = std::ranges::find(argv, "--context");
+            CHECK(asks ? context != argv.end() && context + 1 != argv.end() && *(context + 1) == "ask=all" : context == argv.end());
         }
         // A tester's item and a wide developer's item that depends on it: the plan on which the processes differ.
         const auto widePlan = [&] {

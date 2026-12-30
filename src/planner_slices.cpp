@@ -1,4 +1,5 @@
 // A plan too large to be read at once, as the requests that judge it: folded, then in parts.
+#include "ask_context.hpp"
 #include "planner_impl.hpp"
 #include "sub0squad/division.hpp"
 
@@ -359,14 +360,24 @@ std::set<std::string> modulesToReview(const Plan& reviewed, const Plan& now, con
     return seeds.empty() || out == all ? std::set<std::string>{} : out;
 }
 
+PlanReading readingOf(const PlanningRun& run, const Plan& plan, std::string system, int round)
+{
+    PlanReading out{.system = std::move(system)};
+    if (!run.context.plannersAsk()) return out;
+    out.desk.emplace(agent::ContextScope::open(run.dir, &plan, {.role = agent::ContextRole::planReviewer, .pass = round}), *run.runStore, run.storeDir);
+    out.system += "\n" + agent::howToAsk(out.desk->scope());
+    return out;
+}
+
 Judgement judge(agent::ModelCalls& model, EngineProfile engine, const std::string& system, const std::vector<ReviewPart>& parts, const agent::ModelCall& call,
-                int& totalCalls, int maxTokens, int timeoutSec)
+                int& totalCalls, int maxTokens, int timeoutSec, agent::ContextDesk* desk)
 {
     Judgement out;
     out.sliced = parts.size() > 1;
     bool unjudged = false, revise = false;
     for (std::size_t i = 0; i < parts.size() && !unjudged; ++i) {
-        const std::vector<ChatMessage> msgs{{"system", system}, {"user", parts[i].text.user}};
+        std::vector<ChatMessage> msgs{{"system", system}, {"user", parts[i].text.user}};
+        if (desk) desk->forget();   // one part is not shown what another asked for
         // One part of several is asked twice before the whole review is given up: the parts already judged are not paid for again.
         const int tries = out.sliced ? 2 : 1;
         PlanReply said;
@@ -378,16 +389,21 @@ Judgement judge(agent::ModelCalls& model, EngineProfile engine, const std::strin
             }
             if (i > 0 || attempt > 0) one.turn = ++totalCalls;
             if (attempt > 0) engine = inBrief(std::move(engine));
-            const int limit = longReplyBudget(engine, msgs, maxTokens).tokens;
-            const auto reply = model.ask(engine, msgs, one, limit, timeoutSec);
+            agent::ContextCall asked{.engine = engine,
+                                     .call = std::move(one),
+                                     .timeoutSec = timeoutSec,
+                                     .limit = [&](const std::vector<ChatMessage>& messages) { return longReplyBudget(engine, messages, maxTokens).tokens; },
+                                     .then = "Now give your review.",
+                                     .answers = [](std::string_view text) { return text.contains("VERDICT:") || text.contains("FINDING |"); }};
+            const auto reply = agent::askWithContext(model, desk, msgs, asked);
             if (!reply) {
                 out.failure = reply.error();
                 out.refused = providerRefusedRequest(reply.error());
                 if (engine.leavesMachine()) break;   // the engine client has asked a hosted engine again already
                 continue;
             }
-            said = planReviewReply(model, one, *reply);
-            if (said.verdict == "none") out.unjudged.push_back(model.requestName(engine, msgs, limit));
+            said = planReviewReply(model, asked.call, *reply);
+            if (said.verdict == "none") out.unjudged.push_back(model.requestName(engine, msgs, asked.lastLimit));
             out.answered = true;
             out.raw += (out.sliced ? "## " + parts[i].name + "\n" : std::string{}) + reply->content + (out.sliced ? "\n" : "");
             out.said.dropped.insert(out.said.dropped.end(), said.dropped.begin(), said.dropped.end());

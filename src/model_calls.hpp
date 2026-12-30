@@ -109,6 +109,8 @@ public:
     void accepted(const ModelCall& call) { refusals_.accepted(call); }
 
     [[nodiscard]] RunStoreWriter* store() { return writer_.get(); }
+    /// Keeps the job's other threads from writing to `store()` while the caller does. No member of this class may be called while it is held.
+    [[nodiscard]] std::unique_lock<std::mutex> hold() { return std::unique_lock{mutex_}; }
     [[nodiscard]] const std::filesystem::path& storeDir() const { return storeDir_; }
     [[nodiscard]] const std::string& document() const { return document_; }
     [[nodiscard]] long promptTokens() const;

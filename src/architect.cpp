@@ -163,7 +163,7 @@ std::string revisionProblem(const Plan& plan, const fs::path& dir, const std::st
                 return "the acceptance line \"" + line + "\" is about a test file that '" + itemId + "' may not change; '" + owner->id + "' writes it. Leave the line out, or say what '" + itemId + "' itself must do";
     Plan candidate = plan;
     for (auto& item : candidate.items) if (item.id == itemId) item = *revised;
-    if (const auto ok = candidate.validate(); !ok) return ok.error();
+    if (const auto ok = candidate.validate(); !ok) return ok.error().text;
     if (const std::string script = unloadedScript(candidate, *revised); !script.empty()) return unloadedScriptText(script, itemId);
     if (const auto held = validateAgainstSnapshot(candidate, dir); !held) return held.error();
     return {};
@@ -385,7 +385,7 @@ std::string cardEditsProblem(const fs::path& dir, const Plan& plan, const std::v
         if (named(was.contract) != named(now.contract)) return "an edit drops an `R<n>` of the contract of '" + plan.items[i].id + "'";
     }
     if (!changed) return "no card holds the words an edit quotes";
-    if (const auto ok = amended.validate(); !ok) return ok.error();
+    if (const auto ok = amended.validate(); !ok) return ok.error().text;
     if (const auto held = validateAgainstSnapshot(amended, dir); !held) return held.error();
     return {};
 }
@@ -775,7 +775,7 @@ static int llmArchitect(const std::vector<std::string>& args)
             else if (auto merged = flexible ? amendFlexibleDivision(*plan, itemId, *fragment, dir, divisionEvidence) : Plan::amended(*plan, itemId, *fragment); !merged) error = merged.error();  // would it merge now, so the daemon's later merge is no surprise
             else if (const auto held = validateAgainstSnapshot(*merged, dir); !held) error = held.error();
             // A plan with stubs of its own is held to them after a division too: a new module without one is a file its tests can never load.
-            else if (const std::string bad = plan->scaffold.empty() ? std::string{} : checkPlanScaffold(*kit, *merged); !bad.empty())
+            else if (const std::string bad = plan->scaffold.empty() ? std::string{} : toText(checkPlanScaffold(*kit, *merged)); !bad.empty())
                 error = renderPrompt("architect/division-no-stub", {{"problems", bad}});
             else if (const std::string wrong = [&] { std::string all; for (const auto& part : fragment->items) all += wrongIn(part.card); return all; }(); !wrong.empty())
                 error = renderPrompt("architect/wrong-import", {{"problems", wrong}});

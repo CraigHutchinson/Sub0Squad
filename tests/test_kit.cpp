@@ -912,7 +912,9 @@ void checkCorpus()
         const KitManifest* kit = builtinKits().find(plan->kit);
         CHECK(kit != nullptr);
         if (!kit) continue;
-        refusal(name + "/plan.json", checkPlan(*plan, kit));
+        std::vector<std::string> said;
+        for (const PlanProblem& problem : checkPlan(*plan, kit)) said.push_back(problem.text);
+        refusal(name + "/plan.json", said);
         for (const auto& item : plan->items)
             for (const auto& file : item.files) {
                 const fs::path path = run.path() / file;

@@ -48,7 +48,8 @@ namespace {
 {
     const auto kits = KitCatalogue::readSnapshot(kitSnapshotDir(workflowDir));
     if (!kits) return std::unexpected(kits.error());
-    return canRun(plan, *kits);
+    if (const auto ok = canRun(plan, *kits); !ok) return std::unexpected(toText(ok.error()));
+    return {};
 }
 
 }  // namespace
@@ -140,7 +141,7 @@ void Daemon::Impl::executeWorkflowAction(const std::string& wfId, const Workflow
                 }
                 if (flexible && !wf->plan->scaffold.empty()) {
                     const auto kit = kitOfItem(sandbox, *merged, a.item);
-                    const std::string bad = kit ? checkPlanScaffold(*kit, *merged) : kit.error();
+                    const std::string bad = kit ? toText(checkPlanScaffold(*kit, *merged)) : kit.error();
                     if (!bad.empty()) {
                         record("workflowAmendRejected", wfbody::amendRejected(wfId, a.item, a.attempt, bad));
                         logf("workflow %s: division of '%s' rejected: %s", wfId.c_str(), a.item.c_str(), bad.c_str());
@@ -307,7 +308,7 @@ void Daemon::Impl::executeWorkflowAction(const std::string& wfId, const Workflow
                 Plan next = *wf->plan;
                 for (auto& item : next.items) if (item.id == a.item) item = *revised;
                 amendCards(next, change->amends);   // a rule that cannot hold is put right on every card that states it
-                if (const auto bad = next.validate(); !bad) reason = bad.error();
+                if (const auto bad = next.validate(); !bad) reason = bad.error().text;
                 else if (const std::string narrower = narrowingProblem(*before, *revised, wf->spec.process.mayNarrow); !narrower.empty()) reason = narrower;
                 else if (const auto ok = validateAgainstSnapshot(next, sandbox); !ok) reason = ok.error();
                 else if (const std::string refused = writePlanRefusal(sandbox, next); !refused.empty()) reason = refused;

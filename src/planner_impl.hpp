@@ -9,6 +9,7 @@
 #include "view.hpp"
 #include "sub0squad/brief_amend.hpp"
 #include "sub0squad/composer.hpp"
+#include "sub0squad/context_policy.hpp"
 #include "sub0squad/design.hpp"
 #include "sub0squad/edits.hpp"
 #include "sub0squad/engine.hpp"
@@ -82,6 +83,7 @@ struct PlanningRun
     const bool planPolishEnabled;
     const int maxPlanReviews;
     const FindingPolicy policy;             ///< how what the review finds is revised, carried and reviewed again
+    const ContextPolicy context;            ///< whether who reviews the plan and writes its cards may ask for more of the run
     const EngineProfile& reviewEngineBase;
     std::vector<PlanReviewRound>& planReviewRounds;
     PlanFindings& findings;                 ///< what the plan review found, on the desk
@@ -101,8 +103,8 @@ struct PlanningRun
     std::vector<std::string>& kindByTurn;
     std::vector<std::pair<int, std::string>>& mendsMade;
     std::function<const KitManifest*(const Plan&)> rootKit;
-    std::function<std::expected<void, std::string>(const Plan&)> runnable;
-    std::function<std::string(const Plan&)> scaffoldProblems;
+    std::function<std::expected<void, PlanProblem>(const Plan&)> runnable;
+    std::function<PlanProblems(const Plan&)> scaffoldProblems;
     std::function<void(const std::string& planKey)> writePlanReview;
     std::function<void(bool, int)> record;
     std::function<int(int, const std::vector<ChatMessage>&)> budgetFor;
@@ -135,7 +137,9 @@ struct ModuleSet
     /// The authors of these modules write their cards again; what became of each.
     std::function<std::vector<ModuleRevision>(const std::vector<std::pair<std::size_t, std::vector<std::string>>>&)> revise;
     std::function<Plan()> assemble;
-    std::function<void()> fixStaticScaffolds;   ///< over the plan under review
+    /// What the harness asks of the authors once some have `made` their cards again, over the plan under review: what they lack of another module, and what the stubs
+    /// have wrong (plan_check_desk.hpp). `pass` names the revision, the same in a job run again.
+    std::function<void(const std::string& pass, const std::vector<ModuleRevision>& made)> afterRevision;
     std::function<void(const Plan&)> cleared = [](const Plan&) {};   ///< told of each plan a review found nothing blocking in: one to fall back to
     /// The cards of every module are what `plan` holds of them, from here on: a plan put back, or the one another job left.
     std::function<void(const Plan& plan)> adopt = [](const Plan&) {};
@@ -145,7 +149,12 @@ struct ModuleSet
 /// Read from the words of the error until refusals have a failure class of their own.
 [[nodiscard]] bool providerRefusedRequest(std::string_view error);
 
-/// Begins the session of a review whose first plan is published, unless one was taken up.
+/// The fact `name` of the plan's session as it stands (finding_desk.hpp); "" when it has none.
+[[nodiscard]] std::string factOf(const PlanningRun& run, std::string_view name);
+/// Begins the session of a plan its modules' authors are to write, unless a job that was stopped before a review of it began had: what the harness finds wrong with the
+/// cards is on record in it (plan_check_desk.hpp), and the review of the plan goes on in it.
+void beginAuthoring(PlanningRun& run);
+/// Begins the session of a review whose first plan is published, unless one was taken up; or goes on in the session its cards were written in.
 void beginReview(PlanningRun& run);
 
 /// Why a plan is held, in words that end "the plan is held for ..."; `why` is empty when it is not.
@@ -220,6 +229,15 @@ using ReviewWriter = std::function<ReviewText(const Plan& plan, const std::strin
 /// one of these waits for. Empty when that is the whole plan, or nothing.
 [[nodiscard]] std::set<std::string> modulesToReview(const Plan& reviewed, const Plan& now, const std::vector<std::string>& named);
 
+/// Who reviews a plan, and what it may ask for beside what it is shown: with `context.ask=all` its prompt says how, and `desk` answers it from the run as it stands.
+struct PlanReading
+{
+    std::string system;
+    std::optional<agent::ContextDesk> desk{};
+    [[nodiscard]] agent::ContextDesk* get() { return desk ? &*desk : nullptr; }
+};
+[[nodiscard]] PlanReading readingOf(const PlanningRun& run, const Plan& plan, std::string system, int round);
+
 /// What the requests of one review said together.
 struct Judgement
 {
@@ -231,8 +249,9 @@ struct Judgement
     bool sliced = false;     ///< more than one part: each was asked twice where it had to be, so the review is not asked again
     std::vector<std::string> unjudged{};   ///< the requests whose replies gave no verdict (`ModelCalls::requestName`)
 };
+/// With `desk`, a part may ask for what it was not given (`context.ask`).
 [[nodiscard]] Judgement judge(agent::ModelCalls& model, EngineProfile engine, const std::string& system, const std::vector<ReviewPart>& parts,
-                              const agent::ModelCall& call, int& totalCalls, int maxTokens, int timeoutSec);
+                              const agent::ModelCall& call, int& totalCalls, int maxTokens, int timeoutSec, agent::ContextDesk* desk = nullptr);
 
 /// A plan reviewer's or polisher's reply, read (`readPlanReply`). One without a verdict judged nothing: it is recorded as refused, for every path alike.
 [[nodiscard]] PlanReply planReviewReply(agent::ModelCalls& model, const agent::ModelCall& call, const ChatResult& reply);
@@ -276,7 +295,7 @@ public:
     int nextRound() { return ++lastRound_; }
 
 private:
-    [[nodiscard]] std::expected<std::vector<ReviewPart>, std::string> partsOf(const Plan& plan, const std::vector<PlanFinding>& open, int round, const std::set<std::string>& only);
+    [[nodiscard]] std::expected<std::vector<ReviewPart>, std::string> partsOf(const Plan& plan, const std::vector<PlanFinding>& open, int round, const std::set<std::string>& only, const std::string& system);
     /// Asks on its own about what two reviews running left unanswered; the answers go to `said`. The ids asked about.
     std::vector<std::string> askAlone(PlanReply& said, const std::vector<std::string>& asked, const Plan& plan, EngineProfile engine, int round);
 

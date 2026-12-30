@@ -39,7 +39,8 @@ std::expected<void, std::string> validateAgainstSnapshot(const Plan& plan, const
 {
     const auto kits = KitCatalogue::readSnapshot(kitSnapshotDir(workflowDir));
     if (!kits) return std::unexpected(kits.error());
-    return plan.validateKits(*kits);
+    if (const auto ok = plan.validateKits(*kits); !ok) return std::unexpected(ok.error().text);
+    return {};
 }
 
 }  // namespace sub0squad

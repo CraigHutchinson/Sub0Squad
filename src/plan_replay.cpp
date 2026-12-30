@@ -205,15 +205,16 @@ int replayPlan(const PlanReplayOptions& o)
         if (const auto& facts = desk->session().facts; facts.contains(planning::kReviewArgs)) args = listFrom(facts.find(planning::kReviewArgs)->second);
         if (args.empty()) return fail("the run does not say what its planner was asked with: give the planner's arguments after `--`");
     }
-    const std::string setting = o.policy.toArg();
+    const std::string findings = o.policy.toArg(), context = o.context.toArg(), setting = findings + (findings.empty() || context.empty() ? "" : ",") + context;
     fs::path to = o.out;
     if (to.empty()) {
         std::string name = setting.empty() ? "defaults" : setting;
         std::ranges::replace_if(name, [](char c) { return c == '=' || c == ','; }, '-');
         to = o.dir / "replays" / std::format("plan-{}-{}", name, std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count());
     }
-    for (const char* name : {"--workflow-dir", "--findings", "--resume-held"}) dropArg(args, name, true);
-    if (!setting.empty()) setArg(args, "--findings", setting);
+    for (const char* name : {"--workflow-dir", "--findings", "--context", "--resume-held"}) dropArg(args, name, true);
+    if (!findings.empty()) setArg(args, "--findings", findings);
+    if (!context.empty()) setArg(args, "--context", context);
     if (!o.engine.empty()) setArg(args, "--engine", o.engine);
     if (!o.reviewEngine.empty()) setArg(args, "--review-engine", o.reviewEngine);
     if (!o.prepareOnly)   // a prompt leaves the machine only on the word of whoever runs this, not because the run's did
@@ -230,7 +231,7 @@ int replayPlan(const PlanReplayOptions& o)
         dropArg(args, "--plan-polish-rounds", true);
     }
     args.insert(args.end(), {"--workflow-dir", to.string()});
-    std::println("the run after review round {}, with findings {}: {}", o.after, setting.empty() ? "at their defaults" : setting, to.string());
+    std::println("the run after review round {}, with settings {}: {}", o.after, setting.empty() ? "at their defaults" : setting, to.string());
     if (o.prepareOnly) {
         std::vector<std::string> words{"sub0squad", "llm-planner"};
         words.insert(words.end(), args.begin(), args.end());

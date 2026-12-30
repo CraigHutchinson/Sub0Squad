@@ -187,7 +187,7 @@ planner_modules|llm-planner: per-module '{}': the dependency on
 planner_modules|llm-planner: warning: {} needs from {}, which ha
 planner_modules|llm-planner: {} module(s) asked to state what ot
 planner_modules|llm-planner: per-module '{}': acceptance taken f
-planner_modules|llm-planner: pre-review static check found {} is
+planner_modules|llm-planner: static check found {} issue(s), fix
 planner_modules|planned {} item(s) per-module for '{}' on kit {}
 planner_review|llm-planner: plan-review round {} asked a tester
 planner_review|llm-planner: plan-review: a settled disagreement

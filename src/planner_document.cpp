@@ -247,19 +247,20 @@ int planAsDocument(PlanningRun& run)
                 {
                     auto ok = plan->validate();
                     if (ok) ok = runnable(*plan);
-                    if (!ok) problems.push_back("the plan is refused: " + ok.error());
+                    if (!ok) problems.push_back("the plan is refused: " + ok.error().text);
                     else recordOverLimit(dir, "planner", "document turn " + std::to_string(turn), plan->overLimit());
                 }
                 // given tests are the owner's (Plan::given): a planner that wrote them would be grading its own plan
                 if (!plan->given.empty()) problems.push_back("the plan is refused: 'given' is for the owner's acceptance tests; the squad's tests come from tester items (leave 'given' out)");
-                if (problems.empty()) problems = checkPlan(*plan, rootKit(*plan));
+                if (problems.empty())
+                    for (PlanProblem& problem : checkPlan(*plan, rootKit(*plan))) problems.push_back(std::move(problem.text));
                 if (problems.empty() && design) problems = checkPlanCoversDesign(*plan, *design);
                 if (problems.empty() && !unmetCallsShown) {   // asked for once: a wrong guess about prose must not spend every repair turn
                     for (const UnmetCall& call : unmetCalls(*plan)) problems.push_back(call.toText());
                     unmetCallsShown = !problems.empty();
                 }
                 if (problems.empty())
-                    if (const std::string bad = scaffoldProblems(*plan); !bad.empty()) problems.push_back(bad);
+                    if (std::string bad = toText(scaffoldProblems(*plan)); !bad.empty()) problems.push_back(std::move(bad));
                 PlanLint barLint;
                 bool below = false;
                 if (problems.empty()) {

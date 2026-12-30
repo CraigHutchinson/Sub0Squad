@@ -4,7 +4,7 @@ Design and audit of `main` at `e9aa3e99` ([findings](findings-desk.md) stages 0 
 same files; nothing here assumes its code.
 
 **Status.** Stages 3b-1 and 3b-2 are built: one scope (`src/context_scope.hpp`) and one desk (`src/context_desk.hpp`) answer, bound, record and replay every READ of the workers, the node reviewer, the
-planner and the validator's repair. Faults 1 to 4 are mended. The rest is design. Sections 2 and 3 describe the code before it.
+planner and the validator's repair. Faults 1 to 4 are mended. Stage 4 is built: with `context.ask=all` the plan's reviewer, whole or in parts, and the authors of its cards ask too. The rest is design. Sections 2 and 3 describe the code before it.
 
 ## 1. Conclusion
 
@@ -164,8 +164,7 @@ class ContextDesk {
 };
 ```
 
-Built without the sketched `askWithContext`: of the roles that can ask today only the reviewer appends to its conversation, and its loop is a few lines over the desk. It is worth making in stage 4, where several
-roles with no loop of their own get one. Rules, the same for all:
+Roles whose answers are appended to their conversation share one loop over it, `askWithContext` (`src/ask_context.hpp`): the node reviewer, the plan's reviewer and its card authors. Rules, the same for all:
 
 1. **A reply of requests alone** is answered and costs no attempt. The answer is **appended**: the first messages stay byte for byte the same, so a prompt cache keeps them.
 2. **A reply with requests and an answer.** An edit or a card stands, and the request is recorded as unserved. A judge's *pass* does not stand while something new it asked for is unread: it is answered and
@@ -178,7 +177,12 @@ roles with no loop of their own get one. Rules, the same for all:
 5. **Four answers**: the text; *not for you*, with the reason; *planned*, with the item that will write it and its card; *unrecorded*: "nobody has recorded this. If your work needs it decided, …".
 
 **What becomes of "unrecorded".** The desk does not raise a finding by itself, since a wrong path is not a defect. It tells the role its own line for raising one, which reaches the findings desk by the normal
-route with the request as evidence. `MISSING | module | what` is already that line for card authors.
+route with the request as evidence. `MISSING | module | what` is that line for card authors, in a revision as in a first card: the module's owner is handed it as a finding (`asked-value`, [plan checks](findings-desk.md#5-stages)), and one that no module
+has stays on record. The plan's reviewer writes a `FINDING`.
+
+**As built in stage 4.** The prompt of a role that may ask ends in how to, the mounts there are and its own line (`common/ask-context`), since these roles have no view of the project that would name a path; this is
+the `mounts` form of setting 2, for them only. With `ask=current` every prompt is byte for byte what it was. Authors of one batch share one snapshot. What a part of a review asked for is not shown to the next part. A
+plan's reviewer sees of code written to an earlier plan the names only.
 
 ### Record, replay, resume
 
@@ -249,7 +253,7 @@ Each merge deletes the path it replaces, and all proofs are offline. Numbers are
 |---|---|---|---|
 | **3b-1. One scope** (built) | `context_scope`, the mount table, roles passed by every reader, starting files for the reviewer, the four answers | `projectFiles`, `kViewPolicies`, `answerProductReads`' own lookup, `readKitCatalogue`'s dispatch | every artefact kind mounted or excused; every mount asked for as every role; a tester cannot reach its module's code by any path; no home path in a hosted prompt |
 | **3b-2. One desk** (built) | `context_desk`, layer `context`, replay of answers; the six loops use it | `kMaxReadReplies`, `freeReads`, `readAllowanceSpent`, `appendReadAnswer`, `seenReads`, `readRounds` | today's read tests unchanged; **a job killed after each request in turn ends the same with no reply paid twice**, also when a sibling is accepted in between; a turn at the step stays under it |
-| **4** (with plan checks) | plan reviewer, slices and card authors ask, behind `context.ask`; `unrecorded` leads to `MISSING` or a finding | – | scripted: a slice asks for a card of another; an author asks for something undecided and the owner is handed it |
+| **4** (with plan checks) (built) | plan reviewer, slices and card authors ask, behind `context.ask`; `unrecorded` leads to `MISSING` or a finding | – | scripted: a slice asks for a card of another; an author asks for something undecided and the owner is handed it |
 | **5** (with delegation) | architect, referee, arbitrator; forked sections go through `ModelCalls` and ask; the scope laid for command-line workers, with or without a canvas server | fork's raw calls; `provided` laying; the fixed cuts of evidence | loop scripts; a laid file is gone, and unchanged, before the gate reads |
 | **6** (with node review) | node reviewer's index and obligations | – | reviewer fixtures; a pass beside an unread request is asked again |
 | **7** (with validation) | check judge, auditor, repair, visual reviewer, critic, designer; `standalone.html` and screenshots recorded | the validator's `fitText` cuts of documents | validator fixtures; an engine without pictures is told so |

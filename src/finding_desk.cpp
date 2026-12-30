@@ -136,7 +136,8 @@ StoredEntry entryFrom(std::string_view text)
                     Mark mark;
                     for (auto part : one.get_object())
                         if (json::keyOf(part) == "kind")
-                            mark.kind = named({MarkKind::finding, MarkKind::testId, MarkKind::test, MarkKind::values, MarkKind::statement, MarkKind::span, MarkKind::fingerprint},
+                            mark.kind = named({MarkKind::finding, MarkKind::testId, MarkKind::test, MarkKind::values, MarkKind::statement, MarkKind::planRule, MarkKind::span,
+                                               MarkKind::fingerprint},
                                               json::toString(part.value()), kindOf);
                         else mark.value = json::toString(part.value());
                     e.marks.push_back(std::move(mark));

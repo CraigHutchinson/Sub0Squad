@@ -10,6 +10,7 @@
 #include <cctype>
 #include <filesystem>
 #include <functional>
+#include <iterator>
 #include <map>
 #include <regex>
 #include <set>
@@ -786,6 +787,18 @@ std::vector<UnmetCall> unmetCalls(const Plan& plan)
     return out;
 }
 
+PlanProblem problemOf(const UnmetCall& call, const Plan& plan)
+{
+    // A field nobody says is the record's owner's to state; a call that meets nothing is its caller's to put right.
+    PlanProblem out{std::string{kUnmetCall}, {call.owner.empty() ? call.item : call.owner}, {call.bare ? call.name : call.module + "." + call.name}, call.toText()};
+    if (!call.owner.empty()) out.over.push_back(call.item);
+    else if (call.bare) out.over.push_back(call.module);
+    else
+        for (const WorkItem& item : plan.items)   // "dev-app-game-flow" is an item of game, and of game-flow
+            if (item.id != call.item && writesCode(workOf(item)) && (item.id + "-").contains("-" + call.module + "-")) out.over.push_back(item.id);
+    return out;
+}
+
 std::vector<std::string> waitForCalledModules(Plan& plan)
 {
     std::vector<std::string> added;
@@ -803,9 +816,9 @@ std::vector<std::string> waitForCalledModules(Plan& plan)
     return added;
 }
 
-std::vector<std::string> checkPlan(const Plan& plan, const KitManifest* kit)
+PlanProblems checkPlan(const Plan& plan, const KitManifest* kit)
 {
-    std::vector<std::string> problems;
+    PlanProblems problems;
     const KitManifest* root = rootKitOf(plan, kit);
     const std::string suffix = root ? root->testSuffix : std::string{};
     const bool cppInterface = root && root->planRules == "cpp-interface";
@@ -813,31 +826,31 @@ std::vector<std::string> checkPlan(const Plan& plan, const KitManifest* kit)
         if (workOf(it) == Work::tests && !suffix.empty())
             for (const auto& f : it.files)
                 if (!endsWith(f, suffix) || f.rfind("tests/", 0) != 0)
-                    problems.push_back("tester item '" + it.id + "': the test file '" + f + "' must be named tests/NAME" + suffix + " (the build compiles exactly those)");
+                    problems.push_back({"test-file-name", {it.id}, {f}, "tester item '" + it.id + "': the test file '" + f + "' must be named tests/NAME" + suffix + " (the build compiles exactly those)"});
     }
     std::set<std::string> testerIds;
     for (const auto& it : plan.items) if (workOf(it) == Work::tests) testerIds.insert(it.id);
-    if (testerIds.empty()) problems.push_back("the plan has no tester item: the work is test-first, so a tester item (one that writes only under tests/, no dependencies) must write the tests the developers are graded by");
+    if (testerIds.empty()) problems.push_back({"no-tester", {}, {}, "the plan has no tester item: the work is test-first, so a tester item (one that writes only under tests/, no dependencies) must write the tests the developers are graded by"});
 
     for (const auto& it : plan.items) {
         if (workOf(it) != Work::tests && it.card.acceptance.empty())   // a tests node is accepted by the intent verdict; no test evidences its statements (loop-core.md 5.7)
-            problems.push_back("item '" + it.id + "' has no acceptance: list the observable checks that say it is done");
-        if (it.card.contract.empty()) problems.push_back("item '" + it.id + "' has an empty contract: state the interface exactly (names, parameters, results, errors)");
+            problems.push_back({"no-acceptance", {it.id}, {}, "item '" + it.id + "' has no acceptance: list the observable checks that say it is done"});
+        if (it.card.contract.empty()) problems.push_back({"empty-contract", {it.id}, {}, "item '" + it.id + "' has an empty contract: state the interface exactly (names, parameters, results, errors)"});
         if (workOf(it) == Work::tests) {
             for (const auto& t : it.gate.tests)
-                if (std::find(it.files.begin(), it.files.end(), t) == it.files.end()) problems.push_back("tester item '" + it.id + "': the gate runs '" + t + "' but the item does not list it in files");
+                if (std::find(it.files.begin(), it.files.end(), t) == it.files.end()) problems.push_back({"gate-tests", {it.id}, {t}, "tester item '" + it.id + "': the gate runs '" + t + "' but the item does not list it in files"});
             if (static_cast<int>(it.card.examples.size()) < kMinWorkedExamples)
-                problems.push_back("tester item '" + it.id + "': give at least " + std::to_string(kMinWorkedExamples) + " worked examples in card.examples (one per line, input and exact result, for example \"2 + 3 * 4 = 14\"); the tests are checked against them");
+                problems.push_back({"worked-examples", {it.id}, {}, "tester item '" + it.id + "': give at least " + std::to_string(kMinWorkedExamples) + " worked examples in card.examples (one per line, input and exact result, for example \"2 + 3 * 4 = 14\"); the tests are checked against them"});
         }
         if (writesCode(workOf(it))) {
             const bool hasTester = std::any_of(it.deps.begin(), it.deps.end(), [&](const std::string& d) { return testerIds.count(d) > 0; });
-            if (!hasTester) problems.push_back("developer item '" + it.id + "' depends on no tester item: add the tester item's id to deps so the developer is graded by tests it did not write");
-            if (it.gate.tests.empty()) problems.push_back("developer item '" + it.id + "' has no gate.tests: name the tester's test files it must pass");
+            if (!hasTester) problems.push_back({"no-tester", {it.id}, {}, "developer item '" + it.id + "' depends on no tester item: add the tester item's id to deps so the developer is graded by tests it did not write"});
+            if (it.gate.tests.empty()) problems.push_back({"gate-tests", {it.id}, {}, "developer item '" + it.id + "' has no gate.tests: name the tester's test files it must pass"});
             if (static_cast<int>(it.card.examples.size()) < kMinWorkedExamples)
-                problems.push_back("developer item '" + it.id + "': give at least " + std::to_string(kMinWorkedExamples) + " worked examples in card.examples (the same facts the tester is given)");
+                problems.push_back({"worked-examples", {it.id}, {}, "developer item '" + it.id + "': give at least " + std::to_string(kMinWorkedExamples) + " worked examples in card.examples (the same facts the tester is given)"});
             for (const auto& t : it.gate.tests)
                 if (std::find(it.card.include.begin(), it.card.include.end(), t) == it.card.include.end())
-                    problems.push_back("developer item '" + it.id + "': put '" + t + "' in card.include so the developer reads the tests it is graded by");
+                    problems.push_back({"include-tests", {it.id}, {t}, "developer item '" + it.id + "': put '" + t + "' in card.include so the developer reads the tests it is graded by"});
         }
     }
 
@@ -867,7 +880,7 @@ std::vector<std::string> checkPlan(const Plan& plan, const KitManifest* kit)
                     while (b > 0 && (std::isalnum(static_cast<unsigned char>((*text)[b - 1])) || (*text)[b - 1] == '_')) --b;
                     const std::string ns = text->substr(b, at - b);
                     if (!ns.empty() && std::isalpha(static_cast<unsigned char>(ns[0])) && declared.count(ns) == 0 && !ofQt(ns) && flagged.insert(ns).second)
-                        problems.push_back("item '" + it.id + "': the contract uses '" + ns + "::...' but no header in the scaffold declares a namespace or type '" + ns + "': make the header declare it (namespace " + ns + " { ... }), or write the contract without it");
+                        problems.push_back({"undeclared-name", {it.id}, {ns}, "item '" + it.id + "': the contract uses '" + ns + "::...' but no header in the scaffold declares a namespace or type '" + ns + "': make the header declare it (namespace " + ns + " { ... }), or write the contract without it"});
                 }
     }
 
@@ -876,12 +889,12 @@ std::vector<std::string> checkPlan(const Plan& plan, const KitManifest* kit)
     if (cppInterface) {
         const auto has = [&](const std::string& path) { return std::any_of(plan.scaffold.begin(), plan.scaffold.end(), [&](const PlanFile& f) { return f.path == path; }); };
         const bool header = std::ranges::any_of(plan.scaffold, isProjectHeader, &PlanFile::path);
-        if (!header) problems.push_back("the plan's scaffold has no header under include/ or src/: write the project's interface as a header (scaffold: [{\"path\": \"include/NAME/NAME.hpp\", \"content\": \"...\"}]) that declares what the developers implement");
+        if (!header) problems.push_back({"no-header", {}, {}, "the plan's scaffold has no header under include/ or src/: write the project's interface as a header (scaffold: [{\"path\": \"include/NAME/NAME.hpp\", \"content\": \"...\"}]) that declares what the developers implement"});
         for (const auto& it : plan.items) {
             if (!writesCode(workOf(it))) continue;
             for (const auto& f : it.files)
                 if (endsWith(f, ".cpp") && f.rfind("src/", 0) == 0 && !has(f))
-                    problems.push_back("developer file '" + f + "' has no stub in the scaffold: add {\"path\": \"" + f + "\", \"content\": \"...\"} defining every declared function with a body that returns a neutral value and never throws, so the tester's tests fail against it instead of crashing");
+                    problems.push_back({"stub-missing", {it.id}, {f}, "developer file '" + f + "' has no stub in the scaffold: add {\"path\": \"" + f + "\", \"content\": \"...\"} defining every declared function with a body that returns a neutral value and never throws, so the tester's tests fail against it instead of crashing"});
         }
     }
     return problems;
@@ -937,23 +950,23 @@ std::string unloadedScriptText(const std::string& script, const std::string& ite
            "tests that use it do not count. Let the page load it (its own module script, or an import from a script the page loads) and say so in the card";
 }
 
-std::string checkWebModules(const Plan& plan)
+PlanProblems checkWebModules(const Plan& plan)
 {
-    std::string missing;
+    PlanProblems missing;
     for (const auto& item : plan.items) {
         if (!writesCode(workOf(item))) continue;
         for (const auto& file : item.files) {
             if (!file.ends_with(".js") && !file.ends_with(".mjs")) continue;
             const auto holds = [&](const std::vector<PlanFile>& list) { return std::any_of(list.begin(), list.end(), [&](const PlanFile& f) { return f.path == file; }); };
             if (!holds(plan.scaffold) && !holds(plan.base))
-                missing += "the plan has no stub for '" + file + "' (item '" + item.id + "'): add a scaffold file block for it that exports every name the tests import, with bodies that do nothing and never throw\n";
+                missing.push_back({"stub-missing", {item.id}, {file}, "the plan has no stub for '" + file + "' (item '" + item.id + "'): add a scaffold file block for it that exports every name the tests import, with bodies that do nothing and never throw"});
         }
     }
     const bool page = std::any_of(plan.items.begin(), plan.items.end(), [](const WorkItem& i) {
         return writesCode(workOf(i)) && std::find(i.files.begin(), i.files.end(), "index.html") != i.files.end(); });
     if (!page && std::none_of(plan.base.begin(), plan.base.end(), [](const PlanFile& f) { return f.path == "index.html"; }))
-        missing += "no developer item writes index.html: it is the page a person opens, and nothing assembles it after the items. Add it to a developer item (with its "
-                   "tester item; its tests open it in the browser) that depends on the modules it loads; it loads them, and the harness builds the one-file copy\n";
+        missing.push_back({"no-page", {}, {"index.html"}, "no developer item writes index.html: it is the page a person opens, and nothing assembles it after the items. Add it to a developer item (with its "
+                   "tester item; its tests open it in the browser) that depends on the modules it loads; it loads them, and the harness builds the one-file copy"});
     // A developer item is written with sight of what it depends on only: one that wires modules without depending on their items writes them blind.
     // The page depends on every module's item; any other item on those its card says it imports from.
     const auto reaches = [&](const WorkItem& from, const std::string& id) {
@@ -978,20 +991,28 @@ std::string checkWebModules(const Plan& plan)
                 if (!file.ends_with(".js") && !file.ends_with(".mjs")) continue;
                 const bool named = card.find("from " + file) != std::string::npos || card.find("from '" + file) != std::string::npos || card.find("from './" + file) != std::string::npos;
                 if ((wiresAll || named) && !reaches(item, other.id))
-                    missing += "item '" + item.id + "' loads '" + file + "' but does not depend on item '" + other.id + "': add it to deps\n";
+                    missing.push_back({"load-without-dependency", {item.id}, {other.id, file}, "item '" + item.id + "' loads '" + file + "' but does not depend on item '" + other.id + "': add it to deps"});
             }
         }
     }
     for (const auto& item : plan.items)
         if (const std::string script = unloadedScript(plan, item); !script.empty())
-            missing += unloadedScriptText(script, item.id) + ", or take the file out of the item and the functions only tests call out of its card\n";
-    for (const auto& problem : checkWebScaffoldImports(plan)) missing += problem + "\n";
+            missing.push_back({"unloaded-script", {item.id}, {script}, unloadedScriptText(script, item.id) + ", or take the file out of the item and the functions only tests call out of its card"});
+    std::ranges::move(checkWebScaffoldImports(plan), std::back_inserter(missing));
     return missing;
 }
 
-std::vector<std::string> checkWebScaffoldImports(const Plan& plan)
+namespace {
+/// The rules of `checkWebScaffoldImports`.
+enum ScaffoldImportRule { kNoExport, kStubLogic, kImportMissing, kImportWait, kImportName, kPageScript };
+constexpr const char* kScaffoldImports[] = {"stub-without-export", "stub-with-logic", "import-of-nothing", "import-without-dependency", "import-of-unknown-name", "page-script-missing"};
+}  // namespace
+
+bool ofScaffoldImports(std::string_view rule) { return std::ranges::contains(kScaffoldImports, rule); }
+
+PlanProblems checkWebScaffoldImports(const Plan& plan)
 {
-    std::vector<std::string> problems;
+    PlanProblems problems;
     std::map<std::string, std::string> scaffoldByPath;
     for (const auto& f : plan.scaffold) scaffoldByPath[f.path] = f.content;
     std::set<std::string> built;   // the existing product's files: there to be imported, not stubs to be judged (and a changed one gains its exports later)
@@ -1002,7 +1023,12 @@ std::vector<std::string> checkWebScaffoldImports(const Plan& plan)
     for (const auto& it : plan.items)
         if (writesCode(workOf(it)))
             for (const auto& f : it.files) ownerByPath[f] = it.id;
+    const auto writer = [&](const std::string& path) {   // whose the file is: whoever writes it puts it right
+        const auto at = ownerByPath.find(path);
+        return at == ownerByPath.end() ? std::vector<std::string>{} : std::vector{at->second};
+    };
 
+    const auto with = [](std::vector<std::string> list, const std::vector<std::string>& more) { list.insert(list.end(), more.begin(), more.end()); return list; };
     const auto exportedNames = [](const std::string& content) {
         std::set<std::string> names;
         static const std::regex declRe{R"(\bexport\s+(?:default\s+)?(?:async\s+)?(?:function\*?|const|let|var|class)\s+([A-Za-z_$][\w$]*))"};
@@ -1045,7 +1071,7 @@ std::vector<std::string> checkWebScaffoldImports(const Plan& plan)
         if (endsWith(f.path, ".js") || endsWith(f.path, ".mjs")) {
             const auto owner = std::ranges::find_if(plan.items, [&](const WorkItem& it) { return writesCode(workOf(it)) && std::ranges::find(it.files, f.path) != it.files.end(); });
             if (f.content.find("export ") == std::string::npos && f.content.find("export{") == std::string::npos && (owner == plan.items.end() || declaresFunctions(owner->card.contract)))
-                problems.push_back("scaffold '" + f.path + "' has no export declarations: export every contract symbol as a thin neutral stub");
+                problems.push_back({kScaffoldImports[kNoExport], writer(f.path), {f.path}, "scaffold '" + f.path + "' has no export declarations: export every contract symbol as a thin neutral stub"});
             // Structural non-functionality guard (no arbitrary total line cap — scales to any number of exports):
             // refuse imperative control flow, stateful collections, or DOM/RAF runtime wiring inside stubs so intent:new tests fail before implementation.
             static constexpr std::string_view kImplMarkers[] = {
@@ -1059,7 +1085,7 @@ std::vector<std::string> checkWebScaffoldImports(const Plan& plan)
                                                         emptyCollection, "null");
             for (const std::string_view marker : kImplMarkers) {
                 if (code.find(marker) != std::string::npos) {
-                    problems.push_back("scaffold '" + f.path + "' contains implementation logic ('" + std::string{marker} + "'): keep stubs non-functional (exported declarations with neutral returns only) so intent:new tests fail against the stub");
+                    problems.push_back({kScaffoldImports[kStubLogic], writer(f.path), {f.path}, "scaffold '" + f.path + "' contains implementation logic ('" + std::string{marker} + "'): keep stubs non-functional (exported declarations with neutral returns only) so intent:new tests fail against the stub"});
                     break;
                 }
             }
@@ -1090,7 +1116,7 @@ std::vector<std::string> checkWebScaffoldImports(const Plan& plan)
                     }
                 }
                 if (maxBlockSemis > 2) {
-                    problems.push_back("scaffold '" + f.path + "' has an exported function with " + std::to_string(maxBlockSemis) + " statements: keep stub function bodies trivial (single neutral return) so intent:new tests fail against the stub");
+                    problems.push_back({kScaffoldImports[kStubLogic], writer(f.path), {f.path, "statements"}, "scaffold '" + f.path + "' has an exported function with " + std::to_string(maxBlockSemis) + " statements: keep stub function bodies trivial (single neutral return) so intent:new tests fail against the stub"});
                     break;
                 }
                 fnPos = i;
@@ -1101,21 +1127,21 @@ std::vector<std::string> checkWebScaffoldImports(const Plan& plan)
                 const auto found = scaffoldByPath.find(resolved);
                 if (found == scaffoldByPath.end()) {
                     if (checkedSpecs.insert("missing:" + resolved).second)
-                        problems.push_back("scaffold '" + f.path + "' imports '" + spec + "' (resolves to '" + resolved + "'), which is not in plan.scaffold");
+                        problems.push_back({kScaffoldImports[kImportMissing], writer(f.path), {f.path, resolved}, "scaffold '" + f.path + "' imports '" + spec + "' (resolves to '" + resolved + "'), which is not in plan.scaffold"});
                     return;
                 }
                 const auto ownIt = ownerByPath.find(f.path);
                 const auto tgtIt = ownerByPath.find(resolved);
                 if (ownIt != ownerByPath.end() && tgtIt != ownerByPath.end() && ownIt->second != tgtIt->second) {
                     if (!plan.dependencyClosure(ownIt->second).contains(tgtIt->second) && checkedSpecs.insert("dep:" + tgtIt->second).second)
-                        problems.push_back("item '" + ownIt->second + "' ('" + f.path + "') imports '" + resolved + "' owned by '" + tgtIt->second + "' without depending on it: add '" + tgtIt->second + "' to deps");
+                        problems.push_back({kScaffoldImports[kImportWait], {ownIt->second}, {tgtIt->second, resolved}, "item '" + ownIt->second + "' ('" + f.path + "') imports '" + resolved + "' owned by '" + tgtIt->second + "' without depending on it: add '" + tgtIt->second + "' to deps"});
                 }
                 if (!named.empty()) {
                     const auto exports = exportedNames(found->second);
                     if (!exports.empty()) {
                         for (const auto& sym : named) {
                             if (!exports.contains(sym) && !built.contains(resolved) && checkedSpecs.insert("sym:" + resolved + ":" + sym).second)
-                                problems.push_back("scaffold '" + f.path + "' imports '" + sym + "' from '" + resolved + "', which does not export '" + sym + "'");
+                                problems.push_back({kScaffoldImports[kImportName], writer(f.path), with({f.path, resolved, sym}, writer(resolved)), "scaffold '" + f.path + "' imports '" + sym + "' from '" + resolved + "', which does not export '" + sym + "'"});
                         }
                     }
                 }
@@ -1149,7 +1175,7 @@ std::vector<std::string> checkWebScaffoldImports(const Plan& plan)
                 if (src.starts_with("http://") || src.starts_with("https://") || src.starts_with("data:")) continue;
                 const std::string resolved = resolveRel(f.path, src);
                 if (!scaffoldByPath.contains(resolved))
-                    problems.push_back("scaffold '" + f.path + "' loads script '" + src + "' (resolves to '" + resolved + "'), which is not in plan.scaffold");
+                    problems.push_back({kScaffoldImports[kPageScript], writer(f.path), {f.path, resolved}, "scaffold '" + f.path + "' loads script '" + src + "' (resolves to '" + resolved + "'), which is not in plan.scaffold"});
             }
         }
     }

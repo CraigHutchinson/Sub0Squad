@@ -138,7 +138,7 @@ int main()
         CHECK(script(only + ids + " index.html loads src/app-page.js too").empty());
         CHECK(script("<script type=\"module\" src=\"./src/app-page.js\"></script>; it imports start from './src/app-entry.js'").empty());
         CHECK(script("index.html loads src/app-entry.js, which imports pageIds from './src/app-page.js'").empty());
-        CHECK(!script(only + ids).empty() && checkWebModules(plan).contains("the gate refuses a script that the page does not load"));
+        CHECK(!script(only + ids).empty() && toText(checkWebModules(plan)).contains("the gate refuses a script that the page does not load"));
         plan.items[0].deps = {"dev-app-page"};                                                               // another module is built with it
         CHECK(unloadedScript(plan, plan.items[1]).empty());
         entry.card.contract = "src/app-entry.js imports pageIds from './app-page.js'";                       // its script loads it (calc-haiku-full-8)
@@ -243,13 +243,14 @@ int main()
         dev->card.contract = std::string(8000, 'c');
         test->card.contract = testsContract(*dev, test->files.front());
         const auto refused = plan.validate();
-        CHECK(!refused && refused.error().contains("'" + dev->id + "'") && !refused.error().contains("'" + test->id + "'"));
+        CHECK(!refused && refused.error().text.contains("'" + dev->id + "'") && !refused.error().text.contains("'" + test->id + "'"));
         CHECK(plan.ownCardTokens(*test) < 1000 && plan.ownCardTokens(*dev) >= 2000);
         dev->card.contract += "d";   // a revision of the developer's card leaves the copy a copy
         CHECK(plan.ownCardTokens(*test) < 1000);
         test->card.contract = "tests " + std::string(8000, 't');   // one of its own is its own
         const auto both = plan.validate();
-        CHECK(!both && both.error().contains("'" + dev->id + "'") && both.error().contains("'" + test->id + "'"));
+        CHECK(!both && both.error().text.contains("'" + dev->id + "'") && both.error().text.contains("'" + test->id + "'"));
+        CHECK(!both && both.error().rule == "card-budget" && both.error().items.size() == 2 && std::ranges::contains(both.error().items, dev->id) && std::ranges::contains(both.error().items, test->id));
     }
     {   // taking an earlier round's plan back keeps the later cards nothing was found against whose contract did not move (calc-haiku-full-24)
         Plan was;
@@ -751,12 +752,18 @@ int main()
         };
         const auto probs = checkWebScaffoldImports(p);
         const auto hasProb = [&](const std::string& sub) {
-            return std::ranges::any_of(probs, [&](const std::string& s) { return s.find(sub) != std::string::npos; });
+            return std::ranges::any_of(probs, [&](const PlanProblem& s) { return s.text.contains(sub); });
         };
         CHECK(hasProb("src/nope.mjs"));
         CHECK(hasProb("MISSING_SYM"));
         CHECK(hasProb("without depending on it"));
         CHECK(hasProb("src/missing.mjs"));
+        // Each says as data whose it is: the item that writes the file, and what it is over.
+        const auto ofRule = [&](const std::string& rule) { const auto at = std::ranges::find(probs, rule, &PlanProblem::rule); return at == probs.end() ? PlanProblem{} : *at; };
+        CHECK(std::ranges::all_of(probs, [](const PlanProblem& one) { return ofScaffoldImports(one.rule); }) && !ofScaffoldImports("card-budget"));
+        CHECK(ofRule("import-without-dependency").items == std::vector<std::string>{p.items[1].id} && ofRule("import-without-dependency").over == std::vector<std::string>({"dev-constants", "src/app-constants.mjs"}));
+        CHECK(ofRule("import-of-unknown-name").items == std::vector<std::string>{p.items[1].id} && std::ranges::contains(ofRule("import-of-unknown-name").over, "MISSING_SYM") && std::ranges::contains(ofRule("import-of-unknown-name").over, "dev-constants"));
+        CHECK(ofRule("page-script-missing").over == std::vector<std::string>({"index.html", "src/missing.mjs"}));
 
         // Fix all four issues -> clean pass
         p.items[1].deps = {"dev-constants"};
@@ -798,20 +805,20 @@ int main()
             "export const COURT_WIDTH = undefined;\n"
             "export function getBounds() { return { calc() { const a = 1; const b = 2; return a + b; } }; }\n";
         const auto nestedProbs = checkWebScaffoldImports(p);
-        CHECK(std::ranges::any_of(nestedProbs, [](const std::string& s) { return s.find("statements") != std::string::npos; }));
+        CHECK(std::ranges::any_of(nestedProbs, [](const PlanProblem& s) { return s.text.contains("statements"); }));
 
         // Structural implementation logic inside a stub (even short or single-line minified) MUST be refused
         p.scaffold[0].content = "export const COURT_WIDTH = undefined;\nexport function getBounds() { const m = new Map(); for (let i = 0; i < 3; ++i) m.set(i, i); return m; }\n";
         const auto implProbs = checkWebScaffoldImports(p);
-        CHECK(std::ranges::any_of(implProbs, [](const std::string& s) { return s.find("implementation logic") != std::string::npos; }));
-        CHECK(std::ranges::any_of(implProbs, [](const std::string& s) { return s.find("statements") != std::string::npos; }));
+        CHECK(std::ranges::any_of(implProbs, [](const PlanProblem& s) { return s.text.contains("implementation logic"); }));
+        CHECK(std::ranges::any_of(implProbs, [](const PlanProblem& s) { return s.text.contains("statements"); }));
 
         // Export-less stub ('// stub') must be refused, for a module whose contract declares a function, so tests don't hit SyntaxError on import
         p.scaffold[0].content = "// stub\n";
         for (auto& item : p.items)
             if (std::ranges::find(item.files, p.scaffold[0].path) != item.files.end()) item.card.contract = "exports getBounds()";
         const auto emptyProbs = checkWebScaffoldImports(p);
-        CHECK(std::ranges::any_of(emptyProbs, [](const std::string& s) { return s.find("no export declarations") != std::string::npos; }));
+        CHECK(std::ranges::any_of(emptyProbs, [](const PlanProblem& s) { return s.text.contains("no export declarations"); }));
     }
     {   // Card budget scales smoothly with coordinator fan-in and project size, while keeping small/leaf projects strictly at base and capping at 2x base.
         CHECK_EQ(Plan::scaledCardBudget(1500, 0, 1), 1500);
@@ -834,7 +841,8 @@ int main()
         small.items[0].card.acceptance = {std::string(441, 'y')};
         small.items[0].card.contract.clear();
         const auto refused = small.validate();
-        CHECK(!refused && refused.error().contains("1 to 400 bytes: entry 1 is 441 bytes"));
+        CHECK(!refused && refused.error().text.contains("1 to 400 bytes: entry 1 is 441 bytes"));
+        CHECK(!refused && refused.error().rule == "entry-length" && refused.error().items == std::vector<std::string>{small.items[0].id});
 
         Plan big;
         big.task = "emberwake";
@@ -856,6 +864,30 @@ int main()
         // Excessive coordinator card (> 2x base = 3000) is still refused.
         big.items[big.items.size() - 2].card.contract = std::string(3100 * 4, 'x');
         CHECK(!big.validate().has_value());
+        // A pair over its budget is one problem that names both cards: told of one, its author would cut that one alone.
+        big.items.back().card.contract = std::string(3200 * 4, 'x');
+        const auto pair = big.validate();
+        CHECK(!pair && pair.error().rule == "card-budget" && pair.error().items == std::vector<std::string>({"test-app-index", "dev-app-index"}));
+        CHECK(!pair && pair.error().text.contains("item 'test-app-index'") && pair.error().text.contains("item 'dev-app-index'"));
+    }
+    {   // Every rule says as data whose it is; its key is the same in whatever order it is said, and another for another item.
+        const auto of = [](const std::function<void(Plan&)>& change) {
+            Plan p = makePlan();
+            change(p);
+            const auto ok = p.validate();
+            return ok ? PlanProblem{} : ok.error();
+        };
+        const std::string first = makePlan().items[0].id, second = makePlan().items[1].id;
+        const auto unknown = of([](Plan& p) { p.items[1].deps.push_back("nobody"); });
+        CHECK(unknown.rule == "unknown-dependency" && unknown.items == std::vector<std::string>{second} && unknown.over == std::vector<std::string>{"nobody"});
+        const auto both = of([](Plan& p) { p.items[1].files = p.items[0].files; });
+        CHECK(both.rule == "file-of-two-items" && both.items == std::vector<std::string>{second} && both.over == std::vector<std::string>({first, makePlan().items[0].files[0]}));
+        const auto cycle = of([](Plan& p) { p.items[0].deps = {p.items[1].id}; p.items[1].deps = {p.items[0].id}; });
+        CHECK(cycle.rule == "dependency-cycle" && cycle.items.size() == 2);
+        CHECK(of([](Plan& p) { p.items.clear(); }) == (PlanProblem{"no-items", {}, {}, "plan has no items"}));
+        CHECK_EQ((PlanProblem{"r", {"b", "a"}, {"d", "c"}, "one"}).key(), (PlanProblem{"r", {"a", "b"}, {"c", "d"}, "another"}).key());
+        CHECK((PlanProblem{"r", {"a"}, {}, ""}).key() != (PlanProblem{"r", {}, {"a"}, ""}).key());
+        CHECK_EQ(toText(PlanProblems{{"r", {}, {}, "one"}, {"r", {}, {}, "two"}}), std::string{"one\ntwo"});
     }
     return finish();
 }

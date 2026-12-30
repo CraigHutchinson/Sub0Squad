@@ -2,7 +2,7 @@
 // author said. What it reads is listed in `reviewPrompt` and nowhere else: the author's conversation, replies and reasoning are not among them, which a test asserts by
 // content. The mock version is `mock-reviewer` (sandbox.cpp).
 #include "job_args.hpp"
-#include "context_desk.hpp"
+#include "ask_context.hpp"
 #include "agent_impl.hpp"
 #include "model_calls.hpp"
 #include "model_rows.hpp"
@@ -291,31 +291,26 @@ static int llmReviewer(const std::vector<std::string>& args)
     for (const auto& name : files::filesUnder(passDir / "out")) passFiles[name] = slurp(passDir / "out" / name);
     for (int turn = 0; turn < kTurns; ++turn) {
         events::progress(turn, kTurns + 1, turn == 0 ? "waiting for the engine" : "repairing");
-        const agent::ModelCall call{"call/" + itemId + "/a" + std::to_string(attempt) + "/" + part + "/t" + std::to_string(turn + desk.allowance().replies), itemId + " review t" + std::to_string(turn),
-                                    itemId, part, "reviewer", attempt, turn};
-        const int limit = replyBudget(ep, convo, runCap, kReviewAnswer).tokens;
-        const auto answered = calls.ask(ep, convo, call, limit, timeoutSec);
+        const auto keyOf = [&] { return "call/" + itemId + "/a" + std::to_string(attempt) + "/" + part + "/t" + std::to_string(turn + desk.allowance().replies); };
+        agent::ContextCall asked{.engine = ep,
+                                 .call = {keyOf(), itemId + " review t" + std::to_string(turn), itemId, part, "reviewer", attempt, turn},
+                                 .timeoutSec = timeoutSec,
+                                 .limit = [&](const std::vector<ChatMessage>& messages) { return replyBudget(ep, messages, runCap, kReviewAnswer).tokens; },
+                                 .reply = kReviewAnswer,
+                                 .then = "Now give your review.",
+                                 .answers = [](std::string_view reply) { return reply.contains("VERDICT:"); },
+                                 .again = [&](agent::ModelCall& next) { next.key = keyOf(); }};
+        asked.own = &passFiles;
+        // A reply of reads alone is answered and costs no turn while it asks for something new.
+        const auto answered = agent::askWithContext(calls, &desk, convo, asked);
+        const agent::ModelCall& call = asked.call;
         auto review = answered ? readReply(answered->content, *plan, item, scopeMode == "reviewed" && latestScope(dir, itemId, attempt).has_value())
                             : std::expected<Review, std::string>{std::unexpected(answered.error())};
         // Half a review is none: the job is asked again, or the node is left unreviewed.
-        const auto reply = review && verdictStands(answered->finishReason, review->verdict == "accept") ? answered : wholeReply(answered, limit);
+        const auto reply = review && verdictStands(answered->finishReason, review->verdict == "accept") ? answered : wholeReply(answered, asked.lastLimit);
         if (!reply) {
             std::println(stderr, "llm-reviewer: engine call failed: {}", reply.error());
             return 2;
-        }
-        // A reply of reads alone is answered and costs no turn while it asks for something new. Beside a verdict it is not answered, and is on record.
-        if (const auto reads = parseReadRequests(reply->content); !reads.empty() && reply->content.contains("VERDICT:")) desk.unserved(reads, {call.key, *reply});
-        else if (!reads.empty()) {
-            auto asking = convo;
-            asking.push_back({"assistant", reply->content});
-            const agent::ContextAnswer shown = desk.answer(reads, passFiles, agent::roomAfter(ep, asking, kReviewAnswer), {call.key, *reply});
-            if (shown.fresh && !shown.costs) {
-                --turn;
-                calls.verdict(call, "read request answered");
-                asking.push_back({"user", shown.text() + "\nNow give your review."});
-                convo = std::move(asking);
-                continue;
-            }
         }
         if (review) {
             review->node = itemId;
