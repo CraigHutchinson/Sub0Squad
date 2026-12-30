@@ -642,7 +642,10 @@ namespace {
     const bool cardLine = r.ruling == "card line";
     if (r.ruling != "product" && r.ruling != "test" && !cardLine) return refuse("\"ruling\" must be \"product\", \"test\" or \"card line\"");
     const std::string quote = spaceless(trimmedValue(r.quote));
-    if (quote.empty() || !held.contains(quote)) return refuse("\"quote\" must hold the words that settle it, exactly as a card, the kit facts, the request, the observed failure or an accepted module has them");
+    // A test that takes a wrong step shows it in its own words. They never show that the product or a card is at fault: that would be the test proving itself.
+    const bool found = held.contains(quote) || (r.ruling == "test" && spaceless(on.test.helpers + "\n" + on.test.text).contains(quote));
+    if (quote.empty() || !found)
+        return refuse("\"quote\" must hold the words that settle it, exactly as a card, the kit facts, the request, the observed failure or an accepted module has them, or the test itself when it is at fault");
     if (r.why.empty()) return refuse("\"why\" is missing");
     if (cardLine && (r.amends.empty() || !std::ranges::all_of(r.amends, [](const std::string& edit) { return edit.contains(" | "); })))
         return refuse("a card line at fault needs its own \"amend\", a list of texts: \"<the words as they stand> | <the words that hold>\"");
