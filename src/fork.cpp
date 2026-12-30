@@ -38,7 +38,9 @@
 #include "sub0squad/outline.hpp"
 #include "sub0squad/run_store.hpp"
 #include "sub0squad/sandbox.hpp"
+#include "ask_context.hpp"
 #include "model_calls.hpp"
+#include "sub0squad/context_policy.hpp"
 #include "sub0squad/stance.hpp"
 #include "sub0squad/node.hpp"
 
@@ -467,39 +469,22 @@ ForkResult runCanvasFork(const ForkOptions& o)
     const std::string card = (disputeText.empty() ? std::string{} : disputeText + "\n") + (findings.empty() ? std::string{} : findings + "\n") + buildCard(o.dir, *plan, item, o.itemId, "baseline", testCount, windowRoom(o.engine.contextTokens, 2));
     const fs::path storeDir = o.dir / "store";
     const std::string docName = o.dir.filename().string();
-    // Every engine call of the attempt, whichever section makes it, leaves one record in calls.ndjson (backbone review D3). Sections run at once, so the number is atomic.
-    const ChatFn rawChat = o.chat ? o.chat : ChatFn{[](const EngineProfile& e, const std::vector<ChatMessage>& m, int maxTokens, int timeoutSec, const StreamGuard& guard) { return chatCompleteMessages(e, m, maxTokens, timeoutSec, {}, guard); }};
-    const auto callNumber = std::make_shared<std::atomic<int>>(0);
-    // With harness diagnostics on (harness_diagnostics.hpp) every section's call is asked for harness reports, taken out of the reply before a section reads it.
-    const bool diagnostics = harnessDiagnosticsOn();
-    struct Reports { std::mutex mutex; std::unique_ptr<RunStoreWriter> writer; };   // one writer for the job's sections, which call at once
-    const auto reportsTo = std::make_shared<Reports>();
-    const ChatFn chat = [rawChat, callNumber, attemptDir, diagnostics, reportsTo, dir = o.dir, writer = "fork-" + o.itemId + "-a" + std::to_string(o.attempt)](
-                            const EngineProfile& e, const std::vector<ChatMessage>& m, int maxTokens, int timeoutSec, const StreamGuard& guard) -> std::expected<ChatResult, std::string> {
-        if (std::string stopped = providerStopError(); !stopped.empty()) return std::unexpected(std::move(stopped));   // as ModelCalls::ask: nothing more is asked
-        auto reply = rawChat(e, diagnostics ? withHarnessDiagnostics(m) : m, maxTokens, timeoutSec, guard);
-        if (!reply) noteEngineError(reply.error());
-        if (reply) recordCall(attemptDir, ++*callNumber, e.name, *reply);
-        if (reply && diagnostics) {
-            std::vector<HarnessReport> reports = takeHarnessReports(reply->content);
-            if (readReply(reply->finishReason, ReplyNeeds::parts).cut())
-                reports.push_back({"harness", "cut-off", "section", std::format("the reply reached its limit of {} tokens and was cut off ({})", maxTokens, e.label)});
-            if (!reports.empty()) {
-                const std::scoped_lock lock(reportsTo->mutex);
-                if (!reportsTo->writer)
-                    reportsTo->writer = std::make_unique<RunStoreWriter>(RunStoreWriter::segmentPath(dir / "store", writer), dir.filename().string(), writer);
-                (void)publishHarnessReports(*reportsTo->writer, dir, {"section", e.label, e.name}, reports);
-            }
-        }
-        return reply;
-    };
+    // Every engine call of the attempt, whichever section makes it, is made and recorded one way: a killed attempt's paid replies are given again.
+    agent::ModelCalls calls(o.dir, "fork-" + o.itemId + "-a" + std::to_string(o.attempt));
+    calls.through(o.chat);
+    const agent::ContextScope scope = agent::ContextScope::open(o.dir, &*plan, {agent::workerRole(workOf(item)), o.itemId, o.attempt});
+    const std::string howToAsk = o.asks ? "\n" + agent::howToAsk(scope) : std::string{};
+    /// What one worker of the attempt may ask of the run. Each has its own: they ask at once.
+    const auto deskFor = [&] { return o.asks ? std::optional<agent::ContextDesk>{std::in_place, scope, *calls.store(), calls.storeDir()} : std::nullopt; };
     // Several requests run at once, so none is pinned to the job's one lease slot: pinned, they queue behind each other (docs/proving/interventions.md row 47).
     const auto seeded = [&](const std::string& label) { EngineProfile e = o.engine; e.slot = EngineProfile::kAnySlot; e.seed = turnSeed(o.engine.seed, o.itemId + "#" + std::to_string(o.attempt) + "#" + label); e.label = label; return e; };
+    const std::string work{toString(workOf(item))};
+    const auto callKey = [&](const std::string& label) { return "call/" + o.itemId + "/a" + std::to_string(o.attempt) + "/" + label; };
 
-    agent::RefusalRuns refusals(o.dir);              // of the skeleton and of each section, across the rounds of assembly
     Canvas canvas;
     AttemptLog attemptLog(o.dir, o.itemId, o.attempt);
     std::mutex mu;                                   // guards the canvas, its log and the result counters
+    const auto decoded = [&](const ChatResult& reply) { if (reply.predictedMs > 0) { res.decodedTokens += reply.completionTokens; res.decodeMs += reply.predictedMs; } };
     std::vector<Concern> raised;                     // every concern of this attempt, whichever section raised it (under `mu`)
     // The wall budget: a base plus an allowance per section (known once the skeleton is). Every call is bounded by what is left; none starts after it is spent.
     std::atomic<int> budget{o.wallBudgetSec};
@@ -532,6 +517,8 @@ ForkResult runCanvasFork(const ForkOptions& o)
         events::note("assembly: back to the best state (" + std::to_string(best->failed) + " of " + std::to_string(best->total) + " failing)");
     };
     const auto finish = [&](int code, const std::string& failure) {
+        res.promptTokens = calls.promptTokens();
+        res.completionTokens = calls.completionTokens();
         if (code != 0 && best) {
             if (canvas.files() != best->canvas.files()) restoreBest("the attempt ends on a worse state than it had");
             std::string text;
@@ -668,7 +655,7 @@ ForkResult runCanvasFork(const ForkOptions& o)
         }
     }
     if (canvas.paths().empty()) {
-        const std::string primerSystem = "You plan the structure of source files for a small software squad. " + checks.brief() + "\n";
+        const std::string primerSystem = "You plan the structure of source files for a small software squad. " + checks.brief() + "\n" + howToAsk;
         std::string contractNote;
         if (o.contractSections)
             for (const auto& [path, fns] : contract) for (const auto& f : fns) contractNote += "  " + path + ": " + f.signature + "\n";
@@ -678,23 +665,26 @@ ForkResult runCanvasFork(const ForkOptions& o)
         // 1,500 on reasoning twice (finish `length`, no skeleton), so the `think` strategy needed room for the visible declaration.
         // No limit of its own: a constant of 1,500 cut the index page's outline off in four attempts of the local2 run (the model spent most of it reasoning).
         const int skeletonTokens = o.engine.thinking ? std::max(o.maxTokens, kThinkingMaxTokens) : o.maxTokens;
-        std::unique_ptr<RunStoreWriter> primerStore;
-        const std::string writerName = "item-" + o.itemId + "-a" + std::to_string(o.attempt) + "-primer";
-        primerStore = std::make_unique<RunStoreWriter>(RunStoreWriter::segmentPath(storeDir, writerName), docName, writerName);
+        auto desk = deskFor();
         for (int tryNo = 0; tryNo < 2; ++tryNo) {
             if (remainingSec() <= 0) { res.budgetSpent = true; res.error = "the attempt's wall budget (" + std::to_string(budget.load()) + " s) was spent before a skeleton was accepted"; return finish(2, "budget"); }
             ++res.skeletonTries;
             // The server bounds the transport. A caller can additionally set an explicit experimental line guard.
             const StreamGuard tooLong = [&](const std::string& soFar) { return o.skeletonMaxLines > 0 && std::count(soFar.begin(), soFar.end(), '\n') > o.skeletonMaxLines; };
             const EngineProfile primerEngine = seeded("skeleton" + std::to_string(tryNo));
-            auto r = chat(primerEngine, primer, skeletonTokens, remainingSec(), tooLong);
+            agent::ContextCall asked{.engine = primerEngine,
+                                     .call = {callKey(primerEngine.label), o.itemId + " " + primerEngine.label, o.itemId, "primer", work, o.attempt, tryNo},
+                                     .timeoutSec = remainingSec(),
+                                     .limit = [&](const std::vector<ChatMessage>&) { return skeletonTokens; },
+                                     .then = "Now declare the structure you were asked for.",
+                                     .answers = [](std::string_view reply) { return reply.contains("=== SKELETON:") || reply.contains("=== FILE:"); }};
+            asked.guard = tooLong;
+            asked.again = [&, read = 0](agent::ModelCall& next) mutable { next.key = callKey(primerEngine.label) + "/read" + std::to_string(++read); asked.timeoutSec = remainingSec(); };
+            auto r = agent::askWithContext(calls, desk ? &*desk : nullptr, primer, asked);
             if (!r) { res.error = "the skeleton call failed: " + r.error(); return finish(2, remainingSec() <= 0 ? "budget" : "skeleton"); }
-            recordTurnInStore(primerStore.get(), storeDir,
-                              {docName, o.itemId, "primer", "", std::string{toString(workOf(item))}, o.attempt, tryNo, primerEngine, primerEngine.seed,
-                               formatMessagesForStore(primer), *r, r->finishReason, ""});
             res.skeletonFinishes.push_back(r->finishReason);
-            res.skeletonTokens += r->promptTokens + r->completionTokens;
-            res.promptTokens += r->promptTokens; res.completionTokens += r->completionTokens;
+            res.skeletonTokens += asked.tokensIn + asked.tokensOut;
+            decoded(*r);
             std::string bad;
             Canvas candidate;
             if (replyEnd(r->finishReason) == ReplyEnd::stopped) bad = "it ran past " + std::to_string(o.skeletonMaxLines) + " lines and was stopped: a skeleton holds declarations and `@@` signature lines only, with NO function bodies";
@@ -727,8 +717,8 @@ ForkResult runCanvasFork(const ForkOptions& o)
             }
             if (bad.empty()) { canvas = std::move(candidate); break; }
             // The count is not read: a skeleton has two tries.
-            (void)refusals.refused(*primerStore, {primerEngine.label, o.itemId + " skeleton", o.itemId, "primer", "section", o.attempt, tryNo}, {.kind = "skeleton-refused", .reason = bad, .reply = r->content});
-            recordVerdictInStore(primerStore.get(), storeDir, o.itemId, "primer", o.attempt, tryNo, "the skeleton was refused: " + bad);
+            (void)calls.refused(asked.call, {.kind = "skeleton-refused", .reason = bad, .reply = r->content});
+            calls.verdict(asked.call, "the skeleton was refused: " + bad);
             std::println("fork skeleton refused: {}", bad.substr(0, 200));
             events::note("skeleton refused: " + bad.substr(0, 120));
             if (tryNo == 1) { res.error = "no usable skeleton: " + bad; return finish(2, "skeleton"); }
@@ -780,7 +770,7 @@ ForkResult runCanvasFork(const ForkOptions& o)
     std::println("fork width: {} of {} section(s) at once ({})", res.width, res.sections.size(), width.reason);
     events::note("forked sections: " + std::to_string(res.sections.size()) + ", " + std::to_string(res.width) + " at once (" + width.reason + ")");
 
-    const std::string system = forkSystemBlock(workOf(item), checks.brief(), o.stance);
+    const std::string system = forkSystemBlock(workOf(item), checks.brief(), o.stance) + howToAsk;
     std::map<std::string, std::string> committedText;   // section name -> the function text it committed
     /// A stub's marker is still in the file: the section was never written.
     const auto unwritten = [&](const ForkSection& s) {
@@ -864,6 +854,7 @@ ForkResult runCanvasFork(const ForkOptions& o)
         const int ordinaryTries = 3;
         const bool mayThink = o.thrashControl && !o.engine.thinking && !s.thought;   // once per section and attempt
         std::string previousReply;
+        auto desk = deskFor();
         for (int tryNo = 0; tryNo < ordinaryTries + (mayThink ? 1 : 0); ++tryNo) {
             if (remainingSec() <= 0) { claimGuard.reason = "budget"; std::lock_guard<std::mutex> l(mu); res.budgetSpent = true; return; }
             if (tryNo > 0 && secStore && !claimId.empty()) {
@@ -877,14 +868,20 @@ ForkResult runCanvasFork(const ForkOptions& o)
                 std::println("section {}: three refusals: one turn under the think strategy", s.name);
                 events::note("section " + s.name + " handed to think");
             }
-            auto r = chat(profile, convo, thinking ? std::max(o.maxTokens, kThinkingMaxTokens) : o.maxTokens, remainingSec(), {});
+            const int room = thinking ? std::max(o.maxTokens, kThinkingMaxTokens) : o.maxTokens;
+            agent::ContextCall asked{.engine = profile,
+                                     .call = {callKey(profile.label), o.itemId + " " + profile.label, o.itemId, s.name, work, o.attempt, s.calls},
+                                     .timeoutSec = remainingSec(),
+                                     .limit = [&](const std::vector<ChatMessage>&) { return room; },
+                                     .then = "Now reply with your function.",
+                                     .answers = [](std::string_view reply) { return reply.contains("=== EDIT:") || reply.contains("=== CONCERN:") || reply.contains("```"); }};
+            asked.again = [&, read = 0](agent::ModelCall& next) mutable { next.key = callKey(profile.label) + "/read" + std::to_string(++read); next.turn = ++s.calls; asked.timeoutSec = remainingSec(); };
+            auto r = agent::askWithContext(calls, desk ? &*desk : nullptr, convo, asked);
+            const agent::ModelCall& call = asked.call;
             ++s.calls;
-            if (!r) { recordVerdictInStore(secStore.get(), storeDir, o.itemId, s.name, o.attempt, s.calls - 1, "the engine call failed: " + r.error()); if (remainingSec() <= 0) { std::lock_guard<std::mutex> l(mu); res.budgetSpent = true; } return; }
-            recordTurnInStore(secStore.get(), storeDir,
-                              {docName, o.itemId, s.name, "", std::string{toString(workOf(item))}, o.attempt, s.calls - 1, profile, profile.seed,
-                               formatMessagesForStore(convo), *r, r->finishReason, ""});
-            s.promptTokens += r->promptTokens; s.completionTokens += r->completionTokens;
-            { std::lock_guard<std::mutex> l(mu); phaseTokens += r->promptTokens + r->completionTokens; res.promptTokens += r->promptTokens; res.completionTokens += r->completionTokens; }
+            if (!r) { if (remainingSec() <= 0) { std::lock_guard<std::mutex> l(mu); res.budgetSpent = true; } return; }
+            s.promptTokens += asked.tokensIn; s.completionTokens += asked.tokensOut;
+            { std::lock_guard<std::mutex> l(mu); phaseTokens += asked.tokensIn + asked.tokensOut; decoded(*r); }
             // The reply as ONE function: a replaceSymbol block on the section's own function, or the function alone. Its declaration is then replaced by
             // the skeleton's (run-v9: sections dropped a `Class::` qualifier or changed parameters, and each such slip broke the file for all).
             // Concerns (stance.hpp) come out first: recorded with the attempt, never read as the function.
@@ -895,7 +892,7 @@ ForkResult runCanvasFork(const ForkOptions& o)
                 raised.insert(raised.end(), concerns.begin(), concerns.end());
                 publishConcerns(raised);   // the job's result, as every other executor's: what the workflow routes a concern from
                 (void)recordConcerns(o.dir, o.itemId, o.attempt, s.name, tryNo, concerns);
-                recordVerdictInStore(secStore.get(), storeDir, o.itemId, s.name, o.attempt, s.calls - 1, std::to_string(concerns.size()) + " concern(s) recorded in concerns.md");
+                calls.verdict(call, std::to_string(concerns.size()) + " concern(s) recorded in concerns.md");
             }
             CanvasReply cr = parseCanvasReply(r->content);
             std::string refusal = cr.error, written;
@@ -920,7 +917,7 @@ ForkResult runCanvasFork(const ForkOptions& o)
                         const sub0canvas::CanvasTrial trial(canvas);
                         const TxResult tried = writeBlock({t.path, canvas.revision(t.path), s.name, {asked}});
                         mine = tried.ok;
-                        if (!mine) recordVerdictInStore(secStore.get(), storeDir, o.itemId, s.name, o.attempt, s.calls - 1, "outside the section's claim: " + tried.error);
+                        if (!mine) calls.verdict(call, "outside the section's claim: " + tried.error);
                     }
                     if (!mine) {
                         std::string holder;
@@ -967,7 +964,7 @@ ForkResult runCanvasFork(const ForkOptions& o)
                         persistCanvas(canvas, attemptDir, attemptLog);
                     }
                     committedText[s.name] = function;
-                    refusals.accepted({.part = o.itemId, .section = s.name});
+                    calls.accepted(call);
                     s.committed = true;
                     s.lastRefusal.clear();
                     if (secStore && !claimId.empty()) {
@@ -976,7 +973,7 @@ ForkResult runCanvasFork(const ForkOptions& o)
                     recordActivityTouch(secStore.get(), "agent", o.itemId + "/" + s.name, std::string{toString(workOf(item))}, o.itemId, s.name,
                                         o.attempt, "call/" + o.itemId + "/a" + std::to_string(o.attempt) + "/" + s.name + "/t" + std::to_string(s.calls - 1),
                                         "edit", "committed", s.file, "r" + std::to_string(applied.revision));
-                    recordVerdictInStore(secStore.get(), storeDir, o.itemId, s.name, o.attempt, s.calls - 1, (unchanged ? "kept: the function is already as written (no new revision of " + s.file + ")" : "committed as revision " + std::to_string(applied.revision) + " of " + s.file) + how + (bad.empty() ? std::string{} : " (errors elsewhere in the file are for their owners)"));
+                    calls.verdict(call, (unchanged ? "kept: the function is already as written (no new revision of " + s.file + ")" : "committed as revision " + std::to_string(applied.revision) + " of " + s.file) + how + (bad.empty() ? std::string{} : " (errors elsewhere in the file are for their owners)"));
                     return true;
                 }
             };
@@ -1006,8 +1003,7 @@ ForkResult runCanvasFork(const ForkOptions& o)
             s.lastRefusal = refusal;
             // Convergence (docs/proving/metrics.md): did the first error CHANGE since the turn before (progress) or repeat (thrash)? Was the reply the same text?
             const std::string kind = errorKind(refusal).empty() ? refusal.substr(0, refusal.find('\n')) : errorKind(refusal);
-            const int times = refusals.refused(*secStore, {profile.label, o.itemId + " " + s.name, o.itemId, s.name, "section", o.attempt, s.calls - 1},
-                                               {.kind = "section-refused", .reason = refusal, .reply = r->content, .same = kind, .path = s.file});
+            const int times = calls.refused(call, {.kind = "section-refused", .reason = refusal, .reply = r->content, .same = kind, .path = s.file});
             { std::lock_guard<std::mutex> l(mu); ++res.refused; }
             const std::string replyText = trimmed(r->content);
             const bool identical = tryNo > 0 && replyText == previousReply;
@@ -1015,7 +1011,7 @@ ForkResult runCanvasFork(const ForkOptions& o)
             if (tryNo > 0) ++(repeated ? s.thrash : s.progress);
             if (identical) ++s.identicalReplies;
             previousReply = replyText;
-            recordVerdictInStore(secStore.get(), storeDir, o.itemId, s.name, o.attempt, s.calls - 1, std::string{"refused"} + (identical ? " (thrash: the identical reply again)" : repeated ? " (thrash: the same first error again)" : tryNo > 0 ? " (progress: the first error changed)" : "") + ": " + refusal);
+            calls.verdict(call, std::string{"refused"} + (identical ? " (thrash: the identical reply again)" : repeated ? " (thrash: the same first error again)" : tryNo > 0 ? " (progress: the first error changed)" : "") + ": " + refusal);
             std::println("section {}: refused{}: {}", s.name, identical ? " (identical reply)" : "", refusal.substr(0, 160));
             // A session's worth of the same refusal, its turn under `think` had or not to be had: a later round's session ends at once instead of repeating it.
             if (o.thrashControl && times >= ordinaryTries && (thinking || !mayThink)) return;
@@ -1267,6 +1263,9 @@ static int llmFork(const std::vector<std::string>& args)
     o.mendSection = jobArg(args, "mend-section");
     o.mendFile = jobArg(args, "mend-file");
     o.stance = jobArg(args, "stance", "baseline");
+    const auto context = ContextPolicy::fromArg(jobArg(args, "context"));
+    if (!context) { std::println(stderr, "llm-fork: {}", context.error()); return 64; }
+    o.asks = context->everyRoleAsks();
     if (!isKnownStance(o.stance)) { std::println(stderr, "llm-fork: --stance must be baseline or specialist"); return 64; }
     auto profile = EngineProfile::parse(jobArg(args, "engine"));
     if (!profile) { std::println(stderr, "llm-fork: {}", profile.error()); return 64; }
@@ -1279,27 +1278,10 @@ static int llmFork(const std::vector<std::string>& args)
         o.timeoutSec = std::max(o.timeoutSec, 3600);
         std::println("manager strategy: thinking on, {} token budget", o.maxTokens);
     }
-    // The decode speed of the attempt, for the ledger (GW26 item 8: a fork attempt's decode speed read 0 while a plain attempt's was read): the completion tokens of
-    // every call that reported its decode time, over that time.
-    struct Decode { std::atomic<long> tokens{0}, micros{0}; };
-    const auto decode = std::make_shared<Decode>();
-    if (!o.chat)
-        o.chat = [decode, storeDir = o.dir / "store", docName = o.dir.filename().string(), itemId = o.itemId, attempt = o.attempt](
-                     const EngineProfile& e, const std::vector<ChatMessage>& m, int maxTokens, int timeoutSec, const StreamGuard& guard) {
-            std::unique_ptr<LiveFeedWriter> feed;
-            const std::string key = "call/" + itemId + "/a" + std::to_string(attempt) + "/" + e.label;
-            feed = std::make_unique<LiveFeedWriter>(storeDir, key, itemId + " " + e.label, "control/" + key, maxTokens);
-            auto reply = chatCompleteMessages(e, m, maxTokens, timeoutSec, feed ? feed->deltaSink() : DeltaSink{}, guard);
-            if (feed) {
-                const std::string key = "call/" + itemId + "/a" + std::to_string(attempt) + "/" + e.label;
-                feed->finish(docName, "control", key, reply ? reply->promptTokens + reply->completionTokens : 0);
-            }
-            if (reply && reply->predictedMs > 0) { decode->tokens += reply->completionTokens; decode->micros += static_cast<long>(reply->predictedMs * 1000.0); }
-            return reply;
-        };
     const ForkResult r = runCanvasFork(o);
     if (o.engine.leavesMachine()) events::metric("engine.off_machine", 1.0);
-    if (decode->micros.load() > 0) events::metric("engine.decode_tps", static_cast<double>(decode->tokens.load()) / (static_cast<double>(decode->micros.load()) / 1e6));
+    // The decode speed of the attempt, not of its last call (GW26 item 8).
+    if (r.decodeMs > 0) events::metric("engine.decode_tps", static_cast<double>(r.decodedTokens) / (r.decodeMs / 1000.0));
     if (!r.error.empty()) std::println(stderr, "llm-fork: {} ({})", r.error, r.failure);
     // What the attempt cost and what it handed on, for the ledger (the daemon reads these metrics when the job ends; without them a fork counted 0 tokens).
     const double tokensOut = static_cast<double>(r.completionTokens);

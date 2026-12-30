@@ -4,7 +4,8 @@ Design and audit of `main` at `e9aa3e99` ([findings](findings-desk.md) stages 0 
 same files; nothing here assumes its code.
 
 **Status.** Stages 3b-1 and 3b-2 are built: one scope (`src/context_scope.hpp`) and one desk (`src/context_desk.hpp`) answer, bound, record and replay every READ of the workers, the node reviewer, the
-planner and the validator's repair. Faults 1 to 4 are mended. Stage 4 is built: with `context.ask=all` the plan's reviewer, whole or in parts, and the authors of its cards ask too. The rest is design. Sections 2 and 3 describe the code before it.
+planner and the validator's repair. Faults 1 to 4 are mended. Stages 4 and 5 are built: with `context.ask=all` the plan's reviewer, whole or in parts, the authors of its cards, the architect, the referee, the
+arbitrator and the workers of forked sections ask too, and a command-line worker finds all it may see laid in its workspace. The rest is design. Sections 2 and 3 describe the code before it.
 
 ## 1. Conclusion
 
@@ -164,7 +165,7 @@ class ContextDesk {
 };
 ```
 
-Roles whose answers are appended to their conversation share one loop over it, `askWithContext` (`src/ask_context.hpp`): the node reviewer, the plan's reviewer and its card authors. Rules, the same for all:
+Roles whose answers are appended to their conversation share one loop over it, `askWithContext` (`src/ask_context.hpp`): the node reviewer, the plan's reviewer and its card authors, the architect's family and the workers of a forked file. Rules, the same for all:
 
 1. **A reply of requests alone** is answered and costs no attempt. The answer is **appended**: the first messages stay byte for byte the same, so a prompt cache keeps them.
 2. **A reply with requests and an answer.** An edit or a card stands, and the request is recorded as unserved. A judge's *pass* does not stand while something new it asked for is unread: it is answered and
@@ -183,6 +184,17 @@ has stays on record. The plan's reviewer writes a `FINDING`.
 **As built in stage 4.** The prompt of a role that may ask ends in how to, the mounts there are and its own line (`common/ask-context`), since these roles have no view of the project that would name a path; this is
 the `mounts` form of setting 2, for them only. With `ask=current` every prompt is byte for byte what it was. Authors of one batch share one snapshot. What a part of a review asked for is not shown to the next part. A
 plan's reviewer sees of code written to an earlier plan the names only.
+
+**As built in stage 5.**
+
+- **Architect, referee, arbitrator.** Each is a role of its own, since each says "I need more decided" in another place: the answer it gives, the "why" of a ruling, its reasons. Nothing is kept from them, and a test asks
+  for every mount as each. The fixed cuts of the evidence they are given stay as they are, under both settings: with `ask=current` a prompt must not change, and with `all` the whole text is a `READ` away.
+- **Forked sections** go through `ModelCalls`, so a killed attempt's paid replies are given again, a provider that stopped is asked once, and every call has one record; the fork's own recording of calls, refusals and harness
+  reports is gone, with its `calls.ndjson`. Each section has a desk of its own over one snapshot. A request too large for the engine's window is no longer sent.
+- **Command-line workers.** `LaidFiles` (`src/laid_files.hpp`) lays files read only and takes them out before anything reads the work. What it lays is written down beside the workspace first, so what a killed job left is taken
+  out by the next. A file the worker is to write is never laid. Where this machine keeps the run is taken out of what a hosted worker is laid, also of the provided files that were laid before. The paths are those the harness's own
+  roles ask for (`@plan/…`), from the same scope: `ContextScope::everything`. Which of them were opened is read from the event stream and recorded on the `context` layer.
+- **An adapter's worker is laid nothing**: it is one request to a model that has no tools, so it could not open a file. To let it ask, the adapter would have to send a second request, which is the bridge's to offer.
 
 ### Record, replay, resume
 
@@ -254,7 +266,7 @@ Each merge deletes the path it replaces, and all proofs are offline. Numbers are
 | **3b-1. One scope** (built) | `context_scope`, the mount table, roles passed by every reader, starting files for the reviewer, the four answers | `projectFiles`, `kViewPolicies`, `answerProductReads`' own lookup, `readKitCatalogue`'s dispatch | every artefact kind mounted or excused; every mount asked for as every role; a tester cannot reach its module's code by any path; no home path in a hosted prompt |
 | **3b-2. One desk** (built) | `context_desk`, layer `context`, replay of answers; the six loops use it | `kMaxReadReplies`, `freeReads`, `readAllowanceSpent`, `appendReadAnswer`, `seenReads`, `readRounds` | today's read tests unchanged; **a job killed after each request in turn ends the same with no reply paid twice**, also when a sibling is accepted in between; a turn at the step stays under it |
 | **4** (with plan checks) (built) | plan reviewer, slices and card authors ask, behind `context.ask`; `unrecorded` leads to `MISSING` or a finding | – | scripted: a slice asks for a card of another; an author asks for something undecided and the owner is handed it |
-| **5** (with delegation) | architect, referee, arbitrator; forked sections go through `ModelCalls` and ask; the scope laid for command-line workers, with or without a canvas server | fork's raw calls; `provided` laying; the fixed cuts of evidence | loop scripts; a laid file is gone, and unchanged, before the gate reads |
+| **5** (with delegation) (built) | architect, referee, arbitrator; forked sections go through `ModelCalls` and ask; the scope laid for command-line workers, with or without a canvas server | fork's raw calls and its own records of them; `provided` laying | loop scripts; a laid file is gone, and unchanged, before the gate reads |
 | **6** (with node review) | node reviewer's index and obligations | – | reviewer fixtures; a pass beside an unread request is asked again |
 | **7** (with validation) | check judge, auditor, repair, visual reviewer, critic, designer; `standalone.html` and screenshots recorded | the validator's `fitText` cuts of documents | validator fixtures; an engine without pictures is told so |
 | **8** (with show) | the portal shows what a role asked and was told; the two reports | – | portal tests |
@@ -282,5 +294,5 @@ limits so that nobody has to ask. Do not add a seventh loop for a role "for now"
   has read whether each match would have settled its report.
 - That Qwen or a small local model asks sensibly in roles that have never been offered it.
 - That a second round really reads its prefix from Claude's cache: the bridge is written to do so (`claude_bridge.py`, `Prefixes`), but no run has measured it for judges.
-- Whether the command-line worker's event stream names every file it opened, which stage 5 needs for its record.
+- Whether the command-line worker's event stream names every file it opened. The record of stage 5 holds those a tool was called on by name; what a search returned lines of is not in it.
 - What a vendor's command-line worker tells its model of its own working directory: it runs in the attempt's directory, and its own prompt is not the harness's to filter.

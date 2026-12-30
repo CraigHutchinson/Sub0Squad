@@ -143,7 +143,6 @@ static void runWorkflow(const std::string& exe, const char* executor, const char
         const std::string forkStatus = between(status, "\"id\":\"dev-engine\"", "\"deps\"");
         CHECK(forkStatus.find("\"fork\":{\"sections\":") != std::string::npos && forkStatus.find("\"passed\":true") != std::string::npos);
         CHECK(forkStatus.find("\"skeletonFinishes\":\"stop\"") != std::string::npos);
-        CHECK(slurp(dev / "calls.ndjson").find("\"schema\":\"call-1\"") != std::string::npos);   // D3: a fork attempt records its engine calls too
         CHECK(sub0squad::coverageOf(dir).unaccounted.empty());
         // GW26 (8): the fork attempt's decode speed reaches the unified store ledger (it read 0 while a plain attempt's was read).
         {

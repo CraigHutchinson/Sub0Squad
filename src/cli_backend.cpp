@@ -4,6 +4,9 @@
 #include "sub0squad/cli_backend.hpp"
 #include "sub0squad/failure_class.hpp"
 #include "agent_impl.hpp"
+#include "context_desk.hpp"
+#include "laid_files.hpp"
+#include "sub0squad/context_policy.hpp"
 #include "sub0squad/machine_paths.hpp"
 #include "sub0squad/paths.hpp"
 
@@ -711,6 +714,7 @@ int runCliAgent(const std::vector<std::string>& args)
     bool offMachine = false;
     std::string prompt;
     std::string promptFile;
+    ContextPolicy context;
     std::vector<std::string> allowed;
     int timeoutSec = 1500;   // the adapter's wait for a free bridge slot (10 min) and one request (10 min): killing it sooner throws a paid reply away
 
@@ -737,6 +741,13 @@ int runCliAgent(const std::vector<std::string>& args)
         else if (flag == "--off-machine") offMachine = true;   // the daemon says so when the engine's prompts leave this machine
         else if (flag == "--prompt") { if (!need(prompt)) return 64; }
         else if (flag == "--allow-write") { if (!need(allowed.emplace_back())) return 64; }
+        else if (flag == "--context") {
+            std::string v;
+            if (!need(v)) return 64;
+            const auto read = ContextPolicy::fromArg(v);
+            if (!read) { std::fputs(("cli-agent: " + read.error() + "\n").c_str(), stderr); return 64; }
+            context = *read;
+        }
         else if (flag == "--prompt-file") { if (!need(promptFile)) return 64; }
         else if (flag == "--timeout") { std::string v; if (!need(v)) return 64; timeoutSec = std::max(1, std::atoi(v.c_str())); }
         else {
@@ -795,6 +806,10 @@ int runCliAgent(const std::vector<std::string>& args)
     const bool hasViews = backendKind == "claude" && !mcpConfig.empty() &&
                           std::ranges::any_of(mcpServerNames(sub0platform::readFileText(mcpConfig)), [](const std::string& name) { return name.contains("canvas"); });
     std::map<std::string, std::string> provided;   // path to text of the files shown folded
+    // Only a worker with tools can open a file: an adapter's is one request. What it may see is then laid whole, by the paths the harness's own roles ask for.
+    const bool laysAll = backendKind == "claude" && context.everyRoleAsks();
+    std::optional<agent::ContextScope> scope;
+    const bool leavesMachine = offMachine || backendKind == "claude";
     // The worker gets what the built-in agent's workers get: its card, the files it edits as they are now, why the pass before failed, and the project type.
     if (!workflowDir.empty())
         if (const auto plan = Plan::fromJson(readArtefact(workflowDir, artefact::plan, {})))
@@ -867,10 +882,14 @@ int runCliAgent(const std::vector<std::string>& args)
                     task.promptText += "\n";
                 }
                 if (allowed.empty()) allowed = work->files;
+                if (laysAll) {
+                    scope = agent::ContextScope::open(workflowDir, &*plan, {agent::workerRole(workOf(*work)), item, attempt});
+                    task.promptText += "\n\n" + renderPrompt("worker/laid-files", {{"index", scope->index(true)}, {"route", std::string{agent::askerOf(scope->reader().role).route}}});
+                }
             }
     if (!hasViews) provided.clear();   // nothing would open them
     if (harnessDiagnosticsOn()) task.promptText += "\n\n" + harnessDiagnosticsPrompt();   // the developer option: at the end, so the shared prefix is the same
-    if (offMachine || backendKind == "claude") task.promptText = promptLeavingMachine(std::move(task.promptText));
+    if (leavesMachine) task.promptText = promptLeavingMachine(std::move(task.promptText));
     task.allowedWritePaths = std::move(allowed);
     task.model = model;
     task.timeoutSec = timeoutSec;
@@ -880,17 +899,19 @@ int runCliAgent(const std::vector<std::string>& args)
     sub0platform::setEnvironment("SUB0CANVAS_WORKSPACE", fs::absolute(workspace).string());
     sub0platform::setEnvironment("SUB0CANVAS_WORKSPACE_LOCKED", "1");
     // Laid into the workspace the canvas server is locked to, and taken out again before anything reads what the worker wrote.
-    std::vector<fs::path> laid;
-    for (const auto& [path, text] : provided) {
-        const fs::path at = fs::path{workspace} / path;
-        if (std::error_code ec; !fs::exists(at, ec) && sub0platform::writeFile(at, text)) laid.push_back(at);
-    }
+    agent::LaidFiles laid{workspace, fs::path{artifacts} / "laid.txt"};
+    const std::set<std::string> own(task.allowedWritePaths.begin(), task.allowedWritePaths.end());
+    laid.lay(provided, own, leavesMachine);
+    if (scope) laid.lay(scope->everything(), own, leavesMachine);
     WorkerOutcome outcome = backend->run(task);
-    for (const fs::path& at : laid) {
-        std::error_code ec;
-        fs::remove(at, ec);
-        for (fs::path up = at.parent_path(); up != fs::path{workspace} && fs::is_empty(up, ec); up = up.parent_path()) fs::remove(up, ec);
-    }
+    if (scope)
+        if (const auto opened = agent::openedIn(sub0platform::readFileText(fs::path{artifacts} / "claude-stdout.ndjson"), laid.laid()); !opened.empty()) {
+            const std::string writer = "cli-" + item + "-a" + std::to_string(attempt) + "-read";
+            RunStoreWriter record{RunStoreWriter::segmentPath(fs::path{workflowDir} / "store", writer), fs::path{workflowDir}.filename().string(), writer};
+            agent::ContextDesk desk{*scope, record, fs::path{workflowDir} / "store"};
+            for (const std::string& path : opened) desk.opened(path, "call/" + item + "/a" + std::to_string(attempt) + "/cli");
+        }
+    for (const std::string& path : laid.remove()) std::fputs(("cli-agent: the worker changed " + path + ", which was laid to be read: the change is dropped\n").c_str(), stderr);
     // Harness reports are the developer option's data, never a concern the workflow routes (harness_diagnostics.hpp).
     if (harnessDiagnosticsOn())
         if (const std::vector<HarnessReport> reports = takeHarnessConcerns(outcome.concerns); !reports.empty() && !workflowDir.empty())

@@ -263,9 +263,28 @@ std::string ContextScope::pathOf(const std::string& asked, const ProjectTexts& o
     return ends.size() == 1 ? *ends.begin() : std::string{};
 }
 
+std::vector<ContextScope::Entry> ContextScope::passEntries(const std::string& item, int pass) const
+{
+    const RunArtefacts record = RunArtefacts::load(dir_, item);
+    const ArtefactPlace at{item, pass};
+    std::vector<Entry> out;
+    if (!record.latest(artefact::gateText, at)) return out;
+    const std::string under = std::string{mountOf(Mount::drafts).path} + item + "/p" + std::to_string(pass) + "/", of = " of " + item + ", pass " + std::to_string(pass);
+    const auto add = [&](Mount mount, const std::string& name, std::string text, const char* origin) {
+        if (!text.empty()) out.push_back({mount, under + name, item, std::move(text), origin + of});
+    };
+    for (const auto& [path, text] : passFiles(dir_, item, pass)) add(Mount::drafts, "out/" + path, text, "a draft");
+    add(Mount::passGate, "gate.txt", ItemVerdicts{dir_, item}.at(pass).told(), "what the harness found");
+    add(Mount::passGate, std::string{artefact::failures.file}, record.text(artefact::failures, at), "every failing test");
+    add(Mount::passGate, std::string{artefact::passDrive.file}, record.text(artefact::passDrive, at), "what driving it showed");
+    add(Mount::passConcerns, std::string{artefact::concerns.file}, record.text(artefact::concerns, at), "what its author objected to");
+    if (const auto review = findingsOf(record, item, pass)) add(Mount::passFindings, "findings.md", findingsGuidance(*review), "the reviewer's findings");
+    return out;
+}
+
 std::optional<ContextScope::Entry> ContextScope::ofPass(std::string_view path) const
 {
-    // `@passes/<item>/p<n>/<what>`, of a pass the harness has judged: one that is still being written has nothing to show yet.
+    // `@passes/<item>/p<n>/<what>`: looked up among what the pass left, so no other file of the machine can be named.
     const std::string_view prefix = mountOf(Mount::drafts).path;
     if (!path.starts_with(prefix)) return std::nullopt;
     std::string_view rest = path.substr(prefix.size());
@@ -275,27 +294,9 @@ std::optional<ContextScope::Entry> ContextScope::ofPass(std::string_view path) c
     int pass = 0;
     const auto number = std::from_chars(rest.data(), rest.data() + rest.size(), pass);
     if (number.ec != std::errc{} || number.ptr == rest.data() + rest.size() || *number.ptr != '/') return std::nullopt;
-    const std::string what{rest.substr(static_cast<std::size_t>(number.ptr - rest.data()) + 1)};
-    const RunArtefacts record = RunArtefacts::load(dir_, item);
-    const ArtefactPlace at{item, pass};
-    if (!record.latest(artefact::gateText, at)) return std::nullopt;
-    const std::string of = " of " + item + ", pass " + std::to_string(pass);
-    const auto entry = [&](Mount mount, std::string text, const char* origin) -> std::optional<Entry> {
-        if (text.empty()) return std::nullopt;
-        return Entry{mount, std::string{path}, item, std::move(text), origin + of};
-    };
-    if (what.starts_with("out/")) {
-        const auto files = passFiles(dir_, item, pass);   // looked up among what the pass left: no other file of the machine can be named
-        const auto file = files.find(what.substr(4));
-        return file == files.end() ? std::nullopt : entry(Mount::drafts, file->second, "a draft");
-    }
-    if (what == "gate.txt") return entry(Mount::passGate, ItemVerdicts{dir_, item}.at(pass).told(), "what the harness found");
-    if (what == artefact::failures.file) return entry(Mount::passGate, record.text(artefact::failures, at), "every failing test");
-    if (what == artefact::passDrive.file) return entry(Mount::passGate, record.text(artefact::passDrive, at), "what driving it showed");
-    if (what == artefact::concerns.file) return entry(Mount::passConcerns, record.text(artefact::concerns, at), "what its author objected to");
-    if (what == "findings.md")
-        if (const auto review = findingsOf(record, item, pass)) return entry(Mount::passFindings, findingsGuidance(*review), "the reviewer's findings");
-    return std::nullopt;
+    std::vector<Entry> left = passEntries(item, pass);
+    const auto entry = std::ranges::find(left, path, &Entry::path);
+    return entry == left.end() ? std::nullopt : std::optional{std::move(*entry)};
 }
 
 Found ContextScope::answer(ReadRequest asked, const Entry& entry, std::size_t room) const
@@ -357,15 +358,28 @@ Found ContextScope::find(const ReadRequest& request, const ProjectTexts& own, st
     return missing(asked, own);
 }
 
+void ContextScope::shownIn(ProjectTexts& out, const Entry& entry) const
+{
+    const ContextRule* rule = ruleFor(entry);
+    if (!rule) out[entry.path] = entry.text;
+    else if (rule->names) out[entry.path] = namesOnly(entry.text);
+}
+
 ProjectTexts ContextScope::view(bool starting) const
 {
     ProjectTexts out;
-    for (const auto& [path, entry] : entries_) {
-        if (!mountOf(entry.mount).inView || (entry.mount == Mount::starting && !starting)) continue;
-        const ContextRule* rule = ruleFor(entry);
-        if (!rule) out[path] = entry.text;
-        else if (rule->names) out[path] = namesOnly(entry.text);
-    }
+    for (const auto& [path, entry] : entries_)
+        if (mountOf(entry.mount).inView && (entry.mount != Mount::starting || starting)) shownIn(out, entry);
+    return out;
+}
+
+ProjectTexts ContextScope::everything() const
+{
+    ProjectTexts out;
+    for (const auto& [path, entry] : entries_) shownIn(out, entry);
+    for (const WorkItem& item : items_)
+        for (const int pass : RunArtefacts::load(dir_, item.id).passes(artefact::gateText, item.id))
+            for (const Entry& entry : passEntries(item.id, pass)) shownIn(out, entry);
     return out;
 }
 

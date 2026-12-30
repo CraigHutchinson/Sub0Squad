@@ -27,6 +27,8 @@ struct ContextCall
     std::function<void(ModelCall&)> again = {};                          ///< names the next call after a reply of requests; without it the key says which it is
     const ProjectTexts* own = nullptr;                                   ///< the files the role works on, which a request may name
     int lastLimit = 0;                                                   ///< the limit of the call that was answered
+    long tokensIn = 0, tokensOut = 0;                                    ///< of every call it took, those that only asked included
+    StreamGuard guard = {};                                              ///< may cancel a reply as it streams (`ModelCalls::ask`)
 };
 
 /// Asks `asked` of `messages`. A reply that only asks is answered from `desk`, both are appended to `messages`, and the call is made again, as long as what is asked

@@ -11,9 +11,11 @@ namespace sub0squad {
 
 struct ContextPolicy
 {
-    std::string ask = "current";   ///< `current`: the workers, the reviewer of a node, the planner of a document and the validator; `all`: the plan's reviewer and the authors of its cards too
+    /// `current`: the workers, the reviewer of a node, the planner of a document and the validator. `all`: also the plan's reviewer and the authors of its cards,
+    /// the architect, the referee, the arbitrator and the workers of forked sections; and a command-line worker finds all it may see laid in its workspace.
+    std::string ask = "current";
 
-    [[nodiscard]] bool plannersAsk() const { return ask == "all"; }
+    [[nodiscard]] bool everyRoleAsks() const { return ask == "all"; }
 
     /// Sets one setting by its name (`ask`); the error names the words it takes, or the settings there are.
     [[nodiscard]] std::expected<void, std::string> set(std::string_view name, std::string_view word);

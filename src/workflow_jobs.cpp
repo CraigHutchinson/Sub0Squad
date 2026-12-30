@@ -572,6 +572,12 @@ void addScopeArgs(JobSpec& job, const WorkflowRecord& wf)
 }
 }  // namespace
 
+/// The `context` settings that are not at their default, for a job whose role may ask or is laid what it may see (context_policy.hpp).
+static void addContextArg(JobSpec& job, const WorkflowRecord& wf)
+{
+    if (const std::string context = wf.spec.process.context.toArg(); !context.empty()) job.argv.insert(job.argv.end(), {"--context", context});
+}
+
 std::expected<JobSpec, std::string> agentJob(const WorkflowRecord& wf, WorkflowSettings& st, const WorkItem& it, int attempt, const std::string& tier, const AuthorParams& author, const WallParams& wall)
 {
     const std::string role = workRoute(wf, it);
@@ -625,6 +631,7 @@ std::expected<JobSpec, std::string> agentJob(const WorkflowRecord& wf, WorkflowS
                   "--model", engine->model, "--prompt", prompt, "--engine-name", engine->name};
         if (engine->leavesMachine()) s.argv.push_back("--off-machine");
         for (const auto& file : it.files) s.argv.insert(s.argv.end(), {"--allow-write", file});
+        addContextArg(s, wf);
         return s;
     }
     if (llm) { s.leaseResource = wf.spec.ladder.has_value() ? ("engine:" + engine->name) : engine->endpoint; s.leaseCap = std::max(1, engine->maxConcurrent); }
@@ -641,6 +648,7 @@ std::expected<JobSpec, std::string> agentJob(const WorkflowRecord& wf, WorkflowS
             if (!author.memberSections) s.argv.insert(s.argv.end(), {"--member-sections", "0"});
             if (!author.thrashControl) s.argv.insert(s.argv.end(), {"--thrash-control", "0"});
             if (mend) s.argv.insert(s.argv.end(), {"--mend-section", mend->symbol, "--mend-file", mend->file});   // add-section: only the missing function is written
+            addContextArg(s, wf);
         }
         else if (executor != "session") s.argv.insert(s.argv.end(), {"--executor", "canvas"});
         if (wf.spec.stance != "baseline") s.argv.insert(s.argv.end(), {"--stance", wf.spec.stance});   // only when set, so a baseline job's command line is unchanged
@@ -681,6 +689,7 @@ std::expected<JobSpec, std::string> architectJob(const WorkflowRecord& wf, const
     if (llm) {
         s.leaseResource = engine->endpoint; s.leaseCap = std::max(1, engine->maxConcurrent);
         s.argv.push_back("--engine"); s.argv.push_back(engine->toArg()); s.argv.push_back("--timeout"); s.argv.push_back("1700");
+        addContextArg(s, wf);
     }
     return s;
 }
@@ -820,6 +829,7 @@ std::expected<JobSpec, std::string> arbitrateJob(const WorkflowRecord& wf, const
         s.leaseResource = engine->endpoint;
         s.leaseCap = std::max(1, engine->maxConcurrent);
         s.argv.insert(s.argv.end(), {"--engine", engine->toArg(), "--timeout", "1700"});
+        addContextArg(s, wf);
     }
     return s;
 }
@@ -1662,6 +1672,7 @@ void advanceLeaf(const NodeCtx& nc, const NodeView& v, std::vector<WorkflowActio
                         if (reviewer) {
                             job.leaseResource = wf.spec.ladder ? "engine:" + reviewer->name : reviewer->endpoint; job.leaseCap = std::max(1, reviewer->maxConcurrent);
                             job.argv.insert(job.argv.end(), {"--engine", reviewer->toArg(), "--timeout", "1700"});
+                            addContextArg(job, wf);
                         }
                         std::string offered;
                         for (const auto& [name, candidate] : options) { (void)candidate; offered += (offered.empty() ? "" : ",") + name; }

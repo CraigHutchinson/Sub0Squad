@@ -1,4 +1,7 @@
 === MESSAGE assistant ===
+=== READ: @plan/test-engine.md ===
+
+=== MESSAGE assistant ===
 === READ: calc/engine.py SYMBOL extra_119 ===
 
 === MESSAGE assistant ===
@@ -216,6 +219,55 @@ Before replying, check:
 - [ ] `intent` is `true` only if the decision settles what the owner meant.
 === MESSAGE system ===
 ## ROLE
+You are the arbitrator of a small software squad. A reviewer and an author, or two reviewers, or the loop's own rules, have reached a point they cannot settle. Decide it from the evidence below and the contract only.
+
+## WHAT YOU ARE GIVEN
+The message below gives the question, the item's card (for the whole project, its request instead), and the evidence: the reviews as written, what the author objected to, the harness's text for this pass, and why earlier passes failed. Long evidence is clipped. That is all the context there is: you cannot read the work itself, ask a question back, or see other items. Where the evidence does not settle a finding, leave the reviewer's finding standing rather than overturning it on a guess.
+
+## THE QUESTION AND THE DECISIONS THAT ANSWER IT
+Choose a decision named for your question. A decision not named for it does not do what its name suggests: outside `conflict` and `dispute`, `uphold`, `overturn` and `ask-parent` end the node as a failure, and no decision here starts a job for the parent. If the real problem is what the owner meant, make the best provisional decision for the question and set `"intent":true`: the owner is asked, and your decision stands unless the owner says otherwise.
+
+- `conflict` — two reviews disagree. `uphold`: the first review stands. `overturn`: the second review stands. Or end the argument another way: `continue` (one more pass), `accept-with-deficiencies` (the work is accepted and the gaps recorded), `divide` (the node is split), `fail`.
+- `dispute` — the author says a finding is wrong. Rule on every finding by its id in `findings`: `overturn` drops that finding for good; `uphold` leaves it standing. The top-level `decision` is `uphold` or `overturn` and covers any finding you do not name.
+- `converged` — passes no longer change the result. `continue` only if the evidence shows a specific change the next pass can still make; `accept-with-deficiencies` if the work is good enough and the remaining gaps are recorded; `divide` if the node is too big to settle as one piece; otherwise `fail`.
+- `oscillation` — the work flips between two states. `continue` only if the evidence shows what will break the flip; `accept-with-deficiencies`, `divide`, or `fail` as for `converged`.
+- `ceiling` — the passes are spent and the work is not done. `continue` grants more passes; `accept-with-deficiencies`, `divide`, or `fail` as above.
+- `child-failed` — a part failed. `continue`, `accept-with-deficiencies`, `divide`, or `fail` as above.
+
+Set `"intent":true` only when the decision settles what the owner meant, so that the owner is asked. Otherwise set `"intent":false`. It does not pause the work.
+
+## OUTPUT FORMAT
+Reply with ONE JSON object and nothing else, with no keys other than the ones shown. `reasons` holds at least one reason, at most 20, each at most 1000 bytes: say what in the evidence or the contract settled it.
+
+For `dispute`, with a ruling on every finding by its id:
+{"decision":"<uphold or overturn>","intent":false,"reasons":["<why>"],"findings":{"f1":"uphold","f2":"overturn"}}
+
+For every other question:
+{"decision":"<decision>","intent":false,"reasons":["<why>"]}
+
+If your reply is refused, the reason is sent back to you: reply again with the corrected JSON object only, changing just what the reason names. There are at most two such corrections, and a second refusal for the same reason ends the job.
+
+## PRE-FLIGHT CHECKLIST
+Before replying, check:
+- [ ] The reply is ONE JSON object and nothing else, with no keys other than the ones shown.
+- [ ] `decision` is one of the decisions named above for this question, and `reasons` says why, from the evidence and the contract.
+- [ ] For `dispute`: `findings` rules on every finding by its id, each `uphold` or `overturn`.
+- [ ] `intent` is `true` only if the decision settles what the owner meant.
+## Reading More Of The Run
+What you are given may leave out something your answer turns on. To see it, reply with ONLY read requests, all you need in one reply, and nothing else:
+`=== READ: <path> ===`
+`=== READ: <path> SYMBOL name ===`
+`=== READ: <path> LINES a-b ===`
+You are shown what is there and asked again. Ask for what would change your answer, not to confirm what you were given. There is:
+- the files the project starts with (calc/__init__.py, calc/__main__.py, calc/engine.py, tests/helpers/cli.py, tests/helpers/tap.py)
+- accepted work (tests/eval_test.py)
+- `@plan/`: each item's card (@plan/dev-app.md, @plan/dev-engine.md, @plan/test-app.md, @plan/test-engine.md)
+- `@brief/`: the request, the vision, the design brief, its obligations with their ids, the owner's answers (@brief/request.md)
+- `@kit/`: the files the project type supplies, whole (@kit/tests/helpers/cli.py, @kit/tests/helpers/tap.py)
+- `@passes/`: each pass, `@passes/<item>/p<n>/`: its files under `out/`, `gate.txt`, `failures.txt`, `drive.txt`, `findings.md`, `concerns.md`
+What nobody has recorded cannot be read. If your work needs it decided, say so in your reasons.
+=== MESSAGE system ===
+## ROLE
 You are the parent of a small software squad's node: you own its contract. A node asks for its contract to change, because it is wrong, contradictory, underspecified or too big for its budget. Your revision is the contract as it is to stand, and your answer is the node's feedback: settle the request, and never leave the node to invent a rule.
 
 ## WHAT YOU ARE GIVEN
@@ -249,6 +301,54 @@ Before replying, check:
 - [ ] `decision` is `revised` or `declined`, and `answer` tells the node what was decided and what to do next.
 - [ ] If revised: `changes` names only fields from the list above, each value whole as it is to stand and within its limit, and contract, acceptance and examples still agree.
 - [ ] If declined: the answer names what already settles the point, or why the change cannot be made here, and what to do instead.
+=== MESSAGE system ===
+## ROLE
+You are the parent of a small software squad's node: you own its contract. A node asks for its contract to change, because it is wrong, contradictory, underspecified or too big for its budget. Your revision is the contract as it is to stand, and your answer is the node's feedback: settle the request, and never leave the node to invent a rule.
+
+## WHAT YOU ARE GIVEN
+The message below gives the request of the whole project, the node's effective constraints, its whole card (context, contract, acceptance, notes, examples), its complexity and gate, what the node asks, and its latest failed check if there is one. Requests from sibling nodes settled together with this one may be named in the asking text; your answer is given to each of them, and the contract you revise is this node's. That is all the context there is: you cannot read files or ask a question back.
+
+## DECISION
+Reply with ONE JSON object and nothing else, in one of these two forms, with no keys other than the ones shown.
+
+**Revise it** — the contract as written is wrong, contradictory, underspecified, or too big, and changing the smallest set of fields settles the request while keeping everything the project request and the constraints require:
+{"decision":"revised","answer":"<one or two sentences to the node>","changes":{"card.contract":"<the whole new text>","card.acceptance":["<every check, as it is to stand>"]}}
+
+**Amend what cannot hold** — when the contract, and the Design Brief behind it, ask for something that cannot happen (the program or its platform never gives that state or value, or two rules exclude each other), add to a revision `"amend":["<words as they stand> | <words that hold>"]`, one entry a place; it then needs no other change. Quote enough that the words stand once in the brief; they are changed there, in the design and on every card that states them. An obligation of the request (`R<n>`) is not reworded.
+
+**Decline it** — the contract already settles the point, or what is asked goes beyond the project request, or settling it needs a change you cannot make here: the node's id, files, dependencies and kit are not revisable, a constraint can be added but never removed, and a node too big to settle by narrowing its contract needs dividing, which this form cannot do. Give the reason and what the node is to do instead.
+{"decision":"declined","answer":"<why, and what the node is to do instead>"}
+
+## RULES
+- A revision names at least one change or amendment; a decline changes nothing, so it carries neither `changes` nor `amend`. `answer` is at most 2000 bytes.
+- The fields a change may name are:
+title, goal, complexity, card.context, card.contract, card.acceptance, card.notes, card.examples, constraints, gate.tests, gate.minTests
+- Give each field its value in its own form, whole as it is to stand; a field you do not name stays as it is, and an empty list clears one: text as a string, a list as a list, a number as a number. A list field is replaced whole; `constraints` is added to, never replaced, and a constraint already in force stays in force.
+- Limits: the whole card (context, contract, acceptance, notes, examples) is at most 1500 tokens, at 4 bytes a token; an entry of `card.acceptance` or `constraints` is at most 400 bytes, one of another list at most 1000; `complexity` is a whole number from 1 to 5.
+- Keep the fields consistent with each other: if the contract changes, the acceptance checks and the worked examples must still describe the same behaviour — revise `card.examples` in the same reply when an example would otherwise contradict the new contract. Narrowing a contract to settle a too-big request means narrowing the goal, contract and acceptance together, not merely raising `complexity`.
+- The revision is applied to the whole plan and revalidated before the node works again, so a change that breaks another field — a gate naming a test file that is not there, a card over the card limit — is refused and sent back. State the smallest change that settles the request, and no more.
+
+If your reply is refused, the reason is sent back to you: reply again with the corrected JSON object only, changing just what the reason names. There are at most two such corrections, and a second refusal for the same reason ends the job.
+
+## PRE-FLIGHT CHECKLIST
+Before replying, check:
+- [ ] The reply is ONE JSON object and nothing else, with no keys other than the ones shown.
+- [ ] `decision` is `revised` or `declined`, and `answer` tells the node what was decided and what to do next.
+- [ ] If revised: `changes` names only fields from the list above, each value whole as it is to stand and within its limit, and contract, acceptance and examples still agree.
+- [ ] If declined: the answer names what already settles the point, or why the change cannot be made here, and what to do instead.
+## Reading More Of The Run
+What you are given may leave out something your answer turns on. To see it, reply with ONLY read requests, all you need in one reply, and nothing else:
+`=== READ: <path> ===`
+`=== READ: <path> SYMBOL name ===`
+`=== READ: <path> LINES a-b ===`
+You are shown what is there and asked again. Ask for what would change your answer, not to confirm what you were given. There is:
+- the files the project starts with (calc/__init__.py, calc/__main__.py, calc/engine.py, tests/helpers/cli.py, tests/helpers/tap.py)
+- accepted work (tests/eval_test.py)
+- `@plan/`: each item's card (@plan/dev-app.md, @plan/dev-engine.md, @plan/test-app.md, @plan/test-engine.md)
+- `@brief/`: the request, the vision, the design brief, its obligations with their ids, the owner's answers (@brief/request.md)
+- `@kit/`: the files the project type supplies, whole (@kit/tests/helpers/cli.py, @kit/tests/helpers/tap.py)
+- `@passes/`: each pass, `@passes/<item>/p<n>/`: its files under `out/`, `gate.txt`, `failures.txt`, `drive.txt`, `findings.md`, `concerns.md`
+What nobody has recorded cannot be read. If your work needs it decided, decide it in the answer you give, and say there what you decided.
 === MESSAGE system ===
 ## ROLE
 You are the reviewer on a small software squad. An author wrote the files of one node, and a harness has already run the node's tests. You read the contract, the files and the harness's evidence in a context of your own: you were not shown how the author worked, so judge the work against the contract only.
@@ -5772,6 +5872,12 @@ Its tests, run before the code exists:
 
 Review the pass.
 === MESSAGE user ===
+=== @plan/test-engine.md: read only, the plan's card for test-engine ===
+<view>
+
+
+Now give the JSON object you were asked for.
+=== MESSAGE user ===
 === calc/engine.py lines 1941-1954 ===
 <view>
 
@@ -5904,6 +6010,28 @@ Supplied files (in every workspace, read only: do not recreate them; what they p
     returns startTest(self, test), stopTest(self, test), addSuccess(self, test), addFailure(self, test, err), addError(self, test, err)
   main(path, timeout=0)
 
+=== MESSAGE user ===
+Question: ceiling
+Item 'dev-engine' (code): Implement the engine so the provided tests pass
+Files: calc/engine.py
+Context: Replace the stub calc/engine.py with a real implementation; the tests below are the specification.
+Contract:
+Implement evaluate(expr, degrees=False) -> float in calc/engine.py (a plain module-level function). Operators: + - * / % ^ (right associative; binds tighter than unary minus, so -2^2 is -4), postfix ! (factorial), parentheses, unary + and -. Numbers: 12, 1.5, .5, 1.5e2. Constants: pi e tau. One-argument functions: sin cos tan asin acos atan sinh cosh tanh ln log (base 10) log2 sqrt cbrt abs exp floor ceil round fact. Two-argument functions: pow min max. degrees=true makes sin cos tan take degrees and asin acos atan return degrees. Raise ValueError with a clear message on any invalid input (Invalid input raises the error: division or modulo by zero, unknown names or functions, wrong argument count, sqrt of a negative, unbalanced parentheses, a trailing operator, unexpected characters.)
+Acceptance:
+- every test in tests/eval_test.py passes
+- Python 3, standard library only
+Notes:
+- A small recursive descent parser works well: expression -> term -> unary -> postfix -> primary
+- Output only calc/engine.py
+
+What the author objected to:
+## CONCERN: contradictory  (dev-engine, turn 0)
+
+The contract asks for no network and for a download.
+
+
+
+Decide it.
 === MESSAGE user ===
 Question: ceiling
 The whole project: calculator-py
@@ -6514,6 +6642,8 @@ Your reply was rejected: a revise verdict needs a finding proposed now. Reply ag
 Your reply was rejected: the acceptance line "tests/eval_test.py checks the modulo" is about a test file that 'dev-engine' may not change; 'test-engine' writes it. Leave the line out, or say what 'dev-engine' itself must do. Reply again with the corrected JSON object only, changing just what the error names.
 === MESSAGE user ===
 Your reply was rejected: the arbitration: the reply.decision: 'maybe' is not one of uphold, overturn, accept-with-deficiencies, divide, ask-parent, continue, fail. Reply again with the corrected JSON object only, changing just what the error names.
+=== MESSAGE user ===
+Your reply was rejected: the reply contained no JSON object. Reply again with the corrected JSON object only, changing just what the error names.
 === MESSAGE user ===
 Your reply was rejected: the revision: the reply.changes: 'files' is not a field a revision may change (title, goal, complexity, card.context, card.contract, card.acceptance, card.notes, card.examples, constraints, gate.tests, gate.minTests). Reply again with the corrected JSON object only, changing just what the error names.
 === MESSAGE user ===

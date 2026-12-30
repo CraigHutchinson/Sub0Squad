@@ -323,6 +323,7 @@ int main()
     census("planner.revision", "one", renderPrompt("planner/revision", {{"previous", "## dev-a\ncontract: f() returns 1\n"}, {"findings", "- [interface] add g()\n"}, {"edits", false}}));
     census("planner.revision", "edits", renderPrompt("planner/revision", {{"previous", "## dev-a\ncontract: f() returns 1\n"}, {"findings", "- [interface] add g()\n"}, {"edits", true}}));
     census("planner.card-rejected", "edits", renderPrompt("planner/card-rejected", {{"error", "@@error@@"}, {"edits", true}}));
+    census("worker.laid-files", "marked", renderPrompt("worker/laid-files", {{"index", "@@index@@\n"}, {"route", "@@route@@"}}));
     census("worker.carried-findings", "tests", renderPrompt("worker/carried-findings", {{"findings", "@@findings@@"}, {"tests", true}}));
     census("worker.carried-findings", "code", renderPrompt("worker/carried-findings", {{"findings", "@@findings@@"}, {"tests", false}}));
     censusStaticPrompts();

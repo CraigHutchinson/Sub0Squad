@@ -628,7 +628,7 @@ int planPerModule(PlanningRun& run)
         std::vector<char> done(batch.size(), 0);
         std::condition_variable someDone;
         const auto revisedBefore = [&](std::size_t pos, std::size_t at) { return at + workers <= pos; };
-        if (run.context.plannersAsk()) {   // one snapshot a batch: its authors are shown the same, whoever is answered first
+        if (run.context.everyRoleAsks()) {   // one snapshot a batch: its authors are shown the same, whoever is answered first
             Plan cards;
             cards.task = request;
             cards.kit = kitId;

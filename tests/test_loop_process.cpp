@@ -403,7 +403,7 @@ static void editing()
         CHECK(!FindingPolicy::fromArg("carry") && !FindingPolicy::fromArg("carried=none") && !FindingPolicy::fromArg("review=half") && *FindingPolicy::fromArg("") == FindingPolicy{});
         CHECK(f.set("findings.carry", "none") && f.set("findings.revise", "cards") && f.toJson() == plain);
         CHECK(contains(f.set("context.ask", "some").error(), "must be one of current, all") && contains(f.set("context.index", "all").error(), "context.index") && f == standard());   // the `context` block, the same
-        CHECK(f.set("context.ask", "all") && f.context.plannersAsk() && f.context.toArg() == "ask=all" && contains(f.toJson(), "\"context\":{\"ask\":\"all\"}"));
+        CHECK(f.set("context.ask", "all") && f.context.everyRoleAsks() && f.context.toArg() == "ask=all" && contains(f.toJson(), "\"context\":{\"ask\":\"all\"}"));
         const auto asks = LoopProcess::fromJson(f.toJson());
         CHECK(asks && *asks == f && *ContextPolicy::fromArg("ask=all") == f.context && !ContextPolicy::fromArg("ask=none") && *ContextPolicy::fromArg("") == ContextPolicy{});
         CHECK(f.set("context.ask", "current") && f.toJson() == plain);

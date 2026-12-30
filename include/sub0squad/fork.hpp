@@ -57,6 +57,7 @@ struct ForkOptions
     /// the new section. Empty: an ordinary attempt.
     std::string mendSection, mendFile;
     std::string stance = "baseline";    ///< what each section's worker is told it is (stance.hpp): baseline | specialist
+    bool asks = false;                  ///< the primer and each section may ask to read more of the run before they answer (`context.ask`)
     ChatFn chat;                       ///< empty: the engine over HTTP
     std::function<int()> idleSlots;     ///< empty: the engine's `/slots`, else its configured slot count
     std::function<long()> availableMiB; ///< empty: /proc/meminfo
@@ -113,6 +114,8 @@ struct ForkResult
     int refused = 0;                    ///< transactions refused (the compile check, an unreadable reply, an edit outside the section)
     long skeletonTokens = 0, sectionTokens = 0, integrationTokens = 0;   ///< prompt and completion tokens per phase
     long promptTokens = 0, completionTokens = 0;   ///< every model call of the attempt, all phases: the job's `tokens.in` and `tokens.out`
+    long decodedTokens = 0;             ///< of the replies whose engine said how long it decoded (`decodeMs`)
+    double decodeMs = 0;
     double wallSec = 0, sectionWallSec = 0, idleShare = 0;
     std::vector<ForkSection> sections;
     std::string error;

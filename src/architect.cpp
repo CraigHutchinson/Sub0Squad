@@ -4,7 +4,9 @@
 // Each is an ordinary job and counts as an attempt. The mock versions are deterministic stand-ins for tests.
 #include "job_args.hpp"
 #include "agent_impl.hpp"
+#include "ask_context.hpp"
 #include "model_calls.hpp"
+#include "sub0squad/context_policy.hpp"
 #include "sub0squad/supplied.hpp"
 #include "sub0squad/brief_amend.hpp"
 #include "sub0squad/run_record.hpp"
@@ -732,16 +734,32 @@ static int llmArchitect(const std::vector<std::string>& args)
     EngineProfile ep = *engine;
     ep.temperature = 0.2;
     agent::ModelCalls calls(dir, "architect-" + itemId + "-a" + std::to_string(attempt) + (mode == "repair-review" ? "-repair-review" : ""));
+    // With `context.ask` = all it may read more of the run before it answers. Both sides of a disagreement are before it: nothing is kept from who rules.
+    const auto context = ContextPolicy::fromArg(jobArg(args, "context"));
+    if (!context) { std::println(stderr, "llm-architect: {}", context.error()); return 64; }
+    std::optional<agent::ContextDesk> desk;
+    if (context->everyRoleAsks()) {
+        const agent::ContextRole role = mode == "referee" ? agent::ContextRole::referee : mode == "arbitrate" ? agent::ContextRole::arbitrator : agent::ContextRole::architect;
+        desk.emplace(agent::ContextScope::open(dir, &*plan, {role, itemId, attempt}), *calls.store(), calls.storeDir());
+        system += "\n" + agent::howToAsk(desk->scope());
+    }
     std::vector<ChatMessage> convo = {{"system", system}, {"user", user}};
     constexpr int kTurns = 3;
     const int answerTokens = mode == "repair-review" ? std::min(4500, std::max(512, std::min(ep.contextTokens, 65536) / 4)) : 4500;
     std::string lastError = "no reply";
     for (int turn = 0; turn < kTurns; ++turn) {
         events::progress(turn, kTurns + 1, turn == 0 ? "waiting for the engine" : "repairing");
-        const agent::ModelCall call{"call/" + itemId + "/a" + std::to_string(attempt) + "/architect-" + mode + "/t" + std::to_string(turn), itemId + " " + mode + " t" + std::to_string(turn),
-                                    itemId, "architect-" + mode, "architect", attempt, turn};
-        const int limit = replyBudget(ep, convo, 0, answerTokens).tokens;
-        auto reply = calls.ask(ep, convo, call, limit, timeoutSec);
+        agent::ContextCall asked{.engine = ep,
+                                 .call = {"call/" + itemId + "/a" + std::to_string(attempt) + "/architect-" + mode + "/t" + std::to_string(turn), itemId + " " + mode + " t" + std::to_string(turn),
+                                          itemId, "architect-" + mode, "architect", attempt, turn},
+                                 .timeoutSec = timeoutSec,
+                                 .limit = [&](const std::vector<ChatMessage>& messages) { return replyBudget(ep, messages, 0, answerTokens).tokens; },
+                                 .reply = answerTokens,
+                                 .then = "Now give the JSON object you were asked for.",
+                                 .answers = [](std::string_view text) { return !jsonObject(text).empty(); }};
+        auto reply = agent::askWithContext(calls, desk ? &*desk : nullptr, convo, asked);
+        const agent::ModelCall& call = asked.call;
+        const int limit = asked.lastLimit;
         if (!reply) {
             std::println(stderr, "llm-architect: engine call failed: {}", reply.error());
             if (hearing && hearing->ruled() && !agent::providerStopped()) break;   // what was ruled before it stands

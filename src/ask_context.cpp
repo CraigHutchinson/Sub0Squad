@@ -13,7 +13,8 @@ std::expected<ChatResult, std::string> askWithContext(ModelCalls& model, Context
     const std::string firstKey = asked.call.key;
     for (int read = 1;; ++read) {
         asked.lastLimit = asked.limit(messages);
-        auto reply = model.ask(asked.engine, messages, asked.call, asked.lastLimit, asked.timeoutSec);
+        auto reply = model.ask(asked.engine, messages, asked.call, asked.lastLimit, asked.timeoutSec, {}, asked.guard);
+        if (reply) { asked.tokensIn += reply->promptTokens; asked.tokensOut += reply->completionTokens; }
         if (!desk || !reply || !wholeReply(reply, asked.lastLimit)) return reply;
         const std::vector<ReadRequest> requests = parseReadRequests(reply->content);
         if (requests.empty()) return reply;

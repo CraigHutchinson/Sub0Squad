@@ -71,6 +71,8 @@ public:
     [[nodiscard]] ContextAnswer beside(const std::vector<ReadRequest>& requests, const ProjectTexts& own, ReadRoom room, const Asking& asking);
     /// Records requests that stand beside work or a verdict, which are not answered.
     void unserved(const std::vector<ReadRequest>& requests, const Asking& asking);
+    /// Records that a worker that opens files itself opened `path`, during `call`.
+    void opened(const std::string& path, const std::string& call);
     /// These lines of `path` are before the reader now: a read of them shows nothing new.
     void shown(const std::string& path, const std::set<int>& lines) { allowance_.lines[path].insert(lines.begin(), lines.end()); }
 

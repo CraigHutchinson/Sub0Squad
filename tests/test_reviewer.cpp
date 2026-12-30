@@ -935,6 +935,25 @@ int main()
             CHECK(rq.size() == 2 && has(rq[1].last(), "writes src/page.js, and by its card index.html loads other scripts only"));
             recorded::put(d / "plan.json", stood);
         }
+        {   // It may read more of the run before it answers, when the process lets every role ask; else a reply that only asks is one it must give again.
+            const auto ask = [&](const char* mode, const char* question, const std::string& answer, std::vector<std::string> extra) {
+                fake::Engine engine({{"=== READ: @plan/test-engine.md ===\n"}, {answer}});
+                std::vector<std::string> args = {"--mode", mode, "--workflow-dir", d.string(), "--item", kItem, "--attempt", "2", "--engine", engine.profile(), "--timeout", "30"};
+                if (*question) args.insert(args.end(), {"--question", question});
+                args.insert(args.end(), extra.begin(), extra.end());
+                CHECK_EQ(asJob(d, result, [&] { return runLlmArchitect(args); }), 0);
+                return engine.requests();
+            };
+            const std::string settled = "{\"decision\":\"continue\",\"reasons\":[\"one more pass\"]}";
+            CHECK(withdrawArtefact(d, artefact::contract, {kItem, 2}, "test", "asked again").has_value());
+            const auto changed = ask("revise", "", revise, {"--context", "ask=all"});
+            CHECK(changed.size() == 2 && has(changed[0].all(), "Reading More Of The Run") && has(changed[0].all(), "decide it in the answer you give"));
+            CHECK(changed.size() == 2 && has(changed[1].last(), "@plan/test-engine.md: read only") && has(changed[1].last(), "Now give the JSON object"));
+            const auto ruled = ask("arbitrate", "ceiling", settled, {"--context", "ask=all"});
+            CHECK(ruled.size() == 2 && has(ruled[0].all(), "say so in your reasons") && has(ruled[1].last(), "@plan/test-engine.md: read only"));
+            const auto plain = ask("arbitrate", "ceiling", settled, {});
+            CHECK(plain.size() == 2 && !has(plain[0].all(), "Reading More Of The Run") && !has(plain[1].last(), "@plan/test-engine.md: read only"));
+        }
         {   // no request, no job
             fake::Engine engine({{revise}});
             CHECK_EQ(runLlmArchitect({"--mode", "revise", "--workflow-dir", d.string(), "--item", kItem, "--attempt", "7", "--engine", engine.profile(), "--timeout", "30"}), 1);
