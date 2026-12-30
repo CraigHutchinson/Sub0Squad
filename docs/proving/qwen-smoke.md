@@ -136,7 +136,8 @@ python3 -E -s -B validation/antigravity_sandbox/qwen_keyring.py --profile token-
 It is saved under `Sub0Squad QwenCloud Singapore Token Plan`. The previous command without
 `--profile` still uses the existing PAYG entry. Neither command prints the key or overwrites an existing entry.
 
-Start both bridges on their own ports when required (choose `--slots` within the subscription's concurrency allowance):
+Start both bridges on their own ports when required. PAYG defaults to four slots and Token Plan to two,
+pending confirmation of the owner's subscription limit. Use `--slots` to match the confirmed allowance:
 
 ```sh
 python3 -E -s -B validation/antigravity_sandbox/qwen_bridge.py --profile payg --send --slots 4

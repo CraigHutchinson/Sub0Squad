@@ -200,13 +200,15 @@ def main():
     bridge_core.add_budget_arguments(parser).add_argument("--send", action="store_true", help="owner-requested hosted run")
     parser.add_argument("--profile", choices=PROFILES, default=PAYG.name, help="select the billing account, key, endpoint and ledger")
     parser.add_argument("--port", type=int, help="loopback port (defaults to 8095 for payg or 8096 for token-plan)")
-    parser.add_argument("--slots", type=int, default=4)
+    parser.add_argument("--slots", type=int, help="concurrent calls (defaults to 4 for payg or 2 for token-plan)")
     parser.add_argument("--context", type=int, default=131072)
     parser.add_argument("--carry-usage", type=Path, help="initialise a new budget from an older bridge's /usage totals")
     args = parser.parse_args()
     profile = PROFILES[args.profile]
     if args.port is None:
         args.port = profile.port
+    if args.slots is None:
+        args.slots = profile.slots
     if args.slots < 1 or not 1 <= args.port <= 65535 or args.context < 1:
         parser.error("slots, port and context must be positive and port must be valid")
     if args.carry_usage and not args.send:

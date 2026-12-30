@@ -243,6 +243,15 @@ class Smoke(unittest.TestCase):
         for field in ("keyring_id", "host", "port", "ledger"):
             self.assertNotEqual(getattr(PAYG, field), getattr(TOKEN_PLAN, field))
 
+    def test_qwen_bridge_slot_defaults_follow_profile_and_allow_override(self):
+        import io
+        import qwen_bridge as bridge
+        for arguments, expected in (([], 4), (["--profile", "token-plan"], 2),
+                                    (["--profile", "token-plan", "--slots", "3"], 3)):
+            with patch.object(sys, "argv", ["qwen_bridge.py", *arguments]), patch("sys.stdout", new_callable=io.StringIO) as output:
+                self.assertEqual(bridge.main(), 0)
+                self.assertIn(f",slots={expected},offmachine=1", output.getvalue())
+
     @patch("qwen_bridge.http.client.HTTPSConnection")
     def test_token_plan_bridge_routes_once_to_its_endpoint(self, connection):
         import qwen_bridge as bridge

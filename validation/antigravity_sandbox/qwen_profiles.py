@@ -13,6 +13,7 @@ class Profile:
     label: str
     host: str
     port: int
+    slots: int
     ledger_name: str
 
     @property
@@ -33,7 +34,7 @@ class Profile:
 
 
 PAYG = Profile("payg", "ap-southeast-1-shootout", "Sub0Squad QwenCloud Singapore shootout",
-               "ap-southeast-1.maas.qwencloudapi.com", 8095, "qwen-smoke.sqlite3")
+               "ap-southeast-1.maas.qwencloudapi.com", 8095, 4, "qwen-smoke.sqlite3")
 TOKEN_PLAN = Profile("token-plan", "singapore-token-plan", "Sub0Squad QwenCloud Singapore Token Plan",
-                     "token-plan.maas.qwencloudapi.com", 8096, "qwen-token-plan.sqlite3")
+                     "token-plan.maas.qwencloudapi.com", 8096, 2, "qwen-token-plan.sqlite3")
 PROFILES = {profile.name: profile for profile in (PAYG, TOKEN_PLAN)}
