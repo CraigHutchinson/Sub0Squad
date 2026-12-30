@@ -1,6 +1,7 @@
 #include "sub0squad/engine.hpp"
 
 #include "json_util.hpp"
+#include "sub0squad/machine_paths.hpp"
 
 #include "sub0platform/net.hpp"
 
@@ -16,6 +17,8 @@
 namespace sub0squad {
 
 namespace {
+/// `text` as `engine` is sent it.
+std::string asSent(const EngineProfile& engine, const std::string& text) { return engine.leavesMachine() ? promptLeavingMachine(text) : text; }
 bool wholeNumber(const std::string& v) { return !v.empty() && v.size() <= 9 && v.find_first_not_of("0123456789") == std::string::npos; }
 }  // namespace
 
@@ -590,10 +593,10 @@ std::expected<ChatResult, std::string> chatCompleteMessages(const EngineProfile&
     for (const auto& m : messages) {
         w.beginObject().kv("role", m.role);
         if (m.images.empty()) {
-            w.kv("content", m.content);
+            w.kv("content", asSent(e, m.content));
         } else {
             w.key("content").beginArray();
-            w.beginObject().kv("type", "text").kv("text", m.content).endObject();
+            w.beginObject().kv("type", "text").kv("text", asSent(e, m.content)).endObject();
             for (const auto& uri : m.images) {
                 if (uri.empty()) continue;
                 w.beginObject().kv("type", "image_url").key("image_url").beginObject().kv("url", uri).endObject().endObject();
@@ -687,7 +690,7 @@ long countTokens(const EngineProfile& e, const std::string& text, bool& estimate
     const auto v1 = e.endpoint.rfind("/v1");
     const std::string root = v1 == std::string::npos ? e.endpoint : e.endpoint.substr(0, v1);
     json::Writer w;
-    w.beginObject().kv("content", text).endObject();
+    w.beginObject().kv("content", asSent(e, text)).endObject();
     if (auto resp = httpRequest("POST", root + "/tokenize", w.take(), 30); resp && resp->status == 200) {
         try {
             long n = -1;

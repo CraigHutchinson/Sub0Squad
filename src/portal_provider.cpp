@@ -6,6 +6,7 @@
 #include "sub0canvas/presence.hpp"
 #include "sub0canvas/query.hpp"
 #include "sub0squad/run_record.hpp"
+#include "sub0squad/machine_paths.hpp"
 #include "sub0squad/run_artefacts.hpp"
 #include "sub0squad/portal.hpp"
 #include "sub0squad/paths.hpp"

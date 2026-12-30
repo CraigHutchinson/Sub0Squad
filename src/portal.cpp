@@ -2,6 +2,7 @@
 #include "text_util.hpp"
 #include "portal_impl.hpp"
 #include "sub0squad/paths.hpp"
+#include "sub0squad/machine_paths.hpp"
 #include "sub0squad/run_artefacts.hpp"
 #include "portal_provider.hpp"
 

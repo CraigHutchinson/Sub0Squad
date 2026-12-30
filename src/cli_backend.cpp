@@ -4,6 +4,7 @@
 #include "sub0squad/cli_backend.hpp"
 #include "sub0squad/failure_class.hpp"
 #include "agent_impl.hpp"
+#include "sub0squad/machine_paths.hpp"
 #include "sub0squad/paths.hpp"
 
 #include "json_util.hpp"
@@ -869,6 +870,7 @@ int runCliAgent(const std::vector<std::string>& args)
             }
     if (!hasViews) provided.clear();   // nothing would open them
     if (harnessDiagnosticsOn()) task.promptText += "\n\n" + harnessDiagnosticsPrompt();   // the developer option: at the end, so the shared prefix is the same
+    if (offMachine || backendKind == "claude") task.promptText = promptLeavingMachine(std::move(task.promptText));
     task.allowedWritePaths = std::move(allowed);
     task.model = model;
     task.timeoutSec = timeoutSec;

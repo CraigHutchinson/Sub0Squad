@@ -488,7 +488,7 @@ int main(int argc, char** argv)
                       R"("given":[{"path":"tests/a.test.mjs","content":"// GIVEN-TEST-ONCE\n"}],)"
                       R"("items":[{"id":"core","title":"t","goal":"g","complexity":1,"card":{"context":"CONTEXT-ONCE","contract":"CONTRACT-ONCE","acceptance":["ACCEPT-ONCE"],)"
                       R"("notes":["NOTE-ONCE"],"include":["tests/a.test.mjs"]},"gate":{"tests":["tests/a.test.mjs"],"minTests":1},"files":["src/a.js"],"deps":[],"rev":1}]})");
-            recorded::put(wfDir / "nodes" / "core" / "pass-4" / "gate.txt", "GATE FAIL: FAILURE-ONCE\n");
+            recorded::put(wfDir / "nodes" / "core" / "pass-4" / "gate.txt", "GATE FAIL: FAILURE-ONCE\n" + fs::weakly_canonical(wfDir).string() + "/nodes/core/ws/a.cpp:1: error\n");
             CHECK(snapshotKits(builtinKits(), wfDir).has_value());   // the kit's brief, which every worker of the kit is told
             const fs::path wrapper = wfDir / "once_adapter.py";
             CHECK(sub0platform::writeFile(wrapper, "import sys\nsys.path.insert(0, sys.argv.pop(1))\nimport squad_adapter as adapter\n"
@@ -498,6 +498,7 @@ int main(int argc, char** argv)
             sp.argv = {exe, "cli-agent", "--backend", "adapter", "--adapter-cmd", pythonExe.string(), "--adapter-cmd", wrapper.string(),
                        "--adapter-cmd", std::string{SUB0SQUAD_SOURCE_DIR} + "/validation/antigravity_sandbox", "--workflow-dir", wfDir.string(),
                        "--item", "core", "--attempt", "5", "--model", "qwen-x", "--off-machine", "--prompt", "Implement add()", "--allow-write", "src/a.js"};
+            sp.cwd = wfDir;   // where the daemon runs every job
             sp.stderrTo = sub0platform::Piped{};
             sp.newSession = true;
             const auto cap = sub0platform::runCaptured(sp, {.timeout = std::chrono::seconds{15}});
@@ -509,6 +510,8 @@ int main(int argc, char** argv)
                 if (n != 1) std::fprintf(stderr, "%s: %zu\n", said, n);
                 CHECK_EQ(n, std::size_t{1});
             }
+            // It leaves the machine, so it does not say where the run is kept (machine_paths.hpp).
+            CHECK(prompt.contains("\nnodes/core/ws/a.cpp:1: error") && !prompt.contains(fs::weakly_canonical(wfDir).string()));
             // What every worker of the kit shares comes before what is this worker's own, so the provider's prompt cache keeps it (calc-haiku-3).
             const std::size_t brief = prompt.find("The project type:"), stance = prompt.find("You are the"), card = prompt.find("CONTRACT-ONCE");
             CHECK(brief != std::string::npos && stance != std::string::npos && card != std::string::npos && brief < stance && stance < card);

@@ -1,5 +1,6 @@
 #include "sub0squad/run_artefacts.hpp"
 
+#include "sub0squad/machine_paths.hpp"
 #include "sub0platform/file.hpp"
 #include "json_util.hpp"
 #include "sub0squad/paths.hpp"
@@ -70,16 +71,6 @@ Said saidBy(const sub0canvas::StoredItem& item)
     return out;
 }
 
-/// Whether `text` names a directory of this machine: the workflow's own, or the user's home.
-bool namesMachinePath(std::string_view text, const fs::path& workflowDir)
-{
-    std::error_code ec;
-    const std::string dir = fs::absolute(workflowDir, ec).generic_string();
-    if (!dir.empty() && text.find(dir) != std::string_view::npos) return true;
-    const char* home = std::getenv("HOME");
-    return home && std::string_view{home}.size() > 1 && text.find(home) != std::string_view::npos;
-}
-
 /// The item of one revision; `withdrawn`, it has no text.
 sub0canvas::ItemInput revisionItem(const ArtefactKind& kind, const ArtefactPlace& place, int revision, const std::string& bodyId, std::size_t bytes, bool withdrawn)
 {
@@ -132,7 +123,7 @@ std::expected<std::string, std::string> publishRevision(const fs::path& dir, con
     const auto in = revisionItem(kind, place, revision, bodyId, text.size(), withdrawn);
     if (const auto put = writer.putItem(in.item.layer, actor, in); !put) return std::unexpected("cannot publish '" + key + "': " + put.error());
     if (withdrawn) (void)writer.setState(key, sub0canvas::ItemState::dropped, actor, std::string{text});
-    else if (namesMachinePath(text, dir)) (void)writer.store().tag(key, kMachinePathTag, actor);
+    else if (withoutMachinePaths(std::string{text}, dir) != text) (void)writer.store().tag(key, kMachinePathTag, actor);
     if (prior) (void)writer.link(key, "revises", prior->key, actor);
     if (!derivedFrom.empty()) (void)writer.link(key, "derived-from", derivedFrom, actor);
     return key;
@@ -183,17 +174,6 @@ std::string checkRecorded(const fs::path& dir)
     if (!old) return {};
     return "the run in " + dir.string() + " is from before a run's artefacts were recorded in its store (2026-12-24): its plan, gate findings and accepted work are "
            "only files, which this build does not read; run the workflow again, or read it with the build that ran it; old runs are not converted";
-}
-
-std::string withoutMachinePaths(std::string text, const fs::path& dir)
-{
-    std::error_code ec;
-    const std::string here = fs::weakly_canonical(dir, ec).generic_string();
-    const char* home = std::getenv("HOME");
-    const std::pair<std::string, std::string_view> places[] = {{here + "/", ""}, {here, "."}, {home && std::string_view{home}.size() > 1 ? home : "", "~"}};
-    for (const auto& [place, word] : places)
-        for (std::size_t at = 0; place.size() > 1 && (at = text.find(place, at)) != std::string::npos; at += word.size()) text.replace(at, place.size(), word);
-    return text;
 }
 
 std::expected<std::string, std::string> appendArtefact(const fs::path& dir, const ArtefactKind& kind, const ArtefactPlace& place, std::string_view text, const std::string& actor)

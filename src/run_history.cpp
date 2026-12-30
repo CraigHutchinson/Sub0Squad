@@ -4,6 +4,7 @@
 #include "json_util.hpp"
 #include "text_util.hpp"
 #include "sub0canvas/content_id.hpp"
+#include "sub0squad/machine_paths.hpp"
 #include "sub0squad/design.hpp"
 #include "sub0squad/enhance.hpp"
 #include "sub0squad/journal.hpp"

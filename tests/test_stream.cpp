@@ -4,6 +4,7 @@
 #include "check.hpp"
 #include "fake_engine.hpp"
 #include "sub0squad/engine.hpp"
+#include "sub0squad/machine_paths.hpp"
 
 #include "sub0platform/net.hpp"
 
@@ -222,6 +223,36 @@ int main()
         CHECK(rawFirst.find("\"schema\":\"raw-http-1\"") != std::string::npos && rawFirst.find("\"status\":200") != std::string::npos);
         rawIn.close();
         std::filesystem::remove_all(dir);
+    }
+    {   // A prompt that leaves the machine does not say where things are on it: neither the run's directory nor the user's home, in a message or in a token
+        // count, whatever wrote it (calc-haiku-qt-2: a compiler's errors). A local engine is sent the text as it is.
+        namespace fs = std::filesystem;
+        const char* before = std::getenv("HOME");
+        const std::string home = before ? before : "";
+        setEnv("HOME", "/home/some-user");
+        const std::string here = fs::current_path().generic_string();
+        const std::string text = here + "/ws/a.cpp:1: error; -I" + here + "/ws; in " + here + "; /home/some-user/kits/b.hpp, /home/some-user. But /home/some-users and " + here + "-2 are others.";
+        const std::string told = "ws/a.cpp:1: error; -Iws; in .; ~/kits/b.hpp, ~. But /home/some-users and " + here + "-2 are others.";
+        CHECK_EQ(promptLeavingMachine(text), told);
+        CHECK_EQ(promptLeavingMachine(told), told);
+        CHECK_EQ(withoutMachinePaths("/srv/run/plan.json, /srv/run/ and /srv/run", "/srv/run/"), std::string{"plan.json, ./ and ."});
+        fake::Engine engine({{"ok"}});
+        engine.census = false;
+        engine.tokenizes = 1;   // a token for every character sent
+        const auto local = *EngineProfile::parse(engine.profile()), hosted = *EngineProfile::parse(engine.profile() + ",offmachine=1");
+        for (const auto& profile : {local, hosted}) {
+            CHECK(chatCompleteMessages(profile, {{"system", text}, {"user", text, {"data:image/png;base64,AAAA"}}}, 100, 30).has_value());
+            CHECK(chatComplete(profile, text, text, 100, -1, 30).has_value());
+        }
+        const auto sent = engine.requests();
+        CHECK_EQ(sent.size(), std::size_t{4});
+        for (std::size_t i = 0; i < sent.size(); ++i)
+            for (const auto& [role, content] : sent[i].messages) CHECK_EQ(content, i < 2 ? text : told);
+        bool estimated = false;
+        const long localCount = countTokens(local, text, estimated), hostedCount = countTokens(hosted, text, estimated);
+        CHECK(!estimated);
+        CHECK_EQ(localCount - hostedCount, static_cast<long>(text.size() - told.size()));
+        setEnv("HOME", home);
     }
     return finish();
 }

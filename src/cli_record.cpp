@@ -3,6 +3,7 @@
 #include "cli_impl.hpp"
 
 #include "json_util.hpp"
+#include "sub0squad/machine_paths.hpp"
 #include "sub0squad/finding_desk.hpp"
 #include "sub0squad/paths.hpp"
 #include "sub0squad/run_artefacts.hpp"

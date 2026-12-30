@@ -135,8 +135,6 @@ bool keepArtefact(const std::filesystem::path& workflowDir, const ArtefactKind& 
 /// Why the run in `workflowDir` cannot be read, naming it: it is from before a run's artefacts were recorded (something in it was judged or accepted, and
 /// nothing is recorded). Empty for a run with a record and for one that has judged nothing yet.
 [[nodiscard]] std::string checkRecorded(const std::filesystem::path& workflowDir);
-/// `text` as it may leave the machine: paths inside the workflow directory relative to it, the user's home as `~`.
-[[nodiscard]] std::string withoutMachinePaths(std::string text, const std::filesystem::path& workflowDir);
 /// Adds `text` to the end of an artefact: a revision that holds all said before it. Threads of one job may add to the same one.
 [[nodiscard]] std::expected<std::string, std::string> appendArtefact(const std::filesystem::path& workflowDir, const ArtefactKind& kind, const ArtefactPlace& place,
                                                                     std::string_view text, const std::string& actor);
