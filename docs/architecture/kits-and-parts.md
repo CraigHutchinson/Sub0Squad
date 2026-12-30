@@ -2,8 +2,9 @@
 
 Status: design, provisional (2026-12-14, Opus-class review asked for by the owner; revised after the owner's answer: strong foundational
 increments, clean-room rework where it is needed, old and new harness side by side while the new one is proven). Increment 1 is built
-and the old path deleted ([kit-core.md](kit-core.md)); increments 2 and 3 are not.
-Vision: [tool-box.md](tool-box.md). Backlog: "Pluggable harnesses" in [../core/backlog.md](../core/backlog.md). **(owner)** marks the
+and the old path deleted ([kit-core.md](kit-core.md)). Increment 2 builds on per-item kit checks and discovery.
+The [catalogue programme](../sessions/kit-parts/roadmap.md) and increment 3 remain open.
+Vision: [tool-box.md](tool-box.md). [Kits backlog](../core/backlog.md#kits-owner-2026-12-14). **(owner)** marks the
 owner's decisions; everything else is a provisional proposal ([standing rules](../core/status.md#5-standing-rules)).
 
 ## Goal
@@ -192,16 +193,13 @@ the old path is deleted in the same increment.
 
 ## 3. Increment 2: planning with kits and parts in house
 
-**Goal:** the planner chooses kits per node and reuses its own earlier work. **Size:** L. **Depends on:** increment 1, GW6 salvage.
+**Goal:** reuse accepted work in a new project and prove it in the consuming target. The kit core already
+validates per-item kits and file ownership. [Kit discovery](kit-discovery.md) supplies the existing query path.
 
-- The planner's prompt lists kits with their limits; it names a kit per node; an unknown or missing kit becomes a blocking limitation.
-- Cross-kit checks: for every dependency edge between kits, a test in the consumer's kit loads the child in the consumer's target.
-  A child fragment (`Plan::amended`) is refused unless its stubs define the parent's contract (`contract.hpp`, extended to JavaScript
-  exports). A planner per node is GW28 ([unified-workflow.md](../sessions/unified-workflow.md)), not separate work.
-- Parts in house: a part record (name, contract, files, tests, kit, hash, origin, licence) cut from an accepted node and reused by hash;
-  it passes the consuming project's gates. Plans gain `module` and `origin` per item, as typed facts that U3 can project.
-- **Done means:** scripted nested plans two levels deep; refusal fixtures for each check; a part cut in one scripted run passes in a
-  second; one paired real-model look (5 seeds) on the browser OS request.
+Follow [KP1 to KP3](../sessions/kit-parts/roadmap.md) for local capture, selection, nested contract checks,
+integration and revision. Use `plan-4` and the accepted run record. General salvage of unfinished work stays
+with [GW6](../sessions/unified-workflow.md#5-open-groundwork-items). The roadmap owns the cross-project proof
+and deferred five-seed browser OS comparison.
 
 ## 4. Increment 3: new kinds of deliverable
 
@@ -214,14 +212,9 @@ the old path is deleted in the same increment.
 
 ## 5. Later (short list)
 
-More web kits (bundled and framework apps, services,
-other browser engines); trust and external sources (design below, blocked on M6 owner identity); publishing parts back; a planner that
-writes a missing kit.
-
-**Trust, provisional:** two grants, `search` (a source; words may go to it) and `use` (a package version by content hash); not
-transitive, a package locks its closure and each member needs trust; kept in an owner file outside every workspace and agent write
-scope, journaled by hash and re-checked before every fetch, load, gate and resume; withdrawal holds running items with an inbox request
-and marks accepted work as a deficiency, never deletes it; external use needs a per-run flag and trust, never one alone.
+More web kits (bundled and framework apps, services, other browser engines) and a planner that writes
+a missing kit remain separate. [KP4 to KP6](../sessions/kit-parts/roadmap.md) cover trust, external libraries
+and publication. See [owner authority and external sources](parts-catalogue.md#trust-and-external-sources).
 
 ## 6. Alignment
 
@@ -236,10 +229,8 @@ and marks accepted work as a deficiency, never deletes it; external use needs a 
 
 ## 7. Recommendation
 
-**Make increment 1 the next major increment** (the browser-OS rerun is parked by the owner, so it is not a condition). It removes the defects run 8 and today's code show (judgement,
-time limits, cleanup, network, infrastructure blamed on workers), settles the tester gate by measurement, and gives every later kit,
-part and nesting step one core to stand on. Build order inside it: the judge and the runner robustness first (they fix real faults on
-their own), then kits and the per-node choice.
+Start the catalogue with [local capture](../sessions/kit-parts/local-catalogue.md). Prove a consumer
+can reproduce a component after its producer has gone before adding remote distribution.
 
 ## Decisions for the owner
 

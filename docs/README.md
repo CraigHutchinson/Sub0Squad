@@ -33,8 +33,9 @@ Done work lives in `git log`; retired docs live in [archive.md](archive.md).
 | [architecture/canvas.md](architecture/canvas.md) | Sub0Canvas integration, `session`/`canvas`/`fork` executors, `READ`, issues layer |
 | [architecture/portal-work-overview.md](architecture/portal-work-overview.md) | Cross-project work-overview registry, state invariants, slices 3–4 |
 | [architecture/multi-engine-backbone.md](architecture/multi-engine-backbone.md) | Unified multi-engine & ladder backbone: P1–P5 feasibility gates, two-axis failover, `engine-adapter-1`, M0–M6 milestones |
-| [architecture/tool-box.md](architecture/tool-box.md) | Vision: a growing, pluggable library of modules the squad plans from, and its prerequisites |
-| [architecture/kits-and-parts.md](architecture/kits-and-parts.md) | Review of kits and parts, with work packages K0 to K11 |
+| [architecture/tool-box.md](architecture/tool-box.md) | Owner's vision for reuse and the in-house-first rule |
+| [architecture/kits-and-parts.md](architecture/kits-and-parts.md) | Kit core review and increments for per-node planning and new deliverables |
+| [architecture/parts-catalogue.md](architecture/parts-catalogue.md) | Proposed part contracts, ownership, pinning, refinement and publication. [Six work packages](sessions/kit-parts/roadmap.md) |
 | [architecture/kit-discovery.md](architecture/kit-discovery.md) | Catalogue discovery for operators and planners, plus proof requirements for visual specialisations |
 | [architecture/3d-modelling-kits.md](architecture/3d-modelling-kits.md) | 3D world, mesh, volume and character kit proposals, interchange and preview |
 | [architecture/prompt-sources.md](architecture/prompt-sources.md) | Every authored prompt as a file under `registry/prompts/`, the strict Mustache subset that renders it, `prompts list\|show`, and the byte-identity census |

@@ -1,6 +1,8 @@
 # Kit discovery and visual specialisations
 
-Astra 6.3 reviewed the committed Kit core at `25d4bf9` on 2026-12-15. It found four installed kits, `cpp/app@1`, `py/app@1`, `web/app@1` and `web/library@1`. The only declared cross-kit parent-child relationship is from the web app to the web library. Reusable part packages remain a later increment of [Kits and parts](kits-and-parts.md). Sol 6.2 owns the first implementation and scripted proof.
+The original review of the kit core at `25d4bf9` covered four kits. The [current registry](../../registry/kits)
+also includes Qt, web 3D, mesh and kit design. The proposed [parts catalogue](parts-catalogue.md) extends
+discovery to reusable components and keeps the choice of a kit separate from the choice of a component.
 
 ## Increment 1 — Find and inspect an installed kit
 
@@ -23,7 +25,9 @@ Each entry first needs a representative deliverable and a scripted acceptance fi
 
 See [3D modelling kits and interchange](3d-modelling-kits.md) for the world, mesh, volume and character workflows and the target preview proof.
 
-An unmet need stays visible as a plan limitation while the planner covers the parts the snapshot can handle. Future reusable packs should be discoverable by task, theme and compatible kit. Their drill-down will also need version, content identity, origin, licence and declared dependencies. Installation and trust follow the [in-house-first rule](tool-box.md#in-house-first-owner-2026-12-14).
+An unmet need stays visible as a plan limitation while the planner covers the parts the snapshot can handle.
+[Part discovery](parts-catalogue.md#identity-retention-and-discovery) follows the
+[in-house-first rule](tool-box.md#in-house-first-owner-2026-12-14).
 
 ## Integration with loop core
 
