@@ -24,7 +24,7 @@ A row leaves this page when its work lands on `main`. `git log` and the [interve
 |---|---|---|---|
 | 0 to 3 | ids; core; desk and plan review; convergence settings | 3b-1 one scope, 3b-2 one desk | **built**; the settings are at their defaults |
 | 4 | the harness's own checks of a plan | plan reviewer and card authors may ask (`context.ask=all`) | **built** |
-| 5 | delegation: failing tests, concerns, requests; `showIds` | architect, referee, arbitrator, forked sections; files laid for command-line workers | **in progress** (branch `fx-stage5`); not on `main` |
+| 5 | delegation: failing tests, concerns, requests ([as decided](findings-desk.md#decided-while-building-stage-5)) | architect, referee, arbitrator, forked sections; files laid for command-line workers | **built**; `findings.showIds` and `context.ask` are at their defaults |
 | 6 | node review, enhancement; carried findings closed by id | reviewer's index and obligations; a pass beside an unread request is asked again | open |
 | 7 | validation, gate rules | check judge, auditor, repair, visual reviewer, critic, designer; `standalone.html` and screenshots recorded | open |
 | 8 | one history view, the report from `gaps()`, sweep | the portal shows what was asked; two reports | open |
@@ -80,10 +80,10 @@ Each class names one owner. "Elsewhere" is a search of `src`, `registry` and `va
 | Item | Fault and evidence | Change | Offline test |
 |---|---|---|---|
 | **A1** | A ruling `product` needs a quote from a card, the request, the kit, the observation or a loaded module (`rulingOn`, `referee.cpp:646`). The card always holds one, so it proves nothing about the draft. Emberwake: 17 of 17 on passes 5, 6 and 9. The restart test was ruled `product` twice, with the reason that the draft *does* set the score to 0. A test so ruled is `upheld` and is no longer set aside when its author returns it as it was (`referee.cpp:854`) | `product` carries a second quote, `draft`: the line at fault, or the function that should do it and does not. Without one it is asked once more, then recorded as undecided: it upholds nothing. Not asked where the draft is only stubs, or in a trial of passing tests (`contradictionOf`) | `test_trial`: the three Emberwake judgements are refused as they stand; one with a draft line holds; an undecided one does not enter `upheld` |
-| **A2** | The arbitrator overturns a finding with reasons and no quote, and is told that it cannot read the work (`arbitrate-system.md`) | Its overturn quotes the work or the contract, once it can ask (stage 5) | loop scripts |
+| **A2** | The arbitrator overturns a finding with reasons and no quote, and is told that it cannot read the work (`arbitrate-system.md`) | Its overturn quotes the work or the contract, now that it can ask | loop scripts |
 | **A3** | `PRIOR … resolved` must quote the deciding words by its prompt, but `finding_reply.cpp` does not look for them in the plan | Checked by the same matcher; an answer whose words are not there leaves the finding open | `test_module_planner` |
 
-Order: A1 first, after stage 5, which changes the same file; then A3; A2 with stage 6. Weighed for A1: *a prompt line only* is cheap, and this judge already ignored "look at the draft"; *a refusal* costs one more call when the
+Order: A1 first; then A3; A2 with stage 6. Weighed for A1: *a prompt line only* is cheap, and this judge already ignored "look at the draft"; *a refusal* costs one more call when the
 judge is right but quotes badly; *undecided after one more* bounds that cost. The last.
 
 ### B. An excerpt without what gives it meaning
@@ -93,13 +93,13 @@ judge is right but quotes badly; *undecided after one more* bounds that cost. Th
 | Item | Fault and evidence | Change | Offline test |
 |---|---|---|---|
 | **B1** | `helpersOf` (`referee.cpp:258`) follows the names a test uses. `before(…)`, `beforeEach(…)`, `after(…)` and a `describe` around the test bind no name, so `statementsOf` gives them none and they are never shown. Two reports in Emberwake (`app-input`, `app-hud`) | `testsIn` adds the hooks in force at the test, of the file and of each enclosing group, and what they use. They join the test's id: a changed hook is a changed test. Python's `setUp` and fixtures by the same rule | `test_trial`: a hook at file level, one in a group, one of another group left out; ids of tests without hooks unchanged |
-| **B2** | **Integrator visibility.** A part of a review lists other items as id, files and deps (`indexOf`, `planner_slices.cpp`). `dev-app-index` called 14 functions of `dev-app-world` and `dev-app-story`, whose cards that part did not hold | A part that shows an item also holds the contract lines its calls name; the rest by `READ` (`context.ask=all`, built). The integrator's own author and worker get the same: the exports it calls and what each already does (its draft pushed bolts the combat module had pushed, and stepped them twice) | `review_parts` on the kept Emberwake plan: each called name is in the part or its index; tokens a part before and after |
+| **B2** | **Integrator visibility.** *Built with stage 5: a command-line worker's prompt is sized from its engine and keeps the signature of every export it builds on.* A part of a review lists other items as id, files and deps (`indexOf`, `planner_slices.cpp`). `dev-app-index` called 14 functions of `dev-app-world` and `dev-app-story`, whose cards that part did not hold | A part that shows an item also holds the contract lines its calls name; the rest by `READ` (`context.ask=all`, built). The integrator's own author and worker get the same: the exports it calls and what each already does (its draft pushed bolts the combat module had pushed, and stepped them twice) | `review_parts` on the kept Emberwake plan: each called name is in the part or its index; tokens a part before and after |
 | **B3** | `partOf` drops the stubs of items outside the part and does not say so: a reviewer reported three stubs missing that the plan had | `plan-slice` says that a listed item's stubs exist too | prompt census |
 | **B4** | Fixed cuts whose reader is not told how to get the rest: `architect.cpp:187` to `189` (an eighth of the window each), `reviewer.cpp:131`, `:149`, `cli_backend.cpp:858`, `enhancer.cpp:116` to `141`, `loop_engine.cpp:649` | Each role as its context stage lands. `fitText` then takes the path the rest is read at, and names it in the cut | view tests; `context.ask=current` keeps every prompt as it is |
 
 Roles not shown the kit's brief or signatures are in the [backlog](../core/backlog.md#left-from-the-run-fault-classes).
 
-Order: B1 with A1 and C1, as one change to the trial; B3 at any time; B2 before the next large run; B4 inside stages 5 to 7.
+Order: B1 with A1 and C1, as one change to the trial; B3 at any time; B2 before the next large run; B4 inside stages 6 and 7.
 
 ### C. A whole reply refused for one part
 
@@ -154,21 +154,20 @@ Still open in this class after the suite-timeout fix (found by text search, so m
 
 ### F. Identity, routing and state rebuilt in each role
 
-**Shared module: the findings desk.** Built for the plan; the other roles still do it by hand. All of it is stages 5 to 8, and the full list is in the [desk's section 3](findings-desk.md#3-who-does-the-same-job-today). Still on `main`:
+**Shared module: the findings desk.** Built for the plan; the other roles still do it by hand. All of it is stages 6 to 8, and the full list is in the [desk's section 3](findings-desk.md#3-who-does-the-same-job-today). Still on `main`:
 
 | Path | Where | Goes at |
 |---|---|---|
-| `concernsNaming`, `settleRequests`, `reviseTried`, `testsRewritten`, `sentBack` | `stance.cpp:171`, `loop_engine.cpp:633`, `moves.cpp:88`, `workflow_jobs.cpp:1610`, `referee.cpp:819` | 5 (in progress) |
 | `findingOwner`, `fixOwner`, `fingerprintOf` | `loop_engine.cpp:501`, `enhance.cpp:229`, `:335`, `review.cpp:405` | 6 |
 | `issues/val-*`, `issues/visual-*`, `visual-findings.txt`, `trialsOf`, the store of `JudgedShots` | `validator.cpp:1384`, `:1013`, `:1698`, `workflow_jobs.cpp:114`, `judged_shots.cpp` | 7 |
 
-Offline proof is the desk's kill test, the golden action logs and `replay findings`. Stage 6 needs 5; 7 needs 6; 8 needs all.
+Offline proof is the desk's kill test, the golden action logs and `replay findings`. 7 needs 6; 8 needs all.
 
 ### G. A role that cannot ask
 
-**Shared modules: `ContextScope`, `ContextDesk`, `askWithContext`.** On `main` the plan reviewer and card authors ask behind a setting; the architect's three roles and forked sections are stage 5 (in progress); the check judge, test
+**Shared modules: `ContextScope`, `ContextDesk`, `askWithContext`.** On `main` the plan reviewer and card authors ask behind a setting; the architect's three roles and forked sections too (stage 5); the check judge, test
 auditor, visual reviewer, critic and designer cannot ask until stage 7. The node reviewer can, but is given no list of what there is, and asked in 3 of 332 reviews: that is stage 6. Per-role audit: [context access, section 3](context-access.md#3-audit-every-role-that-calls-a-model).
-A hosted adapter's worker is one request to a model without tools: it can ask only if the adapter sends a second request, which no stage yet covers. Weigh that once experiment F shows whether workers ask.
+A hosted adapter's worker is one request to a model without tools, and is no longer offered `READ`: it can ask only if the adapter sends a second request, which no stage yet covers. Weigh that once experiment F shows whether workers ask.
 
 ### H. The harness's own texts contradict each other
 
@@ -206,8 +205,8 @@ scripted run. Also here: C4, the qwen bridge's unforwarded fields, unknown keys 
 
 | Step | Work | Needs |
 |---|---|---|
-| 1 | Land stage 5 and D1 | in progress |
-| 2 | **The trial**: the source reader's first part (I), then B1, C1 and A1 as one change; the three Emberwake judgements are its fixture | stage 5, which changes `referee.cpp` |
+| 1 | Land D1 | in progress |
+| 2 | **The trial**: the source reader's first part (I), then B1, C1 and A1 as one change; the three Emberwake judgements are its fixture | – |
 | 3 | **Before the next large run**: B2, B3, H1 to H3, E1, C2, C3, D2 | – |
 | 4 | Three new large plans, then experiments A, B, C, E and F's plan half on copies of them; P beside them | the owner's word |
 | 5 | Stage 6 with A2, A3, B4 for the reviewer; the loser of B deleted with `standstill` | 1 |
@@ -224,7 +223,7 @@ No arm has been run. Costs are estimates at Haiku prices. Three pairs screen; ad
 | **B** | `findings.carry` = `none`, `localised` | runs that reach an accepted product | passes an accepted item; carried findings left open | 3 calculator pairs, about $5, then a tennis pair | same |
 | **C** | `findings.review` = `whole`, `changed` | review cost a closed finding | old faults only the last review finds | A's copies, about $5 | same |
 | **E** | `findings.parts` = `full`, `small` | late findings on words round 1 had read | review cost | A's copies, about $5 | same |
-| **D** | `findings.showIds` = `off`, `on` (stage 5, in progress) | repeats a matter | first-pass acceptance; prompt tokens | 3 calculator pairs, about $5 | one process copy an arm (`process add NAME --from full-polish --set findings.showIds=on`), then `replay findings` |
+| **D** | `findings.showIds` = `off`, `on` | repeats a matter | first-pass acceptance; prompt tokens | 3 calculator pairs, about $5 | one process copy an arm (`process add NAME --from full-polish --set findings.showIds=on`), then `replay findings` |
 | **F** | `context.ask` = `current`, `all` | `missing` reports a call that the run could have answered | first-pass acceptance; tokens; share of calls over the step | 3 calculator pairs, about $5; plan half about $2 | process copies; plan half `replay plan RUN --set context.ask=all --rounds 3` ([context, section 7](context-access.md#7-settings-and-experiments)) |
 | **G** | `context.index` = `none`, `mounts`, `entries` (not built) | requests answered as a share of calls | prompt tokens | F's pairs, about $5 | after F |
 | **P** | engine profile `step=` unset, `100000` | known faults found by the review | tokens a trial | 4 trials an arm on the kept case, whose size needs `step=60000` | `review_bench.py`, whose header has the commands (`--parts`) |

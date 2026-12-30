@@ -252,6 +252,32 @@ int main()
         CHECK(!both && both.error().text.contains("'" + dev->id + "'") && both.error().text.contains("'" + test->id + "'"));
         CHECK(!both && both.error().rule == "card-budget" && both.error().items.size() == 2 && std::ranges::contains(both.error().items, dev->id) && std::ranges::contains(both.error().items, test->id));
     }
+    {   // a revision of a contract reaches the tests that check it: their card carries it and they take a revision of their own (calc-haiku-full-26, `test-app-form`)
+        Plan plan;
+        plan.kit = "web/app@1";
+        plan.items.resize(3);
+        WorkItem &test = plan.items[0], &dev = plan.items[1], &other = plan.items[2];
+        test.id = "test-app-form"; test.files = {"tests/app-form.test.mjs"}; test.gate.tests = test.files;
+        dev.id = "dev-app-form"; dev.files = {"src/app-form.js"}; dev.gate.tests = test.files; dev.deps = {test.id};
+        other.id = "dev-app-main"; other.files = {"src/app-main.js"}; other.deps = {dev.id};
+        dev.card.contract = "`read()` returns the text"; dev.card.examples = {"'1' -> '1'"}; dev.card.acceptance = {"reads the box"};
+        other.card.notes = {"the text is trimmed"};
+        test.card.contract = testsContract(dev, test.files.front()); test.card.examples = dev.card.examples;
+        const auto changed = [](const char* path, std::vector<std::string> values, bool list) { ContractChange c; c.decision = "revised"; c.changes[path] = {std::move(values), list}; return c; };
+        const auto revised = revisedPlan(plan, dev.id, changed("card.contract", {"`read()` returns the number"}, false));
+        CHECK(revised && revised->items[1].rev == dev.rev + 1 && revised->items[1].card.contract == "`read()` returns the number");
+        CHECK(revised && revised->items[0].rev == test.rev + 1 && revised->items[0].card.contract == testsContract(revised->items[1], test.files.front()) && revised->items[2].card.notes == other.card.notes && revised->items[2].rev == other.rev);
+        // What the author alone is told (its notes, its context) asks nothing else of the item: the tests stand.
+        const auto noted = revisedPlan(plan, dev.id, changed("card.notes", {"mind the box"}, true));
+        CHECK(noted && noted->items[1].rev == dev.rev + 1 && noted->items[0].card.contract == test.card.contract && noted->items[0].rev == test.rev);
+        // A line put right on every card that states it; ruled by the judge of the tests, they are not written again for it.
+        ContractChange line;
+        line.decision = "revised"; line.amends = {"the text | the trimmed text"};
+        const auto amended = revisedPlan(plan, dev.id, line), ruled = revisedPlan(plan, dev.id, line, true);
+        CHECK(amended && amended->items[0].rev == test.rev + 1 && amended->items[0].card.contract.contains("the trimmed text") && amended->items[2].card.notes[0].contains("the trimmed text"));
+        CHECK(ruled && ruled->items[0].rev == test.rev && ruled->items[0].card.contract == amended->items[0].card.contract);
+        CHECK(!revisedPlan(plan, "nobody", line) && !revisedPlan(plan, dev.id, changed("id", {"x"}, false)));
+    }
     {   // taking an earlier round's plan back keeps the later cards nothing was found against whose contract did not move (calc-haiku-full-24)
         Plan was;
         const auto add = [&](const char* id, const char* file, const char* test, const char* contract) {

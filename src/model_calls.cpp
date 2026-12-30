@@ -224,7 +224,8 @@ std::expected<ChatResult, std::string> ModelCalls::ask(const EngineProfile& engi
         open();
     }
     ChatResult spent;
-    auto reply = chatCompleteMessages(engine, sent, maxTokens, timeoutSec, combineDeltaSinks(also, feed->deltaSink()), guard, &spent);
+    auto reply = transport_ ? transport_(engine, sent, maxTokens, timeoutSec, guard)
+                            : chatCompleteMessages(engine, sent, maxTokens, timeoutSec, combineDeltaSinks(also, feed->deltaSink()), guard, &spent);
 
     const std::scoped_lock lock(mutex_);
     feed->finish(document_, "control", call.key, reply ? reply->promptTokens + reply->completionTokens : 0);

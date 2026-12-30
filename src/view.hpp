@@ -54,6 +54,7 @@ struct ViewOpen
     std::string focus;
     std::vector<std::pair<std::string, std::string>> kept;   ///< (path, target) of earlier reads, as `keptTarget` names them
     std::vector<ViewMark> marks = {};                       ///< opened, and noted under their line
+    bool canRead = true;                                     ///< the reader may ask for hidden lines, and is told how
 };
 
 /// The budget band, in tokens (`scale`): files are raised from the focus outwards while the view is under `floor`, and folded so that it never passes
@@ -71,8 +72,9 @@ struct RenderedView
 [[nodiscard]] RenderedView renderView(const ViewInput& input, const ViewOpen& open, const ViewBand& band);
 
 /// One file fitted to `room` characters by the same fold, numbered as a view numbers it: whole when it fits, else its shape with what `focus` names open. For a
-/// prompt that shows a file on its own (a provided file of a card, a project read).
-[[nodiscard]] std::string fileView(const std::string& path, const std::string& text, const std::string& focus, std::size_t room);
+/// prompt that shows a file on its own (a provided file of a card, a project read). `canRead`: whoever is shown it may ask for what is hidden with `=== READ: ... ===`;
+/// one that cannot is not told to (a one-request worker answered with the read it was offered, and with no file: emberwake-qwen-max-polish-3).
+[[nodiscard]] std::string fileView(const std::string& path, const std::string& text, const std::string& focus, std::size_t room, bool canRead = true);
 
 /// The name under which a read is remembered so that a later pass opens with it: the definition that holds it (`SYMBOL`, or the function around the first line),
 /// empty when the lines belong to no definition.

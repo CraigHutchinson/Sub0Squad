@@ -26,7 +26,7 @@ How Sub0Squad workers read, edit, and fork code over **[Sub0Canvas](https://gith
 ## Folded Views & `READ` Requests
 
 - `foldRegions(..., all=true)` builds symbol-addressed views (`foldedView`, `sectionView`).
-- Workers request context via `=== READ: path LINES a-b ===` or `SYMBOL name` (max 160 lines of its own files; a path alone is an outline). A read is free while it shows something new. What else of the run is readable, and by whom, is [one scope](context-access.md); `fork` cannot ask yet.
+- Workers request context via `=== READ: path LINES a-b ===` or `SYMBOL name` (max 160 lines of its own files; a path alone is an outline). A read is free while it shows something new. What else of the run is readable, and by whom, is [one scope](context-access.md); the sections of a `fork` ask with `context.ask=all`.
 
 ## Layered Document & Issues Layer
 

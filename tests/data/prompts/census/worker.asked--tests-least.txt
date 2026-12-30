@@ -1,0 +1,6 @@
+Item 'dev-a' is graded by your tests and failed them. Some of your tests may contradict the contract.
+Why they come back to you now:
+@@note@@
+Failures reported:
+(no pass of 'dev-a' was judged by the tests as they are now: there are no failing tests to quote)
+Check each failing test against the contract and fix the tests that are wrong; keep the ones that are right.

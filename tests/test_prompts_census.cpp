@@ -323,6 +323,20 @@ int main()
     census("planner.revision", "one", renderPrompt("planner/revision", {{"previous", "## dev-a\ncontract: f() returns 1\n"}, {"findings", "- [interface] add g()\n"}, {"edits", false}}));
     census("planner.revision", "edits", renderPrompt("planner/revision", {{"previous", "## dev-a\ncontract: f() returns 1\n"}, {"findings", "- [interface] add g()\n"}, {"edits", true}}));
     census("planner.card-rejected", "edits", renderPrompt("planner/card-rejected", {{"error", "@@error@@"}, {"edits", true}}));
+    census("worker.laid-files", "marked", renderPrompt("worker/laid-files", {{"index", "@@index@@\n"}, {"route", "@@route@@"}}));
+    const auto askedAgain = [](const char* what, bool everything) {
+        const std::vector<std::string> listed = everything ? std::vector<std::string>{"@@one@@", "@@two@@"} : std::vector<std::string>{};
+        const auto given = [&](const char* text) { return std::string{everything ? text : ""}; };
+        const std::string_view which{what};
+        return renderPrompt("worker/asked", {{"asked", which == "asked"}, {"tests", which == "tests"}, {"parts", which == "parts"}, {"from", "dev-a"}, {"by", given("@@by@@")}, {"note", "@@note@@"},
+            {"failures", given("@@failures@@")}, {"concluded", given("@@concluded@@")}, {"answers", given("@@answers@@")}, {"said", listed}, {"showIds", everything}, {"ids", listed},
+            {"deepEqual", everything}, {"floats", everything}, {"leftover", everything}});
+    };
+    for (const char* what : {"tests", "parts", "asked"}) {
+        census("worker.asked", std::format("{}-all", what), askedAgain(what, true));
+        census("worker.asked", std::format("{}-least", what), askedAgain(what, false));
+    }
+    census("common.standing-dispute", "one", renderPrompt("common/standing-dispute", {{"text", "@@text@@"}}));
     census("worker.carried-findings", "tests", renderPrompt("worker/carried-findings", {{"findings", "@@findings@@"}, {"tests", true}}));
     census("worker.carried-findings", "code", renderPrompt("worker/carried-findings", {{"findings", "@@findings@@"}, {"tests", false}}));
     censusStaticPrompts();

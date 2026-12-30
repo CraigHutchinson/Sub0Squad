@@ -136,7 +136,7 @@ StoredEntry entryFrom(std::string_view text)
                     Mark mark;
                     for (auto part : one.get_object())
                         if (json::keyOf(part) == "kind")
-                            mark.kind = named({MarkKind::finding, MarkKind::testId, MarkKind::test, MarkKind::values, MarkKind::statement, MarkKind::planRule, MarkKind::span,
+                            mark.kind = named({MarkKind::finding, MarkKind::testId, MarkKind::test, MarkKind::values, MarkKind::statement, MarkKind::planRule, MarkKind::direction, MarkKind::span,
                                                MarkKind::fingerprint},
                                               json::toString(part.value()), kindOf);
                         else mark.value = json::toString(part.value());
@@ -153,6 +153,9 @@ StoredEntry entryFrom(std::string_view text)
     });
     return out;
 }
+
+/// The plan's desk was the first, and its ids have no letter of their own.
+std::string prefixOf(std::string_view writer) { return writer == "plan" ? std::string{} : std::string{writer.substr(0, 1)}; }
 
 FindingSession sessionFrom(std::string_view text)
 {
@@ -179,6 +182,7 @@ void onFindingEntry(std::function<void(const std::string& key)> told) { entryTol
 std::expected<FindingDesk, std::string> FindingDesk::open(const std::filesystem::path& workflowDir, std::string_view writer)
 {
     FindingDesk desk;
+    desk.prefix_ = prefixOf(writer);
     const std::string name = "findings-" + std::string{writer};
     desk.writer_ = std::make_unique<RunStoreWriter>(RunStoreWriter::segmentPath(workflowDir / "store", name), workflowDir.filename().string(), name);
     if (auto folded = desk.fold(desk.writer_->store()); !folded) return std::unexpected(folded.error());
@@ -188,6 +192,7 @@ std::expected<FindingDesk, std::string> FindingDesk::open(const std::filesystem:
 std::expected<FindingDesk, std::string> FindingDesk::read(const std::filesystem::path& workflowDir, std::string_view writer)
 {
     FindingDesk desk;
+    desk.prefix_ = prefixOf(writer);
     const std::filesystem::path segment = RunStoreWriter::segmentPath(workflowDir / "store", "findings-" + std::string{writer});
     if (std::error_code ec; !std::filesystem::exists(segment, ec)) return desk;
     if (auto folded = desk.fold(loadRunStoreFiles({segment}).store); !folded) return std::unexpected(folded.error());
@@ -230,8 +235,8 @@ std::expected<void, std::string> FindingDesk::fold(const sub0canvas::Store& stor
     for (StoredEntry& stored : entries) {
         at_ = std::max(at_, stored.entry.at);
         if (int number = 0; stored.entry.event == FindingEvent::raise) {
-            const std::string& key = stored.entry.key;
-            if (const auto [end, ec] = std::from_chars(key.data(), key.data() + key.size(), number); ec == std::errc{} && end == key.data() + key.size()) lastId_ = std::max(lastId_, number);
+            const std::string_view key = stored.entry.key.starts_with(prefix_) ? std::string_view{stored.entry.key}.substr(prefix_.size()) : std::string_view{};
+            if (const auto [end, ec] = std::from_chars(key.data(), key.data() + key.size(), number); ec == std::errc{} && !key.empty() && end == key.data() + key.size()) lastId_ = std::max(lastId_, number);
         }
         if (stored.session != session_.number) continue;
         byCause_[stored.cause] = stored.entry.key;
@@ -302,7 +307,7 @@ std::expected<std::string, std::string> FindingDesk::raise(const std::string& ca
     entry.event = FindingEvent::raise;
     entry.type = type->name;
     entry.at = ++at_;
-    entry.key = register_.find(type->name, entry.marks) ? std::format("s{}/{}", session_.number, cause) : std::to_string(++lastId_);
+    entry.key = register_.find(type->name, entry.marks) ? std::format("s{}/{}", session_.number, cause) : prefix_ + std::to_string(++lastId_);
     if (auto written = write(entry, cause); !written) return std::unexpected(written.error());
     const std::string key = entry.key;
     const std::size_t at = register_.raise(*type, std::move(entry));
@@ -330,6 +335,15 @@ const FindingRecord* FindingDesk::find(std::string_view id) const
 {
     const auto found = std::ranges::find(register_.all(), id, &FindingRecord::id);
     return found == register_.all().end() ? nullptr : &*found;
+}
+
+const FindingEntry* FindingDesk::entryOf(std::string_view cause) const
+{
+    const auto key = byCause_.find(cause);
+    if (key == byCause_.end()) return nullptr;
+    for (const FindingRecord& record : register_.all())
+        for (const ToldEntry& told : record.history) if (told.entry.key == key->second) return &told.entry;
+    return nullptr;
 }
 
 const std::string& FindingDesk::causeOf(const FindingEntry& entry) const

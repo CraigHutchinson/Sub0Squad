@@ -359,7 +359,7 @@ ParallelProof parallelSectionsProof(const fs::path& workDir, int width, const Sl
             runKitGate(accept) != 0) { p.error = "the tester fixture did not pass its gate"; return p; }
         ForkOptions o;
         o.dir = dir; o.itemId = "dev-engine"; o.attempt = 1; o.rounds = 0;
-        o.engine.name = "slot-model"; o.engine.maxConcurrent = model.slots; o.engine.seed = 7;
+        o.engine.name = "slot-model"; o.engine.maxConcurrent = model.slots; o.engine.seed = 7; o.engine.contextTokens = 1 << 15;
         o.chat = slotModelEngine(answer, model, 2.0);
         o.idleSlots = [&] { return model.slots; };
         o.availableMiB = [] { return 1L << 20; };

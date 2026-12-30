@@ -14,8 +14,11 @@
 #include "sub0squad/workflow.hpp"
 
 #include <algorithm>
+#include <chrono>
+#include <ctime>
 #include <map>
 #include <sstream>
+#include <thread>
 
 using namespace sub0squad;
 namespace fs = std::filesystem;
@@ -261,6 +264,8 @@ void readsARun()
     const auto decided = [&](const std::string& node, int number, const std::string& action, const std::string& tier) {
         CHECK(journal->append("workflowDecision", wfbody::decision(id, node, number, action, tier, R"({"reasons":["because"]})")).has_value());
     };
+    // Records tell their time to the second, and a verdict of the very second of a send-back waits for its job's end (run_history.cpp).
+    for (const std::time_t written = std::time(nullptr); std::time(nullptr) == written;) std::this_thread::sleep_for(std::chrono::milliseconds{20});
     CHECK(journal->append("workflowSubmitted", wfbody::submitted(id, spec)).has_value());
     CHECK(journal->append("workflowPlanned", wfbody::planned(id, plan)).has_value());
     decided("test-page", 1, "disputed", "");   // by the gate, before the pass it judged is decided

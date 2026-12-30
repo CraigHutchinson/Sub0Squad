@@ -75,6 +75,7 @@ enum class MarkKind
     values,       ///< what an assertion expected and what it got, both in words
     statement,    ///< `<node> <statement id> <question>`
     planRule,     ///< `PlanProblem::key`: a check of the harness, on the items it failed for
+    direction,    ///< what somebody who may say so asked of a node: the record of its words, and the node
     span,         ///< the words of a card or brief, quoted: where a fault is, not which, so it only suggests (`FindingRecord::possibly`)
     fingerprint   ///< `fingerprintOf`: a job run again says it in the same words
 };

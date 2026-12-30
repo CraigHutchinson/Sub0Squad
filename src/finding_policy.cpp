@@ -11,6 +11,7 @@ constexpr policy::PolicySetting<FindingPolicy> kSettings[] = {
     {"carry", &FindingPolicy::carry, {"none", "localised"}},
     {"review", &FindingPolicy::review, {"whole", "changed"}},
     {"parts", &FindingPolicy::parts, {"full", "small"}},
+    {"showIds", &FindingPolicy::showIds, {"off", "on"}},
 };
 
 }  // namespace

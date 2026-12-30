@@ -168,29 +168,6 @@ std::string concernList(std::string_view concernsMd)
     return out;
 }
 
-std::string concernsNaming(std::string_view concernsMd, const std::vector<std::string>& names)
-{
-    const std::vector<std::string_view> blocks = concernBlocks(concernsMd);
-    const auto mentions = [&](std::string_view block) {
-        const std::size_t body = block.find('\n');
-        const std::string_view text = body == std::string_view::npos ? std::string_view{} : block.substr(body);
-        return std::ranges::any_of(names, [&](const std::string& name) {
-            if (name.empty()) return false;
-            const std::string own = name.substr(name.rfind('/') + 1);
-            return text.contains(name) || text.contains(own);
-        });
-    };
-    std::string out;
-    std::set<std::string_view> said;
-    for (const std::string_view block : blocks) {
-        const std::size_t body = block.find('\n');
-        if (!mentions(block) || !said.insert(body == std::string_view::npos ? block : block.substr(body)).second) continue;   // the same words, raised again
-        out += block;
-        if (!out.ends_with('\n')) out += '\n';
-    }
-    return out;
-}
-
 std::string concernsResult(const std::vector<Concern>& concerns)
 {
     constexpr std::size_t kMost = 4, kText = 700;

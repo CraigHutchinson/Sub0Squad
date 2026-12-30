@@ -390,7 +390,7 @@ int main(int argc, char** argv)
                   R"("items":[{"id":"core","title":"t","goal":"g","complexity":1,"card":{"context":"c","contract":"k","acceptance":["a"]},)"
                   R"("gate":{"tests":["tests/a.test.mjs"],"minTests":1},"files":["src/a.js"],"deps":[],"rev":1}]})");
         fs::create_directories(wfDir / "nodes" / "core");
-        recorded::put(wfDir / "nodes" / "core" / "dispute.txt", "DISPUTED-LINE");
+        recorded::ask(wfDir, "core", "DISPUTED-LINE");
         recorded::put(wfDir / "nodes" / "core" / "owner-requirements.txt", "OWNER-LINE");
 
         {
@@ -456,6 +456,47 @@ int main(int argc, char** argv)
             CHECK(pasted.starts_with("False\n") && pasted.find("return x + 650;") != std::string::npos);
         }
 
+        {   // With `context.ask=all` all it may see is laid, read only, for the time it runs: with a canvas server or without, its own files never, and nothing that
+            // says where this machine keeps the run. What a killed job laid is taken out by the next.
+            CHECK(snapshotKits(builtinKits(), wfDir).has_value());
+            recorded::put(wfDir / "nodes" / "core" / "pass-1" / "gate.txt", "GATE FAIL: x\n" + fs::weakly_canonical(wfDir).string() + "/nodes/core/ws/a.cpp:1: error\n");
+            const fs::path claude = wfDir / "claude-all.py", got = wfDir / "claude-all.txt";
+            CHECK(sub0platform::writeFile(claude, "#!" + pythonExe.string() + "\nimport os, sys, json\nif '--version' in sys.argv: print('1.0'); sys.exit(0)\n"
+                      "prompt = sys.stdin.read()\ngate = '@passes/core/p1/gate.txt'\nsaid = open(gate).read() if os.path.exists(gate) else 'none'\n"
+                      "saw = [os.path.exists('@plan/core.md'), os.path.exists('src/a.js'), os.path.exists('stale.md'), os.access('@plan/core.md', os.W_OK)]\n"
+                      "open(r'" + got.string() + "', 'w').write(json.dumps(saw) + '\\n' + said + '\\n=====\\n' + prompt)\n"
+                      "os.makedirs('src', exist_ok=True); open('src/a.js', 'w').write('//\\n')\n"
+                      "print(json.dumps({'type': 'assistant', 'message': {'content': [{'type': 'tool_use', 'name': 'Read', 'input': {'file_path': os.path.abspath('@plan/core.md')}}]}}))\n"
+                      "print(json.dumps({'type': 'result', 'subtype': 'success', 'is_error': False, 'usage': {'input_tokens': 1, 'output_tokens': 1}}))\n").has_value());
+            fs::permissions(claude, fs::perms::owner_all, fs::perm_options::add);
+            const fs::path pass = wfDir / "nodes" / "core" / "pass-21";
+            CHECK(sub0platform::writeFile(pass / "laid.txt", "stale.md\n../kept.md\n").has_value() && sub0platform::writeFile(pass / "out" / "stale.md", "x").has_value() &&
+                  sub0platform::writeFile(pass / "kept.md", "x").has_value());
+            for (const bool views : {false, true}) {
+                sub0platform::ProcessSpec sp;
+                sp.argv = {exe, "cli-agent", "--backend", "claude", "--claude-exe", claude.string(), "--workflow-dir", wfDir.string(), "--item", "core",
+                           "--attempt", views ? "22" : "21", "--model", "ok", "--prompt", "Implement add()", "--allow-write", "src/a.js", "--context", "ask=all"};
+                if (views) sp.argv.insert(sp.argv.end(), {"--mcp-config", (wfDir / "mcp.json").string()});
+                sp.cwd = wfDir;
+                sp.stderrTo = sub0platform::Piped{};
+                sp.newSession = true;
+                const auto cap = sub0platform::runCaptured(sp, {.timeout = std::chrono::seconds{15}});
+                CHECK(cap.has_value() && cap->status.exited() && cap->status.code == 0);
+                const std::string saw = sub0platform::readFileText(got);
+                CHECK(saw.starts_with("[true, false, false, false]\n"));
+                CHECK(saw.contains("a.cpp:1: error") && !saw.contains(fs::weakly_canonical(wfDir).string()));
+                CHECK(saw.contains("## What Else You May Read") && saw.contains("`@plan/`") && saw.contains("=== CONCERN ==="));
+                const fs::path out = wfDir / "nodes" / "core" / (views ? "pass-22" : "pass-21") / "out";
+                int left = 0;
+                for (const auto& e : fs::recursive_directory_iterator(out)) if (e.is_regular_file()) ++left;
+                CHECK(left == 1 && fs::exists(out / "src" / "a.js"));   // the worker's own file, and nothing that was laid
+            }
+            CHECK(fs::exists(pass / "kept.md") && !fs::exists(pass / "laid.txt"));
+            const auto loaded = loadRunStore(wfDir / "store");
+            const auto* opened = loaded.store.item("context/call/core/a21/cli/opened/@plan/core.md");
+            CHECK(opened && opened->data.contains("\"answered\":\"opened\""));
+        }
+
         {   // A canvas MCP server a hosted worker starts is locked to its attempt's directory: the variables it reads are set for the worker's process.
             const fs::path seen = wfDir / "seen-env.txt", probe = wfDir / "env_adapter.py";
             CHECK(sub0platform::writeFile(probe, "import os, sys\nopen(r'" + seen.string() + "', 'w').write(os.environ.get('SUB0CANVAS_WORKSPACE', '') + '|' + os.environ.get('SUB0CANVAS_WORKSPACE_LOCKED', ''))\n"
@@ -517,6 +558,42 @@ int main(int argc, char** argv)
             CHECK(brief != std::string::npos && stance != std::string::npos && card != std::string::npos && brief < stance && stance < card);
         }
 
+        {   // Tests larger than the room leave every module its exports with their signatures, and one request is told of no read it could make
+            // (emberwake-qwen-max-polish-3: 16 modules as a line count each, and three replies that were the read they were offered). The engine's window sizes the room.
+            const fs::path wf = wfDir / "large-tests";
+            std::string tests = "// the tests\\n", modules, deps;
+            for (int i = 0; i < 4000; ++i) tests += "// a line of a long test file " + std::to_string(i) + "\\n";
+            for (const char* id : {"ship", "world", "story"}) {
+                const std::string name{id};
+                modules += R"({"id":")" + name + R"(","title":"t","goal":"g","complexity":1,"card":{"context":"c","contract":"k","acceptance":["a"]},"gate":{"tests":["tests/a.test.mjs"],"minTests":1},"files":["src/)" + name + R"(.js"],"deps":[],"rev":1},)";
+                deps += (deps.empty() ? "\"" : ",\"") + name + "\"";
+            }
+            recorded::put(wf / "plan.json", R"({"schema":"plan-4","task":"T","kit":"web/app@1","project":"p","reasons":["r"],"scaffold":[],"given":[{"path":"tests/a.test.mjs","content":")" + tests + R"("}],"items":[)" + modules +
+                      R"({"id":"core","title":"t","goal":"g","complexity":1,"card":{"context":"c","contract":"k","acceptance":["a"]},"gate":{"tests":["tests/a.test.mjs"],"minTests":1},"files":["src/a.js"],"deps":[)" + deps + R"(],"rev":1}]})");
+            CHECK(Plan::fromJson(readArtefact(wf, artefact::plan, {})).has_value());
+            for (const std::string id : {"ship", "world", "story"}) {
+                std::string source;
+                for (const char* what : {"create", "step", "draw"}) source += "export function " + std::string{what} + "_" + id + "(state, seconds) {\n    const body = 'BODY';\n" + std::string(600, ' ') + "\n    return body;\n}\n";
+                CHECK(accept(wf, id, {{"src/" + id + ".js", source}}, id).has_value());
+            }
+            CHECK(snapshotKits(builtinKits(), wf).has_value());
+            const auto prompt = [&](std::vector<std::string> extra) {
+                sub0platform::ProcessSpec sp;
+                sp.argv = {exe, "cli-agent", "--backend", "adapter", "--adapter-cmd", pythonExe.string(), "--adapter-cmd", mockScript.string(), "--workflow-dir", wf.string(),
+                           "--item", "core", "--attempt", "1", "--model", "ok", "--prompt", "Implement a"};
+                sp.argv.insert(sp.argv.end(), extra.begin(), extra.end());
+                sp.stderrTo = sub0platform::Piped{};
+                sp.newSession = true;
+                const auto cap = sub0platform::runCaptured(sp, {.timeout = std::chrono::seconds{15}});
+                CHECK(cap.has_value() && cap->status.exited() && cap->status.code == 0);
+                return WorkerTask::fromJson(sub0platform::readFileText(wf / "nodes" / "core" / "pass-1" / "task.json")).value_or(WorkerTask{}).promptText;
+            };
+            const std::string tight = prompt({}), roomy = prompt({"--prompt-tokens", "107000"});
+            CHECK(tight.contains("a line of a long test file 3999") && !tight.contains("=== READ") && !tight.contains("BODY"));
+            for (const char* id : {"ship", "world", "story"})
+                for (const char* what : {"create", "step", "draw"}) CHECK(tight.contains(std::string{what} + "_" + id + "(state, seconds)"));
+            CHECK(roomy.contains("BODY") && !roomy.contains("folded to its shape"));
+        }
         {   // One view of the project, the gate's: the draft the failure is about as the current file, never the stub beside it, what the item is built with as
             // accepted, and nothing accepted that its gate does not use (calc-haiku-full-6).
             const fs::path wf = wfDir / "one-view";

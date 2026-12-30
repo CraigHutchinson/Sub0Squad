@@ -1,9 +1,13 @@
+#include "sub0squad/work_findings.hpp"
 #include "sub0squad/gate_records.hpp"
 #include "sub0squad/run_artefacts.hpp"
 #include "sub0squad/prompts.hpp"
 #include "sub0squad/cli_backend.hpp"
 #include "sub0squad/failure_class.hpp"
 #include "agent_impl.hpp"
+#include "context_desk.hpp"
+#include "laid_files.hpp"
+#include "sub0squad/context_policy.hpp"
 #include "sub0squad/machine_paths.hpp"
 #include "sub0squad/paths.hpp"
 
@@ -15,6 +19,10 @@
 #include "sub0squad/item_checks.hpp"
 #include "sub0squad/plan.hpp"
 #include "sub0squad/run_store.hpp"
+#include "sub0squad/supplied.hpp"
+#include "sub0squad/engine.hpp"
+#include "text_util.hpp"
+#include "view.hpp"
 #include "sub0platform/file.hpp"
 #include "sub0platform/proc.hpp"
 #include "sub0platform/process.hpp"
@@ -143,11 +151,28 @@ void extractClaudeUsage(simdjson::ondemand::object obj, UsageTelemetry& usage)
 /// A provided file longer than this is shown folded to a worker that can open it: about four thousand tokens, past which pasting it whole costs more than
 /// the reads it saves.
 constexpr std::size_t kLargeProvided = 16000;
-/// The characters a worker's prompt is kept to by folding what it is built on: a window of 65536 tokens at a cautious three characters each, less the reply's 24000.
-constexpr std::size_t kPromptRoom = (65536 - 24000) * 3;
+/// The tokens a worker's prompt is kept to, by folding what it is built on, when nobody said what its engine takes (`--prompt-tokens`).
+constexpr std::size_t kPromptTokens = kHostedWindow - kHostedReply;
+/// A cautious number of characters for each of them.
+constexpr std::size_t kTokenChars = 3;
+
+/// `source` in about `share` characters: its shape, and what it offers with every signature, whatever the share is. Who builds on a file it knows only by its length
+/// guesses what it calls (emberwake-qwen-max-polish-3: 16 modules shown as a line count each, in nine passes).
+std::string shapeOf(const std::string& path, const std::string& source, const std::string& focus, std::size_t share)
+{
+    const std::string offers = interfaceView(path, source);
+    const std::string shape = agent::fileView(path, source, focus, share, false);
+    const auto shown = [&](const std::string& line) {
+        const std::string said = text::trimmed(line);
+        return shape.contains(said.substr(0, said.find_first_of("(: ")));
+    };
+    if (std::ranges::all_of(text::linesOf(offers), shown)) return shape;
+    return "What it offers:\n" + offers + (offers.size() + shape.size() <= share ? shape : "");
+}
 
 /// The accepted sources `item` is built with and its prompt does not hold yet: what its gate runs it with, so what it may rely on. Whole while they fit `room`
-/// together (and `each`, for a worker that can open the rest), else folded: a share for each, the short ones first, so what they do not need goes to the long ones.
+/// together (and `each`, for a worker that can open the rest), else folded (`shapeOf`): a share for each, the short ones first, so what they do not need goes to the
+/// long ones.
 /// `focus`, the failure, names what a fold leaves open. Those shown folded are added to `folded`.
 std::string builtWith(const fs::path& dir, const Plan& plan, const WorkItem& item, const std::string& shown, const std::string& focus, std::size_t room, std::size_t each,
                       std::map<std::string, std::string>& folded)
@@ -165,7 +190,7 @@ std::string builtWith(const fs::path& dir, const Plan& plan, const WorkItem& ite
         const auto& [path, file] = sources[i];
         const std::size_t share = std::min(each, room / (sources.size() - i));
         const bool whole = file.text.size() <= share;
-        const std::string text = whole ? file.text : agent::fileView(path, file.text, focus, share);
+        const std::string text = whole ? file.text : shapeOf(path, file.text, focus, share);
         if (!whole) folded[path] = file.text;
         out += std::format("\nBuilt with yours, accepted from '{}'{}:\n=== FILE: {} ===\n{}\n=== END FILE ===\n", file.item, whole ? "" : " (folded to its shape)", path, text);
         room -= std::min(room, text.size());
@@ -711,7 +736,9 @@ int runCliAgent(const std::vector<std::string>& args)
     bool offMachine = false;
     std::string prompt;
     std::string promptFile;
+    ContextPolicy context;
     std::vector<std::string> allowed;
+    std::size_t promptTokens = kPromptTokens;
     int timeoutSec = 1500;   // the adapter's wait for a free bridge slot (10 min) and one request (10 min): killing it sooner throws a paid reply away
 
     for (std::size_t i = 0; i < args.size(); ++i) {
@@ -737,6 +764,14 @@ int runCliAgent(const std::vector<std::string>& args)
         else if (flag == "--off-machine") offMachine = true;   // the daemon says so when the engine's prompts leave this machine
         else if (flag == "--prompt") { if (!need(prompt)) return 64; }
         else if (flag == "--allow-write") { if (!need(allowed.emplace_back())) return 64; }
+        else if (flag == "--context") {
+            std::string v;
+            if (!need(v)) return 64;
+            const auto read = ContextPolicy::fromArg(v);
+            if (!read) { std::fputs(("cli-agent: " + read.error() + "\n").c_str(), stderr); return 64; }
+            context = *read;
+        }
+        else if (flag == "--prompt-tokens") { std::string v; if (!need(v)) return 64; promptTokens = static_cast<std::size_t>(std::max(1, std::atoi(v.c_str()))); }
         else if (flag == "--prompt-file") { if (!need(promptFile)) return 64; }
         else if (flag == "--timeout") { std::string v; if (!need(v)) return 64; timeoutSec = std::max(1, std::atoi(v.c_str())); }
         else {
@@ -795,6 +830,10 @@ int runCliAgent(const std::vector<std::string>& args)
     const bool hasViews = backendKind == "claude" && !mcpConfig.empty() &&
                           std::ranges::any_of(mcpServerNames(sub0platform::readFileText(mcpConfig)), [](const std::string& name) { return name.contains("canvas"); });
     std::map<std::string, std::string> provided;   // path to text of the files shown folded
+    // Only a worker with tools can open a file: an adapter's is one request. What it may see is then laid whole, by the paths the harness's own roles ask for.
+    const bool laysAll = backendKind == "claude" && context.everyRoleAsks();
+    std::optional<agent::ContextScope> scope;
+    const bool leavesMachine = offMachine || backendKind == "claude";
     // The worker gets what the built-in agent's workers get: its card, the files it edits as they are now, why the pass before failed, and the project type.
     if (!workflowDir.empty())
         if (const auto plan = Plan::fromJson(readArtefact(workflowDir, artefact::plan, {})))
@@ -802,7 +841,7 @@ int runCliAgent(const std::vector<std::string>& args)
                 const ItemChecks checks{workflowDir, *plan, item};
                 long testCount = 0;
                 pinAccepted(*plan, *work, attempt, workflowDir);
-                const agent::SentBack dispute = agent::takeDispute(workflowDir, item, attempt);
+                const SentBack dispute = askedOf(workflowDir, item);
                 // The draft it goes on from and why that one failed, as it stands now. One redone for a review or an enhancement did not fail.
                 const GateVerdict last = ItemVerdicts{workflowDir, item}.last(attempt);
                 agent::EarlierDraft draft = agent::earlierDraft(workflowDir, *work, item, attempt);
@@ -828,7 +867,7 @@ int runCliAgent(const std::vector<std::string>& args)
                 task.promptText = (brief.empty() ? std::string{} : "The project type:\n" + brief + "\n\n") +
                                   (plan->task.empty() ? std::string{} : "The whole request, of which your work is one part:\n" + plan->task + "\n\n") + stanceText("baseline", workOf(*work), WorkerShape::files) +
                                   "\n\n" + task.promptText;
-                task.promptText += "\n\n" + agent::buildCard(workflowDir, *plan, *work, item, "baseline", testCount, hasViews ? kLargeProvided : std::string::npos, &provided);
+                task.promptText += "\n\n" + agent::buildCard(workflowDir, *plan, *work, item, "baseline", testCount, hasViews ? kLargeProvided : std::string::npos, &provided, false);
                 for (const std::string& said : {dispute.text, agent::reviewFindingsFor(workflowDir, item, attempt)})
                     if (!said.empty()) task.promptText += "\n" + said + "\n";
                 // Each file to write once, as the worker is to change it: the draft whose failure it is told, or the project's text when that draft was accepted or
@@ -858,8 +897,8 @@ int runCliAgent(const std::vector<std::string>& args)
                     failure = fitText(failure, 12000);
                     own += (draft.files.empty() || last.pass != attempt - 1 || said.pass == last.pass ? "\nYour last attempt failed its check:\n" : "\nThat draft is the best so far. It failed its check:\n") + failure + "\n";
                 }
-                const std::size_t taken = task.promptText.size() + own.size();
-                task.promptText += builtWith(workflowDir, *plan, *work, task.promptText, failure, kPromptRoom - std::min(kPromptRoom, taken), hasViews ? kLargeProvided : std::string::npos, provided);
+                const std::size_t room = promptTokens * kTokenChars, taken = task.promptText.size() + own.size();
+                task.promptText += builtWith(workflowDir, *plan, *work, task.promptText, failure, room - std::min(room, taken), hasViews ? kLargeProvided : std::string::npos, provided);
                 task.promptText += own;
                 if (hasViews && !provided.empty()) {
                     task.promptText += "\n\nProvided files shown folded above are whole in your workspace: open what is hidden with the canvas server (canvas_zoom, canvas_grep):";
@@ -867,10 +906,14 @@ int runCliAgent(const std::vector<std::string>& args)
                     task.promptText += "\n";
                 }
                 if (allowed.empty()) allowed = work->files;
+                if (laysAll) {
+                    scope = agent::ContextScope::open(workflowDir, &*plan, {agent::workerRole(workOf(*work)), item, attempt});
+                    task.promptText += "\n\n" + renderPrompt("worker/laid-files", {{"index", scope->index(true)}, {"route", std::string{agent::askerOf(scope->reader().role).route}}});
+                }
             }
     if (!hasViews) provided.clear();   // nothing would open them
     if (harnessDiagnosticsOn()) task.promptText += "\n\n" + harnessDiagnosticsPrompt();   // the developer option: at the end, so the shared prefix is the same
-    if (offMachine || backendKind == "claude") task.promptText = promptLeavingMachine(std::move(task.promptText));
+    if (leavesMachine) task.promptText = promptLeavingMachine(std::move(task.promptText));
     task.allowedWritePaths = std::move(allowed);
     task.model = model;
     task.timeoutSec = timeoutSec;
@@ -880,17 +923,19 @@ int runCliAgent(const std::vector<std::string>& args)
     sub0platform::setEnvironment("SUB0CANVAS_WORKSPACE", fs::absolute(workspace).string());
     sub0platform::setEnvironment("SUB0CANVAS_WORKSPACE_LOCKED", "1");
     // Laid into the workspace the canvas server is locked to, and taken out again before anything reads what the worker wrote.
-    std::vector<fs::path> laid;
-    for (const auto& [path, text] : provided) {
-        const fs::path at = fs::path{workspace} / path;
-        if (std::error_code ec; !fs::exists(at, ec) && sub0platform::writeFile(at, text)) laid.push_back(at);
-    }
+    agent::LaidFiles laid{workspace, fs::path{artifacts} / "laid.txt"};
+    const std::set<std::string> own(task.allowedWritePaths.begin(), task.allowedWritePaths.end());
+    laid.lay(provided, own, leavesMachine);
+    if (scope) laid.lay(scope->everything(), own, leavesMachine);
     WorkerOutcome outcome = backend->run(task);
-    for (const fs::path& at : laid) {
-        std::error_code ec;
-        fs::remove(at, ec);
-        for (fs::path up = at.parent_path(); up != fs::path{workspace} && fs::is_empty(up, ec); up = up.parent_path()) fs::remove(up, ec);
-    }
+    if (scope)
+        if (const auto opened = agent::openedIn(sub0platform::readFileText(fs::path{artifacts} / "claude-stdout.ndjson"), laid.laid()); !opened.empty()) {
+            const std::string writer = "cli-" + item + "-a" + std::to_string(attempt) + "-read";
+            RunStoreWriter record{RunStoreWriter::segmentPath(fs::path{workflowDir} / "store", writer), fs::path{workflowDir}.filename().string(), writer};
+            agent::ContextDesk desk{*scope, record, fs::path{workflowDir} / "store"};
+            for (const std::string& path : opened) desk.opened(path, "call/" + item + "/a" + std::to_string(attempt) + "/cli");
+        }
+    for (const std::string& path : laid.remove()) std::fputs(("cli-agent: the worker changed " + path + ", which was laid to be read: the change is dropped\n").c_str(), stderr);
     // Harness reports are the developer option's data, never a concern the workflow routes (harness_diagnostics.hpp).
     if (harnessDiagnosticsOn())
         if (const std::vector<HarnessReport> reports = takeHarnessConcerns(outcome.concerns); !reports.empty() && !workflowDir.empty())

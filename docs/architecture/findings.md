@@ -174,10 +174,10 @@ A merge is a `duplicates` link, undone by removing it. A missed merge costs one 
 | Craft and visual findings | `validator.cpp`, `enhancer.cpp` | type `visual`, closed by a later judged screenshot of the same state | `visual-findings.txt`, what `JudgedShots` holds, `issues/visual-*` |
 | Plan review findings | `planner_review.cpp`, `plan_checks.cpp` | type `plan`, on the desk (`plan_findings.cpp`): **done** | done |
 | Module authors' disputes, brief edits | `plan_checks.cpp`, `brief_amend.cpp` | a return; an amendment | done for plans: `finding_reply` reads them for every role. `amendTexts` and `amendByRuling` stay: they are how a ruling edits |
-| Tests on trial and set aside | `referee.cpp`, `workflow_jobs.cpp` | type `failing-test`; setting aside is the gap | `gaps.json` scans, the `sentBack` pass sets, `Judgement::settles` |
-| Worker concerns | `stance.cpp`, `orchestration_layer.cpp` | a raise, typed by what it names; `better-idea` is registered | the `concerns` layer, `concernsNaming` |
-| Requests and planner answers | `loop_engine.cpp`, `workflow_jobs.cpp`, `daemon_governance.cpp` | a hand-off to the contract's owner, or to the owner by request | `proposal` requests, `settleRequests` |
-| Tests sent back, `dispute.txt` | `workflow_jobs.cpp`, `daemon_workflow.cpp` | a hand-off; its text is the finding as shown | the `dispute` artefacts; `reviseTried` and `testsRewritten` in the moves, which ask `mayAsk` |
+| Tests on trial and set aside | `referee.cpp`, `workflow_jobs.cpp` | type `failing-test`; setting aside is the gap | **done** (`work_findings.cpp`), but for `Judgement::settles` (stage 6) |
+| Worker concerns | `stance.cpp`, `orchestration_layer.cpp` | a raise, typed by what it names; `better-idea` is registered | `concernsNaming` and the inbox proposals: **done**; the `concerns` layer goes with stage 8 |
+| Requests and planner answers | `loop_engine.cpp`, `workflow_jobs.cpp`, `daemon_governance.cpp` | a hand-off to the contract's owner, or to the owner by request | **done** |
+| Tests sent back, `dispute.txt` | `workflow_jobs.cpp`, `daemon_workflow.cpp` | a hand-off; its text is the finding as shown | **done**: the moves read `mayAskTests` |
 | Arbitration, contract changes | `review.cpp`, `architect.cpp` | rulings: record formats kept, linked as evidence | nothing |
 | Rules on trial (gate disputes) | `refusal.cpp` | type `refusal`, held by the owner | `suspectRefusal`'s and `trialsOf`'s scans of earlier passes |
 | Validation failures, judged checks | `validator.cpp` | types `system-test` and `journey` | `issues/val-r<n>`, the judged-journey sets |
@@ -199,7 +199,7 @@ rules (parent settles, `fixOwner`, what a judge settled is not taken again) beco
 | Phase | Work | Proof |
 |---|---|---|
 | 1. Core and replay (**built**) | the core, the type files for `failing-test`, `review` and `plan`, the conformance suite, and `replay findings <workflow>`, which folds a finished run's record and prints matters, repeats, hand-offs and the first hand-off each invariant would have refused. **Live runs write and read nothing new** | golden logs from trimmed records of runs 17 to 22, and of runs 16 and 23 held out, with the hand grouping beside them; counts compared with section 1; on 17 and 20 the core refuses the second hand-off to the tester and names the card's owner |
-| 2. Delegation | `failing-test`, concerns and requests go live, with ids shown to workers | scripted loops of the run 17, 18 and 20 matters; golden action logs, every changed line reviewed; resume after a crash mid hand-off |
+| 2. Delegation (**built**, [stage 5](findings-desk.md#5-stages)) | `failing-test`, concerns and requests are live; ids shown to workers by a setting, off by default (`findings.showIds`) | scripted loops of the run 17, 18 and 20 matters; golden action logs, every changed line reviewed; resume after a crash mid hand-off |
 | 3. Node review and enhancement | types `review` and the register | `fx-full22` fixtures; the 12.x loop scripts; replay of run 22 |
 | 4. Plan review | type `plan`, over a run's rounds | planner fixtures; run 19's fault stays open through round 4 |
 | 5. Validation and gate rules | `visual`, `system-test`, `journey`, `refusal`, `harness` | validator fixtures; the corpus replay |
@@ -212,8 +212,8 @@ Phase 2 changes prompts, so it also needs paired model runs before it is called 
 `findings.hpp` is the core and the types; `run_history.hpp` reads a finished run's record and journal into neutral events (`run-history-1`), the only part that knows
 where a run keeps things; `finding_replay.hpp` turns each kind of event into entries through one table of adapters, and is where the holders of a type are resolved to
 nodes, from the owners the history reader finds with the live rules (`findingOwner`, `fileOwner`, `fixOwner`). A new type is its file in `registry/findings/` and its prompt; the replay names
-no type. A new kind of event is one adapter row. Phase 2 tells the same core from the live run, and
-the replay stays as its check.
+no type. A new kind of event is one adapter row. Phase 2 is that replay, told to the run's desk
+as the run goes (`work_findings.hpp`).
 
 ### What the replay of the six runs says
 

@@ -138,9 +138,33 @@ int main()
         // The bound is the library's: the section's function is a volatile region its write claim binds, and applyWithinClaims refuses the stray edit.
         std::string logged;
         for (const auto& e : fs::directory_iterator(d / "store" / "segments"))
-            if (e.path().filename().string().find("-sec-term") != std::string::npos) logged += slurp(e.path());
+            if (const std::string name = e.path().filename().string(); name.contains("-sec-term") || name.contains("fork-")) logged += slurp(e.path());
         CHECK(logged.find("region.put@1") != std::string::npos && logged.find("claim.take@1") != std::string::npos);
         CHECK(logged.find("outside the section's claim: ") != std::string::npos && logged.find("are not in a region") != std::string::npos);
+    }
+    {   // The primer and each section may read more of the run when the process lets every role ask; without it a reply that only asks is refused, as before.
+        const fs::path d = workflow("fork-asks");
+        std::mutex m;
+        std::set<std::string> asked;
+        fake::Engine engine([&](const fake::Request& rq, int) -> fake::Reply {
+            fake::Request first = rq;
+            first.messages.resize(2);
+            const std::string who = first.last().contains("Declare the STRUCTURE") ? "primer" : ownerOf(first);
+            {
+                const std::scoped_lock lock(m);
+                if ((who == "primer" || who == "term" || who == "expr") && asked.insert(who).second) return {"=== READ: @plan/test-engine.md ===\n"};
+            }
+            return who == "primer" ? fake::Reply{skeletonBlock(kFile, skeleton)} : fake::Reply{edit(who, fn[who])};
+        });
+        CHECK_EQ(runLlmFork(forkArgs(d, engine, {"--context", "ask=all"})), 0);
+        CHECK_EQ(slurp(attemptDir(d, 1) / "out" / kFile), ref);
+        CHECK_EQ(engine.requestCount(), static_cast<std::size_t>(9));   // six sessions, three of which asked once
+        int answered = 0;
+        for (const auto& r : engine.requests()) if (r.last().contains("@plan/test-engine.md: read only")) ++answered;
+        CHECK_EQ(answered, 3);
+        CHECK(slurp(attemptDir(d, 1) / "fork.json").contains("\"refused\":0"));
+        const auto loaded = loadRunStore(d / "store");
+        CHECK_EQ(loaded.store.items([] { sub0canvas::Query q; q.layers.insert("context"); return q; }()).size(), std::size_t{3});
     }
     {   // A section refused for the same thing however often it is asked: three turns and one under think, then one call a round, not three more each.
         const fs::path d = workflow("fork-same-refusal");

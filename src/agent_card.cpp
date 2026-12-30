@@ -102,7 +102,7 @@ const std::string& editSyntax()
 // The work card as the worker reads it: the task, the files, the context, the contract, the acceptance list, the provided tests of accepted dependencies
 // (whole, or by name with the `index` treatment) and the notes. Counts the tests it showed.
 std::string buildCard(const fs::path& dir, const Plan& plan, const WorkItem& itemRef, const std::string& itemId, const std::string& treatment, long& testCount,
-                      std::size_t includeRoom, std::map<std::string, std::string>* folded)
+                      std::size_t includeRoom, std::map<std::string, std::string>* folded, bool canRead)
 {
     const WorkItem* item = &itemRef;
     std::ostringstream card;
@@ -136,7 +136,7 @@ std::string buildCard(const fs::path& dir, const Plan& plan, const WorkItem& ite
         else {
             const bool whole = content.size() <= includeRoom;
             if (!whole && folded) (*folded)[inc] = content;
-            card << "\nProvided file " << inc << ":\n=== FILE: " << inc << " ===\n" << (whole ? content : fileView(inc, content, "", includeRoom)) << "\n=== END FILE ===\n";
+            card << "\nProvided file " << inc << ":\n=== FILE: " << inc << " ===\n" << (whole ? content : fileView(inc, content, "", includeRoom, canRead)) << "\n=== END FILE ===\n";
         }
     }
     // What the author of the tests found unclear in the contract both work to: it was accepted with the question open, and the developer is the first who
@@ -145,7 +145,7 @@ std::string buildCard(const fs::path& dir, const Plan& plan, const WorkItem& ite
         for (const auto& depId : item->deps)
             if (const WorkItem* dep = plan.find(depId); dep && workOf(*dep) == Work::tests)
                 if (const std::string open = acceptedConcerns(dir, depId); !open.empty())
-                    card << "\n" << renderPrompt("worker/tester-raised", {{"tester", depId}, {"concerns", open}});
+                    card << "\n" << renderPrompt("worker/tester-raised", {{"tester", depId}, {"concerns", namingStatements(open, *dep)}});
     // What the plan was accepted with, that this module can put right by itself: the tester checks it and the developer meets it, both told the same.
     if (const Work work = workOf(*item); work == Work::tests || writesCode(work)) {
         const std::string tested = work == Work::tests && itemId.starts_with("test-") ? "dev-" + itemId.substr(5) : itemId;
@@ -295,28 +295,6 @@ DeltaSink combineDeltaSinks(DeltaSink a, DeltaSink b)
 }
 
 
-std::string standingDispute(const fs::path& dir, const std::string& itemId, int attempt)
-{
-    const RunArtefacts record = RunArtefacts::load(dir, itemId);
-    std::vector<int> passes = record.passes(artefact::disputeGiven, itemId);
-    std::erase_if(passes, [&](int pass) { return pass > attempt || record.text(artefact::disputeGiven, {itemId, pass}).empty(); });
-    if (passes.empty()) return {};
-    return renderPrompt("common/standing-dispute", {{"pass", std::to_string(passes.back())}, {"text", record.text(artefact::disputeGiven, {itemId, passes.back()})}}) + "\n";
-}
-
-SentBack takeDispute(const fs::path& dir, const std::string& itemId, int attempt)
-{
-    const auto waiting = RunArtefacts::load(dir, itemId).latest(artefact::dispute, {itemId});
-    if (!waiting) {   // the same pass run again (its first job was lost or refused by the engine) is told what that one was
-        if (std::string given = readArtefact(dir, artefact::disputeGiven, {itemId, attempt}); !given.empty()) return {std::move(given), true};
-        return {standingDispute(dir, itemId, attempt - 1), false};
-    }
-    const auto given = writeArtefact(dir, artefact::disputeGiven, {itemId, attempt}, waiting->text, "worker", waiting->key);
-    if (!given) std::println(stderr, "worker: {}", given.error());
-    else if (const auto taken = withdrawArtefact(dir, artefact::dispute, {itemId}, "worker", "given to pass " + std::to_string(attempt)); !taken) std::println(stderr, "worker: {}", taken.error());
-    return {waiting->text, true};
-}
-
 EarlierDraft earlierDraft(const fs::path& dir, const WorkItem& item, const std::string& itemId, int attempt)
 {
     const auto best = [&](const std::string& owner, const std::string& file, GateVerdict& said) {
@@ -361,7 +339,8 @@ DraftStart startFrom(const ItemChecks& checks, const fs::path& dir, const std::s
     if (start.verdict.current()) std::println("pass {} judged again ({}): {}", said.pass, said.changed, start.verdict.passed() ? "passes" : "fails");
     if (start.verdict.current() && start.verdict.passed() && !said.passed() && !guided) {
         const auto reviewed = latestFindings(dir, itemId, attempt);
-        start.handsOn = !reviewed || findingsGuidance(reviewed->first).empty();
+        // Findings of an earlier pass than the draft's were its brief: it is the answer to them, and only a judge of this draft can say that it is not a good one.
+        start.handsOn = !reviewed || reviewed->first.pass < said.pass || findingsGuidance(reviewed->first).empty();
     }
     if (start.handsOn) return start;
     const fs::path out = WorkflowLayout{dir}.passDir(itemId, attempt) / "out";

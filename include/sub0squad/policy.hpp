@@ -50,10 +50,10 @@ struct DecisionContext
     /// diagnostic); when the attempt before it ended the same way (`unacceptedBefore`) it applies `think` once; no whole-file rung comes before these.
     bool unacceptedSection = false, unacceptedBefore = false;
     bool interfaceGapBefore = false;   ///< the attempt before this one also lacked a name the tests need: a first such failure gets one plain retry
-    bool decomposeTried = false, reviseTried = false, rearchitectTried = false;
-    bool testsRewritten = false;   ///< the tests were sent back once and have been rewritten since: a worker may dispute them directly once more
-    /// A worker, or what refused them, says the tests are wrong and may still send them back: once, and once more over tests rewritten since.
-    [[nodiscard]] bool disputeStands() const noexcept { return (concernDisputesTests || testsImpossible) && hasTestDep && (!reviseTried || testsRewritten); }
+    bool decomposeTried = false, rearchitectTried = false;
+    bool mayAskTests = true;       ///< the author of a failing test may be asked about it: it was not yet, or not on what is now known (`TestsStanding::mayAsk`)
+    /// A worker, or what refused them, says the tests are wrong, and their author has not answered for them already.
+    [[nodiscard]] bool disputeStands() const noexcept { return (concernDisputesTests || testsImpossible) && hasTestDep && mayAskTests; }
     /// The item's gates said whether its tests ran (`testsRan` in their result), and no test of them has ever failed: every failure was before the tests
     /// (a compile error, a missing file) or in the agent. Nothing then speaks against the tests, so `reviseTests` is skipped (it would dispute accepted
     /// tests with an empty failure list). False when no gate reported, as gates before this field did: the ladder is then as it was.

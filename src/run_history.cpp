@@ -7,6 +7,7 @@
 #include "sub0squad/machine_paths.hpp"
 #include "sub0squad/design.hpp"
 #include "sub0squad/enhance.hpp"
+#include "sub0squad/job_store.hpp"
 #include "sub0squad/journal.hpp"
 #include "sub0squad/node.hpp"
 #include "sub0squad/referee.hpp"
@@ -17,6 +18,7 @@
 #include "sub0squad/stance.hpp"
 #include "sub0squad/verdict.hpp"
 #include "sub0squad/workflow.hpp"
+#include "sub0squad/workflow_jobs.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -46,10 +48,10 @@ constexpr TextField<HistoryTest> kTestTexts[] = {{"file", &HistoryTest::file}, {
 constexpr NumberField<HistoryTest> kTestNumbers[] = {{"number", &HistoryTest::number}, {"from", &HistoryTest::from}, {"to", &HistoryTest::to}};
 constexpr TextField<HistoryEvent> kTexts[] = {{"kind", &HistoryEvent::kind}, {"node", &HistoryEvent::node}, {"name", &HistoryEvent::name}, {"by", &HistoryEvent::by},
                                               {"id", &HistoryEvent::id}, {"key", &HistoryEvent::key}, {"anchor", &HistoryEvent::anchor}, {"trace", &HistoryEvent::trace},
-                                              {"severity", &HistoryEvent::severity}, {"text", &HistoryEvent::text}};
+                                              {"severity", &HistoryEvent::severity}, {"text", &HistoryEvent::text}, {"from", &HistoryEvent::from}, {"note", &HistoryEvent::note}};
 constexpr NumberField<HistoryEvent> kNumbers[] = {{"pass", &HistoryEvent::pass}};
 struct ListField { std::string_view name; std::vector<std::string> HistoryEvent::*at; };
-constexpr ListField kLists[] = {{"files", &HistoryEvent::files}, {"lines", &HistoryEvent::lines}, {"owners", &HistoryEvent::owners}};
+constexpr ListField kLists[] = {{"files", &HistoryEvent::files}, {"lines", &HistoryEvent::lines}, {"owners", &HistoryEvent::owners}, {"to", &HistoryEvent::to}};
 struct TestsField { std::string_view name; std::vector<HistoryTest> HistoryEvent::*at; };
 constexpr TestsField kTests[] = {{"tests", &HistoryEvent::tests}, {"passed", &HistoryEvent::passed}};
 
@@ -154,7 +156,7 @@ class Reader
 public:
     Reader(fs::path sandbox, const WorkflowRecord& workflow) : sandbox_(std::move(sandbox)), workflow_(workflow), record_(RunArtefacts::load(sandbox_)) {}
 
-    std::expected<std::vector<HistoryEvent>, std::string> read(const std::vector<JournalRecord>& journal)
+    std::expected<std::vector<HistoryEvent>, std::string> read(std::span<const JournalRecord> journal)
     {
         if (auto texts = readTexts(); !texts) return std::unexpected(texts.error());
         planReview();
@@ -166,10 +168,17 @@ public:
     }
 
 private:
+    static constexpr std::string_view kPlanRecords[] = {"workflowPlanned", "workflowPlanAmended", "workflowPlanWaits", "workflowContractRevised"};
+
     /// A card, or a design text, from the time it was recorded.
     struct TextRevision { std::string time, key; HistoryEvent event; };
 
-    HistoryEvent& add(HistoryEvent event) { event.text = withoutMachinePaths(std::move(event.text), sandbox_); return events_.emplace_back(std::move(event)); }
+    HistoryEvent& add(HistoryEvent event)
+    {
+        event.text = withoutMachinePaths(std::move(event.text), sandbox_);
+        event.note = withoutMachinePaths(std::move(event.note), sandbox_);
+        return events_.emplace_back(std::move(event));
+    }
 
     std::string timeOf(const std::string& key) const
     {
@@ -205,15 +214,36 @@ private:
             }
         std::ranges::stable_sort(all, {}, &TextRevision::time);
         texts_.assign(std::make_move_iterator(all.begin()), std::make_move_iterator(all.end()));
-        for (const ArtefactRevision& held : record_.history(artefact::enhancement, {}))
-            if (Enhancement round = Enhancement::fromJson(held.text); !round.pending.empty()) guidance_.push_back({held.key, std::move(round.pending)});
+        bool waiting = false;   // a round whose guidance was written again before it was taken up is one round
+        for (const ArtefactRevision& held : record_.history(artefact::enhancement, {})) {
+            Enhancement round = Enhancement::fromJson(held.text);
+            if (std::exchange(waiting, !round.pending.empty()) && waiting) guidance_.pop_back();
+            if (waiting) guidance_.push_back({held.key, std::move(round.pending)});
+        }
         return {};
     }
 
     /// The texts recorded up to `time`.
     void textsUntil(const std::string& time)
     {
-        for (; !texts_.empty() && texts_.front().time <= time; texts_.pop_front()) add(std::move(texts_.front().event));
+        for (; !texts_.empty() && texts_.front().time <= time; texts_.pop_front()) stands(std::move(texts_.front().event));
+    }
+    /// A card or design text from here on, unless it is as it was.
+    void stands(HistoryEvent text)
+    {
+        if (std::exchange(standing_[text.node], text.id) != text.id) add(std::move(text));
+    }
+    /// The cards as the journal has them: a plan changed since the record's last, or a run with no record of one.
+    void cardsOf(const Plan& plan, const std::string& key)
+    {
+        for (const WorkItem& item : plan.items) {
+            std::vector<std::string> lines = cardLines(item);
+            std::string joined;
+            for (const std::string& line : lines) joined += line + "\n";
+            if (workOf(item) == Work::tests) testers_.insert(item.id);
+            stands({.kind = "card", .node = item.id, .id = sub0canvas::contentId(joined), .key = key, .files = item.files, .lines = std::move(lines)});
+        }
+        latest_ = plan;
     }
 
     void planReview()
@@ -274,21 +304,24 @@ private:
     {
         for (int& told = told_[node]; told < pass;) { ++told; onePass(node, told); }
     }
+    /// Whether the record `key` is told only now.
+    bool first(const std::string& key) { return toldKeys_.insert(key).second; }
 
-    /// The first judgement of every pass that was judged by `time` and has not been told: a gate can send tests back before its own pass is decided.
+    /// The first judgement of every pass that was judged before `time` and has not been told: tests can be sent back while a gate that ran them has not ended yet.
+    /// One of the very second is left for its job's end: a run told as it goes may not have seen it, and must tell the same history as one read when it is over.
     void judgedUntil(const std::string& time)
     {
         for (const WorkItem& item : latest_.items) {
             const ArtefactPlace here{item.id, told_[item.id] + 1};
             const auto held = record_.latest(artefact::verdict, here);
-            if (held && timeOf(record_.history(artefact::verdict, here).front().key) <= time) judgedFirst(here);
+            if (held && timeOf(record_.history(artefact::verdict, here).front().key) < time) judgedFirst(here);
         }
     }
     void judgedFirst(const ArtefactPlace& here)
     {
-        if (!early_.emplace(here.node, here.pass).second) return;
         for (const ArtefactRevision& verdict : record_.history(artefact::verdict, here)) {
             if (verdict.withdrawn) continue;
+            if (!first(verdict.key)) return;
             const auto referee = record_.latest(artefact::referee, here);
             const auto judgement = referee ? judgementFromJson(referee->text) : std::unexpected(std::string{});
             const std::vector<ArtefactRevision> reports = record_.history(artefact::gateText, here);
@@ -325,22 +358,27 @@ private:
         const auto referee = record_.latest(artefact::referee, here);
         const auto judgement = referee ? judgementFromJson(referee->text) : std::unexpected(std::string{});
         judgedFirst(here);
-        if (const auto held = record_.latest(artefact::concerns, here))
+        if (const auto held = record_.latest(artefact::concerns, here); held && first(held->key))
             for (const Concern& c : recordedConcerns(held->text))
-                add({.kind = "said", .node = node, .name = c.kind, .by = testers_.contains(node) ? "tests-author" : "author", .key = held->key, .text = c.text, .pass = pass,
+                if (first(std::format("{}/{}/{}: {}", node, pass, c.kind, c.text))) add({.kind = "said", .node = node, .name = c.kind, .by = testers_.contains(node) ? "tests-author" : "author", .key = held->key, .text = c.text, .pass = pass,
                      .owners = ownersOf(node, c.text)});
-        if (judgement) {
+        if (judgement && first(referee->key)) {
             if (judgement->rulings.empty()) add({.kind = "ruled", .node = node, .by = "referee", .key = referee->key, .pass = pass});
             for (const TestRuling& r : judgement->rulings)
                 add({.kind = "ruled", .node = node, .name = r.ruling, .by = "referee", .id = r.amendedId, .key = referee->key, .text = r.why, .pass = pass,
                      .tests = {{.file = r.file, .title = r.name, .id = r.id}}});
         }
-        if (const auto held = record_.latest(artefact::contract, here))
+        if (const auto held = record_.latest(artefact::contract, here); held && first(held->key))
             if (const auto change = contractChangeFromJson(held->text))
                 add({.kind = "contract", .node = node, .name = change->decision, .by = "planner", .key = held->key, .text = change->answer, .pass = pass, .owners = ownersOf(node, change->answer)});
-        for (std::size_t i = 1; i < verdicts.size(); ++i) gate(here, verdicts[i], i < reports.size() ? reports[i].text : std::string{}, {});
+        if (const auto held = record_.latest(artefact::gaps, here); held && first(held->key)) {
+            HistoryEvent aside{.kind = "aside", .node = node, .key = held->key, .pass = pass};
+            for (const SetAside& gap : setAsideIn(held->text)) aside.tests.push_back({.file = gap.file, .title = gap.name, .id = gap.id, .message = gap.why});
+            add(std::move(aside));
+        }
+        for (std::size_t i = 1; i < verdicts.size(); ++i) if (first(verdicts[i].key)) gate(here, verdicts[i], i < reports.size() ? reports[i].text : std::string{}, {});
         for (const ArtefactKind& kind : {artefact::review, artefact::secondReview})
-            if (const auto held = record_.latest(kind, here))
+            if (const auto held = record_.latest(kind, here); held && first(held->key))
                 if (const auto review = reviewFromJson(held->text)) {
                     for (const StatementCheck& s : review->statements)
                         if (s.met && std::ranges::none_of(review->findings, [&](const Finding& f) { return f.trace == s.id; }))
@@ -369,14 +407,49 @@ private:
                 test.to = static_cast<int>(block->to);
             }
             for (const TestRuling& r : rulings) if (r.file == failed.file && r.name == failed.name) test.id = r.id;
+            if (test.id.empty()) test.id = test.file + " " + test.title;   // its file does not show it: it is known by its name
             event.tests.push_back(std::move(test));
         }
-        if (const WorkItem* item = latest_.find(here.node))
+        const WorkItem* item = latest_.find(here.node);
+        whole(event, item, report.substr(0, report.find('\n')));
+        if (item)
             for (const std::string& file : item->gate.tests) {
                 const std::string source = files::slurp(ws / file);
                 for (const std::string& title : verdict->passing)
                     if (const auto block = testNamed(source, title)) event.passed.push_back({.file = file, .title = title, .id = block->id});
             }
+        add(std::move(event));
+    }
+    /// The tests of `item` as a whole: what a gate that failed without naming one is about, and what passed when nothing failed.
+    static void whole(HistoryEvent& event, const WorkItem* item, std::string how)
+    {
+        if (!item || (event.name == "fail" && !event.tests.empty())) return;
+        for (const std::string& file : item->gate.tests) (event.name == "fail" ? event.tests : event.passed).push_back({.file = file, .id = file, .message = event.name == "fail" ? how : ""});
+    }
+
+    /// A job of the run has ended: what the pass it was for has left is told, but not before a draft was judged. A gate whose verdict is in no record is told from
+    /// the job's own.
+    void ended(const std::string& jobId, std::uint64_t seq)
+    {
+        const JobRecord* job = jobs_.find(jobId);
+        if (!job || job->spec.workflow != workflow_.id || job->spec.item.empty() || job->spec.attempt < 1) return;
+        const ArtefactPlace here{job->spec.item, static_cast<int>(job->spec.attempt)};
+        if (job->spec.role == "agent" && job->state == JobState::succeeded) return;
+        const auto verdicts = [&] { return std::ranges::count_if(record_.history(artefact::verdict, here), [&](const ArtefactRevision& held) { return toldKeys_.contains(held.key); }); };
+        for (int pass = told_[here.node] + 1; pass < here.pass; ++pass) onePass(here.node, pass);
+        told_[here.node] = std::max(told_[here.node], here.pass);
+        onePass(here.node, here.pass);
+        // A verdict is told by when it was written, which may be before its job ended: this job's is one that no earlier job of the pass ended with.
+        auto& known = judged_[{here.node, here.pass}];
+        const auto now = verdicts();
+        const bool recorded = now > std::exchange(known, now);
+        const auto said = job->spec.role == "gate" || job->spec.role == "regate" ? verdictOf(*job) : std::nullopt;
+        const bool passed = job->state == JobState::succeeded, failed = said && said->outcome == "fail";
+        if (job->spec.role == "agent" && !recorded && !voidsTaskAttempt(*job))
+            add({.kind = "stopped", .node = here.node, .key = std::format("journal/{}", seq), .text = std::string{toString(job->state)}, .pass = here.pass});
+        if (recorded || !(job->spec.role == "gate" || job->spec.role == "regate") || !(passed || failed)) return;
+        HistoryEvent event{.kind = "gate", .node = here.node, .name = passed ? "pass" : "fail", .key = std::format("journal/{}", seq), .pass = here.pass};
+        whole(event, latest_.find(here.node), said && said->cls ? std::string{toString(*said->cls)} : std::string{});
         add(std::move(event));
     }
 
@@ -386,27 +459,40 @@ private:
         // The journal's own reader says what a record holds: what this one added to the workflow is its last.
         const std::size_t decisions = seen_.decisions.size(), requests = seen_.requests.size();
         store_.apply(rec);
-        if (!decision && !raised && !answered) return;
+        jobs_.apply(rec);
         const WorkflowRecord* now = store_.find(workflow_.id);
         if (!now) return;
+        const std::string key = std::format("journal/{}", rec.seq);
+        if (now->plan && std::ranges::contains(kPlanRecords, rec.type)) {
+            textsUntil(isoTime(rec.ts));
+            cardsOf(*now->plan, key);
+        }
+        if (rec.type == "jobSubmitted" && !jobs_.jobs().empty()) {
+            const JobSpec& spec = jobs_.jobs().back().spec;
+            if (spec.workflow == workflow_.id && spec.role == "agent" && !spec.item.empty()) add({.kind = "began", .node = spec.item, .key = key, .pass = static_cast<int>(spec.attempt)});
+        }
+        if (rec.type == "jobFinished") return ended(textOf(rec.body, "id"), rec.seq);
+        if (rec.type == "workflowResumed" && textOf(rec.body, "id") == workflow_.id) return resumed(rec, key);
+        if (!decision && !raised && !answered) return;
         seen_ = *now;
         textsUntil(isoTime(rec.ts));
         if (decision && seen_.decisions.size() > decisions) {
             const DecisionRecord& d = seen_.decisions.back();
-            const std::string why = reasonsOf(d.json);
+            const Said said = saidIn(d.json);
+            const std::string& why = said.reasons;
             passesUntil(d.item, d.attempt);
             if (d.action == "disputed") judgedUntil(isoTime(rec.ts));
             if (redoneForEnhancement(why)) guided();
             else guidedNow_ = false;
-            add({.kind = "decided", .node = d.item, .name = d.action, .key = std::format("journal/{}", rec.seq), .text = why, .pass = d.attempt});
+            add({.kind = "decided", .node = d.item, .name = d.action, .key = key, .text = why, .from = said.from, .note = said.note, .pass = d.attempt});
         } else if (raised && seen_.requests.size() > requests) {
             const RequestRecord& r = seen_.requests.back();
             if (r.attempt > 0) passesUntil(r.from, r.attempt);
-            add({.kind = "requested", .node = r.from, .name = r.kind, .id = r.id, .key = std::format("journal/{}", rec.seq), .pass = r.attempt});
+            add({.kind = "requested", .node = r.from, .name = r.kind, .id = r.id, .key = key, .pass = r.attempt});
         } else if (answered) {
             for (const RequestRecord& r : seen_.requests)
                 if (r.status == "answered" && replied_.insert(r.id).second)
-                    add({.kind = "replied", .node = r.from, .by = r.answeredBy, .id = r.id, .key = std::format("journal/{}", rec.seq), .text = r.answer, .pass = r.attempt, .owners = ownersOf(r.from, r.answer)});
+                    add({.kind = "replied", .node = r.from, .name = r.kind, .by = r.answeredBy, .id = r.id, .key = key, .text = r.answer, .pass = r.attempt, .owners = ownersOf(r.from, r.answer), .to = heedersOf(r)});
         }
     }
 
@@ -418,14 +504,56 @@ private:
         guidance_.pop_front();
     }
 
-    static std::string reasonsOf(const std::string& decisionJson)
+    /// The nodes an answer is told: those the request is about, every node with work of its own when it names none. An answer that ends the run, or that only says that
+    /// the node begins again, is told to nobody.
+    std::vector<std::string> heedersOf(const RequestRecord& r) const
+    {
+        std::vector<std::string> out;
+        if (r.resolution == "stop" || r.answeredBy == "harness" || r.answer.empty() || r.answer == kNodeRetried) return out;
+        for (const WorkItem& item : latest_.items)
+            if (workOf(item) != Work::compose && (r.scope.empty() || std::ranges::contains(r.scope, item.id))) out.push_back(item.id);
+        return out;
+    }
+
+    /// The run goes on, some of its nodes from nothing: an enhancement round that was applied begins here where no accepted work was disputed for it.
+    void resumed(const JournalRecord& rec, const std::string& key)
+    {
+        if (!guidance_.empty() && timeOf(guidance_.front().first) <= isoTime(rec.ts)) guided();
+        guidedNow_ = false;
+        HistoryEvent event{.kind = "restarted", .key = key};
+        try {
+            json::withObject(rec.body, [&](simdjson::ondemand::object& obj) {
+                for (auto field : obj)
+                    if (json::keyOf(field) == "retryNodes") for (auto node : field.value().get_array()) event.to.push_back(json::toString(node.value()));
+            });
+        } catch (const simdjson::simdjson_error&) {}
+        std::erase_if(event.to, [&](const std::string& node) { return !latest_.find(node); });
+        if (event.to.empty()) return;
+        for (const std::string& node : event.to) told_[node] = 0;
+        add(std::move(event));
+    }
+
+    static std::string textOf(const std::string& body, std::string_view name)
     {
         std::string out;
         try {
+            json::withObject(body, [&](simdjson::ondemand::object& obj) { for (auto field : obj) if (json::keyOf(field) == name) out = json::toString(field.value()); });
+        } catch (const simdjson::simdjson_error&) {}
+        return out;
+    }
+
+    /// What a decision says of itself.
+    struct Said { std::string reasons, from, note; };
+    static Said saidIn(const std::string& decisionJson)
+    {
+        Said out;
+        try {
             json::withObject(decisionJson, [&](simdjson::ondemand::object& obj) {
                 for (auto field : obj) {
-                    if (json::keyOf(field) != "reasons") continue;
-                    for (auto reason : field.value().get_array()) out += (out.empty() ? "" : " / ") + json::toString(reason.value());
+                    const std::string key{json::keyOf(field)};
+                    if (key == "reasons") for (auto reason : field.value().get_array()) out.reasons += (out.reasons.empty() ? "" : " / ") + json::toString(reason.value());
+                    else if (key == "note") out.note = json::toString(field.value());
+                    else if (key == "inputs") for (auto input : field.value().get_object()) if (json::keyOf(input) == "from") out.from = json::toString(input.value());
                 }
             });
         } catch (const simdjson::simdjson_error&) {}
@@ -459,6 +587,7 @@ private:
     const WorkflowRecord& workflow_;
     RunArtefacts record_;
     WorkflowStore store_;
+    JobStore jobs_;
     WorkflowRecord seen_;
     Plan latest_;
     std::optional<AcceptedWork> accepted_;   ///< read when it is first asked for
@@ -467,7 +596,9 @@ private:
     std::deque<std::pair<std::string, std::map<std::string, std::string>>> guidance_;
     bool guidedNow_ = false;
     std::map<std::string, int> told_;
-    std::set<std::pair<std::string, int>> early_;   ///< the passes whose first judgement was told
+    std::map<std::pair<std::string, int>, std::ptrdiff_t> judged_;   ///< by node and pass: its verdicts that were told when the last job of the pass ended
+    std::set<std::string> toldKeys_;                    ///< the records that were told
+    std::map<std::string, std::string> standing_;       ///< the content id of each card and design text as it was last told
     std::vector<HistoryEvent> events_;
 };
 
@@ -485,6 +616,11 @@ std::expected<std::vector<HistoryEvent>, std::string> readHistory(const RuntimeP
     for (const WorkflowRecord& workflow : workflows.workflows())
         if (workflow.id == target || fs::weakly_canonical(workflow.spec.sandboxDir, ec) == *folder) return Reader{*folder, workflow}.read(journal->records);
     return std::unexpected("the journal in " + home.journalDir().string() + " records no workflow that was run in " + folder->string() + " (set SUB0SQUAD_HOME to the home it was run from)");
+}
+
+std::expected<std::vector<HistoryEvent>, std::string> readHistory(const fs::path& workflowDir, const WorkflowRecord& workflow, std::span<const JournalRecord> journal)
+{
+    return Reader{workflowDir, workflow}.read(journal);
 }
 
 std::string toNdjson(const std::vector<HistoryEvent>& events)

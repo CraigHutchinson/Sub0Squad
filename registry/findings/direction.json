@@ -1,0 +1,10 @@
+{
+  "schema": "finding-type-1", "name": "direction", "version": 1,
+  "subject": "direction",
+  "raisedBy": ["harness", "owner"],
+  "restsOn": ["card-line", "work"],
+  "holders": ["author", "tests-author", "contract-owner", "owner"],
+  "closedBy": ["asked-work-passed"],
+  "mayAmend": ["card"],
+  "shownAs": "finding/direction"
+}

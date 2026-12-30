@@ -25,7 +25,7 @@
 namespace sub0squad::agent {
 
 /// Who asks: the roles that may ask today. A role is added here with its line in `kAskers` and what it is not shown in `kContextRules`.
-enum class ContextRole { author, tester, reviewer, planner, validator, planReviewer, cardAuthor };
+enum class ContextRole { author, tester, reviewer, planner, validator, planReviewer, cardAuthor, architect, referee, arbitrator };
 /// The role of the worker of a node.
 [[nodiscard]] ContextRole workerRole(Work work);
 
@@ -39,6 +39,9 @@ inline constexpr Asker kAskers[] = {
     {ContextRole::validator, "validator", "settle it from the Request and the Design Brief"},
     {ContextRole::planReviewer, "plan reviewer", "say so in a FINDING line of your review, on the item that needs it"},
     {ContextRole::cardAuthor, "card author", "ask its owner on a line of its own beside your cards, `MISSING | <module id> | <name, meaning and unit>`, and go on under that name"},
+    {ContextRole::architect, "architect", "decide it in the answer you give, and say there what you decided"},
+    {ContextRole::referee, "referee", "say so in the \"why\" of your ruling"},
+    {ContextRole::arbitrator, "arbitrator", "say so in your reasons"},
 };
 [[nodiscard]] const Asker& askerOf(ContextRole role);
 
@@ -106,8 +109,6 @@ inline constexpr NotMounted kNotMounted[] = {
     {artefact::scope.kind, "given to a reviewer by the process's scope setting, which a read would go round"},
     {artefact::contract.kind, "what was decided is in the card"},
     {artefact::enhancement.kind, "kept for later: no part of the work in hand"},
-    {artefact::dispute.kind, "given whole to the pass it waits for"},
-    {artefact::disputeGiven.kind, "given whole to its pass, and to those who judge it"},
     {artefact::repairGuidance.kind, "given whole to the pass it is for"},
     {artefact::strategy.kind, "how the harness goes on with a node, not what the node must do"},
 };
@@ -179,6 +180,9 @@ public:
     [[nodiscard]] Found find(const ReadRequest& request, const ProjectTexts& own, std::size_t room) const;
     /// What a canvas worker's view of the project is made of (`ContextMount::inView`), as this reader may see it. `starting`: with the files the project starts with.
     [[nodiscard]] ProjectTexts view(bool starting = true) const;
+    /// Every path this reader may be shown, whichever mount it is in, as `find` would show it whole: for a worker that opens files and is not answered. What a rule
+    /// keeps from it is left out; the catalogue is not files.
+    [[nodiscard]] ProjectTexts everything() const;
     /// One line for each mount that holds something and is not in the view: what may be asked for beside the project's files.
     /// `all`: the mounts of the view too, for a role that is given no view.
     [[nodiscard]] std::string index(bool all = false) const;
@@ -193,7 +197,11 @@ private:
     [[nodiscard]] const ContextRule* ruleFor(const Entry& entry) const;
     /// The path `asked` means: itself where there is such a file, else the only file of the project that ends in it; "" when there is none, or two.
     [[nodiscard]] std::string pathOf(const std::string& asked, const ProjectTexts& own) const;
+    /// What a judged pass left, by its paths under `@passes/<item>/p<n>/`; nothing of one that is still being written.
+    [[nodiscard]] std::vector<Entry> passEntries(const std::string& item, int pass) const;
     [[nodiscard]] std::optional<Entry> ofPass(std::string_view path) const;
+    /// Adds what the reader may see of an entry whole, if anything.
+    void shownIn(ProjectTexts& out, const Entry& entry) const;
     [[nodiscard]] Found answer(ReadRequest asked, const Entry& entry, std::size_t room) const;
     [[nodiscard]] Found missing(const ReadRequest& asked, const ProjectTexts& own) const;
 

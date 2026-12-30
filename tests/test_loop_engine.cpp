@@ -589,8 +589,7 @@ int main()
         s.finishJob(ids[0], JobState::succeeded, "{\"code\":0,\"result\":{\"decision\":\"revised\",\"answer\":\"renamed\"}}");
         s.run(s.step());
         acts = s.step();
-        CHECK(std::ranges::any_of(acts, [](const WorkflowAction& a) { return a.kind == WorkflowAction::Kind::writeDispute && a.item == "t"; }));
-        CHECK(hasDecision(acts, "disputed") && hasDecision(acts, "sendBackTests"));
+        CHECK(decisionOf(acts, "disputed") && decisionOf(acts, "disputed")->item == "t" && decisionOf(acts, "disputed")->decisionJson.contains("contract these tests check was revised"));
         CHECK(std::ranges::none_of(acts, [](const WorkflowAction& a) { return a.kind == WorkflowAction::Kind::startJob && a.job.item == "a"; }));
         s.run(acts);
         acts = s.step();
@@ -630,9 +629,8 @@ int main()
         s.finishJob(ids[0], JobState::succeeded, "{\"code\":0,\"result\":{\"decision\":\"revised\",\"answer\":\"renamed\"}}");
         s.run(s.step());
         acts = s.step();
-        CHECK(std::ranges::any_of(acts, [](const WorkflowAction& a) { return a.kind == WorkflowAction::Kind::writeDispute && a.item == "t"; }));
         for (const char* tests : {"t", "u"})
-            CHECK(std::ranges::any_of(acts, [&](const WorkflowAction& x) { return x.kind == WorkflowAction::Kind::writeDispute && x.item == tests; }));
+            CHECK(std::ranges::any_of(acts, [&](const WorkflowAction& x) { return x.decisionAction == "disputed" && x.item == tests; }));
     }
     {   // 12.12: a card the envelope cannot hold (estimate times the factor over the node's tokens) is asked of the parent before any author job
         SCENARIO("loop-budget-too-small");
@@ -1051,7 +1049,7 @@ int main()
         CHECK_EQ(std::ranges::count(wf.decisions, std::string{"disputed"}, &DecisionRecord::action), 1);
         CHECK(onlyTestsActed(wf) && wf.state != WorkflowState::failed);
     }
-    {   // tests rewritten once more that still ask it end the item
+    {   // tests written again that still ask it end the item: their author has had its say
         SCENARIO("loop-check-fault-stays");
         Sim s = startSim();
         s.rawGates = true;
@@ -1060,7 +1058,7 @@ int main()
             return j.spec.item == "a" ? outsideExit({{"tests/t.test.mjs"}, {"t"}, {}, false, "1 of 2 tests failed", true}) : std::string{};
         });
         const WorkflowRecord& wf = *s.wfs.find("w-000001");
-        CHECK_EQ(authored.at("t"), 3);
+        CHECK_EQ(authored.at("t"), 2);
         CHECK(onlyTestsActed(wf) && wf.state == WorkflowState::failed);
     }
     {   // A worker's concern of any kind that names the failing test disputes it (calc-haiku-full-18: filed as `missing`, and the worker was retried).

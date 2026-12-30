@@ -159,6 +159,21 @@ int main()
         CHECK(scope.find({"src/a.js", 0, 0, {}}, {}, kRoom).text.contains(kSecret));   // built on, and judged by another's tests
         CHECK(!scope.view().at("src/b.js").contains(kSecret));
     }
+    {   // Laid out as files, every role has what it may ask for and nothing else: drafts and records of every judged pass, none of what a rule keeps from it.
+        for (const auto& asker : agent::kAskers) {
+            const ContextScope scope = open(asker.role);
+            const ProjectTexts all = scope.everything();
+            for (const auto& [path, text] : scope.view()) CHECK(all.contains(path) && all.at(path) == text);
+            for (const auto& [path, text] : all) {
+                const auto got = scope.find({path, 0, 0, {}}, {}, kRoom);
+                CHECK((got.how == Answered::text || got.how == Answered::names) && got.text.contains(kSecret) == text.contains(kSecret));
+            }
+            for (const std::string path : {"@passes/dev-a/p1/gate.txt", "@passes/dev-a/p1/concerns.md", "@passes/dev-a/p1/findings.md"})
+                CHECK_EQ(all.contains(path), scope.find({path, 0, 0, {}}, {}, kRoom).how != Answered::denied);
+            CHECK(all.contains("@passes/dev-b/p1/out/src/b.js") && all.contains("@plan/dev-c.md"));
+        }
+        CHECK(!open(ContextRole::tester).everything().at("@passes/dev-b/p1/out/src/b.js").contains(kSecret));
+    }
     {   // An author reads what it is built with, and only the names of the rest, in accepted work and in drafts; a judge of the whole reads everything.
         const auto other = ContextScope::open(d, &plan, {ContextRole::author, "dev-c", 1});
         CHECK(other.find({"src/a.js", 0, 0, {}}, {}, kRoom).how == Answered::names);

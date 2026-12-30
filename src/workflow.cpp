@@ -449,7 +449,13 @@ void WorkflowStore::apply(const JournalRecord& rec)
     else if (rec.type == "workflowPlanAmended") { if (auto p = Plan::fromJson(planJson)) { w->plan = std::move(*p); w->amendedItems.push_back(item); } }
     else if (rec.type == "workflowPlanWaits") { if (auto p = Plan::fromJson(planJson)) w->plan = std::move(*p); }
     else if (rec.type == "workflowContractRevised") {
-        if (auto p = Plan::fromJson(planJson)) { w->plan = std::move(*p); w->revisions.push_back({node, static_cast<int>(rev), reason, by, rec.seq}); }
+        if (auto p = Plan::fromJson(planJson)) {
+            w->revisions.push_back({node, static_cast<int>(rev), reason, by, rec.seq});
+            for (const WorkItem& item : p->items)   // and whatever took a revision with it (`revisedPlan`)
+                if (const WorkItem* was = w->plan ? w->plan->find(item.id) : nullptr; was && item.id != node && item.rev > was->rev)
+                    w->revisions.push_back({item.id, item.rev, reason, by, rec.seq});
+            w->plan = std::move(*p);
+        }
     }
     else if (rec.type == "workflowAmendRejected") w->rejectedAmends.insert(item + "#" + std::to_string(attempt));
     else if (rec.type == "workflowAwaitingPlan") { w->state = WorkflowState::awaitingPlan; w->awaitedPlan = true; w->note = "needs a plan: see " + note; }
@@ -507,11 +513,9 @@ const char* kindName(WorkflowAction::Kind k)
         case WorkflowAction::Kind::cancelJob: return "cancelJob";
         case WorkflowAction::Kind::finish: return "finish";
         case WorkflowAction::Kind::amendPlan: return "amendPlan";
-        case WorkflowAction::Kind::writeDispute: return "writeDispute";
         case WorkflowAction::Kind::sendDown: return "sendDown";
         case WorkflowAction::Kind::raiseRequest: return "raiseRequest";
         case WorkflowAction::Kind::answerRequest: return "answerRequest";
-        case WorkflowAction::Kind::settleRequest: return "settleRequest";
         case WorkflowAction::Kind::setStrategy: return "setStrategy";
         case WorkflowAction::Kind::settleBrief: return "settleBrief";
         case WorkflowAction::Kind::reviseContract: return "reviseContract";
@@ -529,8 +533,7 @@ std::string WorkflowAction::toJson() const
     switch (kind) {
         case Kind::startJob: w.kvRaw("job", job.toJson()); break;
         case Kind::loadPlan: break;
-        case Kind::answerRequest:
-        case Kind::settleRequest: w.kv("rid", request.id).kv("answer", request.answer); break;
+        case Kind::answerRequest: w.kv("rid", request.id).kv("answer", request.answer); break;
         case Kind::recordDecision:
             w.kv("item", item).kv("attempt", attempt).kv("action", decisionAction).kv("tier", decisionTier);
             if (!decisionJson.empty()) w.kvRaw("decision", decisionJson);
@@ -538,7 +541,6 @@ std::string WorkflowAction::toJson() const
         case Kind::cancelJob: w.kv("jobId", jobId); break;
         case Kind::finish: w.kv("state", toString(finalState)).kv("note", note); break;
         case Kind::amendPlan: w.kv("item", item).kv("attempt", attempt); break;
-        case Kind::writeDispute: w.kv("item", item).kv("from", fromItem).kv("attempt", attempt); break;
         case Kind::sendDown: w.kv("item", item).kv("attempt", attempt); break;
         case Kind::reviseContract: w.kv("item", item).kv("attempt", attempt); break;
         case Kind::addWaits: w.kv("item", item).kv("waits", note); break;

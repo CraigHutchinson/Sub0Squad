@@ -67,6 +67,28 @@ int main()
         CHECK_EQ(slurp(attemptDir(d, 1) / "gate.txt"), before);
         CHECK_EQ(kitGateCode({"--workflow-dir", d.string(), "--item", kItem, "--attempt", "2"}), 0);
     }
+    {   // Findings of a pass before the draft's were its brief, and it is their answer: it is handed on. Findings on the draft itself ask for a change.
+        for (const int reviewed : {1, 2}) {
+            const fs::path d = workflow("last-verdict-reviewed");
+            const std::string tests = acceptedText(d, "test-engine", kTests).value_or("");
+            failedAttempt(d, 1, wrong);
+            acceptTests(d, withCase(tests, "test_wrong_expectation", "self.assertEqual(1, 2)"));
+            failedAttempt(d, 2, right);
+            acceptTests(d, withCase(tests, "test_added_since", "self.assertEqual(1, 1)"));
+            Review review;
+            review.node = kItem;
+            review.pass = reviewed;
+            review.verdict = "revise";
+            review.reviewer = "reviewer:test";
+            Finding finding;
+            finding.id = "f1"; finding.text = "a wrong name"; finding.question = Question::wrong; finding.trace = "contract"; finding.value = 2; finding.proposed = Disposition::now;
+            review.findings = {finding};
+            recorded::put(attemptDir(d, reviewed) / "review.json", toJson(review));
+            fake::Engine engine({{fileBlock(right)}, {fileBlock(right)}, {fileBlock(right)}});
+            CHECK_EQ(runLlmAgent(agentArgs(d, engine, 3)), 0);
+            CHECK_EQ(engine.requestCount() == 0, reviewed == 1);
+        }
+    }
     {   // One that still fails is told what the tests as they are now find, and nothing of the old failure.
         const fs::path d = workflow("last-verdict-judged-again");
         const std::string tests = acceptedText(d, "test-engine", kTests).value_or("");
@@ -90,7 +112,7 @@ int main()
         acceptTests(d, withCase(tests, "test_wrong_expectation", "self.assertEqual(1, 2)"));
         failedAttempt(d, 1, right);
         acceptTests(d, tests);
-        recorded::put(d / "nodes" / kItem / "dispute.txt", "Name the error in the message.\n");
+        recorded::ask(d, kItem, "Name the error in the message.\n");
         fake::Engine engine({{fileBlock(right)}});
         CHECK_EQ(runLlmAgent(agentArgs(d, engine, 2)), 0);
         const auto rq = engine.requests();

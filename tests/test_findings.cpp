@@ -17,7 +17,7 @@ namespace {
 
 const Mark kTest{MarkKind::testId, "abc"};
 const Mark kReplaced{MarkKind::testId, "def"};
-const std::vector<Mark> kMatter{kTest, {MarkKind::statement, "n a1 wrong"}, {MarkKind::span, "as the card says"}, {MarkKind::planRule, "card-budget | dev-a |"}};   // a subject for every kind of evidence
+const std::vector<Mark> kMatter{kTest, {MarkKind::statement, "n a1 wrong"}, {MarkKind::span, "as the card says"}, {MarkKind::planRule, "card-budget | dev-a |"}, {MarkKind::direction, "journal/7 dev-a"}};   // a subject for every kind of evidence
 
 /// The subject `evidence` is about, of a matter raised with `kMatter` as the finding `F1`.
 Mark subjectOf(const EvidenceWord& evidence) { return evidence.whole ? markOf("F1") : *std::ranges::find(kMatter, evidence.about, &Mark::kind); }
@@ -482,6 +482,7 @@ void takenBack(const FindingType& type)
 {
     const Actor holder{type.holders.front(), "n"};
     for (const std::string& role : findingWords().raisers) {
+        if (isJudge(role) && std::ranges::contains(type.holders, role)) continue;   // the owner says there is no fault as a judge of it (`withdrawn`)
         const Actor raiser{role, "n"};
         const bool measures = std::ranges::any_of(type.closedBy, [&](const std::string& name) { return evidenceWord(name)->shownBy == role; });
         const auto takeBack = [&](Told& t, const Actor& by) { return invariant(t.tell(FindingEvent::withdraw, by)); };

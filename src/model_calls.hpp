@@ -90,6 +90,10 @@ public:
     /// The role has returned: a job run after it asks afresh, unless a call was lost.
     ~ModelCalls();
 
+    /// How a request reaches an engine; empty: over HTTP. For a role that is run against an engine of its own (`ForkOptions::chat`): set before the first call.
+    using Transport = std::function<std::expected<ChatResult, std::string>(const EngineProfile&, const std::vector<ChatMessage>&, int maxTokens, int timeoutSec, const StreamGuard& guard)>;
+    void through(Transport transport) { transport_ = std::move(transport); }
+
     /// One completion. With harness diagnostics on (harness_diagnostics.hpp), the call is asked for harness reports, which are taken out of the reply
     /// before it is returned and recorded with the run, as is a reply cut off at its limit. After a job of the same writer lost a call to the engine, or was killed with a hosted call made, a request identical to one already answered gets that answer without a call.
     /// `also` sees the stream beside the live feed; `guard` may cancel it.
@@ -120,6 +124,7 @@ private:
     /// Marks the job open before its first hosted call; under `mutex_`.
     void open();
 
+    Transport transport_;
     std::filesystem::path storeDir_;
     std::string document_;
     std::unique_ptr<RunStoreWriter> writer_;

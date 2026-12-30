@@ -221,7 +221,7 @@ int main()
         acts = r.step();                                                         // rejected division = failed attempt 3: reviseTests
         CHECK(acts.size() >= 2 && acts[0].decisionAction == "reviseTests");
         bool dispute = false;
-        for (const auto& act : acts) if (act.kind == WorkflowAction::Kind::writeDispute && act.item == "t" && act.fromItem == "a") dispute = true;
+        for (const auto& act : acts) if (act.decisionAction == "disputed" && act.item == "t" && act.decisionJson.contains("\"from\":\"a\"")) dispute = true;
         CHECK(dispute);
         r.run(acts);
         // the tester item t is re-run (no longer accepted), then a continues with a fresh attempt

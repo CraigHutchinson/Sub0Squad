@@ -4,7 +4,9 @@
 
 #include "sub0squad/kit.hpp"
 #include "sub0squad/plan.hpp"
+#include "sub0squad/review.hpp"
 
+#include <expected>
 #include <filesystem>
 #include <map>
 #include <set>
@@ -25,6 +27,13 @@ namespace sub0squad {
 [[nodiscard]] std::string testsContract(const WorkItem& developer, const std::string& testFile);
 /// Whether `test`'s card carries a contract `testsContract` wrote for `developer`, as that contract is now or as it was before a revision.
 [[nodiscard]] bool carriesContractOf(const WorkItem& test, const WorkItem& developer);
+
+/// `plan` with `change` made to its item `node`: the one way a contract changes, for the daemon and for whoever checks a revision before it is taken. The item
+/// takes the fields and the next revision (`revisedItem`), and every card takes the amended lines. The tests the item is graded by carry its contract, so their
+/// cards carry the new one, and when what is asked of the item changed (its goal, contract, acceptance or examples) they take the next revision too, which
+/// reopens them: tests written to a contract that is no longer in force fail right work. Not with `testsRuled`: a judge that amended a line both cards state has
+/// ruled on the tests themselves. Refused with the reason of `revisedItem`; the caller validates the plan.
+[[nodiscard]] std::expected<Plan, std::string> revisedPlan(const Plan& plan, std::string_view node, const ContractChange& change, bool testsRuled = false);
 
 /// The test paths visible to an architect choosing a flexible division: originally reachable, same-kit, accepted dependency files and immutable given tests,
 /// pinned to their owner, contract revision, accepted pass and content. The architect records this JSON alongside the proposed fragment.

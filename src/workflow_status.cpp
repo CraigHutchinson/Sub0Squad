@@ -1,3 +1,4 @@
+#include "sub0squad/work_findings.hpp"
 #include "sub0squad/workflow_status.hpp"
 #include "sub0squad/run_artefacts.hpp"
 #include "sub0squad/paths.hpp"

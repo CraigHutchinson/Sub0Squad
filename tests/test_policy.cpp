@@ -46,9 +46,9 @@ int main()
         c.localAttempts = 2; c.nearPass = false;   // not a near pass: the ladder starts at decompose
         CHECK(decide(c).action == Action::decompose);
         // Repeated identical failure (exit 5): routes to reviseTests first, and if already revised, skips decompose (dividing cannot fix a disputed test) and moves to rearchitect.
-        c.repeatedFailure = true; c.hasTestDep = true; c.reviseTried = false;
+        c.repeatedFailure = true; c.hasTestDep = true;
         CHECK(decide(c).action == Action::reviseTests);
-        c.reviseTried = true;
+        c.mayAskTests = false;
         CHECK(decide(c).action == Action::rearchitect);
     }
     { // Row 44: only a developer's item is ever divided. A tester that fails goes retry, then the card is rewritten, then escalation or fail.
@@ -108,7 +108,7 @@ int main()
     { // Repeated identical failure: the tests are sent back at once, once; afterwards the ordinary ladder applies.
         DecisionContext c; c.workflow = "w"; c.item = "lexer"; c.attempt = 2; c.localAttempts = 2; c.failedRole = "gate"; c.hasTestDep = true; c.repeatedFailure = true; c.nearPass = true; c.totalAttempts = 2;
         CHECK(decide(c).action == Action::reviseTests);
-        c.reviseTried = true;
+        c.mayAskTests = false;
         CHECK(decide(c).action != Action::reviseTests);
     }
     { // The 35B run of 2026-11-17 (w-000001, dev-engine): every attempt failed before its tests ran (a compile error, an interface
@@ -139,7 +139,7 @@ int main()
         std::vector<Move> adaptive = allMoves();
         adaptive.insert(std::find(adaptive.begin(), adaptive.end(), Move::reviseTests), Move::repairNearPass);
         CHECK(decide(c, adaptive).action == Action::reviseTests);
-        c.reviseTried = true;
+        c.mayAskTests = false;
         CHECK(decide(c, adaptive).action == Action::rearchitect);
         c.rearchitectTried = true;
         CHECK(decide(c, adaptive).action == Action::retry);   // nothing left to try: the remaining passes repair
@@ -158,11 +158,11 @@ int main()
         c.repeatedFailure = false;
         c.concernDisputesTests = true;   // its author said which test is wrong and why (calc-haiku-11): that goes to the tests' owner at once, and thinking stays for after
         CHECK(decide(c).action == Action::reviseTests);
-        c.reviseTried = true;
+        c.mayAskTests = false;   // their author had its say on what is known
         CHECK(decide(c).action == Action::think);
-        c.testsRewritten = true;   // the tests were written again since: a fault in the new ones is heard too
-        CHECK(decide(c).action == Action::reviseTests && toJson(c, decide(c)).contains("\"testsRewritten\":true"));
-        c.concernDisputesTests = c.reviseTried = c.testsRewritten = false;
+        c.mayAskTests = true;    // something it rests on has changed since
+        CHECK(decide(c).action == Action::reviseTests && toJson(c, decide(c)).contains("\"mayAskTests\":true"));
+        c.concernDisputesTests = false;
         c.localAttempts = 3; c.thinkTried = true;   // thought once: the near-pass allowance, then the ordinary ladder
         CHECK(decide(c).action == Action::retry);
         c.localAttempts = 4;
@@ -194,7 +194,7 @@ int main()
     }
     { // The frontier stub is only used when it has a reference; a repeated failure disputes the tests only when it is a near pass.
         DecisionContext c; c.workflow = "w"; c.item = "lexer"; c.attempt = 6; c.localAttempts = 2; c.failedRole = "gate"; c.totalAttempts = 6;
-        c.decomposeTried = c.reviseTried = c.rearchitectTried = true; c.splittable = true;
+        c.decomposeTried = c.rearchitectTried = true; c.mayAskTests = false; c.splittable = true;
         CHECK(decide(c).action == Action::escalate);
         c.frontierHasReference = false;
         CHECK(decide(c).action == Action::fail);
@@ -236,8 +236,8 @@ int main()
         using Flag = bool DecisionContext::*;
         const Flag flags[] = {&DecisionContext::splittable, &DecisionContext::hasTestDep, &DecisionContext::concernDisputesTests, &DecisionContext::repeatedFailure, &DecisionContext::oversize,
                               &DecisionContext::frontierHasReference, &DecisionContext::interfaceGap, &DecisionContext::nearPass, &DecisionContext::stuckNearPass, &DecisionContext::thinkTried,
-                              &DecisionContext::unacceptedSection, &DecisionContext::unacceptedBefore, &DecisionContext::decomposeTried, &DecisionContext::reviseTried,
-                              &DecisionContext::testsRewritten, &DecisionContext::rearchitectTried, &DecisionContext::testsNeverFailed, &DecisionContext::testsAllPass, &DecisionContext::divideBySections, &DecisionContext::sectionsTried, &DecisionContext::forked};
+                              &DecisionContext::unacceptedSection, &DecisionContext::unacceptedBefore, &DecisionContext::decomposeTried, &DecisionContext::mayAskTests,
+                              &DecisionContext::rearchitectTried, &DecisionContext::testsNeverFailed, &DecisionContext::testsAllPass, &DecisionContext::divideBySections, &DecisionContext::sectionsTried, &DecisionContext::forked};
         struct Rung { std::initializer_list<std::string_view> moves; Action action; };
         const Rung rungs[] = {{{"divide-if-oversize", "divide"}, Action::decompose}, {{"sections-if-oversize", "sections"}, Action::sections},
                               {{"tests-disputed", "tests-repeat", "revise-tests"}, Action::reviseTests}, {{"interface-gap", "rearchitect"}, Action::rearchitect},

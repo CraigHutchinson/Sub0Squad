@@ -1,9 +1,9 @@
 48 statements by models: 31 matters, 17 repeats; 1 more of kinds no type covers yet
 4 more matters only a gate raised
 12 hand-offs: 9 came back, 6 of them from a holder that had it before
-23 turns within a loop (work tried again, findings taken, cards revised): 4 with nothing changed since the last answer
+26 turns within a loop (work tried again, findings taken, cards revised): 4 with nothing changed since the last answer
 11 requests answered: 9 closed by the harness with no evidence
-19 matters that ask for work are open at the end, 0 of them with nobody left to ask
+22 matters that ask for work are open at the end, 0 of them with nobody left to ask
 4 were closed on evidence: failing-test 4; 1 are ruled on and wait for it
 
 The first hand-off each invariant refuses, by finding:

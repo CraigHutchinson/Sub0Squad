@@ -1,6 +1,7 @@
 #include "sub0squad/run_record.hpp"
 #include "sub0squad/run_artefacts.hpp"
 #include "sub0squad/division.hpp"
+#include "sub0squad/brief_amend.hpp"
 #include "sub0squad/node.hpp"
 #include "sub0squad/kit_snapshot.hpp"
 #include "sub0squad/paths.hpp"
@@ -32,6 +33,29 @@ bool carriesContractOf(const WorkItem& test, const WorkItem& developer)
     std::string head = testsContract(unsaid, test.files.front());
     head.erase(head.find_last_not_of(" \r\n") + 1);
     return test.card.contract.starts_with(head);
+}
+
+std::expected<Plan, std::string> revisedPlan(const Plan& plan, std::string_view node, const ContractChange& change, bool testsRuled)
+{
+    const WorkItem* before = plan.find(node);
+    if (!before) return std::unexpected("no such node: '" + std::string{node} + "'");
+    const auto revised = revisedItem(*before, change.changes);
+    if (!revised) return std::unexpected(revised.error());
+    Plan next = plan;
+    const auto isTests = [&](const WorkItem& item) { return workOf(item) == Work::tests && std::ranges::contains(revised->deps, item.id); };
+    for (WorkItem& item : next.items) {
+        if (item.id == node) { item = *revised; continue; }
+        if (!isTests(item)) continue;
+        const std::string& old = before->card.contract;
+        if (const auto at = old.empty() ? std::string::npos : item.card.contract.find(old); at != std::string::npos) item.card.contract.replace(at, old.size(), revised->card.contract);
+        if (item.card.examples == before->card.examples) item.card.examples = revised->card.examples;
+    }
+    amendCards(next, change.amends);   // a rule that cannot hold is put right on every card that states it
+    const WorkItem& now = *next.find(node);
+    const bool asksOtherwise = now.goal != before->goal || now.card.contract != before->card.contract || now.card.acceptance != before->card.acceptance || now.card.examples != before->card.examples;
+    if (asksOtherwise && !testsRuled)
+        for (WorkItem& item : next.items) if (isTests(item)) ++item.rev;
+    return next;
 }
 
 std::vector<std::string> completeDivision(Plan& fragment, const WorkItem& parent, const KitManifest* kit)

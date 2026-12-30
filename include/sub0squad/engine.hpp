@@ -21,6 +21,11 @@
 
 namespace sub0squad {
 
+/// The window taken of a command-line worker's engine whose profile does not state one (`ctx=`): these are hosted models.
+inline constexpr int kHostedWindow = 65536;
+/// The room kept for such a worker's reply when the profile does not state its limit (`reply=`).
+inline constexpr int kHostedReply = 24000;
+
 struct EngineProfile
 {
     std::string name;                 ///< e.g. "qwen3-6" or "qwen27-iq1s"

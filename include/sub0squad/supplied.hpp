@@ -66,6 +66,9 @@ inline constexpr std::size_t kSuppliedWholeAt = 400;
 /// are reduced to their names, then to a count that says how to open the file, until the view fits.
 [[nodiscard]] std::string suppliedView(const KitManifest& kit, SuppliedDetail detail, std::size_t room = 0);
 
+/// What the file at `path` offers to whoever builds on it: each name with its signature and first doc line, a line each. "" for a language that is not read.
+[[nodiscard]] std::string interfaceView(const std::string& path, const std::string& text);
+
 /// What the script at `path` offers, read as a supplied script is: its exports, and the members of what an exported function returns.
 [[nodiscard]] std::vector<SuppliedMember> scriptInterface(const std::string& path, const std::string& text);
 

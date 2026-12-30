@@ -113,6 +113,12 @@ void ContextDesk::unserved(const std::vector<ReadRequest>& requests, const Askin
     for (std::size_t n = 0; n < requests.size(); ++n) record(recordKey(asking, n), asking, requests[n], "unserved", nullptr);
 }
 
+void ContextDesk::opened(const std::string& path, const std::string& call)
+{
+    const ChatResult none;
+    record(std::string{kLayer} + "/" + call + "/opened/" + path, {call, none}, {path, 0, 0, {}}, "opened", nullptr);
+}
+
 std::string ContextDesk::recordKey(const Asking& asking, std::size_t n) const
 {
     // The reply is part of it: a role may answer the same call twice in different words, and only the reply that was given again gets the same answers.

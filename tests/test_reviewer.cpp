@@ -726,7 +726,7 @@ int main()
             put(passDir(d, 1) / "out" / "calc/engine.py", whole);
             put(passDir(d, 1) / "review.json", before);
         }
-        {   // why a pass was sent back is told to whoever reviews it or a later one, not an earlier (calc-haiku-full-21: the reviewer asked for the disputed line back)
+        {   // why a pass was sent back is told to whoever reviews it (calc-haiku-full-21: the reviewer asked for the disputed line back)
             const std::string before = slurp(passDir(d, 1) / "review.json");
             const auto promptOf = [&] {
                 fake::Engine engine({{good}});
@@ -734,11 +734,10 @@ int main()
                 const auto rq = engine.requests();
                 return rq.empty() ? std::string{} : rq[0].last();
             };
-            recorded::put(passDir(d, 2) / "dispute.txt", "a later pass\n");
             CHECK(!has(promptOf(), "# Why this work was changed"));
-            recorded::put(passDir(d, 1) / "dispute.txt", "no one can type 1,5 there\n");
+            recorded::ask(d, kItem, "no one can type 1,5 there\n");
             const std::string told = promptOf();
-            CHECK(has(told, "# Why this work was changed\nPass 1 of this work was sent back") && has(told, "no one can type 1,5 there"));
+            CHECK(has(told, "# Why this work was changed\nThis work was sent back") && has(told, "no one can type 1,5 there"));
             put(passDir(d, 1) / "review.json", before);
         }
         {   // a malformed reply is sent back once, with the reason, and then the review is written
@@ -941,6 +940,25 @@ int main()
             const auto rq = engine.requests();
             CHECK(rq.size() == 2 && has(rq[1].last(), "writes src/page.js, and by its card index.html loads other scripts only"));
             recorded::put(d / "plan.json", stood);
+        }
+        {   // It may read more of the run before it answers, when the process lets every role ask; else a reply that only asks is one it must give again.
+            const auto ask = [&](const char* mode, const char* question, const std::string& answer, std::vector<std::string> extra) {
+                fake::Engine engine({{"=== READ: @plan/test-engine.md ===\n"}, {answer}});
+                std::vector<std::string> args = {"--mode", mode, "--workflow-dir", d.string(), "--item", kItem, "--attempt", "2", "--engine", engine.profile(), "--timeout", "30"};
+                if (*question) args.insert(args.end(), {"--question", question});
+                args.insert(args.end(), extra.begin(), extra.end());
+                CHECK_EQ(asJob(d, result, [&] { return runLlmArchitect(args); }), 0);
+                return engine.requests();
+            };
+            const std::string settled = "{\"decision\":\"continue\",\"reasons\":[\"one more pass\"]}";
+            CHECK(withdrawArtefact(d, artefact::contract, {kItem, 2}, "test", "asked again").has_value());
+            const auto changed = ask("revise", "", revise, {"--context", "ask=all"});
+            CHECK(changed.size() == 2 && has(changed[0].all(), "Reading More Of The Run") && has(changed[0].all(), "decide it in the answer you give"));
+            CHECK(changed.size() == 2 && has(changed[1].last(), "@plan/test-engine.md: read only") && has(changed[1].last(), "Now give the JSON object"));
+            const auto ruled = ask("arbitrate", "ceiling", settled, {"--context", "ask=all"});
+            CHECK(ruled.size() == 2 && has(ruled[0].all(), "say so in your reasons") && has(ruled[1].last(), "@plan/test-engine.md: read only"));
+            const auto plain = ask("arbitrate", "ceiling", settled, {});
+            CHECK(plain.size() == 2 && !has(plain[0].all(), "Reading More Of The Run") && !has(plain[1].last(), "@plan/test-engine.md: read only"));
         }
         {   // no request, no job
             fake::Engine engine({{revise}});

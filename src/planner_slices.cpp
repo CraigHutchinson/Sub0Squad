@@ -363,7 +363,7 @@ std::set<std::string> modulesToReview(const Plan& reviewed, const Plan& now, con
 PlanReading readingOf(const PlanningRun& run, const Plan& plan, std::string system, int round)
 {
     PlanReading out{.system = std::move(system)};
-    if (!run.context.plannersAsk()) return out;
+    if (!run.context.everyRoleAsks()) return out;
     out.desk.emplace(agent::ContextScope::open(run.dir, &plan, {.role = agent::ContextRole::planReviewer, .pass = round}), *run.runStore, run.storeDir);
     out.system += "\n" + agent::howToAsk(out.desk->scope());
     return out;

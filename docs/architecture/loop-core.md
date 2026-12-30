@@ -754,7 +754,7 @@ the processes differ in root steps, executors and moves, and every other setting
 | `budget-spent` | `totalAttempts >= maxTotalAttempts`: `fail` | (always present) |
 | `think-if-stuck` | stuck near pass, think not tried: `think` | `allow.thinkFirst` |
 | `resume-section` | unaccepted section, think not tried: `retry`, or `think` when the attempt before also left one | `allow.thinkFirst` |
-| `tests-disputed` | a concern disputes the tests (`wrong` or `contradictory` naming a test file, or any kind naming a failing test): `reviseTests`, once, and once more over tests rewritten since; the tester's `dispute.txt` quotes every concern of the producer that names the tester's files or id (`concernsNaming`) | `allow.reviseTests` |
+| `tests-disputed` | a concern disputes the tests (`wrong` or `contradictory` naming a test file, or any kind naming a failing test): `reviseTests`, while the finding may still be asked of its tests' author (`mayAskTests`, [findings](findings.md)); the tester is told the failures and every concern of the producer about them | `allow.reviseTests` |
 | `tests-repeat` | the same failures again: `reviseTests` | `allow.reviseTests` |
 | `interface-gap` | a missing name: `rearchitect` | `allow.rearchitect` |
 | `sections-if-oversize` | oversize, divides by sections: `sections` | `allow.sections` |

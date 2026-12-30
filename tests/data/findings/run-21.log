@@ -13,7 +13,7 @@ Matters raised again or handed on:
   F1 plan [open] The Brief names the entry script `main.js` while the plan, scaffold and index.html use `src/app-wire.js`; the Brief must name one file.
     said s1 r1 plan-reviewer
     said s9 r2 plan-reviewer
-  F77 failing-test [open] "a decimal typed with a comma is reported as bad input when the browser delivers it" fails: S0Q-MISUSE: page.fill: the number field #first keeps "15" of "1,5": no one can type that text into it
+  F82 failing-test [open] "a decimal typed with a comma is reported as bad input when the browser delivers it" fails: S0Q-MISUSE: page.fill: the number field #first keeps "15" of "1,5": no one can type that text into it
     asked test-app-wire/p4 tests-author:test-app-wire (tests sent back), came back
 
 Possibly the same (alike in words, not joined):

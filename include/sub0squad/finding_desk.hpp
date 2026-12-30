@@ -5,7 +5,8 @@
 /// answered, and it tells its steps again without asking whether they were told: a step has a name (`cause`), and one that is on record is not told twice.
 ///
 /// Findings belong to a session: one piece of work on one text, such as the review of a plan. A session that is not concluded is taken up again; a new one
-/// begins with no finding, and ids go on from the last one's, so an id names one finding of the run. One desk writes a segment at a time.
+/// begins with no finding, and ids go on from the last one's, so an id names one finding of the run (`F12` of the plan's desk, `Fw12` of the work's). One desk writes
+/// a segment at a time.
 
 #include "sub0squad/findings.hpp"
 #include "sub0squad/run_store.hpp"
@@ -62,6 +63,8 @@ public:
     [[nodiscard]] const FindingType& typeOf(const FindingRecord& record) const { return findingTypes().at(record.type); }
     /// Whether the step `cause` is on record.
     [[nodiscard]] bool told(std::string_view cause) const { return byCause_.contains(cause); }
+    /// The entry told at the step `cause`, as it is on record; nullptr when none was.
+    [[nodiscard]] const FindingEntry* entryOf(std::string_view cause) const;
     /// The step an entry was told at.
     [[nodiscard]] const std::string& causeOf(const FindingEntry& entry) const;
 
@@ -78,6 +81,7 @@ private:
     std::map<std::string, std::string, std::less<>> causes_;    ///< the reverse
     std::uint64_t at_ = 0;      ///< the last entry's place in the run
     int lastId_ = 0;            ///< the number of the last finding, of any session
+    std::string prefix_;        ///< what the desk's ids have before their number
 };
 
 /// The findings the run's plan was accepted with that the author of `node` (`dev-app-main`; a part of it, `dev-app-main.input`, too) carries and nothing has closed:
