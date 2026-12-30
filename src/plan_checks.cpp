@@ -1465,6 +1465,8 @@ PlanReply readPlanReply(std::string_view reply)
             const auto vb = v.find_first_not_of(" \t*");
             if (vb != std::string::npos) v = v.substr(vb, v.find_first_of(" \t\r(.*", vb) - vb);
             if (v == "accept" || v == "revise") said = v;
+        } else if (isEmptyFindingHeader(line)) {
+            continue;
         } else if (line.starts_with("FINDING")) {
             auto finding = findingIn(line);
             std::optional<std::size_t> below;
@@ -1551,7 +1553,37 @@ bool standsIn(const PlanFinding& finding, const Plan& judged, const Plan& earlie
             if (!cardSays(earlier, item.id, quoted)) return false;
             found = true;
         }
-    return found;
+    if (found) return true;
+    const auto sameCard = [&](const WorkItem& a, const WorkItem& b) {
+        if (a.goal != b.goal || a.files != b.files || a.deps != b.deps || a.gate.tests != b.gate.tests ||
+            a.card.context != b.card.context || a.card.contract != b.card.contract || a.card.acceptance != b.card.acceptance ||
+            a.card.include != b.card.include || a.card.notes != b.card.notes || a.card.examples != b.card.examples)
+            return false;
+        const auto stubOf = [](const Plan& p, const std::string& path) -> std::string_view {
+            const auto at = std::ranges::find(p.scaffold, path, &PlanFile::path);
+            return at == p.scaffold.end() ? std::string_view{} : std::string_view{at->content};
+        };
+        for (const std::string& path : a.files)
+            if (stubOf(judged, path) != stubOf(earlier, path)) return false;
+        return true;
+    };
+    std::vector<const WorkItem*> targets;
+    if (const WorkItem* exact = judged.find(finding.item)) targets.push_back(exact);
+    else if (!finding.item.empty()) {
+        for (const WorkItem& item : judged.items)
+            if (finding.item.contains(item.id)) targets.push_back(&item);
+    }
+    if (targets.empty()) return false;
+    for (const WorkItem* target : targets) {
+        const WorkItem* was = earlier.find(target->id);
+        if (!was || !sameCard(*target, *was)) return false;
+    }
+    for (const WorkItem& other : judged.items) {
+        if (std::ranges::contains(targets, &other) || !finding.text.contains(other.id)) continue;
+        const WorkItem* otherWas = earlier.find(other.id);
+        if (!otherWas || !sameCard(other, *otherWas)) return false;
+    }
+    return true;
 }
 
 std::vector<std::string> carryUnfaulted(Plan& plan, const Plan& later, const std::vector<PlanFinding>& findings)
@@ -1681,7 +1713,13 @@ bool PlanFinding::saysGateCannotPass() const
     // "that line cannot hold when this item runs": said of a check's place in the order, never of what a thing has room for.
     static const std::regex held(R"(\b(?:can(?:not|'t| not| never)|could (?:not|never))\s+hold\b(?=\s*(?:[.,;:]|$|(?:when|while|until|before|at|as|because)\b)))", std::regex::icase);
     static const std::regex checked(R"(\b(?:gates?|tests?|acceptance)\b)", std::regex::icase);
-    return (std::regex_search(text, said) && std::regex_search(text, judged)) || (std::regex_search(text, held) && std::regex_search(text, checked));
+    if ((std::regex_search(text, said) && std::regex_search(text, judged)) || (std::regex_search(text, held) && std::regex_search(text, checked))) return true;
+    static const std::regex both(R"(\bcan(?:not|'t| not)\s+both\s+(?:be\s+met|hold|pass|be\s+satisfied)\b)", std::regex::icase);
+    if (std::regex_search(text, both)) return true;
+    static const std::regex fatal(R"(\b(?:throws|TypeError|ReferenceError|SyntaxError|fails?\s+(?:the\s+|its\s+|every\s+|all\s+)?(?:tests?|gates?)|contradicts)\b)", std::regex::icase);
+    for (std::sregex_iterator it(text.begin(), text.end(), fatal), end; it != end; ++it)
+        if (!deniedAfter(std::string_view{text}.substr(0, static_cast<std::size_t>(it->position())))) return true;
+    return false;
 }
 
 std::vector<std::string> filesUsed(const std::filesystem::path& root, const std::string& path, const std::vector<std::string>& files)

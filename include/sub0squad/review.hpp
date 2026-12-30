@@ -223,9 +223,23 @@ struct FindingStanding
 [[nodiscard]] Disposition guardDisposition(const Finding& finding, int tokensLeftPercent, bool extraTakenThisPass, bool changesOtherContract,
                                            const FindingStanding& standing = {});
 
-/// The review of `node`'s pass as the decide stage settled it: its findings are those the next pass takes (`taken`), each `now`. It is kept beside the review
-/// as the reviewer wrote it (`artefact::settledReview`), and is what the node's author is told: the guard is asked once, by whoever decides.
-[[nodiscard]] Review settledReview(Review review, const std::string& node, int pass, std::vector<Finding> taken);
+/// What the decide stage settled for one reviewed pass of a node: the findings taken for the next pass and what became of the rest.
+/// Recorded onto the run's findings desk (`work_findings.hpp`) instead of a separate `review-settled.json` artefact.
+struct ReviewSettlement
+{
+    std::string node;
+    int pass = 0;
+    std::string artefact;
+    std::string reviewer;
+    std::string independence;
+    std::vector<Finding> taken;       ///< handed off to the author (`now`)
+    std::vector<Finding> registered;  ///< deferred / registered for later or another owner
+    std::vector<Finding> declined;    ///< declined
+    std::vector<Finding> overturned;  ///< overturned by an arbitrator (withdrawn on the desk)
+    std::vector<Finding> ruled;       ///< settled by a judge / referee (withdrawn on the desk)
+    std::vector<Finding> askParent;   ///< routed to the parent / contract-owner
+    bool operator==(const ReviewSettlement&) const = default;
+};
 
 /// The echo check of a scope (`critique.scope`): the problems of `scope` as the author's reading of `item`, one text each; empty when it holds. Every statement
 /// id of the item present and none twice or unknown, none empty, no exclusion that repeats a statement's words, and written against the revision in force.

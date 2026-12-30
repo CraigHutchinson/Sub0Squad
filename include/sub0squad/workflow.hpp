@@ -14,6 +14,7 @@
 #include "sub0squad/node.hpp"
 #include "sub0squad/plan.hpp"
 #include "sub0squad/policy.hpp"
+#include "sub0squad/review.hpp"
 
 #include <functional>
 #include <map>
@@ -221,7 +222,7 @@ struct WorkflowAction
     std::string item;                                  ///< recordDecision; reviseContract: the node whose `contract.json` of pass `attempt` the daemon validates, writes into `plan.json` and journals
     int attempt = 0;                                   ///< recordDecision, reviseContract
     std::string decisionAction, decisionTier, decisionJson;  ///< recordDecision
-    std::string settledReview;                         ///< recordDecision of a reviewed pass: the review as this decision settled it, kept for the node's next pass (`settledReview`, review.hpp)
+    std::optional<ReviewSettlement> reviewSettlement;  ///< recordDecision of a reviewed pass: settled review findings recorded on the findings desk (`work_findings.hpp`)
     RequestRecord request;                             ///< raiseRequest (the daemon assigns the id); answerRequest: its id and the answer
     std::string fromItem;                              ///< setAside, amendTests: the item whose failure is about `item`'s output (attempt is that item's attempt)
     WorkflowState finalState = WorkflowState::failed;  ///< finish

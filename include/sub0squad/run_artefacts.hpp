@@ -70,7 +70,6 @@ inline constexpr ArtefactKind gaps{"gate", "gaps", "gaps.json"};                
 // Who objected to what, and what was ruled.
 inline constexpr ArtefactKind review{"review", "review", "review.json"};
 inline constexpr ArtefactKind secondReview{"review", "review-2", "review-2.json"};
-inline constexpr ArtefactKind settledReview{"review", "review-settled", "review-settled.json"};   ///< the review with the findings the decision took, for the next pass (review.hpp)
 inline constexpr ArtefactKind concerns{"review", "concerns", "concerns.md"};       ///< what the pass's workers objected to, each as it was raised (stance.hpp)
 inline constexpr ArtefactKind arbitration{"review", "arbitration", "arbitration.json"};
 inline constexpr ArtefactKind referee{"review", "referee", "referee.json"};
@@ -87,7 +86,7 @@ inline constexpr ArtefactKind passDrive{"evidence", "pass-drive", "drive.txt"};
 /// The table, for code that goes over every kind (the record check, a node begun again).
 inline constexpr ArtefactKind all[] = {ideation, designVision, designBrief, design, designReview, planCandidate, planReview, plan, questions, brief, designDeficiencies, fragment,
                                        divisionEvidence, projectChecks, validationReport, drive, passDrive, gateText, verdict, failures, refusals, acceptance, observation, gaps,
-                                       review, secondReview, settledReview, concerns, arbitration, referee, scope, contract, enhancement, repairGuidance, strategy,
+                                       review, secondReview, concerns, arbitration, referee, scope, contract, enhancement, repairGuidance, strategy,
                                        ownerRequirements};
 }  // namespace artefact
 
@@ -167,6 +166,8 @@ public:
     [[nodiscard]] std::vector<int> passes(const ArtefactKind& kind, std::string_view node) const;
     /// The store the record was read into, for a query of its own (`project items`).
     [[nodiscard]] const sub0canvas::Store& store() const { return loaded_.store; }
+    /// The workflow directory this record was loaded from (empty if default-constructed).
+    [[nodiscard]] std::filesystem::path workflowDir() const { return storeDir_.empty() ? std::filesystem::path{} : storeDir_.parent_path(); }
 
 private:
     friend std::expected<std::string, std::string> publishRevision(const std::filesystem::path&, const ArtefactKind&, const ArtefactPlace&, std::string_view,

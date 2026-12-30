@@ -22,6 +22,7 @@
 #include "sub0squad/last_verdict.hpp"
 #include "sub0squad/run_artefacts.hpp"
 #include "sub0squad/stance.hpp"
+#include "sub0squad/work_findings.hpp"
 #include "sub0squad/workflow_jobs.hpp"
 #include "sub0platform/file.hpp"
 
@@ -67,7 +68,9 @@ void Daemon::Impl::executeWorkflowAction(const std::string& wfId, const Workflow
         case WorkflowAction::Kind::recordDecision:
             if (const auto* wf = wfStore.find(wfId)) {
                 if (!a.note.empty()) handOver(wf->spec.sandboxDir, artefact::repairGuidance, {a.item, a.attempt}, a.note);
-                if (!a.settledReview.empty()) handOver(wf->spec.sandboxDir, artefact::settledReview, {a.item, a.attempt}, a.settledReview);
+                if (a.reviewSettlement)
+                    if (const auto recorded = recordSettledReview(wf->spec.sandboxDir, *a.reviewSettlement); !recorded)
+                        logf("workflow %s: settled review for '%s' pass %d not recorded on desk: %s", wfId.c_str(), a.item.c_str(), a.attempt, recorded.error().c_str());
             }
             record("workflowDecision", wfbody::decision(wfId, a.item, a.attempt, a.decisionAction, a.decisionTier, a.decisionJson));
             logf("workflow %s: decision for '%s' attempt %d: %s %s", wfId.c_str(), a.item.c_str(), a.attempt, a.decisionAction.c_str(), a.decisionTier.c_str());
@@ -830,6 +833,7 @@ std::string Daemon::Impl::doWorkflowRetry(const std::string& id, const std::stri
     for (const auto& n : resetSet) {   // its passes begin again from 1: what was found, ruled and handed over before is history (the owner's word stands)
         if (isRootNode(n)) continue;
         if (const auto done = withdrawNode(layout.dir, n, "daemon", "the node is retried"); !done) logf("workflow %s: %s", id.c_str(), done.error().c_str());
+        if (const auto cleared = withdrawSettledReviews(layout.dir, n); !cleared) logf("workflow %s: %s", id.c_str(), cleared.error().c_str());
     }
     const std::string afterJobId = store.jobs().empty() ? std::string{} : store.jobs().back().id;
     if (stopAfter.empty() && wf->state == WorkflowState::paused && wf->note.starts_with("paused by request")) stopAfter = wf->spec.stopAfter;   // as in resume

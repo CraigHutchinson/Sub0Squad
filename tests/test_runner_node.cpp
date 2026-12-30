@@ -307,6 +307,7 @@ void checkDeliver()
         CHECK(journeys.driven.find("check live: PASS") != std::string::npos);
         CHECK(journeys.driven.find("check misspelt: FAIL (step not understood") != std::string::npos);
         CHECK(journeys.driven.find("check scripted: PASS\n  scripted: ") != std::string::npos);   // said, whatever held: it covers nothing
+        CHECK(!fs::exists(ws.root / "drive-scripted.png"));   // a scripted `eval` journey emits no screenshot for visual review
         CHECK(journeys.driven.find("check live: PASS\n  did: ") != std::string::npos);
         CHECK(journeys.driven.find("check unknown: FAIL (step not understood") != std::string::npos);
         CHECK(journeys.driven.find("buttons clicked: 1,") != std::string::npos);
@@ -403,6 +404,28 @@ $('b').addEventListener('input', (e) => { $('out').textContent = 'b holds ' + e.
         CHECK(shown.driven.contains("check inexact: FAIL (#n holds \"(text the field cannot read)\", not exactly \"\"; #out holds \"10\", not exactly \"1\"; nothing matches #gone, whose text is to be \"\"; "
                                     "check not understood: domTextIs takes {selector, text}, not \"10\"; the focus is on input#n, not on #out)"));
         CHECK(shown.driven.contains("check nowhere: FAIL (check not understood: focused takes a string"));
+        // A scripted `eval` journey that mutates page layout (e.g. `document.documentElement.style.width = '320px'`) emits no
+        // screenshot of its own and reloads a clean page before any subsequent journey or `drive.png` (calc-qwen-2-localised).
+        ws.put("index.html", R"html(<!doctype html><title>x</title><body style="margin:0"><main style="width:400px;margin:0 auto"><button id="go" style="margin:0">Go</button><p id="w" style="margin:0"></p></main>
+<script>document.getElementById('w').textContent = String(document.documentElement.clientWidth);</script></body>)html");
+        ws.put("drive-narrow-viewport.png", "stale");
+        ws.put("project-checks.json", R"json({"journeys":[
+          {"id":"narrow-viewport","steps":[{"action":"eval","js":"document.documentElement.style.width='320px'"},{"action":"screenshot","name":"narrow-step"}],"expect":{"mustShow":["#go"]}}
+        ]})json");
+        const Delivery evalLast = ws.runner->deliver(drive);
+        CHECK(evalLast.driven.contains("check narrow-viewport: PASS\n  scripted: "));
+        CHECK(!fs::exists(ws.root / "drive-narrow-viewport.png"));
+        CHECK(!fs::exists(ws.root / "drive-narrow-step.png"));
+        CHECK(fs::exists(ws.root / "drive.png"));
+        CHECK(evalLast.driven.contains("controls 1280 px wide (CSS px, width x height): content margins left 440,"));
+        ws.put("project-checks.json", R"json({"journeys":[
+          {"id":"narrow-viewport","steps":[{"action":"eval","js":"document.documentElement.style.width='320px'; document.getElementById('w').textContent='320';"}],"expect":{"mustShow":["#go"]}},
+          {"id":"after-eval","freshPage":false,"steps":[],"expect":{"domTextIs":[{"selector":"#w","text":"1280"}]}}
+        ]})json");
+        const Delivery evalThenNext = ws.runner->deliver(drive);
+        CHECK(evalThenNext.driven.contains("check after-eval: PASS"));
+        CHECK(!fs::exists(ws.root / "drive-narrow-viewport.png"));
+        CHECK(fs::exists(ws.root / "drive-after-eval.png"));
         // A page that cannot be one file is driven as it is delivered, served; the one file of an earlier version is not opened for it.
         ws.put("index.html", "<!doctype html><title>x</title><p id=\"out\">10</p><script>fetch('src/a.js');</script>\n");
         const Delivery servedOnly = ws.runner->deliver(drive);

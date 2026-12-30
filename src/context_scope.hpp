@@ -71,7 +71,7 @@ inline constexpr ContextMount kMounts[] = {
     {Mount::plan, "@plan/", "each item's card", true, {artefact::plan.kind}},
     {Mount::decisions, "@decisions/", "what settled disagreements", true, {artefact::arbitration.kind, artefact::referee.kind, artefact::gaps.kind}},
     {Mount::gate, "@gate/", "what the harness last found", true, {artefact::gateText.kind, artefact::verdict.kind}},
-    {Mount::findings, "@findings/", "the last review's findings", true, {artefact::review.kind, artefact::secondReview.kind, artefact::settledReview.kind}},
+    {Mount::findings, "@findings/", "the last review's findings", true, {artefact::review.kind, artefact::secondReview.kind}},
     {Mount::brief, "@brief/", "the request, the vision, the design brief, its obligations with their ids, the owner's answers", false,
      {artefact::designVision.kind, artefact::designBrief.kind, artefact::brief.kind, artefact::ownerRequirements.kind}},
     {Mount::design, "@design/", "the module design, a file a module", false, {artefact::design.kind}},

@@ -6,9 +6,12 @@
 
 #include "sub0squad/finding_replay.hpp"
 #include "sub0squad/journal.hpp"
+#include "sub0squad/review.hpp"
 
+#include <expected>
 #include <filesystem>
 #include <map>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -18,8 +21,9 @@ namespace sub0squad {
 
 struct WorkflowRecord;
 
-/// The desk's writer.
+/// The desk's writers: `work` for delegation/test findings, `review` for settled node-review findings.
 inline constexpr std::string_view kWorkDesk = "work";
+inline constexpr std::string_view kReviewDesk = "review";
 
 /// How the work of a run stands with its findings.
 struct WorkStanding
@@ -53,5 +57,16 @@ struct SentBack
 /// What `node` was asked last, as background to work done since: "" when nothing was. Who judges or changes that work has to know why it is as it is: a right
 /// change may depart from a contract line that cannot hold, and would be taken back.
 [[nodiscard]] std::string asBackground(const std::filesystem::path& workflowDir, std::string_view node);
+
+/// Records the decide stage's settled node-review findings onto the run's findings desk (`kReviewDesk`). Idempotent by cause so restart/kill recovery
+/// produces the same desk. Replaces the retired `review-settled.json` artefact.
+[[nodiscard]] std::expected<void, std::string> recordSettledReview(const std::filesystem::path& workflowDir, const ReviewSettlement& settlement);
+
+/// Advances `node`'s settled-review epoch on `kReviewDesk` when `project retry` resets its passes to 1, withdrawing prior open hand-offs for that node.
+[[nodiscard]] std::expected<void, std::string> withdrawSettledReviews(const std::filesystem::path& workflowDir, std::string_view node);
+
+/// Reads the settled review for `(node, pass)` (in `node`'s current epoch) from the findings desk (`kReviewDesk`), containing only the findings handed off to
+/// the author (`now`). Returns nullopt when `(node, pass)` has not been settled in the current epoch yet.
+[[nodiscard]] std::optional<Review> settledReviewOf(const std::filesystem::path& workflowDir, std::string_view node, int pass);
 
 }  // namespace sub0squad

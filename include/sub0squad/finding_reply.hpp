@@ -34,4 +34,8 @@ struct FindingDispute
 /// Takes the id a finding's text begins with (`F3: `, bold or quoted) out of it; empty when it begins with none: an earlier finding, said again.
 [[nodiscard]] std::string takeFindingId(std::string& text);
 
+/// Whether `line` is a standalone section header (`PRIOR`, `FINDINGS`, `FINDING`) or an explicit empty placeholder (`PRIOR | (none shown)`, `PRIOR | none`)
+/// that should be ignored rather than recorded as a dropped finding line.
+[[nodiscard]] bool isEmptyFindingHeader(std::string_view line);
+
 }  // namespace sub0squad

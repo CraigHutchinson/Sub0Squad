@@ -286,5 +286,134 @@ int main()
         CHECK_EQ(audits, 3);
         removeTree(d);
     }
+    {   // Removing an impossible HTML5 DOM selection assertion (e.g. `selectionStart` on `<input type="number">`) in a validator-authored `sys-*` test is
+        // allowed while every test keeps assertions; dropping real assertions or emptying a test is still refused (calc-qwen-2-none).
+        const std::string sysTest =
+            "import test from 'node:test';\n"
+            "import assert from 'node:assert/strict';\n"
+            "test('clear focuses input-a', () => {\n"
+            "  const el = { id: 'input-a', type: 'number', value: '', selectionStart: null, selectionEnd: null };\n"
+            "  assert.equal(el.id, 'input-a');\n"
+            "  assert.equal(el.value, '');\n"
+            "  assert.equal(el.selectionStart, 0);\n"
+            "});\n";
+        const std::map<std::string, std::string> files{{"tests/sys-e2e-r1.test.mjs", sysTest}};
+
+        // Direct removal of `selectionStart` assertion while other assertions stay -> accepted.
+        const auto dropSelection = applyRepairReply(
+            "=== EDIT: tests/sys-e2e-r1.test.mjs ===\n<<<<<<< SEARCH\n  assert.equal(el.value, '');\n  assert.equal(el.selectionStart, 0);\n=======\n  assert.equal(el.value, '');\n>>>>>>> REPLACE\n=== END EDIT ===\n",
+            files, {});
+        CHECK(dropSelection.changed.size() == 1 && dropSelection.problems.empty());
+
+        // Indirect binding (`start: el.selectionStart` + `assert.equal(state.start, 0)`) -> accepted.
+        const std::string indirectTest =
+            "import test from 'node:test';\n"
+            "import assert from 'node:assert/strict';\n"
+            "test('clear focuses input-a', () => {\n"
+            "  const state = { activeId: 'input-a', start: el.selectionStart };\n"
+            "  assert.equal(state.activeId, 'input-a');\n"
+            "  assert.equal(state.start, 0);\n"
+            "});\n";
+        const auto dropIndirect = applyRepairReply(
+            "=== EDIT: tests/sys-e2e-r1.test.mjs ===\n<<<<<<< SEARCH\n  const state = { activeId: 'input-a', start: el.selectionStart };\n  assert.equal(state.activeId, 'input-a');\n  assert.equal(state.start, 0);\n=======\n  const state = { activeId: 'input-a' };\n  assert.equal(state.activeId, 'input-a');\n>>>>>>> REPLACE\n=== END EDIT ===\n",
+            {{"tests/sys-e2e-r1.test.mjs", indirectTest}}, {});
+        CHECK(dropIndirect.changed.size() == 1 && dropIndirect.problems.empty());
+
+        // Replacing two impossible selection assertions with one valid focus assertion -> accepted.
+        const std::string twoSelection =
+            "import test from 'node:test';\n"
+            "import assert from 'node:assert/strict';\n"
+            "test('focus input-a', () => {\n"
+            "  assert.equal(el.selectionStart, 0);\n"
+            "  assert.equal(el.selectionEnd, 0);\n"
+            "});\n";
+        const auto replaceTwoWithOne = applyRepairReply(
+            "=== EDIT: tests/sys-e2e-r1.test.mjs ===\n<<<<<<< SEARCH\n  assert.equal(el.selectionStart, 0);\n  assert.equal(el.selectionEnd, 0);\n=======\n  assert.equal(document.activeElement, el);\n>>>>>>> REPLACE\n=== END EDIT ===\n",
+            {{"tests/sys-e2e-r1.test.mjs", twoSelection}}, {});
+        CHECK(replaceTwoWithOne.changed.size() == 1 && replaceTwoWithOne.problems.empty());
+
+        // Anti-cheating: dropping a normal assertion in repair mode is still refused.
+        const auto dropNormal = applyRepairReply(
+            "=== EDIT: tests/sys-e2e-r1.test.mjs ===\n<<<<<<< SEARCH\n  assert.equal(el.id, 'input-a');\n  assert.equal(el.value, '');\n=======\n  assert.equal(el.id, 'input-a');\n>>>>>>> REPLACE\n=== END EDIT ===\n",
+            files, {});
+        CHECK(dropNormal.changed.empty() && dropNormal.problems.size() == 1);
+
+        // Anti-cheating: piggybacking a normal assertion drop onto a `selectionStart` drop is refused.
+        const auto dropBoth = applyRepairReply(
+            "=== EDIT: tests/sys-e2e-r1.test.mjs ===\n<<<<<<< SEARCH\n  assert.equal(el.value, '');\n  assert.equal(el.selectionStart, 0);\n=======\n>>>>>>> REPLACE\n=== END EDIT ===\n",
+            files, {});
+        CHECK(dropBoth.changed.empty() && dropBoth.problems.size() == 1);
+
+        // Anti-cheating: emptying a test even when its only assertions were `selectionStart`/`selectionEnd` is refused.
+        const auto emptySelection = applyRepairReply(
+            "=== EDIT: tests/sys-e2e-r1.test.mjs ===\n<<<<<<< SEARCH\n  assert.equal(el.selectionStart, 0);\n  assert.equal(el.selectionEnd, 0);\n=======\n>>>>>>> REPLACE\n=== END EDIT ===\n",
+            {{"tests/sys-e2e-r1.test.mjs", twoSelection}}, {});
+        CHECK(emptySelection.changed.empty() && emptySelection.problems.size() == 1);
+    }
+    {   // End-to-end check-judge fix of `calc-qwen-2-none`: removing an impossible `selectionStart` assertion (and an unasked extra assertion) from
+        // `tests/sys-e2e-r1.test.mjs` succeeds in `correctChecks` without entering repair, while emptying a test is still refused.
+        const fs::path d = enhanced("1");
+        const std::string brokenSys =
+            "import test from 'node:test';\n"
+            "import assert from 'node:assert/strict';\n"
+            "import { one } from '../src/one.js';\n"
+            "test('focus input-a', () => {\n"
+            "  const el = { id: 'input-a', type: 'number', selectionStart: null };\n"
+            "  assert.equal(one(), 1);\n"
+            "  assert.equal(el.id, 'input-a');\n"
+            "  assert.equal(el.selectionStart, 0);\n"
+            "});\n";
+        recorded::put(d / "validated-product/tests/sys-e2e-r1.test.mjs", brokenSys);
+        int repairs = 0, judges = 0;
+        fake::Engine engine([&](const fake::Request& r, int) -> fake::Reply {
+            if (r.all().contains("VISUAL & UX REVIEWER")) return {"VISUAL_VERDICT: pass\n"};
+            if (r.all().contains("REPAIR ENGINEER")) { ++repairs; return {"NONE"}; }
+            if (r.all().contains("CHECK JUDGE")) {
+                ++judges;
+                return {"=== EDIT: tests/sys-e2e-r1.test.mjs ===\n<<<<<<< SEARCH\n  assert.equal(el.id, 'input-a');\n  assert.equal(el.selectionStart, 0);\n=======\n  assert.equal(el.id, 'input-a');\n>>>>>>> REPLACE\n=== END EDIT ===\n"};
+            }
+            return {"CONVERGED"};
+        });
+        CHECK_EQ(validate(d, engine, "1"), 0);
+        CHECK_EQ(judges, 1);
+        CHECK_EQ(repairs, 0);
+        const std::string fixedSys = sub0platform::readFileText(d / "product/tests/sys-e2e-r1.test.mjs");
+        CHECK(fixedSys.contains("assert.equal(el.id, 'input-a');") && !fixedSys.contains("selectionStart, 0"));
+        removeTree(d);
+    }
+    {   // Even in the check judge, emptying a test in `tests/sys-e2e-r1.test.mjs` is refused.
+        const fs::path d = enhanced("2");
+        std::string refusedCheck;
+        fake::Engine engine([&](const fake::Request& r, int) -> fake::Reply {
+            if (r.all().contains("VISUAL & UX REVIEWER")) return {"VISUAL_VERDICT: pass\n"};
+            if (r.all().contains("CHECK JUDGE")) {
+                if (r.all().contains("# Your Corrections Not Applied Last Round")) refusedCheck = r.all();
+                return {"=== FILE: tests/sys-e2e-r1.test.mjs ===\nimport test from 'node:test';\nimport assert from 'node:assert/strict';\ntest('one', () => {});\n=== END FILE ===\n"};
+            }
+            if (r.all().contains("REPAIR ENGINEER")) return {"NONE"};
+            return {"CONVERGED"};
+        });
+        CHECK_EQ(validate(d, engine, "2", "1"), 1);
+        CHECK(refusedCheck.contains("refused, it removes assertions or expectations"));
+        CHECK(sub0platform::readFileText(d / "product/tests/sys-e2e-r1.test.mjs").contains("assert.equal(one(), 2)"));
+        removeTree(d);
+    }
+    {   // Renaming + emptying a test while adding a trivial extra test (`now.tests > was.tests`) must still be refused even in `correctChecks`.
+        const fs::path d = enhanced("2");
+        std::string refusedCheck;
+        fake::Engine engine([&](const fake::Request& r, int) -> fake::Reply {
+            if (r.all().contains("VISUAL & UX REVIEWER")) return {"VISUAL_VERDICT: pass\n"};
+            if (r.all().contains("CHECK JUDGE")) {
+                if (r.all().contains("# Your Corrections Not Applied Last Round")) refusedCheck = r.all();
+                return {"=== FILE: tests/sys-e2e-r1.test.mjs ===\nimport test from 'node:test';\nimport assert from 'node:assert/strict';\ntest('renamed empty', () => {});\ntest('trivial', () => { assert.ok(true); });\n=== END FILE ===\n"};
+            }
+            if (r.all().contains("REPAIR ENGINEER")) return {"NONE"};
+            return {"CONVERGED"};
+        });
+        engine.census = false;
+        CHECK_EQ(validate(d, engine, "2", "1"), 1);
+        CHECK(refusedCheck.contains("refused, it removes assertions or expectations"));
+        removeTree(d);
+    }
     return finish();
 }

@@ -1388,7 +1388,7 @@ Split: write
         worked.round = 1;
         worked.registered.push_back({.node = "dev-app", .key = "dev-app|craft-1", .text = text, .anchor = "drive.png", .screenshot = "drive.png"});
         worked.taken = {"dev-app|craft-1"};
-        recorded::put(d / "enhancement.json", worked.toJson());
+        CHECK(saveEnhancement(d, worked, "test").has_value());
         recorded::put(d / "product" / "src" / "app.js", "const css = '.result { padding: 0 }';\n");
         fake::Engine second([&](const fake::Request& r, int) -> fake::Reply {
             asked = r.all();
@@ -1397,7 +1397,7 @@ Split: write
         second.census = false;
         CHECK_EQ(runEnhancer({"--workflow-dir", d.string(), "--engine", second.profile(), "--polish", "high"}), 0);
         CHECK(asked.contains("- T1 `dev-app`: craft critique (drive.png)") && asked.contains("=== src/app.js ===\nconst css = '.result { padding: 0 }';"));
-        const Enhancement judged = Enhancement::fromJson(slurp(d / "enhancement.json"));
+        const Enhancement judged = loadEnhancement(d);
         CHECK(judged.registered.size() == 2 && judged.pending.empty() && std::ranges::any_of(judged.registered, [](const RegisteredFinding& f) { return f.recordOnly.starts_with("targeted before"); }));
         removeTree(d);
     }

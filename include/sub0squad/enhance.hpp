@@ -1,8 +1,9 @@
 #pragma once
 /// @file enhance.hpp
 /// The enhancement stage (`enhance`): after the whole is validated, what reviewers proposed to keep for later (`register`) is taken up. The tool picks the
-/// findings not yet taken, one guidance text per accepted node, and writes them to `<sandbox>/enhancement.json` (`enhancement-1`); the daemon re-opens those
-/// nodes with that guidance, which also re-runs integration and validation. No model is called here.
+/// findings not yet taken, one guidance text per accepted node, records the finding lifecycle on the findings desk (`kEnhanceDesk`), and writes only the
+/// round control state to `<sandbox>/enhancement.json` (`enhancement-2`); the daemon re-opens those nodes with that guidance, which also re-runs integration
+/// and validation. No model is called here.
 ///
 /// The rounds end by themselves. Each finding is taken once, and only when it was raised on the pass that was accepted: what an earlier pass said was
 /// answered by those after it, and a pass that was not taken speaks of work that is not there. Nor is a worker's concern taken up when every file it names
@@ -16,6 +17,7 @@
 #include "sub0squad/run_record.hpp"
 
 #include <cstddef>
+#include <expected>
 #include <filesystem>
 #include <functional>
 #include <map>
@@ -53,7 +55,12 @@ struct CraftCritique
     std::vector<std::pair<int, std::string>> stillThere;   ///< the number of a targeted finding and the words of the product as it is that show it (`STILL_THERE`)
 };
 
-/// What `enhancement.json` holds: the rounds taken, every finding registered so far, the keys already taken up and the guidance still to apply.
+/// The findings desk writer for the enhancement stage (`findings-enhance.ndjson`).
+inline constexpr std::string_view kEnhanceDesk = "enhance";
+
+/// Thin summary view of the enhancement stage: round control metadata (`round`, `pending`, `reopened`, `craftScores`, `stillWeak`, `ended`) is persisted in
+/// `enhancement.json`, while the finding lifecycle (`registered`, `taken`, `latest`, `rolledBack`, `unlanded`) lives exclusively on the findings desk
+/// (`kEnhanceDesk`) — never duplicated as JSON lists on disk.
 struct Enhancement
 {
     int round = 0;
@@ -68,10 +75,17 @@ struct Enhancement
     std::vector<std::string> stillWeak;           ///< honest remaining weaknesses or unchecked areas reported by the latest critique
     bool ended = false;                           ///< no more rounds: converged, diminishing returns, taken back, or none of its nodes was improved
 
+    /// Serializes only the thin round control metadata (`round`, `pending`, `reopened`, `craftScores`, `stillWeak`, `ended`). Finding lists live on `kEnhanceDesk`.
     [[nodiscard]] std::string toJson() const;
-    /// An empty record when `text` is not one.
+    /// Reads the thin round control metadata; an empty record when `text` is not one.
     [[nodiscard]] static Enhancement fromJson(const std::string& text);
 };
+
+/// Loads the full enhancement view of `sandbox`: round control metadata from `enhancement.json` plus finding lifecycle from the findings desk (`kEnhanceDesk`).
+[[nodiscard]] Enhancement loadEnhancement(const std::filesystem::path& sandbox);
+
+/// Persists `record` in `sandbox`: idempotent finding lifecycle entries onto `FindingDesk` (`kEnhanceDesk`) and thin round control metadata to `enhancement.json`.
+[[nodiscard]] std::expected<void, std::string> saveEnhancement(const std::filesystem::path& sandbox, const Enhancement& record, const std::string& actor = "enhance");
 
 /// The findings reviewers registered on the accepted nodes under `<sandbox>/nodes`, each once, the most valuable first; with the plan (`<sandbox>/plan.json`),
 /// also each finding another node's files are needed for, whatever its reviewer proposed, registered for that node; and each concern a worker raised on an

@@ -4,6 +4,7 @@
 #include "workflow_sim.hpp"
 #include "recorded.hpp"
 #include "kit_run.hpp"
+#include "sub0squad/enhance.hpp"
 #include "sub0squad/finding_desk.hpp"
 #include "sub0squad/run_record.hpp"
 #include "sub0squad/review.hpp"
@@ -19,11 +20,11 @@ constexpr const char* kFailing = "negative zero as the left operand";
 
 struct Killed {};
 
-/// Every finding of the desk of `run`: its state, who has it, and each entry by its cause.
-std::vector<std::string> told(const fs::path& run)
+/// Every finding of the desk `writer` of `run`: its state, who has it, and each entry by its cause.
+std::vector<std::string> toldOf(const fs::path& run, std::string_view writer)
 {
     std::vector<std::string> out;
-    const auto desk = FindingDesk::read(run, kWorkDesk);
+    const auto desk = FindingDesk::read(run, writer);
     CHECK(desk.has_value());
     if (!desk) return out;
     for (const FindingRecord& record : desk->all()) {
@@ -33,6 +34,7 @@ std::vector<std::string> told(const fs::path& run)
     }
     return out;
 }
+std::vector<std::string> told(const fs::path& run) { return toldOf(run, kWorkDesk); }
 
 /// A tester's accepted tests and a developer whose drafts fail one of them as they did in calc-haiku-full-20.
 struct Run
@@ -192,6 +194,181 @@ int main()
         // Handed over again, they are accepted, and the developer works to the new contract; nobody asks the tests for this revision twice.
         run.drive(concern, [&](const WorkflowRecord&) { return std::ranges::any_of(run.sim.jobs.jobs(), [&](const JobRecord& j) { return j.spec.item == run.dev && j.spec.role == "agent" && j.spec.attempt > static_cast<unsigned>(pass); }); });
         CHECK_EQ(run.decided(run.tests, "disputed"), before + 1);
+    }
+    {   // Settled node-review findings live on the findings desk (`kReviewDesk`), never in `review-settled.json`, and are kill-safe after any entry.
+        gScenario = "work-findings-review-desk";
+        const fs::path dir = makeTempDir("work-findings-review");
+        const fs::path segment = dir / "store" / "segments" / "findings-review.ndjson";
+        Finding fTake{"f1", "handle division by zero", "src/a.js:12", "a1", "", Question::wrong, 3, 'S', Disposition::now};
+        Finding fReg{"f2", "rename helper", "src/a.js:4", "extra", "", Question::more, 1, 'S', Disposition::registered};
+        Finding fOver{"f3", "reject empty", "src/a.js:8", "a2", "", Question::gap, 2, 'S', Disposition::now};
+        Finding fRuled{"f4", "test checks old contract", "src/a.js:1", "contract", "", Question::constraint, 2, 'S', Disposition::now};
+        ReviewSettlement p1;
+        p1.node = "dev-a"; p1.pass = 1; p1.artefact = "tree-1"; p1.reviewer = "reviewer:x"; p1.independence = "other-engine";
+        p1.taken = {fTake}; p1.registered = {fReg}; p1.overturned = {fOver}; p1.ruled = {fRuled};
+        ReviewSettlement p2;
+        p2.node = "dev-a"; p2.pass = 2; p2.artefact = "tree-2"; p2.reviewer = "reviewer:x"; p2.independence = "other-engine";
+        p2.overturned = {fOver};
+
+        CHECK(recordSettledReview(dir, p1).has_value());
+        CHECK(recordSettledReview(dir, p2).has_value());
+        const auto r1 = settledReviewOf(dir, "dev-a", 1);
+        const auto r2 = settledReviewOf(dir, "dev-a", 2);
+        CHECK(r1 && r1->verdict == "revise" && r1->findings.size() == 1 && r1->findings[0].id == "f1" && r1->findings[0].anchor == "src/a.js:12");
+        CHECK(r2 && r2->verdict == "accept" && r2->findings.empty());
+        CHECK(!fs::exists(dir / "nodes/dev-a/pass-1/review-settled.json"));
+
+        const std::vector<std::string> live = toldOf(dir, kReviewDesk);
+        const std::string kept = sub0platform::readFileText(segment);
+        CHECK(recordSettledReview(dir, p1).has_value() && recordSettledReview(dir, p2).has_value());
+        CHECK(sub0platform::readFileText(segment) == kept);
+
+        std::size_t entries = 0;
+        fs::remove(segment);
+        onFindingEntry([&](const std::string&) { ++entries; });
+        CHECK(recordSettledReview(dir, p1).has_value() && recordSettledReview(dir, p2).has_value());
+        onFindingEntry({});
+        CHECK(entries >= 5 && toldOf(dir, kReviewDesk) == live);
+        for (std::size_t last = 1; last <= entries; ++last) {
+            fs::remove(segment);
+            std::size_t at = 0;
+            onFindingEntry([&](const std::string&) { if (++at == last) throw Killed{}; });
+            bool killed = false;
+            try {
+                CHECK(recordSettledReview(dir, p1).has_value());
+                CHECK(recordSettledReview(dir, p2).has_value());
+            } catch (const Killed&) { killed = true; }
+            onFindingEntry({});
+            CHECK(killed && recordSettledReview(dir, p1).has_value() && recordSettledReview(dir, p2).has_value());
+            CHECK(toldOf(dir, kReviewDesk) == live);
+        }
+        removeTree(dir);
+    }
+    {   // Enhancement finding lifecycle lives on the findings desk (`kEnhanceDesk`), with zero JSON list persistence and kill-safety after any entry.
+        gScenario = "work-findings-enhance-desk";
+        const fs::path dir = makeTempDir("work-findings-enhance");
+        const fs::path segment = dir / "store" / "segments" / "findings-enhance.ndjson";
+        const RegisteredFinding page{"dev-a", "dev-a|p1", "index.html shows no error", "", 2, "", {"index.html"}};
+        const RegisteredFinding total{"dev-b", "dev-b|p2", "show the total", "", 3, "", {"src/b.js"}};
+        const RegisteredFinding fresh{"dev-a", "dev-a|p3", "a.js reads no empty case", "", 2, "", {"src/a.js"}};
+
+        const auto runFlow = [&] {
+            Enhancement r1 = nextRound({}, {page, total}, 3, 1);
+            r1.reopened = {{"dev-a", 4}, {"dev-b", 2}};
+            CHECK(saveEnhancement(dir, r1, "enhance").has_value());
+            // Daemon applies round 1: clears pending in enhancement.json without touching the desk.
+            Enhancement applied = Enhancement::fromJson(readArtefact(dir, artefact::enhancement, {}));
+            applied.pending.clear();
+            CHECK(writeArtefact(dir, artefact::enhancement, {}, applied.toJson(), "daemon").has_value());
+            // Round 2: dev-a put back (pass 4), dev-b improved (pass 3), fresh finding taken in round 2, then rolled back.
+            Enhancement settled = settledRound(loadEnhancement(dir), [](const std::string& n) { return n == "dev-a" ? 4 : 3; });
+            Enhancement r2 = nextRound(settled, {page, total, fresh}, 3, 1);
+            r2.reopened = {{"dev-a", 4}};
+            CHECK(saveEnhancement(dir, r2, "enhance").has_value());
+            noteEnhancementRolledBack(dir);
+        };
+
+        std::size_t entries = 0;
+        onFindingEntry([&](const std::string&) { ++entries; });
+        runFlow();
+        onFindingEntry({});
+        const std::vector<std::string> live = toldOf(dir, kEnhanceDesk);
+        const Enhancement finalView = loadEnhancement(dir);
+        const std::string enhJson = readArtefact(dir, artefact::enhancement, {});
+        CHECK(entries >= 6 && fs::exists(segment) && !live.empty());
+        CHECK(!enhJson.contains("\"registered\"") && !enhJson.contains("\"taken\"") && !enhJson.contains("\"latest\"") && !enhJson.contains("\"rolledBack\"") && !enhJson.contains("\"unlanded\""));
+        CHECK(finalView.ended && finalView.taken.size() == 3 && finalView.rolledBack == std::set<std::string>{"dev-a|p3"});
+        CHECK(finalView.unlanded.at("dev-a").contains("index.html") && finalView.unlanded.at("dev-a").contains("src/a.js"));
+
+        // Killed after any entry of saveEnhancement during round 1 -> restart produces the exact same desk and round.
+        const fs::path killDir = makeTempDir("work-findings-enhance-kill");
+        const fs::path killSeg = killDir / "store" / "segments" / "findings-enhance.ndjson";
+        Enhancement r1 = nextRound({}, {page, total}, 3, 1);
+        r1.reopened = {{"dev-a", 4}, {"dev-b", 2}};
+        std::size_t r1Entries = 0;
+        onFindingEntry([&](const std::string&) { ++r1Entries; });
+        CHECK(saveEnhancement(killDir, r1, "enhance").has_value());
+        onFindingEntry({});
+        const std::vector<std::string> r1Live = toldOf(killDir, kEnhanceDesk);
+        CHECK(r1Entries >= 4);
+        for (std::size_t last = 1; last <= r1Entries; ++last) {
+            removeTree(killDir);
+            fs::create_directories(killDir);
+            std::size_t at = 0;
+            onFindingEntry([&](const std::string&) { if (++at == last) throw Killed{}; });
+            bool killed = false;
+            try { (void)saveEnhancement(killDir, r1, "enhance"); } catch (const Killed&) { killed = true; }
+            onFindingEntry({});
+            CHECK(killed);
+            // Before commit, loadEnhancement still sees round 0 (nothing committed yet), so nextRound selects the exact same round 1.
+            Enhancement rerun = nextRound(loadEnhancement(killDir), {page, total}, 3, 1);
+            rerun.reopened = {{"dev-a", 4}, {"dev-b", 2}};
+            CHECK(rerun.round == 1 && rerun.taken == r1.taken && rerun.latest == r1.latest);
+            CHECK(saveEnhancement(killDir, rerun, "enhance").has_value());
+            CHECK(toldOf(killDir, kEnhanceDesk) == r1Live);
+            CHECK(fs::exists(killSeg));
+        }
+        removeTree(killDir);
+        removeTree(dir);
+    }
+    {   // Code-review regressions on `kReviewDesk`: (1) two nodes raising identical text/anchor stay isolated, (2) `withdrawSettledReviews` resets
+        // a node's epoch cleanly on `project retry`, and (3) a finding repeating across 3+ passes still delivers its settled pass-3 hand-off.
+        gScenario = "work-findings-review-regressions";
+        const fs::path dir = makeTempDir("work-findings-review-reg");
+        const Finding shared{"f1", "handle division by zero", "src/math.js:12", "a1", "", Question::wrong, 3, 'S', Disposition::now};
+
+        const auto makeSettlement = [](std::string node, int pass, std::string artefact, std::vector<Finding> taken = {}) {
+            ReviewSettlement s;
+            s.node = std::move(node);
+            s.pass = pass;
+            s.artefact = std::move(artefact);
+            s.reviewer = "r";
+            s.independence = "other-engine";
+            s.taken = std::move(taken);
+            return s;
+        };
+
+        // 1. Cross-node isolation for identical text/anchor
+        const ReviewSettlement a1 = makeSettlement("dev-a", 1, "a-1", {shared});
+        const ReviewSettlement b1 = makeSettlement("dev-b", 1, "b-1", {shared});
+        CHECK(recordSettledReview(dir, a1).has_value());
+        CHECK(recordSettledReview(dir, b1).has_value());
+        const auto ra1 = settledReviewOf(dir, "dev-a", 1);
+        const auto rb1 = settledReviewOf(dir, "dev-b", 1);
+        CHECK(ra1 && ra1->verdict == "revise" && ra1->findings.size() == 1);
+        CHECK(rb1 && rb1->verdict == "revise" && rb1->findings.size() == 1);
+        const auto desk1 = FindingDesk::read(dir, kReviewDesk);
+        CHECK(desk1 && desk1->all().size() == 2);
+
+        // 2. Pass-3+ repeat of the same finding on `dev-a` (heardAlready refusal on pass 3 still delivers settled finding to `dev-a`)
+        const ReviewSettlement a2 = makeSettlement("dev-a", 2, "a-2", {shared});
+        const ReviewSettlement a3 = makeSettlement("dev-a", 3, "a-3", {shared});
+        CHECK(recordSettledReview(dir, a2).has_value());
+        CHECK(recordSettledReview(dir, a3).has_value());
+        const auto ra3 = settledReviewOf(dir, "dev-a", 3);
+        CHECK(ra3 && ra3->verdict == "revise" && ra3->findings.size() == 1 && ra3->findings[0].id == "f1");
+
+        // 3. `withdrawSettledReviews` on `dev-a` clears stale pass-1 findings without touching `dev-b`, and fresh pass-1 accept stays empty
+        CHECK(withdrawSettledReviews(dir, "dev-a").has_value());
+        CHECK(!settledReviewOf(dir, "dev-a", 1).has_value());
+        CHECK(settledReviewOf(dir, "dev-b", 1).has_value());
+        const auto deskAfterWithdraw = FindingDesk::read(dir, kReviewDesk);
+        CHECK(deskAfterWithdraw && deskAfterWithdraw->all().size() == 2);
+        if (deskAfterWithdraw) {
+            const Actor authA{"author", "dev-a"}, authB{"author", "dev-b"};
+            const bool aClosed = std::ranges::any_of(deskAfterWithdraw->all(), [&](const FindingRecord& r) {
+                return r.first().by == Actor{"reviewer", "dev-a"} && !isOpen(r) && !r.holder;
+            });
+            const bool bOpen = std::ranges::any_of(deskAfterWithdraw->all(), [&](const FindingRecord& r) {
+                return r.first().by == Actor{"reviewer", "dev-b"} && isOpen(r) && r.holder == authB;
+            });
+            CHECK(aClosed && bOpen && !std::ranges::any_of(deskAfterWithdraw->all(), [&](const FindingRecord& r) { return r.holder == authA; }));
+        }
+        const ReviewSettlement aFreshAccept = makeSettlement("dev-a", 1, "a-fresh-1");
+        CHECK(recordSettledReview(dir, aFreshAccept).has_value());
+        const auto raFresh = settledReviewOf(dir, "dev-a", 1);
+        CHECK(raFresh && raFresh->verdict == "accept" && raFresh->findings.empty());
+        removeTree(dir);
     }
     return finish();
 }

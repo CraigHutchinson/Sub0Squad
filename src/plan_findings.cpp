@@ -8,11 +8,14 @@
 #include "sub0squad/run_artefacts.hpp"
 
 #include <algorithm>
+#include <cctype>
 #include <cstdlib>
 #include <cstdio>
 #include <format>
 #include <print>
+#include <regex>
 #include <set>
+#include <sstream>
 #include <utility>
 
 namespace sub0squad::planning {
@@ -22,6 +25,77 @@ using sub0canvas::ItemState;
 namespace {
 
 const Actor kReviewer{"plan-reviewer", {}}, kArbitrator{"arbitrator", {}}, kHarness{"harness", {}};
+constexpr const char* kDroppedRounds = "droppedRounds";
+
+std::string normFindingText(std::string_view text)
+{
+    std::string out;
+    bool space = true;
+    for (const char raw : text) {
+        const unsigned char c = static_cast<unsigned char>(raw);
+        if (std::isalnum(c) || raw == '_' || raw == '-') {
+            out += static_cast<char>(std::tolower(c));
+            space = false;
+        } else if (!space) {
+            out += ' ';
+            space = true;
+        }
+    }
+    if (!out.empty() && out.back() == ' ') out.pop_back();
+    return out;
+}
+
+std::string_view fixClause(std::string_view text)
+{
+    const std::size_t at = text.rfind("Fix:");
+    return at == std::string_view::npos ? text : text.substr(at);
+}
+
+std::set<std::string> symbolsOf(const PlanFinding& f)
+{
+    std::set<std::string> out = findingNames(f.text);
+    static const std::regex call(R"(\b([A-Za-z_][A-Za-z0-9_]{1,})\s*\()");
+    for (std::sregex_iterator it(f.text.begin(), f.text.end(), call), end; it != end; ++it) {
+        std::string name = (*it)[1].str();
+        std::ranges::transform(name, name.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+        out.insert(std::move(name));
+    }
+    constexpr std::string_view kIgnore[] = {"if", "for", "while", "switch", "return", "catch", "function", "new", "typeof", "await"};
+    std::erase_if(out, [&](const std::string& name) {
+        return name.starts_with("dev-") || name.starts_with("test-") || name.starts_with("src/") || name.starts_with("tests/") ||
+               name.ends_with(".js") || name.ends_with(".mjs") || name.ends_with(".cpp") || name.ends_with(".hpp") || name.ends_with(".py") ||
+               std::ranges::contains(kIgnore, name);
+    });
+    return out;
+}
+
+bool isDuplicateFinding(const PlanFinding& a, const PlanFinding& b)
+{
+    if (!a.id.empty() && a.id == b.id) return true;
+    const std::string na = normFindingText(a.text), nb = normFindingText(b.text);
+    if (na == nb) return true;
+    if (fingerprintOf(a.text, a.item) == fingerprintOf(b.text, b.item)) return true;
+    const std::string fa = normFindingText(fixClause(a.text)), fb = normFindingText(fixClause(b.text));
+    if (a.category == b.category && sameMatter(a.text, b.text) && fa == fb) return true;
+    if (a.category == b.category && a.text.contains("Fix:") && b.text.contains("Fix:") && !fa.empty() && fa == fb && symbolsOf(a) == symbolsOf(b)) return true;
+    return false;
+}
+
+bool conflictsOnModule(const PlanFinding& a, const PlanFinding& b)
+{
+    if (isDuplicateFinding(a, b)) return false;
+    const std::set<std::string> sa = symbolsOf(a), sb = symbolsOf(b);
+    for (const std::string& sym : sa)
+        if (sb.contains(sym)) return true;
+    if (sameMatter(a.text, b.text)) return true;
+    if (sa.empty() || sb.empty()) {
+        const bool contractLike = a.category == b.category || (a.text.contains("Fix:") && b.text.contains("Fix:")) ||
+                                  a.category == "interface" || a.category == "domain" || a.category == "example" || a.category == "composition" ||
+                                  b.category == "interface" || b.category == "domain" || b.category == "example" || b.category == "composition";
+        if (contractLike) return true;
+    }
+    return false;
+}
 
 int rankOf(const PlanFinding& f) { return f.blocks() ? 2 : f.needsWork() ? 1 : 0; }
 
@@ -205,12 +279,31 @@ void PlanFindings::tell(const std::string& id, const std::string& cause, Finding
     if (const auto refusal = desk_.tell(id, cause, std::move(entry))) std::println(stderr, "llm-planner: findings: {} of {} is not taken: {}", what, id, refusal->why);
 }
 
+PlanFindings::PlanFindings(FindingDesk desk, const std::filesystem::path& dir, const std::vector<PlanReviewRound>& rounds, const std::string& brief)
+    : desk_(std::move(desk)), dir_(dir), rounds_(rounds), brief_(brief)
+{
+    const auto& facts = desk_.session().facts;
+    if (const auto at = facts.find(kDroppedRounds); at != facts.end() && !at->second.empty()) {
+        std::istringstream in(at->second);
+        for (std::string tok; std::getline(in, tok, ',');)
+            if (!tok.empty()) droppedRounds_.insert(std::atoi(tok.c_str()));
+    }
+}
+
 std::optional<PlanFinding> PlanFindings::said(const std::string& id) const
 {
     std::optional<PlanFinding> out;
-    for (const PlanReviewRound& round : rounds_)
+    for (const PlanReviewRound& round : rounds_) {
+        if (droppedRounds_.contains(round.round)) continue;
         for (const PlanFinding& f : round.findings)
             if (f.id == id && f.severity != "overruled" && (!out || f.needsWork())) out = f;   // called less by a later part, it is still what it was
+    }
+    if (out) return out;
+    for (const PlanReviewRound& round : rounds_) {
+        if (!droppedRounds_.contains(round.round)) continue;
+        for (const PlanFinding& f : round.findings)
+            if (f.id == id && f.severity != "overruled" && (!out || f.needsWork())) out = f;
+    }
     return out;
 }
 
@@ -542,6 +635,14 @@ bool PlanFindings::acted(int round) const
 
 void PlanFindings::putBack(int round, const std::string& planKey, const Plan& dropped)
 {
+    bool added = false;
+    for (const PlanReviewRound& r : rounds_)
+        if (r.round > round) added = droppedRounds_.insert(r.round).second || added;
+    if (added && desk_.session().isOpen()) {
+        std::string list;
+        for (const int r : droppedRounds_) list += (list.empty() ? "" : ",") + std::to_string(r);
+        (void)desk_.note(kDroppedRounds, std::move(list));
+    }
     std::vector<std::string> ids;
     for (const FindingRecord& record : desk_.all()) ids.push_back(record.id);
     for (const std::string& id : ids) {
@@ -598,6 +699,13 @@ bool PlanFindings::localised(const PlanFinding& finding) const
     if (to.together || to.holders.size() != 1 || cardsOf(*plan_, modules_[to.holders.front()]).empty() || finding.saysGateCannotPass()) return false;
     const std::size_t at = finding.text.rfind("Fix:");   // what it asks for; the fault itself may well be told by what another module does
     const std::string asks = at == std::string::npos ? finding.text : finding.text.substr(at);
+    // A finding filed on a test-* item whose text/fix contradicts or conflicts with its dev-* counterpart cannot be safely carried to the worker.
+    if (finding.item.starts_with("test-")) {
+        const std::string devId = "dev-" + finding.item.substr(5);
+        if (asks.contains(devId)) return false;
+        static const std::regex conflictWords(R"(\b(?:conflict\w*|disagree\w*|mismatch\w*|inconsisten\w*|differ\w*|contradict\w*|contrary|against|instead of|vs\.?|whereas|while)\b)", std::regex::icase);
+        if (finding.text.contains(devId) && std::regex_search(finding.text, conflictWords)) return false;
+    }
     for (const std::size_t named : leavesNamed(asks, modules_))
         if (named != to.holders.front()) return false;
     std::set<std::string> dependsOn;
@@ -615,6 +723,35 @@ bool PlanFindings::localised(const PlanFinding& finding) const
                 if (!dependsOn.contains(item.id) || !imported(at)) return false;
         }
     }
+    return true;
+}
+
+bool PlanFindings::conflictFree(const std::vector<PlanFinding>& findings) const
+{
+    std::map<std::size_t, std::vector<PlanFinding>> byModule;
+    std::set<std::size_t> touched;
+    for (const PlanFinding& f : findings) {
+        const PlanRoute to = route(f);
+        if (to.holders.size() != 1) return false;
+        touched.insert(to.holders.front());
+        byModule[to.holders.front()].push_back(f);
+    }
+    for (const PlanFinding& existing : carried()) {
+        const PlanRoute to = route(existing);
+        if (to.holders.size() == 1 && touched.contains(to.holders.front())) byModule[to.holders.front()].push_back(existing);
+    }
+    for (const PlanFinding& other : open()) {
+        if (!other.needsWork()) continue;
+        const PlanRoute to = route(other);
+        if (to.holders.size() == 1 && touched.contains(to.holders.front())) {
+            auto& bucket = byModule[to.holders.front()];
+            if (std::ranges::none_of(bucket, [&](const PlanFinding& had) { return !had.id.empty() && had.id == other.id; })) bucket.push_back(other);
+        }
+    }
+    for (const auto& [module, list] : byModule)
+        for (std::size_t i = 0; i < list.size(); ++i)
+            for (std::size_t j = i + 1; j < list.size(); ++j)
+                if (conflictsOnModule(list[i], list[j])) return false;
     return true;
 }
 
@@ -636,15 +773,61 @@ void PlanFindings::carryOne(int round, const PlanFinding& finding, const std::st
 
 bool PlanFindings::carry(int round, const std::vector<PlanFinding>& findings, const std::string& planKey)
 {
-    if (!std::ranges::all_of(findings, [&](const PlanFinding& f) { return carriable(f); })) return false;
-    for (const PlanFinding& f : findings) carryOne(round, f, planKey);
+    if (!std::ranges::all_of(findings, [&](const PlanFinding& f) { return carriable(f); }) || !conflictFree(findings)) return false;
+    std::map<std::size_t, std::vector<PlanFinding>> kept;
+    for (const PlanFinding& existing : carried()) {
+        const PlanRoute to = route(existing);
+        if (to.holders.size() == 1) kept[to.holders.front()].push_back(existing);
+    }
+    for (const PlanFinding& f : findings) {
+        const std::size_t mod = route(f).holders.front();
+        const auto dup = std::ranges::find_if(kept[mod], [&](const PlanFinding& had) { return isDuplicateFinding(had, f); });
+        if (dup != kept[mod].end()) {
+            FindingEntry gone = entry(FindingEvent::withdraw, kHarness, "duplicate of " + dup->id, {planKey}, f);
+            gone.closing = kNotTaken;
+            tell(f.id, cause(round, "dedup", f.id), std::move(gone));
+            continue;
+        }
+        carryOne(round, f, planKey);
+        kept[mod].push_back(f);
+    }
     return true;
 }
 
 void PlanFindings::carryMajors(int round, const std::string& planKey)
 {
-    for (const PlanFinding& f : open())
-        if (f.needsWork() && carriable(f)) carryOne(round, f, planKey);
+    const std::vector<PlanFinding> allOpen = open();
+    std::set<std::size_t> blockedModules;
+    std::map<std::size_t, std::vector<PlanFinding>> openByModule;
+    for (const PlanFinding& f : allOpen) {
+        if (!f.needsWork()) continue;
+        const PlanRoute to = route(f);
+        if (to.holders.size() != 1) continue;
+        const std::size_t mod = to.holders.front();
+        openByModule[mod].push_back(f);
+        if (f.stops()) {
+            const FindingRecord* rec = desk_.find(f.id);
+            if (!rec || !rec->carriedBy) blockedModules.insert(mod);
+        }
+    }
+    std::map<std::size_t, std::vector<PlanFinding>> kept;
+    for (const PlanFinding& existing : carried()) {
+        const PlanRoute to = route(existing);
+        if (to.holders.size() != 1) continue;
+        kept[to.holders.front()].push_back(existing);
+        if (std::ranges::none_of(openByModule[to.holders.front()], [&](const PlanFinding& had) { return !had.id.empty() && had.id == existing.id; }))
+            openByModule[to.holders.front()].push_back(existing);
+    }
+    for (const PlanFinding& f : allOpen) {
+        if (!f.needsWork() || !carriable(f)) continue;
+        const std::size_t mod = route(f).holders.front();
+        if (blockedModules.contains(mod)) continue;
+        const auto& peers = openByModule[mod];
+        if (std::ranges::any_of(peers, [&](const PlanFinding& other) { return other.id != f.id && conflictsOnModule(f, other); })) continue;
+        if (std::ranges::any_of(kept[mod], [&](const PlanFinding& had) { return isDuplicateFinding(had, f); })) continue;
+        carryOne(round, f, planKey);
+        kept[mod].push_back(f);
+    }
 }
 
 std::vector<PlanFinding> PlanFindings::carried() const

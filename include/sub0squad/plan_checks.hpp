@@ -203,8 +203,9 @@ struct PlanReply
 [[nodiscard]] std::set<std::string> findingNames(std::string_view text);
 /// Two findings are about the same disagreement: they quote mostly the same names, at least two of them.
 [[nodiscard]] bool sameTopic(const std::set<std::string>& a, const std::set<std::string>& b);
-/// Whether what `finding` says of `judged` was already so in `earlier`: it quotes the cards (in backticks or double quotes), and each card that holds a quote
-/// held it then too. A review that did not say it of `earlier` missed it. False when it quotes no card, or quotes words written since: what it is about may be new.
+/// Whether what `finding` says of `judged` was already so in `earlier`: either it quotes the cards (in backticks or double quotes) and each card that holds a
+/// quote held it then too, or its target item's card (and stubs, plus any other item named in the finding) is byte-identical between `judged` and `earlier`.
+/// A review that did not say it of `earlier` missed it. False when a quoted phrase or a named/target card was written since: what it is about may be new.
 [[nodiscard]] bool standsIn(const PlanFinding& finding, const Plan& judged, const Plan& earlier);
 /// Two texts are about the same thing: they quote the same names (an item's id only says who is told), or quote none and use mostly the same words.
 [[nodiscard]] bool sameMatter(const std::string& a, const std::string& b);

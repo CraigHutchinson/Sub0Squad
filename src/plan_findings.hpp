@@ -82,8 +82,7 @@ class PlanFindings
 {
 public:
     /// `rounds` are the session's, which the caller adds to; `brief` the design brief as it stands.
-    PlanFindings(FindingDesk desk, const std::filesystem::path& dir, const std::vector<PlanReviewRound>& rounds, const std::string& brief)
-        : desk_(std::move(desk)), dir_(dir), rounds_(rounds), brief_(brief) {}
+    PlanFindings(FindingDesk desk, const std::filesystem::path& dir, const std::vector<PlanReviewRound>& rounds, const std::string& brief);
 
     /// The plan is `plan` and its modules are `modules`, by id, from here on: what an entry says it rests on is read from them.
     void now(const Plan& plan, std::vector<std::string> modules) { plan_ = &plan; modules_ = std::move(modules); }
@@ -133,6 +132,8 @@ public:
     /// Whether one module can put `finding` right by itself: it is that module's, what it asks for names no item or file of another's, and it does not say that an
     /// item cannot pass its gate, which no worker can change. To import from a file of a module it depends on already is its own to do.
     [[nodiscard]] bool localised(const PlanFinding& finding) const;
+    /// Whether `findings` can be carried without handing competing/conflicting fixes for the same module to a worker.
+    [[nodiscard]] bool conflictFree(const std::vector<PlanFinding>& findings) const;
     /// Accepts the plan `planKey` with `findings` open, each carried by the author of its module's work, where every one of them may be: it is localised and whoever
     /// was asked has answered. False, and nothing is recorded, where one may not.
     [[nodiscard]] bool carry(int round, const std::vector<PlanFinding>& findings, const std::string& planKey);
@@ -144,6 +145,7 @@ public:
     [[nodiscard]] std::vector<std::string> modulesOf(const PlanFinding& finding) const;
 
     [[nodiscard]] FindingDesk& desk() { return desk_; }
+    [[nodiscard]] const FindingDesk& desk() const { return desk_; }
 
     /// The cards of module `at` in `plan`, as one text.
     [[nodiscard]] static std::string cardsOf(const Plan& plan, const std::string& module);
@@ -170,6 +172,7 @@ private:
     const std::string& brief_;
     const Plan* plan_ = nullptr;
     std::vector<std::string> modules_;
+    std::set<int> droppedRounds_;   ///< review rounds rolled back via `putBack`, so escalated severities from dropped plans do not overwrite pre-rollback state
 };
 
 }  // namespace sub0squad::planning

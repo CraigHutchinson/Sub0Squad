@@ -946,11 +946,29 @@ std::string critiqueAndDecide(const PassCtx& c, const LoopNode& node)
         else askParent.push_back(f);
     }
 
-    // Every decision of this pass carries what was settled here: the next pass is told the findings that are taken, whatever the reviewer proposed for them.
-    const std::string settled = review.verdict.empty() && now.empty() ? std::string{} : toJson(settledReview(review, id, pass, now));
-    const auto decideWith = [&](std::string action, std::string tier, std::string json) {
+    // Every decision of this pass carries what was settled here onto the run's findings desk: the next pass is told the findings that are taken, whatever the
+    // reviewer proposed for them.
+    const auto settlementOf = [&](const std::vector<Finding>& takenNow, const std::vector<Finding>& movedToRegistered = {}) -> std::optional<ReviewSettlement> {
+        if (review.verdict.empty() && takenNow.empty() && registered.empty() && movedToRegistered.empty() && declined.empty() && overturnedAgain.empty() && ruled.empty() && askParent.empty())
+            return std::nullopt;
+        ReviewSettlement s;
+        s.node = id;
+        s.pass = pass;
+        s.artefact = review.artefact;
+        s.reviewer = review.reviewer;
+        s.independence = review.independence;
+        s.taken = takenNow;
+        s.registered = registered;
+        s.registered.insert(s.registered.end(), movedToRegistered.begin(), movedToRegistered.end());
+        s.declined = declined;
+        s.overturned = overturnedAgain;
+        s.ruled = ruled;
+        s.askParent = askParent;
+        return s;
+    };
+    const auto decideWith = [&](std::string action, std::string tier, std::string json, std::optional<ReviewSettlement> settlement = std::nullopt) {
         WorkflowAction a = record(id, pass, std::move(action), std::move(tier), std::move(json));
-        a.settledReview = settled;
+        a.reviewSettlement = settlement ? std::move(settlement) : settlementOf(now);
         c.out.push_back(std::move(a));
     };
 
@@ -1128,7 +1146,7 @@ std::string critiqueAndDecide(const PassCtx& c, const LoopNode& node)
         w.kv("stop", verdict.kind == StopKind::none ? std::string{"floor"} : std::string{toString(verdict.kind)});
         reasons(w, verdict.kind == StopKind::none ? std::vector<std::string>{"nothing is left to take now"} : std::vector<std::string>{});
         w.endObject();
-        decideWith("accept", review.independence, w.take());
+        decideWith("accept", review.independence, w.take(), settlementOf({}, moved));
         return {};
     }
     if (action == StopAction::arbitrate) {

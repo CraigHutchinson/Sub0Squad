@@ -6,6 +6,7 @@
 #include "sub0squad/run_record.hpp"
 #include "sub0squad/run_artefacts.hpp"
 #include "sub0squad/finding_desk.hpp"
+#include "sub0squad/work_findings.hpp"
 #include "sub0squad/gate_records.hpp"
 #include "sub0squad/prompts.hpp"
 #include "sub0squad/paths.hpp"
@@ -405,8 +406,8 @@ std::map<std::string, std::string> passFiles(const fs::path& dir, const std::str
 
 std::optional<Review> findingsOf(const RunArtefacts& record, const std::string& itemId, int pass)
 {
-    for (const ArtefactKind& kind : {artefact::settledReview, artefact::review})
-        if (auto review = reviewFromJson(record.text(kind, {itemId, pass}))) return std::move(*review);
+    if (auto settled = settledReviewOf(record.workflowDir(), itemId, pass)) return settled;
+    if (auto review = reviewFromJson(record.text(artefact::review, {itemId, pass}))) return std::move(*review);
     return std::nullopt;
 }
 
@@ -414,8 +415,9 @@ std::optional<std::pair<Review, std::map<std::string, std::string>>> latestFindi
 {
     const RunArtefacts record = RunArtefacts::load(dir, itemId);
     for (int n = attempt - 1; n >= 1; --n) {
-        if (record.text(artefact::review, {itemId, n}).empty() && record.text(artefact::settledReview, {itemId, n}).empty()) continue;
-        auto review = findingsOf(record, itemId, n);
+        if (auto settled = settledReviewOf(dir, itemId, n)) return std::pair{std::move(*settled), passFiles(dir, itemId, n)};
+        if (record.text(artefact::review, {itemId, n}).empty()) continue;
+        auto review = reviewFromJson(record.text(artefact::review, {itemId, n}));
         if (!review) return std::nullopt;
         return std::pair{std::move(*review), passFiles(dir, itemId, n)};
     }

@@ -96,7 +96,7 @@ int runEnhancer(const std::vector<std::string>& args)
     const std::string request = jobArg(args, "request", "");
 
     const auto acceptedPass = [&](const std::string& node) { return acceptedPassIn(readArtefact(sandbox, artefact::acceptance, {node})); };
-    Enhancement settled = settledRound(Enhancement::fromJson(readArtefact(sandbox, artefact::enhancement, {})), acceptedPass);
+    Enhancement settled = settledRound(loadEnhancement(sandbox), acceptedPass);
     std::vector<RegisteredFinding> found = registeredFindings(sandbox);
 
     const auto plan = Plan::fromJson(readArtefact(sandbox, artefact::plan, {}));
@@ -206,7 +206,7 @@ int runEnhancer(const std::vector<std::string>& args)
 
     Enhancement next = nextRound(settled, found, rounds, minValue, 4000, maxNodes, polish.allowRebuild);
     for (const auto& [node, guidance] : next.pending) next.reopened[node] = acceptedPass(node);
-    if (!keepArtefact(sandbox, artefact::enhancement, {}, next.toJson(), "enhance")) return 1;
+    if (const auto saved = saveEnhancement(sandbox, next, "enhance"); !saved) { std::println(stderr, "enhance: {}", saved.error()); return 1; }
     if (std::error_code ec; fs::exists(sandbox / "report.md", ec))
         files::writeFile(sandbox / "report.md", withEnhancementSection(files::slurp(sandbox / "report.md"), next));
     std::println("enhance: {} registered, {} node(s) to improve (round {} of {}, polish {})",

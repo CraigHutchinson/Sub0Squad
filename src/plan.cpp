@@ -293,17 +293,17 @@ std::expected<Plan, std::string> Plan::read(std::string_view text)
             for (auto f : obj) {
                 const std::string_view k = f.unescaped_key();
                 auto v = f.value();
+                where = "the plan: " + std::string{k};
                 if (k == "schema") schema = json::toString(v);
                 else if (k == "task") plan.task = json::toString(v);
                 else if (k == "harness") namesHarness = true;
                 else if (k == "kit") plan.kit = json::toString(v);
                 else if (k == "project") plan.project = json::toString(v);
                 else if (k == "document") plan.document = json::toString(v);
-                else if (k == "reasons") { where = "the plan: reasons"; readProseStrings(v.value(), plan.reasons); }
-                else if (k == "acceptance") { where = "the plan: acceptance"; readProseStrings(v.value(), plan.acceptance); }
-                else if (k == "constraints") { where = "the plan: constraints"; readProseStrings(v.value(), plan.constraints); }
+                else if (k == "reasons") readProseStrings(v.value(), plan.reasons);
+                else if (k == "acceptance") readProseStrings(v.value(), plan.acceptance);
+                else if (k == "constraints") readProseStrings(v.value(), plan.constraints);
                 else if (k == "limitations") {
-                    where = "the plan: limitations";
                     for (auto entry : v.get_array()) {
                         PlanLimitation limit;
                         for (auto lf : entry.get_object()) {
@@ -320,7 +320,6 @@ std::expected<Plan, std::string> Plan::read(std::string_view text)
                     }
                 }
                 else if (k == "scaffold" || k == "given" || k == "base") {
-                    where = std::string{"the plan: "} + std::string{k};
                     auto& list = k == "scaffold" ? plan.scaffold : k == "given" ? plan.given : plan.base;
                     for (auto fv : v.get_array()) {
                         PlanFile pf;
@@ -336,10 +335,16 @@ std::expected<Plan, std::string> Plan::read(std::string_view text)
                 else if (k == "items") {
                     for (auto itv : v.get_array()) {
                         WorkItem it;
+                        const std::string itemPos = "item #" + std::to_string(plan.items.size() + 1);
+                        where = itemPos;
+                        if (const auto t = itv.type().value(); t != simdjson::ondemand::json_type::object)
+                            throw PlanError("plan is not valid JSON of the expected shape (at " + where + "): expected an item object, got " + jsonTypeName(t) +
+                                            " (check for an extra '}' closing the previous item or card early)");
                         for (auto g : itv.get_object()) {
                             const std::string_view gk = g.unescaped_key();
                             auto gv = g.value();
-                            where = "item #" + std::to_string(plan.items.size() + 1) + (it.id.empty() ? std::string{} : " ('" + it.id + "')") + ", field '" + std::string{gk} + "'";
+                            const std::string itemWhere = itemPos + (it.id.empty() ? std::string{} : " ('" + it.id + "')");
+                            where = itemWhere + ", field '" + std::string{gk} + "'";
                             if (gk == "id") it.id = json::toString(gv);
                             else if (gk == "title") it.title = json::toString(gv);
                             else if (gk == "goal") it.goal = json::toString(gv);
@@ -347,14 +352,17 @@ std::expected<Plan, std::string> Plan::read(std::string_view text)
                             else if (gk == "rev") it.rev = readInt(gv.value());
                             else if (gk == "constraints") readProseStrings(gv.value(), it.constraints);
                             else if (gk == "budget") {
+                                const std::string budgetWhere = where;
                                 for (auto bf : gv.get_object()) {
                                     const std::string_view bk = bf.unescaped_key();
                                     auto bv = bf.value();
+                                    where = budgetWhere + "." + std::string{bk};
                                     if (bk == "passes") it.budget.passes = readInt(bv.value());
                                     else if (bk == "tokens") it.budget.tokens = readBig(bv.value());
                                     else if (bk == "costUnits") it.budget.costUnits = bv.get_double();
                                     else if (bk == "wallSeconds") it.budget.wallSeconds = readInt(bv.value());
                                     else throw PlanError("item '" + it.id + "': budget has no '" + std::string{bk} + "' (passes, tokens, costUnits, wallSeconds)");
+                                    where = budgetWhere;
                                 }
                             }
                             else if (gk == "kit") it.kit = json::toString(gv);
@@ -370,6 +378,7 @@ std::expected<Plan, std::string> Plan::read(std::string_view text)
                                     else if (ck == "include") readStrings(cv.value(), it.card.include, where);
                                     else if (ck == "notes") readProseStrings(cv.value(), it.card.notes);
                                     else if (ck == "examples") readProseStrings(cv.value(), it.card.examples);
+                                    where = cardWhere;
                                 }
                             } else if (gk == "gate") {
                                 const std::string gateWhere = where;
@@ -379,15 +388,19 @@ std::expected<Plan, std::string> Plan::read(std::string_view text)
                                     where = gateWhere + "." + std::string{ck};
                                     if (ck == "minTests") it.gate.minTests = readInt(cv.value());
                                     else if (ck == "tests") readStrings(cv.value(), it.gate.tests, where);
+                                    where = gateWhere;
                                 }
                             }
                             else if (gk == "files") readStrings(gv.value(), it.files, where);
                             else if (gk == "region") it.region = json::toString(gv);
                             else if (gk == "deps") readStrings(gv.value(), it.deps, where);
+                            where = itemWhere;
                         }
                         plan.items.push_back(std::move(it));
+                        where = "the plan: items";
                     }
                 }
+                where = "the plan";
             }
         });
     } catch (const PlanError& e) {

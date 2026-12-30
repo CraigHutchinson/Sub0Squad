@@ -274,7 +274,7 @@ console.log('assembled ' + Object.keys(map).length + ' module(s)');
 // Drives the built page in headless Chrome and says what was seen. Report only: it never fails the delivery.
 // When `project-checks.json` (project-checks-1) exists in the product or parent workflow directory, executes its
 // scriptable UI interaction journeys, assertions, and named screenshots; otherwise runs the generic interaction probe.
-constexpr const char* kDrive = R"JS(import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+constexpr const char* kDrive = R"JS(import { existsSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { posix, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { findChrome, withPage } from './tests/helpers/browser.mjs';
@@ -490,6 +490,20 @@ const stepLine = (step, n, before, after) => {
 };
 const startUrl = await page.eval(() => location.href);
 let navigated = false;
+let tainted = false;   // an `eval` step mutated the page: reload clean before another journey or `drive.png`
+const isScripted = (j) => (j?.steps || []).slice(0, 25).some((s) => s?.action === 'eval');
+const resetPage = async () => {
+  const here = await page.eval(() => location.href).catch(() => '');
+  if (navigated || (here && here !== startUrl)) {
+    await page.goto(startUrl);
+    navigated = false;
+    if (here && here.split('#')[0] === startUrl.split('#')[0]) await page.reload();
+  } else {
+    await page.reload();
+  }
+  tainted = false;
+  await new Promise((r) => setTimeout(r, 700));
+};
 const captureBurst = async (name, count, intervalMs) => {
   const n = Math.max(2, Math.min(4, Math.round(Number(count) || 3)));
   const gap = Math.max(40, Math.min(1000, Math.round(Number(intervalMs) || 120)));
@@ -519,7 +533,7 @@ const captureBurst = async (name, count, intervalMs) => {
   const outName = sn.endsWith('-burst') ? 'drive-' + sn + '.png' : 'drive-' + sn + '-burst.png';
   writeFileSync(outName, Buffer.from(sheetB64, 'base64'));
 };
-const runStep = async (step, fails, notes) => {
+const runStep = async (step, fails, notes, scripted = false) => {
   const unread = () => fails.push('step not understood, so not run: ' + JSON.stringify(step));
   if (!understood(step)) { unread(); return; }
   const act = step.action;
@@ -568,12 +582,16 @@ const runStep = async (step, fails, notes) => {
     const refused = await typeInto(step.selector, String(step.text), notes);
     if (refused) fails.push(refused);
   } else if (act === 'eval') {
+    tainted = true;
     await page.eval((code) => { (new Function(code))(); }, step.js);
   } else if (act === 'screenshot') {
     const sn = String(step.name).replace(/[^a-zA-Z0-9_-]/g, '-');
-    await page.screenshot('drive-' + sn + '.png');
+    if (scripted) rmSync('drive-' + sn + '.png', { force: true });
+    else await page.screenshot('drive-' + sn + '.png');
   } else if (act === 'burst') {
-    await captureBurst(step.name, step.count, step.intervalMs);
+    const sn = String(step.name).replace(/[^a-zA-Z0-9_-]/g, '-');
+    if (scripted) rmSync(sn.endsWith('-burst') ? 'drive-' + sn + '.png' : 'drive-' + sn + '-burst.png', { force: true });
+    else await captureBurst(step.name, step.count, step.intervalMs);
   } else {
     unread();
   }
@@ -594,14 +612,11 @@ if (projectChecks && Array.isArray(projectChecks.journeys) && projectChecks.jour
   for (let jIdx = 0; jIdx < jList.length; jIdx++) {
     const j = jList[jIdx];
     const jid = idOf(j);
+    const scripted = isScripted(j);
     doing = 'running journey ' + jid;
     const errsBefore = jIdx > 0 ? page.errors.length : 0;   // counted from before the page is opened for it: an error of the load is the journey's too
     const fresh = jIdx === 0 || j.freshPage !== false;
-    if (jIdx > 0 && fresh) {
-      if (navigated) { await page.goto(startUrl); navigated = false; }
-      else await page.reload();
-      await new Promise((r) => setTimeout(r, 700));
-    }
+    if (jIdx > 0 && (fresh || tainted)) await resetPage();
     const fails = [], trace = [], notes = [];
     // What a passing journey shows is what it did and what then held: about the page (`held`), or something no element of the page was looked at for (`aside`).
     const did = [], held = [], aside = [];
@@ -610,7 +625,7 @@ if (projectChecks && Array.isArray(projectChecks.journeys) && projectChecks.jour
     let at = await focusNow();
     for (const step of (j.steps || []).slice(0, 25)) {
       if (!['wait', 'screenshot', 'burst'].includes(step?.action)) did.push(stepText(step));
-      try { await runStep(step, fails, notes); } finally {   // a step that throws is on the trace too
+      try { await runStep(step, fails, notes, scripted); } finally {   // a step that throws is on the trace too
         const now = await focusNow(step?.selector);
         trace.push(stepLine(step, trace.length + 1, at, now));
         at = now;
@@ -705,17 +720,21 @@ if (projectChecks && Array.isArray(projectChecks.journeys) && projectChecks.jour
       fails.push('new runtime errors: ' + (page.errors.length - errsBefore));
     } else if (typeof exp.maxErrors === 'number') aside.push('new errors: ' + (page.errors.length - errsBefore));
     } catch (e) { fails.push('the drive could not run this journey: ' + String(e && e.message || e).slice(0, 200)); }
-    await page.screenshot('drive-' + jid + '.png');
-    if (did.length) {
-      const { marked, said } = await marksOf().catch(() => ({ said: -1 }));
-      const kind = marked ? 'error' : 'result';
-      const score = said + (fails.length ? 0 : 1e9);   // a journey that passed before one that did not
-      if (said >= 0 && !(views[kind]?.score >= score)) views[kind] = { score, index: jIdx, id: jid };
+    if (scripted) {
+      rmSync('drive-' + jid + '.png', { force: true });
+    } else {
+      await page.screenshot('drive-' + jid + '.png');
+      if (did.length) {
+        const { marked, said } = await marksOf().catch(() => ({ said: -1 }));
+        const kind = marked ? 'error' : 'result';
+        const score = said + (fails.length ? 0 : 1e9);   // a journey that passed before one that did not
+        if (said >= 0 && !(views[kind]?.score >= score)) views[kind] = { score, index: jIdx, id: jid };
+      }
     }
     journeyLines.push('check ' + jid + coversOf(j) + ': ' + (fails.length ? 'FAIL (' + fails.join('; ') + ')' : 'PASS'));
     // What `eval` puts in is nothing a person can do, and the input handling it goes round is left unchecked (calc-haiku-full-26: a typed 1e-12 gave
     // 1e12, and the journey that set the field by script passed). Its value is never read, so a script step is there to change something.
-    if ((j.steps || []).slice(0, 25).some((s) => s?.action === 'eval'))
+    if (scripted)
       journeyLines.push('  scripted: a step ran `eval`, so this journey covers nothing: put every input in with `type`, `click` or `press`');
     const said = (list) => list.join(', ').replace(/[\r\n]+/g, ' ');
     if (!fails.length) {
@@ -729,6 +748,7 @@ if (projectChecks && Array.isArray(projectChecks.journeys) && projectChecks.jour
       if (traceRoom <= 0) journeyLines.push('  (the steps of further failing journeys are not shown)');
     }
   }
+  if (tainted) await resetPage();
 } else {
   doing = 'pressing the buttons';
   // Generic fallback probe: click visible start/mode/action buttons first so apps with a splash or start menu enter live state.
@@ -859,10 +879,8 @@ try {
     const list = projectChecks.journeys;
     let from = index;
     const errorsSeen = page.errors.length;   // what running a journey again raises was reported when it first ran
-    while (from > 0 && list[from].freshPage === false) from--;
-    if (navigated) { await page.goto(startUrl); navigated = false; }
-    else await page.reload();
-    await new Promise((r) => setTimeout(r, 700));
+    while (from > 0 && list[from].freshPage === false && !isScripted(list[from - 1])) from--;
+    await resetPage();
     for (const j of list.slice(from, index + 1))
       for (const step of (j.steps || []).slice(0, 25))
         if (!['screenshot', 'burst'].includes(step?.action)) await runStep(step, [], []).catch(() => {});

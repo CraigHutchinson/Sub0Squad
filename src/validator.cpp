@@ -194,6 +194,282 @@ struct VisualReviewOutcome
     [[nodiscard]] std::string_view word() const { return ran ? (passed ? "PASS" : "FAIL") : notRun.empty() ? "no screenshots" : "NOT REVIEWED"; }
 };
 
+[[nodiscard]] std::string_view trimLeft(std::string_view s)
+{
+    while (!s.empty() && std::isspace(static_cast<unsigned char>(s.front()))) s.remove_prefix(1);
+    return s;
+}
+
+[[nodiscard]] bool isCommentOrImportLine(std::string_view trimmed)
+{
+    if (trimmed.empty()) return true;
+    if (trimmed.starts_with("//") || trimmed.starts_with('#') || trimmed.starts_with("/*") || trimmed.starts_with('*')) return true;
+    if (trimmed.starts_with("import ") || trimmed.starts_with("import{") || trimmed.starts_with("from ")) return true;
+    if ((trimmed.starts_with("const ") || trimmed.starts_with("let ") || trimmed.starts_with("var ")) && trimmed.contains("require(")) return true;
+    return false;
+}
+
+/// Whether `trimmed` opens a test case (`test(`, `it(`, `def test_`, `TEST_CASE(`, `TEST(`).
+[[nodiscard]] bool isTestHeaderLine(std::string_view trimmed)
+{
+    if (isCommentOrImportLine(trimmed)) return false;
+    if (trimmed.starts_with("await ")) trimmed = trimLeft(trimmed.substr(6));
+    if (trimmed.starts_with("async ")) trimmed = trimLeft(trimmed.substr(6));
+    static constexpr std::string_view kHeads[] = {"test(", "test.only(", "test.skip(", "it(", "def test_", "TEST_CASE(", "TEST("};
+    return std::ranges::any_of(kHeads, [&](std::string_view head) { return trimmed.starts_with(head); });
+}
+
+/// How many real assertion calls appear on a non-import, non-comment line (outside string literals and trailing comments).
+[[nodiscard]] std::size_t lineAssertionCount(std::string_view trimmed)
+{
+    if (isCommentOrImportLine(trimmed)) return 0;
+    static constexpr std::string_view kStems[] = {"assert.", "assert(", "assert ", "expect(", "CHECK(", "CHECK_", "REQUIRE(", "REQUIRE_", "self.assert"};
+    std::size_t n = 0;
+    bool inS = false, inD = false, inB = false;
+    for (std::size_t i = 0; i < trimmed.size(); ++i) {
+        const char c = trimmed[i];
+        if ((inS || inD || inB) && c == '\\') { ++i; continue; }
+        if (!inD && !inB && c == '\'') { inS = !inS; continue; }
+        if (!inS && !inB && c == '"') { inD = !inD; continue; }
+        if (!inS && !inD && c == '`') { inB = !inB; continue; }
+        if (inS || inD || inB) continue;
+        if (c == '/' && i + 1 < trimmed.size() && trimmed[i + 1] == '/') break;
+        const bool boundary = i == 0 || (!std::isalnum(static_cast<unsigned char>(trimmed[i - 1])) && trimmed[i - 1] != '_' && trimmed[i - 1] != '.');
+        if (!boundary) continue;
+        const std::string_view rest = trimmed.substr(i);
+        for (const std::string_view stem : kStems) {
+            if (rest.starts_with(stem)) {
+                ++n;
+                i += stem.size() - 1;
+                break;
+            }
+        }
+    }
+    return n;
+}
+
+struct TestFileChecks
+{
+    std::size_t tests = 0;
+    std::size_t assertions = 0;
+    std::size_t preambleAssertions = 0;
+    std::size_t perTestTotal = 0;
+    std::vector<std::pair<std::string, std::size_t>> perTest;
+};
+
+[[nodiscard]] TestFileChecks scanTestFile(std::string_view text)
+{
+    TestFileChecks out;
+    std::istringstream in{std::string{text}};
+    for (std::string line; std::getline(in, line);) {
+        const std::string_view trimmed = trimLeft(line);
+        if (isTestHeaderLine(trimmed)) {
+            ++out.tests;
+            out.perTest.emplace_back(std::string{trimmed}, 0);
+        }
+        const std::size_t a = lineAssertionCount(trimmed);
+        out.assertions += a;
+        if (out.perTest.empty()) out.preambleAssertions += a;
+        else { out.perTest.back().second += a; out.perTestTotal += a; }
+    }
+    return out;
+}
+
+/// Every test case of `before` stays in `after`, and no test case (or helper preamble) that held assertions is emptied.
+[[nodiscard]] bool keepsAllTestsNonEmpty(std::string_view before, std::string_view after)
+{
+    const TestFileChecks was = scanTestFile(before), now = scanTestFile(after);
+    if (now.tests < was.tests) return false;
+    if (was.assertions > 0 && now.assertions == 0) return false;
+    if (was.preambleAssertions > 0 && now.preambleAssertions == 0 && now.perTestTotal <= was.perTestTotal) return false;
+    if (was.tests > 0 && now.tests == was.tests) {
+        for (std::size_t i = 0; i < was.perTest.size(); ++i)
+            if (was.perTest[i].second > 0 && now.perTest[i].second == 0) return false;
+    } else if (was.tests > 0 && now.tests > was.tests) {
+        const auto countEmpty = [](const TestFileChecks& f) {
+            return std::ranges::count_if(f.perTest, [](const auto& p) { return p.second == 0; });
+        };
+        if (countEmpty(now) > countEmpty(was)) return false;
+        for (const auto& [header, count] : was.perTest) {
+            if (count == 0) continue;
+            const auto match = std::ranges::find(now.perTest, header, &std::pair<std::string, std::size_t>::first);
+            if (match != now.perTest.end() && match->second == 0) return false;
+        }
+    }
+    return true;
+}
+
+/// DOM selection APIs HTML5 forbids on non-text `<input>` types (e.g. `type="number"`), where `selectionStart`/`selectionEnd` always return `null`
+/// and `setSelectionRange`/`setRangeText` throw `InvalidStateError`.
+[[nodiscard]] bool namesImpossibleDomSelectionApi(std::string_view text)
+{
+    static constexpr std::string_view kApis[] = {"selectionStart", "selectionEnd", "selectionDirection", "setSelectionRange", "setRangeText"};
+    return std::ranges::any_of(kApis, [&](std::string_view api) { return text.contains(api); });
+}
+
+/// Extract each assertion statement (joining multi-line calls until parentheses balance) as trimmed text.
+[[nodiscard]] std::vector<std::string> assertionStatements(std::string_view text)
+{
+    std::vector<std::string> out;
+    std::istringstream in{std::string{text}};
+    std::string current;
+    int depth = 0;
+    const auto updateDepth = [](std::string_view s, int d) {
+        bool inS = false, inD = false, inB = false;
+        for (std::size_t i = 0; i < s.size(); ++i) {
+            const char c = s[i];
+            if ((inS || inD || inB) && c == '\\') { ++i; continue; }
+            if (!inD && !inB && c == '\'') inS = !inS;
+            else if (!inS && !inB && c == '"') inD = !inD;
+            else if (!inS && !inD && c == '`') inB = !inB;
+            else if (!inS && !inD && !inB) {
+                if (c == '/' && i + 1 < s.size() && s[i + 1] == '/') break;
+                if (c == '(') ++d;
+                else if (c == ')') d = std::max(0, d - 1);
+            }
+        }
+        return d;
+    };
+    for (std::string line; std::getline(in, line);) {
+        const std::string_view trimmed = trimLeft(line);
+        if (!current.empty()) {
+            current += ' ';
+            current += trimmed;
+            depth = updateDepth(trimmed, depth);
+            if (depth == 0) { out.push_back(std::move(current)); current.clear(); }
+            continue;
+        }
+        const std::size_t count = lineAssertionCount(trimmed);
+        if (count == 0) continue;
+        depth = updateDepth(trimmed, 0);
+        if (depth > 0) current = std::string{trimmed};
+        else for (std::size_t k = 0; k < count; ++k) out.emplace_back(trimmed);
+    }
+    if (!current.empty()) out.push_back(std::move(current));
+    return out;
+}
+
+/// Whether every net assertion drop between `before` and `after` (in a `sys-*` test file) is explained by removing impossible DOM selection API checks
+/// (e.g. `selectionStart`/`selectionEnd` on `<input type="number">`), without dropping any other assertion.
+[[nodiscard]] bool onlyImpossibleAssertionsRemoved(std::string_view before, std::string_view after)
+{
+    std::vector<std::string> gone = assertionStatements(before), come = assertionStatements(after);
+    std::erase_if(gone, [&](const std::string& stmt) {
+        const auto same = std::ranges::find(come, stmt);
+        if (same == come.end()) return false;
+        come.erase(same);
+        return true;
+    });
+    if (gone.size() <= come.size()) return true;   // no net real assertions dropped (only comments/strings/imports changed)
+
+    std::vector<std::string> beforeLines, afterLines;
+    {
+        std::istringstream b{std::string{before}}, a{std::string{after}};
+        for (std::string l; std::getline(b, l);) beforeLines.emplace_back(trimLeft(l));
+        for (std::string l; std::getline(a, l);) afterLines.emplace_back(trimLeft(l));
+    }
+    std::erase_if(beforeLines, [&](const std::string& line) {
+        const auto same = std::ranges::find(afterLines, line);
+        if (same == afterLines.end()) return false;
+        afterLines.erase(same);
+        return true;
+    });
+    std::set<std::string> boundNames;
+    static const std::regex bindingRe(R"(\b([A-Za-z_$][\w$]*)\s*[:=]\s*[^,;]*\b(?:selectionStart|selectionEnd|selectionDirection|setSelectionRange|setRangeText)\b)");
+    for (const std::string& line : beforeLines) {
+        if (!namesImpossibleDomSelectionApi(line)) continue;
+        for (std::sregex_iterator it(line.begin(), line.end(), bindingRe), end; it != end; ++it)
+            boundNames.insert((*it)[1].str());
+    }
+    const auto referencesBound = [&](std::string_view stmt) {
+        for (const std::string& name : boundNames) {
+            for (auto at = stmt.find(name); at != std::string_view::npos; at = stmt.find(name, at + name.size())) {
+                const bool leftOk = at == 0 || (!std::isalnum(static_cast<unsigned char>(stmt[at - 1])) && stmt[at - 1] != '_');
+                const bool rightOk = at + name.size() == stmt.size() || (!std::isalnum(static_cast<unsigned char>(stmt[at + name.size()])) && stmt[at + name.size()] != '_');
+                if (leftOk && rightOk) return true;
+            }
+        }
+        return false;
+    };
+
+    std::size_t unexplained = 0;
+    for (const std::string& stmt : gone)
+        if (!namesImpossibleDomSelectionApi(stmt) && !referencesBound(stmt)) ++unexplained;
+    return unexplained <= come.size();
+}
+
+[[nodiscard]] RepairEdits applyRepairReplyImpl(const std::string& reply, const std::map<std::string, std::string>& files,
+                                               const std::set<std::string>& protectedFiles, Surface::Kind surface, bool judgingChecks)
+{
+    RepairEdits out;
+    const sub0canvas::CanvasReply parsed = sub0canvas::parseCanvasReply(reply, {}, files);
+    if (!parsed.error.empty()) {
+        out.hasEdits = true;
+        out.problems.push_back(parsed.error);
+        return out;
+    }
+    out.hasEdits = parsed.hasEdits();
+    if (!out.hasEdits) return out;
+    sub0canvas::Canvas canvas;
+    std::set<std::string> allowed;
+    for (const auto& [path, text] : files) {
+        canvas.addFile(path, text);
+        if (!protectedFiles.contains(path)) allowed.insert(path);
+    }
+    for (const auto& [path, text] : parsed.wholeFiles)
+        if (safeRelPath(path) && !protectedFiles.contains(path)) allowed.insert(path);   // a new file is written whole
+    const auto applied = sub0canvas::applyReply(canvas, parsed, {allowed, "validator", true});
+    if (!applied) {
+        out.problems.push_back(applied.error());
+        return out;
+    }
+    out.problems = applied->skipped;
+    for (const auto& [path, text] : canvas.files()) {
+        const auto before = files.find(path);
+        if (before != files.end() && before->second == text) continue;
+        if (path == "project-checks.json") {   // a step the drive cannot read is refused as it is written, not found when it is driven
+            const auto held = before == files.end() ? std::vector<std::string>{} : readableChecks(before->second, surface).refused;
+            std::string unread;
+            for (const std::string& why : readableChecks(text, surface).refused)
+                if (!std::ranges::contains(held, why)) unread += (unread.empty() ? "" : "; ") + why;
+            if (!unread.empty()) {
+                out.problems.push_back(path + ": refused, the drive cannot read " + unread);
+                continue;
+            }
+        }
+        // A wrong check is corrected, never emptied: a repair that leaves a check file covering less, or with less to fail, is refused.
+        if (path == "project-checks.json" && before != files.end())
+            if (const auto dropped = droppedCoverage(before->second, text); !dropped.empty()) {
+                std::string named;
+                for (const auto& key : dropped) named += (named.empty() ? "" : ", ") + key;
+                out.problems.push_back(path + ": refused, no journey would cover " + named + " any more; a journey the runner cannot read is corrected in its form, never removed");
+                continue;
+            }
+        // A journey's actions are the state it checks its covers in: a correction changes a selector, a typed text, a wait or the expectation, never what a
+        // person does first (calc-haiku-8: "empty on load" became "after typing 6 and 3 and pressing plus", and o8 still read proved).
+        if (path == "project-checks.json" && before != files.end())
+            if (const auto rewritten = rewrittenJourneys(before->second, text); !rewritten.empty()) {
+                std::string named;
+                for (const auto& id : rewritten) named += (named.empty() ? "" : ", ") + id;
+                out.problems.push_back(path + ": refused, it changes what a person does in " + named +
+                                       ", so the journey would check another state than the one it covers; correct a selector, a typed text, a wait or the expectation");
+                continue;
+            }
+        if (isCheckFile(path) && before != files.end()) {
+            const bool isSysTest = path != "project-checks.json";
+            const bool droppedTestsOrEmptied = isSysTest && !keepsAllTestsNonEmpty(before->second, text);
+            const bool droppedCount = checkCount(text) < checkCount(before->second) &&
+                                      (!isSysTest || (!judgingChecks && !onlyImpossibleAssertionsRemoved(before->second, text)));
+            if (droppedTestsOrEmptied || droppedCount) {
+                out.problems.push_back(path + ": refused, it removes assertions or expectations; correct the wrong value and keep every check");
+                continue;
+            }
+        }
+        out.changed.emplace(path, text);
+    }
+    return out;
+}
+
 }  // namespace
 
 std::vector<RankedSource> rankSources(const std::map<std::string, std::string>& sources, const std::string& hint)
@@ -326,67 +602,7 @@ std::string productSources(const std::map<std::string, std::string>& sources, co
 RepairEdits applyRepairReply(const std::string& reply, const std::map<std::string, std::string>& files, const std::set<std::string>& protectedFiles,
                              Surface::Kind surface)
 {
-    RepairEdits out;
-    const sub0canvas::CanvasReply parsed = sub0canvas::parseCanvasReply(reply, {}, files);
-    if (!parsed.error.empty()) {
-        out.hasEdits = true;
-        out.problems.push_back(parsed.error);
-        return out;
-    }
-    out.hasEdits = parsed.hasEdits();
-    if (!out.hasEdits) return out;
-    sub0canvas::Canvas canvas;
-    std::set<std::string> allowed;
-    for (const auto& [path, text] : files) {
-        canvas.addFile(path, text);
-        if (!protectedFiles.contains(path)) allowed.insert(path);
-    }
-    for (const auto& [path, text] : parsed.wholeFiles)
-        if (safeRelPath(path) && !protectedFiles.contains(path)) allowed.insert(path);   // a new file is written whole
-    const auto applied = sub0canvas::applyReply(canvas, parsed, {allowed, "validator", true});
-    if (!applied) {
-        out.problems.push_back(applied.error());
-        return out;
-    }
-    out.problems = applied->skipped;
-    for (const auto& [path, text] : canvas.files()) {
-        const auto before = files.find(path);
-        if (before != files.end() && before->second == text) continue;
-        if (path == "project-checks.json") {   // a step the drive cannot read is refused as it is written, not found when it is driven
-            const auto held = before == files.end() ? std::vector<std::string>{} : readableChecks(before->second, surface).refused;
-            std::string unread;
-            for (const std::string& why : readableChecks(text, surface).refused)
-                if (!std::ranges::contains(held, why)) unread += (unread.empty() ? "" : "; ") + why;
-            if (!unread.empty()) {
-                out.problems.push_back(path + ": refused, the drive cannot read " + unread);
-                continue;
-            }
-        }
-        // A wrong check is corrected, never emptied: a repair that leaves a check file covering less, or with less to fail, is refused.
-        if (path == "project-checks.json" && before != files.end())
-            if (const auto dropped = droppedCoverage(before->second, text); !dropped.empty()) {
-                std::string named;
-                for (const auto& key : dropped) named += (named.empty() ? "" : ", ") + key;
-                out.problems.push_back(path + ": refused, no journey would cover " + named + " any more; a journey the runner cannot read is corrected in its form, never removed");
-                continue;
-            }
-        // A journey's actions are the state it checks its covers in: a correction changes a selector, a typed text, a wait or the expectation, never what a
-        // person does first (calc-haiku-8: "empty on load" became "after typing 6 and 3 and pressing plus", and o8 still read proved).
-        if (path == "project-checks.json" && before != files.end())
-            if (const auto rewritten = rewrittenJourneys(before->second, text); !rewritten.empty()) {
-                std::string named;
-                for (const auto& id : rewritten) named += (named.empty() ? "" : ", ") + id;
-                out.problems.push_back(path + ": refused, it changes what a person does in " + named +
-                                       ", so the journey would check another state than the one it covers; correct a selector, a typed text, a wait or the expectation");
-                continue;
-            }
-        if (isCheckFile(path) && before != files.end() && checkCount(text) < checkCount(before->second)) {
-            out.problems.push_back(path + ": refused, it removes assertions or expectations; correct the wrong value and keep every check");
-            continue;
-        }
-        out.changed.emplace(path, text);
-    }
-    return out;
+    return applyRepairReplyImpl(reply, files, protectedFiles, surface, false);
 }
 
 bool isCheckFile(const std::string& path)
@@ -1098,7 +1314,7 @@ static int llmValidator(const std::vector<std::string>& args)
             for (const std::string& one : ruling.made) reportMd << "- `" << one << "`\n";
             reportMd << "\n";
         }
-        const RepairEdits repair = applyRepairReply(rest, readRepairFiles(project), l1Tests, surface.kind);
+        const RepairEdits repair = applyRepairReplyImpl(rest, readRepairFiles(project), l1Tests, surface.kind, true);
         checksRefused.clear();
         for (const auto& one : ruling.refused) checksRefused += "- amendment not made: " + one + "\n";
         for (const auto& problem : repair.problems) checksRefused += "- " + problem + "\n";

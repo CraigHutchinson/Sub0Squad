@@ -75,4 +75,40 @@ std::string takeFindingId(std::string& text)
     return id;
 }
 
+bool isEmptyFindingHeader(std::string_view line)
+{
+    const auto lowerTrim = [](std::string_view s, std::string_view extra) {
+        const auto from = s.find_first_not_of(extra);
+        if (from == std::string_view::npos) return std::string{};
+        const auto to = s.find_last_not_of(extra);
+        std::string out{s.substr(from, to + 1 - from)};
+        std::ranges::transform(out, out.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+        return out;
+    };
+    const auto isPlaceholder = [](std::string_view token) {
+        constexpr std::string_view emptyTokens[] = {
+            "none", "none shown", "no prior", "no prior findings", "no prior open findings",
+            "no findings", "n/a", "na", "-", "--", "nil", "nothing"
+        };
+        return std::ranges::contains(emptyTokens, token);
+    };
+    if (!line.contains('|')) {
+        const std::string clean = lowerTrim(line, " \t\r#*-`:");
+        static const std::regex bareHeader(R"(^(?:prior|findings?)(?:\s*:?\s*(?:\(?\s*(?:none|none shown|no prior(?: open)? findings?|no findings|n/a|na|-)\s*\)?)?)?$)");
+        return !clean.empty() && std::regex_match(clean, bareHeader);
+    }
+    const auto parts = splitBars(line, 4);
+    if (parts.size() < 2) return false;
+    const std::string head = lowerTrim(parts[0], " \t\r#*-`:");
+    if (head != "prior" && head != "finding" && head != "findings") return false;
+    bool sawPlaceholder = false;
+    for (std::size_t i = 1; i < parts.size(); ++i) {
+        const std::string cell = lowerTrim(parts[i], " \t\r*`().");
+        if (cell.empty()) continue;
+        if (!isPlaceholder(cell)) return false;
+        sawPlaceholder = true;
+    }
+    return sawPlaceholder;
+}
+
 }  // namespace sub0squad

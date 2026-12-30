@@ -139,8 +139,16 @@ int main()
         const auto project = seen();
         CHECK(project.at("@decisions/plan.md").contains("names are lower case") && !project.at("@decisions/plan.md").contains("shape"));
         CHECK(project.at("@findings/dev-a.md").contains("the sum is wrong"));
-        Review settled = settledReview(earlier, "dev-a", 1, {{"F2", "the sum is not rounded", "dev-a.py:1", "a1", "", Question::gap}});
-        recorded::put(dir / "nodes/dev-a/pass-1/review-settled.json", toJson(settled));
+        ReviewSettlement settled;
+        settled.node = "dev-a";
+        settled.pass = 1;
+        settled.reviewer = earlier.reviewer;
+        settled.artefact = earlier.artefact;
+        settled.independence = earlier.independence;
+        settled.taken = {{"F2", "the sum is not rounded", "dev-a.py:1", "a1", "", Question::gap}};
+        settled.registered = earlier.findings;
+        CHECK(recordSettledReview(dir, settled).has_value());
+        CHECK(!fs::exists(dir / "nodes/dev-a/pass-1/review-settled.json"));
         const auto told = seen();
         CHECK(told.at("@findings/dev-a.md").contains("the sum is not rounded") && !told.at("@findings/dev-a.md").contains("the sum is wrong"));
         CHECK(agent::reviewFindingsFor(dir, "dev-a", 2).contains("the sum is not rounded") && !agent::reviewFindingsFor(dir, "dev-a", 2).contains("the sum is wrong"));

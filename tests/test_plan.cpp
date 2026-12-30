@@ -226,6 +226,39 @@ int main()
         CHECK(!stands("nothing starts the page") && !stands("add `boot()`"));
         const auto parsed = readPlanReply("FINDING | interface | dev-main | blocking | `read() -> string|null` is contradicted\nVERDICT: revise\n");
         CHECK(parsed.findings.size() == 1 && standsIn(parsed.findings[0], judged, earlier));
+        // D5a: an unmodified target item's card counts as standing even with no verbatim quote, unless it names another item whose card changed
+        CHECK(standsIn({"composition", "dev-page", "blocking", "nothing loads the page"}, judged, earlier));
+        CHECK(!standsIn({"interface", "dev-page", "blocking", "dev-page disagrees with dev-main"}, judged, earlier));
+        // Changing deps/files/gate.tests/goal on the target item means a quoteless finding may be about the new wiring and does not stand in `earlier`
+        Plan rewired = earlier;
+        rewired.items[0].deps.push_back("dev-main");
+        CHECK(!standsIn({"composition", "dev-page", "blocking", "nothing loads the page"}, rewired, earlier));
+    }
+    {   // Experiment B: saysGateCannotPass catches runtime crash / test failure / contradiction signals without false positives on negated prose
+        for (const char* fatal : {"calling f() throws on null input",
+                                  "render() triggers a TypeError when root is absent",
+                                  "dev-a fails the test for empty strings",
+                                  "the two acceptance rules cannot both be met",
+                                  "card.examples contradicts card.contract"}) {
+            const PlanFinding f{"domain", "dev-a", "major", fatal};
+            CHECK(f.saysGateCannotPass() && f.stops());
+        }
+        for (const char* benign : {"the stub never throws",
+                                   "ensure no TypeError on empty input",
+                                   "tests fail against the stub as expected",
+                                   "does not contradict the design brief"}) {
+            const PlanFinding f{"domain", "dev-a", "major", benign};
+            CHECK(!f.saysGateCannotPass() && !f.stops());
+        }
+        const PlanFinding minorThrows{"domain", "dev-a", "minor", "calling f() throws"};
+        CHECK(minorThrows.saysGateCannotPass() && !minorThrows.stops());
+    }
+    {   // standalone bare headers and placeholder PRIOR lines are ignored cleanly without bogus dropped-finding warnings
+        const PlanReply clean = readPlanReply("PRIOR\nPRIOR:\n**PRIOR**\nPRIOR | (none shown)\nPRIOR | none\nPRIOR | (none)\nPRIOR | N/A\n"
+                                              "FINDINGS\nFINDINGS:\n**FINDINGS**\nFINDINGS (none)\nFINDING\nVERDICT: accept\n");
+        CHECK(clean.verdict == "accept" && clean.findings.empty() && clean.answers.empty() && clean.dropped.empty());
+        CHECK(isEmptyFindingHeader("PRIOR | (none shown)") && isEmptyFindingHeader("PRIOR | none") && isEmptyFindingHeader("FINDINGS"));
+        CHECK(!isEmptyFindingHeader("PRIOR | all | resolved") && !isEmptyFindingHeader("FINDING | nothing to say"));
     }
     {   // the reviewer's answers to what was open are read by its id, whatever markup is round them; a finding may begin with the id it is said again by
         const PlanReply said = readPlanReply("- PRIOR | F1 | resolved | \"in metres\"\n**PRIOR** | `F3` | Withdrawn: the harness adds it\nPRIOR | F2 | open | still so\nPRIOR | F9 | open | none such\n"
@@ -936,6 +969,21 @@ int main()
                                         R"({"id":"dev-a","title":"A","goal":"g","files":["src/a.js"],"complexity":1,"card":{"context":"c","contract":123,"acceptance":[],"include":[],"notes":[],"examples":[]}}]})";
         const auto errContract = Plan::read(badContract);
         CHECK(!errContract && errContract.error().contains("field 'card'.contract") && errContract.error().contains("got number"));
+        // C5: extra '}' closing card and item prematurely must not misreport INCORRECT_TYPE on card.notes / card.examples / card.include.
+        for (const auto& [field, body] : {std::pair{"notes", R"("notes":["n"]})"},
+                                          std::pair{"examples", R"("examples":["e"]})"},
+                                          std::pair{"include", R"("include":["tests/a.test.mjs"]})"}}) {
+            const std::string extraBrace =
+                std::string{R"({"schema":"plan-4","task":"t","kit":"web/app@1","project":"app","reasons":["m"],"limitations":[],"items":[{"id":"dev-a","title":"A","goal":"g","files":["src/a.js"],"complexity":1,"card":{"context":"c","contract":"c",)" } +
+                body + R"(}, "gate":{"minTests":1,"tests":["tests/a.test.mjs"]}}]})";
+            const auto err = Plan::read(extraBrace);
+            CHECK(!err.has_value());
+            if (!err) {
+                CHECK(!err.error().contains(field));
+                CHECK(!err.error().contains("INCORRECT_TYPE"));
+                CHECK(err.error().contains("item #2"));
+            }
+        }
     }
     return finish();
 }

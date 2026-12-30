@@ -1,4 +1,6 @@
 #include "job_args.hpp"
+#include "sub0canvas/content_id.hpp"
+#include "sub0squad/finding_desk.hpp"
 #include "sub0squad/work_findings.hpp"
 #include "sub0squad/enhance.hpp"
 #include "sub0squad/finding_route.hpp"
@@ -71,45 +73,72 @@ void keepUnlanded(Enhancement& record, const std::set<std::string>& taken, const
         if (taken.contains(f.key) && putBack(f.node)) record.unlanded[f.node].insert(f.files.begin(), f.files.end());
 }
 
+std::vector<std::string> evidenceOf(const RegisteredFinding& f)
+{
+    std::vector<std::string> ev{
+        "enhance:key=" + f.key,
+        "enhance:node=" + f.node,
+        "enhance:value=" + std::to_string(f.value),
+    };
+    if (!f.anchor.empty()) ev.push_back("enhance:anchor=" + f.anchor);
+    if (!f.from.empty()) ev.push_back("enhance:from=" + f.from);
+    for (const std::string& file : f.files) ev.push_back("enhance:file=" + file);
+    if (f.elsewhere) ev.push_back("enhance:elsewhere=1");
+    if (!f.mode.empty()) ev.push_back("enhance:mode=" + f.mode);
+    if (!f.screenshot.empty()) ev.push_back("enhance:screenshot=" + f.screenshot);
+    if (f.joins) ev.push_back("enhance:joins=1");
+    if (!f.recordOnly.empty()) ev.push_back("enhance:recordOnly=" + f.recordOnly);
+    return ev;
+}
+
+std::string metaDigest(std::string_view text, const std::vector<std::string>& ev)
+{
+    std::string joined{text};
+    joined.push_back('\n');
+    for (const std::string& one : ev) { joined += one; joined.push_back('\n'); }
+    return sub0canvas::contentId(joined);
+}
+
+std::optional<RegisteredFinding> registeredFromEvidence(const FindingEntry& entry)
+{
+    RegisteredFinding out;
+    out.text = entry.text;
+    bool hasKey = false;
+    for (const std::string& item : entry.evidence) {
+        const std::string_view sv{item};
+        if (sv.starts_with("enhance:key=")) { out.key = std::string{sv.substr(12)}; hasKey = true; }
+        else if (sv.starts_with("enhance:node=")) out.node = std::string{sv.substr(13)};
+        else if (sv.starts_with("enhance:value=")) out.value = std::atoi(item.c_str() + 14);
+        else if (sv.starts_with("enhance:anchor=")) out.anchor = std::string{sv.substr(15)};
+        else if (sv.starts_with("enhance:from=")) out.from = std::string{sv.substr(13)};
+        else if (sv.starts_with("enhance:file=")) out.files.insert(std::string{sv.substr(13)});
+        else if (sv == "enhance:elsewhere=1") out.elsewhere = true;
+        else if (sv.starts_with("enhance:mode=")) out.mode = std::string{sv.substr(13)};
+        else if (sv.starts_with("enhance:screenshot=")) out.screenshot = std::string{sv.substr(19)};
+        else if (sv == "enhance:joins=1") out.joins = true;
+        else if (sv.starts_with("enhance:recordOnly=")) out.recordOnly = std::string{sv.substr(19)};
+    }
+    if (!hasKey) return std::nullopt;
+    return out;
+}
+
+int roundFromEvidence(const std::vector<std::string>& evidence)
+{
+    for (const std::string& item : evidence)
+        if (item.starts_with("enhance:round=")) return std::atoi(item.c_str() + 14);
+    return -1;
+}
+
 }  // namespace
 
 std::string Enhancement::toJson() const
 {
     json::Writer w;
-    w.beginObject().kv("schema", "enhancement-1").kv("round", static_cast<std::int64_t>(round));
-    w.key("registered").beginArray();
-    for (const RegisteredFinding& f : registered)
-    {
-        w.beginObject().kv("node", f.node).kv("key", f.key).kv("value", static_cast<std::int64_t>(f.value)).kv("text", f.text).kv("anchor", f.anchor);
-        if (!f.from.empty()) w.kv("from", f.from);
-        if (!f.files.empty()) {
-            w.key("files").beginArray();
-            for (const std::string& file : f.files) w.str(file);
-            w.endArray();
-        }
-        if (f.elsewhere) w.kvBool("elsewhere", true);
-        if (!f.mode.empty()) w.kv("mode", f.mode);
-        if (!f.screenshot.empty()) w.kv("screenshot", f.screenshot);
-        if (f.joins) w.kvBool("joins", true);
-        if (!f.recordOnly.empty()) w.kv("recordOnly", f.recordOnly);
-        w.endObject();
-    }
-    w.endArray().key("taken").beginArray();
-    for (const std::string& k : taken) w.str(k);
-    w.endArray().key("latest").beginArray();
-    for (const std::string& k : latest) w.str(k);
-    w.endArray().key("rolledBack").beginArray();
-    for (const std::string& k : rolledBack) w.str(k);
-    w.endArray().key("pending").beginObject();
+    w.beginObject().kv("schema", "enhancement-2").kv("round", static_cast<std::int64_t>(round));
+    w.key("pending").beginObject();
     for (const auto& [node, guidance] : pending) w.kv(node, guidance);
     w.endObject().key("reopened").beginObject();
     for (const auto& [node, pass] : reopened) w.kv(node, pass);
-    w.endObject().key("unlanded").beginObject();
-    for (const auto& [node, files] : unlanded) {
-        w.key(node).beginArray();
-        for (const std::string& file : files) w.str(file);
-        w.endArray();
-    }
     w.endObject();
     if (!craftScores.empty()) {
         w.key("craftScores").beginArray();
@@ -133,45 +162,191 @@ Enhancement Enhancement::fromJson(const std::string& text)
             for (auto f : obj) {
                 const std::string_view key = json::keyOf(f);
                 if (key == "round") out.round = static_cast<int>(static_cast<std::int64_t>(f.value().get_int64()));
-                else if (key == "taken") { for (auto k : f.value().get_array()) out.taken.insert(json::toString(k.value())); }
-                else if (key == "latest") { for (auto k : f.value().get_array()) out.latest.insert(json::toString(k.value())); }
-                else if (key == "rolledBack") { for (auto k : f.value().get_array()) out.rolledBack.insert(json::toString(k.value())); }
                 else if (key == "pending") { for (auto entry : f.value().get_object()) out.pending[std::string{json::keyOf(entry)}] = json::toString(entry.value()); }
                 else if (key == "reopened") { for (auto entry : f.value().get_object()) { const std::string node{json::keyOf(entry)}; out.reopened[node] = static_cast<int>(static_cast<std::int64_t>(entry.value().get_int64())); } }
-                else if (key == "unlanded") {
-                    for (auto entry : f.value().get_object()) {
-                        std::set<std::string>& files = out.unlanded[std::string{json::keyOf(entry)}];
-                        for (auto file : entry.value().get_array()) files.insert(json::toString(file.value()));
-                    }
-                }
                 else if (key == "craftScores") { for (auto s : f.value().get_array()) out.craftScores.push_back(static_cast<int>(static_cast<std::int64_t>(s.value().get_int64()))); }
                 else if (key == "stillWeak") { for (auto s : f.value().get_array()) out.stillWeak.push_back(json::toString(s.value())); }
                 else if (key == "ended") out.ended = f.value().get_bool();
-                else if (key == "registered") {
-                    for (auto row : f.value().get_array()) {
-                        RegisteredFinding r;
-                        for (auto part : row.get_object()) {
-                            const std::string_view k = json::keyOf(part);
-                            if (k == "node") r.node = json::toString(part.value());
-                            else if (k == "key") r.key = json::toString(part.value());
-                            else if (k == "text") r.text = json::toString(part.value());
-                            else if (k == "anchor") r.anchor = json::toString(part.value());
-                            else if (k == "from") r.from = json::toString(part.value());
-                            else if (k == "files") { for (auto file : part.value().get_array()) r.files.insert(json::toString(file.value())); }
-                            else if (k == "elsewhere") r.elsewhere = part.value().get_bool();
-                            else if (k == "mode") r.mode = json::toString(part.value());
-                            else if (k == "screenshot") r.screenshot = json::toString(part.value());
-                            else if (k == "joins") r.joins = part.value().get_bool();
-                            else if (k == "recordOnly") r.recordOnly = json::toString(part.value());
-                            else if (k == "value") r.value = static_cast<int>(static_cast<std::int64_t>(part.value().get_int64()));
-                        }
-                        out.registered.push_back(std::move(r));
-                    }
-                }
             }
         });
     } catch (const simdjson::simdjson_error&) { return {}; }
     return out;
+}
+
+Enhancement loadEnhancement(const fs::path& sandbox)
+{
+    Enhancement out = Enhancement::fromJson(readArtefact(sandbox, artefact::enhancement, {}));
+    const auto desk = FindingDesk::read(sandbox, kEnhanceDesk);
+    if (!desk) return out;
+    for (const FindingRecord& rec : desk->all()) {
+        std::optional<RegisteredFinding> parsed;
+        for (const ToldEntry& told : rec.history) {
+            if (told.refusal || told.entry.event != FindingEvent::raise) continue;
+            if (auto f = registeredFromEvidence(told.entry)) parsed = std::move(*f);
+        }
+        if (!parsed) continue;
+        int handOffRound = -1;
+        bool wasTaken = false;
+        bool wasRolledBack = false;
+        bool wasUnlanded = false;
+        for (const ToldEntry& told : rec.history) {
+            if (told.refusal) continue;
+            const FindingEntry& e = told.entry;
+            if (e.event == FindingEvent::handOff) {
+                const int r = roundFromEvidence(e.evidence);
+                if (r >= 0 && r <= out.round) {
+                    wasTaken = true;
+                    handOffRound = std::max(handOffRound, r);
+                    wasUnlanded = false;
+                    wasRolledBack = false;
+                }
+            } else if (e.event == FindingEvent::giveBack) {
+                const int r = roundFromEvidence(e.evidence);
+                if (r >= 0 && r <= out.round) wasUnlanded = true;
+            } else if (e.event == FindingEvent::check) {
+                const int r = roundFromEvidence(e.evidence);
+                if (r >= 0 && r <= out.round) wasUnlanded = false;
+            } else if (e.event == FindingEvent::withdraw && e.closing == kNotTaken) {
+                const int r = roundFromEvidence(e.evidence);
+                if (r >= 0 && r <= out.round) wasRolledBack = true;
+            }
+        }
+        if (wasTaken) out.taken.insert(parsed->key);
+        if (wasRolledBack) {
+            out.rolledBack.insert(parsed->key);
+            out.unlanded[parsed->node].insert(parsed->files.begin(), parsed->files.end());
+        } else if (wasUnlanded) {
+            out.unlanded[parsed->node].insert(parsed->files.begin(), parsed->files.end());
+        }
+        if (wasTaken && !wasRolledBack && handOffRound == out.round && (rec.holder.has_value() || !out.reopened.empty()))
+            out.latest.insert(parsed->key);
+        out.registered.push_back(std::move(*parsed));
+    }
+    return out;
+}
+
+std::expected<void, std::string> saveEnhancement(const fs::path& sandbox, const Enhancement& record, const std::string& actor)
+{
+    auto desk = FindingDesk::open(sandbox, kEnhanceDesk);
+    if (!desk) return std::unexpected(desk.error());
+    if (!desk->session().isOpen())
+        if (const auto begun = desk->begin({}); !begun) return std::unexpected(begun.error());
+
+    const auto findIdByKey = [&](const std::string& key) -> std::string {
+        const Mark mark{MarkKind::fingerprint, key};
+        for (const FindingRecord& r : desk->all())
+            if (std::ranges::contains(r.marks, mark)) return r.id;
+        return {};
+    };
+    const auto activeRoundOf = [](const FindingRecord& r, int fallback) {
+        int found = -1;
+        for (const ToldEntry& t : r.history)
+            if (!t.refusal && t.entry.event == FindingEvent::handOff) found = std::max(found, roundFromEvidence(t.entry.evidence));
+        return found >= 0 ? found : fallback;
+    };
+
+    for (const RegisteredFinding& f : record.registered) {
+        std::vector<std::string> ev = evidenceOf(f);
+        const std::string digest = metaDigest(f.text, ev);
+        const std::string existingId = findIdByKey(f.key);
+        const std::string groundKey = f.node.empty() ? "work" : "work/" + f.node;
+        if (existingId.empty()) {
+            FindingEntry entry;
+            entry.by = Actor{"reviewer", f.node};
+            entry.text = f.text;
+            entry.disposition = Disposition::registered;
+            entry.marks = {{MarkKind::fingerprint, f.key}};
+            entry.evidence = std::move(ev);
+            entry.grounds = {{groundKey, {"registered", ""}}};
+            if (const auto id = desk->raise("register/" + f.key, std::move(entry)); !id) return std::unexpected(id.error());
+        } else if (const FindingRecord* existing = desk->find(existingId)) {
+            if (record.rolledBack.contains(f.key) || !isOpen(*existing)) continue;
+            std::optional<RegisteredFinding> cur;
+            for (const ToldEntry& t : existing->history)
+                if (!t.refusal && t.entry.event == FindingEvent::raise)
+                    if (auto parsed = registeredFromEvidence(t.entry)) cur = std::move(*parsed);
+            if (!cur || metaDigest(cur->text, evidenceOf(*cur)) != digest) {
+                FindingEntry entry;
+                entry.by = Actor{"reviewer", f.node};
+                entry.text = f.text;
+                entry.disposition = Disposition::registered;
+                entry.marks = {{MarkKind::fingerprint, f.key}};
+                entry.evidence = std::move(ev);
+                entry.grounds = {{groundKey, {"meta:" + digest, ""}}};
+                if (const auto id = desk->raise("meta/" + f.key + "/" + digest, std::move(entry)); !id) return std::unexpected(id.error());
+            }
+        }
+    }
+
+    for (const RegisteredFinding& f : record.registered) {
+        if (f.node.empty()) continue;
+        const std::string fid = findIdByKey(f.key);
+        if (fid.empty()) continue;
+        const bool isTaken = record.taken.contains(f.key) || record.latest.contains(f.key) || record.rolledBack.contains(f.key);
+        if (!isTaken) continue;
+        const FindingRecord* existing = desk->find(fid);
+        if (!existing) continue;
+        const bool alreadyHandedOff = std::ranges::any_of(existing->history, [](const ToldEntry& t) { return !t.refusal && t.entry.event == FindingEvent::handOff; });
+        const int r = alreadyHandedOff ? activeRoundOf(*existing, record.round) : record.round;
+        const std::string groundKey = "work/" + f.node;
+        const std::string roundTag = std::format("r{}", r);
+        if (!alreadyHandedOff) {
+            FindingEntry promote;
+            promote.by = Actor{"reviewer", f.node};
+            promote.text = std::format("taken up in enhancement round {}", r);
+            promote.disposition = Disposition::now;
+            promote.marks = {{MarkKind::fingerprint, f.key}};
+            promote.evidence = {std::format("enhance:round={}", r)};
+            promote.grounds = {{groundKey, {roundTag, ""}}};
+            if (const auto id = desk->raise(std::format("{}/take-raise/{}", roundTag, f.key), std::move(promote)); !id) return std::unexpected(id.error());
+
+            FindingEntry hand;
+            hand.event = FindingEvent::handOff;
+            hand.by = Actor{"harness", ""};
+            hand.to = Actor{"author", f.node};
+            hand.text = std::format("enhancement round {}", r);
+            hand.evidence = {std::format("enhance:round={}", r)};
+            hand.grounds = {{groundKey, {roundTag, ""}}};
+            (void)desk->tell(fid, std::format("{}/take/{}", roundTag, f.key), std::move(hand));
+        }
+        existing = desk->find(fid);
+        if (!existing) continue;
+        if (record.rolledBack.contains(f.key)) {
+            if (isOpen(*existing)) {
+                FindingEntry back;
+                back.event = FindingEvent::withdraw;
+                back.by = Actor{"harness", ""};
+                back.closing = std::string{kNotTaken};
+                back.text = std::format("enhancement round {} was rolled back", r);
+                back.evidence = {std::format("enhance:round={}", r), "enhance:rollback=1"};
+                back.grounds = {{groundKey, {roundTag, ""}}};
+                (void)desk->tell(fid, std::format("{}/rollback/{}", roundTag, f.key), std::move(back));
+            }
+        } else if (!record.latest.contains(f.key) && existing->holder.has_value()) {
+            const auto unlanded = record.unlanded.find(f.node);
+            const bool failed = unlanded != record.unlanded.end() && std::ranges::includes(unlanded->second, f.files);
+            if (failed) {
+                FindingEntry ret;
+                ret.event = FindingEvent::giveBack;
+                ret.by = *existing->holder;
+                ret.text = std::format("enhancement round {} did not land on '{}'", r, f.node);
+                ret.evidence = {std::format("enhance:round={}", r), "enhance:unlanded=1"};
+                ret.grounds = {{groundKey, {roundTag, ""}}};
+                (void)desk->tell(fid, std::format("{}/unlanded/{}", roundTag, f.key), std::move(ret));
+            } else {
+                FindingEntry done;
+                done.event = FindingEvent::check;
+                done.by = *existing->holder;
+                done.text = std::format("enhancement round {} landed on '{}'", r, f.node);
+                done.evidence = {std::format("enhance:round={}", r), "enhance:landed=1"};
+                done.grounds = {{groundKey, {roundTag, ""}}};
+                (void)desk->tell(fid, std::format("{}/landed/{}", roundTag, f.key), std::move(done));
+            }
+        }
+    }
+
+    if (const auto written = writeArtefact(sandbox, artefact::enhancement, {}, record.toJson(), actor); !written) return std::unexpected(written.error());
+    return {};
 }
 
 std::vector<RegisteredFinding> registeredFindings(const fs::path& sandbox)
@@ -456,6 +631,7 @@ Enhancement settledRound(Enhancement record, const std::function<int(const std::
     if (record.reopened.empty() || !record.pending.empty()) return record;   // none to judge, or not applied yet
     keepUnlanded(record, record.latest, putBack);
     record.ended = record.ended || std::ranges::all_of(record.reopened, [&](const auto& entry) { return putBack(entry.first); });
+    record.latest.clear();
     record.reopened.clear();
     return record;
 }
@@ -535,14 +711,14 @@ std::string withEnhancementSection(const std::string& report, const Enhancement&
 
 void noteEnhancementRolledBack(const fs::path& sandbox)
 {
-    Enhancement record = Enhancement::fromJson(readArtefact(sandbox, artefact::enhancement, {}));
-    if (record.latest.empty()) return;
+    Enhancement record = loadEnhancement(sandbox);
+    if (record.latest.empty() && (record.ended || record.rolledBack.empty())) return;
     keepUnlanded(record, record.latest, [](const std::string&) { return true; });
     record.rolledBack.merge(record.latest);
     record.latest.clear();
     record.reopened.clear();
     record.ended = true;
-    (void)keepArtefact(sandbox, artefact::enhancement, {}, record.toJson(), "gate");
+    (void)saveEnhancement(sandbox, record, "gate");
     if (std::error_code ec; fs::exists(sandbox / "report.md", ec)) files::writeFile(sandbox / "report.md", withEnhancementSection(files::slurp(sandbox / "report.md"), record));
 }
 
@@ -556,9 +732,9 @@ int runEnhance(const std::vector<std::string>& args)
     const int minValue = std::max(1, std::atoi(jobArg(args, "min-value", std::to_string(polish.minValue)).c_str()));
     const std::size_t maxNodes = static_cast<std::size_t>(std::max(0, std::atoi(jobArg(args, "max-nodes-per-round", std::to_string(polish.maxNodesPerRound)).c_str())));
     const auto acceptedPass = [&](const std::string& node) { return acceptedPassIn(readArtefact(sandbox, artefact::acceptance, {node})); };
-    Enhancement next = nextRound(settledRound(Enhancement::fromJson(readArtefact(sandbox, artefact::enhancement, {})), acceptedPass), registeredFindings(sandbox), rounds, minValue, 4000, maxNodes, polish.allowRebuild);
+    Enhancement next = nextRound(settledRound(loadEnhancement(sandbox), acceptedPass), registeredFindings(sandbox), rounds, minValue, 4000, maxNodes, polish.allowRebuild);
     for (const auto& [node, guidance] : next.pending) next.reopened[node] = acceptedPass(node);
-    if (!keepArtefact(sandbox, artefact::enhancement, {}, next.toJson(), "enhance")) return 1;
+    if (const auto saved = saveEnhancement(sandbox, next, "enhance"); !saved) { std::println(stderr, "enhance: {}", saved.error()); return 1; }
     if (std::error_code ec; fs::exists(sandbox / "report.md", ec)) files::writeFile(sandbox / "report.md", withEnhancementSection(files::slurp(sandbox / "report.md"), next));
     std::println("enhance: {} registered, {} node(s) to improve (round {} of {}, polish {})", next.registered.size(), next.pending.size(), next.round, rounds, polish.name);
     return 0;

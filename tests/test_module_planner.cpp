@@ -4,6 +4,7 @@
 #include "check.hpp"
 #include "../src/agent_impl.hpp"
 #include "../src/plan_findings.hpp"
+#include "../src/planner_impl.hpp"
 #include "recorded.hpp"
 #include "fake_engine.hpp"
 #include "kit_run.hpp"
@@ -384,7 +385,7 @@ int main()
         CHECK(slurp(d / "planner.json").contains("open major finding on dev-app-beta: F2 [domain]"));
         removeTree(d);
     }
-    {   // the revision that answered a clean round's findings is kept when no later review judged it worse
+    {   // D5b: when the final review after a clean round is cut off (verdict=none), the plan is held rather than accepting the unreviewed revision
         const fs::path d = makeTempDir("module-review-revision-kept");
         std::atomic<int> reviews{0};
         fake::Engine engine([&](const fake::Request& r, int) {
@@ -395,8 +396,8 @@ int main()
         });
         auto a = args(d, engine);
         a.push_back("--plan-review");
-        CHECK_EQ(runLlmPlanner(a), 0);
-        CHECK(slurp(d / "plan.json").contains("returns n + 1 metres"));
+        CHECK(runLlmPlanner(a) != 0);
+        CHECK(!fs::exists(d / "plan.json"));
         removeTree(d);
     }
     {   // two cards disagree and the finding names both: the one it is filed on changes, the other is not asked, so the two do not swap (tennis-haiku-full-2)
@@ -1798,6 +1799,291 @@ int main()
         };
         CHECK(runA3("module-cards-a3-open", "PRIOR | F1 | resolved | completely invented non-existent text\nVERDICT: accept\n", 1).contains("resolution not shown in the plan"));
         CHECK(!runA3("module-cards-a3-closed", "PRIOR | F1 | resolved | \"n + 1 metres\"\nVERDICT: accept\n", 0).contains("resolution not shown in the plan"));
+    }
+    {   // D5a: a blocking finding without a verbatim quote on an item unmodified since the clean round counts as standing, so it does not roll back to plan@r1
+        const fs::path d = makeTempDir("module-review-d5a-unmodified");
+        std::atomic<int> reviews{0};
+        fake::Engine engine([&](const fake::Request& r, int) {
+            if (about(r, "app.alpha")) return fake::Reply{cards("app-alpha", "dev-app-alpha", "[]", r.all().contains("the unit is not stated") ? "alpha(n) returns n + 1 metres" : "alpha(n) returns n + 1")};
+            if (about(r, "app.beta")) return fake::Reply{beta};
+            if (reviews++ == 0) return fake::Reply{"FINDING | domain | dev-app-alpha | major | the unit is not stated\nVERDICT: revise\n"};
+            return fake::Reply{"PRIOR | F1 | resolved | \"n + 1 metres\"\nFINDING | domain | dev-app-beta | blocking | negative inputs are unhandled\nVERDICT: revise\n"};
+        });
+        engine.census = false;
+        auto a = args(d, engine);
+        a.insert(a.end(), {"--plan-review", "--max-plan-reviews", "2"});
+        CHECK(runLlmPlanner(a) != 0);
+        CHECK(!fs::exists(d / "plan.json"));
+        removeTree(d);
+    }
+    {   // D5b: provider outage (quota_exhausted / HTTP 402) during review or revision after a 0-blocking round never accepts the plan
+        for (const bool outageInRevise : {false, true}) {
+            const fs::path d = makeTempDir(outageInRevise ? "module-review-d5b-revise-outage" : "module-review-d5b-review-outage");
+            std::atomic<int> reviews{0};
+            fake::Engine engine([&](const fake::Request& r, int) {
+                if (about(r, "app.alpha")) {
+                    if (outageInRevise && r.all().contains("the unit is not stated")) return fake::Reply{.content = "spend cap, call limit or bucket used up", .status = 402};
+                    return fake::Reply{cards("app-alpha", "dev-app-alpha", "[]", r.all().contains("the unit is not stated") ? "alpha(n) returns n + 1 metres" : "alpha(n) returns n + 1")};
+                }
+                if (about(r, "app.beta")) return fake::Reply{beta};
+                if (reviews++ == 0) return fake::Reply{"FINDING | domain | dev-app-alpha | major | the unit is not stated\nVERDICT: revise\n"};
+                return fake::Reply{.content = "spend cap, call limit or bucket used up", .status = 402};
+            });
+            engine.census = false;
+            auto a = args(d, engine);
+            a[3] += ",offmachine=1";
+            a.push_back("--plan-review");
+            CHECK_EQ(runLlmPlanner(a), 2);
+            CHECK(!fs::exists(d / "plan.json"));
+            const auto desk = FindingDesk::read(d, "plan");
+            CHECK(desk && desk->session().outcome != "accepted");
+            removeTree(d);
+        }
+    }
+    {   // Stale escalated severity on putBack() rollback: a finding raised major in r1 and escalated to blocking in rolled-back r2 is restored to major
+        const fs::path d = makeTempDir("module-review-putback-severity");
+        std::atomic<int> reviews{0};
+        fake::Engine engine([&](const fake::Request& r, int) {
+            if (about(r, "app.alpha"))
+                return fake::Reply{cards("app-alpha", "dev-app-alpha", "[]", r.all().contains("the unit is not stated") ? "alpha(n) returns n + 1 broken" : "alpha(n) returns n + 1")};
+            if (about(r, "app.beta")) return fake::Reply{beta};
+            if (reviews++ == 0) return fake::Reply{"FINDING | domain | dev-app-alpha | major | the unit is not stated\nVERDICT: revise\n"};
+            return fake::Reply{"FINDING | domain | dev-app-alpha | blocking | F1: `n + 1 broken` breaks the unit contract\nVERDICT: revise\n"};
+        });
+        engine.census = false;
+        auto a = args(d, engine);
+        a.insert(a.end(), {"--plan-review", "--max-plan-reviews", "2"});
+        CHECK_EQ(runLlmPlanner(a), 0);
+        const std::string plan = slurp(d / "plan.json");
+        CHECK(plan.contains("returns n + 1") && !plan.contains("broken"));
+        const std::string record = slurp(d / "planner.json");
+        CHECK(record.contains("open major finding on dev-app-alpha: F1") && !record.contains("open blocking finding on dev-app-alpha"));
+        const auto savedRounds = planning::readPlanReview(readArtefact(d, artefact::planReview, {}));
+        const auto savedPlan = Plan::fromJson(plan);
+        auto desk = FindingDesk::read(d, "plan");
+        CHECK(savedRounds && savedPlan && desk);
+        if (savedRounds && savedPlan && desk) {
+            const std::string brief;
+            planning::PlanFindings pf{std::move(*desk), d, *savedRounds, brief};
+            pf.now(*savedPlan, {"app.alpha", "app.beta"});
+            const auto open = pf.open();
+            CHECK(open.size() == 1 && open[0].id == "F1" && open[0].severity == "major" && pf.stopping().empty());
+        }
+        removeTree(d);
+    }
+    {   // Experiment C: 25-module graph with a 24-degree integrator hub (`app-main`) does not explode 1-hop expansion into whole-plan review
+        Plan reviewed;
+        reviewed.kit = "web/app@1";
+        WorkItem mainTest, mainDev;
+        mainTest.id = "test-app-main"; mainTest.files = {"tests/app-main.test.mjs"}; mainTest.gate.tests = mainTest.files;
+        mainDev.id = "dev-app-main"; mainDev.files = {"src/app-main.js"}; mainDev.gate.tests = mainTest.files;
+        mainDev.deps = {"test-app-main"};
+        mainDev.card.contract = "boot() wires all modules";
+        for (int i = 0; i < 24; ++i) {
+            const std::string slug = "app-m" + std::to_string(i);
+            WorkItem t, dv;
+            t.id = "test-" + slug; t.files = {"tests/" + slug + ".test.mjs"}; t.gate.tests = t.files;
+            dv.id = "dev-" + slug; dv.files = {"src/" + slug + ".js"}; dv.gate.tests = t.files;
+            dv.deps = {t.id};
+            if (i == 1) dv.deps.push_back("dev-app-m2");
+            dv.card.contract = "fn" + std::to_string(i) + "()";
+            mainDev.deps.push_back(dv.id);
+            reviewed.items.push_back(std::move(t));
+            reviewed.items.push_back(std::move(dv));
+        }
+        reviewed.items.push_back(std::move(mainTest));
+        reviewed.items.push_back(std::move(mainDev));
+        Plan now = reviewed;
+        for (WorkItem& it : now.items) {
+            if (it.id == "dev-app-main") it.card.contract = "boot() wires all modules cleanly";
+            if (it.id == "dev-app-m0") it.card.contract = "fn0() updated";
+            if (it.id == "dev-app-m1") it.card.contract = "fn1() updated";
+        }
+        const std::set<std::string> subset = planning::modulesToReview(reviewed, now, {});
+        CHECK(!subset.empty() && subset.size() < 25);
+        CHECK(subset == (std::set<std::string>{"app-main", "app-m0", "app-m1", "app-m2"}));
+
+        // scopeOf ignores minor findings so they do not widen a changed-only slice; last round (left <= 1) still reads whole plan
+        const fs::path d = makeTempDir("module-expc-scope-minor");
+        fake::Engine engine([](const fake::Request& r, int) {
+            const std::string all = r.all();
+            if (all.contains("# Target Module: ")) {
+                std::string made = wideCards(r, 20);
+                if (all.contains("the unit is not stated")) {
+                    made.replace(made.find("returns n."), 10, "returns m.");
+                    made.replace(made.rfind("returns n."), 10, "returns m.");
+                }
+                return fake::Reply{made};
+            }
+            if (all.contains("- F1 [")) return fake::Reply{"PRIOR | F1 | resolved | returns m.\nVERDICT: accept\n"};
+            if (all.contains("returns m.")) return fake::Reply{"VERDICT: accept\n"};
+            return fake::Reply{"FINDING | domain | dev-app-left-part1 | blocking | the unit is not stated\n"
+                               "FINDING | domain | dev-app-right-part4 | minor | polish the wording\nVERDICT: revise\n"};
+        });
+        engine.census = false;
+        auto a = args(d, engine);
+        recorded::put(d / "design.md", wideDesign(6));
+        a.insert(a.end(), {"--plan-review", "--max-plan-reviews", "3", "--findings", "review=changed"});
+        CHECK_EQ(runLlmPlanner(a), 0);
+        std::vector<std::string> revs;
+        for (const auto& r : engine.requests())
+            if (!r.all().contains("# Target Module: ")) revs.push_back(r.all());
+        CHECK_EQ(revs.size(), std::size_t{3});
+        if (revs.size() == 3) {
+            CHECK(revs[1].contains("This Review Is Of What Changed"));
+            CHECK(!revs[1].contains("\"id\": \"dev-app-right-part4\"") && !revs[1].contains("- F2 ["));
+            CHECK(!revs[2].contains("This Review Is Of What Changed"));
+        }
+        removeTree(d);
+    }
+    {   // Cross-part PRIOR routing: a review part is never asked PRIOR about a finding whose target card is not shown in that part
+        Plan plan;
+        plan.kit = "web/app@1";
+        for (const char* slug : {"app-a", "app-b", "app-c", "app-d"}) {
+            WorkItem t, dv;
+            t.id = std::string{"test-"} + slug; t.files = {std::string{"tests/"} + slug + ".test.mjs"}; t.gate.tests = t.files;
+            t.card.contract = std::string{"contract for "} + slug;
+            dv.id = std::string{"dev-"} + slug; dv.files = {std::string{"src/"} + slug + ".js"}; dv.gate.tests = t.files; dv.deps = {t.id};
+            dv.card.contract = std::string{"contract for "} + slug;
+            dv.card.examples = {std::string{slug} + "(1) = 1"};
+            plan.items.push_back(std::move(t));
+            plan.items.push_back(std::move(dv));
+        }
+        const std::vector<PlanFinding> prior{
+            {.category = "domain", .item = "dev-app-a", .severity = "blocking", .text = "unit missing", .id = "F1"},
+            {.category = "testability", .item = "test-app-b", .severity = "blocking", .text = "missing edge case", .id = "F2"},
+            {.category = "example", .item = "dev-app-c", .severity = "major", .text = "bad example", .id = "F3"},
+            {.category = "domain", .item = "dev-app-d", .severity = "blocking", .text = "missing guard", .id = "F4"},
+            {.category = "brief-errata", .item = "brief", .severity = "major", .text = "brief typo", .id = "F5"},
+        };
+        const auto fakeWriter = [](const Plan& part, const std::string&, const std::vector<PlanFinding>* open, const std::string& closing) {
+            planning::ReviewText out;
+            for (const WorkItem& it : part.items) out.user += "ITEM:" + it.id + "\n";
+            if (open)
+                for (const PlanFinding& f : *open) out.user += "PRIOR:" + f.id + ":" + f.item + "\n";
+            out.user += closing;
+            // Force slicing whenever a cards part holds > 2 items (1 module = 2 items), while wiring (4 bare dev items) fits one part.
+            const bool isBare = !part.items.empty() && std::ranges::all_of(part.items, [](const WorkItem& it) { return it.card.examples.empty() && !it.id.starts_with("test-"); });
+            out.tokens = part.items.size() * 100;
+            out.over = (!isBare && part.items.size() > 2) ? 100 : 0;
+            return out;
+        };
+        // Changed-only single part for app-a: only F1 (app-a) and F5 (brief) are asked; F2/F3/F4 are omitted.
+        const auto changed = planning::reviewParts(plan, {}, &prior, true, fakeWriter, {"app-a"}, false);
+        CHECK(changed && changed->size() == 1);
+        if (changed && changed->size() == 1) {
+            const std::string& u = (*changed)[0].text.user;
+            CHECK(u.contains("PRIOR:F1:") && u.contains("PRIOR:F5:"));
+            CHECK(!u.contains("PRIOR:F2:") && !u.contains("PRIOR:F3:") && !u.contains("PRIOR:F4:"));
+        }
+        // Full sliced review: every part only receives PRIOR findings whose target card is actually shown in that part (brief in part 1).
+        const auto sliced = planning::reviewParts(plan, {}, &prior, true, fakeWriter, {}, false);
+        CHECK(sliced && sliced->size() == 5);   // 1 wiring + 4 single-module cards parts
+        if (sliced) {
+            std::set<std::string> askedIds;
+            for (const planning::ReviewPart& part : *sliced) {
+                for (const PlanFinding& f : prior) {
+                    if (!part.text.user.contains("PRIOR:" + f.id + ":")) continue;
+                    askedIds.insert(f.id);
+                    if (f.item != "brief") CHECK(part.text.user.contains("ITEM:" + f.item + "\n"));
+                }
+            }
+            CHECK(askedIds == (std::set<std::string>{"F1", "F2", "F3", "F4", "F5"}));
+        }
+    }
+    {   // Experiment B eligibility hardening: saysGateCannotPass phrases, test-* contradicting dev-*, duplicate deduplication, and same-module conflict refusal
+        const fs::path d = makeTempDir("module-expb-hardening");
+        Plan plan;
+        plan.kit = "web/app@1";
+        WorkItem ta, da, tb, db;
+        ta.id = "test-app-alpha"; ta.files = {"tests/app-alpha.test.mjs"}; ta.gate.tests = ta.files;
+        da.id = "dev-app-alpha"; da.files = {"src/app-alpha.js"}; da.gate.tests = ta.files; da.deps = {ta.id};
+        da.card.contract = "alpha(n) returns n + 1";
+        tb.id = "test-app-beta"; tb.files = {"tests/app-beta.test.mjs"}; tb.gate.tests = tb.files;
+        db.id = "dev-app-beta"; db.files = {"src/app-beta.js"}; db.gate.tests = tb.files; db.deps = {tb.id, da.id};
+        db.card.contract = "beta(n) returns n * 2";
+        plan.items = {ta, da, tb, db};
+        const std::vector<std::string> mods{"app.alpha", "app.beta"};
+
+        // 1. localised() rejects throws / fails the test / cannot both be met / test-* conflicting with dev-*
+        {
+            auto desk = FindingDesk::open(d, "plan");
+            CHECK(desk && desk->begin({{"test", "1"}}).has_value());
+            std::vector<planning::PlanReviewRound> rounds;
+            const std::string brief;
+            planning::PlanFindings pf{std::move(*desk), d, rounds, brief};
+            pf.now(plan, mods);
+            CHECK(!pf.localised({"domain", "dev-app-alpha", "blocking", "alpha(null) throws TypeError. Fix: guard null"}));
+            CHECK(!pf.localised({"domain", "dev-app-alpha", "blocking", "edge case fails the test. Fix: return 0"}));
+            CHECK(!pf.localised({"domain", "dev-app-alpha", "blocking", "the two rules cannot both be met. Fix: pick one"}));
+            CHECK(!pf.localised({"interface", "test-app-alpha", "blocking", "test-app-alpha expects 5 while dev-app-alpha returns 2. Fix: align test-app-alpha"}));
+            CHECK(!pf.localised({"interface", "test-app-alpha", "blocking", "missing check. Fix: change dev-app-alpha to return 5"}));
+            CHECK(pf.localised({"testability", "test-app-alpha", "blocking", "missing empty test. Fix: add a test for empty input"}));
+        }
+
+        // 2. Duplicate carried findings on the same module are deduplicated to 1 carried entry
+        {
+            const fs::path dupDir = makeTempDir("module-expb-dedup");
+            {
+                auto desk = FindingDesk::open(dupDir, "plan");
+                CHECK(desk && desk->begin({{"test", "dup"}}).has_value());
+                std::vector<planning::PlanReviewRound> rounds;
+                const std::string brief;
+                planning::PlanFindings pf{std::move(*desk), dupDir, rounds, brief};
+                pf.now(plan, mods);
+                PlanReply r1{.verdict = "revise", .findings = {
+                    {.category = "domain", .item = "dev-app-alpha", .severity = "blocking", .text = "unit of `alpha` is missing. Fix: state metres"},
+                    {.category = "domain", .item = "dev-app-alpha", .severity = "blocking", .text = "the unit of `alpha` is missing. Fix: state metres"},
+                }};
+                pf.take(r1, 1, "call/r1", {});
+                rounds.push_back({.round = 1, .verdict = "revise", .findings = r1.findings});
+                const auto asking = pf.handOffs(1, true);
+                Plan modified = plan;
+                modified.items[1].card.contract = "alpha(n) returns n + 1 (draft)";
+                pf.now(modified, mods);
+                for (const auto& work : asking.work) pf.answered(1, work, {{.module = 0, .written = true}}, plan, "plan@r2");
+                CHECK_EQ(pf.stopping().size(), std::size_t{2});
+                CHECK(pf.carry(1, pf.stopping(), "plan@r2"));
+            }
+            const auto carried = carriedBy(dupDir, "dev-app-alpha");
+            CHECK(carried && carried->size() == 1);
+            removeTree(dupDir);
+        }
+
+        // 3. Conflicting findings on the same module are refused by both carry() and carryMajors()
+        {
+            const fs::path confDir = makeTempDir("module-expb-conflict");
+            {
+                auto desk = FindingDesk::open(confDir, "plan");
+                CHECK(desk && desk->begin({{"test", "conflict"}}).has_value());
+                std::vector<planning::PlanReviewRound> rounds;
+                const std::string brief;
+                planning::PlanFindings pf{std::move(*desk), confDir, rounds, brief};
+                pf.now(plan, mods);
+                PlanReply r1{.verdict = "revise", .findings = {
+                    {.category = "domain", .item = "dev-app-alpha", .severity = "blocking", .text = "`alpha(n)` negative case unclear. Fix: return 0 for negative n"},
+                    {.category = "domain", .item = "dev-app-alpha", .severity = "blocking", .text = "`alpha(n)` negative case unclear. Fix: return null for negative n"},
+                    {.category = "domain", .item = "dev-app-beta", .severity = "major", .text = "`beta(n)` unit missing. Fix: state metres"},
+                }};
+                pf.take(r1, 1, "call/r1", {});
+                rounds.push_back({.round = 1, .verdict = "revise", .findings = r1.findings});
+                const auto asking = pf.handOffs(1, false);
+                Plan modified = plan;
+                modified.items[1].card.contract = "alpha(n) returns n + 1 (draft)";
+                modified.items[3].card.contract = "beta(n) returns n * 2 (draft)";
+                pf.now(modified, mods);
+                for (const auto& work : asking.work) pf.answered(1, work, {{.module = 0, .written = true}, {.module = 1, .written = true}}, plan, "plan@r2");
+                CHECK(!pf.conflictFree(pf.stopping()));
+                CHECK(!pf.carry(1, pf.stopping(), "plan@r2"));
+                CHECK(carriedBy(confDir, "dev-app-alpha")->empty());
+                // carryMajors carries the clean beta major, and refuses alpha (which has conflicting + uncarried blocking findings)
+                pf.carryMajors(1, "plan@r2");
+                CHECK(carriedBy(confDir, "dev-app-alpha")->empty());
+                CHECK(carriedBy(confDir, "dev-app-beta")->size() == 1);
+            }
+            removeTree(confDir);
+        }
+        removeTree(d);
     }
     return finish();
 }

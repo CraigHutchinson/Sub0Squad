@@ -181,18 +181,25 @@ int main()
         extra.trace = "extra";
         acts = reviewed(s, sb, acts, reviewOfPass("a", 1, "fresh-context", {demoted, extra}));
         const WorkflowAction* revise = decisionOf(acts, "revise");
-        CHECK(revise != nullptr);
-        const auto settled = revise ? reviewFromJson(revise->settledReview) : std::expected<Review, std::string>{std::unexpected(std::string{})};
-        CHECK(settled && settled->verdict == "revise" && settled->node == "a" && settled->pass == 1);
-        CHECK(settled && settled->findings.size() == 1 && settled->findings[0].id == "f1" && settled->findings[0].proposed == Disposition::now);
+        CHECK(revise != nullptr && revise->reviewSettlement.has_value());
+        if (revise && revise->reviewSettlement) {
+            CHECK(recordSettledReview(sb.dir, *revise->reviewSettlement).has_value());
+            const auto settled = settledReviewOf(sb.dir, "a", 1);
+            CHECK(settled && settled->verdict == "revise" && settled->node == "a" && settled->pass == 1);
+            CHECK(settled && settled->findings.size() == 1 && settled->findings[0].id == "f1" && settled->findings[0].proposed == Disposition::now);
+            CHECK(!fs::exists(sb.dir / "nodes/a/pass-1/review-settled.json"));
+        }
         acts = authorAndGate(s, "a", 2, s.run(acts));
         Review clean = reviewOfPass("a", 2, "fresh-context", {extra}, "tree-2");
         clean.verdict = "accept";
         acts = reviewed(s, sb, acts, clean);
         const WorkflowAction* accept = decisionOf(acts, "accept");
-        CHECK(accept != nullptr && !hasDecision(acts, "revise"));
-        const auto nothing = accept ? reviewFromJson(accept->settledReview) : std::expected<Review, std::string>{std::unexpected(std::string{})};
-        CHECK(nothing && nothing->verdict == "accept" && nothing->findings.empty());
+        CHECK(accept != nullptr && !hasDecision(acts, "revise") && accept->reviewSettlement.has_value());
+        if (accept && accept->reviewSettlement) {
+            CHECK(recordSettledReview(sb.dir, *accept->reviewSettlement).has_value());
+            const auto nothing = settledReviewOf(sb.dir, "a", 2);
+            CHECK(nothing && nothing->verdict == "accept" && nothing->findings.empty());
+        }
     }
     {   // a remark worth 1 asked for now is registered when every statement is met, or when an earlier pass already registered it (calc-haiku-full-15: an unused
         // import, registered on pass 1 and taken on pass 2, cost a pass, a refused reply and a re-architecture)

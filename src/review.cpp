@@ -428,18 +428,6 @@ MergedFindings mergeFindings(std::span<const Finding> findings)
     return out;
 }
 
-Review settledReview(Review review, const std::string& node, int pass, std::vector<Finding> taken)
-{
-    std::ranges::stable_sort(taken, std::ranges::greater{}, &Finding::value);
-    if (taken.size() > kMaxFindings) taken.resize(kMaxFindings);   // the most a review holds: the rest are raised again by the next one
-    for (Finding& f : taken) f.proposed = Disposition::now;
-    review.node = node;
-    review.pass = pass;
-    review.verdict = taken.empty() ? "accept" : "revise";
-    review.findings = std::move(taken);
-    return review;
-}
-
 bool saysNotShown(const Finding& finding)
 {
     if (finding.question != Question::evidence) return false;

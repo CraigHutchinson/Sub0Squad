@@ -175,7 +175,13 @@ int main(int, char** argv)
         CHECK_EQ(first.pending.size(), std::size_t{2});
         CHECK(first.pending.at("dev-a").find("handle the empty case (a.js:3)") != std::string::npos);
         CHECK_EQ(first.taken.size(), std::size_t{3});
-        Enhancement applied = Enhancement::fromJson(first.toJson());
+        const std::filesystem::path dir = std::filesystem::temp_directory_path() / ("s0q-rolled-back-" + std::to_string(sub0platform::currentProcess()));
+        std::filesystem::remove_all(dir);
+        std::filesystem::create_directories(dir);
+        CHECK(saveEnhancement(dir, first, "enhance").has_value());
+        const std::string enhJson = slurp(dir / "enhancement.json");
+        CHECK(!enhJson.contains("\"registered\"") && !enhJson.contains("\"taken\"") && !enhJson.contains("\"latest\"") && !enhJson.contains("\"rolledBack\"") && !enhJson.contains("\"unlanded\""));
+        Enhancement applied = loadEnhancement(dir);
         CHECK_EQ(applied.pending.size(), std::size_t{2});
         applied.pending.clear();
         CHECK(nextRound(applied, found, 2, 1).pending.empty());                       // nothing new
@@ -186,16 +192,16 @@ int main(int, char** argv)
         CHECK(report.find("[taken up] dev-b (value 3): show the total") != std::string::npos);
         CHECK_EQ(withEnhancementSection(report, first), report);                      // replaced, not appended twice
         // A round that was taken back is reported as that, not as taken up, and is not tried again.
-        const std::filesystem::path dir = std::filesystem::temp_directory_path() / ("s0q-rolled-back-" + std::to_string(sub0platform::currentProcess()));
-        std::filesystem::create_directories(dir);
-        recorded::put(dir / "enhancement.json", first.toJson());
         { std::ofstream f(dir / "report.md", std::ios::binary); f << report; }
         noteEnhancementRolledBack(dir);
         const std::string after = slurp(dir / "report.md");
         CHECK(after.find("[rolled back] dev-b (value 3): show the total") != std::string::npos && after.find("[taken up]") == std::string::npos);
-        CHECK(nextRound(Enhancement::fromJson(slurp(dir / "enhancement.json")), found, 3, 1).pending.empty());
+        CHECK(nextRound(loadEnhancement(dir), found, 3, 1).pending.empty());
         std::filesystem::remove_all(dir);
         // What a round took up and did not land is not asked of that node again in other words; a round none of whose nodes improved ends the stage.
+        const std::filesystem::path dir2 = std::filesystem::temp_directory_path() / ("s0q-unlanded-" + std::to_string(sub0platform::currentProcess()));
+        std::filesystem::remove_all(dir2);
+        std::filesystem::create_directories(dir2);
         Enhancement tried;
         const RegisteredFinding page{"dev-a", "dev-a|p1", "index.html shows no error", "", 2, "", {"index.html"}};
         const RegisteredFinding reworded{"dev-a", "dev-a|p2", "an error in index.html is not shown", "", 2, "", {"index.html"}};
@@ -206,16 +212,23 @@ int main(int, char** argv)
         CHECK(withEnhancementSection("", tried).contains("[not of the accepted work] dev-b"));
         tried.reopened = {{"dev-a", 4}, {"dev-b", 2}};
         CHECK(settledRound(tried, [](const std::string&) { return 4; }).unlanded.empty());   // not applied yet
-        tried.pending.clear();
-        const Enhancement half = settledRound(Enhancement::fromJson(tried.toJson()), [](const std::string& node) { return node == "dev-a" ? 4 : 3; });
+        CHECK(saveEnhancement(dir2, tried, "enhance").has_value());
+        Enhancement applied2 = Enhancement::fromJson(readArtefact(dir2, artefact::enhancement, {}));
+        applied2.pending.clear();
+        CHECK(writeArtefact(dir2, artefact::enhancement, {}, applied2.toJson(), "daemon").has_value());
+        const Enhancement half = settledRound(loadEnhancement(dir2), [](const std::string& node) { return node == "dev-a" ? 4 : 3; });
         CHECK(!half.ended && half.unlanded.size() == 1 && half.unlanded.at("dev-a").contains("index.html"));
         const Enhancement next = nextRound(half, {page, reworded, fresh}, 3, 1);
         CHECK(next.latest == std::set<std::string>{"dev-a|p3"});
-        const Enhancement none = settledRound(tried, [](const std::string& node) { return node == "dev-a" ? 4 : 2; });
+        const Enhancement none = settledRound(loadEnhancement(dir2), [](const std::string& node) { return node == "dev-a" ? 4 : 2; });
         CHECK(none.ended && nextRound(none, {fresh}, 3, 1).pending.empty());
+        std::filesystem::remove_all(dir2);
     }
     {   // what only joins a round opens none, and what is on record only is never work
         using namespace sub0squad;
+        const std::filesystem::path dir = std::filesystem::temp_directory_path() / ("s0q-joined-" + std::to_string(sub0platform::currentProcess()));
+        std::filesystem::remove_all(dir);
+        std::filesystem::create_directories(dir);
         RegisteredFinding evidence{"test-a", "test-a|1", "no test checks the exports", "", 3};
         evidence.joins = true;
         RegisteredFinding recorded{"dev-a", "dev-a|2", "nothing to raise", "", 3};
@@ -224,9 +237,11 @@ int main(int, char** argv)
         CHECK(nextRound({}, {evidence, recorded}, 2, 1).pending.empty());
         const Enhancement joined = nextRound({}, {evidence, recorded, real}, 2, 1);
         CHECK(joined.taken == (std::set<std::string>{"test-a|1", "dev-a|3"}));
-        const Enhancement read = Enhancement::fromJson(joined.toJson());
+        CHECK(saveEnhancement(dir, joined, "enhance").has_value());
+        const Enhancement read = loadEnhancement(dir);
         CHECK(read.registered[0].joins && read.registered[1].recordOnly == recorded.recordOnly);
         CHECK(withEnhancementSection("", read).contains("[on record: it says nothing is wrong] dev-a"));
+        std::filesystem::remove_all(dir);
     }
     {   // which findings and concerns of a run are work: evidence asked of a test item only joins; a concern is work when its kind is listed, it raises
         // something, and it is not the accepted pass's author talking of its own files
@@ -351,8 +366,13 @@ int main(int, char** argv)
         CHECK_EQ(r1.pending.size(), std::size_t{2});
         CHECK(r1.pending.contains("dev-app-corridor") && r1.pending.contains("dev-app-asteroids"));
         CHECK(r1.pending.at("dev-app-corridor").contains("REBUILD PERMITTED"));
-        // JSON round-trip preserves craft progression, stillWeak, mode, and screenshot.
-        Enhancement rt = Enhancement::fromJson(r1.toJson());
+        // Desk + JSON round-trip preserves craft progression, stillWeak, mode, and screenshot without JSON finding lists.
+        const std::filesystem::path rtDir = std::filesystem::temp_directory_path() / ("s0q-craft-rt-" + std::to_string(sub0platform::currentProcess()));
+        std::filesystem::remove_all(rtDir);
+        std::filesystem::create_directories(rtDir);
+        CHECK(saveEnhancement(rtDir, r1, "enhance").has_value());
+        Enhancement rt = loadEnhancement(rtDir);
+        std::filesystem::remove_all(rtDir);
         CHECK(rt.craftScores == std::vector<int>{5});
         CHECK_EQ(rt.stillWeak.size(), std::size_t{1});
         CHECK_EQ(rt.registered.front().mode, std::string{"rebuild"});
@@ -440,7 +460,11 @@ int main(int, char** argv)
         const Enhancement round = nextRound({}, opened, 1, 1);
         CHECK(round.pending.contains("test-parse") && !round.pending.contains("dev-parse"));
         CHECK(withEnhancementSection("", round).contains("test-parse (value 2, raised on dev-parse)"));
-        { const Enhancement back = Enhancement::fromJson(round.toJson()); CHECK_EQ(back.registered.front().from, std::string("dev-parse")); }
+        {
+            CHECK(saveEnhancement(dir, round, "enhance").has_value());
+            const Enhancement back = loadEnhancement(dir);
+            CHECK_EQ(back.registered.front().from, std::string("dev-parse"));
+        }
         // a concern raised on an accepted node reaches the node whose file it names (and the report), raised twice or not; one naming none stays with its node
         CHECK(recordConcerns(dir, "dev-parse", 2, "dev-parse", 1, {{"missing", "the guard belongs in tests/parse.test.mjs, which I may not edit"}}));
         CHECK(recordConcerns(dir, "dev-parse", 2, "dev-parse", 2, {{"missing", "the guard belongs in tests/parse.test.mjs, which I may not edit"}, {"better-idea", "trim once, at the edge"}}));
@@ -501,9 +525,11 @@ int main(int, char** argv)
         recorded::put(dir / "nodes" / "dev-engine" / "pass-1" / "review.json", sub0squad::toJson(review));
         CHECK_EQ(sq.cli({"project", "resume", wf}, true).exitCode, 0);
         CHECK(waitWorkflow(sq, wf, "succeeded", 240000));
-        const sub0squad::Enhancement record = sub0squad::Enhancement::fromJson(slurp(dir / "enhancement.json"));
+        const sub0squad::Enhancement record = sub0squad::loadEnhancement(dir);
         CHECK_EQ(record.round, 1);
         CHECK(record.pending.empty() && record.taken.size() == 1);
+        const std::string enhJson = slurp(dir / "enhancement.json");
+        CHECK(!enhJson.contains("\"registered\"") && !enhJson.contains("\"taken\"") && !enhJson.contains("\"latest\"") && !enhJson.contains("\"rolledBack\"") && !enhJson.contains("\"unlanded\""));
         CHECK(std::filesystem::exists(dir / "nodes" / "dev-engine" / "pass-2"));   // the node was built again
         CHECK(std::filesystem::exists(dir / "nodes" / "dev-engine" / "pass-1") && !std::filesystem::exists(dir / "nodes" / "dev-engine" / "prior-retry-1"));   // beside the accepted pass, not in its place
         CHECK(slurp(dir / "report.md").find("[taken up] dev-engine") != std::string::npos);
