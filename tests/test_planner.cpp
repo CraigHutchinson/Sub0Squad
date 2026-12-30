@@ -8,6 +8,7 @@
 #include "fake_engine.hpp"
 #include "sub0squad/design.hpp"
 #include "sub0squad/designer.hpp"
+#include "sub0squad/enhance.hpp"
 #include "sub0squad/enhancer.hpp"
 #include "sub0squad/harness_diagnostics.hpp"
 #include "sub0squad/runner.hpp"
@@ -1367,7 +1368,24 @@ Split: write
         fake::Engine engine([&](const fake::Request& r, int) -> fake::Reply { asked = r.all(); return {"POLISH_VERDICT: converged\n"}; });
         engine.census = false;
         CHECK_EQ(runEnhancer({"--workflow-dir", d.string(), "--engine", engine.profile(), "--polish", "high"}), 0);
-        CHECK(asked.contains("# Findings Withdrawn On Dispute") && asked.contains("it meets the contrast rule"));
+        CHECK(asked.contains("# Findings Withdrawn On Dispute") && asked.contains("it meets the contrast rule") && !asked.contains("# Targeted Findings"));
+        // What a round worked on is shown with the source as it is now, and one said again without words of it is on record, not open.
+        const std::string text = "craft critique (drive.png): the result text is inset from the labels above it by twelve pixels";
+        Enhancement worked;
+        worked.round = 1;
+        worked.registered.push_back({.node = "dev-app", .key = "dev-app|craft-1", .text = text, .anchor = "drive.png", .screenshot = "drive.png"});
+        worked.taken = {"dev-app|craft-1"};
+        recorded::put(d / "enhancement.json", worked.toJson());
+        recorded::put(d / "product" / "src" / "app.js", "const css = '.result { padding: 0 }';\n");
+        fake::Engine second([&](const fake::Request& r, int) -> fake::Reply {
+            asked = r.all();
+            return {"CRAFT_SCORE: 6\nPOLISH_VERDICT: improve\nCRAFT_FINDING | 2 | S | dev-app | drive.png | tweak | the result text is inset from the labels above by twelve pixels\nSTILL_THERE | T1 | padding: 12px\n"};
+        });
+        second.census = false;
+        CHECK_EQ(runEnhancer({"--workflow-dir", d.string(), "--engine", second.profile(), "--polish", "high"}), 0);
+        CHECK(asked.contains("- T1 `dev-app`: craft critique (drive.png)") && asked.contains("=== src/app.js ===\nconst css = '.result { padding: 0 }';"));
+        const Enhancement judged = Enhancement::fromJson(slurp(d / "enhancement.json"));
+        CHECK(judged.registered.size() == 2 && judged.pending.empty() && std::ranges::any_of(judged.registered, [](const RegisteredFinding& f) { return f.recordOnly.starts_with("targeted before"); }));
         removeTree(d);
     }
     return finish();

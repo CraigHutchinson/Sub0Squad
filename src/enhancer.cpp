@@ -54,6 +54,19 @@ std::string moduleOwnershipTable(const Plan& plan)
     return os.str();
 }
 
+/// The product's files that the items `nodes` write, or every item but the testers when there are none, each under its name.
+std::string sourceNow(const Plan& plan, const fs::path& project, const std::set<std::string>& nodes)
+{
+    std::string out;
+    std::set<std::string> shown;
+    for (const WorkItem& it : plan.items) {
+        if (workOf(it) == Work::tests || (!nodes.empty() && !nodes.contains(it.id))) continue;
+        for (const std::string& file : it.files)
+            if (const std::string text = files::slurp(project / file); !text.empty() && shown.insert(file).second) out += "=== " + file + " ===\n" + text + (text.ends_with('\n') ? "" : "\n");
+    }
+    return out;
+}
+
 }  // namespace
 
 int runEnhancer(const std::vector<std::string>& args)
@@ -110,15 +123,21 @@ int runEnhancer(const std::vector<std::string>& args)
                 user << (i == 0 ? " " : " -> ") << settled.craftScores[i] << "/10";
             user << "\n";
         }
-        if (!settled.latest.empty()) {
-            user << "- Targeted in previous round (verify whether visibly improved):\n";
-            for (const RegisteredFinding& f : settled.registered)
-                if (settled.latest.contains(f.key)) user << "  - `" << f.node << "`: " << f.text << "\n";
+        const std::vector<RegisteredFinding> targeted = targetedFindings(settled);
+        if (!targeted.empty()) {   // with what they became: told of the old fault alone, a critic says it again (calc-haiku-full-25: five said again, three of them put right)
+            user << "\n# Targeted Findings (worked on since: look at each as it is now)\n";
+            std::set<std::string> nodes;
+            for (std::size_t i = 0; i < targeted.size(); ++i) {
+                user << "- T" << i + 1 << " `" << targeted[i].node << "`: " << targeted[i].text << "\n";
+                nodes.insert(targeted[i].node);
+            }
+            user << "\n# The Source Of Those Nodes As It Is Now\n" << fitText(sourceNow(*plan, project, nodes), windowRoom(engine->contextTokens, 5)) << "\n";
         }
         user << "\n# Module Ownership Map (valid target `node_id` values)\n" << moduleOwnershipTable(*plan) << "\n";
-        if (const std::string driveText = readArtefact(sandbox, artefact::drive, {}); !driveText.empty())
+        const std::string driveText = readArtefact(sandbox, artefact::drive, {}), measureText = files::slurp(project / "measure.json");
+        if (!driveText.empty())
             user << "# Drive Telemetry (drive.txt)\n" << fitText(driveText, docRoom) << "\n\n";
-        if (const std::string measureText = files::slurp(project / "measure.json"); !measureText.empty())
+        if (!measureText.empty())
             user << "# Quantitative Scene Measurements (measure.json)\n" << fitText(measureText, docRoom) << "\n\n";
         std::vector<std::string> uris;
         if (!imgs.empty()) {
@@ -161,6 +180,7 @@ int runEnhancer(const std::vector<std::string>& args)
             for (const WorkItem& item : plan->items) accepted[item.id] = acceptedTexts(sandbox, item.id);
             CraftCritique critique = parseCraftCritique(reply->content, &*plan, accepted);
             if (!verdictStands(reply->finishReason, critique.converged)) critique.judged = critique.converged = false;   // its findings stand as notes
+            checkRepeats(critique, targeted, sourceNow(*plan, project, {}) + driveText + "\n" + measureText);
             applyCritique(settled, critique);
             if (!critique.judged) uncritiqued("the reply gave no judgement: " + fitText(reply->content, 300));
             if (!wantFinalAudit) {

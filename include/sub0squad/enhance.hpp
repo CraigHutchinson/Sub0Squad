@@ -21,6 +21,8 @@
 #include <map>
 #include <set>
 #include <string>
+#include <string_view>
+#include <utility>
 #include <vector>
 
 namespace sub0squad {
@@ -48,6 +50,7 @@ struct CraftCritique
     bool converged = false;          ///< true when POLISH_VERDICT: converged
     std::vector<RegisteredFinding> findings;
     std::vector<std::string> stillWeak;
+    std::vector<std::pair<int, std::string>> stillThere;   ///< the number of a targeted finding and the words of the product as it is that show it (`STILL_THERE`)
 };
 
 /// What `enhancement.json` holds: the rounds taken, every finding registered so far, the keys already taken up and the guidance still to apply.
@@ -98,9 +101,15 @@ using AcceptedWork = std::map<std::string, ProjectTexts>;
 /// one item it builds on wrote (a stylesheet repeated in a page), or do not hold them and one other item's do. `node` too when the names point two ways.
 [[nodiscard]] std::string fixOwner(const Plan& plan, const AcceptedWork& accepted, const std::string& node, std::string_view text);
 
-/// Parses the structured reply of `enhancer/critique-system` (`CRAFT_SCORE`, `POLISH_VERDICT`, `CRAFT_FINDING`, `STILL_WEAK`). Each finding goes to the
+/// Parses the structured reply of `enhancer/critique-system` (`CRAFT_SCORE`, `POLISH_VERDICT`, `CRAFT_FINDING`, `STILL_THERE`, `STILL_WEAK`). Each finding goes to the
 /// `fixOwner` of what it describes, whatever node the critic named.
 [[nodiscard]] CraftCritique parseCraftCritique(std::string_view text, const Plan* plan = nullptr, const AcceptedWork& accepted = {});
+
+/// What `record` took up and landed: the nodes were changed for it since. A critic is shown these, numbered from 1, with those nodes' source as it is now.
+[[nodiscard]] std::vector<RegisteredFinding> targetedFindings(const Enhancement& record);
+/// Marks each finding of `critique` that says again what one of `targeted` said (much the same words, of the same node) as on record only, unless a
+/// `STILL_THERE` of that one quotes `now`, the product's source and measurements: a critic that is told what was targeted repeats it, whatever became of it.
+void checkRepeats(CraftCritique& critique, const std::vector<RegisteredFinding>& targeted, std::string_view now);
 
 /// Records a fresh critique's score and remaining weaknesses into `record`, applying progress-based stopping (converged or non-improving score across rounds).
 void applyCritique(Enhancement& record, const CraftCritique& critique);
