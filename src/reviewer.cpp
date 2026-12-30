@@ -4,9 +4,15 @@
 #include "job_args.hpp"
 #include "ask_context.hpp"
 #include "agent_impl.hpp"
+#include "evidence.hpp"
 #include "model_calls.hpp"
 #include "model_rows.hpp"
 #include "view.hpp"
+#include "sub0canvas/content_id.hpp"
+#include "sub0squad/design.hpp"
+#include "sub0squad/finding_desk.hpp"
+#include "sub0squad/finding_reply.hpp"
+#include "sub0squad/loop_process.hpp"
 #include "sub0squad/work_findings.hpp"
 #include "sub0squad/composer.hpp"
 #include "sub0squad/prompts.hpp"
@@ -114,13 +120,24 @@ std::string suppliedTo(const fs::path& dir, const Plan& plan, const WorkItem& it
 }
 
 /// Everything the reviewer is shown. Nothing here comes from the author's conversation: the card, the files, the verdict and the scope the author wrote down.
-std::string reviewPrompt(const fs::path& dir, const Plan& plan, const WorkItem& item, int pass, const std::string& scopeMode, std::size_t room, const agent::ContextScope& mayRead)
+std::string reviewPrompt(const fs::path& dir, const Plan& plan, const WorkItem& item, int pass, const std::string& scopeMode, std::size_t room, const agent::ContextScope& mayRead,
+                         const ContextPolicy& context, const std::vector<FindingRecord>& carried)
 {
     const fs::path passDir = passDirectory(dir, item.id, pass);
     std::ostringstream o;
     o << "# The request\n" << plan.task << "\n";
     const auto clauses = rootClauseIds(plan);
     if (!clauses.empty()) { o << "\nWhat the whole request must satisfy:\n"; for (std::size_t i = 0; i < clauses.size(); ++i) o << "- " << clauses[i] << ": " << plan.acceptance[i] << "\n"; }
+    if (context.everyRoleAsks()) {
+        if (const auto obligations = obligationsOf(readArtefact(dir, artefact::designBrief, {})); !obligations.empty()) {
+            o << "\nDesign brief obligations:\n";
+            for (const Obligation& ob : obligations) o << "- " << ob.id << ": " << ob.text << "\n";
+        }
+        std::ostringstream owners;
+        for (const WorkItem& one : plan.items)
+            for (const std::string& file : one.files) owners << "- `" << file << "` -> `" << one.id << "`\n";
+        if (const std::string table = owners.str(); !table.empty()) o << "\nWhich item owns each file:\n" << table;
+    }
     if (const auto constraints = constraintsOf(plan, item.id); !constraints.empty()) { o << "\nConstraints:\n"; for (const auto& c : constraints) o << "- " << c << "\n"; }
     o << "\n# The node `" << item.id << "` (contract revision " << item.rev << ")\n" << item.title << ": " << item.goal << "\n";
     if (!item.card.context.empty()) o << "\nContext: " << item.card.context << "\n";
@@ -128,8 +145,14 @@ std::string reviewPrompt(const fs::path& dir, const Plan& plan, const WorkItem& 
     const auto ids = statementIds(item);
     if (!ids.empty()) { o << "\nStatements it must meet:\n"; for (std::size_t i = 0; i < ids.size(); ++i) o << "- " << ids[i] << ": " << item.card.acceptance[i] << "\n"; }
     if (!item.card.examples.empty()) { o << "\nExamples:\n"; for (const auto& e : item.card.examples) o << "- " << e << "\n"; }
+    if (!carried.empty()) {
+        std::vector<std::string> lines;
+        for (const FindingRecord& one : carried) lines.push_back(one.id + ": " + one.first().text);
+        o << "\n" << renderPrompt("reviewer/carried-findings", {{"findings", lines}}) << "\n";
+    }
 
-    if (const std::string why = asBackground(dir, item.id); !why.empty()) o << "\n# Why this work was changed\n" << fitText(why, room / 4) << "\n";
+    if (const std::string why = asBackground(dir, item.id); !why.empty())
+        o << "\n# Why this work was changed\n" << fitText(why, room / 4, context.everyRoleAsks() ? "@decisions/" : "") << "\n";
 
     const std::string gate = readArtefact(dir, artefact::gateText, {item.id, pass});
     bool folded = false;
@@ -147,7 +170,8 @@ std::string reviewPrompt(const fs::path& dir, const Plan& plan, const WorkItem& 
 
     if (const std::string supplied = suppliedTo(dir, plan, item, passDir / "out"); !supplied.empty()) o << "\n# What the project type supplies\n" << supplied;
 
-    o << "\n# What the harness found\n" << fitText(gate, room / 4) << "\n";
+    const std::string gatePath = context.everyRoleAsks() ? "@passes/" + item.id + "/p" + std::to_string(pass) + "/gate.txt" : std::string{};
+    o << "\n# What the harness found\n" << fitText(gate, room / 4, gatePath) << "\n";
     if (const auto verdict = verdictFromJson(readArtefact(dir, artefact::verdict, {item.id, pass}))) {
         o << "The harness ran " << verdict->tests << " test(s); " << verdict->failed << " failed.\n";
         if (!verdict->passing.empty()) {
@@ -179,10 +203,32 @@ std::string reviewPrompt(const fs::path& dir, const Plan& plan, const WorkItem& 
     return o.str();
 }
 
-/// The reply as a review (identity fields are the caller's), or what is wrong with it.
-std::expected<Review, std::string> readReply(const std::string& reply, const Plan& plan, const WorkItem& item, bool wantScope)
+struct ParsedReview
 {
-    Review r;
+    Review review;
+    std::vector<FindingAnswer> prior;   ///< PRIOR lines answering carried plan findings
+};
+
+/// Whether a reviewer reply says `VERDICT: accept` (a pass).
+bool replyPasses(std::string_view reply)
+{
+    std::istringstream in{std::string{reply}};
+    for (std::string line; std::getline(in, line);) {
+        line.erase(0, line.find_first_not_of(" \t`*-"));
+        if (!line.starts_with("VERDICT:")) continue;
+        std::string v = line.substr(8);
+        v.erase(0, v.find_first_not_of(" \t"));
+        v = v.substr(0, v.find_first_of(" \t\r(."));
+        return v == "accept";
+    }
+    return false;
+}
+
+/// The reply as a review (identity fields are the caller's), or what is wrong with it.
+std::expected<ParsedReview, std::string> readReply(const std::string& reply, const Plan& plan, const WorkItem& item, bool wantScope)
+{
+    ParsedReview parsed;
+    Review& r = parsed.review;
     bool haveVerdict = false;
     std::istringstream in(reply);
     for (std::string line; std::getline(in, line);) {
@@ -194,6 +240,8 @@ std::expected<Review, std::string> readReply(const std::string& reply, const Pla
             if (v != "accept" && v != "revise") return std::unexpected("the VERDICT line must say accept or revise");
             r.verdict = v;
             haveVerdict = true;
+        } else if (line.starts_with("PRIOR")) {
+            for (FindingAnswer& a : answersIn(line)) parsed.prior.push_back(std::move(a));
         } else if (line.starts_with("STATEMENT")) {
             const auto p = splitBars(line, 4);
             if (p.size() < 3 || (p[2] != "met" && p[2] != "unmet")) return std::unexpected("a STATEMENT line is `STATEMENT | a1 | met | evidence` (or unmet)");
@@ -255,7 +303,34 @@ std::expected<Review, std::string> readReply(const std::string& reply, const Pla
         if (const std::string none = unanswered(scoped); !none.empty()) return std::unexpected("there is no SCOPE line for " + none);
     }
     if (const std::string problem = reviewProblem(plan, item, r); !problem.empty()) return std::unexpected(problem);
-    return r;
+    return parsed;
+}
+
+/// Closes carried plan findings of `item` that the reviewer answered `PRIOR | <id> | resolved | <quote>`, when the quote stands in the pass's work or tests.
+void settleCarried(const fs::path& dir, const Plan& plan, const WorkItem& item, int attempt, const std::string& reviewKey,
+                   const std::vector<FindingRecord>& carried, const std::vector<FindingAnswer>& answers, const std::map<std::string, std::string>& passFiles)
+{
+    if (carried.empty() || answers.empty()) return;
+    std::string corpus = readArtefact(dir, artefact::gateText, {item.id, attempt});
+    for (const auto& [path, text] : passFiles) corpus += "\n" + text;
+    for (const auto& [path, text] : testsOf(dir, plan, item)) corpus += "\n" + text;
+    const Evidence evidence{corpus};
+    auto planDesk = FindingDesk::open(dir, "plan");
+    if (!planDesk) return;
+    for (const FindingAnswer& ans : answers) {
+        if (ans.state != "resolved") continue;
+        if (!std::ranges::contains(carried, ans.id, &FindingRecord::id)) continue;
+        if (!quotesFrom(ans.why, evidence, 2)) continue;   // unquoted resolution leaves the carried finding open
+        FindingEntry close;
+        close.event = FindingEvent::close;
+        close.by = {"reviewer", item.id};
+        close.text = ans.why;
+        close.closing = "carried-resolved";
+        close.subject = toString(markOf(ans.id));
+        close.evidence = {reviewKey};
+        close.grounds["reading"] = {sub0canvas::contentId(ans.why + "\n" + corpus), toString(close.by)};
+        (void)planDesk->tell(ans.id, "node/" + item.id + "/p" + std::to_string(attempt) + "/carried-resolved/" + ans.id, std::move(close));
+    }
 }
 
 }  // namespace
@@ -275,6 +350,8 @@ static int llmReviewer(const std::vector<std::string>& args)
     }
     auto engine = EngineProfile::parse(jobArg(args, "engine"));
     if (!engine) { std::println(stderr, "llm-reviewer: {}", engine.error()); return 64; }
+    const auto context = ContextPolicy::fromArg(jobArg(args, "context"));
+    if (!context) { std::println(stderr, "llm-reviewer: {}", context.error()); return 64; }
     auto plan = Plan::fromJson(readArtefact(dir, artefact::plan, {}));
     if (!plan || !plan->find(itemId)) { std::println(stderr, "llm-reviewer: cannot load the plan or item"); return 1; }
     const WorkItem& item = *plan->find(itemId);
@@ -285,7 +362,12 @@ static int llmReviewer(const std::vector<std::string>& args)
     const std::string part = "reviewer-" + std::to_string(panel);
     agent::ModelCalls calls(dir, "reviewer-" + itemId + "-a" + std::to_string(attempt) + "-p" + std::to_string(panel));
     agent::ContextDesk desk{agent::ContextScope::open(dir, &*plan, {agent::ContextRole::reviewer, itemId, attempt}), *calls.store(), calls.storeDir()};
-    std::vector<ChatMessage> convo = {{"system", renderPrompt("reviewer/system")}, {"user", reviewPrompt(dir, *plan, item, attempt, scopeMode, windowRoom(engine->contextTokens, 2), desk.scope())}};
+    const auto carriedRes = carriedBy(dir, itemId);
+    const std::vector<FindingRecord> carried = carriedRes ? *carriedRes : std::vector<FindingRecord>{};
+    std::string system = renderPrompt("reviewer/system");
+    if (context->everyRoleAsks()) system += "\n" + agent::howToAsk(desk.scope());
+    std::vector<ChatMessage> convo = {{"system", std::move(system)},
+                                      {"user", reviewPrompt(dir, *plan, item, attempt, scopeMode, windowRoom(engine->contextTokens, 2), desk.scope(), *context, carried)}};
     constexpr int kTurns = 2;
     std::string lastError = "no reply";
     std::map<std::string, std::string> passFiles;
@@ -300,39 +382,44 @@ static int llmReviewer(const std::vector<std::string>& args)
                                  .reply = kReviewAnswer,
                                  .then = "Now give your review.",
                                  .answers = [](std::string_view reply) { return reply.contains("VERDICT:"); },
+                                 .holdsPass = [](std::string_view reply) { return replyPasses(reply); },
                                  .again = [&](agent::ModelCall& next) { next.key = keyOf(); }};
         asked.own = &passFiles;
-        // A reply of reads alone is answered and costs no turn while it asks for something new.
+        // A reply of reads alone is answered and costs no turn while it asks for something new; a pass beside an unread read is answered and asked again (Stage 6).
         const auto answered = agent::askWithContext(calls, &desk, convo, asked);
         const agent::ModelCall& call = asked.call;
-        auto review = answered ? readReply(answered->content, *plan, item, scopeMode == "reviewed" && latestScope(dir, itemId, attempt).has_value())
-                            : std::expected<Review, std::string>{std::unexpected(answered.error())};
+        auto parsed = answered ? readReply(answered->content, *plan, item, scopeMode == "reviewed" && latestScope(dir, itemId, attempt).has_value())
+                               : std::expected<ParsedReview, std::string>{std::unexpected(answered.error())};
         // Half a review is none: the job is asked again, or the node is left unreviewed.
-        const auto reply = review && verdictStands(answered->finishReason, review->verdict == "accept") ? answered : wholeReply(answered, asked.lastLimit);
+        const auto reply = parsed && verdictStands(answered->finishReason, parsed->review.verdict == "accept") ? answered : wholeReply(answered, asked.lastLimit);
         if (!reply) {
             std::println(stderr, "llm-reviewer: engine call failed: {}", reply.error());
             return 2;
         }
-        if (review) {
-            review->node = itemId;
-            review->pass = attempt;
-            review->reviewer = "reviewer:" + engine->name;
-            review->independence = independence;
-            review->scripted = false;
-            review->contractRev = item.rev;
-            review->artefact = outputTreeId(passDir / "out");
+        if (parsed) {
+            Review& review = parsed->review;
+            review.node = itemId;
+            review.pass = attempt;
+            review.reviewer = "reviewer:" + engine->name;
+            review.independence = independence;
+            review.scripted = false;
+            review.contractRev = item.rev;
+            review.artefact = outputTreeId(passDir / "out");
             // The two reviewers of a panel may run at once: each writes as itself.
-            if (const auto done = writeArtefact(dir, panel == 2 ? artefact::secondReview : artefact::review, {itemId, attempt}, toJson(*review), panel == 2 ? "reviewer-2" : "reviewer"); !done) {
+            const ArtefactKind& kind = panel == 2 ? artefact::secondReview : artefact::review;
+            const auto done = writeArtefact(dir, kind, {itemId, attempt}, toJson(review), panel == 2 ? "reviewer-2" : "reviewer");
+            if (!done) {
                 std::println(stderr, "llm-reviewer: {}", done.error());
                 return 1;
             }
-            calls.verdict(call, "accepted: " + review->verdict + " with " + std::to_string(review->findings.size()) + " finding(s)");
-            if (!publishResult(reviewSummary(*review))) return 1;
+            settleCarried(dir, *plan, item, attempt, *done, carried, parsed->prior, passFiles);
+            calls.verdict(call, "accepted: " + review.verdict + " with " + std::to_string(review.findings.size()) + " finding(s)");
+            if (!publishResult(reviewSummary(review))) return 1;
             events::progress(kTurns, kTurns, "reviewed");
-            std::println("reviewed '{}' pass {}: {} ({} finding(s), {})", itemId, attempt, review->verdict, review->findings.size(), independence);
+            std::println("reviewed '{}' pass {}: {} ({} finding(s), {})", itemId, attempt, review.verdict, review.findings.size(), independence);
             return 0;
         }
-        lastError = review.error();
+        lastError = parsed.error();
         if (calls.refused(call, {.kind = "review-refused", .reason = lastError, .reply = reply->content}) >= agent::kRefusalsToStop) {   // the same refusal twice running: asking again changes nothing
             calls.verdict(call, "rejected again for the same reason: " + lastError + "\n(not asked again)");
             break;

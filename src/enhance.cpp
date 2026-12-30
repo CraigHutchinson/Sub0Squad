@@ -1,6 +1,7 @@
 #include "job_args.hpp"
 #include "sub0squad/work_findings.hpp"
 #include "sub0squad/enhance.hpp"
+#include "sub0squad/finding_route.hpp"
 
 #include "sub0squad/gate_records.hpp"
 #include "sub0squad/plan.hpp"
@@ -289,39 +290,6 @@ std::vector<RegisteredFinding> registeredFindings(const fs::path& sandbox)
     return out;
 }
 
-namespace {
-
-/// The names `text` gives what is on a page or in the code: `#id`, `.class`, and a name in backticks; a colour (`#fff`) is none.
-[[nodiscard]] std::set<std::string> elementsNamed(std::string_view text)
-{
-    static const std::regex kNamed{R"((?:^|[\s(,;:'"`])([#.]?)([A-Za-z_][\w-]*)(`?))", std::regex::optimize};
-    static const std::regex kColour{R"([0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})"};
-    std::set<std::string> out;
-    for (std::cregex_iterator at{text.data(), text.data() + text.size(), kNamed}, end; at != end; ++at) {
-        const std::string mark = (*at)[1], name = (*at)[2];
-        const bool quoted = at->str().contains('`') && (*at)[3].length() > 0;
-        if (mark == "#" ? !std::regex_match(name, kColour) : mark == "." || quoted) out.insert(name);
-    }
-    return out;
-}
-
-/// The passages of `source` that hold `name` as a whole word: its line, and where that opens a block, the block.
-[[nodiscard]] std::vector<std::string> passagesWith(const std::string& source, const std::string& name)
-{
-    const auto part = [](char c) { return std::isalnum(static_cast<unsigned char>(c)) != 0 || c == '_' || c == '-'; };
-    std::vector<std::string> out;
-    for (std::size_t at = source.find(name); at != std::string::npos; at = source.find(name, at + 1)) {
-        if ((at > 0 && part(source[at - 1])) || (at + name.size() < source.size() && part(source[at + name.size()]))) continue;
-        const std::size_t before = source.rfind('\n', at), from = before == std::string::npos ? 0 : before + 1;
-        std::size_t to = std::min(source.find('\n', at), source.size());
-        if (to > from && source[to - 1] == '{') to = std::min(source.find('}', to), source.size());
-        out.push_back(source.substr(from, to - from));
-    }
-    return out;
-}
-
-}  // namespace
-
 std::string redoneReason(std::string_view source, std::string_view node) { return std::format("{} changed what '{}' must deliver: it is redone", source, node); }
 
 bool redoneForEnhancement(std::string_view reason) { return reason.starts_with(std::format("{} changed what ", kEnhancementRequest)); }
@@ -338,30 +306,6 @@ std::set<std::string> filesNamed(const Plan* plan, std::string_view text)
                 if ((at == 0 || !part(text[at - 1])) && (at + name.size() == text.size() || !part(text[at + name.size()]))) { out.insert(file); break; }
         }
     return out;
-}
-
-std::string fixOwner(const Plan& plan, const AcceptedWork& accepted, const std::string& node, std::string_view text)
-{
-    const auto writes = [&](const std::string& id) { const WorkItem* item = plan.find(id); return item && writesCode(workOf(*item)); };
-    const auto held = accepted.find(node);
-    if (held == accepted.end() || !writes(node)) return node;
-    const std::set<std::string> below = plan.dependencyClosure(node);
-    std::set<std::string> owners;
-    for (const std::string& name : elementsNamed(text)) {
-        std::vector<std::string> own;
-        for (const auto& [file, source] : held->second) std::ranges::move(passagesWith(source, name), std::back_inserter(own));
-        std::set<std::string> others;
-        for (const auto& [id, files] : accepted) {
-            if (id == node || !writes(id)) continue;
-            const auto holds = [&](const auto& inSource) { return std::ranges::any_of(files, [&](const auto& file) { return inSource(file.second); }); };
-            if (own.empty() ? holds([&](const std::string& source) { return !passagesWith(source, name).empty(); })
-                            : below.contains(id) && std::ranges::all_of(own, [&](const std::string& passage) { return holds([&](const std::string& source) { return source.contains(passage); }); }))
-                others.insert(id);
-        }
-        if (own.empty() && others.empty()) continue;   // nobody's word: it says nothing of the owner
-        owners.insert(others.size() == 1 ? *others.begin() : node);
-    }
-    return owners.size() == 1 ? *owners.begin() : node;
 }
 
 CraftCritique parseCraftCritique(std::string_view text, const Plan* plan, const AcceptedWork& accepted)

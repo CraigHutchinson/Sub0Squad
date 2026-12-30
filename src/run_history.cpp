@@ -1,3 +1,4 @@
+#include "sub0squad/finding_route.hpp"
 #include "sub0squad/run_history.hpp"
 
 #include "file_util.hpp"

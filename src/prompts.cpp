@@ -304,7 +304,7 @@ std::size_t windowRoom(int contextTokens, int share)
     return static_cast<std::size_t>(std::max(1500L, static_cast<long>(contextTokens) * 3 / std::max(share, 1)));
 }
 
-std::string fitText(std::string_view text, std::size_t room)
+std::string fitText(std::string_view text, std::size_t room, std::string_view readPath)
 {
     if (text.size() <= room) return std::string{text};
     std::vector<std::string> lines;
@@ -327,12 +327,13 @@ std::string fitText(std::string_view text, std::size_t room)
     while (head < lines.size() && used + lines[head].size() + 1 <= room * 2 / 3) used += lines[head++].size() + 1;
     std::size_t tail = lines.size();
     while (tail > head && used + lines[tail - 1].size() + 1 <= room) used += lines[--tail].size() + 1;
+    const std::string more = readPath.empty() ? std::string{} : " — read the rest with === READ: " + std::string{readPath} + " ===";
     if (head == 0 && tail == lines.size()) {   // one line, longer than the room
         std::size_t cut = lines.front().rfind(' ', room);
         if (cut == std::string::npos || cut == 0) for (cut = std::min(room, lines.front().size()); cut > 0 && (static_cast<unsigned char>(lines.front()[cut]) & 0xC0) == 0x80;) --cut;
-        return lines.front().substr(0, cut) + " [... the rest of a long line left out]";
+        return lines.front().substr(0, cut) + " [... the rest of a long line left out" + more + "]";
     }
-    return joined(0, head) + "[... " + std::to_string(tail - head) + " lines left out ...]\n" + joined(tail, lines.size());
+    return joined(0, head) + "[... " + std::to_string(tail - head) + " lines left out" + more + " ...]\n" + joined(tail, lines.size());
 }
 
 }  // namespace sub0squad

@@ -81,8 +81,9 @@ struct PolishLevel
 
 /// `text` as it can be shown in about `room` bytes without ending anything part-way. It is returned unchanged if it fits; else trailing space and runs of
 /// blank lines go; else whole lines leave from the middle, so what began and what ended it (a command's error is at either end) stay, and the number left out
-/// is said. A single line longer than the room is cut at a space. The room is a target: the note about what was left out is extra.
-[[nodiscard]] std::string fitText(std::string_view text, std::size_t room);
+/// is said. A single line longer than the room is cut at a space. The room is a target: the note about what was left out is extra. When `readPath` is set and
+/// text is cut, the note names `=== READ: <readPath> ===` (B4).
+[[nodiscard]] std::string fitText(std::string_view text, std::size_t room, std::string_view readPath = {});
 
 /// The room, in characters, that one part of a prompt may take as a 1/`share` of a model's window (about three characters a token); never under 1,500. A part
 /// is fitted to the model that reads it (`fitText`), not cut at a number that a small task never meets and a large one always does.

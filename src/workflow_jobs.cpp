@@ -840,6 +840,7 @@ std::expected<JobSpec, std::string> reviewJob(const WorkflowRecord& wf, Workflow
         s.leaseCap = std::max(1, engine->maxConcurrent);
         s.argv.insert(s.argv.end(), {"--engine", engine->toArg(), "--timeout", "1700"});
         if (critique.scope != "off") s.argv.insert(s.argv.end(), {"--scope", critique.scope});
+        addContextArg(s, wf);
     }
     return s;
 }

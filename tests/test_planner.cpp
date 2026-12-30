@@ -198,7 +198,7 @@ int main()
         fake::Engine engine([&](const fake::Request& r, int) {
             if (r.all().contains("Audit this plan before workers start"))
                 return fake::Reply{reviews++ == 0 ? "FINDING | domain | dev-wc | blocking | a tab is not a space\nFINDING | domain | dev-wc | major | an empty line is not counted\nVERDICT: revise\n"
-                                                  : "PRIOR | F1, F2 | resolved | said\nVERDICT: accept\n"};
+                                                  : "PRIOR | F1, F2 | resolved | `dev-wc`\nVERDICT: accept\n"};
             ++written;
             told = told || (r.all().contains("F1 [domain] a tab is not a space") && r.all().contains("F2 [domain] an empty line"));
             return fake::Reply{good};

@@ -634,7 +634,7 @@ int main()
             const std::string all = r.all();
             if (about(r, "app.alpha")) return fake::Reply{cards("app-alpha", "dev-app-alpha", "[]", all.contains("- F1 [") || all.contains("F1 [domain]") ? "alpha(n) returns n + 1 metres" : "alpha(n) returns n + 1")};
             if (about(r, "app.beta")) return fake::Reply{cards("app-beta", "dev-app-beta", "[]", "beta(n) returns n * 2")};
-            if (all.contains("- F1 [")) return fake::Reply{"PRIOR | F1 | resolved | metres\nPRIOR | F2 | resolved | said\nVERDICT: accept\n"};
+            if (all.contains("- F1 [")) return fake::Reply{"PRIOR | F1 | resolved | metres\nPRIOR | F2 | resolved | `n + 1 metres`\nVERDICT: accept\n"};
             return fake::Reply{"FINDING | domain | dev-app-alpha | blocking | the unit is not stated\nFINDING | domain | dev-app-alpha | minor | the name of the unit is not spelt out\n"
                                "FINDING | domain | dev-app-beta | minor | twice could be said as a word\nVERDICT: revise\n"};
         });
@@ -673,7 +673,7 @@ int main()
                                    "FINDING | domain | dev-app-alpha | minor | the name of the unit is not spelt out\nVERDICT: revise\n"};
             }
             return fake::Reply{std::string{"PRIOR | F1 | "} + (has("n + 1 metres") ? "resolved | metres" : "open | no unit yet") +
-                               "\nPRIOR | F2 | withdrawn | the request names no format\nPRIOR | F4 | resolved | gamma keeps it\nPRIOR | F5 | resolved | said\nVERDICT: accept\n"};
+                               "\nPRIOR | F2 | withdrawn | the request names no format\nPRIOR | F4 | resolved | `dev-app-gamma`\nPRIOR | F5 | resolved | `n + 1 metres`\nVERDICT: accept\n"};
         };
         struct Ending { int code = -1; std::string plan, brief; std::vector<std::string> findings; std::size_t entries = 0; };
         // Runs the planner in a child that stops at the `last`th entry (0: never), then once more here if it did.
@@ -1064,7 +1064,7 @@ int main()
             if (about(r, "app.alpha")) return fake::Reply{r.all().contains("nothing calls it") ? called : alpha};
             if (about(r, "app.beta")) return fake::Reply{beta};
             const int n = reviews++;
-            return fake::Reply{n == 0 ? "FINDING | interface | dev-app-beta | major | the unit is not stated\nVERDICT: revise\n" : n == 1 ? uncalled : "PRIOR | F1, F2 | resolved | it is called\nVERDICT: accept\n"};
+            return fake::Reply{n == 0 ? "FINDING | interface | dev-app-beta | major | the unit is not stated\nVERDICT: revise\n" : n == 1 ? uncalled : "PRIOR | F1, F2 | resolved | `dev-app-alpha`\nVERDICT: accept\n"};
         });
         auto a = args(d, engine);
         a.push_back("--plan-review");
@@ -1303,7 +1303,7 @@ int main()
             if (about(r, "app.beta")) return fake::Reply{betaAsked++ == 0 ? hollow : calling};
             if (about(r, "app.gamma")) return fake::Reply{cards("app-gamma", "dev-app-gamma", "[]", "gamma() returns 0")};
             const std::string system = r.messages.front().second;
-            if (system.contains("left the findings below without an answer")) return fake::Reply{"PRIOR | F2 | resolved | dev-app-gamma edits it\nPRIOR | F3 | resolved | the brief says so\n"};
+            if (system.contains("left the findings below without an answer")) return fake::Reply{"PRIOR | F2 | resolved | `dev-app-gamma` edits it\nPRIOR | F3 | resolved | `numbers`\n"};
             if (system.find("DECISION |") != std::string::npos) return fake::Reply{"DECISION | `value` is a whole number and `count` starts at 0\n"};
             if (system.find("VERDICT:") == std::string::npos || r.all().find("# Accepted Plan") != std::string::npos)
                 return fake::Reply{polishes++ == 0 ? "FINDING | testability | dev-app-alpha | major | the example names no result\nVERDICT: revise\n" : "VERDICT: accept\n"};
@@ -1315,7 +1315,7 @@ int main()
                                    "FINDING | testability | test-app-beta | minor | name the case\nVERDICT: revise\n"};
             if (n == 1)
                 return fake::Reply{"PRIOR | F1 | open | `value` and `count` differ still\nFINDING | domain | dev-app-beta | blocking | units\nVERDICT: revise\n"};
-            if (n == 2) return fake::Reply{"PRIOR | F1 | open | `value` and `count` differ still\nPRIOR | F5 | resolved | stated\nVERDICT: revise\n"};   // its author left it as it was: it is ruled on
+            if (n == 2) return fake::Reply{"PRIOR | F1 | open | `value` and `count` differ still\nPRIOR | F5 | resolved | `dev-app-beta`\nVERDICT: revise\n"};   // its author left it as it was: it is ruled on
             return fake::Reply{"VERDICT: accept\n"};
         });
         auto a = args(d, engine);
@@ -1777,6 +1777,27 @@ int main()
         CHECK(!alphaSys.contains("# Obligations it meets"));
         CHECK(betaPrompt.contains("# Upstream Module Contracts") && betaPrompt.contains("## dev-app-alpha") && betaPrompt.contains("alpha(n) returns n + 1"));
         removeTree(d);
+    }
+    {   // A3: PRIOR ... resolved whose deciding words do not stand in the plan leaves the finding open (holding the plan); quoting the revised card closes it.
+        const std::string revisedAlpha = cards("app-alpha", "dev-app-alpha", "[]", "alpha(n) returns n + 1 metres");
+        const auto runA3 = [&](const char* tag, const std::string& r2Reply, int expectedExit) {
+            const fs::path d = makeTempDir(tag);
+            int reviews = 0;
+            fake::Engine engine([&](const fake::Request& r, int) {
+                if (about(r, "app.alpha")) return fake::Reply{reviews == 0 ? alpha : revisedAlpha};
+                if (about(r, "app.beta")) return fake::Reply{beta};
+                return fake::Reply{reviews++ == 0 ? "FINDING | domain | dev-app-alpha | blocking | the unit is not stated\nVERDICT: revise\n" : r2Reply};
+            });
+            engine.census = false;
+            auto a = args(d, engine);
+            a.insert(a.end(), {"--plan-review", "--max-plan-reviews", "4"});
+            CHECK_EQ(runLlmPlanner(a), expectedExit);
+            const std::string rev = readArtefact(d, artefact::planReview, {});
+            removeTree(d);
+            return rev;
+        };
+        CHECK(runA3("module-cards-a3-open", "PRIOR | F1 | resolved | completely invented non-existent text\nVERDICT: accept\n", 1).contains("resolution not shown in the plan"));
+        CHECK(!runA3("module-cards-a3-closed", "PRIOR | F1 | resolved | \"n + 1 metres\"\nVERDICT: accept\n", 0).contains("resolution not shown in the plan"));
     }
     return finish();
 }

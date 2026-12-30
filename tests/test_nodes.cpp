@@ -6,6 +6,7 @@
 #include "check.hpp"
 #include "sub0squad/budget.hpp"
 #include "sub0squad/node.hpp"
+#include "sub0squad/finding_route.hpp"
 #include "sub0squad/review.hpp"
 #include "sub0squad/termination.hpp"
 
@@ -607,23 +608,23 @@ static void guardAndScope()
     // the echo check
     WorkItem it = item("game", {"src/game.js"});
     it.card.acceptance = {"WASD moves the car", "police respond to the wanted level"};
-    Scope s;
+    sub0squad::Scope s;
     s.node = "game";
     s.statements = {{"a1", "pressing W accelerates the car"}, {"a2", "more police when wanted"}};
     CHECK(scopeProblems(s, it).empty());
-    Scope missing = s;
+    sub0squad::Scope missing = s;
     missing.statements.pop_back();
     CHECK(has(scopeProblems(missing, it).at(0), "does not say what a2 asks for"));
-    Scope empty = s;
+    sub0squad::Scope empty = s;
     empty.statements[0].second = "  ";
     CHECK(has(scopeProblems(empty, it).at(0), "own words for a1 are empty"));
-    Scope twice = s;
+    sub0squad::Scope twice = s;
     twice.statements.push_back({"a1", "again"});
     CHECK(has(scopeProblems(twice, it).at(0), "a1 twice"));
-    Scope unknown = s;
+    sub0squad::Scope unknown = s;
     unknown.statements.push_back({"a9", "x"});
     CHECK(has(scopeProblems(unknown, it).at(0), "'a9', which is not a statement"));
-    Scope excl = s;
+    sub0squad::Scope excl = s;
     excl.exclusions = {"will not do: wasd  MOVES the car, ever", "a day and night cycle"};
     const auto exclProblems = scopeProblems(excl, it);
     CHECK_EQ(exclProblems.size(), std::size_t{1});

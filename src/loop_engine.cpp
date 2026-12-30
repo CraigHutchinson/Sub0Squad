@@ -1,6 +1,7 @@
 #include "job_args.hpp"
 #include "sub0squad/prompts.hpp"
 #include "sub0squad/run_artefacts.hpp"
+#include "sub0squad/finding_route.hpp"
 #include "sub0squad/loop_engine.hpp"
 
 #include "json_util.hpp"

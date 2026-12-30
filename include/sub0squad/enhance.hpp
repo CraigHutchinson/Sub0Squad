@@ -97,10 +97,6 @@ inline constexpr std::string_view kEnhancementRequest = "The harness's enhanceme
 /// What each item has accepted, by its id.
 using AcceptedWork = std::map<std::string, ProjectTexts>;
 
-/// The item that can make a change to what `text` names as `#id`, `.class` or `name` in backticks: `node`, unless its files hold those only as a copy of what
-/// one item it builds on wrote (a stylesheet repeated in a page), or do not hold them and one other item's do. `node` too when the names point two ways.
-[[nodiscard]] std::string fixOwner(const Plan& plan, const AcceptedWork& accepted, const std::string& node, std::string_view text);
-
 /// Parses the structured reply of `enhancer/critique-system` (`CRAFT_SCORE`, `POLISH_VERDICT`, `CRAFT_FINDING`, `STILL_THERE`, `STILL_WEAK`). Each finding goes to the
 /// `fixOwner` of what it describes, whatever node the critic named.
 [[nodiscard]] CraftCritique parseCraftCritique(std::string_view text, const Plan* plan = nullptr, const AcceptedWork& accepted = {});

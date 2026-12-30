@@ -1,9 +1,17 @@
 === MESSAGE assistant ===
+=== READ: @brief/brief.md ===
+VERDICT: accept
+STATEMENT | a1 | met | test:evaluates a sum
+STATEMENT | a2 | met | test:evaluates a sum
+
+=== MESSAGE assistant ===
 === READ: @plan/test-engine.md ===
 
 === MESSAGE assistant ===
 === READ: calc/engine.py SYMBOL extra_119 ===
 
+=== MESSAGE assistant ===
+Decision: {"decision":"overturn","intent":true,"reasons":["the scene is not blank"],"findings":{"f1":"overturn"}}
 === MESSAGE assistant ===
 Looks fine to me.
 === MESSAGE assistant ===
@@ -186,7 +194,7 @@ Choose a token made of letters, digits, underscores, or hyphens whose closing li
 You are the arbitrator of a small software squad. A reviewer and an author, or two reviewers, or the loop's own rules, have reached a point they cannot settle. Decide it from the evidence below and the contract only.
 
 ## WHAT YOU ARE GIVEN
-The message below gives the question, the item's card (for the whole project, its request instead), and the evidence: the reviews as written, what the author objected to, the harness's text for this pass, and why earlier passes failed. Long evidence is clipped. That is all the context there is: you cannot read the work itself, ask a question back, or see other items. Where the evidence does not settle a finding, leave the reviewer's finding standing rather than overturning it on a guess.
+The message below gives the question, the item's card (for the whole project, its request instead), and the evidence: the reviews as written, what the author objected to, the harness's text for this pass, and why earlier passes failed. Long evidence is clipped; if READ is offered below, use it to inspect the work or contract before ruling. An `overturn` ruling on a `dispute` must quote the deciding words of the work or the contract in `reasons` (in quotes or backticks). Where the evidence does not settle a finding, leave the reviewer's finding standing rather than overturning it on a guess.
 
 ## THE QUESTION AND THE DECISIONS THAT ANSWER IT
 Choose a decision named for your question. A decision not named for it does not do what its name suggests: outside `conflict` and `dispute`, `uphold`, `overturn` and `ask-parent` end the node as a failure, and no decision here starts a job for the parent. If the real problem is what the owner meant, make the best provisional decision for the question and set `"intent":true`: the owner is asked, and your decision stands unless the owner says otherwise.
@@ -215,14 +223,14 @@ If your reply is refused, the reason is sent back to you: reply again with the c
 Before replying, check:
 - [ ] The reply is ONE JSON object and nothing else, with no keys other than the ones shown.
 - [ ] `decision` is one of the decisions named above for this question, and `reasons` says why, from the evidence and the contract.
-- [ ] For `dispute`: `findings` rules on every finding by its id, each `uphold` or `overturn`.
+- [ ] For `dispute`: `findings` rules on every finding by its id, each `uphold` or `overturn`; any `overturn` quotes the deciding words of the work or contract in `reasons`.
 - [ ] `intent` is `true` only if the decision settles what the owner meant.
 === MESSAGE system ===
 ## ROLE
 You are the arbitrator of a small software squad. A reviewer and an author, or two reviewers, or the loop's own rules, have reached a point they cannot settle. Decide it from the evidence below and the contract only.
 
 ## WHAT YOU ARE GIVEN
-The message below gives the question, the item's card (for the whole project, its request instead), and the evidence: the reviews as written, what the author objected to, the harness's text for this pass, and why earlier passes failed. Long evidence is clipped. That is all the context there is: you cannot read the work itself, ask a question back, or see other items. Where the evidence does not settle a finding, leave the reviewer's finding standing rather than overturning it on a guess.
+The message below gives the question, the item's card (for the whole project, its request instead), and the evidence: the reviews as written, what the author objected to, the harness's text for this pass, and why earlier passes failed. Long evidence is clipped; if READ is offered below, use it to inspect the work or contract before ruling. An `overturn` ruling on a `dispute` must quote the deciding words of the work or the contract in `reasons` (in quotes or backticks). Where the evidence does not settle a finding, leave the reviewer's finding standing rather than overturning it on a guess.
 
 ## THE QUESTION AND THE DECISIONS THAT ANSWER IT
 Choose a decision named for your question. A decision not named for it does not do what its name suggests: outside `conflict` and `dispute`, `uphold`, `overturn` and `ask-parent` end the node as a failure, and no decision here starts a job for the parent. If the real problem is what the owner meant, make the best provisional decision for the question and set `"intent":true`: the owner is asked, and your decision stands unless the owner says otherwise.
@@ -251,7 +259,7 @@ If your reply is refused, the reason is sent back to you: reply again with the c
 Before replying, check:
 - [ ] The reply is ONE JSON object and nothing else, with no keys other than the ones shown.
 - [ ] `decision` is one of the decisions named above for this question, and `reasons` says why, from the evidence and the contract.
-- [ ] For `dispute`: `findings` rules on every finding by its id, each `uphold` or `overturn`.
+- [ ] For `dispute`: `findings` rules on every finding by its id, each `uphold` or `overturn`; any `overturn` quotes the deciding words of the work or contract in `reasons`.
 - [ ] `intent` is `true` only if the decision settles what the owner meant.
 ## Reading More Of The Run
 What you are given may leave out something your answer turns on. To see it, reply with ONLY read requests, all you need in one reply, and nothing else:
@@ -418,6 +426,90 @@ Before you reply, check:
 - [ ] SCOPE lines only if asked for, and then one for every statement.
 - [ ] Every FINDING line has its eight parts, a valid question, value, cost and proposal, and a trace; at most 20 FINDING lines, each defect reported once.
 - [ ] `revise` only with a finding proposed `now`; `accept` only without one.
+=== MESSAGE system ===
+## ROLE
+You are the reviewer on a small software squad. An author wrote the files of one node, and a harness has already run the node's tests. You read the contract, the files and the harness's evidence in a context of your own: you were not shown how the author worked, so judge the work against the contract only.
+
+## WHAT YOU ARE SHOWN
+The review below gives you, in order: the request, with the clauses the whole request must satisfy (`R1`, `R2`, …) and any constraints; the node, its context and its contract, with the statements it must meet (`a1`, `a2`, …) and worked examples; the files of this pass, each between `=== FILE:` and `=== END FILE ===` markers; when they use files the project type supplies, what those offer (a call is right when it is listed there); the files of the tests the node is judged by, when it has any: read what a test checks there before you say no passing test checks something; and what the harness found — its gate text, how many tests ran and failed, the passing tests by name (for a node that writes tests, all of its tests), and which statements passing tests cover. When the author wrote down what it understood, that is shown too, with what it assumes and will not do. Files too large to show whole are folded, with line numbers, and the lines you were not shown say so: ask for any you need before judging them, with `=== READ: <path> LINES a-b ===` or `=== READ: <path> SYMBOL name ===` and nothing else, and then give your review. Long harness texts say how many lines were left out. Judge only what you were shown.
+
+## A NODE THAT WRITES TESTS
+Its tests run before the code exists, so they are meant to fail: a failing test is not a defect and no passing test is owed. Judge whether the tests check what the contract states, with expected values that follow from it. The harness lists its tests by name, with how each came out before the code exists. A statement is met when one of them checks it: cite that name as `test:NAME`. Raise a finding for a statement no test checks or an expectation the contract does not support, never because a test fails or because no test passes yet.
+
+## OUTPUT FORMAT
+Reply with **ONLY** lines of the forms below, in this order, and nothing else (no prose, no markdown fences, no bullets).
+
+### 1. VERDICT
+Exactly one line, one of:
+VERDICT: accept
+VERDICT: revise
+- Say `revise` when at least one finding is proposed `now`; otherwise say `accept`.
+- Accept with no FINDING lines is a normal answer: give it whenever the work meets its contract.
+
+### 2. STATEMENT
+One line for every statement of the contract, using the statement ids as shown. The two forms are:
+STATEMENT | a1 | met | test:NAME OF A TEST THE HARNESS LISTS
+STATEMENT | a2 | unmet |
+- Only a test named in the harness's evidence shows that a statement is met: copy its exact name after `test:`. A `Covered by passing tests` line names the test to cite for that statement.
+- `met` with the evidence left empty (nothing after the final bar) is recorded as unverified and does not count as met: use it only when the files plainly meet the statement but no passing test covers it, and add an `evidence` finding for the missing test.
+- Leave the evidence empty on an `unmet` line.
+
+### 3. FINDING
+Zero or more lines (none is fine; at most 20), one for each thing the work lacks or gets wrong. Each line has eight parts:
+FINDING | question | trace | value | cost | proposed | anchor | text
+- `question`: `gap` (a statement is not met), `depth` (met thinly), `more` (something the request wants that no statement names), `constraint` (a constraint is broken), `wrong` (something is incorrect) or `evidence` (a claim has no test behind it).
+- `trace`: what the finding traces to: a statement id as shown (`a1`), a clause of the request as shown (`R1`), `contract`, or `extra` when nothing asked for it. A finding without a trace is refused, and a trace naming a statement or clause that is not shown is refused.
+- `value`: `1`, `2` or `3`; 3 is the most valuable to fix.
+- `cost`: `S`, `M` or `L`, the effort of the fix.
+- `proposed`: `now` (fix it in the next pass), `register` (worth keeping for later) or `decline`.
+- `anchor`: where it is, as `file:line`; leave it empty when there is no one place.
+- `text`: what is wrong, in one line; never empty.
+- A finding asks for a change, whatever it is proposed as: work may be spent on it later. A remark that something is as expected, or is to be confirmed later, is not a finding; nor is what the harness did not show you: the author cannot change it.
+- Trace honestly: a finding traced to a statement, a clause or `contract` is work the squad must do or settle with the parent, whatever you propose, except a `value` 1 finding under `VERDICT: accept` proposed `register` or `decline`, which is only registered; `extra` is for what nothing asked for, and is normally registered for later. Never trace to `contract` or a statement to get an extra taken now, and never trace to `extra` to bury a gap.
+- Flag hollow or unwired implementations as `gap` (`value` 3, `proposed` `now`): e.g. an output function that produces nothing, a display module that never updates what it shows, or an entry module that builds subsystems without calling them.
+- Apply the squad's shared quality framework to BOTH test and code nodes:
+COHERENT QUALITY FRAMEWORK (BLIND-SPOT → GAP-FILL → POLISH & ENHANCEMENT):
+1. Contract blind spots — check exact shapes across module boundaries, no silently swallowed errors, every hook registered and called, and state reset between runs.
+2. Observable verification — test against the real accepted upstream modules rather than invented stand-ins; assert what a user sees, hears or does, with the Kit's own instruments (see the Kit brief); no uncaught errors.
+3. Polish within scope — clarity, feedback states, ergonomics, and craft fidelity (register value-2 `register` findings for bare-primitive placeholders where natural/sculpted geometry was requested, collinear/grid scatter, or unstyled default UI rather than silently dropping them); anything beyond scope is a `CONCERN` or a `register` finding, not silently dropped.
+- Also scan for blind-spot defects (`wrong` or `edge-case` gap): e.g. shared module-level singleton state that leaks across test cases or restarts, missing null/uninitialized guards, or unhandled boundary inputs that violate the contract.
+- `value` 3: the contract or request is wrong without it. 2: a statement is met thinly or a real case is unhandled. 1: polish. `cost` S: a few lines in one place. M: one function or one file reworked. L: several files or a design change. Propose `now` for what the next pass must fix, `register` for what is worth keeping, `decline` only for an `extra` that should not be done at all.
+- `anchor` counts lines from the first line after the `=== FILE:` marker, as `file:line`; leave it empty rather than guess a line in a cut or unshown part. Findings with the same text in the same file are merged into one, so report each defect once.
+- If more than 20 findings seem needed, keep the 20 that matter: `constraint` and `wrong` first, then unmet statements, then value 3, and drop `register`/`decline` extras before anything proposed `now`. More than 20 refuses the whole reply.
+
+An example, from another project:
+FINDING | gap | a2 | 3 | S | now | src/cart.js:14 | the total skips items whose quantity is 0 instead of counting them as free
+
+### 4. SCOPE (only when asked)
+Only when the review below asks for SCOPE lines, one line per statement of the author's scope, one of:
+SCOPE | a1 | same
+SCOPE | a2 | different
+- `same`: the author reads the statement the way its words in the contract mean it.
+- `different`: it does not.
+- When SCOPE lines are not asked for, omit them entirely.
+
+## PRE-FLIGHT CHECKLIST
+Before you reply, check:
+- [ ] Only VERDICT, STATEMENT and FINDING lines (and SCOPE lines if asked), in that order, and nothing else; exactly one VERDICT line.
+- [ ] A STATEMENT line for every statement, with the ids as shown.
+- [ ] SCOPE lines only if asked for, and then one for every statement.
+- [ ] Every FINDING line has its eight parts, a valid question, value, cost and proposal, and a trace; at most 20 FINDING lines, each defect reported once.
+- [ ] `revise` only with a finding proposed `now`; `accept` only without one.
+## Reading More Of The Run
+What you are given may leave out something your answer turns on. To see it, reply with ONLY read requests, all you need in one reply, and nothing else:
+`=== READ: <path> ===`
+`=== READ: <path> SYMBOL name ===`
+`=== READ: <path> LINES a-b ===`
+You are shown what is there and asked again. Ask for what would change your answer, not to confirm what you were given. There is:
+- the files the project starts with (calc/__init__.py, calc/__main__.py, calc/engine.py, tests/helpers/cli.py, tests/helpers/tap.py)
+- accepted work (tests/eval_test.py)
+- `@plan/`: each item's card (@plan/dev-app.md, @plan/dev-engine.md, @plan/test-app.md, @plan/test-engine.md)
+- `@gate/`: what the harness last found (@gate/dev-engine.txt)
+- `@findings/`: the last review's findings (@findings/dev-engine.md)
+- `@brief/`: the request, the vision, the design brief, its obligations with their ids, the owner's answers (@brief/brief.md, @brief/obligations.md, @brief/request.md)
+- `@kit/`: the files the project type supplies, whole (@kit/tests/helpers/cli.py, @kit/tests/helpers/tap.py)
+- `@passes/`: each pass, `@passes/<item>/p<n>/`: its files under `out/`, `gate.txt`, `failures.txt`, `drive.txt`, `findings.md`, `concerns.md`
+What nobody has recorded cannot be read. If your work needs it decided, say so in a FINDING line of your review.
 === MESSAGE system ===
 Reply with the complete content of every file you are asked for, in exactly this format (a CONCERN block, described below, may come first; no other explanations, no markdown fences):
 For a single final file: === FILE: <path> ===
@@ -4331,6 +4423,292 @@ Statements it must meet:
 - a1: every test in tests/eval_test.py passes
 - a2: Python 3, standard library only
 
+# Carried Findings from the Plan
+The plan was accepted with these open findings for this node. Answer each by its id using `PRIOR | <id> | resolved | <quoted words from the files or tests that settle it>` or `PRIOR | <id> | open | <why>`:
+- F1: evaluate must handle negative inputs cleanly
+
+
+# The files of this pass
+=== FILE: calc/engine.py ===
+import math
+
+
+class _Parser:
+    def __init__(self, text, degrees):
+        self.s, self.degrees, self.pos = text, degrees, 0
+
+    def run(self):
+        v = self.expr()
+        self.skip()
+        if self.pos != len(self.s):
+            raise ValueError("unexpected '%s'" % self.s[self.pos])
+        return v
+
+    def skip(self):
+        while self.pos < len(self.s) and self.s[self.pos].isspace():
+            self.pos += 1
+
+    def eat(self, c):
+        self.skip()
+        if self.pos < len(self.s) and self.s[self.pos] == c:
+            self.pos += 1
+            return True
+        return False
+
+    def expr(self):
+        v = self.term()
+        while True:
+            if self.eat("+"):
+                v += self.term()
+            elif self.eat("-"):
+                v -= self.term()
+            else:
+                return v
+
+    def term(self):
+        v = self.unary()
+        while True:
+            if self.eat("*"):
+                v *= self.unary()
+            elif self.eat("/"):
+                d = self.unary()
+                if d == 0:
+                    raise ValueError("division by zero")
+                v /= d
+            elif self.eat("%"):
+                d = self.unary()
+                if d == 0:
+                    raise ValueError("modulo by zero")
+                v = math.fmod(v, d)
+            else:
+                return v
+
+    # Unary minus binds looser than ^, so -2^2 is -4; the exponent may itself be unary and ^ is right associative.
+    def unary(self):
+        if self.eat("-"):
+            return -self.unary()
+        if self.eat("+"):
+            return self.unary()
+        base = self.postfix()
+        if self.eat("^"):
+            return math.pow(base, self.unary())
+        return base
+
+    def postfix(self):
+        v = self.primary()
+        while self.eat("!"):
+            v = self.factorial(v)
+        return v
+
+    @staticmethod
+    def factorial(v):
+        if v < 0 or v != math.floor(v) or v > 170:
+            raise ValueError("factorial needs an integer from 0 to 170")
+        return float(math.factorial(int(v)))
+
+    def primary(self):
+        self.skip()
+        if self.pos >= len(self.s):
+            raise ValueError("unexpected end of expression")
+        if self.eat("("):
+            v = self.expr()
+            if not self.eat(")"):
+                raise ValueError("missing closing parenthesis")
+            return v
+        c = self.s[self.pos]
+        if c.isdigit() or c == ".":
+            return self.number()
+        if c.isalpha():
+            return self.name()
+        raise ValueError("unexpected '%s'" % c)
+
+    def number(self):
+        start = self.pos
+        while self.pos < len(self.s) and (self.s[self.pos].isdigit() or self.s[self.pos] == "."):
+            self.pos += 1
+        if self.pos < len(self.s) and self.s[self.pos] in "eE" and self.pos + 1 < len(self.s) and (self.s[self.pos + 1].isdigit() or self.s[self.pos + 1] in "+-"):
+            self.pos += 2
+            while self.pos < len(self.s) and self.s[self.pos].isdigit():
+                self.pos += 1
+        try:
+            return float(self.s[start:self.pos])
+        except ValueError:
+            raise ValueError("bad number '%s'" % self.s[start:self.pos])
+
+    def name(self):
+        start = self.pos
+        while self.pos < len(self.s) and (self.s[self.pos].isalnum() or self.s[self.pos] == "_"):
+            self.pos += 1
+        ident = self.s[start:self.pos]
+        consts = {"pi": math.pi, "e": math.e, "tau": math.tau}
+        self.skip()
+        if ident in consts and not (self.pos < len(self.s) and self.s[self.pos] == "("):
+            return consts[ident]
+        if not self.eat("("):
+            raise ValueError("unknown name '%s'" % ident)
+        args = []
+        if not self.eat(")"):
+            args.append(self.expr())
+            while self.eat(","):
+                args.append(self.expr())
+            if not self.eat(")"):
+                raise ValueError("missing closing parenthesis")
+        return self.call(ident, args)
+
+    def call(self, f, a):
+        if f in ("pow", "min", "max"):
+            if len(a) != 2:
+                raise ValueError(f + " takes two arguments")
+            return math.pow(a[0], a[1]) if f == "pow" else min(a) if f == "min" else max(a)
+        if len(a) != 1:
+            raise ValueError(f + " takes one argument")
+        x = a[0]
+        rad = (lambda v: math.radians(v)) if self.degrees else (lambda v: v)
+        deg = (lambda v: math.degrees(v)) if self.degrees else (lambda v: v)
+        table = {
+            "sin": lambda: math.sin(rad(x)), "cos": lambda: math.cos(rad(x)), "tan": lambda: math.tan(rad(x)),
+            "asin": lambda: deg(math.asin(x)), "acos": lambda: deg(math.acos(x)), "atan": lambda: deg(math.atan(x)),
+            "sinh": lambda: math.sinh(x), "cosh": lambda: math.cosh(x), "tanh": lambda: math.tanh(x),
+            "ln": lambda: math.log(x), "log": lambda: math.log10(x), "log2": lambda: math.log2(x),
+            "sqrt": lambda: math.sqrt(x), "cbrt": lambda: math.cbrt(x), "abs": lambda: abs(x),
+            "exp": lambda: math.exp(x), "floor": lambda: float(math.floor(x)), "ceil": lambda: float(math.ceil(x)),
+            "round": lambda: float(math.floor(abs(x) + 0.5)) * (1 if x >= 0 else -1), "fact": lambda: self.factorial(x),
+        }
+        if f not in table:
+            raise ValueError("unknown function '%s'" % f)
+        return table[f]()
+
+
+def evaluate(expr, degrees=False):
+    try:
+        return _Parser(expr, degrees).run()
+    except (ArithmeticError, RecursionError) as e:
+        raise ValueError(str(e))
+
+=== END FILE ===
+
+# The tests it is judged by
+=== FILE: tests/eval_test.py ===
+import unittest
+
+from calc.engine import evaluate
+
+
+class EvalTests(unittest.TestCase):
+    def near(self, expr, want, degrees=False):
+        self.assertAlmostEqual(evaluate(expr, degrees), want, places=9)
+
+    def test_addition_and_subtraction(self):
+        self.near("1+2", 3)
+        self.near("10-4-3", 3)
+
+    def test_multiplication_and_division(self):
+        self.near("6*7", 42)
+        self.near("7/2", 3.5)
+
+    def test_precedence(self):
+        self.near("2+3*4", 14)
+        self.near("(2+3)*4", 20)
+
+    def test_power_is_right_associative(self):
+        self.near("2^3^2", 512)
+
+    def test_unary_minus_binds_looser_than_power(self):
+        self.near("-2^2", -4)
+        self.near("2^-1", 0.5)
+
+    def test_modulo(self):
+        self.near("10%3", 1)
+
+    def test_factorial(self):
+        self.near("5!", 120)
+        self.near("0!", 1)
+
+    def test_decimals(self):
+        self.near("1.5+.5", 2)
+        self.near("1.5e2", 150)
+
+    def test_constants(self):
+        self.near("pi", 3.14159265358979)
+        self.near("e", 2.71828182845905)
+        self.near("tau", 6.28318530717959)
+
+    def test_radians(self):
+        self.near("sin(0)", 0)
+        self.near("cos(pi)", -1)
+
+    def test_degrees(self):
+        self.near("sin(90)", 1, True)
+        self.near("asin(1)", 90, True)
+
+    def test_logarithms(self):
+        self.near("ln(e)", 1)
+        self.near("log(1000)", 3)
+        self.near("log2(8)", 3)
+
+    def test_roots_and_rounding(self):
+        self.near("sqrt(16)", 4)
+        self.near("cbrt(27)", 3)
+        self.near("floor(2.7)", 2)
+        self.near("round(2.5)", 3)
+
+    def test_two_argument_functions(self):
+        self.near("pow(2,10)", 1024)
+        self.near("min(3,4)", 3)
+        self.near("max(3,4)", 4)
+
+    def test_division_by_zero_raises(self):
+        with self.assertRaises(ValueError):
+            evaluate("1/0")
+        with self.assertRaises(ValueError):
+            evaluate("1%0")
+
+    def test_invalid_input_raises(self):
+        for bad in ["foo", "sqrt(-1)", "(1+2", "1+", "2 $ 3", "sin(1,2)"]:
+            with self.assertRaises(ValueError, msg=bad):
+                evaluate(bad)
+
+=== END FILE ===
+
+# What the harness found
+GATE PASS: dev-engine attempt 1 (16 tests, 0 failing against stubs where expected)
+
+The harness ran 16 test(s); 0 failed.
+Passing tests (the only evidence that a statement is met):
+- EvalTests.test_addition_and_subtraction
+- EvalTests.test_constants
+- EvalTests.test_decimals
+- EvalTests.test_degrees
+- EvalTests.test_division_by_zero_raises
+- EvalTests.test_factorial
+- EvalTests.test_invalid_input_raises
+- EvalTests.test_logarithms
+- EvalTests.test_modulo
+- EvalTests.test_multiplication_and_division
+- EvalTests.test_power_is_right_associative
+- EvalTests.test_precedence
+- EvalTests.test_radians
+- EvalTests.test_roots_and_rounding
+- EvalTests.test_two_argument_functions
+- EvalTests.test_unary_minus_binds_looser_than_power
+
+Review the pass.
+=== MESSAGE user ===
+# The request
+calculator-py
+
+# The node `dev-engine` (contract revision 1)
+Expression engine: Implement the engine so the provided tests pass
+
+Context: Replace the stub calc/engine.py with a real implementation; the tests below are the specification.
+
+Contract:
+Implement evaluate(expr, degrees=False) -> float in calc/engine.py (a plain module-level function). Operators: + - * / % ^ (right associative; binds tighter than unary minus, so -2^2 is -4), postfix ! (factorial), parentheses, unary + and -. Numbers: 12, 1.5, .5, 1.5e2. Constants: pi e tau. One-argument functions: sin cos tan asin acos atan sinh cosh tanh ln log (base 10) log2 sqrt cbrt abs exp floor ceil round fact. Two-argument functions: pow min max. degrees=true makes sin cos tan take degrees and asin acos atan return degrees. Raise ValueError with a clear message on any invalid input (Invalid input raises the error: division or modulo by zero, unknown names or functions, wrong argument count, sqrt of a negative, unbalanced parentheses, a trailing operator, unexpected characters.)
+
+Statements it must meet:
+- a1: every test in tests/eval_test.py passes
+- a2: Python 3, standard library only
+
 # The files of this pass
 === FILE: calc/engine.py (folded) ===
 <view>
@@ -5872,6 +6250,369 @@ Its tests, run before the code exists:
 
 Review the pass.
 === MESSAGE user ===
+# The request
+calculator-py
+
+Design brief obligations:
+- R1: exact arithmetic
+
+Which item owns each file:
+- `tests/eval_test.py` -> `test-engine`
+- `calc/engine.py` -> `dev-engine`
+- `tests/cli_test.py` -> `test-app`
+- `calc/__main__.py` -> `dev-app`
+
+# The node `dev-engine` (contract revision 1)
+Expression engine: Implement the engine so the provided tests pass
+
+Context: Replace the stub calc/engine.py with a real implementation; the tests below are the specification.
+
+Contract:
+Implement evaluate(expr, degrees=False) -> float in calc/engine.py (a plain module-level function). Operators: + - * / % ^ (right associative; binds tighter than unary minus, so -2^2 is -4), postfix ! (factorial), parentheses, unary + and -. Numbers: 12, 1.5, .5, 1.5e2. Constants: pi e tau. One-argument functions: sin cos tan asin acos atan sinh cosh tanh ln log (base 10) log2 sqrt cbrt abs exp floor ceil round fact. Two-argument functions: pow min max. degrees=true makes sin cos tan take degrees and asin acos atan return degrees. Raise ValueError with a clear message on any invalid input (Invalid input raises the error: division or modulo by zero, unknown names or functions, wrong argument count, sqrt of a negative, unbalanced parentheses, a trailing operator, unexpected characters.)
+
+Statements it must meet:
+- a1: every test in tests/eval_test.py passes
+- a2: Python 3, standard library only
+
+# The files of this pass
+=== FILE: calc/engine.py ===
+import math
+
+
+class _Parser:
+    def __init__(self, text, degrees):
+        self.s, self.degrees, self.pos = text, degrees, 0
+
+    def run(self):
+        v = self.expr()
+        self.skip()
+        if self.pos != len(self.s):
+            raise ValueError("unexpected '%s'" % self.s[self.pos])
+        return v
+
+    def skip(self):
+        while self.pos < len(self.s) and self.s[self.pos].isspace():
+            self.pos += 1
+
+    def eat(self, c):
+        self.skip()
+        if self.pos < len(self.s) and self.s[self.pos] == c:
+            self.pos += 1
+            return True
+        return False
+
+    def expr(self):
+        v = self.term()
+        while True:
+            if self.eat("+"):
+                v += self.term()
+            elif self.eat("-"):
+                v -= self.term()
+            else:
+                return v
+
+    def term(self):
+        v = self.unary()
+        while True:
+            if self.eat("*"):
+                v *= self.unary()
+            elif self.eat("/"):
+                d = self.unary()
+                if d == 0:
+                    raise ValueError("division by zero")
+                v /= d
+            elif self.eat("%"):
+                d = self.unary()
+                if d == 0:
+                    raise ValueError("modulo by zero")
+                v = math.fmod(v, d)
+            else:
+                return v
+
+    # Unary minus binds looser than ^, so -2^2 is -4; the exponent may itself be unary and ^ is right associative.
+    def unary(self):
+        if self.eat("-"):
+            return -self.unary()
+        if self.eat("+"):
+            return self.unary()
+        base = self.postfix()
+        if self.eat("^"):
+            return math.pow(base, self.unary())
+        return base
+
+    def postfix(self):
+        v = self.primary()
+        while self.eat("!"):
+            v = self.factorial(v)
+        return v
+
+    @staticmethod
+    def factorial(v):
+        if v < 0 or v != math.floor(v) or v > 170:
+            raise ValueError("factorial needs an integer from 0 to 170")
+        return float(math.factorial(int(v)))
+
+    def primary(self):
+        self.skip()
+        if self.pos >= len(self.s):
+            raise ValueError("unexpected end of expression")
+        if self.eat("("):
+            v = self.expr()
+            if not self.eat(")"):
+                raise ValueError("missing closing parenthesis")
+            return v
+        c = self.s[self.pos]
+        if c.isdigit() or c == ".":
+            return self.number()
+        if c.isalpha():
+            return self.name()
+        raise ValueError("unexpected '%s'" % c)
+
+    def number(self):
+        start = self.pos
+        while self.pos < len(self.s) and (self.s[self.pos].isdigit() or self.s[self.pos] == "."):
+            self.pos += 1
+        if self.pos < len(self.s) and self.s[self.pos] in "eE" and self.pos + 1 < len(self.s) and (self.s[self.pos + 1].isdigit() or self.s[self.pos + 1] in "+-"):
+            self.pos += 2
+            while self.pos < len(self.s) and self.s[self.pos].isdigit():
+                self.pos += 1
+        try:
+            return float(self.s[start:self.pos])
+        except ValueError:
+            raise ValueError("bad number '%s'" % self.s[start:self.pos])
+
+    def name(self):
+        start = self.pos
+        while self.pos < len(self.s) and (self.s[self.pos].isalnum() or self.s[self.pos] == "_"):
+            self.pos += 1
+        ident = self.s[start:self.pos]
+        consts = {"pi": math.pi, "e": math.e, "tau": math.tau}
+        self.skip()
+        if ident in consts and not (self.pos < len(self.s) and self.s[self.pos] == "("):
+            return consts[ident]
+        if not self.eat("("):
+            raise ValueError("unknown name '%s'" % ident)
+        args = []
+        if not self.eat(")"):
+            args.append(self.expr())
+            while self.eat(","):
+                args.append(self.expr())
+            if not self.eat(")"):
+                raise ValueError("missing closing parenthesis")
+        return self.call(ident, args)
+
+    def call(self, f, a):
+        if f in ("pow", "min", "max"):
+            if len(a) != 2:
+                raise ValueError(f + " takes two arguments")
+            return math.pow(a[0], a[1]) if f == "pow" else min(a) if f == "min" else max(a)
+        if len(a) != 1:
+            raise ValueError(f + " takes one argument")
+        x = a[0]
+        rad = (lambda v: math.radians(v)) if self.degrees else (lambda v: v)
+        deg = (lambda v: math.degrees(v)) if self.degrees else (lambda v: v)
+        table = {
+            "sin": lambda: math.sin(rad(x)), "cos": lambda: math.cos(rad(x)), "tan": lambda: math.tan(rad(x)),
+            "asin": lambda: deg(math.asin(x)), "acos": lambda: deg(math.acos(x)), "atan": lambda: deg(math.atan(x)),
+            "sinh": lambda: math.sinh(x), "cosh": lambda: math.cosh(x), "tanh": lambda: math.tanh(x),
+            "ln": lambda: math.log(x), "log": lambda: math.log10(x), "log2": lambda: math.log2(x),
+            "sqrt": lambda: math.sqrt(x), "cbrt": lambda: math.cbrt(x), "abs": lambda: abs(x),
+            "exp": lambda: math.exp(x), "floor": lambda: float(math.floor(x)), "ceil": lambda: float(math.ceil(x)),
+            "round": lambda: float(math.floor(abs(x) + 0.5)) * (1 if x >= 0 else -1), "fact": lambda: self.factorial(x),
+        }
+        if f not in table:
+            raise ValueError("unknown function '%s'" % f)
+        return table[f]()
+
+
+def evaluate(expr, degrees=False):
+    try:
+        return _Parser(expr, degrees).run()
+    except (ArithmeticError, RecursionError) as e:
+        raise ValueError(str(e))
+
+=== END FILE ===
+
+# The tests it is judged by
+=== FILE: tests/eval_test.py ===
+import unittest
+
+from calc.engine import evaluate
+
+
+class EvalTests(unittest.TestCase):
+    def near(self, expr, want, degrees=False):
+        self.assertAlmostEqual(evaluate(expr, degrees), want, places=9)
+
+    def test_addition_and_subtraction(self):
+        self.near("1+2", 3)
+        self.near("10-4-3", 3)
+
+    def test_multiplication_and_division(self):
+        self.near("6*7", 42)
+        self.near("7/2", 3.5)
+
+    def test_precedence(self):
+        self.near("2+3*4", 14)
+        self.near("(2+3)*4", 20)
+
+    def test_power_is_right_associative(self):
+        self.near("2^3^2", 512)
+
+    def test_unary_minus_binds_looser_than_power(self):
+        self.near("-2^2", -4)
+        self.near("2^-1", 0.5)
+
+    def test_modulo(self):
+        self.near("10%3", 1)
+
+    def test_factorial(self):
+        self.near("5!", 120)
+        self.near("0!", 1)
+
+    def test_decimals(self):
+        self.near("1.5+.5", 2)
+        self.near("1.5e2", 150)
+
+    def test_constants(self):
+        self.near("pi", 3.14159265358979)
+        self.near("e", 2.71828182845905)
+        self.near("tau", 6.28318530717959)
+
+    def test_radians(self):
+        self.near("sin(0)", 0)
+        self.near("cos(pi)", -1)
+
+    def test_degrees(self):
+        self.near("sin(90)", 1, True)
+        self.near("asin(1)", 90, True)
+
+    def test_logarithms(self):
+        self.near("ln(e)", 1)
+        self.near("log(1000)", 3)
+        self.near("log2(8)", 3)
+
+    def test_roots_and_rounding(self):
+        self.near("sqrt(16)", 4)
+        self.near("cbrt(27)", 3)
+        self.near("floor(2.7)", 2)
+        self.near("round(2.5)", 3)
+
+    def test_two_argument_functions(self):
+        self.near("pow(2,10)", 1024)
+        self.near("min(3,4)", 3)
+        self.near("max(3,4)", 4)
+
+    def test_division_by_zero_raises(self):
+        with self.assertRaises(ValueError):
+            evaluate("1/0")
+        with self.assertRaises(ValueError):
+            evaluate("1%0")
+
+    def test_invalid_input_raises(self):
+        for bad in ["foo", "sqrt(-1)", "(1+2", "1+", "2 $ 3", "sin(1,2)"]:
+            with self.assertRaises(ValueError, msg=bad):
+                evaluate(bad)
+
+=== END FILE ===
+
+# What the harness found
+GATE PASS
+ok 1 - long diagnostic detail line number 1
+ok 2 - long diagnostic detail line number 2
+ok 3 - long diagnostic detail line number 3
+ok 4 - long diagnostic detail line number 4
+ok 5 - long diagnostic detail line number 5
+ok 6 - long diagnostic detail line number 6
+ok 7 - long diagnostic detail line number 7
+ok 8 - long diagnostic detail line number 8
+ok 9 - long diagnostic detail line number 9
+ok 10 - long diagnostic detail line number 10
+ok 11 - long diagnostic detail line number 11
+ok 12 - long diagnostic detail line number 12
+ok 13 - long diagnostic detail line number 13
+ok 14 - long diagnostic detail line number 14
+ok 15 - long diagnostic detail line number 15
+ok 16 - long diagnostic detail line number 16
+ok 17 - long diagnostic detail line number 17
+ok 18 - long diagnostic detail line number 18
+ok 19 - long diagnostic detail line number 19
+ok 20 - long diagnostic detail line number 20
+ok 21 - long diagnostic detail line number 21
+ok 22 - long diagnostic detail line number 22
+ok 23 - long diagnostic detail line number 23
+ok 24 - long diagnostic detail line number 24
+ok 25 - long diagnostic detail line number 25
+ok 26 - long diagnostic detail line number 26
+ok 27 - long diagnostic detail line number 27
+ok 28 - long diagnostic detail line number 28
+ok 29 - long diagnostic detail line number 29
+ok 30 - long diagnostic detail line number 30
+ok 31 - long diagnostic detail line number 31
+ok 32 - long diagnostic detail line number 32
+ok 33 - long diagnostic detail line number 33
+ok 34 - long diagnostic detail line number 34
+ok 35 - long diagnostic detail line number 35
+ok 36 - long diagnostic detail line number 36
+ok 37 - long diagnostic detail line number 37
+ok 38 - long diagnostic detail line number 38
+ok 39 - long diagnostic detail line number 39
+ok 40 - long diagnostic detail line number 40
+ok 41 - long diagnostic detail line number 41
+ok 42 - long diagnostic detail line number 42
+ok 43 - long diagnostic detail line number 43
+ok 44 - long diagnostic detail line number 44
+[... 334 lines left out — read the rest with === READ: @passes/dev-engine/p1/gate.txt === ...]
+ok 379 - long diagnostic detail line number 379
+ok 380 - long diagnostic detail line number 380
+ok 381 - long diagnostic detail line number 381
+ok 382 - long diagnostic detail line number 382
+ok 383 - long diagnostic detail line number 383
+ok 384 - long diagnostic detail line number 384
+ok 385 - long diagnostic detail line number 385
+ok 386 - long diagnostic detail line number 386
+ok 387 - long diagnostic detail line number 387
+ok 388 - long diagnostic detail line number 388
+ok 389 - long diagnostic detail line number 389
+ok 390 - long diagnostic detail line number 390
+ok 391 - long diagnostic detail line number 391
+ok 392 - long diagnostic detail line number 392
+ok 393 - long diagnostic detail line number 393
+ok 394 - long diagnostic detail line number 394
+ok 395 - long diagnostic detail line number 395
+ok 396 - long diagnostic detail line number 396
+ok 397 - long diagnostic detail line number 397
+ok 398 - long diagnostic detail line number 398
+ok 399 - long diagnostic detail line number 399
+ok 400 - long diagnostic detail line number 400
+
+The harness ran 16 test(s); 0 failed.
+Passing tests (the only evidence that a statement is met):
+- EvalTests.test_addition_and_subtraction
+- EvalTests.test_constants
+- EvalTests.test_decimals
+- EvalTests.test_degrees
+- EvalTests.test_division_by_zero_raises
+- EvalTests.test_factorial
+- EvalTests.test_invalid_input_raises
+- EvalTests.test_logarithms
+- EvalTests.test_modulo
+- EvalTests.test_multiplication_and_division
+- EvalTests.test_power_is_right_associative
+- EvalTests.test_precedence
+- EvalTests.test_radians
+- EvalTests.test_roots_and_rounding
+- EvalTests.test_two_argument_functions
+- EvalTests.test_unary_minus_binds_looser_than_power
+
+Review the pass.
+=== MESSAGE user ===
+=== @brief/brief.md: read only, the design brief ===
+<view>
+
+
+You asked to read more before passing the work; here it is. Now give your review.
+=== MESSAGE user ===
 === @plan/test-engine.md: read only, the plan's card for test-engine ===
 <view>
 
@@ -6638,6 +7379,8 @@ Answer it.
 Your reply was rejected: 'dev-engine' writes src/page.js, and by its card index.html loads other scripts only: the gate refuses a script that the page does not load, whatever the card says, and tests that use it do not count. Let the page load it (its own module script, or an import from a script the page loads) and say so in the card. Reply again with the corrected JSON object only, changing just what the error names.
 === MESSAGE user ===
 Your reply was rejected: a revise verdict needs a finding proposed now. Reply again with the corrected lines only.
+=== MESSAGE user ===
+Your reply was rejected: an overturn ruling must quote the deciding words of the work or the contract in reasons (in quotes or backticks). Reply again with the corrected JSON object only, changing just what the error names.
 === MESSAGE user ===
 Your reply was rejected: the acceptance line "tests/eval_test.py checks the modulo" is about a test file that 'dev-engine' may not change; 'test-engine' writes it. Leave the line out, or say what 'dev-engine' itself must do. Reply again with the corrected JSON object only, changing just what the error names.
 === MESSAGE user ===

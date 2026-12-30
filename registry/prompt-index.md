@@ -15,6 +15,7 @@ Call sites are by file, not line. This index is not embedded in the binary. The 
 | `architect/flexible-decompose-system` | Divide a node at responsibility boundaries with a free part count | as decompose-system, without the test-first pairing | `architect.cpp`; census | - | `kit`, `kitText`, `testSuffix`, `cardBudget` (via partials) |
 | `architect/include-no-field` | Repair turn: an answer that includes a rule but gives no card field that can be read | format only | `architect.cpp` | - | none |
 | `architect/invalid-card` | Repair turn: a rewritten card that cannot be read, and the shape it must have | format only | `architect.cpp` | - | none |
+| `architect/overturn-needs-quote` | Repair turn: an overturn ruling on a dispute gave no quote from the work or contract | evidence rule only | `architect.cpp` | - | none |
 | `architect/rearchitect-system` | Rewrite a work card a small model keeps failing | the card and its examples; not the obligations | `architect.cpp`; census | - | `statementBytes` |
 | `architect/referee-contradiction` | Rule between a card and passing tests that the author and the reviewer both say exclude each other | follows `architect/referee-system` in the same message; says what its rulings mean then | `architect.cpp`; census | - | none |
 | `architect/referee-setup-own` | Tell the judge of a test which setup of the file it may change: none that a test outside the trial runs with | follows `architect/referee-system` in the same message; `trial.setup=own` | `architect.cpp`; census | - | none |
@@ -65,6 +66,7 @@ Call sites are by file, not line. This index is not embedded in the binary. The 
 | `planner/system` | Turn a request into an executable plan-4 | the whole plan and its limitations | `planner.cpp` | - | `specialist`, `discovery`, `kits`, `kitIndex`, `slots`, `oneSlot` (+ partial tags). Note: `planner/prose.md` writes `{{!}}`, which the renderer reads as an empty authoring note, so it has no visible effect |
 | `reviewer/plan-polish-system` | Improvement pass on an already accepted plan | finish quality and blind spots; not correctness gating | `planner.cpp` | - | none (includes `common/gap-polish-framework`) |
 | `reviewer/plan-review-system` | Independent audit of a candidate plan before work starts | judges the plan, never writes it; amends the design brief and the module design by quoted edits | `planner.cpp` | - | none |
+| `reviewer/carried-findings` | Show carried plan findings to a node reviewer for closure by id (`PRIOR`) | carried findings only; shown when non-empty | `reviewer.cpp` | - | `findings` |
 | `reviewer/rejected-retry` | Re-prompt after an unreadable review reply | corrected lines only | `reviewer.cpp`; census | - | `error` |
 | `reviewer/system` | Review one node's files against its contract and evidence | findings only; does not edit | `reviewer.cpp`; test `tests/test_reviewer.cpp` | - | none (includes `common/gap-polish-framework`) |
 | `stance/concern-syntax` | CONCERN block form | format only | partial of `stance/push-back` | `stance/push-back` | none |

@@ -54,4 +54,23 @@ private:
     std::string held_;
 };
 
+/// Whether `prose` quotes words that stand in `target`: either the whole text stands there (a concise quote like `metres`), or a span marked in `"..."`, `` `...` ``
+/// or `'...'` of at least `minChars` non-space characters does. One rule for A2 (arbitrator overturn), A3 (`PRIOR ... resolved`) and carried-finding closure.
+[[nodiscard]] inline bool quotesFrom(std::string_view prose, const Evidence& target, std::size_t minChars = 2)
+{
+    if (target.empty()) return false;
+    if (const std::string whole = spaceless(unquoted(prose)); whole.size() >= minChars && target.holds(prose)) return true;
+    for (std::size_t i = 0; i < prose.size(); ++i) {
+        const char q = prose[i];
+        if (q != '"' && q != '`' && q != '\'') continue;
+        if (q == '\'' && i > 0 && text::isIdentifier(prose[i - 1])) continue;   // apostrophe inside a word (don't, card's)
+        const auto end = prose.find(q, i + 1);
+        if (end == std::string_view::npos) continue;
+        const std::string_view span = prose.substr(i + 1, end - i - 1);
+        if (spaceless(span).size() >= minChars && target.holds(span)) return true;
+        i = end;
+    }
+    return false;
+}
+
 }  // namespace sub0squad

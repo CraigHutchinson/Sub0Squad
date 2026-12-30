@@ -7,6 +7,7 @@
 #include "sub0squad/drive_report.hpp"
 #include "sub0squad/briefing.hpp"
 #include "sub0squad/coverage.hpp"
+#include "sub0squad/finding_desk.hpp"
 #include "sub0squad/judged_shots.hpp"
 #include "sub0squad/node.hpp"
 #include "sub0squad/plan.hpp"
@@ -688,6 +689,71 @@ int main()
             }
             put(passDir(d, 1) / "out" / "calc/engine.py", whole);
         }
+        {   // Stage 6 (context + B4): under ask=all, reviewer sees obligations, file ownership, mount index, and READ paths on cut gate text; a pass beside an unread READ is asked again.
+            const std::string origGate = slurp(passDir(d, 1) / "gate.txt");
+            std::string longGate = "GATE PASS\n";
+            for (int i = 0; i < 400; ++i) longGate += "ok " + std::to_string(i + 1) + " - long diagnostic detail line number " + std::to_string(i + 1) + "\n";
+            recorded::put(passDir(d, 1) / "gate.txt", longGate);
+            recorded::put(d / "design-brief.md", "# Brief\n## Obligations\n- R1: exact arithmetic\n");
+            const std::string passWithRead = "=== READ: @brief/brief.md ===\nVERDICT: accept\nSTATEMENT | a1 | met | test:evaluates a sum\nSTATEMENT | a2 | met | test:evaluates a sum\n";
+            fake::Engine engine({{passWithRead}, {good}});
+            std::string said;
+            CHECK_EQ(asJob(d, said, [&] { return runLlmReviewer(mock(d, 1, {"--engine", engine.profile(8192), "--independence", "fresh-context", "--context", "ask=all", "--timeout", "30"})); }), 0);
+            const auto rq = engine.requests();
+            CHECK_EQ(rq.size(), static_cast<std::size_t>(2));
+            if (rq.size() == 2) {
+                CHECK(has(rq[0].all(), "Design brief obligations:") && has(rq[0].all(), "- R1: exact arithmetic"));
+                CHECK(has(rq[0].all(), "Which item owns each file:") && has(rq[0].all(), "`calc/engine.py` -> `dev-engine`"));
+                CHECK(has(rq[0].all(), "Reading More Of The Run"));
+                CHECK(has(rq[0].all(), "=== READ: @passes/dev-engine/p1/gate.txt ==="));
+                CHECK(has(rq[1].last(), "You asked to read more before passing the work") && has(rq[1].last(), "exact arithmetic"));
+            }
+            const auto r = reviewFromJson(slurp(passDir(d, 1) / "review.json"));
+            CHECK(r && r->verdict == "revise");   // the pass beside the unread read did not stand
+            recorded::put(passDir(d, 1) / "gate.txt", origGate);
+        }
+        {   // Stage 6 (findings): carried plan findings shown to the reviewer; unquoted resolution leaves it open, quoted resolution closes via carried-resolved.
+            {
+                auto pdesk = FindingDesk::open(d, "plan");
+                CHECK(pdesk.has_value());
+                if (pdesk) {
+                    CHECK(pdesk->begin({}).has_value());
+                    FindingEntry r;
+                    r.event = FindingEvent::raise;
+                    r.by = {"plan-reviewer", ""};
+                    r.text = "evaluate must handle negative inputs cleanly";
+                    r.evidence = {"call/plan-reviewer/r1"};
+                    const auto fid = pdesk->raise("r1/raise/F1", r);
+                    CHECK(fid.has_value());
+                    if (fid) {
+                        FindingEntry h; h.event = FindingEvent::handOff; h.by = {"harness", ""}; h.to = {"contract-owner", "app.engine"}; h.text = "revise";
+                        CHECK(!pdesk->tell(*fid, "r1/handoff/F1", h).has_value());
+                        FindingEntry a; a.event = FindingEvent::check; a.by = {"contract-owner", "app.engine"}; a.text = "revised"; a.evidence = {"planning/plan@r1"};
+                        CHECK(!pdesk->tell(*fid, "r1/answer/F1", a).has_value());
+                        FindingEntry c; c.event = FindingEvent::carry; c.by = {"harness", ""}; c.to = {"author", std::string{kItem}}; c.text = "carried"; c.evidence = {"planning/plan@r1"};
+                        CHECK(!pdesk->tell(*fid, "r1/carry/F1", c).has_value());
+                    }
+                }
+            }
+            const std::string unquotedReply = "VERDICT: accept\nPRIOR | F1 | resolved | completely fabricated words\nSTATEMENT | a1 | met | test:evaluates a sum\nSTATEMENT | a2 | met | test:evaluates a sum\n";
+            {
+                fake::Engine engine({{unquotedReply}});
+                std::string said;
+                CHECK_EQ(asJob(d, said, [&] { return runLlmReviewer(mock(d, 1, {"--engine", engine.profile(), "--independence", "fresh-context", "--timeout", "30"})); }), 0);
+                CHECK(has(engine.requests()[0].all(), "# Carried Findings from the Plan") && has(engine.requests()[0].all(), "- F1: evaluate must handle negative inputs cleanly"));
+                const auto still = carriedBy(d, kItem);
+                CHECK(still && still->size() == 1);   // unquoted resolution leaves F1 open
+            }
+            const std::string snippet = ref.substr(0, ref.find('\n'));
+            const std::string quotedReply = "VERDICT: accept\nPRIOR | F1 | resolved | `" + snippet + "`\nSTATEMENT | a1 | met | test:evaluates a sum\nSTATEMENT | a2 | met | test:evaluates a sum\n";
+            {
+                fake::Engine engine({{quotedReply}});
+                std::string said;
+                CHECK_EQ(asJob(d, said, [&] { return runLlmReviewer(mock(d, 1, {"--engine", engine.profile(), "--independence", "fresh-context", "--timeout", "30"})); }), 0);
+                const auto closed = carriedBy(d, kItem);
+                CHECK(closed && closed->empty());   // quoted resolution closed F1 via carried-resolved
+            }
+        }
         std::string result;
         {
             fake::Engine engine({{good}});
@@ -965,13 +1031,17 @@ int main()
             CHECK_EQ(runLlmArchitect({"--mode", "revise", "--workflow-dir", d.string(), "--item", kItem, "--attempt", "7", "--engine", engine.profile(), "--timeout", "30"}), 1);
             CHECK_EQ(engine.requestCount(), static_cast<std::size_t>(0));
         }
-        {   // arbitration: the evidence is the reviews and the author's concerns; the reply is the decision
+        {   // arbitration (A2): the evidence is the reviews and the author's concerns; an overturn on a dispute must quote the work or contract
             recorded::put(passDir(d, 2) / "review.json", toJson([&] { Review r; r.node = kItem; r.pass = 2; r.verdict = "revise"; r.reviewer = "reviewer:x";
                                                            r.findings.push_back({"f1", "scene is blank", "", "a1", "fp", Question::wrong, 3, 'S', Disposition::now}); return r; }()));
-            fake::Engine engine({{"Decision: {\"decision\":\"overturn\",\"intent\":true,\"reasons\":[\"the scene is not blank\"],\"findings\":{\"f1\":\"overturn\"}}"}});
+            fake::Engine engine({
+                {"Decision: {\"decision\":\"overturn\",\"intent\":true,\"reasons\":[\"the scene is not blank\"],\"findings\":{\"f1\":\"overturn\"}}"},
+                {"Decision: {\"decision\":\"overturn\",\"intent\":true,\"reasons\":[\"the contract says `Python 3, standard library only`\"],\"findings\":{\"f1\":\"overturn\"}}"}
+            });
             CHECK_EQ(asJob(d, result, [&] { return runLlmArchitect({"--mode", "arbitrate", "--question", "dispute", "--workflow-dir", d.string(), "--item", kItem, "--attempt", "2", "--engine", engine.profile(), "--timeout", "30"}); }), 0);
             const auto rq = engine.requests();
-            CHECK(!rq.empty() && has(rq[0].last(), "Question: dispute") && has(rq[0].last(), "scene is blank") && has(rq[0].last(), "asks for no network"));
+            CHECK(rq.size() == 2 && has(rq[0].last(), "Question: dispute") && has(rq[0].last(), "scene is blank") && has(rq[0].last(), "asks for no network"));
+            CHECK(has(rq[1].last(), "an overturn ruling must quote the deciding words of the work or the contract"));
             const auto a = arbitrationFromJson(slurp(passDir(d, 2) / "arbitration.json"));
             CHECK(a && a->decision == "overturn" && a->intent && a->question == "dispute" && a->node == kItem && a->pass == 2 && a->findings.at("f1") == "overturn");
             CHECK(has(result, "\"decision\":\"overturn\""));

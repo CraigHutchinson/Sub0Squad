@@ -1,9 +1,11 @@
 #include "plan_findings.hpp"
 
+#include "evidence.hpp"
 #include "json_util.hpp"
 #include "sub0canvas/content_id.hpp"
 #include "sub0squad/harness_diagnostics.hpp"
 #include "sub0squad/prompts.hpp"
+#include "sub0squad/run_artefacts.hpp"
 
 #include <algorithm>
 #include <cstdlib>
@@ -289,6 +291,7 @@ void PlanFindings::take(PlanReply& reply, int round, const std::string& call, co
         f.replaces.clear();
         f.outcome = answer.why.empty() ? std::string{} : "still open: " + answer.why;
     }
+    std::optional<Evidence> planEvidence;
     for (const FindingAnswer& answer : reply.answers) {   // open to one part of a review outweighs settled to another
         if (!answer.closes() || found.contains(answer.id) || !std::ranges::contains(asked, answer.id) || !desk_.find(answer.id)) continue;
         const auto about = said(answer.id);
@@ -297,6 +300,23 @@ void PlanFindings::take(PlanReply& reply, int round, const std::string& call, co
         if (answer.state == "withdrawn" && last && last->event == FindingEvent::giveBack) {
             tell(answer.id, cause(round, "close", answer.id), entry(FindingEvent::withdraw, kReviewer, answer.why, {call}, *about));
             continue;
+        }
+        if (answer.state == "resolved") {
+            if (!planEvidence) planEvidence.emplace(plan_->toJson() + "\n" + brief_ + "\n" + readArtefact(dir_, artefact::design, {}));
+            if (!quotesFrom(answer.why, *planEvidence)) {   // A3: deciding words must stand in the plan, else the finding stays open
+                if (found.insert(answer.id).second) {
+                    const std::string why = "resolution not shown in the plan: " + answer.why;
+                    FindingEntry again = entry(FindingEvent::raise, kReviewer, why, {call}, *about);
+                    again.disposition = about->needsWork() ? Disposition::now : Disposition::registered;
+                    again.grounds = grounds(*about, why);
+                    again.marks.push_back(markOf(answer.id));
+                    if (const auto id = desk_.raise(cause(round, "open", answer.id), std::move(again)); !id) std::println(stderr, "llm-planner: findings: {}", id.error());
+                    PlanFinding& f = reply.findings.emplace_back(*about);
+                    f.replaces.clear();
+                    f.outcome = why;
+                }
+                continue;
+            }
         }
         FindingEntry closed = entry(FindingEvent::close, kReviewer, answer.why.empty() ? answer.why : answer.state + ": " + answer.why, {call}, *about);
         closed.closing = "raiser-resolved";

@@ -9,6 +9,7 @@
 #include "sub0squad/base_product.hpp"
 #include "sub0squad/design.hpp"
 #include "sub0squad/enhance.hpp"
+#include "sub0squad/finding_route.hpp"
 #include "sub0squad/prompts.hpp"
 #include "sub0squad/referee.hpp"
 #include "sub0squad/plan_checks.hpp"

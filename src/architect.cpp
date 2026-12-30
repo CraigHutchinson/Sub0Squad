@@ -5,6 +5,7 @@
 #include "job_args.hpp"
 #include "agent_impl.hpp"
 #include "ask_context.hpp"
+#include "evidence.hpp"
 #include "model_calls.hpp"
 #include "sub0squad/context_policy.hpp"
 #include "sub0squad/supplied.hpp"
@@ -900,7 +901,23 @@ static int llmArchitect(const std::vector<std::string>& args)
             }
         } else if (mode == "arbitrate") {
             auto decided = arbitrationFromReply(json);
+            const auto overturnsDispute = [&](const Arbitration& a) {
+                return question == "dispute" && !ofRoot &&
+                       (a.decision == "overturn" || std::ranges::any_of(a.findings, [](const auto& kv) { return kv.second == "overturn"; }));
+            };
+            const auto quotedWorkOrContract = [&](const Arbitration& a) {
+                std::string corpus = cardText(it) + "\n" + readArtefact(dir, artefact::designBrief, {}) + "\n" + readArtefact(dir, artefact::design, {});
+                const fs::path outDir = passDirectory(dir, itemId, attempt) / "out";
+                if (std::error_code ec; fs::exists(outDir, ec))
+                    for (const std::string& path : files::filesUnder(outDir)) corpus += "\n" + slurp(outDir / path);
+                for (const std::string& dep : plan->dependencyClosure(itemId))
+                    for (const auto& [path, text] : acceptedTexts(dir, dep)) corpus += "\n" + text;
+                const Evidence evidence{corpus};
+                return std::ranges::any_of(a.reasons, [&](const std::string& reason) { return quotesFrom(reason, evidence, 3); });
+            };
             if (!decided) error = decided.error();
+            else if (overturnsDispute(*decided) && !quotedWorkOrContract(*decided))
+                error = renderPrompt("architect/overturn-needs-quote");
             else {
                 decided->node = itemId;
                 decided->pass = attempt;

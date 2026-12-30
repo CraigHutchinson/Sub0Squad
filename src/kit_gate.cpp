@@ -1,5 +1,6 @@
 #include "sub0squad/work_findings.hpp"
 #include "sub0squad/run_record.hpp"
+#include "sub0squad/finding_route.hpp"
 #include "sub0squad/kit_gate.hpp"
 #include "sub0squad/supplied.hpp"
 #include "sub0squad/enhance.hpp"

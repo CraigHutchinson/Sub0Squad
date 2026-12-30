@@ -19,7 +19,8 @@ std::expected<ChatResult, std::string> askWithContext(ModelCalls& model, Context
         const std::vector<ReadRequest> requests = parseReadRequests(reply->content);
         if (requests.empty()) return reply;
         const Asking asking{asked.call.key, *reply};
-        if (asked.answers(reply->content)) {
+        const bool answered = asked.answers(reply->content);
+        if (answered && !(asked.holdsPass && asked.holdsPass(reply->content))) {
             const auto held = model.hold();
             desk->unserved(requests, asking);
             return reply;
@@ -31,9 +32,15 @@ std::expected<ChatResult, std::string> askWithContext(ModelCalls& model, Context
             const auto held = model.hold();
             return desk->answer(requests, asked.own ? *asked.own : ProjectTexts{}, room, asking);
         }();
-        if (!shown.fresh || shown.costs) return reply;
-        model.verdict(asked.call, "read request answered");
-        next.push_back({"user", shown.text() + "\n" + std::string{asked.then}});
+        if (!shown.fresh || shown.costs) {
+            if (answered) {
+                const auto held = model.hold();
+                desk->unserved(requests, asking);
+            }
+            return reply;
+        }
+        model.verdict(asked.call, answered ? "read request beside pass answered; asking again" : "read request answered");
+        next.push_back({"user", shown.text() + (answered ? "\nYou asked to read more before passing the work; here it is. " : "\n") + std::string{asked.then}});
         messages = std::move(next);
         if (asked.again) asked.again(asked.call);
         else asked.call.key = firstKey + "/read" + std::to_string(read);

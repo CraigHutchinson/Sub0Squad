@@ -6,6 +6,7 @@
 #include "sub0squad/plan_checks.hpp"
 
 #include <cstddef>
+#include <map>
 #include <set>
 #include <functional>
 #include <optional>
@@ -14,6 +15,10 @@
 #include <vector>
 
 namespace sub0squad {
+
+struct Finding;
+/// What each item has accepted, by its id (item -> path -> text).
+using AcceptedWork = std::map<std::string, std::map<std::string, std::string>>;
 
 /// The modules the item of a finding names: those whose id (or slug, `.` as `-`) it says, and, when it names a parent module, every leaf under that parent. Empty
 /// when it names nothing in the design.
@@ -38,5 +43,17 @@ using FileWriter = std::function<std::optional<std::size_t>(const std::string& p
 [[nodiscard]] PlanRoute routeOf(const PlanProblem& problem, const std::vector<std::string>& modules, const FileWriter& writerOf);
 /// Whether, in a plan made by module, the harness itself sets what `rule` is about (ids, dependencies, tests, gates): no author can put it right.
 [[nodiscard]] bool harnessSets(std::string_view rule);
+
+/// Whose file `path` is when it is not `item`'s: the id of the item that writes it, or "" when none does (the plan's scaffold or given files). nullopt when
+/// `item` writes it, or the plan has no such file (a symbol, a kit's file): nothing then says it is another's.
+[[nodiscard]] std::optional<std::string> fileOwner(const Plan& plan, const WorkItem& item, std::string_view path);
+
+/// Whose files a finding of `item`'s review needs changed when `item` may not change them: the id of the item that owns them, or "" when none does (the
+/// plan's scaffold or given files); nullopt when the change is `item`'s own to make.
+[[nodiscard]] std::optional<std::string> findingOwner(const Plan& plan, const WorkItem& item, const Finding& finding, const std::vector<std::string>& passing = {});
+
+/// The item that can make a change to what `text` names as `#id`, `.class` or `name` in backticks: `node`, unless its files hold those only as a copy of what
+/// one item it builds on wrote (a stylesheet repeated in a page), or do not hold them and one other item's do. `node` too when the names point two ways.
+[[nodiscard]] std::string fixOwner(const Plan& plan, const AcceptedWork& accepted, const std::string& node, std::string_view text);
 
 }  // namespace sub0squad

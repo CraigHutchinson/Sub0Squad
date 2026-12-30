@@ -227,18 +227,6 @@ struct FindingStanding
 /// as the reviewer wrote it (`artefact::settledReview`), and is what the node's author is told: the guard is asked once, by whoever decides.
 [[nodiscard]] Review settledReview(Review review, const std::string& node, int pass, std::vector<Finding> taken);
 
-/// Whose file `path` is when it is not `item`'s: the id of the item that writes it, or "" when none does (the plan's scaffold or given files). nullopt when
-/// `item` writes it, or the plan has no such file (a symbol, a kit's file): nothing then says it is another's.
-[[nodiscard]] std::optional<std::string> fileOwner(const Plan& plan, const WorkItem& item, std::string_view path);
-
-/// Whose files a finding of `item`'s review needs changed when `item` may not change them: the id of the item that owns them, or "" when none does (the
-/// plan's scaffold or given files); nullopt when the change is `item`'s own to make. A finding anchored in another item's file, or in a supplied one, needs
-/// that file; one that asks for evidence (a test) of an item that writes no tests needs its gate's tests, and so does one about a test itself, unless it is
-/// anchored in `item`'s own file: it opens with the test's file or its title among `passing`, the names of the tests the pass passed (`Verdict::passing`). Such
-/// a finding never revises `item`, which cannot act on it (calc-haiku-3: a developer was sent back twice for a test only its tester could write): it is
-/// registered for that owner.
-[[nodiscard]] std::optional<std::string> findingOwner(const Plan& plan, const WorkItem& item, const Finding& finding, const std::vector<std::string>& passing = {});
-
 /// The echo check of a scope (`critique.scope`): the problems of `scope` as the author's reading of `item`, one text each; empty when it holds. Every statement
 /// id of the item present and none twice or unknown, none empty, no exclusion that repeats a statement's words, and written against the revision in force.
 /// Each problem becomes a `gap` finding of the next critique.

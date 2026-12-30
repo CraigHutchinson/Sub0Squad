@@ -25,7 +25,7 @@ A row leaves this page when its work lands on `main`. `git log` and the [interve
 | 0 to 3 | ids; core; desk and plan review; convergence settings | 3b-1 one scope, 3b-2 one desk | **built**; the settings are at their defaults |
 | 4 | the harness's own checks of a plan | plan reviewer and card authors may ask (`context.ask=all`) | **built** |
 | 5 | delegation: failing tests, concerns, requests ([as decided](findings-desk.md#decided-while-building-stage-5)) | architect, referee, arbitrator, forked sections; files laid for command-line workers | **built**; `findings.showIds` and `context.ask` are at their defaults |
-| 6 | node review, enhancement; carried findings closed by id | reviewer's index and obligations; a pass beside an unread request is asked again | open |
+| 6 | node review, enhancement; carried findings closed by id | reviewer's index and obligations; a pass beside an unread request is asked again | **partly built** (A2, A3, B4 reviewer, Context Stage 6, `carried-resolved`, unified `finding_route`, Audit #12 deleted; `review-settled.json` / `Enhancement` desk migration and B-loser deletion remain) |
 | 7 | validation, gate rules | check judge, auditor, repair, visual reviewer, critic, designer; `standalone.html` and screenshots recorded | open |
 | 8 | one history view, the report from `gaps()`, sweep | the portal shows what was asked; two reports | open |
 
@@ -47,7 +47,7 @@ A read-only audit of ten Haiku runs (981 planner, reviewer and validator calls, 
 | 8, 10 | Cut replies and JSON read by hand in each role | built (`reply.hpp`: `readReply`, `jsonObject`) | – |
 | 9 | Retries inside retries | built: transport retries are `engine.cpp`'s alone; the validator asks again only with a smaller request | – |
 | 11 | The reply store's key left out the effort | built (`requestKey`) | – |
-| 12 | Guards and settings with no effect | built, but for two | `ownerOfFault`, `ownerOfLine` (`run_document.cpp:390`, `:358`) have no caller: `finding_route` takes them at stage 6, or they go |
+| 12 | Guards and settings with no effect | **built** (`ownerOfFault`, `ownerOfLine` deleted at Step 5) | – |
 | 13 | Context said twice | built (the duplicate guard in `compose()`) | – |
 
 ### The Emberwake review (`emberwake-qwen-max-polish-3`)
@@ -80,8 +80,8 @@ Each class names one owner. "Elsewhere" is a search of `src`, `registry` and `va
 | Item | Fault and evidence | Change | Offline test |
 |---|---|---|---|
 | **A1** | A ruling `product` needs a quote from a card, the request, the kit, the observation or a loaded module (`rulingOn`, `referee.cpp:646`). The card always holds one, so it proves nothing about the draft. Emberwake: 17 of 17 on passes 5, 6 and 9. The restart test was ruled `product` twice, with the reason that the draft *does* set the score to 0. A test so ruled is `upheld` and is no longer set aside when its author returns it as it was (`referee.cpp:854`) | **Built.** `product` carries a second quote, `draft`: the line at fault, or the function that should do it and does not. Without one it is asked once more, then recorded as `undecided`: it upholds nothing, and the worker is not told its code is at fault. Not asked where the tests ran against stubs, or in a trial of passing tests (`contradictionOf`). The worker is told the line | `test_trial`: the three Emberwake judgements are refused as they stand; one with a draft line holds; an undecided one does not enter `upheld` |
-| **A2** | The arbitrator overturns a finding with reasons and no quote, and is told that it cannot read the work (`arbitrate-system.md`) | Its overturn quotes the work or the contract, now that it can ask | loop scripts |
-| **A3** | `PRIOR … resolved` must quote the deciding words by its prompt, but `finding_reply.cpp` does not look for them in the plan | Checked by the same matcher; an answer whose words are not there leaves the finding open | `test_module_planner` |
+| **A2** | The arbitrator overturns a finding with reasons and no quote, and is told that it cannot read the work (`arbitrate-system.md`) | **Built.** Its overturn on a dispute quotes the work or the contract (`evidence::quotesFrom`), refused via `architect/overturn-needs-quote` when missing | `test_reviewer` |
+| **A3** | `PRIOR … resolved` must quote the deciding words by its prompt, but `finding_reply.cpp` does not look for them in the plan | **Built.** Checked by `evidence::quotesFrom` in `PlanFindings::take`; an answer whose words do not stand in the plan, brief or design leaves the finding open | `test_module_planner` |
 
 Order: A1 first; then A3; A2 with stage 6. Weighed for A1: *a prompt line only* is cheap, and this judge already ignored "look at the draft"; *a refusal* costs one more call when the
 judge is right but quotes badly; *undecided after one more* bounds that cost. The last.
@@ -95,7 +95,7 @@ judge is right but quotes badly; *undecided after one more* bounds that cost. Th
 | **B1** | `helpersOf` (`referee.cpp:258`) follows the names a test uses. `before(…)`, `beforeEach(…)`, `after(…)` and a `describe` around the test bind no name, so `statementsOf` gives them none and they are never shown. Two reports in Emberwake (`app-input`, `app-hud`) | **Built** (`test_source.hpp`). `testsIn` gives each test the hooks in force, of the file and of each enclosing group, and what they use. They join the test's id: a changed hook is a changed test. Python's `setUp` and autouse fixtures, and the class of a `TEST_F`, by the same rule | `test_trial`: a hook at file level, one in a group, one of another group left out; a changed hook changes the ids of its own tests only |
 | **B2** | **Integrator visibility.** *Built with stage 5: a command-line worker's prompt is sized from its engine and keeps the signature of every export it builds on.* A part of a review lists other items as id, files and deps (`indexOf`, `planner_slices.cpp`). `dev-app-index` called 14 functions of `dev-app-world` and `dev-app-story`, whose cards that part did not hold | A part that shows an item also holds the contract lines its calls name; the rest by `READ` (`context.ask=all`, built). The integrator's own author and worker get the same: the exports it calls and what each already does (its draft pushed bolts the combat module had pushed, and stepped them twice) | `review_parts` on the kept Emberwake plan: each called name is in the part or its index; tokens a part before and after |
 | **B3** | `partOf` drops the stubs of items outside the part and does not say so: a reviewer reported three stubs missing that the plan had | `plan-slice` says that a listed item's stubs exist too | prompt census |
-| **B4** | Fixed cuts whose reader is not told how to get the rest: `architect.cpp:187` to `189` (an eighth of the window each), `reviewer.cpp:131`, `:149`, `cli_backend.cpp:858`, `enhancer.cpp:116` to `141`, `loop_engine.cpp:649` | Each role as its context stage lands. `fitText` then takes the path the rest is read at, and names it in the cut | view tests; `context.ask=current` keeps every prompt as it is |
+| **B4** | Fixed cuts whose reader is not told how to get the rest: `architect.cpp:187` to `189` (an eighth of the window each), `reviewer.cpp:131`, `:149`, `cli_backend.cpp:858`, `enhancer.cpp:116` to `141`, `loop_engine.cpp:649` | `fitText` now takes `readPath` and names `=== READ: <path> ===` in the cut; **built for `reviewer.cpp`** under `context.ask=all` (`context.ask=current` unchanged); remaining roles with stage 7 | `test_reviewer`; `context.ask=current` keeps every prompt as it is |
 
 Roles not shown the kit's brief or signatures are in the [backlog](../core/backlog.md#left-from-the-run-fault-classes).
 
@@ -209,8 +209,8 @@ scripted run. Also here: C4, the qwen bridge's unforwarded fields, unknown keys 
 | 1 | Land D1 | **done** (`684bb1b9`) |
 | 2 | **The trial**: the source reader's first part (`test_source`), `evidence`, `trial_policy`, B1, C1 and A1 as one change; the Emberwake judgements and replies are its fixture | **done** (`6138e9a4`) |
 | 3 | **Before the next large run**: B2, B3, H1 to H3, E1, E2, C2, C3, D2 | **done** (Step 3) |
-| 4 | Three new large plans, then experiments A, B, C, E and F's plan half on copies of them; P beside them | the owner's word |
-| 5 | Stage 6 with A2, A3, B4 for the reviewer; the loser of B deleted with `standstill` | 1 |
+| 4 | Three new large plans, then experiments A, B, C, E and F's plan half on copies of them; P beside them | **in progress** (Haiku 5.5, `$8.91` spent before 5h limit): **P complete** (`parts` `4.8/5` vs `whole` `3.2/5`); **2/3 large seeds complete** (`tennis-3d`, `browser-desktop`; 3rd `alpine-glider-3d` paused at 18 cards after `emberwake-3d` hit `provider_refused` on `app.aigunner`); **A 2/3** (`edits` won both: accepted in 10m vs failed 30m, 1/10 vs 14/23 unasked on `tennis-3d`; accepted r2 6m vs r3 7m, 10% vs 48% max churn on `browser-desktop`); **C 2/3** (exposed `modulesToReview` falling back to whole plan when high-fan-in integrators change); **E 2/3** (`small` caught 20 old-word faults on `tennis-3d`, `0` new-word faults); **F plan half 2/3** (`0` READ calls on both); **B** `browser-desktop` plan arm done, calc pairs paused at 5h limit (resets 17:00 UTC) |
+| 5 | Stage 6 with A2, A3, B4 for the reviewer; the loser of B deleted with `standstill` | **partly built** (A2, A3, B4 reviewer, Context Stage 6, `carried-resolved`, unified `finding_route`, Audit #12 deleted; `review-settled.json` / `Enhancement` desk migration and B-loser deletion wait on Step 4) |
 | 6 | Stage 7 with E3 to E5; then stage 8 | 5 |
 | 7 | At any time, in passing: C4, D3, D4, J, the rest of I | – |
 

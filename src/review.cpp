@@ -482,52 +482,6 @@ Disposition guardDisposition(const Finding& f, int tokensLeftPercent, bool extra
     return Disposition::registered;
 }
 
-std::optional<std::string> fileOwner(const Plan& plan, const WorkItem& item, std::string_view path)
-{
-    if (std::ranges::contains(item.files, path)) return std::nullopt;
-    for (const WorkItem& other : plan.items)
-        if (std::ranges::contains(other.files, path)) return other.id;
-    for (const auto* supplied : {&plan.scaffold, &plan.given})
-        if (std::ranges::contains(*supplied, path, &PlanFile::path)) return std::string{};
-    return std::nullopt;
-}
-
-namespace {
-
-/// Whether a test is what the finding's `text` is about: its subject, the words it opens with, is one of the test `files`, a test of `passing` by its title
-/// (`The "adds two" test ..`), or a test there is none of (`No test checks ..`). One that says what the code does and names a test further on is about the code.
-[[nodiscard]] bool aboutATest(std::string_view text, const std::vector<std::string>& files, const std::vector<std::string>& passing)
-{
-    static const std::regex kNone{R"(^\W*(no|none of the)\s+(\w+\s+)?tests?\b)", std::regex::icase}, kLead{R"(^\s*((the|a|this|in|tests?|case|file)\s+)*)", std::regex::icase},
-        kTest{R"(\btests?\b)", std::regex::icase};
-    if (std::regex_search(text.begin(), text.end(), kNone)) return true;
-    std::match_results<std::string_view::const_iterator> lead;
-    std::regex_search(text.begin(), text.end(), lead, kLead);
-    const bool saidTest = std::regex_search(lead[0].first, lead[0].second, kTest);
-    std::string_view subject = text.substr(static_cast<std::size_t>(lead.length(0)));
-    const char quote = !subject.empty() && std::string_view{"`'\""}.contains(subject.front()) ? subject.front() : '\0';
-    if (quote != '\0') subject.remove_prefix(1);
-    if (std::ranges::any_of(files, [&](const std::string& file) { return subject.starts_with(file) || subject.starts_with(file.substr(file.rfind('/') + 1)); })) return true;
-    const auto end = quote == '\0' ? std::string_view::npos : subject.find(quote);
-    if (end == std::string_view::npos || end == 0) return false;
-    const std::string_view title = subject.substr(0, end), after = subject.substr(end + 1);
-    return (saidTest || after.starts_with(" test")) && std::ranges::any_of(passing, [&](const std::string& name) { return name.starts_with(title); });
-}
-
-}  // namespace
-
-std::optional<std::string> findingOwner(const Plan& plan, const WorkItem& item, const Finding& finding, const std::vector<std::string>& passing)
-{
-    const std::string_view anchor = finding.anchor, file = anchor.substr(0, anchor.rfind(':'));
-    if (!file.empty())
-        if (auto owner = fileOwner(plan, item, file)) return owner;
-    if (std::ranges::any_of(item.files, isTestPath)) return std::nullopt;
-    if (finding.question == Question::evidence || (!std::ranges::contains(item.files, file) && aboutATest(finding.text, item.gate.tests, passing)))
-        for (const std::string& test : item.gate.tests)
-            if (auto owner = fileOwner(plan, item, test)) return owner;
-    return std::nullopt;
-}
-
 std::vector<std::string> scopeProblems(const Scope& scope, const WorkItem& item)
 {
     std::vector<std::string> out;

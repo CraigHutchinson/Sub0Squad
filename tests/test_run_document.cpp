@@ -164,14 +164,6 @@ int main(int argc, char** argv)
             CHECK(doc.release(leaf.writer, leaf.region, 210).has_value());
         }
         CHECK(doc.checkNoLostCommits().empty());
-
-        // K4 cross-writer fault mapping: attribute by line number AND by diagnostic message even after claims are released (last-committer fallback).
-        const auto gameOwnerByFn = doc.ownerOfFault("TypeError: boom\n    at gameFn (page.js:7:3)", 300);
-        CHECK(gameOwnerByFn.has_value() && gameOwnerByFn->region == "app.games" && gameOwnerByFn->writer == "dev-games");
-        const auto clockOwnerByLine = doc.ownerOfLine(12, 300);
-        CHECK(clockOwnerByLine.has_value() && clockOwnerByLine->region == "app.clock" && clockOwnerByLine->writer == "dev-clock");
-        const auto coreOwnerByDiag = doc.ownerOfFault("SyntaxError in page.js:3: unexpected token", 300);
-        CHECK(coreOwnerByDiag.has_value() && coreOwnerByDiag->region == "app.core" && coreOwnerByDiag->writer == "dev-core");
         created->reset();
         removeTree(dir);
     }
@@ -197,8 +189,6 @@ int main(int argc, char** argv)
         CHECK(tick && tick->region == "app.clock" && tick->writer == "dev-b");
         CHECK(!doc.ownerOfFunction("driv", 260).has_value());
         CHECK(doc.commitRegion("dev-c", "app.games.racer", "function drive(car) {}", 260).has_value());
-        const auto fault = doc.ownerOfFault("SyntaxError in page.js:7: unexpected token", 260);
-        CHECK(fault && fault->region == "app.clock" && fault->writer == "dev-b");
         created->reset();
         removeTree(dir);
     }

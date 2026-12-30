@@ -24,6 +24,7 @@ struct ContextCall
     int reply = 0;                                                       ///< the tokens kept for the answer while reading; 0: `limit`
     std::string_view then;                                               ///< what the role is told after what it asked for
     std::function<bool(std::string_view reply)> answers;                 ///< whether a reply holds an answer: its requests are then recorded and not served
+    std::function<bool(std::string_view reply)> holdsPass = {};          ///< Stage 6: when true on an answering reply with READ requests, answer the reads and ask once more
     std::function<void(ModelCall&)> again = {};                          ///< names the next call after a reply of requests; without it the key says which it is
     const ProjectTexts* own = nullptr;                                   ///< the files the role works on, which a request may name
     int lastLimit = 0;                                                   ///< the limit of the call that was answered

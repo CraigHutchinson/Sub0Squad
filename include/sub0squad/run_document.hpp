@@ -88,11 +88,6 @@ public:
         const std::string& writer, const std::string& region, int from, int to, const std::string& replacement, sub0canvas::Instant now);
 
     [[nodiscard]] std::optional<DocumentOwner> ownerOfFunction(const std::string& function, sub0canvas::Instant now) const;
-    /// K4 cross-writer fault mapping: resolves a 1-based line number in the composed document to its innermost enclosing `#region`
-    /// and owning writer (live claim holder, falling back to the last committer of that region).
-    [[nodiscard]] std::optional<DocumentOwner> ownerOfLine(int line, sub0canvas::Instant now) const;
-    /// K4 cross-writer fault mapping: parses a compile/script/test diagnostic for a `:line` / `line N` or function name and maps it to `{region, writer}`.
-    [[nodiscard]] std::optional<DocumentOwner> ownerOfFault(std::string_view diagnostic, sub0canvas::Instant now) const;
 
     /// K4 invariant: returns any committed region whose latest committed body is no longer present inside its markers (empty = none lost).
     [[nodiscard]] std::vector<std::string> checkNoLostCommits() const;
