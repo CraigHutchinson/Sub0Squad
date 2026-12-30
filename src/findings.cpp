@@ -24,10 +24,11 @@ constexpr SubjectWord kSubjects[] = {
     {"statement-id", MarkKind::statement, std::nullopt, true},   // a statement of the node's contract, or the work as a whole
     {"quoted-span", MarkKind::span, std::nullopt, true},         // the words of a card or the brief, or the text as a whole
     {"plan-rule", MarkKind::planRule},                           // a check of the plan, on the items it failed for
+    {"direction", MarkKind::direction},                          // what the owner, the planner or the harness asked of a node, no fault being named
 };
 
 struct RaiserWord { std::string_view name; };
-constexpr RaiserWord kRaisers[] = {{"gate"}, {"author"}, {"tests-author"}, {"reviewer"}, {"plan-reviewer"}, {"visual-reviewer"}, {"validator"}, {"harness"}};
+constexpr RaiserWord kRaisers[] = {{"gate"}, {"author"}, {"tests-author"}, {"reviewer"}, {"plan-reviewer"}, {"visual-reviewer"}, {"validator"}, {"harness"}, {"owner"}};
 
 struct GroundWord { std::string_view name; bool measured = false; };
 constexpr GroundWord kGrounds[] = {
@@ -54,6 +55,7 @@ constexpr EvidenceWord kEvidence[] = {
     {"statement-met", MarkKind::statement, "reviewer", "reviewer"},           // a later review found the statement met
     {"raiser-resolved", MarkKind::finding, "plan-reviewer", "plan-reviewer", false, true},   // its reviewer, asked by its id, says the plan no longer has it
     {"check-passed", MarkKind::planRule, "harness", "harness"},               // the same check passed on the same items
+    {"asked-work-passed", MarkKind::direction, "harness", "harness"},         // the node it was asked of passed its gate with it in hand
     {"carried-resolved", MarkKind::finding, "reviewer", "reviewer", false, true, true},      // the review of the node that carried it says so of the work
 };
 
@@ -92,6 +94,7 @@ std::string_view kindName(MarkKind kind)
         case MarkKind::values: return "values";
         case MarkKind::statement: return "statement";
         case MarkKind::planRule: return "plan-rule";
+        case MarkKind::direction: return "direction";
         case MarkKind::span: return "span";
         case MarkKind::fingerprint: return "fingerprint";
     }

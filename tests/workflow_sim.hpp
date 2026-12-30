@@ -12,6 +12,8 @@
 #include <string>
 #include <string_view>
 #include <vector>
+#include "sub0squad/work_findings.hpp"
+#include "sub0squad/workflow_jobs.hpp"
 #include "sub0squad/brief_amend.hpp"
 #include "sub0squad/loop_process.hpp"
 #include "sub0squad/referee.hpp"
@@ -68,6 +70,7 @@ struct Sim
 {
     JobStore jobs;
     WorkflowStore wfs;
+    std::vector<JournalRecord> journal;
     std::uint64_t seq = 0;
     WorkflowSettings settings{.exe = "/bin/sub0squad"};
     bool rawGates = false;   ///< a failed gate keeps exactly what the test gave: a test of the gate's own records says its verdict (or none) itself
@@ -80,12 +83,16 @@ struct Sim
         JournalRecord r{++seq, 1000.0 + static_cast<double>(seq), type, body};
         jobs.apply(r);
         wfs.apply(r);
+        journal.push_back(std::move(r));
     }
     Plan fragment;   // what the next decompose job "wrote"
     std::vector<WorkflowAction> step()
     {
         const WorkflowRecord& wf = *wfs.find("w-000001");
+        const WorkStanding standing = tellWork(wf, journal);
+        settings.work = &standing;
         auto acts = advance(wf, jobs, settings);
+        settings.work = nullptr;
         std::string line = "{\"scenario\":\"" + gScenario + "\",\"pass\":" + std::to_string(gTrace[gScenario].size() + 1) + ",\"actions\":[";
         for (std::size_t i = 0; i < acts.size(); ++i) line += (i ? "," : "") + acts[i].toJson();
         line += "],\"items\":[";
@@ -109,7 +116,6 @@ struct Sim
                 case WorkflowAction::Kind::finish: feed("workflowFinished", wfbody::finished("w-000001", a.finalState, a.note)); break;
                 case WorkflowAction::Kind::cancelJob: feed("jobCancelRequested", journalbody::cancelRequested(a.jobId, 1)); feed("jobFinished", journalbody::finished(a.jobId, 1, JobState::cancelled, "", "cancelled")); break;
                 case WorkflowAction::Kind::loadPlan: break;
-                case WorkflowAction::Kind::writeDispute: break;
                 case WorkflowAction::Kind::setStrategy: break;
                 case WorkflowAction::Kind::reviseContract: {   // as the daemon does (without the kit snapshot check): the change the parent's job wrote, applied with `revisedItem`
                     const WorkflowRecord& wf = *wfs.find("w-000001");
@@ -133,8 +139,7 @@ struct Sim
                 }
                 case WorkflowAction::Kind::raiseRequest: { RequestRecord r = a.request; r.id = "r-" + std::to_string(wfs.find("w-000001")->requests.size() + 1); feed("workflowRequestRaised", wfbody::requestRaised("w-000001", r)); break; }
                 case WorkflowAction::Kind::answerRequest: feed("workflowRequestAnswered", wfbody::requestAnswered("w-000001", a.request.id, a.request.answer, "", "planner")); break;
-                case WorkflowAction::Kind::settleRequest: feed("workflowRequestAnswered", wfbody::requestAnswered("w-000001", a.request.id, a.request.answer, "", "harness")); break;
-                case WorkflowAction::Kind::sendDown: feed("workflowDecision", wfbody::decision("w-000001", "d2", 1, "disputed", "local", "{}")); break;  // the daemon picks the part; here always d2
+                case WorkflowAction::Kind::sendDown: feed("workflowDecision", wfbody::decision("w-000001", "d2", 1, "disputed", "local", disputedDecision("d2", 1, "sent down", a.item))); break;  // the daemon picks the part; here always d2
                 case WorkflowAction::Kind::addWaits: {   // as the daemon does
                     Plan next = *wfs.find("w-000001")->plan;
                     std::istringstream ids{a.note};

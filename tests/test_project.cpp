@@ -265,7 +265,7 @@ int main(int, char** argv)
         CHECK_EQ(of("Nothing is wrong").recordOnly, std::string{"it says nothing is wrong"});
         CHECK(of("asserts 2").recordOnly.empty() && of("asserts 2").node == "test-a");
         // a test the harness set aside is not asked back, as missing evidence or by name (calc-haiku-full-18)
-        recorded::put(dir / "nodes" / "dev-a" / "pass-1" / "gaps.json", setAsideJson({{.file = "tests/a_test.py", .name = "test_exports", .id = "i", .number = 19, .from = 40, .to = 44, .why = "w"}}));
+        recorded::setAside(dir, "dev-a", 1, {.file = "tests/a_test.py", .name = "test_exports", .id = "i", .number = 19, .from = 40, .to = 44, .why = "w"});
         CHECK(recordConcerns(dir, "dev-a", 1, "dev-a", 2, {{"missing", "the check test_exports was skipped"}, {"wrong", "it cannot pass (tests/a_test.py, test 19)"}, {"wrong", "tests/a_test.py:42 reads a file built later"}}));
         const auto after = registeredFindings(dir);
         for (const auto text : {"no test checks the exports", "test_exports was skipped", "test 19)", "a_test.py:42"}) {
@@ -598,9 +598,9 @@ int main(int, char** argv)
         const auto retry = sq.cli({"project", "retry", wf, "dev-engine", "--no-downstream", "--guide", "dev-engine", "Inspect the failing assertion before editing."});
         CHECK_EQ(retry.exitCode, 0);
         const auto node = sq.home() / "state" / "workflows" / wf / "nodes" / "dev-engine";
-        CHECK(slurp(node / "dispute.txt").find("Inspect the failing assertion before editing.") != std::string::npos);
-        CHECK(slurp(node / "dispute.txt").find("the node is retried") == std::string::npos);
         CHECK(waitWorkflow(sq, wf, "failed", 120000));
+        const std::string asked = sub0squad::askedOf(node.parent_path().parent_path(), "dev-engine").text;
+        CHECK(asked.contains("Inspect the failing assertion before editing.") && !asked.contains("the node is retried"));
     }
 
     { // Round 5: a run that fails while an enhancement is unvalidated delivers the version that had passed; the unjudged one is kept beside it.
@@ -1009,10 +1009,9 @@ int main(int, char** argv)
         CHECK(revised);
         const auto tests = sq.home() / "state" / "workflows" / wf / "nodes" / "test-engine";
         CHECK(std::filesystem::exists(tests / "pass-2"));                  // the tester item was re-run after the dispute
-        CHECK(std::filesystem::exists(tests / "dispute.txt"));               // what the producer was told (the mock agent does not consume it)
-        {   // ... quoting the failing tests of the latest attempt that ran them, never an empty list (the 35B run of 2026-11-17)
-            const std::string dispute = slurp(tests / "dispute.txt");
-            CHECK(dispute.find("From attempt ") != std::string::npos && dispute.find(" tests failed") != std::string::npos);
+        {   // the producer is told of the failing tests of the latest attempt that ran them, never an empty list (the 35B run of 2026-11-17)
+            const std::string dispute = sub0squad::asBackground(tests.parent_path().parent_path(), "test-engine");
+            CHECK(dispute.find("From pass ") != std::string::npos && dispute.find(" tests failed") != std::string::npos);
         }
         CHECK(field(wfStatus(sq, wf), "state") == "succeeded");
     }

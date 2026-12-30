@@ -1,4 +1,5 @@
 #include "job_args.hpp"
+#include "sub0squad/work_findings.hpp"
 #include "sub0squad/enhance.hpp"
 
 #include "sub0squad/gate_records.hpp"
@@ -188,7 +189,7 @@ std::vector<RegisteredFinding> registeredFindings(const fs::path& sandbox)
     constexpr const char* kSettled = "a judge settled it between the card and the tests";
     // The gaps the harness itself made: tests it set aside. Asking for one back fails as it did (calc-haiku-full-18, -20).
     std::vector<SetAside> setAside;
-    for (const ArtefactRevision& held : record.everything(artefact::gaps)) std::ranges::copy(setAsideIn(held.text), std::back_inserter(setAside));
+    for (Gap& gap : setAsideTests(sandbox)) setAside.push_back(std::move(gap.test));
     const auto ofItsFile = [&](const std::string& node, const std::string& file) {   // it writes the test file, or is judged by that one alone
         const WorkItem* item = plan ? plan->find(node) : nullptr;
         return item && (std::ranges::contains(item->files, file) || (item->gate.tests.size() == 1 && item->gate.tests.front() == file));

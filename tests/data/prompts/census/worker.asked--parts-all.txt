@@ -1,0 +1,6 @@
+Your part of 'dev-a' passed its own tests, but the integration of 'dev-a' (its tests over all the parts together) failed. Failures reported:
+@@failures@@
+Fix your part so the combined result passes; keep what already works.
+The matters above, by their ids. Where one is not yours to put right, say so in a CONCERN that names its id and why:
+- @@one@@
+- @@two@@

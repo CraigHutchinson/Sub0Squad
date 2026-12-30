@@ -3,6 +3,8 @@
 /// Private definition of the daemon's implementation struct, shared by the daemon_*.cpp units: reactor and IPC (daemon.cpp), job lifecycle and
 /// scheduling (daemon_jobs.cpp), workflow execution (daemon_workflow.cpp) and governance (daemon_governance.cpp). Not part of the public API.
 
+#include "sub0squad/work_findings.hpp"
+#include "sub0squad/workflow_jobs.hpp"
 #include "sub0squad/daemon.hpp"
 
 #include "json_util.hpp"
@@ -264,6 +266,10 @@ struct Daemon::Impl
     /// A loop-core workflow's ledger in memory (loop-core.md 5.9): loaded from its store the first time it is asked for, with a record written for every finished job
     /// that has none. The vector stays where it is while the workflow runs; callers use it at once, never across a call that can add a record.
     [[nodiscard]] std::vector<LedgerRecord>& ledgerCache(const WorkflowRecord& wf);
+    /// How the work of `wf` stands with its findings, told up to the journal's last record (work_findings.hpp); told again only when the journal has grown.
+    [[nodiscard]] const WorkStanding& standingOf(const WorkflowRecord& wf);
+    struct ToldWork { std::uint64_t upTo = 0; WorkStanding standing; };
+    std::map<std::string, ToldWork> wfStandings;   ///< by workflow id; dropped when the workflow is no longer running
     std::map<std::string, std::vector<LedgerRecord>> wfLedgers;   ///< by workflow id; dropped when the workflow is no longer running
     void executeWorkflowAction(const std::string& wfId, const WorkflowAction& a);
     void advanceWorkflows();

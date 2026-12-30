@@ -719,7 +719,7 @@ int main()
             put(passDir(d, 1) / "out" / "calc/engine.py", whole);
             put(passDir(d, 1) / "review.json", before);
         }
-        {   // why a pass was sent back is told to whoever reviews it or a later one, not an earlier (calc-haiku-full-21: the reviewer asked for the disputed line back)
+        {   // why a pass was sent back is told to whoever reviews it (calc-haiku-full-21: the reviewer asked for the disputed line back)
             const std::string before = slurp(passDir(d, 1) / "review.json");
             const auto promptOf = [&] {
                 fake::Engine engine({{good}});
@@ -727,11 +727,10 @@ int main()
                 const auto rq = engine.requests();
                 return rq.empty() ? std::string{} : rq[0].last();
             };
-            recorded::put(passDir(d, 2) / "dispute.txt", "a later pass\n");
             CHECK(!has(promptOf(), "# Why this work was changed"));
-            recorded::put(passDir(d, 1) / "dispute.txt", "no one can type 1,5 there\n");
+            recorded::ask(d, kItem, "no one can type 1,5 there\n");
             const std::string told = promptOf();
-            CHECK(has(told, "# Why this work was changed\nPass 1 of this work was sent back") && has(told, "no one can type 1,5 there"));
+            CHECK(has(told, "# Why this work was changed\nThis work was sent back") && has(told, "no one can type 1,5 there"));
             put(passDir(d, 1) / "review.json", before);
         }
         {   // a malformed reply is sent back once, with the reason, and then the review is written

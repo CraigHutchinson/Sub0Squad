@@ -104,7 +104,7 @@ Jobs: **I** identity, **O** open or closed, **R** routing, **D** dispute or over
 
 As built, the desk is the store half and each process tells it in its own words (`plan_findings` for the plan review): `begin` and `conclude` a **session** (one piece of work on one text, whose
 findings belong together), `raise`, `tell`, `find`, `all`. Every entry has a **cause**, the name of the step that told it (`r2/answer/F1`): a step on record is not told again, so a job that is run again
-repeats its steps without asking whether they were done. `Asked`, `shownTo` and `gaps` become the desk's own when the second process needs them (stage 5); until then they would have one caller.
+repeats its steps without asking whether they were done. `Asked`, `shownTo` and `gaps` stayed with the plan review: the work's desk is told from the run's history, not from replies, and needs none of them.
 
 - **Written before it is acted on.** An entry is a store item in the writer's own segment, by `putItem`; opening the desk folds them. A restart knows what is open, who was asked and who refused.
 - **A reply is kept before it is told.** The last review's reply is a fact of the session until its round is recorded, so a job stopped half way through its findings does not pay for it again.
@@ -160,7 +160,7 @@ Each is one merge that deletes the path it replaces. All proofs are offline.
 | 2. Desk, plan review live (**built**) | `finding_desk`, `finding_reply`, `finding_route` for plans; one round loop for review, polish re-review and the document planner; resume from the latest plan revision and the desk | `stillOpen`, `nameFindings`, `Overruled`, `overruledBy`, `topics`, `issueKeyOf`, the `disputes` and `refusedRevisions` closures, plan items on `issues`, two of the three loops, `--plan-review-strictness` | `test_module_planner` fixtures; **the scripted planner killed after every entry in turn: same final desk and plan**; the swap as a fixture, one author asked |
 | 3. Convergence (**built**) | the `findings` settings below: edits, carry, the churn stop, what later rounds read, smaller parts; carried findings reach author and tester; author requests through `compose()` with the duplicate guard; `replay plan`; a prior finding is put to one part of a review, which shows what it is about | the hand-built author request; asking a wiring part of everything. `blockerFocus`, `sinceBest >= 4` and the settled-topic count of 6 are the control arm of B: they act under `carry=none` alone and go with it | scripted: a localised blocker is carried, one across modules holds the plan; an edit touches only its words; a carrying planner killed after every entry; the replayed run unchanged |
 | 4. Harness checks of a plan (**built**) | `PlanProblem`; type `plan-check`; the planner's side loops go through the desk (`plan_check_desk`), as named passes of one session that begins with the authors | `modulesNaming`, `planCheckSubject`, `disputedCalls`, `prevFaults`, `sentStatic` | an oversized pair names both cards as data; each check's items and what it is over; the planner killed after every entry of the side loops, with a review and without |
-| 5. Delegation | failing tests, concerns, requests ([findings, phase 2](findings.md#6-phases)) | both kinds of `dispute.txt`, `concernsNaming`, `settleRequests`, `reviseTried`, `testsRewritten`, `sentBack`, the `gaps.json` scans | scripted loops of runs 17, 18 and 20; golden action logs; the kill test |
+| 5. Delegation (**built**) | failing tests, concerns, requests ([findings, phase 2](findings.md#6-phases)): `work_findings` tells the run's desk its history as it goes, by the table the replay uses, before every step of the engine | both kinds of `dispute.txt`, `concernsNaming`, `settleRequests`, `reviseTried`, `testsRewritten`, `sentBack`, the `gaps.json` scans, the inbox proposals made of concerns | scripted loops; golden action logs; `test_work_findings`: told step by step, all at once, or killed after any entry, the desk is the same |
 | 6. Node review, enhancement | findings phase 3; carried findings closed by id | `review-settled.json`, `findingOwner`, `fixOwner`, the `Enhancement` lists | loop scripts; replay of run 22 |
 | 7. Validation, gate rules | findings phase 5; `JudgedShots` keeps its content rule and loses its store | `issues/val-*`, `issues/visual-*`, `visual-findings.txt`, `trialsOf` | validator fixtures; the corpus replay |
 | 8. Show and sweep | findings phase 6: one history view, the report from `gaps()` | leftover layers and words | portal tests; a search for each deleted name |
@@ -221,6 +221,19 @@ Scores are judgement, 1 to 5: convergence x3, risk to quality x3 (5 is safe), co
 | When the session of a plan begins | **At its first review**: what was found while the cards were written has no record. **At the first card**, marked as authoring until a review begins | The latter. A job stopped while authoring asks nobody twice; `--resume-held` still needs a review |
 | Whose a stub is that no card lists | **The entry module's** once a plan is taken up again (as before): the wrong author was asked. **On record** | On record, as a fact of the session (found by the kill test) |
 
+### Decided while building stage 5
+
+| Question | Options weighed | Taken |
+|---|---|---|
+| How the live run tells the desk | **At each hand-off, in the code that makes it**: a second set of rules beside the replay's, and what is told is lost with a daemon killed between the act and the telling. **The replay itself, over the run's history, before each step of the engine**: one table of rules; each entry named by its cause, so telling again adds only what is new | The latter. `replay findings` on a finished run and the live desk cannot disagree |
+| When a test's author may be asked again | **Twice at most** (as before, by counting decisions). **By the finding's grounds** (`mayAsk`) | By grounds. Tests written again that fail in the same way with the same values are not sent back again: the ladder goes on to the contract's owner. A rewritten card is new ground, so its tests' author is asked once more after it |
+| Tests sent back where no failing test is on record (a gate that ran none, a job that ended without a verdict) | **Nothing to hand over**: the author is told nothing. **A `direction`**: who asks, and what for | A `direction`, once a node |
+| Concerns of a worker | **An inbox proposal each** (as before): nobody had to answer it, and the harness closed it when the node was accepted. **A finding** | A finding; the owner's inbox holds what waits for the owner |
+| A question whose node was accepted | **Closed by the harness** (as before: 21 of 27 closed on no evidence). **Open until somebody answers** | Open, and named when the run ends |
+| Accepted parts told of an enhancement of what they use | **A note to each consumer** (as before). **Nothing until the tests are written** | Nothing: they face the new tests, and are asked only if they fail them |
+| Order of a run's records | **By their time, ties included**: a verdict written in the second of a send-back was told before or after it, by when one looked. **A verdict of that very second waits for its job's end** | The latter: a run told as it goes and one read when it is over give one history |
+| `Judgement::settles`, `findingOwner` and `fixOwner`, arbitration of a node's review | **Now**; **with the node review** | With stage 6, which moves the findings they are about |
+
 ### Experiments
 
 **The arm switch.** `replay plan DIR --set findings.X=Y [--rounds N]` copies a run's planning to `DIR/replays/plan-<setting>-<time>` (or `--out`), takes the copy back to where review round 1 had
@@ -251,6 +264,9 @@ tennis-haiku-full-2 and -3), so the first step of A, C and E is three new large 
 | **B** | `process add carry-none --from full-polish` and `process add carry-localised --from full-polish --set findings.carry=localised`; the same task under each. For the plan alone: `replay plan RUN --set findings.carry=none --rounds 5` against `=localised` | the run's outcome; passes per accepted item; `carried-finding:` among the deficiencies of its accepted nodes | more runs reach an accepted product, and passes per item are no more in two pairs |
 | **C** | `replay plan RUN --set findings.review=whole --rounds 3` against `=changed`, both with A's winner set too | review cost of the copy's calls over findings closed. Guard: blocking findings of the last whole review on words an earlier round's plan had (`churn`) | cheaper a closed finding in all three, and the last review finds no more old faults in two |
 | **E** | `replay plan RUN --set findings.parts=full --rounds 3` against `=small`. The first review is what the setting is for, so also plan the same task twice, one process copy an arm | findings after round 1 on old words. Guard: review cost | fewer late ones in all three, for no more than a quarter more review cost |
+
+**D** needs whole runs: `process add ids-on --from full-polish --set findings.showIds=on`, and the same task under `full-polish` and under `ids-on`. Read `replay findings RUN`: the repeats a matter. Adopt
+provisionally when they fall in all three pairs, with no worse a first-pass acceptance and no more than a tenth more prompt tokens in two.
 
 `--set` says the arm whole: a setting not named is at its default, whatever the run had. The cost column above is an estimate, for Haiku; no arm has been run.
 

@@ -24,10 +24,8 @@ void Daemon::Impl::applyGuidance(const WorkflowRecord& wf, const std::vector<std
     for (const auto& id : items) {
         const WorkItem* it = wf.plan->find(id);
         if (!it || workOf(*it) == Work::compose) continue;
-        std::error_code ec;
-        std::filesystem::create_directories(WorkflowLayout{sandbox}.nodeDir(id), ec);
-        handOver(sandbox, artefact::dispute, {id}, source + " about your work:\n" + text + "\nTake it into account and keep what already works.\n");
-        // What the owner said holds for every later pass, not only the next one: the dispute is consumed once, this stays on the node's card.
+        // The desk hands the words themselves to the node (work_findings.hpp). What the owner said holds for every later pass, not only the next one: it is on
+        // the node's card from here.
         if (source.ends_with("the owner")) {
             const std::string before = readArtefact(sandbox, artefact::ownerRequirements, {id});
             if (before.find(text) == std::string::npos) handOver(sandbox, artefact::ownerRequirements, {id}, before + text + "\n");
@@ -35,10 +33,7 @@ void Daemon::Impl::applyGuidance(const WorkflowRecord& wf, const std::vector<std
         if (voidAccepted && !readArtefact(sandbox, artefact::acceptance, {id}).empty()) {
             int attempt = 1;
             for (const auto& j : store.jobs()) if (j.spec.workflow == wf.id && j.spec.item == id) attempt = std::max<int>(attempt, static_cast<int>(j.spec.attempt));
-            json::Writer w;
-            w.beginObject().kv("action", "disputed").key("reasons").beginArray().str(redoneReason(source, id)).endArray()
-                .key("inputs").beginObject().kv("item", id).kv("attempt", attempt).endObject().endObject();
-            record("workflowDecision", wfbody::decision(wf.id, id, attempt, "disputed", "local", w.take()));
+            record("workflowDecision", wfbody::decision(wf.id, id, attempt, "disputed", "local", disputedDecision(id, attempt, redoneReason(source, id))));
         }
     }
 }

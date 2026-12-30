@@ -109,8 +109,6 @@ inline constexpr NotMounted kNotMounted[] = {
     {artefact::scope.kind, "given to a reviewer by the process's scope setting, which a read would go round"},
     {artefact::contract.kind, "what was decided is in the card"},
     {artefact::enhancement.kind, "kept for later: no part of the work in hand"},
-    {artefact::dispute.kind, "given whole to the pass it waits for"},
-    {artefact::disputeGiven.kind, "given whole to its pass, and to those who judge it"},
     {artefact::repairGuidance.kind, "given whole to the pass it is for"},
     {artefact::strategy.kind, "how the harness goes on with a node, not what the node must do"},
 };

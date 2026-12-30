@@ -14,6 +14,7 @@
 // Throughput by default: sections run side by side up to the idle slots (planParallel); one at a time needs a stated reason; memory pressure sheds forks.
 #include "job_args.hpp"
 #include "file_util.hpp"
+#include "sub0squad/work_findings.hpp"
 #include "sub0squad/run_record.hpp"
 #include "sub0squad/run_artefacts.hpp"
 #include "sub0squad/verdict.hpp"
@@ -464,9 +465,9 @@ ForkResult runCanvasFork(const ForkOptions& o)
     const std::set<std::string> allowed(item.files.begin(), item.files.end());
     pinAccepted(*plan, item, o.attempt, o.dir);
     long testCount = 0;
-    const std::string disputeText = agent::takeDispute(o.dir, o.itemId, o.attempt).text;
+    const std::string disputeText = askedOf(o.dir, o.itemId).text;
     const std::string findings = agent::reviewFindingsFor(o.dir, o.itemId, o.attempt);
-    const std::string card = (disputeText.empty() ? std::string{} : disputeText + "\n") + (findings.empty() ? std::string{} : findings + "\n") + buildCard(o.dir, *plan, item, o.itemId, "baseline", testCount, windowRoom(o.engine.contextTokens, 2));
+    const std::string card = (disputeText.empty() ? std::string{} : disputeText + "\n") + (findings.empty() ? std::string{} : findings + "\n") + buildCard(o.dir, *plan, item, o.itemId, "baseline", testCount, windowRoom(o.engine.contextTokens, 2), nullptr, o.asks);
     const fs::path storeDir = o.dir / "store";
     const std::string docName = o.dir.filename().string();
     // Every engine call of the attempt, whichever section makes it, is made and recorded one way: a killed attempt's paid replies are given again.

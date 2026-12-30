@@ -352,9 +352,9 @@ int main()
         CHECK(accept(c.dir, c.tests, {{c.file, replaced(c.text(), "// ", "//  ")}}, c.tests).has_value());
         c.finish(back, JobState::succeeded);
         c.finish(c.only(c.sim.step()), JobState::succeeded);
-        const auto open = [&] {
-            const auto& asked = c.sim.wfs.find("w-000001")->requests;
-            return std::ranges::any_of(asked, [&](const RequestRecord& r) { return r.detail.contains("test 19") && r.status == "open"; });
+        const auto open = [&] {   // the matter the developer raised
+            const auto desk = FindingDesk::read(c.dir, kWorkDesk);
+            return desk && std::ranges::any_of(desk->all(), [&](const FindingRecord& r) { return isOpen(r) && std::ranges::any_of(r.marks, [&](const Mark& m) { return m.kind == MarkKind::test && m.value.starts_with(c.file); }); });
         };
         acts = c.sim.step();
         CHECK(open());   // written again and accepted: that says nothing of the check
@@ -378,7 +378,7 @@ int main()
     {   // ... but one a judge held the cards to ask for, and its author stands by, stays: the failure is the product's, and the ladder goes on
         Case c{"20-dev-app-shell"};
         (void)c.only(c.firstFailure());
-        const auto trial = [&] { return trialOf(c.dir, c.plan, c.plan.items[1], 2, {1}); };
+        const auto trial = [&] { return trialOf(c.dir, c.plan, c.plan.items[1], 2, {.mayAsk = false, .returned = {c.failing()[0].id}, .aside = {}}); };
         for (const char* record : {"verdict.json", "gate.txt"}) recorded::put(c.dir / "nodes" / c.dev / "pass-2" / record, slurp(c.from / record));
         CHECK_EQ(trial().aside.size(), 1u);
         CHECK_EQ(c.judge({{reply({{"product", "runs no module", ""}})}}), 0);
@@ -401,9 +401,9 @@ int main()
         CHECK(ofKind(acts, Kind::setAside) == 1 && started(acts, "gate") == 1 && started(acts, "agent") == 0 && ofKind(acts, Kind::recordDecision) == 0);
         c.finish(c.only(acts), JobState::succeeded);
         CHECK(skipped(c));
+        (void)c.sim.step();
         const auto gaps = openGaps(c.dir, c.plan, c.dev);
         CHECK(gaps.size() == 1 && gaps[0].why == "it asks what nobody can do");
-        (void)c.sim.step();
         CHECK_EQ(itemStatuses(*c.sim.wfs.find("w-000001"), c.sim.jobs)[1].attempts, 1);
     }
     {   // the judge's own correction that still asks it is set aside too, and is not put to another
@@ -453,7 +453,7 @@ int main()
         (void)c.only(applied);
         CHECK(slurp(c.dir / "nodes" / c.tests / "pass-1" / "out" / c.file).contains("'1e'") && c.text() == recordedTests);
         record(2);
-        const Trial back = trialOf(c.dir, c.plan, tests, 2, {});
+        const Trial back = trialOf(c.dir, c.plan, tests, 2);
         CHECK(back.aside.size() == 1 && back.unjudged.empty());
         if (!back.aside.empty()) (void)applySetAside(c.dir, c.tests, c.tests, 2, setAsideJson({back.aside[0].second}));
         CHECK(testNamed(slurp(c.dir / "nodes" / c.tests / "pass-2" / "out" / c.file), c.failing()[0].title)->skipped);

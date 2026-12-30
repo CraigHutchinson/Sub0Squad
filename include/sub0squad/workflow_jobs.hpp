@@ -84,6 +84,10 @@ struct NodeView
 /// restored since. The one reading of the two, for the node's view and for the loop's stricter one.
 struct Disputed { int at = 0; bool restored = false; };
 [[nodiscard]] Disputed disputedOf(const WorkflowRecord& wf, const std::string& item);
+/// The body of a `disputed` decision: `item` is to do its work again after pass `pass`. `from`: the node whose failure sends it back, "" for somebody's guidance;
+/// `note`: what its author is told beside that failure; `gate`: the gate job that found the fault, when one did. Whoever is asked reads it from the desk
+/// (work_findings.hpp), which is told of this decision and of nothing else.
+[[nodiscard]] std::string disputedDecision(const std::string& item, int pass, const std::string& reason, const std::string& from = {}, const std::string& note = {}, const std::string& gate = {});
 [[nodiscard]] NodeView viewOf(const WorkItem& item, const Mine& mine, const WorkflowRecord& wf);
 /// A node's state as the status output and the predicates read it: accepted | running | failed | pending.
 [[nodiscard]] const char* stateOf(const NodeView& view, const WorkflowRecord& wf);

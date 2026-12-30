@@ -1,3 +1,4 @@
+#include "sub0squad/work_findings.hpp"
 #include "sub0squad/harness_diagnostics.hpp"
 #include "context_desk.hpp"
 #include "sub0squad/gate_records.hpp"
@@ -87,7 +88,7 @@ static int llmAgent(const std::vector<std::string>& args)
     std::ostringstream card;
     card << buildCard(dir, *plan, *item, itemId, treatment, testCount, windowRoom(engine->contextTokens, 2));
     std::string feedback;
-    const auto [disputeText, sentBackNow] = takeDispute(dir, itemId, attempt);   // guidance for this item (a disputed test, a send-down, the manager)
+    const auto [disputeText, sentBackNow] = askedOf(dir, itemId);   // a disputed test, a send-down, somebody's guidance
     // Whatever this node's files looked like at their best is handed back, with the failure text, whether this is a retry, a redo after guidance, or the first
     // attempt of a part whose parent already tried. Edits then apply to these drafts.
     EarlierDraft earlier = earlierDraft(dir, *item, itemId, attempt);

@@ -163,14 +163,14 @@ int main()
         fs::create_directories(blocked / "plan.json" / "x");
         CHECK(!writeArtefact(blocked, artefact::plan, {}, "{}", "daemon").has_value() && !RunArtefacts::load(blocked).latest(artefact::plan, {}));
         // Taken back: none in force, its copy gone, what it said still in its history; the next text is a further revision.
-        CHECK(writeArtefact(run, artefact::dispute, {"app"}, "test 3 is wrong", "daemon").has_value());
-        CHECK(withdrawArtefact(run, artefact::dispute, {"app"}, "worker", "given to pass 2").has_value());
-        CHECK(readArtefact(run, artefact::dispute, {"app"}).empty() && !fs::exists(run / artefactPath(artefact::dispute, {"app"})));
-        CHECK(withdrawArtefact(run, artefact::dispute, {"app"}, "worker", "again").has_value());   // nothing to take back
-        CHECK(*writeArtefact(run, artefact::dispute, {"app"}, "test 3 is wrong", "daemon") == "guidance/app/dispute@r3");
-        const auto disputes = RunArtefacts::load(run, "app").history(artefact::dispute, {"app"});
+        CHECK(writeArtefact(run, artefact::ownerRequirements, {"app"}, "test 3 is wrong", "daemon").has_value());
+        CHECK(withdrawArtefact(run, artefact::ownerRequirements, {"app"}, "worker", "given to pass 2").has_value());
+        CHECK(readArtefact(run, artefact::ownerRequirements, {"app"}).empty() && !fs::exists(run / artefactPath(artefact::ownerRequirements, {"app"})));
+        CHECK(withdrawArtefact(run, artefact::ownerRequirements, {"app"}, "worker", "again").has_value());   // nothing to take back
+        CHECK(*writeArtefact(run, artefact::ownerRequirements, {"app"}, "test 3 is wrong", "daemon") == "guidance/app/owner-requirements@r3");
+        const auto disputes = RunArtefacts::load(run, "app").history(artefact::ownerRequirements, {"app"});
         CHECK(disputes.size() == 3 && disputes[0].text == "test 3 is wrong" && disputes[1].withdrawn);
-        CHECK(RunArtefacts::load(run).store().item("guidance/app/dispute@r2")->lastTransition->reason == "given to pass 2");
+        CHECK(RunArtefacts::load(run).store().item("guidance/app/owner-requirements@r2")->lastTransition->reason == "given to pass 2");
         // A node begun again: its passes' findings are history, what the owner said of it stands, another node's are its own.
         for (const int pass : {1, 2}) CHECK(writeArtefact(run, artefact::gateText, {"app", pass}, "GATE FAIL", "gate").has_value());
         CHECK(writeArtefact(run, artefact::gateText, {"dev-app", 1}, "GATE PASS", "gate").has_value());

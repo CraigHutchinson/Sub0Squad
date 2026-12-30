@@ -1,9 +1,9 @@
 57 statements by models: 45 matters, 12 repeats; 10 more of kinds no type covers yet
 0 more matters only a gate raised
 11 hand-offs: 8 came back, 4 of them from a holder that had it before
-13 turns within a loop (work tried again, findings taken, cards revised): 0 with nothing changed since the last answer
+19 turns within a loop (work tried again, findings taken, cards revised): 0 with nothing changed since the last answer
 6 requests answered: 4 closed by the harness with no evidence
-21 matters that ask for work are open at the end, 0 of them with nobody left to ask
+27 matters that ask for work are open at the end, 0 of them with nobody left to ask
 3 were closed on evidence: review 3; 0 are ruled on and wait for it
 
 The first hand-off each invariant refuses, by finding:
@@ -36,7 +36,7 @@ Matters raised again or handed on:
   F77 review [verified] no passing test checks that index.html has exactly one script element, of type module with src src/app-main.js, and no src or href pointing to another origin; add a test that reads the page's script elements.
     said s38 dev-app-main/p5 reviewer
     asked test-app-main/p2 tests-author:test-app-main (enhancement)
-  F107 review [open] Where: tests/app-main.test.mjs, test "a zero divisor shows the divide hint before divide is pressed"; index.html, `#divide-hint` (hidden by default).
+  F116 review [open] Where: tests/app-main.test.mjs, test "a zero divisor shows the divide hint before divide is pressed"; index.html, `#divide-hint` (hidden by default).
     said s49 dev-app-main/p8 author
     asked test-app-main/p4 tests-author:test-app-main (enhancement)
 

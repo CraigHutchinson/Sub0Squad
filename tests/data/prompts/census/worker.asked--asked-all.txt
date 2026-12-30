@@ -1,0 +1,6 @@
+@@by@@ about your work:
+@@note@@
+Take it into account and keep what already works.
+The matters above, by their ids. Where one is not yours to put right, say so in a CONCERN that names its id and why:
+- @@one@@
+- @@two@@

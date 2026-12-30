@@ -1,9 +1,9 @@
 62 statements by models: 60 matters, 2 repeats; 2 more of kinds no type covers yet
 5 more matters only a gate raised
 12 hand-offs: 2 came back, 0 of them from a holder that had it before
-17 turns within a loop (work tried again, findings taken, cards revised): 0 with nothing changed since the last answer
+22 turns within a loop (work tried again, findings taken, cards revised): 0 with nothing changed since the last answer
 4 requests answered: 2 closed by the harness with no evidence
-30 matters that ask for work are open at the end, 0 of them with nobody left to ask
+35 matters that ask for work are open at the end, 0 of them with nobody left to ask
 5 were closed on evidence: failing-test 3, review 2; 2 are ruled on and wait for it
 
 The first hand-off each invariant refuses, by finding:
@@ -30,16 +30,16 @@ Matters raised again or handed on:
   F68 review [open] the operator-button Escape test asserts focus with a tautology and never checks that focus is on an operator button before Escape
     said s42 dev-app-entry/p2 reviewer
     asked test-app-entry/p1 tests-author:test-app-entry (enhancement)
-  F85 failing-test [open] "Tab from the first number reaches the second number" fails: not true within 3000 ms: () => document.activeElement?.id === 'first-number' | the page: /index.html; page errors: none; console: nothing; scripts loaded: /src/app-entry.js, /src/app-fields.js, /src/app-operators.js, /src/app-result.js, /src/app-arithmetic.js
+  F87 failing-test [open] "Tab from the first number reaches the second number" fails: not true within 3000 ms: () => document.activeElement?.id === 'first-number' | the page: /index.html; page errors: none; console: nothing; scripts loaded: /src/app-entry.js, /src/app-fields.js, /src/app-operators.js, /src/app-result.js, /src/app-arithmetic.js
     asked dev-app-page/p3 referee (judged), came back
     asked dev-app-page/p5 tests-author:test-app-page (tests sent back)
-  F87 failing-test [open] "first number focus outline is at least 3px and 3:1 in light" fails: not true within 3000 ms: () => document.activeElement?.id === 'first-number' | the page: /index.html; page errors: none; console: nothing; scripts loaded: /src/app-entry.js, /src/app-fields.js, /src/app-operators.js, /src/app-result.js, /src/app-arithmetic.js
+  F89 failing-test [open] "first number focus outline is at least 3px and 3:1 in light" fails: not true within 3000 ms: () => document.activeElement?.id === 'first-number' | the page: /index.html; page errors: none; console: nothing; scripts loaded: /src/app-entry.js, /src/app-fields.js, /src/app-operators.js, /src/app-result.js, /src/app-arithmetic.js
     asked dev-app-page/p3 referee (judged), came back
     asked dev-app-page/p5 tests-author:test-app-page (tests sent back)
-  F91 review [done] Where: index.html, field layout. Why: the contract's markup has no wrapper around each field, but the `.fields` grid needs the label and message to sit in the same row as the input, beside the toggle. Without a wrapper, those items would auto-place outside the two named rows. Proposal: I wrap each label, input and message in `div.field` (data-field=first|second), which takes the grid area, and the toggle sits beside it. The input is therefore no longer a direct grid item. The DOM order, ids and attributes are unchanged. The planner should confirm this, or add the wrapper to the contract.
+  F93 review [done] Where: index.html, field layout. Why: the contract's markup has no wrapper around each field, but the `.fields` grid needs the label and message to sit in the same row as the input, beside the toggle. Without a wrapper, those items would auto-place outside the two named rows. Proposal: I wrap each label, input and message in `div.field` (data-field=first|second), which takes the grid area, and the toggle sits beside it. The input is therefore no longer a direct grid item. The DOM order, ids and attributes are unchanged. The planner should confirm this, or add the wrapper to the contract.
     said s53 dev-app-page/p1 author
     asked dev-app-page/p1 contract-owner:dev-app-page (question)
-  F99 review [done] Where: index.html, body layout. The contract asks for a centred body (flex, min-height 100vh). The layout test requires the toggles and operator buttons to stay in place when the result line grows from 3rem to 8rem. With vertical centring, the card grows upward by half the growth, so every box above the result line moves. I have kept the horizontal centring and top-aligned the card, so the boxes stay still. Proposal: the planner confirms that vertical centring is dropped, or that the result line's height is fixed.
+  F101 review [done] Where: index.html, body layout. The contract asks for a centred body (flex, min-height 100vh). The layout test requires the toggles and operator buttons to stay in place when the result line grows from 3rem to 8rem. With vertical centring, the card grows upward by half the growth, so every box above the result line moves. I have kept the horizontal centring and top-aligned the card, so the boxes stay still. Proposal: the planner confirms that vertical centring is dropped, or that the result line's height is fixed.
     said s54 dev-app-page/p3 author
     asked dev-app-page/p3 contract-owner:dev-app-page (question)
 
@@ -50,5 +50,5 @@ Possibly the same (alike in words, not joined):
   F50 (r7): possibly F12
   F51 (r7): possibly F50
   F58 (dev-app-operators/p1): possibly F56
-  F80 (test-app-page/p2): possibly F74
-  F82 (test-app-page/p3): possibly F74
+  F82 (test-app-page/p2): possibly F74
+  F85 (test-app-page/p3): possibly F74

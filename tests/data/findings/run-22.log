@@ -1,9 +1,9 @@
 70 statements by models: 57 matters, 13 repeats; 1 more of kinds no type covers yet
 2 more matters only a gate raised
 5 hand-offs: 0 came back, 0 of them from a holder that had it before
-5 turns within a loop (work tried again, findings taken, cards revised): 1 with nothing changed since the last answer
+8 turns within a loop (work tried again, findings taken, cards revised): 1 with nothing changed since the last answer
 0 requests answered: 0 closed by the harness with no evidence
-22 matters that ask for work are open at the end, 0 of them with nobody left to ask
+25 matters that ask for work are open at the end, 0 of them with nobody left to ask
 4 were closed on evidence: failing-test 3, review 1; 0 are ruled on and wait for it
 
 The first hand-off each invariant refuses, by finding:
@@ -70,7 +70,7 @@ Possibly the same (alike in words, not joined):
   F59 (dev-app-page/p1): possibly F55
   F60 (dev-app-page/p1): possibly F53
   F72 (dev-app-page/p1): possibly F71
-  F80 (dev-app-operands/p3): possibly F32
-  F83 (dev-app-page-view/p2): possibly F55
-  F84 (dev-app-page-view/p2): possibly F36
-  F89 (dev-app-page/p2): possibly F85
+  F87 (dev-app-operands/p3): possibly F32
+  F91 (dev-app-page-view/p2): possibly F55
+  F92 (dev-app-page-view/p2): possibly F36
+  F98 (dev-app-page/p2): possibly F93

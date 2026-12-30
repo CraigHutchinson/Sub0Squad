@@ -90,7 +90,7 @@ int main()
         acceptTests(d, withCase(tests, "test_wrong_expectation", "self.assertEqual(1, 2)"));
         failedAttempt(d, 1, right);
         acceptTests(d, tests);
-        recorded::put(d / "nodes" / kItem / "dispute.txt", "Name the error in the message.\n");
+        recorded::ask(d, kItem, "Name the error in the message.\n");
         fake::Engine engine({{fileBlock(right)}});
         CHECK_EQ(runLlmAgent(agentArgs(d, engine, 2)), 0);
         const auto rq = engine.requests();

@@ -66,10 +66,6 @@ bool recordConcerns(const std::filesystem::path& workflowDir, const std::string&
 /// The concerns recorded in `concernsMd` (recordConcerns's text), in the order raised, each kind and text once: one raised again in the same words is left out.
 [[nodiscard]] std::vector<Concern> recordedConcerns(std::string_view concernsMd);
 
-/// The concerns recorded in `concernsMd` (recordConcerns's text) that name any of `names` (a file, by its path or its own name, or an item id), each whole
-/// with its heading, in the order raised; a concern raised again in the same words is given once. Empty when none does.
-[[nodiscard]] std::string concernsNaming(std::string_view concernsMd, const std::vector<std::string>& names);
-
 /// `recordedConcerns` as the lines whoever builds on the work reads: `- <kind>: <text>`; "" when there are none.
 [[nodiscard]] std::string concernList(std::string_view concernsMd);
 

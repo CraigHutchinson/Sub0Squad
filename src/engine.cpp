@@ -53,7 +53,7 @@ std::expected<EngineProfile, std::string> EngineProfile::parse(const std::string
     p.name = text.substr(0, eq);
     std::string rest = text.substr(eq + 1);
     std::size_t pos = 0;
-    bool first = true;
+    bool first = true, window = false;
     while (pos <= rest.size()) {
         const auto comma = rest.find(',', pos);
         const std::string part = rest.substr(pos, comma == std::string::npos ? std::string::npos : comma - pos);
@@ -61,7 +61,7 @@ std::expected<EngineProfile, std::string> EngineProfile::parse(const std::string
         else {
             const auto e = part.find('=');
             const std::string k = part.substr(0, e), v = e == std::string::npos ? "" : part.substr(e + 1);
-            if (k == "model") p.model = v; else if (k == "kind") p.kind = v; else if (k == "ctx") p.contextTokens = std::atoi(v.c_str());
+            if (k == "model") p.model = v; else if (k == "kind") p.kind = v; else if (k == "ctx") { p.contextTokens = std::atoi(v.c_str()); window = true; }
             else if (k == "slots") p.maxConcurrent = std::atoi(v.c_str()); else if (k == "thinking") p.thinking = v == "1" || v == "true";
             else if (k == "temp") p.temperature = std::atof(v.c_str()); else if (k == "top_p") p.topP = std::atof(v.c_str()); else if (k == "top_k") p.topK = std::atoi(v.c_str());
             else if (k == "presence") p.presencePenalty = std::atof(v.c_str()); else if (k == "min_p") p.minP = std::atof(v.c_str()); else if (k == "effort") p.reasoningEffort = v;
@@ -91,6 +91,7 @@ std::expected<EngineProfile, std::string> EngineProfile::parse(const std::string
     }
     if (p.isCli() && !std::filesystem::path{p.endpoint}.is_absolute()) return std::unexpected("CLI engines require an absolute executable path");
     if (!p.isCli() && p.endpoint.rfind("http://", 0) != 0) return std::unexpected("only http:// loopback endpoints are supported");
+    if (p.isCli() && !window) p.contextTokens = kHostedWindow;
     if (p.model.empty()) p.model = p.name;
     if (p.maxConcurrent < 1) p.maxConcurrent = 1;
     return p;

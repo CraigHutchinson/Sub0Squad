@@ -269,6 +269,8 @@ endforeach()
 sub0squad_add_test(test_loop_engine harnesses)
 target_compile_definitions(test_loop_engine PRIVATE SUB0SQUAD_TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/tests/data")
 # A check is on trial until some draft passes it (referee.hpp): the first gate failures of recorded runs, with scripted rulings.
+sub0squad_add_test(test_work_findings agents)
+target_compile_definitions(test_work_findings PRIVATE SUB0SQUAD_TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/tests/data")
 sub0squad_add_test(test_trial agents)
 target_compile_definitions(test_trial PRIVATE SUB0SQUAD_TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/tests/data")
 # The loop core through a real daemon (loop-core.md 12.7, 12.11, B1): crash and resume at stage grain, a lost job, a budget read from a rebuilt ledger.

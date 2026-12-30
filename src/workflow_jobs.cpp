@@ -1,4 +1,5 @@
 #include "job_args.hpp"
+#include "sub0squad/work_findings.hpp"
 #include "sub0squad/run_record.hpp"
 #include "sub0squad/run_artefacts.hpp"
 #include "sub0squad/plan_checks.hpp"
@@ -11,6 +12,7 @@
 
 #include "sub0squad/attempt_failure.hpp"
 #include "sub0squad/budget.hpp"
+#include "sub0squad/composer.hpp"
 #include "sub0squad/fixtures.hpp"
 #include "sub0squad/harness_diagnostics.hpp"
 #include "sub0squad/kit_snapshot.hpp"
@@ -106,7 +108,26 @@ Disputed disputedOf(const WorkflowRecord& wf, const std::string& item)
     return out;
 }
 
+std::string disputedDecision(const std::string& item, int pass, const std::string& reason, const std::string& from, const std::string& note, const std::string& gate)
+{
+    json::Writer w;
+    w.beginObject().kv("action", "disputed").key("reasons").beginArray().str(reason).endArray();
+    if (!note.empty()) w.kv("note", note);
+    w.key("inputs").beginObject().kv("item", item).kv("attempt", pass);
+    if (!from.empty()) w.kv("from", from);
+    if (!gate.empty()) w.kv("gate", gate);
+    w.endObject().endObject();
+    return w.take();
+}
+
 namespace {
+/// How the tests of `item` stand with their author, as far as the caller says.
+const TestsStanding& standingOf(const WorkflowSettings& st, const std::string& item)
+{
+    static const WorkStanding none;
+    return (st.work ? *st.work : none).of(item);
+}
+
 /// The request that asks the owner to judge `rule` for `node`: one title per rule and node, its attempt the pass that put the rule on trial.
 std::string trialTitle(const std::string& node, const std::string& rule) { return "Rule " + rule + " of the gate of '" + node + "' is disputed"; }
 
@@ -628,7 +649,8 @@ std::expected<JobSpec, std::string> agentJob(const WorkflowRecord& wf, WorkflowS
         for (const auto& file : it.files) prompt += "\n" + file;
         s.argv = {st.exe, s.tool, "--backend", claude ? "claude" : "adapter", claude ? "--claude-exe" : "--adapter-cmd",
                   engine->endpoint, "--workflow-dir", wf.spec.sandboxDir, "--item", it.id, "--attempt", std::to_string(attempt),
-                  "--model", engine->model, "--prompt", prompt, "--engine-name", engine->name};
+                  "--model", engine->model, "--prompt", prompt, "--engine-name", engine->name,
+                  "--prompt-tokens", std::to_string(std::max<std::size_t>(1, turnBudget(*engine, std::min(engine->replyTokens > 0 ? engine->replyTokens : kHostedReply, engine->contextTokens / 2))))};
         if (engine->leavesMachine()) s.argv.push_back("--off-machine");
         for (const auto& file : it.files) s.argv.insert(s.argv.end(), {"--allow-write", file});
         addContextArg(s, wf);
@@ -1015,16 +1037,10 @@ Held outsideReach(const NodeCtx& nc, const NodeView& v, int n, const JobRecord& 
             std::string why = fault.why + ". That is written only after '" + id + "' is done, so no test that grades '" + id + "' may need it";
             if (std::ranges::any_of(fault.files, [](const std::string& f) { return f.ends_with(".html"); }))
                 why += ": load what is tested into a document of the test's own (openPage({ html }))";
-            WorkflowAction send;
-            send.kind = WorkflowAction::Kind::writeDispute; send.item = tester->id; send.fromItem = id; send.attempt = n; send.note = why;
-            out.push_back(std::move(send));
             WorkflowAction rec;
             rec.kind = WorkflowAction::Kind::recordDecision;
             rec.item = tester->id; rec.attempt = pass; rec.decisionAction = "disputed";
-            json::Writer w;
-            w.beginObject().kv("action", "disputed").key("reasons").beginArray().str(why).endArray()
-                .key("inputs").beginObject().kv("item", tester->id).kv("attempt", pass).kv("gate", gate.id).endObject().endObject();
-            rec.decisionJson = w.take();
+            rec.decisionJson = disputedDecision(tester->id, pass, "the tests of '" + tester->id + "' need what is written after '" + id + "'", id, why, gate.id);
             out.push_back(std::move(rec));
             return Held::yes;
         }
@@ -1272,11 +1288,8 @@ bool onTrial(const WorkflowRecord& wf, const WorkflowSettings& st, const NodeRul
             return judgeAgain();
         }
     }
-    std::set<int> sentBack;
-    for (const DecisionRecord& d : wf.decisions)
-        if (d.item == v.item->id && (d.action == "reviseTests" || d.action == "sendBackTests")) sentBack.insert(d.attempt);
     const bool noJudge = judge || !hasJudge(wf, st, v.item->id, n);   // asked already, or there is none
-    const Trial trial = trialOf(wf.spec.sandboxDir, *wf.plan, *v.item, n, sentBack, noJudge);
+    const Trial trial = trialOf(wf.spec.sandboxDir, *wf.plan, *v.item, n, standingOf(st, v.item->id), noJudge);
     if (!trial.aside.empty()) { setAside(trial.aside, v.item->id, n, out); return judgeAgain(); }
     if (trial.unjudged.empty() || noJudge) return false;
     out.push_back(start(architectJob(wf, st, *v.item, n, "referee", rules.wall)));
@@ -1481,7 +1494,7 @@ void advanceLeaf(const NodeCtx& nc, const NodeView& v, std::vector<WorkflowActio
         // Two-way (docs/sessions/unified-workflow.md 3.9): a tester's failed attempt that asked for something is answered before any rung is spent. The
         // request is recorded, the planner's job answers it, and the part waits for that. Bounded: after kMaxRequests the ladder decides as ever.
         constexpr int kMaxRequests = 2;
-        // A developer's concern is answered too (GW25), unless it says the tests are wrong and names the test file: that goes to the tests (GW29), not to the planner.
+        // A developer's concern is answered too (GW25), unless it says the tests are wrong and names the test file: that goes to the tests (GW29), not to the planner. What else it raises is on the desk (work_findings.hpp).
         bool testsDisputed = false;
         if (role == "agent" && writesCode(workOf(*v.item)))
             for (const auto& depId : v.item->deps) if (const WorkItem* dep = plan.find(depId); dep && workOf(*dep) == Work::tests) testsDisputed = concernDisputesTests(latest->exitJson, dep->files, failingTestsIn(readArtefact(wf.spec.sandboxDir, artefact::verdict, {v.item->id, n})));
@@ -1508,22 +1521,6 @@ void advanceLeaf(const NodeCtx& nc, const NodeView& v, std::vector<WorkflowActio
                 out.push_back(std::move(rq));
                 out.push_back(start(architectJob(wf, st, *v.item, n + 1, "answer", rules.wall)));
                 return;
-            }
-        }
-        // GW25: a developer's concern reaches the owner of the test or card it is about. A failed attempt whose job reported concerns raises one non-blocking proposal in the inbox
-        // (scope: the item and what it depends on, the test's owner among them), once per attempt. It changes nothing in the ladder: it is a signal, not a rung.
-        if (failed && role == "agent" && workOf(*v.item) != Work::tests && rules.requests) {
-            const std::string raised = requestIn(latest->exitJson);
-            const bool already = std::any_of(wf.requests.begin(), wf.requests.end(), [&](const RequestRecord& r) { return r.kind == "proposal" && r.from == v.item->id && r.attempt == n; });
-            if (!raised.empty() && !already) {
-                WorkflowAction rq;
-                rq.kind = WorkflowAction::Kind::raiseRequest;
-                rq.request.kind = "proposal"; rq.request.from = v.item->id; rq.request.attempt = n; rq.request.blocking = false;
-                rq.request.scope = {v.item->id};
-                for (const auto& dep : v.item->deps) rq.request.scope.push_back(dep);
-                rq.request.title = "'" + v.item->id + "' attempt " + std::to_string(n) + " raised a concern";
-                rq.request.detail = raised.substr(0, 4000);
-                out.push_back(std::move(rq));
             }
         }
         if (!d && (failed || disputed)) {
@@ -1592,8 +1589,7 @@ void advanceLeaf(const NodeCtx& nc, const NodeView& v, std::vector<WorkflowActio
             for (const JobRecord* j : v.attempts) if (j->spec.tool == "llm-fork") ctx.forked = true;
             ctx.decomposeTried = v.decomposeTried;
             ctx.rearchitectTried = v.rearchitectTried;
-            const auto sentBack = std::ranges::count_if(wf.decisions, [&](const DecisionRecord& dd) { return dd.item == v.item->id && dd.action == "reviseTests" && dd.attempt > v.settledAt; });
-            ctx.reviseTried = sentBack > 0;
+            ctx.mayAskTests = standingOf(st, v.item->id).mayAsk;
             {   // Did any of this item's tests ever fail? Only gates that say so count; one that does not say leaves the ladder as it was.
                 bool reported = false, failedOnce = false;
                 for (const JobRecord* g : v.gates)
@@ -1614,12 +1610,6 @@ void advanceLeaf(const NodeCtx& nc, const NodeView& v, std::vector<WorkflowActio
             // Every failing test asks what nobody can do, and the trial could not put them right or aside: only their author can act on that.
             const auto planFault = role == "agent" ? planFaultOf(v) : std::nullopt;
             ctx.testsImpossible = planFault && planFault->check;
-            // Tests sent back once and rewritten (not put back as they were) are new tests: a fault a worker finds in them is heard too, once.
-            if ((ctx.concernDisputesTests || ctx.testsImpossible) && sentBack == 1) {
-                const Disputed redone = disputedOf(wf, tester->id);
-                ctx.testsRewritten = redone.at > 0 && !redone.restored &&
-                    std::ranges::any_of(views, [&](const NodeView& x) { return x.item->id == tester->id && x.accepted; });
-            }
             const std::array infrastructureMoves{Move::pauseHarness, Move::failoverProvider};
             const bool infrastructure = ctx.failureClass && !burnsTaskAttempt(*ctx.failureClass);
             std::vector<Move> testMoves = rules.moves;   // the only ones that help where no work of the item can
@@ -1809,10 +1799,9 @@ void advanceLeaf(const NodeCtx& nc, const NodeView& v, std::vector<WorkflowActio
                 case Action::reviseTests: {
                     const NodeView* tv = nullptr;
                     for (const auto& x : views) if (tester && x.item->id == tester->id) tv = &x;
-                    WorkflowAction w1; w1.kind = WorkflowAction::Kind::writeDispute; w1.item = tester->id; w1.fromItem = v.item->id; w1.attempt = n; w1.note = repairGuidance; out.push_back(std::move(w1));
                     WorkflowAction w2;
                     w2.kind = WorkflowAction::Kind::recordDecision; w2.item = tester->id; w2.attempt = tv ? tv->maxAttempt : 1; w2.decisionAction = "disputed";
-                    w2.decisionJson = "{\"action\":\"disputed\",\"reasons\":[\"the tests of '" + tester->id + "' are disputed by a failing attempt of '" + v.item->id + "'\"],\"inputs\":{\"item\":\"" + tester->id + "\",\"attempt\":" + std::to_string(w2.attempt) + "}}";
+                    w2.decisionJson = disputedDecision(tester->id, w2.attempt, "the tests of '" + tester->id + "' are disputed by a failing attempt of '" + v.item->id + "'", v.item->id, repairGuidance);
                     out.push_back(std::move(w2));
                     break;
                 }

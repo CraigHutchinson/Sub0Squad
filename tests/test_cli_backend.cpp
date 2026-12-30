@@ -390,7 +390,7 @@ int main(int argc, char** argv)
                   R"("items":[{"id":"core","title":"t","goal":"g","complexity":1,"card":{"context":"c","contract":"k","acceptance":["a"]},)"
                   R"("gate":{"tests":["tests/a.test.mjs"],"minTests":1},"files":["src/a.js"],"deps":[],"rev":1}]})");
         fs::create_directories(wfDir / "nodes" / "core");
-        recorded::put(wfDir / "nodes" / "core" / "dispute.txt", "DISPUTED-LINE");
+        recorded::ask(wfDir, "core", "DISPUTED-LINE");
         recorded::put(wfDir / "nodes" / "core" / "owner-requirements.txt", "OWNER-LINE");
 
         {
@@ -558,6 +558,42 @@ int main(int argc, char** argv)
             CHECK(brief != std::string::npos && stance != std::string::npos && card != std::string::npos && brief < stance && stance < card);
         }
 
+        {   // Tests larger than the room leave every module its exports with their signatures, and one request is told of no read it could make
+            // (emberwake-qwen-max-polish-3: 16 modules as a line count each, and three replies that were the read they were offered). The engine's window sizes the room.
+            const fs::path wf = wfDir / "large-tests";
+            std::string tests = "// the tests\\n", modules, deps;
+            for (int i = 0; i < 4000; ++i) tests += "// a line of a long test file " + std::to_string(i) + "\\n";
+            for (const char* id : {"ship", "world", "story"}) {
+                const std::string name{id};
+                modules += R"({"id":")" + name + R"(","title":"t","goal":"g","complexity":1,"card":{"context":"c","contract":"k","acceptance":["a"]},"gate":{"tests":["tests/a.test.mjs"],"minTests":1},"files":["src/)" + name + R"(.js"],"deps":[],"rev":1},)";
+                deps += (deps.empty() ? "\"" : ",\"") + name + "\"";
+            }
+            recorded::put(wf / "plan.json", R"({"schema":"plan-4","task":"T","kit":"web/app@1","project":"p","reasons":["r"],"scaffold":[],"given":[{"path":"tests/a.test.mjs","content":")" + tests + R"("}],"items":[)" + modules +
+                      R"({"id":"core","title":"t","goal":"g","complexity":1,"card":{"context":"c","contract":"k","acceptance":["a"]},"gate":{"tests":["tests/a.test.mjs"],"minTests":1},"files":["src/a.js"],"deps":[)" + deps + R"(],"rev":1}]})");
+            CHECK(Plan::fromJson(readArtefact(wf, artefact::plan, {})).has_value());
+            for (const std::string id : {"ship", "world", "story"}) {
+                std::string source;
+                for (const char* what : {"create", "step", "draw"}) source += "export function " + std::string{what} + "_" + id + "(state, seconds) {\n    const body = 'BODY';\n" + std::string(600, ' ') + "\n    return body;\n}\n";
+                CHECK(accept(wf, id, {{"src/" + id + ".js", source}}, id).has_value());
+            }
+            CHECK(snapshotKits(builtinKits(), wf).has_value());
+            const auto prompt = [&](std::vector<std::string> extra) {
+                sub0platform::ProcessSpec sp;
+                sp.argv = {exe, "cli-agent", "--backend", "adapter", "--adapter-cmd", pythonExe.string(), "--adapter-cmd", mockScript.string(), "--workflow-dir", wf.string(),
+                           "--item", "core", "--attempt", "1", "--model", "ok", "--prompt", "Implement a"};
+                sp.argv.insert(sp.argv.end(), extra.begin(), extra.end());
+                sp.stderrTo = sub0platform::Piped{};
+                sp.newSession = true;
+                const auto cap = sub0platform::runCaptured(sp, {.timeout = std::chrono::seconds{15}});
+                CHECK(cap.has_value() && cap->status.exited() && cap->status.code == 0);
+                return WorkerTask::fromJson(sub0platform::readFileText(wf / "nodes" / "core" / "pass-1" / "task.json")).value_or(WorkerTask{}).promptText;
+            };
+            const std::string tight = prompt({}), roomy = prompt({"--prompt-tokens", "107000"});
+            CHECK(tight.contains("a line of a long test file 3999") && !tight.contains("=== READ") && !tight.contains("BODY"));
+            for (const char* id : {"ship", "world", "story"})
+                for (const char* what : {"create", "step", "draw"}) CHECK(tight.contains(std::string{what} + "_" + id + "(state, seconds)"));
+            CHECK(roomy.contains("BODY") && !roomy.contains("folded to its shape"));
+        }
         {   // One view of the project, the gate's: the draft the failure is about as the current file, never the stub beside it, what the item is built with as
             // accepted, and nothing accepted that its gate does not use (calc-haiku-full-6).
             const fs::path wf = wfDir / "one-view";

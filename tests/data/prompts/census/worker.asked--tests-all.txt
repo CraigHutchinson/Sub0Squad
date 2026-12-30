@@ -1,0 +1,18 @@
+Item 'dev-a' is graded by your tests and failed them. Some of your tests may contradict the contract.
+Why they come back to you now:
+@@note@@
+Failures reported:
+@@failures@@
+Hint: assert.notDeepEqual/notDeepStrictEqual compares values, not references; use assert.notStrictEqual(a, b) to test distinct object/array instances.
+Hint: Float32Array stores 32-bit floats (~7 decimal digits); compare matrix/vector elements with epsilon tolerance (e.g. Math.abs(actual - expected) < 1e-5), never strict Float64 equality.
+A test marked as passing on its own depends on what an earlier test left behind: unless the contract requires that to be cleared, have the test set up everything it reads (every field it uses, or a fresh page).
+A reviewer of the failing item concluded this (check it, it may be wrong):
+@@concluded@@
+The developer of 'dev-a' said this about your tests (check it, it may be wrong): @@one@@
+The developer of 'dev-a' said this about your tests (check it, it may be wrong): @@two@@
+The planner, who owns the contract, answered 'dev-a' about it; what it says of the tests is for you:
+@@answers@@
+Check each failing test against the contract and fix the tests that are wrong; keep the ones that are right.
+The matters above, by their ids. Where one is not yours to put right, say so in a CONCERN that names its id and why:
+- @@one@@
+- @@two@@

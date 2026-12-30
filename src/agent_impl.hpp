@@ -33,18 +33,6 @@ bool writeFile(const std::filesystem::path& p, const std::string& text);
 /// The session agent measures the share of its last reply that was file content; the canvas and the fork have no single reply, so they count what stands.
 [[nodiscard]] double deliverableTokens(const EngineProfile& engine, const std::filesystem::path& out, double tokensOut);
 
-/// Why the work of a pass was sent back (`artefact::dispute`: a disputed test, a send-down, the manager's note).
-struct SentBack
-{
-    std::string text;   ///< as the pass is told it; "" when nothing was sent back
-    bool now = false;   ///< it is this pass that was sent back for it, not one before
-};
-/// What pass `attempt` is told of it. A waiting note is consumed once: the pass keeps it as its own (`artefact::disputeGiven`), so the same pass run again is
-/// told the same. With none, the last one an earlier pass was given (`standingDispute`).
-[[nodiscard]] SentBack takeDispute(const std::filesystem::path& dir, const std::string& itemId, int attempt);
-/// The last note a pass up to `attempt` was given, with the pass it was given to; "" when none was. Who judges or changes that work later has to know why it
-/// is as it is: a right change may depart from a contract line that cannot hold, and would be taken back.
-[[nodiscard]] std::string standingDispute(const std::filesystem::path& dir, const std::string& itemId, int attempt);
 /// What the last review of the node found, as the next pass is told it (`findingsGuidance`): from the nearest earlier pass that was reviewed; "" when none was.
 [[nodiscard]] std::string reviewFindingsFor(const std::filesystem::path& dir, const std::string& itemId, int attempt);
 /// The files pass `pass` of the item left in its `out/`, by path.
@@ -93,7 +81,8 @@ void handOn(const std::filesystem::path& dir, const std::string& itemId, int fro
 /// The work card as the worker reads it. Counts the tests it showed. An included file is given whole when it fits `includeRoom` characters, else folded with
 /// every line numbered so it can be read: never cut.
 [[nodiscard]] std::string buildCard(const std::filesystem::path& dir, const Plan& plan, const WorkItem& item, const std::string& itemId, const std::string& treatment, long& testCount,
-                                    std::size_t includeRoom, std::map<std::string, std::string>* folded = nullptr);   ///< `folded`: the provided files shown folded, whole
+                                    std::size_t includeRoom, std::map<std::string, std::string>* folded = nullptr,   ///< `folded`: the provided files shown folded, whole
+                                    bool canRead = true);   ///< the worker may ask for what is folded (`fileView`)
 
 /// Everything an attempt's turn loop needs, prepared once by `runLlmAgent` (the card, the best earlier draft and its failure, the guidance).
 struct AttemptContext

@@ -22,9 +22,8 @@ std::string toJson(const DecisionContext& c, const Decision& d)
         .kv("localAttempts", c.localAttempts).kv("frontierAttempts", c.frontierAttempts).kv("failedRole", c.failedRole)
         .kv("failure", c.failure).kv("complexity", c.complexity).kv("frontier", toString(c.frontier))
         .kv("maxLocalAttempts", c.maxLocalAttempts).kv("maxFrontierAttempts", c.maxFrontierAttempts).kv("depth", c.depth).kv("totalAttempts", c.totalAttempts)
-        .kv("work", c.work).kvBool("divideBySections", c.divideBySections).kvBool("sectionsTried", c.sectionsTried).kvBool("splittable", c.splittable).kvBool("hasTestDep", c.hasTestDep).kvBool("decomposeTried", c.decomposeTried).kvBool("reviseTried", c.reviseTried)
+        .kv("work", c.work).kvBool("divideBySections", c.divideBySections).kvBool("sectionsTried", c.sectionsTried).kvBool("splittable", c.splittable).kvBool("hasTestDep", c.hasTestDep).kvBool("decomposeTried", c.decomposeTried).kvBool("mayAskTests", c.mayAskTests)
         .kvBool("rearchitectTried", c.rearchitectTried);
-    if (c.testsRewritten) w.kvBool("testsRewritten", true);
     if (c.forked) w.kvBool("forked", true);   // written only when it holds, like `processLacks`
     if (c.testsAllPass) w.kvBool("testsAllPass", true);
     if (c.testsNeverFailed) w.kvBool("testsNeverFailed", true);

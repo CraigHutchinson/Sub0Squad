@@ -92,8 +92,8 @@ struct SetAside
 /// and added to the pass's `gaps.json`. What was done and what could not be, a line each.
 [[nodiscard]] std::vector<std::string> applySetAside(const std::filesystem::path& workflowDir, const std::string& testsItem, const std::string& item, int pass, std::string_view tests);
 
-/// The tests set aside for `item` on any of its passes that are still skipped in the accepted tests.
-[[nodiscard]] std::vector<SetAside> openGaps(const std::filesystem::path& workflowDir, const Plan& plan, std::string_view item);
+/// Whether a test that was set aside is still skipped in the accepted tests; one that cannot be read is.
+[[nodiscard]] bool stillAside(const std::filesystem::path& workflowDir, const Plan& plan, const SetAside& gap);
 
 /// A failing test as the judge gets it.
 struct TrialCase
@@ -141,6 +141,13 @@ struct Judgement
 /// done and what could not be, a line each.
 [[nodiscard]] std::vector<std::string> applyRulings(const std::filesystem::path& workflowDir, const std::string& testsItem, const std::string& item, int pass);
 
+/// How the failing tests of a node stand with whoever writes them, as the findings of the run say (finding_replay.hpp).
+struct TestsStanding
+{
+    bool mayAsk = true;                        ///< their author may be asked about one of those failing now (it was not, or not on these grounds), or about what no gate has judged
+    std::set<std::string> returned, aside;     ///< the tests (`TestBlock::id`) it was sent and handed over as they were, and those set aside
+};
+
 /// The tests on trial at one pass: the failing ones that no draft of the item has passed, or the passing ones said to exclude the card.
 struct Trial
 {
@@ -152,11 +159,11 @@ struct Trial
     std::set<std::string> settled{};                             ///< the claims a judge has put right, at this pass or before
 };
 /// The trial of `item` at `pass`: of the tests written for it, and of its own that ask the impossible (a failure of any other of its own is its work to do).
-/// `sentBack`: the passes after which its tests went back to their author, so one that failed by then and fails now as it was is set aside, unless a judge
-/// held that the cards ask for it (`product`): then its author and a judge agree on it, and the failure is the product's. So is one set aside before, one
+/// `standing`: one its author was sent back and handed over as it was is set aside, unless a judge held that the cards ask for it (`product`): then its author
+/// and a judge agree on it, and the failure is the product's. So is one set aside before, one
 /// that only asks for more digits than arithmetic gives, and one that asks the impossible, whatever was ruled of it, once a judge has read it or none will
 /// (`noJudge`); its own author is told first. Never one that is the only cover of an obligation of the request (`R<n>`), or that cannot be skipped.
-[[nodiscard]] Trial trialOf(const std::filesystem::path& workflowDir, const Plan& plan, const WorkItem& item, int pass, const std::set<int>& sentBack, bool noJudge = false);
+[[nodiscard]] Trial trialOf(const std::filesystem::path& workflowDir, const Plan& plan, const WorkItem& item, int pass, const TestsStanding& standing = {}, bool noJudge = false);
 
 /// The tests `failed` at `pass` as they would be set aside, each with the item that writes it; nullopt when one cannot be (`trialOf`), whose failure stands.
 [[nodiscard]] std::optional<std::vector<std::pair<std::string, SetAside>>> gapsOf(const std::filesystem::path& workflowDir, const Plan& plan, const WorkItem& item, int pass,

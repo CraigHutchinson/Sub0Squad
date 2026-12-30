@@ -169,7 +169,7 @@ RenderedView renderView(const ViewInput& input, const ViewOpen& open, const View
         out.folded = out.folded || row.kind == FoldRowKind::fold;
     }
     for (auto& [path, view] : parts) {
-        if (std::ranges::any_of(view.rows, [](const FoldRow& row) { return row.kind == FoldRowKind::fold; }))
+        if (open.canRead && std::ranges::any_of(view.rows, [](const FoldRow& row) { return row.kind == FoldRowKind::fold; }))
             view.rows.push_back({FoldRowKind::request,
                                  "(folded regions hide their lines: ask for them with  === READ: <path> LINES a-b ===  or  === READ: <path> SYMBOL name ===  )"});
         collectFoldEchoes(view, out.echoes[path]);
@@ -178,7 +178,7 @@ RenderedView renderView(const ViewInput& input, const ViewOpen& open, const View
     // An own file the budget left at its name line has no rows of its own: it is shown as one, so it is never silently absent.
     for (const auto& path : input.own)
         if (const std::string* text = textOf(path); text && !out.own.contains(path)) {
-            out.own[path] = "      ... (" + std::to_string(std::count(text->begin(), text->end(), '\n')) + " lines not shown: READ " + path + " LINES a-b) ...\n";
+            out.own[path] = "      ... (" + std::to_string(std::count(text->begin(), text->end(), '\n')) + " lines not shown" + (open.canRead ? ": READ " + path + " LINES a-b" : std::string{}) + ") ...\n";
             out.folded = true;
         }
     const bool others = std::ranges::any_of(input.project, [&](const auto& entry) { return !own.contains(entry.first); });
@@ -189,12 +189,15 @@ RenderedView renderView(const ViewInput& input, const ViewOpen& open, const View
     return out;
 }
 
-std::string fileView(const std::string& path, const std::string& text, const std::string& focus, std::size_t room)
+std::string fileView(const std::string& path, const std::string& text, const std::string& focus, std::size_t room, bool canRead)
 {
     ViewInput input;
     input.attempt[path] = text;
     input.own = {path};
-    return renderView(input, {focus, {}}, {0, room, {1.0, false}}).own[path];
+    ViewOpen open;
+    open.focus = focus;
+    open.canRead = canRead;
+    return renderView(input, open, {0, room, {1.0, false}}).own[path];
 }
 
 std::string keptTarget(std::string_view path, const std::string& text, const ReadRequest& request)

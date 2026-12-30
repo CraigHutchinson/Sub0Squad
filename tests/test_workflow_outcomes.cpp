@@ -255,10 +255,9 @@ int main()
             CHECK_EQ(count(s, "reviseTests"), 1);
             CHECK_EQ(count(s, "disputed"), 1);
             CHECK_EQ(count(s, "retry"), 0);   // the first failure went to the tests, not to a retry
-            const auto& raised = s.wfs.find("w-000001")->requests;   // the concern is closed once a draft of the item passes, not because its tests were written again
-            CHECK(raised.size() == 1 && raised[0].status == "answered" && raised[0].answeredBy == "harness" && !raised[0].answer.contains("written again"));
+            CHECK(s.wfs.find("w-000001")->requests.empty());   // the concern is a finding of the run's: nobody has to answer a request for it
         }
-        {   // Tests written again after a dispute may be disputed once more, and no more than that
+        {   // Tests written again that fail as they did are not sent back again: their author has had its say on them, and the ladder goes on
             SCENARIO("concern-disputes-rewritten-tests");
             Plan p;
             p.task = "t"; p.kit = "web/app@1";
@@ -271,7 +270,7 @@ int main()
             s.feed("workflowPlanned", wfbody::planned("w-000001", p));
             const std::string concern = "{\"schema\":\"exit-1\",\"outcome\":\"exited\",\"code\":3,\"result\":{\"concerns\":[{\"kind\":\"wrong\",\"text\":\"tests/e.test.mjs builds a RegExp that throws\"}]}}";
             drive(s, [&](const JobRecord& j) { return j.spec.role == "agent" && j.spec.item == "a" && j.spec.attempt <= 3 ? Outcome{JobState::failed, concern} : ok; });
-            CHECK_EQ(count(s, "reviseTests"), 2);
+            CHECK_EQ(count(s, "reviseTests"), 1);
         }
         {   // A dispute gives a new brief, never a new life: at the node's lifetime what had passed stands, and no pass is started (calc-haiku-full-6)
             SCENARIO("disputed-at-its-lifetime");
@@ -538,16 +537,16 @@ int main()
                 CHECK(s.wfs.find("w-000001")->requests.empty());
             }
             {   // GW25: with requests on, a developer's concern goes to the planner like a tester's request (an answer job, no rung spent). Once the answers are used up (two), the
-                // same concern is put in the inbox as a non-blocking proposal, once per attempt, and the ladder goes on.
+                // same concern is a finding of the run's (work_findings.hpp), and the ladder goes on.
                 SCENARIO("developer-concern-answered");
                 Sim s = startSim(2, OffMachinePolicy::stub, false, twoWay);
                 s.feed("workflowPlanned", wfbody::planned("w-000001", onePlan()));
-                int questions = 0, proposals = 0, answers = 0;
+                int questions = 0, others = 0, answers = 0;
                 for (int guard = 0; guard < 60 && s.wfs.find("w-000001")->state == WorkflowState::running; ++guard) {
                     const auto acts = s.step();
                     for (const auto& a : acts) {
                         if (a.kind == WorkflowAction::Kind::raiseRequest && a.request.kind == "question") ++questions;
-                        if (a.kind == WorkflowAction::Kind::raiseRequest && a.request.kind == "proposal") ++proposals;
+                        else if (a.kind == WorkflowAction::Kind::raiseRequest) ++others;
                         if (a.kind == WorkflowAction::Kind::startJob && a.job.role == "answer") ++answers;
                     }
                     for (const auto& id : s.run(acts)) {
@@ -557,7 +556,7 @@ int main()
                 }
                 CHECK_EQ(questions, 2);   // the bound: two answers per item
                 CHECK_EQ(answers, 2);
-                CHECK(proposals >= 1);    // the third concern is a proposal
+                CHECK_EQ(others, 0);      // the third concern asks nobody for an answer
             }
             {   // On: the tester's request goes to the planner; its answer reaches the tester's next attempt; neither spends a rung.
                 SCENARIO("two-way-answered");
@@ -601,7 +600,7 @@ int main()
                 const auto* wf = s.wfs.find("w-000001");
                 CHECK(wf->state == WorkflowState::succeeded);
                 CHECK(wf->note.find("unanswered") != std::string::npos && wf->note.find("r-1") != std::string::npos);
-                CHECK(wf->requests.size() == 1 && wf->requests[0].answeredBy == "harness" && wf->requests[0].answer.contains("without an answer"));   // settled by the acceptance
+                CHECK(wf->requests.size() == 1 && wf->requests[0].status == "open");   // an acceptance is no answer
                 CHECK(answersGivenTo(*wf, wf->requests[0].from).empty());                     // which is no answer of the planner's
             }
             {   // Bounded: after two requests from one part, the next goes to the ladder.

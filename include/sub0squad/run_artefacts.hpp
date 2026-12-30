@@ -78,8 +78,6 @@ inline constexpr ArtefactKind scope{"review", "scope", "scope.json"};           
 inline constexpr ArtefactKind contract{"review", "contract", "contract.json"};           ///< what was decided of a node's contract or card
 inline constexpr ArtefactKind enhancement{"review", "enhancement", "enhancement.json", ArtefactScope::workflow};   ///< the findings kept for later, and which were taken up
 // What a worker is handed beside its card.
-inline constexpr ArtefactKind dispute{"guidance", "dispute", "dispute.txt", ArtefactScope::node};   ///< waiting for the node's next pass
-inline constexpr ArtefactKind disputeGiven{"guidance", "dispute-given", "dispute.txt"};             ///< the one a pass was given
 inline constexpr ArtefactKind repairGuidance{"guidance", "repair-guidance", "repair-guidance.txt"};
 inline constexpr ArtefactKind strategy{"guidance", "strategy", "strategy.json", ArtefactScope::node, true};
 inline constexpr ArtefactKind ownerRequirements{"guidance", "owner-requirements", "owner-requirements.txt", ArtefactScope::node, true};
@@ -89,7 +87,7 @@ inline constexpr ArtefactKind passDrive{"evidence", "pass-drive", "drive.txt"};
 /// The table, for code that goes over every kind (the record check, a node begun again).
 inline constexpr ArtefactKind all[] = {ideation, designVision, designBrief, design, designReview, planCandidate, planReview, plan, questions, brief, designDeficiencies, fragment,
                                        divisionEvidence, projectChecks, validationReport, drive, passDrive, gateText, verdict, failures, refusals, acceptance, observation, gaps,
-                                       review, secondReview, settledReview, concerns, arbitration, referee, scope, contract, enhancement, dispute, disputeGiven, repairGuidance, strategy,
+                                       review, secondReview, settledReview, concerns, arbitration, referee, scope, contract, enhancement, repairGuidance, strategy,
                                        ownerRequirements};
 }  // namespace artefact
 

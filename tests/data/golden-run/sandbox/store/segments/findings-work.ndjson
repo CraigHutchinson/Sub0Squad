@@ -1,0 +1,2 @@
+{"schema":"canvas-events-1","document":"w-000001","producers":{"sub0squad":"findings-work"}}
+{"kind":"item.put@1","writer":{"namespace":"squad","writer":"findings-work"},"lamport":1,"subject":"finding-session/1","time":"2026-12-30T08:26:19Z","payload":{"layer":"findings","source":"finding-desk","kind":"session","title":"session 1","detail":"","data":{"schema":"finding-session-1","session":1,"outcome":"","facts":{}}}}

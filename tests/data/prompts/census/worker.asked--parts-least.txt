@@ -1,0 +1,3 @@
+Your part of 'dev-a' passed its own tests, but the integration of 'dev-a' (its tests over all the parts together) failed. Failures reported:
+
+Fix your part so the combined result passes; keep what already works.

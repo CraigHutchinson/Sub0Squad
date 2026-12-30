@@ -95,7 +95,7 @@ int main()
         fs::create_directories((attemptDir(d, 2) / "out" / kFile).parent_path());
         CHECK(sub0platform::writeFileAtomic(attemptDir(d, 2) / "out" / kFile, ref).has_value());
         recorded::put(attemptDir(d, 2) / "gate.txt", "GATE PASS: dev-engine attempt 2 (3 tests, 0 failing)\n");
-        recorded::put(d / "nodes" / "dev-engine" / "dispute.txt", "Your part passed its own tests, but the integration failed.\n");
+        recorded::ask(d, "dev-engine", "Your part passed its own tests, but the integration failed.\n");
         fake::Engine engine({{fileBlock(ref)}});
         (void)runLlmAgent(agentArgs(d, engine, 3, 0));
         const auto rq = engine.requests();
@@ -103,11 +103,12 @@ int main()
         CHECK(!rq.empty() && rq[0].last().contains("| " + fixedLine) && !rq[0].last().contains("| " + lines(bad)[static_cast<std::size_t>(bugLine) - 1]));
         // The pass after it is told why too, or it takes the change back (calc-haiku-full-21), and starts from what was accepted, a judge's correction included.
         recorded::put(attemptDir(d, 3) / "gate.txt", "GATE PASS: dev-engine attempt 3 (3 tests, 0 failing)\n");
+        recorded::answer(d, "dev-engine", 3);
         CHECK(accept(d, "dev-engine", {{kFile, ref + "# put right by a judge\n"}}, "dev-engine").has_value());
         fake::Engine later({{fileBlock(ref)}});
         (void)runLlmAgent(agentArgs(d, later, 4, 0));
         const auto next = later.requests();
-        CHECK(!next.empty() && next[0].last().contains("Pass 3 of this work was sent back for what follows.") && next[0].last().contains("the integration failed"));
+        CHECK(!next.empty() && next[0].last().contains("This work was sent back for what follows") && next[0].last().contains("the integration failed"));
         CHECK(!next.empty() && next[0].last().contains("# put right by a judge"));
     }
     {   // A retry is shown the earlier draft with line numbers and repairs it with a LINES edit; nothing else changes.

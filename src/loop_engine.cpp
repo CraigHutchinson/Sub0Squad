@@ -624,15 +624,9 @@ Ask askParentFlow(const PassCtx& c, const WorkItem& item, int pass, const std::s
     return Ask::waiting;
 }
 
-/// A worker's own question or concern, raised by a failed pass of a plan item; a contract request is the loop's, and its parent answers it.
-bool ofWorker(const WorkflowRecord& wf, const RequestRecord& r)
-{
-    return !r.blocking && (r.kind == "question" || r.kind == "proposal") && !r.title.starts_with("contract request") && wf.plan && wf.plan->find(r.from);
-}
-
-/// Whether open request `r` is something the node in its scope is accepted without. A worker's own is settled by that acceptance (settleRequests), and the
-/// arbitrator's question to the owner comes with a decision that stands: it waits in the inbox and is named when the run ends.
-bool leavesGap(const WorkflowRecord& wf, const RequestRecord& r) { return !ofWorker(wf, r) && !(r.kind == "question" && r.from == "arbitrator"); }
+/// Whether open request `r` is something the node in its scope is accepted without. A question is not: a worker's stays open past the acceptance of what it was
+/// asked about, and the arbitrator's to the owner comes with a decision that stands. Each waits in the inbox and is named when the run ends.
+bool leavesGap(const RequestRecord& r) { return r.blocking || r.kind != "question"; }
 
 /// A leaf whose ladder is spent asks its parent once to revise the contract (`decide.sendBack`). A revision first reopens the tests written from the old
 /// contract, then starts a fresh pass; a refusal ends the node as the ladder would have (the owner is asked when the run has one).
@@ -671,15 +665,9 @@ void sendBack(const PassCtx& c, const NodeView& v)
     // cannot be made to work again keeps its accepted version. What depends on this node has not run, as it was never accepted: it reads the new contract.
     if (!hasAction(wf, id, pass, "sendBackTests")) {
         const auto reopen = [&](const WorkItem& other, const std::string& why) {
-            WorkflowAction dispute;
-            dispute.kind = WorkflowAction::Kind::writeDispute; dispute.item = other.id; dispute.fromItem = id; dispute.attempt = pass;
-            dispute.note = why + "\n" + item.card.contract;
-            c.out.push_back(std::move(dispute));
-            json::Writer w;
-            w.beginObject().kv("action", "disputed").kv("item", other.id).key("reasons").beginArray().str("the contract of '" + id + "' was revised").endArray().endObject();
             int last = 1;
             for (const JobRecord* j : c.mine.of(other.id)) if (j->spec.role == "agent") last = std::max(last, static_cast<int>(j->spec.attempt));
-            c.out.push_back(record(other.id, last, "disputed", "local", w.take()));
+            c.out.push_back(record(other.id, last, "disputed", "local", disputedDecision(other.id, last, "the contract of '" + id + "' was revised", id, why + "\n" + item.card.contract)));
         };
         bool reopened = false;
         for (const auto& dep : item.deps)
@@ -903,7 +891,7 @@ std::string critiqueAndDecide(const PassCtx& c, const LoopNode& node)
 
     // ---- the trial: author and reviewer both say that the card and the passing tests exclude each other, which neither can put right ----------------
     if (!decisionFor(wf, id, pass) && onTrial(wf, c.st, c.rules, node.view, pass, c.out)) return {};
-    const Trial trial = trialOf(wf.spec.sandboxDir, *wf.plan, item, pass, {});
+    const Trial trial = trialOf(wf.spec.sandboxDir, *wf.plan, item, pass);
 
     // ---- findings: the review's, and the scope check's -------------------------------------------------------------------------
     std::vector<Finding> findings = review.findings;
@@ -1029,7 +1017,7 @@ std::string critiqueAndDecide(const PassCtx& c, const LoopNode& node)
         if (j->spec.attempt == pass && (j->spec.role == "gate" || j->spec.role == "regate")) in.harnessArtefacts.push_back(j->id);
     for (const auto& r : wf.requests) {
         const bool inScope = r.scope.empty() || std::ranges::find(r.scope, id) != r.scope.end();
-        if (r.status == "open" && inScope && !r.blocking && leavesGap(wf, r)) in.openNonBlocking = true;
+        if (r.status == "open" && inScope && leavesGap(r)) in.openNonBlocking = true;
     }
     in.nowOpen = static_cast<int>(now.size());
     Floor floor = floorOf(in);
@@ -1246,35 +1234,6 @@ WorkflowAction handUp(const WorkflowRecord& wf, const Mine& mine, const Workflow
     return record(node, pass, "handUp", "local", w.take());
 }
 
-/// Closes the workers' own requests once a pass of the node, the one that asked or a later one, was accepted. The concern stays on the node's record and in the
-/// report. Nothing else settles one: tests written again since say nothing of the check it is about, which may stand as it stood.
-void settleRequests(const PassCtx& c, const std::vector<LoopNode>& nodes)
-{
-    const auto nodeOf = [&](const std::string& id) { return std::ranges::find_if(nodes, [&](const LoopNode& n) { return n.view.item->id == id; }); };
-    const auto passOf = [](const LoopNode& n) {   // the pass the node was accepted at (0: not accepted, or at work again)
-        int pass = 0;
-        if (n.view.accepted && !n.view.active) for (const JobRecord* g : n.view.gates) if (g->state == JobState::succeeded) pass = std::max(pass, static_cast<int>(g->spec.attempt));
-        return pass;
-    };
-    for (const RequestRecord& r : c.wf.requests) {
-        if (r.status != "open" || !ofWorker(c.wf, r)) continue;
-        const auto from = nodeOf(r.from);
-        if (from == nodes.end()) continue;
-        const int pass = passOf(*from);
-        if (pass < r.attempt) continue;
-        // One about a test that was set aside is not settled by an acceptance without that test: it stays open, and is named when the run ends.
-        if (r.kind == "proposal" && std::ranges::any_of(openGaps(c.wf.spec.sandboxDir, *c.wf.plan, r.from), [&](const SetAside& gap) {
-                return gap.meantBy(r.detail, from->view.item->gate.tests.size() == 1 && from->view.item->gate.tests.front() == gap.file);
-            })) continue;
-        const std::string why = std::format("'{}' was accepted at pass {}{}", r.from, pass, r.kind == "question" ? " without an answer from the planner" : "; the concern stays on its record");
-        WorkflowAction settled;
-        settled.kind = WorkflowAction::Kind::settleRequest;
-        settled.request.id = r.id;
-        settled.request.answer = "Settled by the harness: " + why + ".";
-        c.out.push_back(std::move(settled));
-    }
-}
-
 /// The delegate block: every node of the plan, in plan order (a division puts a node's parts right after it, so this is the tree depth first), each under its work: a
 /// coordinator ascends, anything else is a leaf. Returns true when `advanceLoop` must return what is in `out` now.
 bool delegate(const PassCtx& c, const std::vector<LoopNode>& nodes, bool anyActive)
@@ -1285,7 +1244,6 @@ bool delegate(const PassCtx& c, const std::vector<LoopNode>& nodes, bool anyActi
     for (const LoopNode& n : nodes) views.push_back(n.view);
     const NodeCtx nc{wf, c.st, c.rules, views};
     if (advanceLimitations(nc, anyActive, c.out)) return true;
-    settleRequests(c, nodes);
     const bool asks = asksCritique(c.process);
     std::string failedNode;
     const auto isAccepted = [&](const std::string& id) { for (const auto& v : views) if (v.item->id == id) return v.accepted; return false; };

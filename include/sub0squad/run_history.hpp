@@ -1,20 +1,25 @@
 #pragma once
 /// @file run_history.hpp
-/// What happened in a finished run, as one ordered list of events: the cards as they stood, what each gate saw, what was said and by whom, and what was
-/// decided. Read from the run's record and its journal, which stay as they are; it takes no view of what any event means. Written as `run-history-1` (a line
+/// What happened in a run, as one ordered list of events: the cards as they stood, what each gate saw, what was said and by whom, and what was decided. Read from
+/// the run's record and its journal, which stay as they are, when it is finished or as far as it has gone; it takes no view of what any event means. Written as `run-history-1` (a line
 /// of JSON an event), trimmed to what findings are read from, so that a recorded run can be kept beside a test.
 
+#include "sub0squad/journal.hpp"
 #include "sub0squad/paths.hpp"
 
 #include <expected>
 #include <filesystem>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
 
 namespace sub0squad {
 
-/// A test as a gate reported it. Of one that passed, `file`, `title` and `id` only.
+struct WorkflowRecord;
+
+/// A test as a gate reported it. Of one that passed, `file`, `title` and `id` only. Without a `title` it is its file as a whole: of a gate that failed and named no
+/// test, `message` says how it failed.
 struct HistoryTest
 {
     std::string file{}, title{}, id{};    ///< `id`: `TestBlock::id`; empty when the file does not show the test
@@ -34,21 +39,30 @@ struct HistoryTest
 /// | `ruled`     | the judge of tests on trial: `name` the ruling (empty: it made none), `tests` the one, `id` that of the test put in its place |
 /// | `contract`  | a card was asked to change: `name` revised or declined, `text` the answer, `owners`                                     |
 /// | `guided`    | an enhancement round's guidance for `node`: `text`                                                                    |
+/// | `began`     | a worker was started on pass `pass` of the node                                                                       |
+/// | `stopped`   | that worker ended with nothing for a gate to judge: `pass`, `text` how it ended. A fault that is not its own is none      |
+/// | `aside`     | `tests` were set aside for the node at a pass: skipped, and known gaps                                                |
+/// | `restarted` | the nodes in `to` begin again from nothing: what was made of them before is put away                                  |
 /// | `requested` | a request was raised: `name` its kind, `id`                                                                           |
-/// | `replied`   | it was answered: `by`, `id`, `text`, `owners`                                                                         |
-/// | `decided`   | the engine's decision on a pass: `name` the action, `text` the reasons                                                |
+/// | `replied`   | it was answered: `by`, `id`, `text`, `owners`; `name` the request's kind, `to` the nodes that are to heed the answer (none: it only closed the request) |
+/// | `decided`   | the engine's decision on a pass: `name` the action, `text` the reasons, `from` the node whose failure sent this one's work back, `note` what is said to its author |
 struct HistoryEvent
 {
-    std::string kind{}, node{}, name{}, by{}, id{}, key{}, anchor{}, trace{}, severity{}, text{};   ///< `key`: the record it comes from
+    std::string kind{}, node{}, name{}, by{}, id{}, key{}, anchor{}, trace{}, severity{}, text{}, from{}, note{};   ///< `key`: the record it comes from
     int pass = 0;
     std::vector<std::string> files{}, lines{};
     std::vector<std::string> owners{};   ///< the nodes that may change what `text` is about, as the live rules say (`findingOwner`, `fileOwner`, `fixOwner`)
+    std::vector<std::string> to{};
     std::vector<HistoryTest> tests{}, passed{};
     bool operator==(const HistoryEvent&) const = default;
 };
 
 /// The history of the run `target` names (`runFolder`), read from its record and the journal of `home`.
 [[nodiscard]] std::expected<std::vector<HistoryEvent>, std::string> readHistory(const RuntimePaths& home, const std::string& target);
+
+/// The history of `workflow`, run in `workflowDir`, as far as `journal` and the record go: what a pass left is told when the job that judged it ends, so a run that
+/// goes on is only added to. A run with no folder (a test drives the engine alone) is read from its journal.
+[[nodiscard]] std::expected<std::vector<HistoryEvent>, std::string> readHistory(const std::filesystem::path& workflowDir, const WorkflowRecord& workflow, std::span<const JournalRecord> journal);
 
 /// `run-history-1`: a line that names the format, then a line an event, its empty fields left out.
 [[nodiscard]] std::string toNdjson(const std::vector<HistoryEvent>& events);

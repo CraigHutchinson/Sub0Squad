@@ -100,7 +100,14 @@ void defects(const std::string& exe)
     sq.stopDaemon();
     const Sequences out = journalled(sq.home());
     CHECK_EQ(out.size(), std::size_t{18});
-    CHECK_EQ(tally(out), std::string{"fail=4 near_pass=5 pass=18 stuck_near_pass=8 succeeded=3"});
+    const std::string counts = tally(out), expected = "fail=5 near_pass=6 pass=21 stuck_near_pass=9 succeeded=3";   // the tester is asked once more after the card its tests rest on was rewritten
+    CHECK_EQ(counts, expected);
+    if (counts != expected)
+        for (const auto& [key, run] : out) {
+            std::fprintf(stderr, "%s:", key.c_str());
+            for (const auto& said : run) std::fprintf(stderr, " %s", said.c_str());
+            std::fprintf(stderr, "\n");
+        }
 }
 
 // ---- scripted cases: the ways of ending the recorded runs above do not reach ------------------------------------------------

@@ -530,19 +530,12 @@ std::vector<std::string> applyRulings(const fs::path& workflowDir, const std::st
     return said;
 }
 
-std::vector<SetAside> openGaps(const fs::path& workflowDir, const Plan& plan, std::string_view item)
+bool stillAside(const fs::path& workflowDir, const Plan& plan, const SetAside& gap)
 {
-    std::vector<SetAside> out;
-    const RunArtefacts record = RunArtefacts::load(workflowDir, item);
-    for (const int pass : record.passes(artefact::gaps, item))
-        for (SetAside& gap : setAsideIn(record.text(artefact::gaps, {std::string{item}, pass}))) {
-            if (std::ranges::any_of(out, [&](const SetAside& had) { return had.file == gap.file && had.name == gap.name; })) continue;
-            const auto owner = std::ranges::find_if(plan.items, [&](const WorkItem& i) { return std::ranges::contains(i.files, gap.file); });
-            const auto text = owner == plan.items.end() ? std::nullopt : acceptedText(workflowDir, owner->id, gap.file);
-            const auto now = text ? testNamed(*text, gap.name) : std::nullopt;
-            if (!now || now->skipped) out.push_back(std::move(gap));   // one that cannot be read is still said
-        }
-    return out;
+    const auto owner = std::ranges::find_if(plan.items, [&](const WorkItem& i) { return std::ranges::contains(i.files, gap.file); });
+    const auto text = owner == plan.items.end() ? std::nullopt : acceptedText(workflowDir, owner->id, gap.file);
+    const auto now = text ? testNamed(*text, gap.name) : std::nullopt;
+    return !now || now->skipped;
 }
 
 std::vector<std::string> Judgement::amends() const
@@ -816,13 +809,13 @@ namespace {
 
 }  // namespace
 
-Trial trialOf(const fs::path& workflowDir, const Plan& plan, const WorkItem& item, int pass, const std::set<int>& sentBack, bool noJudge)
+Trial trialOf(const fs::path& workflowDir, const Plan& plan, const WorkItem& item, int pass, const TestsStanding& standing, bool noJudge)
 {
     Trial out;
     const RunArtefacts record = RunArtefacts::load(workflowDir, item.id);
     std::vector<TrialCase> failing = failedOf(record, workflowDir, plan, item, pass);
     if (failing.empty()) return contradictionOf(record, workflowDir, plan, item, pass);
-    std::set<std::string> passed, judged, judgedBefore, upheld, aside, here, returned;
+    std::set<std::string> passed, judged, judgedBefore, upheld, here;
     for (const auto& [at, judgement] : judgementsOf(record, item.id, pass))
         for (const TestRuling& r : judgement.rulings) {
             if (r.ruling == "product") upheld.insert(r.id);
@@ -832,13 +825,9 @@ Trial trialOf(const fs::path& workflowDir, const Plan& plan, const WorkItem& ite
                 if (at < pass) judgedBefore.insert(id);
             }
         }
-    for (int before = 1; before <= pass; ++before) {
-        const ArtefactPlace at{item.id, before};
-        for (const SetAside& gap : setAsideIn(record.text(artefact::gaps, at))) (before == pass ? here : aside).insert(gap.id);
-        if (before == pass) break;
-        if (std::ranges::any_of(sentBack, [&](int sent) { return sent >= before && sent < pass; }))
-            for (const TrialCase& test : failedOf(record, workflowDir, plan, item, before)) returned.insert(test.test.id);
-        const auto verdict = verdictFromJson(record.text(artefact::verdict, at));
+    for (const SetAside& gap : setAsideIn(record.text(artefact::gaps, {item.id, pass}))) here.insert(gap.id);   // tried at this pass already
+    for (int before = 1; before < pass; ++before) {
+        const auto verdict = verdictFromJson(record.text(artefact::verdict, {item.id, before}));
         if (!verdict || verdict->passing.empty()) continue;
         for (const TrialCase& test : failing)
             if (std::ranges::contains(verdict->passing, test.failure.name))
@@ -850,8 +839,8 @@ Trial trialOf(const fs::path& workflowDir, const Plan& plan, const WorkItem& ite
         if (passed.contains(id) || here.contains(id)) continue;
         const bool own = test.testsItem == item.id;   // its author has not been told yet when it was ruled on at this pass
         const bool impossible = asksTheImpossible(test.failure) && (own ? judgedBefore.contains(id) : noJudge || judged.contains(id));
-        const std::string why = aside.contains(id)                  ? "it was set aside before and came back as it was"
-                                : returned.contains(id) && !upheld.contains(id) ? "its author was sent it back and handed it over as it was"
+        const std::string why = standing.aside.contains(id)                  ? "it was set aside before and came back as it was"
+                                : standing.returned.contains(id) && !upheld.contains(id) ? "its author was sent it back and handed it over as it was"
                                 : impossible                        ? "it asks what nobody can do"
                                 : onlyRounding(test.failure)        ? "it asks for more digits than arithmetic gives"
                                                                     : "";

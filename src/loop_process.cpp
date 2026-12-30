@@ -114,6 +114,7 @@ std::vector<Field> settingFields(LoopProcess& p)
     f.text("findings.carry", p.findings.carry, "none");
     f.text("findings.review", p.findings.review, "whole");
     f.text("findings.parts", p.findings.parts, "full");
+    f.text("findings.showIds", p.findings.showIds, "off");
     f.text("context.ask", p.context.ask, "current");
     f.num("wallSeconds.agentLlm", p.wall.agentLlm);
     f.num("wallSeconds.agentOther", p.wall.agentOther);

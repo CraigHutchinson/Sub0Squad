@@ -186,55 +186,11 @@ void Daemon::Impl::executeWorkflowAction(const std::string& wfId, const Workflow
                                                                                        : applyRulings(wf->spec.sandboxDir, a.item, a.fromItem, a.attempt))
                     logf("workflow %s: %s", wfId.c_str(), line.c_str());
             break;
-        case WorkflowAction::Kind::writeDispute: {
-            const WorkflowRecord* wf = wfStore.find(wfId);
-            if (!wf) break;
-            const std::filesystem::path sandbox{wf->spec.sandboxDir};
-            // The failures to quote: the latest attempt whose gate ran the tests and saw some fail. The attempt that triggered the dispute may have failed
-            // in its agent (no gate ran) or before the tests (a compile error): quoting it would hand the tester an empty or irrelevant list.
-            // Only what the tests as they are now found: the author cannot mend a test that has been written again since.
-            const ItemVerdicts verdicts{sandbox, a.fromItem};
-            std::string failures;
-            int from = 0;
-            for (int n = static_cast<int>(a.attempt); n >= 1 && failures.empty(); --n)
-                if (GateVerdict said = verdicts.at(n); said.current() && (said.text.contains(" tests failed") || said.text.contains("\nFAIL "))) { failures = std::move(said.text); from = n; }
-            const std::string quoted = failures.empty() ? std::string{"(no attempt of '" + a.fromItem + "' was judged by the tests as they are now: there are no failing tests to quote)\n"}
-                                                        : "From attempt " + std::to_string(from) + ":\n" + failures;
-            const bool deep = quoted.find("not to be strictly deep-equal") != std::string::npos || quoted.find("not to be deep-equal") != std::string::npos;
-            const bool floats = quoted.find("Float32Array") != std::string::npos || quoted.find("element[") != std::string::npos;
-            const std::string hints = deep || floats ? renderPrompt("worker/dispute-hints", {{"deepEqual", deep}, {"floats", floats}}) : std::string{};
-            // What a review of the failing item concluded goes with the failures, whichever pass it was made on: the tester cannot see what the product did
-            // (calc-12: the cause, the test's own helper, was diagnosed two passes before the send-back and never reached the tester).
-            std::string cause = a.note;
-            for (int n = static_cast<int>(a.attempt); n >= 1 && cause.empty(); --n)
-                if (verdicts.at(n).current()) cause = readArtefact(sandbox, artefact::repairGuidance, {a.fromItem, n});
-            const std::string diag = cause.empty() ? std::string{} : "A reviewer of the failing item concluded this (check it, it may be wrong):\n" + cause + "\n";
-            // What the developer said about these tests while it tried (calc-haiku-1: "the test needs serveStatic, which serve.mjs does not export"): a sound
-            // objection reaches the tests' author, not only the record of an attempt.
-            std::vector<std::string> named{a.item};
-            if (wf->plan)
-                if (const WorkItem* tester = wf->plan->find(a.item)) named.insert(named.end(), tester->files.begin(), tester->files.end());
-            std::string objected;
-            for (int n = 1; n <= static_cast<int>(a.attempt); ++n)
-                objected += readArtefact(sandbox, artefact::concerns, {a.fromItem, n});
-            objected = concernsNaming(objected, named);
-            const std::string said = objected.empty() ? std::string{} : "The developer of '" + a.fromItem + "' said this about your tests (check it, it may be wrong):\n" + objected;
-            const std::string ruled = answersGivenTo(*wf, a.fromItem);
-            const std::string answers = ruled.empty() ? std::string{} : "The planner, who owns the contract, answered '" + a.fromItem + "' about it; what it says of the tests is for you:\n" + ruled;
-            const std::string leftover = quoted.find("run on its own this test PASSES") == std::string::npos ? std::string{}
-                : "A test marked as passing on its own depends on what an earlier test left behind: unless the contract requires that to be cleared, have the test "
-                  "set up everything it reads (every field it uses, or a fresh page).\n";
-            handOver(sandbox, artefact::dispute, {a.item},
-                                      "Item '" + a.fromItem + "' is graded by your tests and failed them even after several attempts. Some of your tests may contradict the contract. Failures reported:\n" +
-                                          quoted + hints + leftover + diag + said + answers + "Check each failing test against the contract and fix the tests that are wrong; keep the ones that are right.\n");
-            break;
-        }
         case WorkflowAction::Kind::raiseRequest: raiseRequest(wfId, a.request); break;
         case WorkflowAction::Kind::answerRequest:
             if (const std::string err = answerRequest(wfId, a.request.id, a.request.answer, "", "planner"); !err.empty())
                 logf("workflow %s: the planner's answer to %s was not recorded: %s", wfId.c_str(), a.request.id.c_str(), err.c_str());
             break;
-        case WorkflowAction::Kind::settleRequest: record("workflowRequestAnswered", wfbody::requestAnswered(wfId, a.request.id, a.request.answer, "", "harness")); break;
         case WorkflowAction::Kind::setStrategy: {
             // what the manager decided for this item, read by its next attempt: reasoning on and a bigger budget; the engine switch is made when the job is built
             const WorkflowRecord* wf = wfStore.find(wfId);
@@ -247,7 +203,7 @@ void Daemon::Impl::executeWorkflowAction(const std::string& wfId, const Workflow
         }
         case WorkflowAction::Kind::sendDown: {
             // Pick the part the failed integration points at (a part whose file names appear in the failure; otherwise the most complex one),
-            // give it the failure as its feedback, and void its acceptance so it is redone and the coordinator integrates again.
+            // and void its acceptance so it is redone and the coordinator integrates again.
             const WorkflowRecord* wf = wfStore.find(wfId);
             if (!wf || !wf->plan) break;
             const std::filesystem::path sandbox{wf->spec.sandboxDir};
@@ -281,13 +237,8 @@ void Daemon::Impl::executeWorkflowAction(const std::string& wfId, const Workflow
             if (!pick) break;
             int childAttempt = 1;
             for (const auto& j : store.jobs()) if (j.spec.workflow == wfId && j.spec.item == pick->id) childAttempt = std::max<int>(childAttempt, static_cast<int>(j.spec.attempt));
-            handOver(sandbox, artefact::dispute, {pick->id},
-                                      "Your part of '" + a.item + "' passed its own tests, but the integration of '" + a.item + "' (its tests over all the parts together) failed. Failures reported:\n" +
-                                          failure + "Fix your part so the combined result passes; keep what already works.\n");
-            json::Writer w;
-            w.beginObject().kv("action", "disputed").key("reasons").beginArray().str("integration of '" + a.item + "' failed and points at '" + pick->id + "': it is redone").endArray()
-                .key("inputs").beginObject().kv("item", pick->id).kv("attempt", childAttempt).kv("from", a.item).endObject().endObject();
-            record("workflowDecision", wfbody::decision(wfId, pick->id, childAttempt, "disputed", "local", w.take()));
+            record("workflowDecision", wfbody::decision(wfId, pick->id, childAttempt, "disputed", "local",
+                                                        disputedDecision(pick->id, childAttempt, "integration of '" + a.item + "' failed and points at '" + pick->id + "': it is redone", a.item)));
             logf("workflow %s: integration of '%s' failed: sent down to '%s' (attempt %d redone)", wfId.c_str(), a.item.c_str(), pick->id.c_str(), childAttempt + 1);
             break;
         }
@@ -342,6 +293,18 @@ void Daemon::Impl::stampFinished(const std::string& workflowId)
     if (const WorkflowRecord* done = wfStore.find(workflowId); done && done->state != WorkflowState::paused && done->state != WorkflowState::running) stampFinishStatus(*done, store);   // a pause (a checkpoint, a fault, a request) is not an end
 }
 
+const WorkStanding& Daemon::Impl::standingOf(const WorkflowRecord& wf)
+{
+    const std::uint64_t last = journal.records().empty() ? 0 : journal.records().back().seq;
+    ToldWork& told = wfStandings[wf.id];
+    if (told.upTo != last || !told.standing.problem.empty()) {
+        const std::string before = told.standing.problem;
+        told = {last, tellWork(wf, journal.records())};
+        if (!told.standing.problem.empty() && told.standing.problem != before) logf("workflow %s: the findings of its work: %s", wf.id.c_str(), told.standing.problem.c_str());
+    }
+    return told.standing;
+}
+
 void Daemon::Impl::advanceWorkflows()
 {
     if (inAdvance || stopping) return;
@@ -354,6 +317,7 @@ void Daemon::Impl::advanceWorkflows()
         bool acted = false;
         std::vector<std::string> ids;
         for (const auto& wf : wfStore.workflows()) if (wf.state == WorkflowState::running) ids.push_back(wf.id);
+        std::erase_if(wfStandings, [&](const auto& entry) { return std::find(ids.begin(), ids.end(), entry.first) == ids.end(); });
         std::erase_if(wfLedgers, [&](const auto& entry) { return std::find(ids.begin(), ids.end(), entry.first) == ids.end(); });   // a ledger is kept only while its workflow runs
         for (const auto& id : ids) {
             consumeWorkflowInbox(id);
@@ -363,8 +327,10 @@ void Daemon::Impl::advanceWorkflows()
             const auto scope = mockScopes.find(id);
             settings.offMachine = scope == mockScopes.end() ? opts.offMachine : scope->second;
             settings.ledger = std::span<const LedgerRecord>{ledgerCache(*wf)};   // the budgets' spend (loop-core.md B7); advance only reads it
+            settings.work = &standingOf(*wf);
             const auto actions = advance(*wf, store, settings);  // copies what it needs: the store is mutated below
             settings.ledger = {};
+            settings.work = nullptr;
             for (const auto& a : actions) { executeWorkflowAction(id, a); acted = true; }
         }
         if (!acted) break;
@@ -401,19 +367,16 @@ void Daemon::Impl::applyEnhancement(const std::string& id)
     if (pending.empty()) return;
     record.pending.clear();
     // Rewritten tests change what the code built against them must do. Accepted code is judged by them before anyone is asked to write (`retest`, the node
-    // loop's re-gate); an item with nothing accepted is told.
+    // loop's re-gate); an item with nothing accepted waits for them as for any dependency.
     std::vector<std::string> retest;
-    std::map<std::string, std::string> consumers;
     for (const WorkItem& it : wf->plan->items) {
         if (pending.contains(it.id) || workOf(it) == Work::compose) continue;
         for (const std::string& dep : it.deps)
             if (const WorkItem* on = wf->plan->find(dep); on && pending.contains(dep) && workOf(*on) == Work::tests) {
                 if (hasAccepted(wf->spec.sandboxDir, it.id)) retest.push_back(it.id);
-                else consumers[it.id] = "\n- The tests you are built against ('" + dep + "') are being rewritten: make them pass.";
                 break;
             }
     }
-    pending.merge(consumers);
     // What passed so far is kept: an enhancement whose whole does not integrate is taken back (runIntegrate).
     const WorkflowLayout layout{wf->spec.sandboxDir};
     const std::filesystem::path base = std::filesystem::path{wf->spec.sandboxDir} / kEnhancementBase;
@@ -877,7 +840,7 @@ std::string Daemon::Impl::doWorkflowRetry(const std::string& id, const std::stri
     for (const auto& r : wf->requests)
         if (r.status == "open" && (r.kind == "blocker" || r.kind == "escalation") && r.scope.size() == 1 && resetSet.contains(r.scope[0])) settled.push_back(r.id);
     for (const auto& rid : settled)   // recorded as answered only: an answer's guidance would go into the fresh attempt as if the owner had said it
-        record("workflowRequestAnswered", wfbody::requestAnswered(id, rid, "the node is retried", "retry", harness ? "harness" : "user"));
+        record("workflowRequestAnswered", wfbody::requestAnswered(id, rid, std::string{kNodeRetried}, "retry", harness ? "harness" : "user"));
     record("workflowResumed", wfbody::resumed(id, stopAfter, afterJobId, resetVec));
     if (const WorkflowRecord* now = wfStore.find(id)) clearFinishStatus(*now);
     // Record scoped owner guidance after archiving the old passes and before any replacement job is admitted.

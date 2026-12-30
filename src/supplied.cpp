@@ -486,6 +486,16 @@ std::string suppliedView(const KitManifest& kit, SuppliedDetail detail, std::siz
     return view;
 }
 
+std::string interfaceView(const std::string& path, const std::string& text)
+{
+    std::string out;
+    KitFile file;
+    file.path = path;
+    file.content = text;
+    for (const SuppliedMember& m : readSupplied(file).members) writeMember(out, m, SuppliedDetail::signatures, "  ");
+    return out;
+}
+
 std::vector<SuppliedMember> scriptInterface(const std::string& path, const std::string& text) { return scriptMembers(path, text); }
 
 std::vector<Refusal> unsuppliedUses(const KitManifest& kit, const std::string& path, std::string_view source)

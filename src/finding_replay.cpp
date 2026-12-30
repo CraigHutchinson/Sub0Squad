@@ -1,6 +1,7 @@
 #include "sub0squad/finding_replay.hpp"
 
 #include "sub0canvas/content_id.hpp"
+#include "sub0squad/enhance.hpp"
 #include "sub0squad/plan.hpp"
 #include "sub0squad/supplied.hpp"
 #include "text_util.hpp"
@@ -9,7 +10,9 @@
 #include <cctype>
 #include <format>
 #include <map>
+#include <regex>
 #include <set>
+#include <utility>
 
 namespace sub0squad {
 
@@ -63,11 +66,16 @@ std::set<std::string> filesNamedIn(std::string_view text)
 class Replayer
 {
 public:
-    explicit Replayer(const FindingTypes& types) : types_(types) { out_.findings = FindingRegister{types}; }
+    Replayer(const FindingTypes& types, const FindingTelling& telling) : types_(types), telling_(telling) { out_.findings = FindingRegister{types}; }
 
     FindingReplay run(const std::vector<HistoryEvent>& history)
     {
-        for (const HistoryEvent& event : history) tellEvent(event);
+        for (const HistoryEvent& event : history) {
+            step_ = event.key.empty() ? event.kind : event.key;
+            tellEvent(event);
+        }
+        for (const std::string& node : askedUnseen_) out_.tests[node].mayAsk = false;
+        for (const auto& [node, tests] : failing_) if (const auto may = testsMayBeAsked(tests)) out_.tests[node].mayAsk = *may;
         for (std::size_t i = 0; i < out_.findings.all().size(); ++i)
             if (isGap(out_.findings.typeOf(i), out_.findings.all()[i], roster(i))) out_.gaps.push_back(i);
         return std::move(out_);
@@ -184,6 +192,16 @@ private:
         return out;
     }
 
+    /// `Fw12`: a finding of the run's desk by the id a worker was shown (`findings.showIds`). Nothing where the history is told to no desk: its ids are others.
+    std::vector<Mark> shownIn(const std::string& text) const
+    {
+        std::vector<Mark> out;
+        static const std::regex shown{R"(\bFw\d+\b)"};
+        for (std::sregex_iterator it(text.begin(), text.end(), shown), end; it != end; ++it)
+            if (std::ranges::contains(out_.findings.all(), it->str(), &FindingRecord::id)) out.push_back(markOf(it->str()));
+        return out;
+    }
+
     /// `prior F2`, `F2 remains`, `F2 again`: a finding of the round before, as its reviewer was shown them.
     std::vector<Mark> priorIn(std::string_view text) const
     {
@@ -251,6 +269,8 @@ private:
             out["observed-values/" + name] = {sub0canvas::contentId(test->expected.empty() && test->actual.empty() ? plainWords(test->message) : valuesOf(*test)),
                                               rewritten ? toString(Actor{"tests-author", writerOf(test->file)}) : std::string{}};
         }
+        if (const auto again = restarts_.find(node); again != restarts_.end()) out["kit-facts"] = {again->second, {}};
+        else out["kit-facts"] = {"as the run began", {}};
         if (const auto work = work_.find(node); work != work_.end()) out["work/" + node] = {work->second, toString(Actor{"author", node})};
         return out;
     }
@@ -310,8 +330,25 @@ private:
         return out;
     }
 
+    /// The entry as it is on record. A step is named by the event it comes from and what it says, so one told again is known whatever was told since.
+    FindingEntry recorded(const std::string& about, const std::string& what, FindingEntry said, const Handing* handing = nullptr)
+    {
+        if (!telling_.record) return said;
+        std::string cause = std::format("{}/{}/{}", step_, toString(said.event), what);
+        if (const int times = ++causes_[cause]; times > 1) cause += std::format("#{}", times);
+        return telling_.record(cause, about, std::move(said), handing);
+    }
+    std::optional<FindingRefusal> tell(std::size_t finding, FindingEntry said, const Handing* handing = nullptr)
+    {
+        const std::string id = out_.findings.all()[finding].id;
+        const std::string what = std::format("{}{}{}{}", id, said.to ? " to " + toString(*said.to) : "", said.closing.empty() ? "" : " " + said.closing, said.subject.empty() ? "" : " " + said.subject);
+        return out_.findings.tell(finding, recorded(id, what, std::move(said), handing));
+    }
+
     std::size_t raise(const FindingType& type, FindingEntry said)
     {
+        said.type = type.name;
+        said = recorded({}, said.marks.empty() ? said.text : toString(said.marks.front()), std::move(said));
         const std::size_t finding = out_.findings.raise(type, std::move(said));
         for (ReplayedHandOff& handOff : out_.handOffs)   // it came back
             if (handOff.finding == finding && !waiting(handOff)) handOff.returned = true;
@@ -322,20 +359,100 @@ private:
         return std::ranges::any_of(asked_, [&](const Asked& asked) { return asked.to == handOff.to && asked.findings.contains(handOff.finding); });
     }
 
-    void handOff(const std::set<std::size_t>& findings, const Actor& to, std::string_view how, const std::string& where, std::vector<HistoryTest> tests = {})
+    FindingEntry handedTo(std::size_t finding, const Actor& to, std::string_view text)
     {
-        if (findings.empty()) return;
+        FindingEntry given = entry(FindingEvent::handOff, {"harness", ""}, std::string{text});
+        given.to = to;
+        given.grounds = groundsNow(finding);
+        return given;
+    }
+    /// Whether `to` may be asked about the finding as things are now.
+    bool mayTake(std::size_t finding, const Actor& to)
+    {
+        FindingRecord as = out_.findings.all()[finding];
+        FindingEntry given = handedTo(finding, to, "may it be asked");
+        --entries_;
+        given.at = ~std::uint64_t{0};
+        return !sub0squad::tell(out_.findings.typeOf(finding), as, std::move(given));
+    }
+
+    /// Whether it was taken, of one finding at least. `handing`: what is said with it, once, in the entry of the first that is taken; the entry of each names `where` it
+    /// comes from.
+    bool handOff(const std::set<std::size_t>& findings, const Actor& to, const How& how, const std::string& where, std::vector<HistoryTest> tests = {}, const Handing* handing = nullptr)
+    {
+        if (findings.empty()) return false;
+        bool taken = false;
+        if (how.told) out_.given[to.node] = 0;
         for (const std::size_t finding : findings) {
-            FindingEntry given = entry(FindingEvent::handOff, {"harness", ""}, std::string{how});
-            given.to = to;
-            given.grounds = groundsNow(finding);
-            ReplayedHandOff told{.finding = finding, .to = to, .how = std::string{how}, .where = where, .refusal = {}, .instead = {}};
+            FindingEntry given = handedTo(finding, to, how.name);
+            if (how.told) given.evidence = {where};
+            const Handing* said = handing && mayTake(finding, to) ? std::exchange(handing, nullptr) : nullptr;
+            ReplayedHandOff told{.finding = finding, .to = to, .how = std::string{how.name}, .where = where, .refusal = {}, .instead = {}};
             told.again = std::ranges::any_of(out_.handOffs, [&](const ReplayedHandOff& before) { return before.finding == finding && before.to == to; });
-            told.refusal = out_.findings.tell(finding, std::move(given));
+            told.refusal = tell(finding, std::move(given), said);
             if (told.refusal) told.instead = nextHolder(out_.findings.typeOf(finding), out_.findings.all()[finding], roster(finding));
+            taken = taken || !told.refusal;
             out_.handOffs.push_back(std::move(told));
         }
         asked_.push_back({to, findings, std::move(tests)});
+        return taken;
+    }
+
+    /// Work sent back to `to` for the failing tests of another node. What cannot be handed to it as a finding (nothing failed that has a name, or it had its say
+    /// on all of them) and is still to be said is asked of it as a direction.
+    void sendBack(const std::set<std::size_t>& findings, const Actor& to, const How& how, const std::string& from, int pass, const std::string& note, const std::string& where,
+                  std::vector<HistoryTest> tests)
+    {
+        Handing handing{.how = how, .to = to, .from = from, .pass = pass, .by = {}, .note = note, .findings = {}};
+        const auto about = [&] {   // the register may move what it holds at every raise
+            handing.findings.clear();
+            for (std::size_t finding = 0; finding < out_.findings.all().size(); ++finding) {
+                const FindingRecord& record = out_.findings.all()[finding];
+                const auto named = owners_.find(finding);
+                if (findings.contains(finding) || (isOpen(record) && record.first().by == Actor{"author", from} && named != owners_.end() && named->second.contains(to.node)))
+                    handing.findings.push_back(&record);
+            }
+        };
+        about();
+        lastPassed_.erase(to.node);
+        if (findings.empty()) askedUnseen_.insert(from);
+        if (handOff(findings, to, how, where, std::move(tests), &handing) || (note.empty() && !findings.empty())) return;
+        const std::size_t direction = directed(to.node, "harness", note.empty() ? std::format("what '{}' says of the work", from) : note);
+        about();
+        handOff({direction}, to, how, where, {}, &handing);
+    }
+
+    /// Somebody who may say so asks something of `node` that names no fault: raised by `role`, `by` how whoever asks is called, and its author has it from here.
+    void direct(const std::string& node, const std::string& role, const std::string& by, const std::string& text, const std::string& where)
+    {
+        const Actor to{isTester(node) ? "tests-author" : "author", node};
+        const Handing handing{.how = kAsked, .to = to, .from = {}, .by = by, .note = text};
+        handOff({directed(node, role, text)}, to, kAsked, where, {}, &handing);
+    }
+    std::size_t directed(const std::string& node, const std::string& role, const std::string& text)
+    {
+        FindingEntry given = entry(FindingEvent::raise, {role, node}, text, {step_});
+        given.marks = {{MarkKind::direction, step_ + " " + node}};
+        given.grounds = groundsOf({}, node);
+        const FindingType& type = *typeFor(types_, role, given.marks);   // `direction` is raised by whoever comes here
+        return raise(type, std::move(given));
+    }
+
+    /// Whether the author of one of `tests` may be asked about it; nullopt when nobody in the plan is known to write any.
+    std::optional<bool> testsMayBeAsked(const std::vector<HistoryTest>& tests)
+    {
+        std::optional<bool> out;
+        for (const std::size_t finding : findingsOf(tests))
+            for (const Actor& actor : roster(finding))
+                if (actor.role == "tests-author") out = out.value_or(false) || mayTake(finding, actor);
+        return out;
+    }
+
+    /// The tests a finding was known by when `asked` was asked about it, and that it answered for: kept by the node they fail at.
+    void keepTests(std::size_t finding, std::set<std::string> TestsStanding::*into)
+    {
+        const FindingRecord& record = out_.findings.all()[finding];
+        for (const Mark& mark : record.marks) if (mark.kind == MarkKind::testId) (out_.tests[nodeOf(record)].*into).insert(mark.value);
     }
 
     /// The answer of a holder to all it was asked: `answer` makes the entry for one finding. A holder the core had refused to ask has nothing to say to it.
@@ -349,7 +466,8 @@ private:
             if (out_.findings.all()[finding].holder != holder) continue;
             FindingEntry given = answer(finding);
             if (given.grounds.empty()) given.grounds = groundsNow(finding);
-            out_.findings.tell(finding, std::move(given));
+            // What it writes for others and leaves as it was is its word on them; its own gate's failures are its work to do.
+            if (!tell(finding, std::move(given)) && holder.role == "tests-author" && holder.node != nodeOf(out_.findings.all()[finding])) keepTests(finding, &TestsStanding::returned);
         }
     }
 
@@ -367,7 +485,7 @@ private:
             if (ruler.node.empty() ? nodeOf(record) != node && !std::ranges::contains(askedForBy(record.marks), node) : ruler.node != node) continue;
             FindingEntry given = entry(FindingEvent::amend, ruler, "the card was changed", {key});
             given.grounds = groundsNow(finding);
-            out_.findings.tell(finding, std::move(given));
+            tell(finding, std::move(given));
         }
     }
 
@@ -386,7 +504,7 @@ private:
             closed.subject = *subject;
             closed.grounds = groundsNow(finding);
             for (const auto& [name, ground] : observed) closed.grounds[name] = ground;
-            out_.findings.tell(finding, std::move(closed));
+            tell(finding, std::move(closed));
         }
     }
     /// The first subject of `kind` that `holds` accepts.
@@ -442,7 +560,7 @@ private:
     {
         for (const auto& [node, findings] : std::exchange(planWork_, {})) {
             const Actor holder{"contract-owner", node};
-            handOff(findings, holder, "plan revised", std::format("r{}", round_));
+            handOff(findings, holder, kPlanRevised, std::format("r{}", round_));
             const bool changed = changedCards_.contains(node);
             answered(holder, [&](std::size_t) {
                 if (!changed) return entry(FindingEvent::giveBack, holder, "the card was left as it was");
@@ -459,6 +577,7 @@ private:
         const auto shownAs = planIds_.find(event.id);
         std::vector<Mark> marks = !plan ? std::vector<Mark>{} : event.id.empty() ? priorIn(event.text)
                                 : shownAs != planIds_.end() ? std::vector<Mark>{markOf(out_.findings.all()[shownAs->second].id)} : std::vector<Mark>{};
+        if (!plan) for (Mark& mark : shownIn(event.text)) marks.push_back(std::move(mark));
         const std::vector<HistoryTest> tests = testsMeant(event);
         for (const HistoryTest& test : tests) for (Mark& mark : marksOf(test)) marks.push_back(std::move(mark));
         if (event.trace.starts_with('a')) marks.push_back({MarkKind::statement, event.node + " " + event.trace + " " + event.name});
@@ -482,7 +601,7 @@ private:
         if (overruled) {
             FindingEntry fixed = entry(FindingEvent::withdraw, {"harness", ""}, "the harness refused the revision it asks for", {event.key});
             fixed.closing = kFixedByHarness;
-            out_.findings.tell(statement.finding, std::move(fixed));
+            tell(statement.finding, std::move(fixed));
         }
         for (const std::string& owner : event.owners) ++owners_[statement.finding][owner];
         statement.repeat = std::ranges::contains(out_.statements, statement.finding, &ReplayedStatement::finding);
@@ -505,25 +624,35 @@ private:
         if (event.name == "withdrawn") {
             FindingEntry back = entry(FindingEvent::withdraw, record.first().by, event.text, {event.key});
             back.grounds = groundsNow(finding);
-            if (!out_.findings.tell(finding, std::move(back))) return;
+            if (!tell(finding, std::move(back))) return;
         }
         FindingEntry closed = entry(FindingEvent::close, {"plan-reviewer", ""}, event.text, {event.key});
         closed.closing = "raiser-resolved";
         closed.subject = toString(markOf(record.id));
         closed.grounds = groundsNow(finding);
-        out_.findings.tell(finding, std::move(closed));
+        tell(finding, std::move(closed));
     }
 
     void gate(const HistoryEvent& event)
     {
         work_[event.node] = event.key;
+        passOf_[event.node] = event.pass;
         const Actor author{"author", event.node};
         answered(author, [&](std::size_t) { return entry(FindingEvent::check, author, "the work was done again", {event.key}); });
+        testsJudgedAgain(event.node);
         for (const HistoryTest& test : event.passed) passed(event, test);
+        if (event.name == "pass") {
+            lastPassed_[event.node] = event;
+            const auto begun = out_.given.find(event.node);
+            const bool inHand = begun != out_.given.end() && begun->second > 0 && begun->second <= event.pass;
+            if (inHand) shown("asked-work-passed", event, "it passed with this in hand", [&](const FindingRecord& record) {
+                return record.first().by.node == event.node ? subjectOf(record, MarkKind::direction, [](const std::string&) { return true; }) : std::nullopt;
+            });
+        }
         failing_[event.node] = event.tests;
         for (const HistoryTest& test : event.tests) {
-            FindingEntry given = entry(FindingEvent::raise, {"gate", event.node}, std::format("\"{}\" fails: {}", test.title, test.expected.empty() && test.actual.empty()
-                                       ? test.message : std::format("expected {}, got {}", test.expected, test.actual)), {event.key});
+            const std::string saw = test.expected.empty() && test.actual.empty() ? test.message : std::format("expected {}, got {}", test.expected, test.actual);
+            FindingEntry given = entry(FindingEvent::raise, {"gate", event.node}, test.title.empty() ? std::format("{} fails: {}", test.file, saw) : std::format("\"{}\" fails: {}", test.title, saw), {event.key});
             given.marks = marksOf(test);
             given.grounds = groundsOf(given.marks, event.node, &test);
             if (const FindingType* type = typeFor(types_, "gate", given.marks)) raise(*type, std::move(given));
@@ -562,7 +691,7 @@ private:
     {
         const Actor judge{"referee", ""};
         const std::vector<HistoryTest>& tests = event.tests.empty() ? failing_[event.node] : event.tests;
-        handOff(findingsOf(tests), judge, "judged", whereOf(event));
+        handOff(findingsOf(tests), judge, kJudged, whereOf(event));
         answered(judge, [&](std::size_t) {
             if (event.name.empty()) return entry(FindingEvent::giveBack, judge, "it ruled on none of them");
             FindingEntry given = entry(event.name == "product" ? FindingEvent::check : FindingEvent::rule, judge, event.name + ": " + event.text, {event.key});
@@ -594,13 +723,73 @@ private:
     }
     void contract(const HistoryEvent& event) { contractAnswer(event.node, event.name == "revised", event.text, event.key, event.owners); }
 
-    void guided(const HistoryEvent& event) { guidance_[event.node] = event.text; }
+    void guided(const HistoryEvent& event)
+    {
+        guidance_[event.node] = event.text;
+        direct(event.node, "harness", std::string{kEnhancementRequest}, event.text, "enhancement");
+    }
+
+    /// The tests were set aside: skipped, and known gaps. The owner has them, and nobody in the run is asked again.
+    void aside(const HistoryEvent& event)
+    {
+        for (const HistoryTest& test : event.tests) {
+            const auto finding = findingOf(test);
+            if (!finding) continue;
+            FindingEntry given = handedTo(*finding, {"owner", ""}, std::format("{}: {}", kSetAside.name, test.message));
+            given.evidence = {event.key};
+            const auto refusal = tell(*finding, std::move(given));
+            out_.handOffs.push_back({.finding = *finding, .to = {"owner", ""}, .how = std::string{kSetAside.name}, .where = whereOf(event), .refusal = refusal, .instead = {}});
+            out_.tests[event.node].aside.insert(test.id);
+        }
+    }
+
+    /// The nodes begin again: what was found in what they had made is of no work the run goes on with. What the kit says may have been put right meanwhile, which is
+    /// ground for asking anew.
+    void restarted(const HistoryEvent& event)
+    {
+        for (std::size_t finding = 0; finding < out_.findings.all().size(); ++finding) {
+            const FindingRecord& record = out_.findings.all()[finding];
+            if (!isOpen(record) || !std::ranges::contains(event.to, nodeOf(record))) continue;
+            FindingEntry gone = entry(FindingEvent::withdraw, {"harness", ""}, "the node begins again from nothing", {event.key});
+            gone.closing = kNotTaken;
+            tell(finding, std::move(gone));
+        }
+        for (const std::string& node : event.to) {
+            restarts_[node] = event.key;
+            failing_.erase(node);
+            out_.tests.erase(node);
+        }
+    }
+
+    /// A worker ended without a draft for the gate: whatever it was asked, that is its answer.
+    void stopped(const HistoryEvent& event)
+    {
+        const Actor author{isTester(event.node) ? "tests-author" : "author", event.node};
+        answered(author, [&](std::size_t) { return entry(FindingEvent::giveBack, author, std::format("its pass {} came to nothing: {}", event.pass, event.text), {event.key}); });
+    }
+
+    void began(const HistoryEvent& event)
+    {
+        if (const auto told = out_.given.find(event.node); told != out_.given.end() && told->second == 0) told->second = event.pass;
+    }
+
+    /// The gate of `node` judges the tests written for it again: whoever they were sent to has handed them over since.
+    void testsJudgedAgain(const std::string& node)
+    {
+        std::vector<HistoryEvent> back;
+        for (const Asked& asked : asked_) {
+            const auto passed = lastPassed_.find(asked.to.node);
+            if (asked.to.role == "tests-author" && passed != lastPassed_.end() && std::ranges::any_of(asked.findings, [&](std::size_t f) { return nodeOf(out_.findings.all()[f]) == node; })
+                && std::ranges::none_of(back, [&](const HistoryEvent& e) { return e.node == asked.to.node; })) back.push_back(passed->second);
+        }
+        for (const HistoryEvent& event : back) testsHandedBack(event);
+    }
 
     void requested(const HistoryEvent& event)
     {
         // A question is a hand-off to the planner of the asker's card; a proposal only says that a concern was raised.
         requests_[event.id] = raisedAt(event, isTester(event.node) ? "tests-author" : "author");
-        if (event.name == "question") handOff(requests_[event.id], {"contract-owner", event.node}, "question", whereOf(event));
+        if (event.name == "question") handOff(requests_[event.id], {"contract-owner", event.node}, kQuestion, whereOf(event));
     }
     bool isTester(const std::string& node) const
     {
@@ -611,10 +800,15 @@ private:
     void replied(const HistoryEvent& event)
     {
         ++out_.answered;
+        struct Asker { std::string_view by, role, name; };
+        static constexpr Asker kAskers[] = {{"overseer", "harness", "Guidance from the overseer"}, {"planner", "harness", "The planner's answer to a request"}};
+        const auto asker = std::ranges::find(kAskers, event.by, &Asker::by);
+        const std::string_view owner = event.name == "requirement" || event.name == "clarification" ? "A requirement from the owner" : "Guidance from the owner";
+        for (const std::string& node : event.to) direct(node, asker == std::end(kAskers) ? "owner" : std::string{asker->role}, std::string{asker == std::end(kAskers) ? owner : asker->name}, event.text, whereOf(event));
         if (event.by == "planner") return contractAnswer(event.node, !event.text.starts_with("declined"), event.text, event.key, event.owners);
         if (event.by != "harness") return;
         ++out_.silenced;
-        for (const std::size_t finding : requests_[event.id]) out_.findings.tell(finding, entry(FindingEvent::close, {"harness", ""}, event.text));
+        for (const std::size_t finding : requests_[event.id]) tell(finding, entry(FindingEvent::close, {"harness", ""}, event.text));
     }
 
     void decided(const HistoryEvent& event)
@@ -622,20 +816,27 @@ private:
         const Actor author{isTester(event.node) ? "tests-author" : "author", event.node};
         const std::string where = whereOf(event);
         if (event.name == "accept" && author.role == "tests-author") testsHandedBack(event);
-        if (event.name == "retry" || event.name == "strategy") handOff(findingsOf(failing_[event.node]), author, "tried again", where);
-        else if (event.name == "revise") handOff(raisedAt(event, "reviewer"), author, "taken", where);
-        else if (event.name == "rearchitect") handOff(findingsOf(failing_[event.node]), {"contract-owner", event.node}, "card rewritten", where);
+        if (event.name == "restored") answered(author, [&](std::size_t) { return entry(FindingEvent::giveBack, author, "no change to it could be made to work: what had passed stands", {event.key}); });
+        if (event.name == "retry" || event.name == "strategy") handOff(findingsOf(failing_[event.node]), author, kTriedAgain, where);
+        else if (event.name == "revise") handOff(raisedAt(event, "reviewer"), author, kTaken, where);
+        else if (event.name == "rearchitect") handOff(findingsOf(failing_[event.node]), {"contract-owner", event.node}, kCardRewritten, where);
         else if (event.name == "reviseTests") disputedBy_ = event;
         else if (event.name == "disputed") {
             if (const auto guidance = guidance_.find(event.node); guidance != guidance_.end()) return enhancement(event, author, guidance->second);
+            if (!event.from.empty() && author.role == "author") {   // the parts work alone and not together
+                const std::vector<HistoryTest> theirs = failing_[event.from];
+                return sendBack(findingsOf(theirs), author, kIntegrationFailed, event.from, passOf_[event.from], event.note, std::format("{}/p{}", event.from, passOf_[event.from]), theirs);
+            }
             // Sent back by whoever decided it, or by the gate itself, which decides nothing of its own pass first.
-            const HistoryEvent asker = disputedBy_ ? *disputedBy_ : event;
+            HistoryEvent asker = disputedBy_ ? *disputedBy_ : event;
+            if (!event.from.empty()) { asker.node = event.from; asker.pass = passOf_[event.from]; }
             std::vector<HistoryTest> theirs;
-            for (const auto& [node, tests] : failing_) if (!disputedBy_ || node == asker.node) theirs.insert(theirs.end(), tests.begin(), tests.end());
+            for (const auto& [node, tests] : failing_) if ((!disputedBy_ && event.from.empty()) || node == asker.node) theirs.insert(theirs.end(), tests.begin(), tests.end());
             disputedBy_.reset();
             std::erase_if(theirs, [&](const HistoryTest& test) { return writerOf(test.file) != event.node; });
             const std::set<std::size_t> findings = findingsOf(theirs);
-            handOff(findings, {"tests-author", event.node}, "tests sent back", whereOf(asker), std::move(theirs));
+            const std::string from = findings.empty() ? asker.node : nodeOf(out_.findings.all()[*findings.begin()]);
+            sendBack(findings, {"tests-author", event.node}, kTestsSentBack, from, asker.pass, event.note, whereOf(asker), std::move(theirs));
             failing_.erase(event.node);
         }
     }
@@ -656,9 +857,9 @@ private:
         for (const std::size_t finding : taken) {
             FindingEntry given = entry(FindingEvent::raise, {"enhancer", event.node}, "an enhancement round takes it up");
             given.grounds = groundsNow(finding);
-            out_.findings.tell(finding, std::move(given));
+            tell(finding, std::move(given));
         }
-        handOff(taken, author, "enhancement", whereOf(event));
+        handOff(taken, author, kEnhancement, whereOf(event));
         guidance_.erase(event.node);
     }
 
@@ -694,9 +895,16 @@ private:
     std::vector<std::size_t> lastRound_, thisRound_;
     std::map<std::string, std::size_t> planIds_;      ///< the plan review's own ids (`F3`), and the finding each names
     std::set<std::string> changedCards_, askedFor_;
+    std::set<std::string> askedUnseen_;               ///< the nodes whose tests were sent back though no gate had judged them
     std::map<std::string, std::string> guidance_;
     std::optional<HistoryEvent> disputedBy_;
     int round_ = 0;
+    const FindingTelling& telling_;
+    std::string step_;                                ///< the event that is told: its record
+    std::map<std::string, int> causes_;
+    std::map<std::string, HistoryEvent> lastPassed_;  ///< the last gate each node passed, since it was last asked about tests of others
+    std::map<std::string, int> passOf_;               ///< the pass of each node that was judged last
+    std::map<std::string, std::string> restarts_;     ///< the last time each node began again
 };
 
 void Replayer::tellEvent(const HistoryEvent& event)
@@ -705,7 +913,8 @@ void Replayer::tellEvent(const HistoryEvent& event)
         {"card", &Replayer::card},           {"reviewed", &Replayer::reviewed},   {"said", &Replayer::said},       {"gate", &Replayer::gate},
         {"ruled", &Replayer::ruled},         {"contract", &Replayer::contract},   {"guided", &Replayer::guided},   {"requested", &Replayer::requested},
         {"replied", &Replayer::replied},     {"decided", &Replayer::decided},     {"met", &Replayer::met},
-        {"prior", &Replayer::prior},
+        {"prior", &Replayer::prior},         {"began", &Replayer::began},
+        {"stopped", &Replayer::stopped},     {"aside", &Replayer::aside},         {"restarted", &Replayer::restarted},
     };
     const auto adapter = std::ranges::find(kAdapters, event.kind, &Adapter::kind);
     if (adapter != std::end(kAdapters)) (this->*adapter->tell)(event);
@@ -723,7 +932,9 @@ int FindingReplay::matters() const
     return static_cast<int>(out.size());
 }
 
-FindingReplay replayFindings(const std::vector<HistoryEvent>& history, const FindingTypes& types) { return Replayer{types}.run(history); }
+FindingReplay replayFindings(const std::vector<HistoryEvent>& history, const FindingTypes& types, const FindingTelling& telling) { return Replayer{types, telling}.run(history); }
+
+bool ReplayedHandOff::delegated() const { return std::ranges::any_of(kHow, [&](const How& known) { return known.name == how && known.delegated; }); }
 
 std::string toText(const FindingReplay& replay)
 {
@@ -740,7 +951,9 @@ std::string toText(const FindingReplay& replay)
     }
     std::string out = std::format("{} statements by models: {} matters, {} repeats", replay.statements.size(), replay.matters(), replay.repeats());
     if (replay.untyped > 0) out += std::format("; {} more of kinds no type covers yet", replay.untyped);
-    out += std::format("\n{} more matters only a gate raised", all.size() - spoken.size());
+    std::size_t gates = 0;
+    for (std::size_t i = 0; i < all.size(); ++i) gates += !spoken.contains(i) && all[i].first().by.role == "gate";
+    out += std::format("\n{} more matters only a gate raised", gates);
     out += std::format("\n{} hand-offs: {} came back, {} of them from a holder that had it before", delegated, cameBack, again);
     out += std::format("\n{} turns within a loop (work tried again, findings taken, cards revised): {} with nothing changed since the last answer", own, refusedOwn);
     out += std::format("\n{} requests answered: {} closed by the harness with no evidence", replay.answered, replay.silenced);

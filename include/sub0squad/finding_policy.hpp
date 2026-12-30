@@ -16,10 +16,12 @@ struct FindingPolicy
     std::string carry = "none";     ///< `localised`: a plan may be accepted with a blocking finding that one module can put right, which its author and tester are then shown
     std::string review = "whole";   ///< what a review after the first reads: the `whole` plan, or what `changed` since, with one whole review before the plan is accepted
     std::string parts = "full";     ///< of a plan read in parts: each as `full` as fits, or `small`, twice as many over the full cards, so that each card is read more closely
+    std::string showIds = "off";    ///< `on`: whoever is sent work back is told each matter's id, and may say by it that one is not its own
 
     [[nodiscard]] bool edits() const { return revise == "edits"; }
     [[nodiscard]] bool carries() const { return carry == "localised"; }
     [[nodiscard]] bool changedOnly() const { return review == "changed"; }
+    [[nodiscard]] bool showsIds() const { return showIds == "on"; }
     [[nodiscard]] bool smallParts() const { return parts == "small"; }
 
     /// Sets one setting by its name (`carry`); the error names the words it takes, or the settings there are.
