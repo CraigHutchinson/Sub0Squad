@@ -4,6 +4,7 @@ from datetime import datetime, timezone, timedelta
 import hashlib
 import json
 from pathlib import Path
+import runpy
 import sqlite3
 import sys
 import tempfile
@@ -14,6 +15,7 @@ from unittest.mock import Mock, patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import qwen_smoke as smoke
 import matrix_state as state
+from qwen_profiles import PAYG, PROFILE_HEADER, TOKEN_PLAN
 
 
 GOLDEN = Path(__file__).resolve().parents[2] / "tests" / "data" / "golden-run"   # a run the real writer wrote (validation/golden_run.py)
@@ -230,6 +232,91 @@ class Smoke(unittest.TestCase):
         conn.request.assert_called_once()
         self.assertEqual(bridge.retry_after_seconds("30"), 30)
         self.assertIsNone(bridge.retry_after_seconds("nonsense"))
+
+    def test_qwen_billing_profiles_keep_keys_endpoints_and_ledgers_separate(self):
+        self.assertTrue(PAYG.valid_key("sk-ws-example-fake-key"))
+        self.assertTrue(PAYG.valid_key("sk-example-fake-key"))
+        self.assertFalse(PAYG.valid_key("sk-sp-example-fake-key"))
+        self.assertTrue(TOKEN_PLAN.valid_key("sk-sp-example-fake-key"))
+        self.assertFalse(TOKEN_PLAN.valid_key("sk-ws-example-fake-key"))
+        self.assertFalse(TOKEN_PLAN.valid_key("sk-sp-example key"))
+        for field in ("keyring_id", "host", "port", "ledger"):
+            self.assertNotEqual(getattr(PAYG, field), getattr(TOKEN_PLAN, field))
+
+    @patch("qwen_bridge.http.client.HTTPSConnection")
+    def test_token_plan_bridge_routes_once_to_its_endpoint(self, connection):
+        import qwen_bridge as bridge
+        bridge.upstream("fake", b"{}", TOKEN_PLAN)
+        connection.assert_called_once_with("token-plan.maas.qwencloudapi.com", timeout=bridge.SOCKET_TIMEOUT)
+        connection.return_value.request.assert_called_once_with("POST", "/compatible-mode/v1/chat/completions", b"{}",
+            {"Authorization": "Bearer fake", "Content-Type": "application/json"})
+
+    def test_token_plan_meter_does_not_charge_payg_bucket(self):
+        import qwen_bridge as bridge
+        usage = dict(prompt_tokens=10, completion_tokens=20)
+        smoke.bucket(self.path, add=5)
+        meter = bridge.Meter(self.path, cap=smoke.cost(usage), max_calls=9, slots=1, profile=TOKEN_PLAN)
+        self.assertEqual(meter.begin(), 200)
+        meter.end(usage)
+        self.assertEqual(meter.begin(), 402)
+        self.assertEqual(smoke.bucket(self.path)[0], 5)
+        report = meter.report()
+        self.assertEqual(report["tokens_in"], 10)
+        self.assertEqual(report["billing_profile"], TOKEN_PLAN.name)
+        self.assertEqual(report["usd_basis"], "payg_list_price_estimate")
+        with self.assertRaisesRegex(ValueError, "different billing profile"):
+            bridge.Meter(self.path, cap=1, max_calls=10, slots=1, carry=report)
+
+    def test_token_plan_worker_uses_the_separate_bridge_and_exact_model(self):
+        import squad_adapter as adapter
+        wrapper = Path(adapter.__file__).with_name("qwen_token_plan_adapter.py")
+        with patch.dict(adapter.PROVIDERS), patch.object(adapter, "ask_bridge") as ask:
+            adapter.provider(smoke.MODEL)(smoke.MODEL, "payg prompt")
+            self.assertEqual(ask.call_args.args[0], PAYG.loopback_url)
+            self.assertEqual(ask.call_args.kwargs["billing_profile"], PAYG)
+            with patch.object(sys, "argv", [str(wrapper), "probe"]), patch.object(adapter, "main", return_value=0):
+                with self.assertRaises(SystemExit):
+                    runpy.run_path(str(wrapper), run_name="__main__")
+            adapter.provider(smoke.MODEL)(smoke.MODEL, "token plan prompt")
+            url, body = ask.call_args.args
+            self.assertEqual(url, TOKEN_PLAN.loopback_url)
+            self.assertEqual(body["model"], smoke.MODEL)
+            self.assertEqual(ask.call_args.kwargs["billing_profile"], TOKEN_PLAN)
+            with self.assertRaisesRegex(ValueError, "no provider"):
+                adapter.provider("claude-haiku")
+
+    def test_token_plan_worker_refuses_bridge_with_wrong_or_missing_profile(self):
+        import io
+        import squad_adapter as adapter
+        for props in ({}, {"billing_profile": PAYG.name}):
+            with patch.object(adapter.urllib.request, "urlopen", return_value=io.BytesIO(json.dumps(props).encode())) as open_url:
+                with self.assertRaisesRegex(ValueError, "billing profile mismatch"):
+                    adapter.ask_qwen(smoke.MODEL, "prompt", profile=TOKEN_PLAN)
+                open_url.assert_called_once_with(TOKEN_PLAN.loopback_url.removesuffix("/v1") + "/props", timeout=5)
+
+    def test_bridge_refuses_a_mismatched_profile_before_reserving(self):
+        import threading
+        import urllib.error
+        import urllib.request
+        import qwen_bridge as bridge
+        meter = bridge.Meter(self.path, cap=1, max_calls=9, slots=1, profile=TOKEN_PLAN)
+        upstream = Mock()
+        with bridge.BridgeServer(("127.0.0.1", 0), bridge.handler(meter, upstream, 4096), meter.slots) as server:
+            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            try:
+                url = f"http://127.0.0.1:{server.server_port}"
+                request = urllib.request.Request(url + "/v1/chat/completions", data=b'{"messages":[]}',
+                                                 headers={PROFILE_HEADER: PAYG.name})
+                with self.assertRaises(urllib.error.HTTPError) as refused:
+                    urllib.request.urlopen(request, timeout=5)
+                with refused.exception as response:
+                    self.assertEqual(response.code, 400)
+                upstream.assert_not_called()
+                self.assertEqual(meter.report()["calls"], 0)
+            finally:
+                server.shutdown()
+                thread.join()
 
     def test_bridge_returns_typed_response_on_upstream_disconnect(self):
         import http.client

@@ -20,6 +20,7 @@ from collection_064 import REVISION
 import fixture_identity
 import ledger_harness as ledger
 import qwen_smoke as cloud
+from qwen_profiles import PAYG
 
 FIXTURE = "ff4defc921ee35cd0dcac83ee42105ee1d3a05435809452b0ac1db722c090647"
 FILES = ("stage_validate.py", "stage_pricing.py", "stage_manifest.py")
@@ -155,7 +156,7 @@ def main():
         key = qwen_keyring.lookup()
         if not key or not Path.home().is_absolute():
             raise RuntimeError("missing dedicated key")
-        path = Path.home()/".local/state/sub0squad/qwen-smoke.sqlite3"
+        path = PAYG.ledger
         def request(i, body):
             return infer(key, body, path)
     else:

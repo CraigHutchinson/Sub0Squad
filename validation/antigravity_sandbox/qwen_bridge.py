@@ -1,8 +1,8 @@
 """Loopback engine for Sub0Squad that forwards to QwenCloud. Prompts and code leave the machine: owner-requested runs only.
 
 Squad talks to an OpenAI-style server on 127.0.0.1; declare this one ``offmachine=1`` and submit with
-``--allow-off-machine``. The key stays in this process. Every reply is charged to the shared spend bucket, and the bridge
-stops sending once this run's cap, its call limit or the bucket is used up.
+``--allow-off-machine``. The key stays in this process. Replies are metered against the selected profile's
+local budget; PAYG also charges its shared spend bucket. The bridge stops sending once its limits are reached.
 """
 import argparse
 import http.client
@@ -17,11 +17,11 @@ import sys
 import time
 
 import qwen_smoke as cloud
+from qwen_profiles import PAYG, PROFILE_HEADER, PROFILES
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "engines"))
 import bridge_core  # noqa: E402
 from bridge_core import BridgeBudget, BridgeServer, SOCKET_TIMEOUT  # noqa: E402,F401  (the bridge's own names, as tests and callers know them)
 
-LEDGER = Path.home()/".local/state/sub0squad/qwen-smoke.sqlite3"
 FORWARD = ("messages", "max_tokens", "temperature", "top_p", "top_k", "presence_penalty", "seed", "stream")
 
 
@@ -42,9 +42,16 @@ def translate(request):
 
 
 class Meter(bridge_core.Meter):
-    """The shared meter, priced at Qwen's list price and charged to the owner's shared spend bucket as well."""
-    def __init__(self, ledger, cap, max_calls, slots, port=0, carry=None):
-        super().__init__(ledger, cap, max_calls, slots, port, carry, bucket=cloud.bucket_in_transaction)
+    """Meter list-price usage for both plans; only PAYG charges the shared dollar bucket."""
+    def __init__(self, ledger, cap, max_calls, slots, port=0, carry=None, profile=PAYG):
+        self.profile = profile
+        if isinstance(carry, dict) and carry.get("billing_profile", PAYG.name) != profile.name:
+            raise ValueError("carried usage belongs to a different billing profile")
+        bucket = cloud.bucket_in_transaction if profile == PAYG else None
+        super().__init__(ledger, cap, max_calls, slots, port, carry, bucket=bucket)
+
+    def report(self):
+        return dict(super().report(), billing_profile=self.profile.name, usd_basis="payg_list_price_estimate")
 
     def end(self, usage):
         cached = ((usage or {}).get("prompt_tokens_details") or {}).get("cached_tokens") or 0
@@ -65,9 +72,9 @@ def retry_after_seconds(value):
     return seconds if math.isfinite(seconds) and seconds > 0 else None
 
 
-def upstream(key, body):
+def upstream(key, body, profile=PAYG):
     """One upstream request per bridge reservation; the harness circuit breaker owns recovery."""
-    connection = http.client.HTTPSConnection(cloud.HOST, timeout=SOCKET_TIMEOUT)
+    connection = http.client.HTTPSConnection(profile.host, timeout=SOCKET_TIMEOUT)
     try:
         connection.request("POST", "/compatible-mode/v1/chat/completions", body,
                            {"Authorization": "Bearer " + key, "Content-Type": "application/json"})
@@ -106,6 +113,7 @@ def handler(meter, send, context):
                 return
             if self.path == "/props":
                 self.reply(200, {"total_slots": meter.slots, "model_alias": cloud.MODEL,
+                                 "billing_profile": meter.profile.name,
                                  "default_generation_settings": {"n_ctx": context}})
             elif self.path == "/slots":
                 self.reply(200, meter.slot_status())
@@ -123,6 +131,9 @@ def handler(meter, send, context):
                 return
             if self.path != "/v1/chat/completions":
                 return self.reply(404, {"error": "not served"})
+            requested_profile = self.headers.get(PROFILE_HEADER)
+            if requested_profile is not None and requested_profile != meter.profile.name:
+                return self.reply(400, {"error": "billing profile mismatch"})
             try:
                 length = int(self.headers.get("Content-Length", ""))
                 if not 0 < length <= bridge_core.MAX_BODY:
@@ -187,32 +198,38 @@ def handler(meter, send, context):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     bridge_core.add_budget_arguments(parser).add_argument("--send", action="store_true", help="owner-requested hosted run")
-    parser.add_argument("--port", type=int, default=8095)
+    parser.add_argument("--profile", choices=PROFILES, default=PAYG.name, help="select the billing account, key, endpoint and ledger")
+    parser.add_argument("--port", type=int, help="loopback port (defaults to 8095 for payg or 8096 for token-plan)")
     parser.add_argument("--slots", type=int, default=4)
     parser.add_argument("--context", type=int, default=131072)
     parser.add_argument("--carry-usage", type=Path, help="initialise a new budget from an older bridge's /usage totals")
     args = parser.parse_args()
+    profile = PROFILES[args.profile]
+    if args.port is None:
+        args.port = profile.port
     if args.slots < 1 or not 1 <= args.port <= 65535 or args.context < 1:
         parser.error("slots, port and context must be positive and port must be valid")
     if args.carry_usage and not args.send:
         parser.error("--carry-usage requires --send")
-    if (done := bridge_core.budget_command(parser, args, BridgeBudget(LEDGER, args.port))) is not None:   # new budget default: 1.00 USD, 800 calls
+    if (done := bridge_core.budget_command(parser, args, BridgeBudget(profile.ledger, args.port))) is not None:   # new budget default: 1.00 USD, 800 calls
         return done
-    print(f"engine: qwen=http://127.0.0.1:{args.port}/v1,model={cloud.MODEL},ctx={args.context},slots={args.slots},offmachine=1", flush=True)
+    name = "qwen" if profile == PAYG else "qwen-token-plan"
+    print(f"engine: {name}=http://127.0.0.1:{args.port}/v1,model={cloud.MODEL},ctx={args.context},slots={args.slots},offmachine=1", flush=True)
+    print(f"billing profile: {profile.name}", flush=True)
     if not args.send:
         return 0
     import qwen_keyring
-    key = qwen_keyring.lookup()
-    if not key:
-        print("no dedicated key")
+    key = qwen_keyring.lookup(profile)
+    if not profile.valid_key(key):
+        print(f"no valid dedicated {profile.name} key; run qwen_keyring.py --profile {profile.name}")
         return 1
     # Bind the port before restoring or changing the budget; a competing server must not alter it.
     with BridgeServer(("127.0.0.1", args.port), None, args.slots) as server:
         try:
             carry = json.loads(args.carry_usage.read_text()) if args.carry_usage else None
-            meter = Meter(LEDGER, args.cap, args.max_calls, args.slots, args.port, carry)
+            meter = Meter(profile.ledger, args.cap, args.max_calls, args.slots, args.port, carry, profile)
             meter.budget.recover_interrupted()
-            server.RequestHandlerClass = handler(meter, lambda body: upstream(key, body), args.context)
+            server.RequestHandlerClass = handler(meter, lambda body: upstream(key, body, profile), args.context)
         except (ValueError, OSError, sqlite3.Error) as error:
             parser.error(str(error))
         print("serving; budget " + json.dumps(meter.report()["budget"]) + ". GET /usage for totals.", flush=True)

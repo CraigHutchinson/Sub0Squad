@@ -9,10 +9,9 @@ import textwrap
 import threading
 import time
 from datetime import datetime, timezone
-from pathlib import Path
-
 import matrix_state as state
 import qwen_smoke as cloud
+from qwen_profiles import PAYG
 
 LOCK = threading.Lock()
 LEVELS = ("line", "names", "context", "declarations", "full")
@@ -142,7 +141,7 @@ def provider(key, day, body, trace):
     for attempt in range(3):
         if attempt:
             time.sleep(2 ** attempt)
-        if not cloud.reserve(Path.home()/".local/state/sub0squad/qwen-smoke.sqlite3",
+        if not cloud.reserve(PAYG.ledger,
                              lambda: datetime.now(timezone.utc), matrix_day=day):
             # Only a first attempt is certain: an earlier one may have reached the provider.
             raise (RuntimeError if attempt else state.Refused)("daily limit reached")
@@ -159,7 +158,7 @@ def provider(key, day, body, trace):
         result = json.loads(data)
         if result["model"] != cloud.MODEL:
             raise RuntimeError("wrong provider model")
-        cloud.bucket(Path.home()/".local/state/sub0squad/qwen-smoke.sqlite3", add=cloud.cost(result["usage"]))
+        cloud.bucket(PAYG.ledger, add=cloud.cost(result["usage"]))
         trace["usage"].append(result["usage"])
         return result["choices"][0]["message"]
     raise RuntimeError("provider unavailable")

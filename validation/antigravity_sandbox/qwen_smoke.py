@@ -14,9 +14,10 @@ import ssl
 import sys
 import time
 import warnings
+from qwen_profiles import PAYG
 
 MODEL = "qwen4-35b-a3b"
-HOST = "ap-southeast-1.maas.qwencloudapi.com"
+HOST = PAYG.host
 DAILY = 12
 ATTEMPTS = 3
 # USD per million tokens, from the one price table (validation/engines/prices.json). The bucket is what the owner put on the account.
@@ -178,7 +179,7 @@ def main():
     parser.add_argument("--billed-usd", help="exact month-to-date bill in USD")
     parser.add_argument("--bucket-cap", type=float, help="adjust the shared bucket ceiling while reconciling; preserve spend")
     args = parser.parse_args()
-    ledger = Path.home() / ".local/state/sub0squad/qwen-smoke.sqlite3"
+    ledger = PAYG.ledger
     if args.reconcile_billing_month:
         if args.billed_usd is None or args.new_bucket is not None or args.send:
             parser.error("billing reconciliation requires --billed-usd and cannot reset the bucket or send a call")
@@ -203,10 +204,10 @@ def main():
                 key = qwen_keyring.lookup() or ""
             else:
                 key = getpass.getpass("Dedicated Singapore pay-as-you-go key: ")
-        if not re.fullmatch(r"sk-[!-~]{10,1024}", key) or key.startswith("sk-sp-"):
+        if not PAYG.valid_key(key):
             print("Invalid pay-as-you-go key format")
             return 1
-        path = Path.home() / ".local/state/sub0squad/qwen-smoke.sqlite3"
+        path = PAYG.ledger
         if not path.is_absolute():
             return 1
         result = check(path, lambda: send(key), matrix_day=args.matrix_day)

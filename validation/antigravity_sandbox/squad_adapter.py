@@ -20,9 +20,10 @@ import sys
 import time
 import urllib.error
 import urllib.request
+from qwen_profiles import PAYG, PROFILE_HEADER
 
 BRIDGES = {
-    "qwen": "http://127.0.0.1:8095/v1",
+    "qwen": PAYG.loopback_url,
     "claude": os.environ.get("SUB0SQUAD_CLAUDE_BRIDGE", "http://127.0.0.1:8193/v1"),
     "gemini": os.environ.get("SUB0SQUAD_GEMINI_BRIDGE", "http://127.0.0.1:8195/v1"),
 }
@@ -59,9 +60,17 @@ def reported_concerns(reply):
     return [dict(kind=match[1], text=match[2].strip()) for match in CONCERN.finditer(prefix) if not NOTHING.fullmatch(match[2])]
 
 
-def ask_bridge(url, body):
+def ask_bridge(url, body, *, billing_profile=None):
     """One reply from a loopback bridge: (text, usage) with the prompt, completion, cache-read and cache-write tokens, cost and finish reason."""
-    request = urllib.request.Request(url + "/chat/completions", data=json.dumps(body).encode(), headers={"Content-Type": "application/json"})
+    headers = {"Content-Type": "application/json"}
+    if billing_profile is not None:
+        # A Token Plan worker must also refuse an older PAYG bridge which does not understand the profile header.
+        if billing_profile != PAYG:
+            with urllib.request.urlopen(url.removesuffix("/v1") + "/props", timeout=5) as response:
+                if json.load(response).get("billing_profile") != billing_profile.name:
+                    raise ValueError("Qwen bridge billing profile mismatch")
+        headers[PROFILE_HEADER] = billing_profile.name
+    request = urllib.request.Request(url + "/chat/completions", data=json.dumps(body).encode(), headers=headers)
     with urllib.request.urlopen(request, timeout=900) as response:
         answer = json.load(response)
     usage = answer.get("usage", {})
@@ -72,9 +81,11 @@ def ask_bridge(url, body):
         cachedTokens=details.get("cached_tokens"), cacheWriteTokens=details.get("cache_write_tokens"), costUsd=usage.get("cost_usd"))
 
 
-def ask_qwen(model, prompt, system=SYSTEM):
-    return ask_bridge(BRIDGES["qwen"], dict(model=model, max_tokens=24000, temperature=0.2,
-                                            messages=[dict(role="system", content=system), dict(role="user", content=prompt)]))
+def ask_qwen(model, prompt, system=SYSTEM, *, profile=PAYG):
+    url = BRIDGES["qwen"] if profile == PAYG else profile.loopback_url
+    return ask_bridge(url, dict(model=model, max_tokens=24000, temperature=0.2,
+                                messages=[dict(role="system", content=system), dict(role="user", content=prompt)]),
+                      billing_profile=profile)
 
 
 def ask_claude(model, prompt, system=SYSTEM):
