@@ -4,7 +4,7 @@ Design and staged plan of 2026-12-29, extending [findings](findings.md) (the cor
 shared module that would make its whole class impossible; review the design first; and keep an unclear decision as a **setting**, or settle it by an **A/B experiment**,
 with its pros and cons weighed ([standing rules](../core/status.md#5-standing-rules)).
 
-**Status.** Stages 0 (ids and answers in the plan review), 1 (core and evidence), 2 (the desk, with the plan review live on it) 3 (convergence, each setting at today's behaviour until its experiment is won) and 4 (the harness's own checks of a plan) are built. Stages 5 to 8 are design.
+**Status.** Stages 0 (ids and answers in the plan review), 1 (core and evidence), 2 (the desk, with the plan review live on it), 3 (convergence, each setting at today's behaviour until its experiment is won) and 4 (the harness's own checks of a plan) are built. Stages 5 to 8 are not on `main`: the [harness plan](harness-plan.md) has the state of each, the other open faults by class, and the order.
 Sections 2 and 3 describe the code as it was before stage 2.
 
 ## 1. Conclusion
@@ -237,7 +237,7 @@ what each round found and whether the plan was accepted, and `bench.py churn` re
 
 - **Screening is not proof.** Three pairs can drop an arm or justify more. Adoption as proven needs the [repository's bar](../proving/experiments.md), about 20 pairs; until then the setting is marked provisional.
 - **Decided before running:** an arm is adopted provisionally if its main measure falls in all three pairs and no guard is worse in two.
-- **One setting at a time**: A, B, C, E. Hosted runs need the owner's word each session.
+- **One setting at a time**: A, B, C, E. F and G are [context access](context-access.md#7-settings-and-experiments)'s; all are listed in the [harness plan](harness-plan.md#5-settings-and-experiments). Hosted runs need the owner's word each session.
 
 #### How to run
 

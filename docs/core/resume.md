@@ -2,14 +2,14 @@
 
 Current state and immediate priorities. **Done work is in `git log`.** Direction: [project.md](project.md) · Rules & open decisions: [status.md](status.md) · Open work: [backlog.md](backlog.md).
 
-## Latest handover (2026-12-29)
+## Latest handover (2026-12-30)
 
 - Proving state and what each rung has shown: [proving ladder](backlog.md#proving-ladder-goal-state). Haiku-class calculator runs with
   `--harness-diagnostics` come first; every run is reviewed.
 - The 2026-12-28 hosted Qwen Lylat run failed in planning (`planner failed twice`). Its evidence is in the
   [requirements layer](../sessions/requirements-layer-2026-12-24.md#12-lylat-qwen-evidence-2026-12-28); the diagnostic path it asked for is the
   [harness-reviewer brief](../sessions/harness-resilience-2026-12-24.md#independent-harness-reviewer-owner-2026-12-28-provisional). Emberwake has since replaced the Lylat Wars brief.
-- Findings with a visible history: stages 0 to 3 of the [findings desk](../architecture/findings-desk.md#5-stages) are built, the plan review live on it; next are the experiments on its settings and stage 4 (backlog row 15).
+- The current plan is the [harness plan](../architecture/harness-plan.md): findings stages 0 to 4 and context stages 3b and 4 are built, stage 5 of both is in progress; next are the referee's trial, the faults to mend before the next large run, and the experiments (backlog row 15).
 
 ## Next Priorities
 

@@ -95,6 +95,7 @@ All open owner decisions live here (provisional defaults apply per "Automate wit
 | 14 | Tool surface: (a) Inkling 2 Mini `tools` template check; (b) `request` signal vs review queue; (c) 5-op grain vs narrower verbs | Check read-only first; keep 5-op grain | [../tooling/tool-surface.md](../tooling/tool-surface.md) |
 | 15 | T0 layers: (a) may a `quick` PASS unblock T1 if an earlier commit passed `release`?; (b) release leaf repeat count (1 vs 2) | (a) No (same build only); (b) TBD | [../proving/block-proving-grounds.md](../proving/block-proving-grounds.md) |
 | 16 | Remote portal access & scheduling controls (**stop** before exposing data beyond LAN or installing Tailscale/ngrok): allowed fields, audience allowlist, scheduling UI | LAN bind approved (`--lan` / `--host`, loopback default); public/remote Tailscale/ngrok summary viewer & scheduling UI still gated | [../architecture/portal-work-overview.md](../architecture/portal-work-overview.md), [../sessions/portal-access.md](../sessions/portal-access.md) |
+| 17 | Harness plan: hosted runs for its experiments, which settings `full-polish` takes, the price step, the effort lever, shared test setup in a ruling, an unreviewed product | Each at today's behaviour until decided; recommendations there | [../architecture/harness-plan.md](../architecture/harness-plan.md#6-owner-decisions-outstanding) |
 
 ## 5. Standing Rules
 

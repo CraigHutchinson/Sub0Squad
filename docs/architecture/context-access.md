@@ -3,7 +3,7 @@
 Design and audit of `main` at `e9aa3e99` ([findings](findings-desk.md) stages 0 to 2 built), 2026-12-30; no model was called. Line numbers are of that commit. Findings stage 3 touches some of the
 same files; nothing here assumes its code.
 
-**Status.** Stages 3b-1 and 3b-2 are built: one scope (`src/context_scope.hpp`) and one desk (`src/context_desk.hpp`) answer, bound, record and replay every READ of the workers, the node reviewer, the
+**Status.** What is open, with its order, is in the [harness plan](harness-plan.md). Stages 3b-1 and 3b-2 are built: one scope (`src/context_scope.hpp`) and one desk (`src/context_desk.hpp`) answer, bound, record and replay every READ of the workers, the node reviewer, the
 planner and the validator's repair. Faults 1 to 4 are mended. Stage 4 is built: with `context.ask=all` the plan's reviewer, whole or in parts, and the authors of its cards ask too. The rest is design. Sections 2 and 3 describe the code before it.
 
 ## 1. Conclusion
@@ -226,12 +226,12 @@ to stay under the step. On a local engine the cost is time: the kept prefix is n
 
 ## 7. Settings and experiments
 
-One strict struct, `ContextPolicy`, in a `context` block of `process-2`. Both settings start as today; scores use the findings plan's weights.
+Experiments are lettered on from the [findings desk's](findings-desk.md#experiments) A to E. One strict struct, `ContextPolicy`, in a `context` block of `process-2`. Both settings start as today; scores use the findings plan's weights.
 
 | # | Unclear | Options | Pick | Settled by |
 |---|---|---|---|---|
-| 1 | Who is told it may ask | `current` (the roles that can today): 2,5,3,5 = 32. `all`: 4,4,4,4 = 36 | `all` | `context.ask`, default `current`; **experiment E** |
-| 2 | An index in the first request | `none`: 2,4,4,4 = 30. `mounts` (a row a mount): 3,4,4,4 = 33. `entries`: 4,3,3,3 = 30 | `mounts` | `context.index`, default `none`; **experiment F**, after E |
+| 1 | Who is told it may ask | `current` (the roles that can today): 2,5,3,5 = 32. `all`: 4,4,4,4 = 36 | `all` | `context.ask`, default `current`; **experiment F** |
+| 2 | An index in the first request | `none`: 2,4,4,4 = 30. `mounts` (a row a mount): 3,4,4,4 = 33. `entries`: 4,3,3,3 = 30 | `mounts` | `context.index`, default `none`; **experiment G**, after F |
 | 3 | Tester sees the code it tests | whole; names; nothing | names | Decided: independence is a rule, not a setting |
 | 4 | A judge's pass beside an unread request | stands; asked once more | asked once more | Decided, as `verdictStands` |
 | 5 | Search by words (`FIND`) | now; when needed | when needed | Built only if the `context` layer shows many paths guessed wrong |
@@ -239,8 +239,8 @@ One strict struct, `ContextPolicy`, in a `context` block of `process-2`. Both se
 
 | Experiment | Main measure | Must not get worse | Size and cost *(estimates)* |
 |---|---|---|---|
-| **E** ask | `missing` reports a call that the run could have answered; findings later withdrawn or overruled | first-pass acceptance, tokens per accepted item, share of calls over the step | 3 calculator pairs, about $5. The plan half on copies of a tennis run after round 1 (`replay plan`), 3 rounds an arm, about $2 |
-| **F** index | requests answered as a share of calls; the same `missing` measure | prompt tokens; reads of what was already shown | the same 3 pairs' settings, about $5 |
+| **F** ask | `missing` reports a call that the run could have answered; findings later withdrawn or overruled | first-pass acceptance, tokens per accepted item, share of calls over the step | 3 calculator pairs, about $5. The plan half on copies of a tennis run after round 1 (`replay plan`), 3 rounds an arm, about $2 |
+| **G** index | requests answered as a share of calls; the same `missing` measure | prompt tokens; reads of what was already shown | the same 3 pairs' settings, about $5 |
 
 Three pairs screen; they do not prove. Proof is the repository's bar of about 20 pairs. Drop `all` for a role that asks in under 2% of its calls *and* whose `missing` reports do not fall: then the fix is what
 it is given. Hosted runs need the owner's word. **Offline first, free:** replay the 290 reports against each run's scope and count which would be answered. Done: 117 of 290 at most (section 2).
@@ -266,7 +266,7 @@ that is **the architect family and the node reviewer before the card authors**.
 
 | Risk | Answer |
 |---|---|
-| Roles still do not ask | Likely, on the evidence. The index and the give-first table are part of the design; experiment E says where to stop |
+| Roles still do not ask | Likely, on the evidence. The index and the give-first table are part of the design; experiment F says where to stop |
 | Asking to put off answering | Only new text earns a round; then "answer now" |
 | More text, more contradictions | Mounts state origin and revision, and a superseded text is never served as current |
 | A judge drifts from its evidence | It may read more, but a statement is still met only by a cited test |

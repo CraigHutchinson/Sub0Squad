@@ -16,7 +16,7 @@ Before adding a rule, find the cause in the run's evidence and ask whether an ex
 | 12 | **What is left of the run's record**: the bundle as a rendering of a Canvas export (`layered-doc-1` holds items and not their bodies, so an export alone would lose the texts); role handover by inbox subscription; screenshots as items with their content id; the Python tools that still open a working copy (`gate.txt`, `verdict.json`, `plan.json`, `observation.json`, `contract.json`) asking `run_record.py` instead | One record of a run, findable by everyone who may read it; what stays a file is listed in `run_artefacts.hpp` | `test_project`, `test_golden_run`, `test_element_run` | Bodies in Sub0Canvas's export, for the bundle |
 | 13 | **The front door on a large run** ([responsiveness](../architecture/portal-work-overview.md#large-run-responsiveness-2026-12-20)): an incremental source and read model, the heavy history rebuild off the request loop, work and evidence in pages, a responsive shell and inspector (Sub0Canvas) | The viewer must stay responsive while a source is rebuilt | A live run of many nodes and an archive, at desktop and phone widths, with measured refresh latency | |
 | 14 | **Independent harness diagnosis** ([provisional brief](../sessions/harness-resilience-2026-12-24.md#independent-harness-reviewer-owner-2026-12-28-provisional)): scoped Canvas evidence, a read-only Qwen or Codex Terra/Sol reviewer, diagnostic reports linked to calls and revisions | A reviewer of the harness can see failures between roles that each product agent cannot | Recorded packet and response fixtures; bounded Qwen and Terra/Sol diagnostic comparison | — |
-| 15 | **Findings with a visible history** ([design](../architecture/findings-desk.md#5-stages)): stage 3 is built (how a plan converges: edits, carried findings, changed-card reviews, smaller parts, all off by default); next are its experiments with `replay plan`, the plan checks (stage 4) and delegation (stage 5): failing tests, concerns and requests told to the core by the live run, with ids shown to workers, and today's routes for them deleted in the same change | Over calc-haiku-full-17 to 22 about 40 % of what models raised had been raised before; the core refuses 9 of their 37 hand-offs | Scripted loops of the run 17, 18 and 20 matters; golden action logs; resume after a crash mid hand-off; then paired model runs | Paired model runs the owner approves |
+| 15 | **The [harness plan](../architecture/harness-plan.md)**: findings stages 5 to 8, context stages 5 to 8, the open faults of the audit and the Emberwake review by class, the experiments and their order | One index: status, evidence, shared module, offline test and dependencies of each item are there and not repeated here | As each item says | Its experiments need hosted runs the owner approves |
 
 ## Proving ladder (goal state)
 
@@ -33,7 +33,7 @@ each hosted rung needs the owner's go-ahead and cap ([claude endpoint review](..
 then one Sonnet check and one Opus check, in that order. Larger models get a minimal set of calculator runs unless their findings justify more: the
 cheaper model weeds out the harness's faults first. Every run is still reviewed by us, as before ([run faults as classes](#left-from-the-run-fault-classes)).
 
-**Parked by the owner (2026-12-28): a reasoning-effort lever**, set by task and role (card drafting and audits are the candidates: hidden reasoning is about
+**Parked by the owner (2026-12-28): a reasoning-effort lever** ([K1](../architecture/harness-plan.md#k-cost-and-limits)), set by task and role (card drafting and audits are the candidates: hidden reasoning is about
 three quarters of output tokens on Haiku, and `claude_bridge.py` ignores `enable_thinking: false`). Not before the current variables settle.
 
 **Prompt cache layout on the Claude bridge** (Opus design review, 2026-12-28; owner: backlog, not now). Savings are the CLI's API-equivalent US$ per calculator
@@ -44,32 +44,16 @@ run, calc-haiku-full-12/13/14 (US$1.15 / 0.66 / 0.85). No measurable time gain o
 - C. Reorder prompts within roles so stable text comes first: at most US$0.05 beyond B, days of work and the prompts proved again. Qwen already reuses 95 to 99%.
 - D. Messages API with the tail left uncached: at most US$0.08 beyond B, plan calls only; needs a new transport and an API key.
 
-**Prompts under the price step** (2026-12-29): Haiku 5.5 charges five times as much for a prompt over 100,000 tokens, and 16 of tennis's 358 calls, all plan
-reviews, took US$3.84 of its US$6.76. `step=100000` in the engine profile keeps composed turns under it and cuts a review into even parts. It is off until an
-A/B shows that parts find as much as one request does: `validation/plan_bench/review_bench.py` says how (`--parts`). Then: name it in the Haiku runs' `--engine`.
-
 **Minor, from the review of calc-haiku-full-15** (2026-12-29): the craft critic scores states no screenshot shows (hover, inset shadow), and that score then ended polish
 (`enhancer.cpp`: give it the styles, or bar findings on uncaptured states); the review after plan polish amended the brief without the card that implements it
 (`planner_review.cpp`: apply such an amendment only with its card revision). The dark and narrow captures (rows 336 to 338) are not yet proved against a real judge.
-
-## Guards written but never called
-
-Found 2026-12-29.
-
-- `ownerOfFault` and `ownerOfLine` (`run_document.cpp`): no caller in `src`. Kept for the findings design's router, which should own them.
 
 ## Left from the run-fault classes
 
 Recorded 2026-12-24 and 2026-12-25 with their evidence and the case for and against ([the brief](https://github.com/CraigHutchinson/Sub0Squad/blob/4d4bdec0/docs/sessions/run-fault-classes-2026-12-24.md)); not re-checked
 since, so check the code first.
 
-- **One reader of source text** (from the syntax tree) for the checks that still match regular expressions over model-written code: the drive's dead-module
-  check, scaffold imports and the stub guard, test-import waits, `mendPlan`, `importsOf`, the referee's test locator, gate-text scanners, `contractNames`
-  and `contradictedExample`. Each rule moved to it joins `checkCorpus`.
-- **Silent drops at boundaries:** an unreadable or large screenshot; fields the qwen bridge does not forward; file blocks and EDIT hunks `squad_adapter.py`
-  drops; ignored store writes. `Plan::read`, the designer's section reader and the repair-review proposal ignore unknown keys.
-- **Drive strictness:** `domTextContains` with a selector is a substring test; `mustHide` passes when its selector matches nothing.
-- **Judged nothing:** the visual review's `NOT REVIEWED` does not count as unresolved; a failed check judge or referee leaves no trace in the record.
+- **Now in the [harness plan](../architecture/harness-plan.md#3-open-faults-by-class)**: one reader of source text (I), silent drops (J, but for unreadable or large screenshots), checks that judged nothing (E).
 - **A test that weakens after it earned credit** (`covers:` credit, `intent: guard`, audit `sys-*` tests replaced without comparison).
 - **Roles not shown the kit brief or signatures:** the node reviewer and the architect's arbitrate, answer and revise modes; brief errata and binding
   decisions are appended unchecked.
