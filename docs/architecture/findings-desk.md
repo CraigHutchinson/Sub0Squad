@@ -234,6 +234,26 @@ Scores are judgement, 1 to 5: convergence x3, risk to quality x3 (5 is safe), co
 | Order of a run's records | **By their time, ties included**: a verdict written in the second of a send-back was told before or after it, by when one looked. **A verdict of that very second waits for its job's end** | The latter: a run told as it goes and one read when it is over give one history |
 | `Judgement::settles`, `findingOwner` and `fixOwner`, arbitration of a node's review | **Now**; **with the node review** | With stage 6, which moves the findings they are about |
 
+### Hand-offs that lost what they were about
+
+Found by the reviews of `calc-haiku-full-26` and `emberwake-qwen-max-polish-3`, and put right where every role passes:
+
+| Fault | Where else it could occur | The one place now |
+|---|---|---|
+| A revised contract did not reach the tests that check it (`dev-app-form` at revision 2, `test-app-form` at 1) | every revision: `revise`, `rearchitect`, `answer`, a referee's amended line; the architect's own check of one; the simulated daemon | `revisedPlan` (`division.hpp`). The tests' card carries the new contract, and their revision rises when the goal, contract, acceptance or examples changed; the engine then sends them back to their author before the developer works. Not after a referee's ruling, which judged the tests with the line. Nothing starts on an item in the step that revises it |
+| A draft that passes the rewritten tests was still put to a model, for review findings of an earlier pass, which the draft had answered | every executor | `startFrom`: only findings on that draft or a later one keep it from being handed on |
+| "The script was not shown" became work for an author | the pass's critique, the enhancement round | `saysNotShown`: registered, and on record only. One that also names what is missing is work as before |
+| "a3 is not tested" was sent to a node with another `a3` | findings and concerns for another owner, what a tester is told of a developer's failure, a tester's open concerns on a developer's card | `namingStatements`: the first mention says whose it is and quotes it |
+| The referee ruled against the product, knowing only the signature of the kit's `createDom()` | any helper of the kit | the helpers the tests on trial use are shown and may be quoted (`helpersOnTrial`) |
+| Every dependency of a command-line worker folded to a line count, and `=== READ` offered where nothing answers it | any prompt built for a role that cannot ask | the prompt is sized from the engine's `ctx`; what does not fit keeps every export's signature; `ViewOpen::canRead` says whether a view may offer `READ` |
+
+**Asked again, or judged again?** Tests whose contract was revised could be left to the next gate (cheaper by one tester's pass when they still hold), or go back to
+their author at once. The latter is taken: left
+to the gate (`calc-haiku-full-26`), the developer's work to the new contract was failed by tests of the old one. No A/B was run: it costs a tester's pass where the tests still hold.
+
+Left as it is: other accepted cards on which a revision amends a line take the new words and are not reopened; the enhancer's critic reads sources cut to its room, with
+no signatures in place of what is cut.
+
 ### Experiments
 
 **The arm switch.** `replay plan DIR --set findings.X=Y [--rounds N]` copies a run's planning to `DIR/replays/plan-<setting>-<time>` (or `--out`), takes the copy back to where review round 1 had

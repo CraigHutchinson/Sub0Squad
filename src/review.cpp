@@ -440,8 +440,35 @@ Review settledReview(Review review, const std::string& node, int pass, std::vect
     return review;
 }
 
+bool saysNotShown(const Finding& finding)
+{
+    if (finding.question != Question::evidence) return false;
+    static const std::regex unseen{R"(\b(was|were|is|are) not (shown|provided|visible)\b)", std::regex::icase}, absent{R"(\b(no|nothing|none|neither|missing)\b)", std::regex::icase};
+    return std::regex_search(finding.text, unseen) && !std::regex_search(finding.text, absent);
+}
+
+std::string namingStatements(std::string_view text, const WorkItem& of)
+{
+    const std::vector<std::string> ids = statementIds(of);
+    std::string out;
+    std::set<std::string> named;
+    const auto word = [](char c) { return std::isalnum(static_cast<unsigned char>(c)) != 0 || c == '_' || c == '-' || c == '#' || c == '$'; };
+    for (std::size_t at = 0; at < text.size();) {
+        if (at > 0 && (word(text[at - 1]) || text[at - 1] == '.')) { out += text[at++]; continue; }
+        std::size_t end = at + 1;
+        while (end < text.size() && std::isdigit(static_cast<unsigned char>(text[end]))) ++end;
+        const std::string id{text.substr(at, end - at)};
+        const auto known = std::ranges::find(ids, id);
+        if (known == ids.end() || (end < text.size() && word(text[end])) || text.substr(end).starts_with(" of '") || !named.insert(id).second) { out += text[at++]; continue; }
+        out += id + " of '" + of.id + "' (\"" + of.card.acceptance[static_cast<std::size_t>(known - ids.begin())] + "\")";
+        at = end;
+    }
+    return out;
+}
+
 Disposition guardDisposition(const Finding& f, int tokensLeftPercent, bool extraTakenThisPass, bool changesOtherContract, const FindingStanding& standing)
 {
+    if (saysNotShown(f)) return Disposition::registered;
     const bool polish = (standing.reviewAccepted && f.proposed != Disposition::now) || standing.statementsMet || standing.registeredBefore;
     if (polish && f.value == 1 && f.trace != "extra") return Disposition::registered;
     if (f.question == Question::wrong && f.trace == "contract" && f.proposed == Disposition::registered && standing.reviewAccepted) return Disposition::askParent;

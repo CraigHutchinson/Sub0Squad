@@ -145,7 +145,7 @@ std::string buildCard(const fs::path& dir, const Plan& plan, const WorkItem& ite
         for (const auto& depId : item->deps)
             if (const WorkItem* dep = plan.find(depId); dep && workOf(*dep) == Work::tests)
                 if (const std::string open = acceptedConcerns(dir, depId); !open.empty())
-                    card << "\n" << renderPrompt("worker/tester-raised", {{"tester", depId}, {"concerns", open}});
+                    card << "\n" << renderPrompt("worker/tester-raised", {{"tester", depId}, {"concerns", namingStatements(open, *dep)}});
     // What the plan was accepted with, that this module can put right by itself: the tester checks it and the developer meets it, both told the same.
     if (const Work work = workOf(*item); work == Work::tests || writesCode(work)) {
         const std::string tested = work == Work::tests && itemId.starts_with("test-") ? "dev-" + itemId.substr(5) : itemId;
@@ -339,7 +339,8 @@ DraftStart startFrom(const ItemChecks& checks, const fs::path& dir, const std::s
     if (start.verdict.current()) std::println("pass {} judged again ({}): {}", said.pass, said.changed, start.verdict.passed() ? "passes" : "fails");
     if (start.verdict.current() && start.verdict.passed() && !said.passed() && !guided) {
         const auto reviewed = latestFindings(dir, itemId, attempt);
-        start.handsOn = !reviewed || findingsGuidance(reviewed->first).empty();
+        // Findings of an earlier pass than the draft's were its brief: it is the answer to them, and only a judge of this draft can say that it is not a good one.
+        start.handsOn = !reviewed || reviewed->first.pass < said.pass || findingsGuidance(reviewed->first).empty();
     }
     if (start.handsOn) return start;
     const fs::path out = WorkflowLayout{dir}.passDir(itemId, attempt) / "out";

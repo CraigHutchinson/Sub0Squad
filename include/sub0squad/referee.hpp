@@ -22,6 +22,8 @@
 
 namespace sub0squad {
 
+struct ContractChange;
+
 /// One failed test of a gate's `verdict.json`.
 struct FailedTest
 {
@@ -129,6 +131,8 @@ struct Judgement
 };
 [[nodiscard]] std::string toJson(const Judgement& judgement);
 [[nodiscard]] std::expected<Judgement, std::string> judgementFromJson(std::string_view json);
+/// Whether `change` is what the judge of pass `pass` of `item` amended on the cards, and nothing more: the tests they grade were ruled on with them.
+[[nodiscard]] bool ruledOnTests(const std::filesystem::path& workflowDir, const std::string& item, int pass, const ContractChange& change);
 
 /// What a judge's reply rules of each of `cases`, in their order: the ruling, or why there is none that holds. One that does not hold costs no other. A ruling
 /// quotes words of `evidence` (the cards, the kit's facts, the request, what was observed, the modules the draft ran with); one that finds the test at fault

@@ -449,7 +449,13 @@ void WorkflowStore::apply(const JournalRecord& rec)
     else if (rec.type == "workflowPlanAmended") { if (auto p = Plan::fromJson(planJson)) { w->plan = std::move(*p); w->amendedItems.push_back(item); } }
     else if (rec.type == "workflowPlanWaits") { if (auto p = Plan::fromJson(planJson)) w->plan = std::move(*p); }
     else if (rec.type == "workflowContractRevised") {
-        if (auto p = Plan::fromJson(planJson)) { w->plan = std::move(*p); w->revisions.push_back({node, static_cast<int>(rev), reason, by, rec.seq}); }
+        if (auto p = Plan::fromJson(planJson)) {
+            w->revisions.push_back({node, static_cast<int>(rev), reason, by, rec.seq});
+            for (const WorkItem& item : p->items)   // and whatever took a revision with it (`revisedPlan`)
+                if (const WorkItem* was = w->plan ? w->plan->find(item.id) : nullptr; was && item.id != node && item.rev > was->rev)
+                    w->revisions.push_back({item.id, item.rev, reason, by, rec.seq});
+            w->plan = std::move(*p);
+        }
     }
     else if (rec.type == "workflowAmendRejected") w->rejectedAmends.insert(item + "#" + std::to_string(attempt));
     else if (rec.type == "workflowAwaitingPlan") { w->state = WorkflowState::awaitingPlan; w->awaitedPlan = true; w->note = "needs a plan: see " + note; }

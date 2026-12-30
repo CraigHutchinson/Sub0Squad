@@ -19,6 +19,7 @@
 #include <algorithm>
 #include <format>
 #include <map>
+#include <ranges>
 #include <set>
 #include <sstream>
 
@@ -119,6 +120,20 @@ std::uint64_t latestRevisionAfter(const WorkflowRecord& wf, const WorkItem& item
     std::uint64_t latest = 0;
     for (const auto& r : wf.revisions) if (r.seq > since && read.contains(r.node)) latest = std::max(latest, r.seq);
     return latest;
+}
+
+/// The node whose contract was last revised together with the card of `tests`, which check it; nullptr for any other work, or tests revised by themselves.
+const WorkItem* contractRevisedWith(const WorkflowRecord& wf, const WorkItem& tests)
+{
+    if (workOf(tests) != Work::tests) return nullptr;
+    for (const auto& own : wf.revisions | std::views::reverse) {
+        if (own.node != tests.id) continue;
+        for (const auto& with : wf.revisions)
+            if (with.seq == own.seq && with.node != own.node)
+                if (const WorkItem* checked = wf.plan->find(with.node); checked && std::ranges::contains(checked->deps, tests.id)) return checked;
+        return nullptr;
+    }
+    return nullptr;
 }
 
 std::vector<LoopNode> nodesOf(const WorkflowRecord& wf, const Mine& mine, bool asks)
@@ -661,27 +676,8 @@ void sendBack(const PassCtx& c, const NodeView& v)
         }
         return;
     }
-    // Revised. Every test written from the old contract is rewritten first, and this node waits for them like any dependency. Each is a dispute, so one that
-    // cannot be made to work again keeps its accepted version. What depends on this node has not run, as it was never accepted: it reads the new contract.
-    if (!hasAction(wf, id, pass, "sendBackTests")) {
-        const auto reopen = [&](const WorkItem& other, const std::string& why) {
-            int last = 1;
-            for (const JobRecord* j : c.mine.of(other.id)) if (j->spec.role == "agent") last = std::max(last, static_cast<int>(j->spec.attempt));
-            c.out.push_back(record(other.id, last, "disputed", "local", disputedDecision(other.id, last, "the contract of '" + id + "' was revised", id, why + "\n" + item.card.contract)));
-        };
-        bool reopened = false;
-        for (const auto& dep : item.deps)
-            if (const WorkItem* tests = wf.plan->find(dep); tests && workOf(*tests) == Work::tests) {
-                reopen(*tests, "The contract these tests check was revised. Rewrite them to it:");
-                reopened = true;
-            }
-        if (reopened) {
-            json::Writer mark;
-            mark.beginObject().kv("action", "sendBackTests").kv("node", id).kv("pass", pass).endObject();
-            c.out.push_back(record(id, pass, "sendBackTests", "local", mark.take()));
-            return;
-        }
-    }
+    // Revised. The tests written from the old contract were reopened with it (`delegate`), and this node waited for them like any dependency. What depends on this
+    // node has not run, as it was never accepted: it reads the new contract.
     c.out.push_back(start(agentJob(wf, c.st, item, pass + 1, "local", c.rules.author, c.rules.wall)));
 }
 
@@ -1267,7 +1263,11 @@ bool delegate(const PassCtx& c, const std::vector<LoopNode>& nodes, bool anyActi
             }
         }
         const std::string tier = v.latestTier.empty() ? std::string{"local"} : v.latestTier;
-        if (n.reopen) {   // its own contract changed after it was accepted: it works again, and the revision is its feedback
+        if (const WorkItem* checked = n.reopen ? contractRevisedWith(wf, *v.item) : nullptr) {
+            // Tests whose contract was revised with the node they check. A dispute, so tests that cannot be made to work again keep their accepted version.
+            c.out.push_back(record(v.item->id, n.passed, "disputed", "local", disputedDecision(v.item->id, n.passed, "the contract of '" + checked->id + "' was revised", checked->id,
+                "The contract these tests check was revised. Keep what still checks it, and rewrite what does not:\n" + checked->card.contract)));
+        } else if (n.reopen) {   // its own contract changed after it was accepted: it works again, and the revision is its feedback
             c.out.push_back(start(agentJob(wf, c.st, *v.item, n.passed + 1, "local", c.rules.author, c.rules.wall)));
         } else if (n.stale) {   // a contract it consumed or the tests it is built against changed: its accepted output is judged again, and it reopens only if that fails
             const long lost = n.regate && n.regate->state == JobState::lost ? lostCount(c.mine, "regate", v.item->id, n.passed) : 0;

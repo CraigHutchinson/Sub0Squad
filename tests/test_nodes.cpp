@@ -488,6 +488,21 @@ static void guardAndScope()
     CHECK(guardDisposition(finding("f1", Question::wrong, "a1", 'L', 1, Disposition::declined), 0, true, true) == Disposition::now);
     for (const Disposition proposed : {Disposition::now, Disposition::registered, Disposition::declined})
         CHECK(guardDisposition(finding("f1", Question::wrong, "extra", 'S', 1, proposed), 100, false, false) == proposed);
+    // What a reviewer was not shown asks nothing of the author, whatever it is traced to; what is missing from the work does (calc-haiku-full-26).
+    Finding unseen = finding("f1", Question::evidence, "a3", 'S', 3);
+    unseen.text = "the npm test script that runs the tests was not shown";
+    CHECK(saysNotShown(unseen) && guardDisposition(unseen, 100, false, false) == Disposition::registered);
+    unseen.text += " and no test covers a3";
+    CHECK(!saysNotShown(unseen) && guardDisposition(unseen, 100, false, false) == Disposition::now);
+    {   // a statement's id means a line of the card it was read off: whoever has another card is told whose it is and what it says, once
+        WorkItem of;
+        of.id = "dev-a";
+        of.card.acceptance = {"the total is shown", "a wrong key is refused"};
+        CHECK_EQ(namingStatements("a2 fails, so a2 and a1; see #a1, data-a1, a11, a3 and src/a.a1", of),
+                 std::string{"a2 of 'dev-a' (\"a wrong key is refused\") fails, so a2 and a1 of 'dev-a' (\"the total is shown\"); see #a1, data-a1, a11, a3 and src/a.a1"});
+        const std::string once = namingStatements("a1 is unmet", of);
+        CHECK_EQ(namingStatements(once, of), once);
+    }
     // What an accepting review only registers against the contract is the parent's to settle (calc-haiku-full-22); worth 1 it stays polish.
     const Finding settle = finding("f1", Question::wrong, "contract", 'S', 2, Disposition::registered);
     CHECK(guardDisposition(settle, 100, false, false, {.reviewAccepted = true}) == Disposition::askParent);

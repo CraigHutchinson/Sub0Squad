@@ -589,7 +589,7 @@ int main()
         s.finishJob(ids[0], JobState::succeeded, "{\"code\":0,\"result\":{\"decision\":\"revised\",\"answer\":\"renamed\"}}");
         s.run(s.step());
         acts = s.step();
-        CHECK(hasDecision(acts, "sendBackTests") && decisionOf(acts, "disputed") && decisionOf(acts, "disputed")->item == "t" && decisionOf(acts, "disputed")->decisionJson.contains("contract these tests check was revised"));
+        CHECK(decisionOf(acts, "disputed") && decisionOf(acts, "disputed")->item == "t" && decisionOf(acts, "disputed")->decisionJson.contains("contract these tests check was revised"));
         CHECK(std::ranges::none_of(acts, [](const WorkflowAction& a) { return a.kind == WorkflowAction::Kind::startJob && a.job.item == "a"; }));
         s.run(acts);
         acts = s.step();

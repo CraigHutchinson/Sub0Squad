@@ -16,6 +16,7 @@
 #include "sub0squad/workflow_jobs.hpp"
 #include "sub0squad/brief_amend.hpp"
 #include "sub0squad/loop_process.hpp"
+#include "sub0squad/division.hpp"
 #include "sub0squad/referee.hpp"
 #include "sub0squad/review.hpp"
 #include "sub0squad/run_artefacts.hpp"
@@ -117,17 +118,15 @@ struct Sim
                 case WorkflowAction::Kind::cancelJob: feed("jobCancelRequested", journalbody::cancelRequested(a.jobId, 1)); feed("jobFinished", journalbody::finished(a.jobId, 1, JobState::cancelled, "", "cancelled")); break;
                 case WorkflowAction::Kind::loadPlan: break;
                 case WorkflowAction::Kind::setStrategy: break;
-                case WorkflowAction::Kind::reviseContract: {   // as the daemon does (without the kit snapshot check): the change the parent's job wrote, applied with `revisedItem`
+                case WorkflowAction::Kind::reviseContract: {   // as the daemon does (without the kit snapshot check): the change the parent's job wrote
                     const WorkflowRecord& wf = *wfs.find("w-000001");
                     if (!wf.plan || !wf.plan->find(a.item)) break;
                     const auto change = contractChangeFromJson(readArtefact(wf.spec.sandboxDir, artefact::contract, {a.item, a.attempt}));
-                    if (!change || change->decision != "revised") break;
-                    const auto revised = revisedItem(*wf.plan->find(a.item), change->changes);
-                    if (!revised) break;
-                    Plan next = *wf.plan;
-                    for (auto& item : next.items) if (item.id == a.item) item = *revised;
-                    amendCards(next, change->amends);
-                    feed("workflowContractRevised", wfbody::contractRevised("w-000001", a.item, revised->rev, change->answer, "architect", next));
+                    const auto refused = [&](const std::string& why) { feed("workflowAmendRejected", wfbody::amendRejected("w-000001", a.item, a.attempt, why)); };
+                    if (!change || change->decision != "revised") { refused("declined"); break; }
+                    const auto next = revisedPlan(*wf.plan, a.item, *change, ruledOnTests(wf.spec.sandboxDir, a.item, a.attempt, *change));
+                    if (!next) { refused(next.error()); break; }
+                    feed("workflowContractRevised", wfbody::contractRevised("w-000001", a.item, next->find(a.item)->rev, change->answer, "architect", *next));
                     break;
                 }
                 case WorkflowAction::Kind::settleBrief: {   // as the daemon does: ask once, or record the brief

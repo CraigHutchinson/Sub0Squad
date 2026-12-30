@@ -151,23 +151,20 @@ std::optional<std::map<std::string, FieldChange>> cardChangesIn(const std::strin
     return changes;
 }
 
-/// "" or why `changes` do not make a valid revision of `itemId` in `plan`: they are applied with `revisedItem` (the one way a contract changes), the item replaced in the
-/// plan and the result validated, as the daemon will, so a revision that would be refused there is sent back here.
+/// "" or why `changes` do not make a valid revision of `itemId` in `plan`: they are made with `revisedPlan` (the one way a contract changes)
+/// and the result validated, as the daemon will, so a revision that would be refused there is sent back here.
 std::string revisionProblem(const Plan& plan, const fs::path& dir, const std::string& itemId, const std::map<std::string, FieldChange>& changes)
 {
-    const WorkItem* before = plan.find(itemId);
-    if (!before) return "the plan has no item '" + itemId + "'";
-    auto revised = revisedItem(*before, changes);
-    if (!revised) return revised.error();
+    const auto candidate = revisedPlan(plan, itemId, {.changes = changes});
+    if (!candidate) return candidate.error();
+    const WorkItem* revised = candidate->find(itemId);
     if (changes.contains("card.acceptance"))
         for (const std::string& line : revised->card.acceptance)
             if (const WorkItem* owner = demandOnTests(plan, itemId, line))
                 return "the acceptance line \"" + line + "\" is about a test file that '" + itemId + "' may not change; '" + owner->id + "' writes it. Leave the line out, or say what '" + itemId + "' itself must do";
-    Plan candidate = plan;
-    for (auto& item : candidate.items) if (item.id == itemId) item = *revised;
-    if (const auto ok = candidate.validate(); !ok) return ok.error().text;
-    if (const std::string script = unloadedScript(candidate, *revised); !script.empty()) return unloadedScriptText(script, itemId);
-    if (const auto held = validateAgainstSnapshot(candidate, dir); !held) return held.error();
+    if (const auto ok = candidate->validate(); !ok) return ok.error().text;
+    if (const std::string script = unloadedScript(*candidate, *revised); !script.empty()) return unloadedScriptText(script, itemId);
+    if (const auto held = validateAgainstSnapshot(*candidate, dir); !held) return held.error();
     return {};
 }
 
@@ -296,6 +293,21 @@ std::vector<std::pair<std::string, std::string>> loadedOnTrial(const fs::path& d
     return out;
 }
 
+/// The kit's own helpers that the tests on trial use, as the pass's workspace has them. What a test may rely on is in their code, not in their signatures: one that
+/// builds a page and does not put it where the product looks fails a right draft (calc-haiku-full-26: `createDom()` sets no global document, and the judge, shown
+/// the names alone, ruled against the product).
+std::vector<std::pair<std::string, std::string>> helpersOnTrial(const fs::path& dir, const WorkItem& it, int pass, const KitManifest& kit, const std::vector<TrialCase>& cases)
+{
+    const fs::path ws = WorkflowLayout{dir}.passDir(it.id, pass) / "ws";
+    std::vector<std::string> helpers;
+    for (const SuppliedFile& file : suppliedFiles(kit)) if (isTestPath(file.path)) helpers.push_back(file.path);
+    std::vector<std::pair<std::string, std::string>> out;
+    for (const TrialCase& one : cases)
+        for (const std::string& used : filesUsed(ws, one.failure.file, helpers))
+            if (std::string text = slurp(ws / used); !text.empty() && !std::ranges::contains(out, used, &std::pair<std::string, std::string>::first)) out.emplace_back(used, std::move(text));
+    return out;
+}
+
 /// `files` under a heading each, `title` and the path, in `room` characters: what a short one leaves goes to those after it.
 std::string shownFiles(std::string_view title, const std::vector<std::pair<std::string, std::string>>& files, std::size_t room)
 {
@@ -308,7 +320,7 @@ std::string shownFiles(std::string_view title, const std::vector<std::pair<std::
     return out;
 }
 
-/// What a judge may quote from, with the modules the draft ran with (`loadedOnTrial`): the request, both cards, the kit's facts and what was observed of each case.
+/// What a judge may quote from, with the modules the draft ran with (`loadedOnTrial`) and the helpers of the tests (`helpersOnTrial`): the request, both cards, the kit's facts and what was observed of each case.
 std::string trialEvidence(const Plan& plan, const WorkItem& it, const KitManifest& kit, const std::vector<TrialCase>& cases)
 {
     std::string out = "# The request\n" + plan.task + "\n";
@@ -326,7 +338,7 @@ std::string trialEvidence(const Plan& plan, const WorkItem& it, const KitManifes
 }
 
 /// All a judge reads: the evidence, the tests, what the author said (and the reviewer, when both say that card and tests exclude each other), the draft in
-/// `room` characters, and the modules it ran with in half as many.
+/// `room` characters, and the modules it ran with and the tests' helpers in half as many each.
 std::string trialText(const fs::path& dir, const Plan& plan, const WorkItem& it, int pass, const KitManifest& kit, const Trial& trial, std::size_t room)
 {
     const std::vector<TrialCase>& cases = trial.unjudged;
@@ -346,6 +358,7 @@ std::string trialText(const fs::path& dir, const Plan& plan, const WorkItem& it,
     const auto draft = draftOnTrial(dir, plan, it, pass);
     out += draft.empty() ? "\n# The draft\nNone: the tests ran against stubs.\n" : shownFiles("The draft", draft, room);
     out += shownFiles("Accepted, and loaded with it", loadedOnTrial(dir, plan, it, pass, cases), room / 2);
+    out += shownFiles("The kit's helper, which the tests use", helpersOnTrial(dir, it, pass, kit, cases), room / 2);
     return out + "\nRule on each case.";
 }
 
@@ -400,6 +413,7 @@ public:
         : dir_(dir), plan_(plan), it_(it), pass_(pass), trial_(trial), ruled_(trial.unjudged.size()), evidence_(trialEvidence(plan, it, kit, trial.unjudged))
     {
         for (const auto& [file, text] : loadedOnTrial(dir, plan, it, pass, trial.unjudged)) evidence_ += "\n" + text;
+        for (const auto& [file, text] : helpersOnTrial(dir, it, pass, kit, trial.unjudged)) evidence_ += "\n" + text;
     }
 
     /// Takes the rulings of `reply` that hold on cases not ruled on yet. Why each of the others is refused, a line each; "" once every case is ruled on.
@@ -580,11 +594,8 @@ static int llmArchitect(const std::vector<std::string>& args)
         return done.has_value();
     };
     const auto recordTaken = [&](const std::map<std::string, FieldChange>& changes) {   // what of an accepted card is past a limit, within the margin
-        Plan now = *plan;
-        for (WorkItem& item : now.items)
-            if (item.id == itemId)
-                if (auto revised = revisedItem(item, changes)) item = std::move(*revised);
-        std::vector<Plan::OverLimit> over = now.overLimit();
+        const auto now = revisedPlan(*plan, itemId, {.changes = changes});
+        std::vector<Plan::OverLimit> over = now ? now->overLimit() : plan->overLimit();
         std::erase_if(over, [&](const Plan::OverLimit& one) { return one.subject != itemId; });
         recordOverLimit(dir, "architect", std::format("{} {} pass {}", mode, itemId, attempt), over);
     };

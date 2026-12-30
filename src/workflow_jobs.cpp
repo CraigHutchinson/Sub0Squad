@@ -1223,16 +1223,19 @@ bool advanceLimitations(const NodeCtx& nc, bool anyActive, std::vector<WorkflowA
 }
 
 /// A `rearchitect` or `answer` job that changed the card recorded the pass's `contract`: the daemon applies it (`reviseContract`, which raises the node's revision and
-/// journals it) before the next attempt is built from the plan.
-void reviseCard(const WorkflowRecord& wf, const WorkItem& item, int pass, std::vector<WorkflowAction>& out)
+/// journals it). True while that is asked for and not done: nothing is started on the item in that step, for the revision may reopen the tests it waits for.
+bool reviseCard(const WorkflowRecord& wf, const WorkItem& item, const JobRecord& job, std::vector<WorkflowAction>& out)
 {
+    const int pass = static_cast<int>(job.spec.attempt);
     const auto change = contractChangeFromJson(readArtefact(wf.spec.sandboxDir, artefact::contract, {item.id, pass}));
-    if (!change || change->decision != "revised") return;
+    if (!change || change->decision != "revised" || wf.rejectedAmends.contains(item.id + "#" + std::to_string(pass)) ||
+        std::ranges::any_of(wf.revisions, [&](const ContractRevision& r) { return r.node == item.id && r.seq > job.submittedSeq; })) return false;
     WorkflowAction a;
     a.kind = WorkflowAction::Kind::reviseContract;
     a.item = item.id;
     a.attempt = pass;
     out.push_back(std::move(a));
+    return true;
 }
 
 namespace {
@@ -1278,7 +1281,7 @@ bool onTrial(const WorkflowRecord& wf, const WorkflowSettings& st, const NodeRul
         if (ruled) for (const TestRuling& r : ruled->rulings) if (!r.test.empty()) owners.insert(r.testsItem);
         const bool amendsCards = ruled && !ruled->amends().empty();
         if (amendsCards || !owners.empty()) {
-            if (amendsCards) reviseCard(wf, *v.item, n, out);
+            if (amendsCards) (void)reviseCard(wf, *v.item, *judge, out);
             for (const std::string& owner : owners) {
                 WorkflowAction a;
                 a.kind = WorkflowAction::Kind::amendTests;
@@ -1451,14 +1454,14 @@ void advanceLeaf(const NodeCtx& nc, const NodeView& v, std::vector<WorkflowActio
                         a.request.id = r.id; a.request.answer = answer.substr(0, 4000);
                         out.push_back(std::move(a));   // before the next attempt: its prompt carries the answer
                     }
-                reviseCard(wf, *v.item, n, out);   // an answer that changed the card is a contract revision, before the next attempt reads it
+                if (reviseCard(wf, *v.item, *latest, out)) return;   // an answer that changed the card is a contract revision, before the next attempt reads it
                 out.push_back(start(agentJob(wf, st, *v.item, n + 1, "local", rules.author, rules.wall)));
                 return;
             }
             failed = true;   // no answer: the ladder goes on as if nothing was asked; the request stays open until the node is accepted without one
         } else if (role == "rearchitect" && !disputed) {
             if (latest->state == JobState::succeeded && !d) {
-                reviseCard(wf, *v.item, n, out);   // the rewritten card is a contract revision, before the next attempt reads it
+                if (reviseCard(wf, *v.item, *latest, out)) return;   // the rewritten card is a contract revision, before the next attempt reads it
                 out.push_back(start(agentJob(wf, st, *v.item, n + 1, "local", rules.author, rules.wall)));
                 return;
             }

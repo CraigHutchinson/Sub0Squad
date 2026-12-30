@@ -243,8 +243,8 @@ void Daemon::Impl::executeWorkflowAction(const std::string& wfId, const Workflow
             break;
         }
         case WorkflowAction::Kind::reviseContract: {
-            // A parent's `revise` job decided a child's contract request (`contract.json`, contract-1): its changes are applied to the node with `revisedItem` (which raises the
-            // revision: a contract changes in one way only), the whole new plan is checked as a division is, written to plan.json and journalled with the reason. A refusal is
+            // A parent's `revise` job decided a child's contract request (`contract.json`, contract-1), or a judge or an architect changed a card: the change is made with
+            // `revisedPlan` (which raises the revision: a contract changes in one way only), the whole new plan is checked as a division is, written to plan.json and journalled with the reason. A refusal is
             // recorded as a rejected amendment, which the engine reads as a declined request.
             const WorkflowRecord* wf = wfStore.find(wfId);
             if (!wf || !wf->plan) break;
@@ -255,10 +255,9 @@ void Daemon::Impl::executeWorkflowAction(const std::string& wfId, const Workflow
             if (!before) reason = "no such node: '" + a.item + "'";
             else if (!change) reason = "contract.json: " + change.error();
             else if (change->decision != "revised") reason = "the request was declined";
-            else if (auto revised = revisedItem(*before, change->changes)) {
-                Plan next = *wf->plan;
-                for (auto& item : next.items) if (item.id == a.item) item = *revised;
-                amendCards(next, change->amends);   // a rule that cannot hold is put right on every card that states it
+            else if (auto made = revisedPlan(*wf->plan, a.item, *change, ruledOnTests(sandbox, a.item, a.attempt, *change))) {
+                const Plan& next = *made;
+                const WorkItem* revised = next.find(a.item);
                 if (const auto bad = next.validate(); !bad) reason = bad.error().text;
                 else if (const std::string narrower = narrowingProblem(*before, *revised, wf->spec.process.mayNarrow); !narrower.empty()) reason = narrower;
                 else if (const auto ok = validateAgainstSnapshot(next, sandbox); !ok) reason = ok.error();
@@ -270,7 +269,7 @@ void Daemon::Impl::executeWorkflowAction(const std::string& wfId, const Workflow
                     logf("workflow %s: the contract of '%s' is revision %d (%s)", wfId.c_str(), a.item.c_str(), revised->rev, by.c_str());
                     break;
                 }
-            } else reason = revised.error();
+            } else reason = made.error();
             record("workflowAmendRejected", wfbody::amendRejected(wfId, a.item, a.attempt, reason));
             logf("workflow %s: the revision of '%s' was refused: %s", wfId.c_str(), a.item.c_str(), reason.c_str());
             break;

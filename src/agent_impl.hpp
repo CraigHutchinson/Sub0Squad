@@ -61,7 +61,7 @@ struct DraftStart
     bool handsOn = false;
 };
 /// `said`, the verdict on `draft`, brought up to date for pass `attempt` (`ItemChecks::judgedNow`). `guided`: a dispute or a note asks for a change whatever the
-/// tests say; so do a reviewer's findings, which are looked up here. Unless the draft is handed on, `pass-N/out` is left empty.
+/// tests say; so do a reviewer's findings on that draft, which are looked up here. Unless the draft is handed on, `pass-N/out` is left empty.
 [[nodiscard]] DraftStart startFrom(const ItemChecks& checks, const std::filesystem::path& dir, const std::string& itemId, const GateVerdict& said,
                                    const std::map<std::string, std::string>& draft, int attempt, bool guided);
 

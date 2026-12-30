@@ -4,6 +4,7 @@
 #include "sub0squad/last_verdict.hpp"
 #include "sub0squad/machine_paths.hpp"
 #include "sub0squad/prompts.hpp"
+#include "sub0squad/review.hpp"
 #include "sub0squad/run_artefacts.hpp"
 #include "sub0squad/run_history.hpp"
 #include "sub0squad/workflow.hpp"
@@ -53,6 +54,8 @@ std::string wordsOf(const fs::path& dir, const WorkflowRecord& workflow, const H
         concluded = concludedOf(dir, verdicts, handing.from, handing.pass);
         answers = answersGivenTo(workflow, handing.from);
     } else if (!asked) failures = readArtefact(dir, artefact::gateText, {handing.from, handing.pass});
+    if (const WorkItem* from = workflow.plan && handing.from != handing.to.node ? workflow.plan->find(handing.from) : nullptr)   // whoever is told has its own card
+        for (std::string* text : {&failures, &concluded, &answers}) *text = namingStatements(*text, *from);
     const Actor author{"author", handing.from};
     for (const FindingRecord* record : handing.findings) {
         if (workflow.spec.process.findings.showsIds()) ids.push_back(std::format("{}: {}", record->id, record->first().text));
@@ -60,6 +63,7 @@ std::string wordsOf(const fs::path& dir, const WorkflowRecord& workflow, const H
         for (const ToldEntry& told : record->history)
             if (told.entry.event == FindingEvent::raise && told.entry.by == author && !std::ranges::contains(said, told.entry.text)) said.push_back(told.entry.text);
     }
+    if (const WorkItem* from = workflow.plan ? workflow.plan->find(handing.from) : nullptr) for (std::string& one : said) one = namingStatements(one, *from);
     const bool deepEqual = failures.contains("not to be strictly deep-equal") || failures.contains("not to be deep-equal"), floats = failures.contains("Float32Array") || failures.contains("element[");
     return withoutMachinePaths(renderPrompt("worker/asked", {{"asked", asked}, {"tests", tests}, {"parts", !asked && !tests}, {"from", handing.from}, {"by", handing.by}, {"note", handing.note},
         {"failures", failures}, {"concluded", concluded}, {"answers", answers}, {"said", said}, {"showIds", !ids.empty()}, {"ids", ids}, {"deepEqual", deepEqual}, {"floats", floats},

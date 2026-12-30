@@ -538,6 +538,13 @@ bool stillAside(const fs::path& workflowDir, const Plan& plan, const SetAside& g
     return !now || now->skipped;
 }
 
+bool ruledOnTests(const fs::path& dir, const std::string& item, int pass, const ContractChange& change)
+{
+    if (change.amends.empty() || !change.changes.empty()) return false;
+    const auto judged = judgementFromJson(readArtefact(dir, artefact::referee, {item, pass}));
+    return judged && judged->amends() == change.amends;
+}
+
 std::vector<std::string> Judgement::amends() const
 {
     std::vector<std::string> out;

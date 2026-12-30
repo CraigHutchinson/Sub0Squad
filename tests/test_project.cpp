@@ -238,6 +238,7 @@ int main(int, char** argv)
         plan.kit = "py/app@1";
         WorkItem tests, dev;
         tests.id = "test-a"; tests.title = "T"; tests.goal = "g"; tests.files = {"tests/a_test.py"}; tests.gate.tests = tests.files;
+        tests.card.acceptance = {"the total is tested"};
         dev.id = "dev-a"; dev.title = "D"; dev.goal = "g"; dev.files = {"src/a.py"}; dev.deps = {"test-a"}; dev.gate.tests = tests.files;
         plan.items = {tests, dev};
         recorded::put(dir / "plan.json", plan.toJson());
@@ -249,8 +250,11 @@ int main(int, char** argv)
         Finding finding;
         finding.id = "f1"; finding.text = "no test checks the exports"; finding.question = Question::evidence; finding.trace = "extra"; finding.value = 2;
         finding.proposed = Disposition::registered;
-        review.findings = {finding};
+        Finding unseen = finding;
+        unseen.id = "f2"; unseen.text = "the runner's script was not shown";
+        review.findings = {finding, unseen};
         recorded::put(dir / "nodes" / "test-a" / "pass-1" / "review.json", toJson(review));
+        CHECK(recordConcerns(dir, "test-a", 1, "test-a", 1, {{"contradictory", "src/a.py: a1 says otherwise"}}));
         CHECK(recordConcerns(dir, "dev-a", 1, "dev-a", 1, {{"wrong", "src/a.py keeps a trailing space"}, {"need-tool", "Nothing I could not do without a tool."},
                                                           {"missing", "Nothing is wrong with the contract."}, {"wrong", "tests/a_test.py asserts 2 where the contract says 3"}}));
         const auto found = registeredFindings(dir);
@@ -259,6 +263,8 @@ int main(int, char** argv)
             CHECK(at != found.end());
             return at == found.end() ? RegisteredFinding{} : *at;
         };
+        CHECK(of("says otherwise").node == "dev-a" && of("says otherwise").text.contains("a1 of 'test-a' (\"the total is tested\") says otherwise"));
+        CHECK(of("was not shown").recordOnly.starts_with("it says what its reviewer was not shown"));
         CHECK(of("exports").joins && of("exports").recordOnly.empty());
         CHECK_EQ(of("trailing space").recordOnly, std::string{"raised by the author of the accepted pass about its own work"});
         CHECK_EQ(of("without a tool").recordOnly, std::string{"not a kind of concern"});

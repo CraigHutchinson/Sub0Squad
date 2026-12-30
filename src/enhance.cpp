@@ -195,6 +195,11 @@ std::vector<RegisteredFinding> registeredFindings(const fs::path& sandbox)
         return item && (std::ranges::contains(item->files, file) || (item->gate.tests.size() == 1 && item->gate.tests.front() == file));
     };
     const auto add = [&](RegisteredFinding found, const ArtefactPlace& raisedAt, bool concern) {
+        const auto keep = [&](RegisteredFinding one) {   // whoever acts on it has its own card: a statement of another's is said whole
+            const WorkItem* said = plan && one.node != raisedAt.node ? plan->find(raisedAt.node) : nullptr;
+            if (said) one.text = namingStatements(one.text, *said);
+            return one;
+        };
         const int accepted = acceptedPassIn(record.text(artefact::acceptance, {raisedAt.node}));
         found.elsewhere = accepted > 0 && raisedAt.pass != accepted;
         found.files = filesNamed(plan ? &*plan : nullptr, found.text + " " + found.anchor);
@@ -210,10 +215,10 @@ std::vector<RegisteredFinding> registeredFindings(const fs::path& sandbox)
             std::ranges::all_of(found.files, [&](const std::string& file) { return std::ranges::contains(own->files, file); }))
             found.recordOnly = "raised by the author of the accepted pass about its own work";
         // Said on several passes, it is of the accepted one when any of them is.
-        if (seen.insert(found.key).second) { out.push_back(std::move(found)); return; }
+        if (seen.insert(found.key).second) { out.push_back(keep(std::move(found))); return; }
         if (found.elsewhere) return;
         RegisteredFinding& had = *std::ranges::find(out, found.key, &RegisteredFinding::key);
-        if (had.elsewhere) had = std::move(found);
+        if (had.elsewhere) had = keep(std::move(found));
         else {
             if (found.recordOnly.empty()) had.recordOnly.clear();
             had.joins = had.joins && found.joins;
@@ -234,6 +239,7 @@ std::vector<RegisteredFinding> registeredFindings(const fs::path& sandbox)
             RegisteredFinding found{node, key, f.text, f.anchor, f.value, owner ? review->node : std::string{}};
             const WorkItem* on = plan ? plan->find(node) : nullptr;
             if (settled.contains(f.fingerprint.empty() ? fingerprintOf(f.text, f.anchor) : f.fingerprint)) found.recordOnly = kSettled;
+            else if (saysNotShown(f)) found.recordOnly = "it says what its reviewer was not shown, which is no fault of the work";
             found.joins = f.question == Question::evidence && on && workOf(*on) == Work::tests;
             add(std::move(found), {review->node, held.place.pass}, false);
         }

@@ -103,11 +103,11 @@ struct Arbitration
 /// set). A declined request holds an `answer` only, as `answer.json` does.
 struct ContractChange
 {
-    std::string node;
+    std::string node{};
     int pass = 1;
-    std::string decision;                           ///< revised | declined
-    std::string answer;                             ///< to the node: what was decided and why; the journal's reason, and the node's feedback
-    std::map<std::string, FieldChange> changes;     ///< revised only, at least one unless `amends`
+    std::string decision{};                           ///< revised | declined
+    std::string answer{};                             ///< to the node: what was decided and why; the journal's reason, and the node's feedback
+    std::map<std::string, FieldChange> changes{};   ///< revised only, at least one unless `amends`
     std::vector<std::string> amends{};              ///< `<old> | <new>` of a rule that cannot hold: made in the brief and design by the job, in every card by the daemon
     bool operator==(const ContractChange&) const = default;
 };
@@ -202,6 +202,14 @@ struct FindingStanding
     bool registeredBefore = false;   ///< an earlier pass of the node registered the same finding
 };
 
+/// Whether an `evidence` finding says that its reviewer was not shown something, and names nothing that is missing from the work: a matter between the reviewer
+/// and the harness, which no author can act on (calc-haiku-full-26: "the npm test script was not shown").
+[[nodiscard]] bool saysNotShown(const Finding& finding);
+
+/// `text`, said of the work of `of`, for somebody who has another card: the first mention of each of its statements says whose it is and what it says
+/// (`a3 of 'dev-app' ("the total is shown")`). An id means a line of the card it was read off, and the receiver's own card has an `a3` too.
+[[nodiscard]] std::string namingStatements(std::string_view text, const WorkItem& of);
+
 /// The scope guard (the design's section 6): what the decide stage does with a finding, whatever the reviewer proposed.
 /// `constraint` and `wrong` are always `now`, unless the reviewer traced them to `extra`: what nothing asked for is what its reviewer proposed, whatever it
 /// is called (calc-haiku-qt-3: a remark worth 1, to be registered, was called `wrong` after a refused word, and reopened an accepted node). A finding traced to a statement, a root clause or `contract` is `now` when its cost fits what is left of the
@@ -210,6 +218,7 @@ struct FindingStanding
 /// outside the node: that one is `now`. No idea is dropped: registered and declined findings are recorded in the decision.
 /// A `wrong` finding traced to `contract` that an accepting review only registered asks nothing of the author: work and contract differ and the reviewer took the
 /// work, so the parent settles it (calc-haiku-full-22: the worker was sent back for it, could change nothing, and the node ended `converged`).
+/// What a reviewer was not shown (`saysNotShown`) is `registered`, whatever else holds.
 /// Ahead of all of that, a finding worth 1 that is not traced to `extra` is `registered`, as `standing` says of the pass it was raised in.
 [[nodiscard]] Disposition guardDisposition(const Finding& finding, int tokensLeftPercent, bool extraTakenThisPass, bool changesOtherContract,
                                            const FindingStanding& standing = {});

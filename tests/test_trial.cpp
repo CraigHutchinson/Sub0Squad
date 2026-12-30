@@ -337,6 +337,15 @@ int main()
         CHECK(prompt.contains("loaded with it: " + other) && prompt.contains("loaded with it: " + deep) && !prompt.contains(idle));
         CHECK(prompt.size() < 150000);   // in its room, however long a module is
     }
+    {   // the kit's helper that a test uses is before its judge whole, and can be quoted: what it does not do is in its code (calc-haiku-full-26, `createDom()`)
+        Case c{"17-dev-app-main"};
+        (void)c.only(c.firstFailure());
+        const fs::path helper = c.dir / "nodes" / c.dev / "pass-1" / "ws" / "tests/helpers/browser.mjs";
+        CHECK(sub0platform::writeFile(helper, "export function openPage() { return { document: fakeDocument() }; }   // no global is set\n").has_value());
+        std::string prompt;
+        CHECK_EQ(c.judge({{reply({{"product", "return { document: fakeDocument() };", ""}})}}, &prompt), 0);
+        CHECK(prompt.contains("which the tests use: tests/helpers/browser.mjs") && prompt.contains("no global is set"));
+    }
     {   // tests sent back whose failing test comes back as it was: set aside, reported, never settled, and no enhancement opens it again (calc-haiku-full-20)
         Case c{"20-dev-app-shell"};
         const std::string concern = "The check cannot pass (" + c.file + ", test 19).";

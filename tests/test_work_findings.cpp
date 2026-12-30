@@ -6,6 +6,7 @@
 #include "kit_run.hpp"
 #include "sub0squad/finding_desk.hpp"
 #include "sub0squad/run_record.hpp"
+#include "sub0squad/review.hpp"
 #include "sub0squad/runner.hpp"
 #include "sub0squad/sandbox.hpp"
 
@@ -157,6 +158,40 @@ int main()
         const auto desk = FindingDesk::read(run.dir, kWorkDesk);
         const FindingRecord* first = desk ? desk->find("Fw1") : nullptr;
         CHECK(first && std::ranges::any_of(first->history, [](const ToldEntry& t) { return t.entry.event == FindingEvent::raise && t.entry.text.contains("the product's to put right"); }));
+    }
+    {   // An architect rewrites the contract after the failures: the tests written to the old one go back with it, before the developer works again
+        // (calc-haiku-full-26: `dev-app-form` at revision 2, `test-app-form` left at 1).
+        gScenario = "work-findings-revised";
+        Run run;
+        run.drive(concern, [&](const WorkflowRecord&) { return run.decided(run.dev, "rearchitect") > 0; });
+        std::string architect;
+        for (int step = 0; step < 4 && architect.empty(); ++step) {
+            for (const JobRecord& job : run.sim.jobs.jobs()) if (job.spec.role == "rearchitect") architect = job.id;
+            if (architect.empty()) (void)run.sim.run(run.sim.step());
+        }
+        CHECK(!architect.empty());
+        if (architect.empty()) return finish();
+        const int pass = static_cast<int>(run.sim.job(architect)->spec.attempt);
+        ContractChange change;
+        change.node = run.dev; change.pass = pass; change.decision = "revised"; change.answer = "the product of zero keeps no sign";
+        change.changes["card.contract"] = {{"`calculate(a, b, op)` returns 0 for a product of zero, whatever the signs."}, false};
+        recorded::put(run.dir / "nodes" / run.dev / ("pass-" + std::to_string(pass)) / "contract.json", toJson(change));
+        run.sim.finishJob(architect, JobState::succeeded);
+        const long before = run.decided(run.tests, "disputed");
+        for (int step = 0; step < 6 && run.decided(run.tests, "disputed") == before; ++step) {
+            const auto acts = run.sim.step();
+            CHECK(std::ranges::none_of(acts, [&](const WorkflowAction& a) { return a.kind == Kind::startJob && a.job.item == run.dev && a.job.role == "agent"; }));
+            (void)run.sim.run(acts);
+        }
+        CHECK_EQ(run.decided(run.tests, "disputed"), before + 1);
+        const WorkItem *tests = run.sim.wfs.find("w-000001")->plan->find(run.tests), *dev = run.sim.wfs.find("w-000001")->plan->find(run.dev);
+        CHECK(dev->rev == run.plan.items[1].rev + 1 && tests->rev == run.plan.items[0].rev + 1);
+        (void)run.sim.step();
+        const SentBack asked = askedOf(run.dir, run.tests);
+        CHECK(asked.now && asked.text.contains("The contract these tests check was revised") && asked.text.contains("whatever the signs"));
+        // Handed over again, they are accepted, and the developer works to the new contract; nobody asks the tests for this revision twice.
+        run.drive(concern, [&](const WorkflowRecord&) { return std::ranges::any_of(run.sim.jobs.jobs(), [&](const JobRecord& j) { return j.spec.item == run.dev && j.spec.role == "agent" && j.spec.attempt > static_cast<unsigned>(pass); }); });
+        CHECK_EQ(run.decided(run.tests, "disputed"), before + 1);
     }
     return finish();
 }
