@@ -276,7 +276,7 @@ PlanReviewer::Outcome PlanReviewer::review(const Plan& plan, ReviewStage stage, 
     for (int tries = 0; tries < 2 && !out.judged && !out.refused && left_ > 0; ++tries) {
         const int round = ++lastRound_;
         --left_;
-        const std::vector<PlanFinding> open = findings_.open();
+        const std::vector<PlanFinding> open = findings_.toAsk();
         const std::set<std::string> read = left_ > 0 ? only : std::set<std::string>{};   // the last one allowed reads the whole plan, a second try too
         const auto parts = partsOf(plan, open, round, read);
         if (!parts) break;
@@ -453,6 +453,12 @@ private:
     void settle(const std::vector<PlanFinding>& disputed, int round);
     std::vector<ModuleRevision> rewrite(Notes notes, const Plan& judged);
     bool polish();
+    /// Puts what the polish round `number` found and nothing was done about on record (`PlanFindings::leave`).
+    void leave(int number, const Plan* judged = nullptr)
+    {
+        const auto round = std::ranges::find(run_.planReviewRounds, number, &PlanReviewRound::round);
+        if (findings_.leave(*round, "call/plan-polish/r" + std::to_string(number), judged)) run_.writePlanReview(round->planKey);
+    }
     /// The plan is `plan` again, and so are the cards of its modules.
     void goBack(Plan plan, const std::string& derivedFrom = {})
     {
@@ -640,6 +646,12 @@ bool ModuleReview::revise(const Progress& p, const Plan& judged, ReviewStage sta
     for (const PlanHandOff& work : asking.work)
         for (const std::size_t i : work.beside)
             if (notes.contains(i)) notes[i].push_back(renderPrompt("planner/beside", {{"holder", work.holder.node}, {"finding", work.finding.told()}}));
+    if (!stopping) {   // what no card is written again for is put right where one is written anyway
+        std::set<std::size_t> writing;
+        for (const auto& [module, said] : notes) writing.insert(module);
+        for (const auto& [module, minors] : findings_.alongside(writing))
+            for (const PlanFinding& f : minors) notes[module].push_back(renderPrompt("planner/alongside", {{"finding", f.told()}}));
+    }
     std::vector<ModuleRevision> revisions = rewrite(std::move(notes), judged);
     for (ModuleRevision& revision : revisions) {   // a dispute that names no id is about the one finding its author was asked of
         std::vector<std::string> of;
@@ -729,6 +741,11 @@ PlanHeld ModuleReview::converge(ReviewStage stage, std::optional<Before> before)
             goBack(plan_, p.bestKey);
             findings_.now(plan_, ids());
             findings_.putBack(p.bestAt, publisher_.planKey, dropped);
+            if (before)   // what polish found and had put right is as it was again
+                for (const PlanReviewRound* round : of(ReviewStage::polish)) {
+                    const Plan judged = planOf(round->planKey);
+                    leave(round->round, &judged);
+                }
         }
     }
     if (!held.why.empty() && unreviewed && !refused) run_.model.askAgain(asks);
@@ -783,12 +800,16 @@ bool ModuleReview::polish()
         // Polish goes on while it finds less of what matters: with nothing major, or no fewer than the round before, another revision only rewrites
         // sound cards and brings faults in (calc-haiku-full-12 and 13: six rounds each, and the result then dropped).
         const auto majors = static_cast<std::size_t>(std::ranges::count_if(round.findings, &PlanFinding::needsWork));
-        if (round.verdict != "revise" || majors == 0 || (pr > 1 && majors >= majorsBefore)) break;
-        majorsBefore = majors;
         Notes notes;
-        for (const PlanFinding& f : round.findings)
-            for (const std::size_t i : leavesForFinding(f.item, ids())) notes[i].push_back("[polish:" + f.category + "] " + f.text);
-        if (notes.empty()) break;
+        if (round.verdict == "revise" && majors > 0 && (pr == 1 || majors < majorsBefore))
+            for (const PlanFinding& f : round.findings)
+                for (const std::size_t i : leavesForFinding(f.item, ids())) notes[i].push_back("[polish:" + f.category + "] " + f.text);
+        if (notes.empty()) {
+            findings_.now(plan_, ids());
+            leave(round.round);
+            break;
+        }
+        majorsBefore = majors;
         wrote = true;
         if (given && (static_cast<std::size_t>(pr) < recorded.size() || latest_.toJson() != plan_.toJson())) { plan_ = latest_; continue; }   // done before the job was stopped
         const Plan judged = plan_;

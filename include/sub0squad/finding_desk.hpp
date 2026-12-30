@@ -84,6 +84,10 @@ private:
 /// what that author and its tester are shown, and what the node still lacks when it is accepted. Empty where no plan review was recorded.
 [[nodiscard]] std::expected<std::vector<FindingRecord>, std::string> carriedBy(const std::filesystem::path& workflowDir, std::string_view node);
 
+/// What the run's plan review found and nothing has closed since: whatever nobody was asked about, what the plan was accepted with, and what the work carried. One
+/// that is alike an earlier one here (`FindingRecord::possibly`) is left out. Empty where no plan review was recorded.
+[[nodiscard]] std::expected<std::vector<FindingRecord>, std::string> leftOpen(const std::filesystem::path& workflowDir);
+
 /// Told the key of each entry once it is on disk: where the test of a job that is killed stops it. Empty by default.
 void onFindingEntry(std::function<void(const std::string& key)> told);
 

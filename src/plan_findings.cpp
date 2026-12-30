@@ -212,6 +212,26 @@ std::optional<PlanFinding> PlanFindings::said(const std::string& id) const
     return out;
 }
 
+bool PlanFindings::raise(PlanFinding& f, int round, const std::string& call, Disposition disposition)
+{
+    FindingEntry raised = entry(FindingEvent::raise, kReviewer, f.text, {call}, f);
+    raised.disposition = disposition;
+    raised.grounds = grounds(f, f.text);
+    if (!f.id.empty()) raised.marks.push_back(markOf(f.id));
+    raised.marks.push_back({MarkKind::fingerprint, fingerprintOf(f.text, f.item)});
+    // By its words, not its place: a review asked again because its job was stopped here may say other things.
+    auto id = desk_.raise(cause(round, "raise", f.id + "~" + fingerprintOf(f.text, f.item)), std::move(raised));
+    if (!id) { std::println(stderr, "llm-planner: findings: {}", id.error()); return false; }
+    f.id = std::move(*id);
+    return true;
+}
+
+bool PlanFindings::sameCards(const PlanFinding& finding, const Plan& other) const
+{
+    const PlanRoute to = route(finding);
+    return !to.holders.empty() && std::ranges::all_of(to.holders, [&](std::size_t i) { return cardsOf(other, modules_[i]) == cardsOf(*plan_, modules_[i]); });
+}
+
 // ---- A review's reply -------------------------------------------------------------------------------------------------------------------------------------
 
 void PlanFindings::take(PlanReply& reply, int round, const std::string& call, const std::vector<std::string>& asked)
@@ -226,15 +246,7 @@ void PlanFindings::take(PlanReply& reply, int round, const std::string& call, co
     reply.findings = std::move(once);
     std::set<std::string> found;
     for (PlanFinding& f : reply.findings) {
-        FindingEntry raise = entry(FindingEvent::raise, kReviewer, f.text, {call}, f);
-        raise.disposition = f.needsWork() ? Disposition::now : Disposition::registered;
-        raise.grounds = grounds(f, f.text);
-        if (!f.id.empty()) raise.marks.push_back(markOf(f.id));
-        raise.marks.push_back({MarkKind::fingerprint, fingerprintOf(f.text, f.item)});
-        // By its words, not its place: a review asked again because its job was stopped here may say other things.
-        auto id = desk_.raise(cause(round, "raise", f.id + "~" + fingerprintOf(f.text, f.item)), std::move(raise));
-        if (!id) { std::println(stderr, "llm-planner: findings: {}", id.error()); continue; }
-        f.id = std::move(*id);
+        if (!raise(f, round, call, f.needsWork() ? Disposition::now : Disposition::registered)) continue;
         found.insert(f.id);
         if (const FindingEntry* why = overruledBy(*desk_.find(f.id)); why && f.severity != "overruled") {
             f.severity = "overruled";
@@ -289,6 +301,7 @@ std::vector<PlanFinding> PlanFindings::overdue(const PlanReply& reply, const std
     for (const std::string& id : asked) {
         if (answers(reply, id) || !std::ranges::contains(before->asked, id) || answers(*before, id)) continue;
         if (std::ranges::any_of(rounds_, [&](const PlanReviewRound& r) { return std::ranges::contains(r.alone, id); })) continue;
+        if (const FindingRecord* record = desk_.find(id); !record || record->disposition == Disposition::registered) continue;   // worth no call of its own
         if (auto f = said(id)) out.push_back(std::move(*f));
     }
     return out;
@@ -324,12 +337,54 @@ std::string PlanFindings::disputes() const
     return out;
 }
 
+std::vector<std::pair<const FindingRecord*, PlanFinding>> PlanFindings::registered() const
+{
+    std::vector<std::pair<const FindingRecord*, PlanFinding>> out;
+    for (const FindingRecord& record : desk_.all())
+        if (isOpen(record) && record.disposition == Disposition::registered)
+            if (auto f = said(record.id)) out.emplace_back(&record, std::move(*f));
+    return out;
+}
+
+std::vector<PlanFinding> PlanFindings::toAsk() const
+{
+    std::vector<PlanFinding> out = open();
+    for (auto& [record, f] : registered()) {
+        const FindingEntry* last = lastSaid(*record);
+        const std::string on = "card-line/" + f.item;
+        const auto had = last->grounds.find(on);
+        const Grounds now = grounds(f);
+        if (had != last->grounds.end() && had->second.id != now.find(on)->second.id) out.push_back(std::move(f));
+    }
+    return out;
+}
+
 std::string PlanFindings::minors() const
 {
     std::string out;
-    for (const FindingRecord& record : desk_.all())
-        if (const auto f = isOpen(record) && record.disposition == Disposition::registered ? said(record.id) : std::nullopt) out += "- [" + f->category + "] " + f->item + ": " + f->text + "\n";
+    for (const auto& [record, f] : registered()) out += "- [" + f.category + "] " + f.item + ": " + f.text + "\n";
     return out.empty() ? out : "\n# Minor Findings of the Review\n" + out;
+}
+
+std::map<std::size_t, std::vector<PlanFinding>> PlanFindings::alongside(const std::set<std::size_t>& modules) const
+{
+    std::map<std::size_t, std::vector<PlanFinding>> out;
+    for (const auto& [record, f] : registered()) {
+        if (modules_.empty()) { out[0].push_back(f); continue; }
+        const PlanRoute to = route(f);
+        if (to.together) continue;   // several cards have to change with it, and not all of them are being written
+        for (const std::size_t i : to.holders)
+            if (modules.contains(i)) out[i].push_back(f);
+    }
+    return out;
+}
+
+bool PlanFindings::leave(PlanReviewRound& round, const std::string& call, const Plan* judged)
+{
+    bool any = false;
+    for (PlanFinding& f : round.findings)
+        if (f.id.empty() && (!judged || sameCards(f, *judged) || standsIn(f, *judged, *plan_))) any = raise(f, round.round, call, Disposition::registered) || any;
+    return any;
 }
 
 // ---- Who is asked -----------------------------------------------------------------------------------------------------------------------------------------
@@ -460,7 +515,7 @@ void PlanFindings::putBack(int round, const std::string& planKey, const Plan& dr
         const auto about = said(id);
         if (!about) continue;
         if (roundOf(desk_.causeOf(record.first())) > round) {
-            if (!isOpen(record) || standsIn(*about, dropped, *plan_)) continue;
+            if (!isOpen(record) || standsIn(*about, dropped, *plan_) || (record.disposition == Disposition::registered && sameCards(*about, dropped))) continue;
             FindingEntry gone = entry(FindingEvent::withdraw, kHarness, "the plan it was found in was not taken", {planKey}, *about);
             gone.closing = kNotTaken;
             tell(id, cause(round, "back", id), std::move(gone));

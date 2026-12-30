@@ -146,6 +146,9 @@ int planAsDocument(PlanningRun& run)
         PlanFindings::Asking asking = run.findings.handOffs(reviewer.lastRound(), false);
         for (const PlanHandOff& work : asking.work) out.push_back("[plan-review] " + work.finding.item + ": " + work.finding.told());
         for (const PlanFinding& f : asking.disputed) out.push_back("[plan-review] " + f.item + ": " + f.told());   // one author wrote every card: there are no sides to rule between
+        if (!out.empty())
+            for (const auto& [module, minors] : run.findings.alongside({}))
+                for (const PlanFinding& f : minors) out.push_back("[plan-review] " + f.item + ": " + renderPrompt("planner/alongside", {{"finding", f.told()}}));
         reviewed = plan;
         sent = std::move(asking.work);
         return out;

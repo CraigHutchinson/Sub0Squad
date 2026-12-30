@@ -590,6 +590,32 @@ int main()
         removeTree(d.parent_path() / (d.filename().string() + "-arm"));
         removeTree(d);
     }
+    {   // a minor finding goes to its card's author when the card is written again anyway, and the next review is asked about it; one on a card nothing else is
+        // wrong with sends nobody back, and is left open on record (calc-haiku-full-25: six of them reached no author and no report)
+        const fs::path d = makeTempDir("module-minor-alongside");
+        fake::Engine engine([](const fake::Request& r, int) {
+            const std::string all = r.all();
+            if (about(r, "app.alpha")) return fake::Reply{cards("app-alpha", "dev-app-alpha", "[]", all.contains("- F1 [") || all.contains("F1 [domain]") ? "alpha(n) returns n + 1 metres" : "alpha(n) returns n + 1")};
+            if (about(r, "app.beta")) return fake::Reply{cards("app-beta", "dev-app-beta", "[]", "beta(n) returns n * 2")};
+            if (all.contains("- F1 [")) return fake::Reply{"PRIOR | F1 | resolved | metres\nPRIOR | F2 | resolved | said\nVERDICT: accept\n"};
+            return fake::Reply{"FINDING | domain | dev-app-alpha | blocking | the unit is not stated\nFINDING | domain | dev-app-alpha | minor | the name of the unit is not spelt out\n"
+                               "FINDING | domain | dev-app-beta | minor | twice could be said as a word\nVERDICT: revise\n"};
+        });
+        engine.census = false;
+        auto a = args(d, engine);
+        a.push_back("--plan-review");
+        CHECK_EQ(runLlmPlanner(a), 0);
+        const auto requests = engine.requests();
+        CHECK_EQ(requests.size(), std::size_t{5});   // two authors, a review, one revision and its review
+        if (requests.size() == 5) {
+            CHECK(about(requests[3], "app.alpha") && requests[3].all().contains("[minor] ") && requests[3].all().contains("F2 [domain] the name of the unit is not spelt out"));
+            CHECK(!requests[3].all().contains("twice could be said"));
+            CHECK(requests[4].all().contains("- F2 [minor|domain] dev-app-alpha: ") && !requests[4].all().contains("- F3 ["));
+        }
+        const auto left = leftOpen(d);
+        CHECK(left && left->size() == 1 && left->front().id == "F3" && left->front().first().text.contains("twice could be said"));
+        removeTree(d);
+    }
 #ifndef _WIN32
     {   // a planning job killed after any entry of the desk and run again ends as one that was not: the same plan, and the same standing of every finding
         const auto script = [](const fake::Request& r) {
@@ -606,10 +632,11 @@ int main()
                 if (has("n + 1 metres")) return fake::Reply{"VERDICT: accept\n"};
                 return fake::Reply{"FINDING | domain | dev-app-alpha | blocking | the unit is not stated\nFINDING | domain | dev-app-beta | major | the value is not shown in full\n"
                                    "FINDING | brief-errata | brief | major | negative numbers are numbers too\nREPLACE | whole numbers | numbers\n"
-                                   "FINDING | coverage | dev-app-beta | blocking | unowned: nothing keeps the total; a `dev-app-gamma` card is needed\nVERDICT: revise\n"};
+                                   "FINDING | coverage | dev-app-beta | blocking | unowned: nothing keeps the total; a `dev-app-gamma` card is needed\n"
+                                   "FINDING | domain | dev-app-alpha | minor | the name of the unit is not spelt out\nVERDICT: revise\n"};
             }
             return fake::Reply{std::string{"PRIOR | F1 | "} + (has("n + 1 metres") ? "resolved | metres" : "open | no unit yet") +
-                               "\nPRIOR | F2 | withdrawn | the request names no format\nPRIOR | F4 | resolved | gamma keeps it\nVERDICT: accept\n"};
+                               "\nPRIOR | F2 | withdrawn | the request names no format\nPRIOR | F4 | resolved | gamma keeps it\nPRIOR | F5 | resolved | said\nVERDICT: accept\n"};
         };
         struct Ending { int code = -1; std::string plan, brief; std::vector<std::string> findings; std::size_t entries = 0; };
         // Runs the planner in a child that stops at the `last`th entry (0: never), then once more here if it did.
@@ -651,7 +678,7 @@ int main()
         };
         const Ending whole = run(0, script, {});
         CHECK_EQ(whole.code, 0);
-        CHECK(whole.findings.size() == 4 && whole.entries >= 14 && whole.plan.contains("dev-app-gamma") && whole.plan.contains("n + 1 metres") && whole.brief.contains("They are numbers."));
+        CHECK(whole.findings.size() == 5 && whole.entries >= 16 && whole.plan.contains("dev-app-gamma") && whole.plan.contains("n + 1 metres") && whole.brief.contains("They are numbers."));
         for (std::size_t last = 1; last <= whole.entries; ++last) {
             const Ending resumed = run(last, script, {});
             CHECK_EQ(resumed.code, 0);
@@ -672,6 +699,24 @@ int main()
             CHECK_EQ(resumed.code, 0);
             CHECK_EQ(resumed.plan, carried.plan);
             CHECK_EQ(resumed.findings, carried.findings);
+        }
+        // ... and of one that polish leaves something to say of
+        const auto polishing = [](const fake::Request& r) {
+            const std::string all = r.all();
+            if (about(r, "app.alpha")) return fake::Reply{cards("app-alpha", "dev-app-alpha", "[]", all.contains("[polish:") ? "alpha(n) returns n + 1, the result" : "alpha(n) returns n + 1")};
+            if (about(r, "app.beta")) return fake::Reply{cards("app-beta", "dev-app-beta", "[]", "beta(n) returns n * 2")};
+            if (!all.contains("# Accepted Plan")) return fake::Reply{"FINDING | domain | dev-app-beta | minor | twice could be said as a word\nVERDICT: accept\n"};
+            if (all.contains("the result")) return fake::Reply{"FINDING | domain | dev-app-alpha | minor | one is a number\nFINDING | domain | dev-app-beta | minor | so is two\nVERDICT: revise\n"};
+            return fake::Reply{"FINDING | testability | dev-app-alpha | major | name what comes back\nVERDICT: revise\n"};
+        };
+        const std::vector<std::string> polishes{"--plan-polish"};
+        const Ending polished = run(0, polishing, polishes);
+        CHECK(polished.code == 0 && polished.findings.size() == 3 && polished.plan.contains("the result"));
+        for (std::size_t last = 1; last <= polished.entries; ++last) {
+            const Ending resumed = run(last, polishing, polishes);
+            CHECK_EQ(resumed.code, 0);
+            CHECK_EQ(resumed.plan, polished.plan);
+            CHECK_EQ(resumed.findings, polished.findings);
         }
     }
 #endif
@@ -789,6 +834,8 @@ int main()
         CHECK_EQ(reviews.load(), 3);   // its cards were revised and reviewed once more, and the finding stayed
         const std::string plan = slurp(d / "plan.json");
         CHECK(plan.find("returns n + 1") != std::string::npos && plan.find("one hundred") == std::string::npos);
+        const auto left = leftOpen(d);   // what polish had put right is as it was: it is on record, and what was wrong with the polish is not
+        CHECK(left && left->size() == 1 && left->front().first().text == "name the result" && slurp(d / "plan-review.json").contains("\"id\":\"" + left->front().id + "\""));
         removeTree(d);
     }
     {   // ... and one whose revision puts it right is kept, polish and all
@@ -833,6 +880,8 @@ int main()
         CHECK_EQ(runLlmPlanner(a), 0);
         CHECK_EQ(polishes.load(), expected);
         CHECK_EQ(revisions.load() > 0, expected > 1);
+        const auto left = leftOpen(d);   // the last round's findings, which nobody was sent
+        CHECK(left && left->size() == 1 && left->front().first().text == "name the result");
         removeTree(d);
     }
     // A blocking finding on words that an earlier plan, found clean, has too: that plan is not taken for it (calc-haiku-full-10: nothing called `start`, said in

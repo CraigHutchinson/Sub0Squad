@@ -203,6 +203,16 @@ std::expected<std::vector<FindingRecord>, std::string> carriedBy(const std::file
     return out;
 }
 
+std::expected<std::vector<FindingRecord>, std::string> leftOpen(const std::filesystem::path& workflowDir)
+{
+    std::vector<FindingRecord> out;
+    const auto desk = FindingDesk::read(workflowDir, "plan");
+    if (!desk) return std::unexpected(desk.error());
+    for (const FindingRecord& record : desk->all())
+        if (isOpen(record) && (record.possibly.empty() || !std::ranges::contains(out, record.possibly, &FindingRecord::id))) out.push_back(record);
+    return out;
+}
+
 std::expected<void, std::string> FindingDesk::fold(const sub0canvas::Store& store)
 {
     sub0canvas::Query query;

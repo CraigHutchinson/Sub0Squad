@@ -19,6 +19,7 @@
 #include "sub0squad/contract.hpp"
 #include "sub0squad/drive_report.hpp"
 #include "sub0squad/event_channel.hpp"
+#include "sub0squad/finding_desk.hpp"
 #include "sub0squad/fixtures.hpp"
 #include "sub0squad/gate_records.hpp"
 #include "sub0squad/kit_process.hpp"
@@ -883,6 +884,27 @@ std::expected<void, std::string> buildWorkspace(const KitManifest& kit, const Pl
     return copyAccepted(acceptedFiles(plan, workflowDir, &closure), ws.root);
 }
 
+namespace {
+
+/// The findings of the plan review that nothing has closed, for the report; "" when there are none.
+std::string openPlanFindings(const std::filesystem::path& workflowDir)
+{
+    const auto open = leftOpen(workflowDir);
+    if (!open) return "\n## Open plan findings\n\nThey could not be read: " + open.error() + "\n";
+    std::string out;
+    for (const FindingRecord& record : *open) {
+        const FindingEntry& raised = record.first();
+        std::string item = "brief";
+        for (const auto& [name, ground] : raised.grounds)
+            if (name.starts_with("card-line/") && name != "card-line/brief") item = name.substr(10);
+        const std::string_view was = record.disposition == Disposition::registered ? "noted" : record.carriedBy ? "given to its author with the plan" : "to be put right";
+        out += std::format("- `{}` ({}, {}): {}\n", item, record.id, was, raised.text);
+    }
+    return out.empty() ? out : "\n## Open plan findings\n\nThe plan review raised these, and nothing on record says that they are settled:\n" + out;
+}
+
+}  // namespace
+
 void writeReport(const Plan& plan, const KitManifest& kit, const Delivery& delivery, const std::filesystem::path& workflowDir)
 {
     std::string md = "# " + (plan.project.empty() ? std::string{"Project"} : plan.project) + "\n\nRequest: " + plan.task +
@@ -897,6 +919,7 @@ void writeReport(const Plan& plan, const KitManifest& kit, const Delivery& deliv
     for (const auto& it : plan.items)
         for (const SetAside& gap : openGaps(workflowDir, plan, it.id)) gaps += "- `" + gap.name + "` (" + gap.file + ", checks " + it.id + "): " + gap.why + "\n";
     if (!gaps.empty()) md += "\n## Known gaps\n\nThese tests were set aside, so nothing checks what they cover:\n" + gaps;
+    md += openPlanFindings(workflowDir);
     if (!delivery.capture.empty()) {
         writeFile(workflowDir / "capture.txt", delivery.capture);
         md += "\n## The app's screen (capture)\n\n```\n" + delivery.capture + (delivery.capture.ends_with('\n') ? "" : "\n") + "```\n";
