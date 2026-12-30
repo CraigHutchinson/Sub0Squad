@@ -567,14 +567,31 @@ Split: write
         CHECK(design.contains("Observable: a wrong field shows `enter two numbers`\nCheck: x\n") && slurp(d / "design-brief.md").starts_with(brief));
         CHECK(slurp(d / "design-deficiencies.txt").contains("the design brief does not state `99`"));
     }
-    {   // A polish that writes its request back after the brief leaves the brief the brief: every later role is given the other parts on their own.
-        const fs::path d = makeTempDir("designer-polish-echo");
-        const std::string brief = "## Kit Selection\nKit: web/app@1\nA page.\n", design = "## app.page\nProvides: index.html\nCheck: x\nSplit: write\n";
-        fake::Engine engine({{brief}, {design}, {brief + "It works offline.\n\n# Kit brief (web/app@1)\nThe harness's, and fixed.\n\n# Module Design (design.md)\n## app\nx\n\n" + design}, {"NONE"}});
-        CHECK_EQ(runLlmDesigner({"--workflow-dir", d.string(), "--engine", engine.profile(), "--request", "a calculator web page", "--timeout", "30", "--frame", "--design-polish",
-                                 "--scope-level", "ambitious"}), 0);
-        const std::string kept = slurp(d / "design-brief.md");
-        CHECK(kept.contains("It works offline.") && !kept.contains("# Kit brief") && !kept.contains("# Module Design"));
+    {   // Polish asks for edits. A round that hardly changes the brief is the last; what could not be made is told once first (calc-haiku-full-25: six rounds, each
+        // the whole brief again).
+        std::string rules;
+        for (int i = 0; i < 60; ++i) rules += "- rule number " + std::to_string(i) + " says one thing\n";
+        const std::string brief = "## Kit Selection\nKit: web/app@1\nA page.\n## Rules\n" + rules, design = "## app.page\nProvides: index.html\nCheck: x\nSplit: write\n";
+        const auto run = [&](const std::vector<fake::Reply>& polish, std::string& kept) {
+            const fs::path d = makeTempDir("designer-polish-edits");
+            std::vector<fake::Reply> replies{{brief}, {design}};
+            replies.insert(replies.end(), polish.begin(), polish.end());
+            fake::Engine engine(replies);
+            engine.census = false;
+            CHECK_EQ(runLlmDesigner({"--workflow-dir", d.string(), "--engine", engine.profile(), "--request", "a calculator web page", "--timeout", "30", "--frame", "--design-polish-rounds", "6",
+                                     "--scope-level", "ambitious"}), 0);
+            kept = slurp(d / "design-brief.md");
+            return engine.requests();
+        };
+        std::string kept, much;
+        for (int i = 0; i < 20; ++i) much += "ADD | Rules | a new line about matter " + std::to_string(i) + "\n";
+        auto asked = run({{much}, {"BRIEF | A page. | A page that works offline.\n"}, {"NONE"}}, kept);
+        CHECK_EQ(asked.size(), std::size_t{4});   // the second round changed four words: there is no third
+        CHECK(kept.contains("A page that works offline.") && kept.contains("- a new line about matter 19") && kept.contains("- rule number 59 says one thing\n- a new line"));
+        asked = run({{"BRIEF | A sheet. | A page that works offline.\n"}, {"BRIEF | A page. | A page that works offline.\n"}, {"NONE"}}, kept);
+        CHECK(asked.size() == 4 && asked.back().last().contains("# Edits Not Made Last Round\n- design-brief.md: an edit was not made: A sheet. | ") && kept.contains("works offline"));
+        asked = run({{brief + "It works offline.\n"}, {brief}, {"NONE"}}, kept);   // the whole document is no edit
+        CHECK(asked.size() == 4 && asked.back().last().contains("the reply held no edit line") && !kept.contains("works offline"));
     }
     {   // A part that only tests is left out without asking again; a refusal is answered from the reply it refused, so its good parts are not lost.
         const auto part = [](const std::string& id, const std::string& needs) {

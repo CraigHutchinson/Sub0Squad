@@ -26,6 +26,7 @@ struct DesignLimits
     int maxDepth = 0;            // 0 = unlimited; non-zero stops division at that depth (root is 0)
     int maxChildren = 0;         // 0 = unlimited; non-zero caps direct children of a module
     int divideAt = 3500;         // token-capacity lever: a leaf estimated larger than this should divide further
+    int polishLeast = 5;         // a round of polish that changes less of the brief than this (percent of its words) is the last one
     bool sharedCanvas = false;   // design.sharedCanvas: target one shared document with region claims
 
     /// A module estimated under this is one worker's whole: its separate responsibilities stay functions of it, whatever its `Split` says. Half the divide
@@ -92,19 +93,12 @@ struct Obligation
 /// restates the last one adds nothing. Every distinct point is kept whole. A reply with no list entries is returned as it is.
 [[nodiscard]] std::string unsaidPoints(std::string_view already, std::string_view round);
 
-/// A revision of a document, taken section by section (a section: a heading and what stands under it, up to the next heading).
-struct Revision
-{
-    std::string text;                // the revision, with each section that lost something put back as the document had it
-    /// What was lost, section by section, one entry each: a heading or a number the revision no longer holds, and a span in backticks one of whose identifiers
-    /// stands nowhere in it (a span with none: the span itself). Empty: the revision stands whole.
-    std::vector<std::string> lost;
-};
+/// What `document` states that `revised` no longer holds, one entry each: a heading or a number that is gone, and a span in backticks one of whose identifiers
+/// stands nowhere in it (a span with none: the span itself).
+[[nodiscard]] std::vector<std::string> lostFrom(std::string_view document, std::string_view revised);
 
-/// `revised` with the sections of `document` that it lost something of put back: a heading that is gone, or a name in backticks or a number that stands
-/// nowhere in `revised`. A heading renamed in place is replaced by the section it was. A reply that keeps fewer than half the headings is no revision of
-/// the document: `document` is returned.
-[[nodiscard]] Revision keepRevision(std::string_view document, std::string_view revised);
+/// How much of `document` a revision changed, in percent of its words: those that went or those that came, whichever are more.
+[[nodiscard]] int changedPercent(std::string_view document, std::string_view revised);
 
 /// A designer's reply as the design brief alone: without the other parts of its request it wrote back (the kit's brief, the module design, the request, the
 /// vision, the kits), which every later role is given on their own (tennis-haiku-full-2: 34,000 of the brief's 50,000 characters, in every request). A section of

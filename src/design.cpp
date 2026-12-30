@@ -481,8 +481,9 @@ std::set<std::string> numbersOf(std::string_view text)
     return out;
 }
 
-/// What `part` of a document holds that `revised` does not.
-std::vector<std::string> missingFrom(std::string_view part, std::string_view revised)
+}  // namespace
+
+std::vector<std::string> lostFrom(std::string_view part, std::string_view revised)
 {
     std::set<std::string> headings, spans;
     for (const TextSection& s : sectionsOf(part))
@@ -509,54 +510,15 @@ std::vector<std::string> missingFrom(std::string_view part, std::string_view rev
     return lost;
 }
 
-}  // namespace
-
-Revision keepRevision(std::string_view document, std::string_view revised)
+int changedPercent(std::string_view document, std::string_view revised)
 {
-    const std::vector<TextSection> was = sectionsOf(document);
-    std::vector<TextSection> now = sectionsOf(revised);
-    const auto in = [](const std::vector<TextSection>& sections, const std::string& heading) {
-        return std::ranges::find(sections, heading, &TextSection::heading) - sections.begin();
-    };
-    const auto has = [&](const std::vector<TextSection>& sections, const std::string& heading) { return in(sections, heading) < std::ssize(sections); };
-    std::size_t headings = 0, stand = 0;
-    for (const TextSection& s : was)
-        if (!s.heading.empty()) {
-            ++headings;
-            stand += has(now, s.heading) ? 1 : 0;
-        }
-    if (stand * 2 < headings) return {std::string{document}, missingFrom(document, revised)};
-    Revision out;
-    std::vector<bool> takenBack(was.size(), false);
-    for (std::size_t i = 0; i < was.size(); ++i) {
-        const auto lost = missingFrom(was[i].text, revised);
-        if (lost.empty()) continue;
-        out.lost.insert(out.lost.end(), lost.begin(), lost.end());
-        takenBack[i] = true;
-    }
-    if (out.lost.empty()) return {std::string{revised}, {}};
-    std::ptrdiff_t after = 0;   // where in `now` the section after the last one of `was` belongs
-    for (std::size_t i = 0; i < was.size(); ++i) {
-        const auto at = in(now, was[i].heading);
-        if (at < std::ssize(now)) {
-            if (takenBack[i]) now[static_cast<std::size_t>(at)].text = was[i].text;
-            after = at + 1;
-            continue;
-        }
-        if (!takenBack[i]) continue;   // the preamble of a reply that has none of its own
-        // One new heading where this one was, and the next is where the next was: it was renamed, and gives its place back.
-        const bool renamed = after < std::ssize(now) && !has(was, now[static_cast<std::size_t>(after)].heading) &&
-                             (i + 1 == was.size() ? after + 1 == std::ssize(now) : after + 1 < std::ssize(now) && now[static_cast<std::size_t>(after + 1)].heading == was[i + 1].heading);
-        if (renamed) now[static_cast<std::size_t>(after)] = was[i];
-        else now.insert(now.begin() + after, was[i]);
-        ++after;
-    }
-    for (const TextSection& s : now) {
-        if (!out.text.empty() && !out.text.ends_with('\n')) out.text += '\n';
-        out.text += s.text;
-    }
-    if (!revised.ends_with('\n') && out.text.ends_with('\n')) out.text.pop_back();
-    return out;
+    std::map<std::string, int, std::less<>> words;   // by word: how many more the revision has
+    int all = 0, gone = 0, come = 0;
+    std::istringstream was{std::string{document}}, now{std::string{revised}};
+    for (std::string word; was >> word; ++all) --words[word];
+    for (std::string word; now >> word;) ++words[word];
+    for (const auto& [word, more] : words) (more < 0 ? gone : come) += std::abs(more);
+    return std::max(gone, come) * 100 / std::max(1, all);
 }
 
 std::string briefAlone(std::string_view reply)

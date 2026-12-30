@@ -44,8 +44,20 @@ struct DesignAmendment
 /// when it states a value, a number or quoted words, that neither the brief nor the words it replaces hold: a contradiction is settled by the brief, not by
 /// whoever noticed it.
 [[nodiscard]] DesignAmendment amendDesign(std::string_view design, std::string_view brief, const std::vector<std::string>& edits);
-/// The edits a reply gives as `REPLACE | <old> | <new>` lines of their own, which are taken out of `reply`: for a role whose reply is something else.
-[[nodiscard]] std::vector<std::string> takeEdits(std::string& reply);
+/// The edits a reply gives as `REPLACE | <old> | <new>` lines of their own, which are taken out of `reply`: for a role whose reply is something else. Another
+/// `key` marks the edits of another document.
+[[nodiscard]] std::vector<std::string> takeEdits(std::string& reply, std::string_view key = "REPLACE");
+
+/// The design brief as a polish leaves it.
+struct BriefAmendment
+{
+    std::string brief;
+    std::vector<std::string> refused;   ///< `<the edit as asked>: <why it was not made>`
+};
+/// `brief` with `replaced` (each `<old> | <new>`) and `added` (each `<heading> | <line>`: a line at the end of that section) made in it. One is refused when its
+/// quote or heading is not there exactly once, when the brief says it already, when it changes what the harness reads there (a heading, an obligation, the kit),
+/// and when it loses a name in backticks or a number (`lostFrom`).
+[[nodiscard]] BriefAmendment polishBrief(std::string_view brief, const std::vector<std::string>& replaced, const std::vector<std::string>& added);
 
 /// What a ruling on a contract, or a proof from running the product, changes where the documents ask for what cannot hold: its `<old> | <new>` edits made
 /// in the brief and the design. One is refused when the brief holds its quote and cannot take it, when it rewords an obligation of the request (`R<n>`),

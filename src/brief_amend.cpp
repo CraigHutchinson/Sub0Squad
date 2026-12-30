@@ -291,7 +291,60 @@ std::string makeDesign(std::string& design, std::string_view brief, const Edit& 
     return {};
 }
 
+/// Puts `line` at the end of the section of `body` headed `heading`, as an entry where that section ends in a list. Returns why not; "" when it did.
+std::string addTo(std::string& body, std::string_view heading, std::string line)
+{
+    const auto titleOf = [](std::string_view text) {
+        std::string title = trim(text);
+        title = trim(title.substr(std::min(title.find_first_not_of('#'), title.size())));
+        std::ranges::transform(title, title.begin(), [](char c) { return static_cast<char>(std::tolower(static_cast<unsigned char>(c))); });
+        return title;
+    };
+    const std::string wanted = titleOf(heading);
+    if (wanted.empty() || line.empty()) return "it is not `<heading> | <line>`";
+    if (!placesOf(body, line).empty()) return "the brief says it already";
+    std::size_t found = 0, end = 0, last = std::string::npos;   // of the section: whether it is there, the end of its last line with words, and that line
+    bool fenced = false, inside = false;
+    for (std::size_t at = 0; at < body.size();) {
+        const std::size_t stop = std::min(body.find('\n', at), body.size());
+        const std::string_view said = std::string_view{body}.substr(at, stop - at);
+        if (trim(said).starts_with("```")) fenced = !fenced;
+        if (!fenced && said.starts_with('#') && (inside = titleOf(said) == wanted)) ++found;
+        if (inside && !trim(said).empty()) { last = at; end = stop; }
+        at = stop + 1;
+    }
+    if (found != 1) return found == 0 ? "the brief has no such heading" : "the brief has that heading more than once";
+    const auto entry = [](std::string_view text) { return text.starts_with("- ") || text.starts_with("* "); };
+    if (entry(std::string_view{body}.substr(last)) && !entry(line)) line.insert(0, "- ");
+    std::string next = body;
+    next.insert(end, "\n" + line);
+    if (readByHarness(next) != readByHarness(body)) return "it would add a heading, an obligation or the kit";
+    body = std::move(next);
+    return {};
+}
+
 }  // namespace
+
+BriefAmendment polishBrief(std::string_view brief, const std::vector<std::string>& replaced, const std::vector<std::string>& added)
+{
+    Parts parts = partsOf(brief);
+    BriefAmendment out;
+    const auto refuse = [&](const std::string& said, const std::string& why) { out.refused.push_back(trim(said) + ": " + why); };
+    for (const std::string& said : replaced) {
+        const Edit edit = editOf(said, textOf(parts));
+        if (edit.from.empty()) { refuse(said, "it is not an unambiguous `<old words> | <new words>`"); continue; }
+        Parts next = parts;
+        if (const std::string why = make(next, edit); !why.empty()) { refuse(said, why); continue; }
+        if (const auto lost = lostFrom(parts.body, textOf(next)); !lost.empty()) { refuse(said, "it would lose " + lost.front()); continue; }
+        parts = std::move(next);
+    }
+    for (const std::string& said : added) {
+        const auto bar = std::min(said.find('|'), said.size());
+        if (const std::string why = addTo(parts.body, std::string_view{said}.substr(0, bar), trim(std::string_view{said}.substr(std::min(bar + 1, said.size())))); !why.empty()) refuse(said, why);
+    }
+    out.brief = textOf(parts);
+    return out;
+}
 
 DesignAmendment amendDesign(std::string_view design, std::string_view brief, const std::vector<std::string>& edits)
 {
@@ -355,7 +408,7 @@ void amendCards(Plan& plan, const std::vector<std::string>& edits)
     }
 }
 
-std::vector<std::string> takeEdits(std::string& reply)
+std::vector<std::string> takeEdits(std::string& reply, std::string_view key)
 {
     std::vector<std::string> out;
     std::string rest;
@@ -364,7 +417,7 @@ std::vector<std::string> takeEdits(std::string& reply)
         const std::string line = reply.substr(at, end - at);
         at = end;
         const std::string said = trim(line);
-        if (const auto bar = said.find('|'); said.starts_with("REPLACE") && bar != std::string::npos && said.find_first_not_of(' ', 7) == bar) out.push_back(said.substr(bar + 1));
+        if (const auto bar = said.find('|'); said.starts_with(key) && bar != std::string::npos && said.find_first_not_of(' ', key.size()) == bar) out.push_back(said.substr(bar + 1));
         else rest += line;
     }
     if (!out.empty()) reply = rest.substr(std::min(rest.find_first_not_of(" \t\r\n"), rest.size()));
