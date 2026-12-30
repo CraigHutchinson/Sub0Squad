@@ -27,6 +27,7 @@ struct DrivenJourney
     bool passed = false;
     std::string did, held;             ///< of one that passed: its actions, and what then held; empty when the report does not say
     bool lookedAtPage = false;         ///< whether anything about the page itself was among what held
+    bool scripted = false;             ///< a step of it ran script (`eval`), which no person can: what it shows is a claim only
 };
 
 struct DriveReading
