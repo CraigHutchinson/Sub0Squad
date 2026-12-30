@@ -983,7 +983,7 @@ int main(int, char** argv)
     { // The web project with personas, test-first handoff, retry, escalation, and the work-versus-harness metrics.
         Squad sq(exe, "projweb");
         sq.startDaemon(4);
-        const Result d = sq.cli({"do", "write a scientific calculator as a web page", "--inject", "test-engine:1", "--inject", "dev-engine", "--loop-script", sq.productFault("dev-engine")});
+        const Result d = sq.cli({"do", "write a scientific calculator as a web page", "--inject", "test-engine:1", "--inject", "dev-engine", "--loop-script", sq.productFault("dev-engine", "return Math.pow(b, postfix());")});
         CHECK(d.exitCode == 0 && d.out.find("architect: not needed") != std::string::npos);
         const std::string wf = "w-000001";
         CHECK(waitWorkflow(sq, wf, "succeeded", 90000));
@@ -1001,7 +1001,7 @@ int main(int, char** argv)
       // the producer), a rearchitect job rewrites the card, then one escalation to the stub tier. Every rung counts as an attempt.
         Squad sq(exe, "projladder");
         sq.startDaemon(4);
-        sq.cli({"do", "write a scientific calculator as a web page", "--inject", "dev-engine", "--loop-script", sq.productFault("dev-engine")});
+        sq.cli({"do", "write a scientific calculator as a web page", "--inject", "dev-engine", "--loop-script", sq.productFault("dev-engine", "return Math.pow(b, postfix());")});
         const std::string wf = "w-000001";
         CHECK(waitWorkflow(sq, wf, "succeeded", 120000));
         const std::string s = wfStatus(sq, wf);

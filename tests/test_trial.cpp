@@ -130,7 +130,7 @@ struct Case
     }
 };
 
-struct Ruled { std::string ruling, quote, test; };
+struct Ruled { std::string ruling, quote, test, draft = {}; };
 /// `amends` go with each ruling `card line`.
 std::string reply(const std::vector<Ruled>& rulings, const std::vector<std::string>& amends = {})
 {
@@ -138,7 +138,7 @@ std::string reply(const std::vector<Ruled>& rulings, const std::vector<std::stri
     for (const std::string& edit : amends) edits += (edits.empty() ? "" : ",") + quoted(edit);
     for (std::size_t n = 0; n < rulings.size(); ++n)
         out += (n ? "," : "") + std::string{"{\"case\":"} + std::to_string(n + 1) + ",\"ruling\":" + quoted(rulings[n].ruling) + ",\"quote\":" + quoted(rulings[n].quote) + ",\"why\":\"because\"" +
-               (rulings[n].test.empty() ? "" : ",\"test\":" + quoted(rulings[n].test)) + (rulings[n].ruling == "card line" ? ",\"amend\":[" + edits + "]" : "") + "}";
+               (rulings[n].test.empty() ? "" : ",\"test\":" + quoted(rulings[n].test)) + (rulings[n].draft.empty() ? "" : ",\"draft\":" + quoted(rulings[n].draft)) + (rulings[n].ruling == "card line" ? ",\"amend\":[" + edits + "]" : "") + "}";
     return out + "]}";
 }
 
@@ -203,11 +203,128 @@ int main()
         CHECK_EQ(idIn(replaced(source, "LIMIT = 5", "LIMIT = 6"), "two"), idIn(source, "two"));
         CHECK(skipTest(source, "one").contains("\ntest.skip('one'") && testNamed(skipTest(source, "one"), "one")->skipped);
         CHECK(skipTest(source, "four").contains("  it.skip('four'") && skipTest(source, "case empty holds") == source && skipTest(source, "absent") == source);
-        CHECK_EQ(testsIn(replaceTest(source, "three", "test('three', () => {\n  assert.ok(3);\n});")).size(), 5u);
+        CHECK_EQ(testsIn(*correctTest(source, "three", {"test('three', () => {\n  assert.ok(3);\n});\n", {}})).size(), 5u);
         const auto python = testsIn("class T(unittest.TestCase):\n    def test_a(self):\n        self.assertEqual(1, 1)\n\n    def test_b(self):\n        pass\n");
         CHECK(python.size() == 2 && python[0].to == 3 && !python[0].skippable && python[0].named("T.test_a"));
         const auto cpp = testsIn("TEST(adds) { CHECK_EQ(1, 1); }\nTEST(takes)\n{\n    CHECK_EQ(1, 1);\n}\n");
         CHECK(cpp.size() == 2 && cpp[1].title == "takes" && cpp[1].to == 5);
+    }
+    {   // what a test runs with: the hooks of the file and of each group around it, what they and it use, and nothing of another group
+        const std::string source = "import { test, describe, before, after } from 'node:test';\nimport { open } from './open.mjs';\nconst HTML = `<p>\n</p>`;\nlet page;\nbefore(async () => {\n  page = await open(HTML);\n});\n\n"
+                                   "test('plain', () => { assert.ok(page); });\n\ndescribe('one', () => {\n  let hud;\n  const make = () => ({ hud });\n  beforeEach(() => { hud = 1; });\n\n  test('inner', () => {\n    assert.ok(make());\n  });\n});\n\n"
+                                   "describe('two', () => {\n  after(() => { closeTwo(); });\n  test('other', () => {\n    assert.ok(2);\n  });\n});\n";
+        const auto plain = *testNamed(source, "plain"), inner = *testNamed(source, "inner"), other = *testNamed(source, "other");
+        CHECK(plain.helpers.contains("before(async") && plain.helpers.contains("let page;") && plain.helpers.contains("const HTML") && plain.imports.contains("open.mjs") && !plain.helpers.contains("beforeEach") && !plain.helpers.contains("closeTwo"));
+        CHECK(inner.helpers.contains("before(async") && inner.helpers.contains("beforeEach") && inner.helpers.contains("const make") && inner.helpers.contains("let hud;") && !inner.helpers.contains("closeTwo"));
+        CHECK(other.helpers.contains("closeTwo") && !other.helpers.contains("beforeEach"));
+        const std::string changed = replaced(source, "hud = 1", "hud = 2");   // a changed hook is a changed test, to those it runs around
+        CHECK(testNamed(changed, "inner")->id != inner.id && testNamed(changed, "other")->id == other.id && testNamed(changed, "plain")->id == plain.id);
+        const std::string python = "import pytest\n\ndef make():\n    return 1\n\n@pytest.fixture(autouse=True)\ndef clean():\n    yield\n\nclass A(Base):\n    def setUp(self):\n        self.x = make()\n\n    def test_a(self):\n        self.assertEqual(self.x, 1)\n\n"
+                                   "class B(Base):\n    def setUp(self):\n        self.y = 2\n\n    def test_b(self):\n        self.assertEqual(self.y, 2)\n";
+        const auto a = *testNamed(python, "test_a");
+        CHECK(a.helpers.contains("self.x = make()") && a.helpers.contains("def make()") && a.helpers.contains("autouse=True") && !a.helpers.contains("self.y"));
+        const auto fixture = testsIn("struct Desk { int n = 1; };\nclass Room\n{\n};\nTEST_F(Room, holds)\n{\n    CHECK_EQ(1, 1);\n}\n");
+        CHECK(fixture.size() == 1 && fixture[0].helpers.contains("class Room"));
+
+        // A corrected test goes back with its setup, by name: the same again changes nothing, and what has no one place is refused.
+        const auto corrected = [&](const std::string& given, std::string_view name) -> std::expected<std::string, std::string> {
+            const auto correction = correctionIn(given, source, *testNamed(source, name));
+            if (!correction) return std::unexpected(correction.error());
+            const auto once = correctTest(source, name, *correction);
+            if (once) CHECK(correctTest(*once, name, *correction) == once);
+            return once;
+        };
+        const std::string body = "test('inner', () => {\n  assert.equal(make().hud, 3);\n});\n";
+        auto made = corrected(body, "inner");
+        CHECK(made && made->contains("  test('inner', () => {\n    assert.equal(make().hud, 3);\n  });\n"));   // at the place it had
+        made = corrected("import { test } from 'node:test';\nimport { open, close } from './open.mjs';\nlet hud, spare;\nbeforeEach(() => { hud = 3; });\nafter(() => close(spare));\n" + body, "inner");
+        CHECK(made && made->contains("import { close } from './open.mjs';\n") && made->contains("  beforeEach(() => { hud = 3; });\n") && !made->contains("hud = 1") && made->contains("let spare;\n") && made->contains("  after(() => close(spare));\n"));
+        CHECK(made && testsIn(*made).size() == 3u && testNamed(*made, "other")->id == other.id && testNamed(*made, "plain")->id == plain.id);
+        made = corrected("describe('one', () => {\n  const make = () => ({ hud: 3 });\n  test('inner', () => {\n    assert.equal(make().hud, 3);\n  }\n});\n", "inner");
+        CHECK(made && made->contains("  const make = () => ({ hud: 3 });\n") && !made->contains("({ hud });"));
+        CHECK(!corrected(body + "test('more', () => { assert.ok(1); });\n", "inner") && !corrected("start();\n" + body, "inner") && !corrected("no test", "inner"));
+        CHECK(!corrected("const open = 1;\nbefore(() => { open; });\n" + body, "inner"));                     // the file imports that name
+        made = corrected("test('plain', () => {\n  assert.ok(page.x);\n}\n", "plain");                          // one line needs no closing line of its own
+        CHECK(made.has_value());
+        const auto cut = correctionIn("test('inner', () => {\n  assert.equal(make().hud, 3);\n}\n", source, inner);
+        CHECK(cut && cut->test.ends_with("\n});\n"));                                                          // cut short of its closing line
+
+        // What a changed helper may do to the other tests: nothing, unless they are on trial too or the process allows it, and never empty a check.
+        const std::string shared = "import assert from 'node:assert';\nfunction same(a, b) {\n  assert.equal(a, b);\n}\ntest('first', () => {\n  same(1, 2);\n});\ntest('second', () => {\n  same(2, 2);\n});\n";
+        const auto caseOf = [&](std::string_view name) { TrialCase one; one.failure = {std::string{name}, "tests/a.test.mjs", 0, {}, {}, "1 !== 2"}; one.test = *testNamed(shared, name); one.source = shared; return one; };
+        const auto ruledWith = [&](const std::string& helper, const std::vector<TrialCase>& cases, const char* setup) {
+            const auto rulings = rulingsFromReply(reply({{"test", "1 !== 2", helper + "test('first', () => {\n  same(1, 1);\n});\n"}}), cases, "1 !== 2", "", *TrialPolicy::fromArg(setup));
+            return !rulings ? rulings.error() : (*rulings)[0] ? std::string{} : (*rulings)[0].error().why;
+        };
+        const std::string strict = "function same(a, b) {\n  assert.strictEqual(a, b);\n}\n", empty = "function same(a, b) {}\n", fresh = "function alike(a, b) {\n  assert.ok(a == b);\n}\n";
+        CHECK(ruledWith(strict, {caseOf("first")}, "").contains("\"second\" runs with, which is not on trial"));
+        CHECK_EQ(ruledWith(strict, {caseOf("first"), caseOf("second")}, ""), std::string{});
+        CHECK_EQ(ruledWith(strict, {caseOf("first")}, "setup=shared"), std::string{});
+        CHECK(ruledWith(empty, {caseOf("first")}, "setup=shared").contains("checks less"));
+        CHECK_EQ(ruledWith(fresh, {caseOf("first")}, ""), std::string{});                                        // a new name touches nobody (and is left out: nothing uses it)
+        // two rulings of one judgement that give the same helper otherwise do not go together
+        const auto giving = [&](const std::string& name, const std::string& body, const std::string& helper) {
+            TestRuling r;
+            r.file = "f";
+            r.name = name;
+            r.ruling = "test";
+            r.test = "test('" + name + "', () => {\n  " + body + "\n});\n";
+            r.setup = {helper};
+            return r;
+        };
+        Judgement two;
+        two.rulings = {giving("first", "same(1, 1);", strict), giving("second", "same(3, 3);", replaced(strict, "strictEqual", "deepEqual"))};
+        CHECK(!two.amended("f", shared) && two.amended("f", shared).error().contains("\"first\""));
+        CHECK(judgementFromJson(toJson(two)) == two);
+    }
+    {   // the saved replies of emberwake-qwen-max-polish-3: refused whole, twice each, for the setup they came with; and its rulings that showed nothing of the draft
+        const fs::path from = fs::path{SUB0SQUAD_TEST_DATA} / "trial" / "emberwake";
+        const auto casesOf = [&](const std::string& source, auto&& failed) {
+            std::vector<TrialCase> out;
+            for (const TestBlock& test : testsIn(source))
+                if (failed(test.title)) { TrialCase one; one.failure = {test.title, "tests/x.test.mjs", 0, {}, {}, {}}; one.test = test; one.source = source; out.push_back(std::move(one)); }
+            return out;
+        };
+        const std::string misuse = "S0Q-MISUSE: withPage(options, fn) requires a callback function; use openPage(options) in before/after hooks";
+        const std::string glancing = "glancing angles (wallProximity.nearest large relative to capsule radius) produce slideVelocity close to ship.velocity";
+        for (const std::string name : {"ship", "collision"}) {
+            const std::string source = slurp(from / (name + ".test.mjs"));
+            const auto cases = casesOf(source, [&](const std::string& title) { return name == "ship" || title.contains("glancing"); });
+            const auto rulings = rulingsFromReply(slurp(from / (name + ".reply.json")), cases, misuse + "\n" + glancing, "");
+            CHECK(rulings && !rulings->empty());
+            if (!rulings) continue;
+            Judgement judged;
+            for (const auto& ruling : *rulings) {
+                CHECK_EQ(ruling ? std::string{} : ruling.error().why, std::string{});
+                if (ruling) judged.rulings.push_back(*ruling);
+            }
+            const auto amended = judged.amended("tests/x.test.mjs", source);
+            CHECK(amended && testsIn(*amended).size() == testsIn(source).size());
+            if (!amended) continue;
+            if (name == "ship") CHECK(amended->contains("page = await openPage({") && !amended->contains("page = await withPage({") && amended->contains("import { openPage } from './helpers/browser.mjs';"));
+            else CHECK(amended->contains("nearest: 14") && judged.rulings[0].setup.empty());   // it came with the file's own imports: nothing of the file changes but the test
+        }
+        const std::string draft = "function restartMission() {\n  gameState.score = 0;\n  gameState.enemies = [];\n}\n";
+        for (const int pass : {5, 6, 9}) {
+            const auto recorded = judgementFromJson(slurp(from / ("index-" + std::to_string(pass) + ".json")));
+            CHECK(recorded && !recorded->rulings.empty());
+            if (!recorded) continue;
+            std::string card;
+            std::vector<TrialCase> cases;
+            std::vector<Ruled> asTheyStood, shown;
+            for (const TestRuling& r : recorded->rulings) {
+                TrialCase one;
+                one.failure = {r.name, r.file, 0, {}, {}, {}};
+                cases.push_back(std::move(one));
+                card += r.quote + "\n";
+                asTheyStood.push_back({r.ruling, r.quote, ""});
+                shown.push_back({r.ruling, r.quote, "", "gameState.score = 0;"});
+            }
+            const auto refused = rulingsFromReply(reply(asTheyStood), cases, card, draft), held = rulingsFromReply(reply(shown), cases, card, draft);
+            CHECK(refused && std::ranges::all_of(*refused, [](const auto& r) { return !r && r.error().undecided && r.error().undecided->ruling == kUndecided; }));
+            CHECK(held && std::ranges::all_of(*held, [](const auto& r) { return r && r->ruling == "product" && r->draft == "gameState.score = 0;"; }));
+            CHECK(rulingsFromReply(reply(asTheyStood), cases, card, "")->front().has_value());   // against stubs there is no line to show
+        }
     }
     {   // a set-aside test is known by its title, its number in the report or its lines, whichever a concern gives
         const SetAside gap{"tests/app-shell.test.mjs", "the copy runs no module", "id", 19, 460, 480, "why"};
@@ -256,12 +373,12 @@ int main()
         Case c{"20-dev-app-controls"};
         const std::string judging = c.only(c.firstFailure());
         const std::string quote = c.plan.items[1].card.contract.substr(0, 60);
-        CHECK_EQ(c.judge({{reply({4, Ruled{"product", quote, ""}})}}), 0);
+        CHECK_EQ(c.judge({{reply({4, Ruled{"product", quote, "", "function isValidEntry(text)"}})}}), 0);
         c.finish(judging, JobState::succeeded);
         const auto next = c.sim.step();
         CHECK(started(next, "agent") == 1 && ofKind(next, Kind::amendTests) == 0 && ofKind(next, Kind::setAside) == 0);
         const auto decided = std::ranges::find(next, Kind::recordDecision, &WorkflowAction::kind);
-        CHECK(decided != next.end() && decided->decisionAction == "retry" && decided->note.contains("holds the code at fault: because"));
+        CHECK(decided != next.end() && decided->decisionAction == "retry" && decided->note.contains("holds the code at fault: because") && decided->note.contains("in your draft at \"function isValidEntry(text)\""));
         CHECK_EQ(c.text(), slurp(c.from / "ws" / c.file));
         // the same failure again is not put to another judge
         const auto after = c.failed(2, c.only(next));
@@ -282,7 +399,7 @@ int main()
         CHECK_EQ(c.judge({{reply({{"card line", held, mended}}, {c.plan.task.substr(0, 40) + " | something else"})}}), 3);
         CHECK(!fs::exists(c.dir / "nodes" / c.dev / "pass-1" / "referee.json"));
         const std::string step = "'first', 'the controls module ran and focused the first field'";   // the test's own words: they show what is wrong with it, and with nothing else
-        CHECK_EQ(c.judge({{reply({{"product", step, ""}})}}), 3);
+        CHECK_EQ(c.judge({{reply({{"product", step, "", "outline: 3px solid var(--focus)"}})}}), 3);
         CHECK_EQ(c.judge({{"no json"}, {reply({{"test", step, mended}})}}), 0);
     }
     {   // a ruling that holds stands whatever is wrong with another, and only the other is asked for again (calc-haiku-full-23: four were lost for one)
@@ -305,14 +422,14 @@ int main()
             Case c{"17-dev-app-fields"};
             (void)c.only(c.firstFailure());
             const std::string first = reply({{"card line", line, ""}, {"product", "words that stand nowhere", ""}}, edit);
-            CHECK_EQ(c.judge({{first}, {R"({"rulings":[{"case":2,"ruling":"product","quote":)" + quoted(line) + R"(,"why":"because"}]})"}}), 0);
+            CHECK_EQ(c.judge({{first}, {R"({"rulings":[{"case":2,"ruling":"product","quote":)" + quoted(line) + R"(,"why":"because","draft":"function updateField(name) {"}]})"}}), 0);
             const auto held = ruled(c);
             CHECK(held && held->rulings.size() == 2 && held->rulings[0].ruling == "card line" && held->rulings[1].ruling == "product");
         }
         {   // a card line whose edit cannot be made is refused alone
             Case c{"17-dev-app-fields"};
             (void)c.only(c.firstFailure());
-            const std::string bad = reply({{"product", line, ""}, {"card line", line, ""}}, {"no card says this | nor this"});
+            const std::string bad = reply({{"product", line, "", "updateField(name)"}, {"card line", line, ""}}, {"no card says this | nor this"});
             CHECK_EQ(c.judge({{bad}, {bad}}), 0);
             const auto held = ruled(c);
             CHECK(held && held->rulings.size() == 1 && held->rulings[0].ruling == "product" && held->amends().empty());
@@ -333,7 +450,7 @@ int main()
         CHECK(sub0platform::writeFile(ws / deep, "export const focusFirst = () => document.querySelector('#first').focus();\n" + std::string(200000, '/')).has_value());
         CHECK(sub0platform::writeFile(ws / idle, "export const idle = 1;\n").has_value());
         std::string prompt;
-        CHECK_EQ(c.judge({{reply({{"product", "document.querySelector('#first').focus()", ""}})}}, &prompt), 0);
+        CHECK_EQ(c.judge({{reply({{"product", "document.querySelector('#first').focus()", "", "<script type=\"module\""}})}}, &prompt), 0);
         CHECK(prompt.contains("loaded with it: " + other) && prompt.contains("loaded with it: " + deep) && !prompt.contains(idle));
         CHECK(prompt.size() < 150000);   // in its room, however long a module is
     }
@@ -390,8 +507,33 @@ int main()
         const auto trial = [&] { return trialOf(c.dir, c.plan, c.plan.items[1], 2, {.mayAsk = false, .returned = {c.failing()[0].id}, .aside = {}}); };
         for (const char* record : {"verdict.json", "gate.txt"}) recorded::put(c.dir / "nodes" / c.dev / "pass-2" / record, slurp(c.from / record));
         CHECK_EQ(trial().aside.size(), 1u);
-        CHECK_EQ(c.judge({{reply({{"product", "runs no module", ""}})}}), 0);
+        CHECK_EQ(c.judge({{reply({{"product", "runs no module", "", "outline: 3px solid var(--focus)"}})}}), 0);
         CHECK(trial().aside.empty() && trial().unjudged.empty());
+    }
+    {   // ... and one held against the product with no line of the draft to show for it, twice, is undecided: nobody is told the code is at fault, no other judge is asked, and it goes when its author stands by it
+        Case c{"20-dev-app-shell"};
+        const std::string judging = c.only(c.firstFailure());
+        const std::string bare = reply({{"product", "runs no module", "", "focus"}});   // one bare word shows no place
+        CHECK_EQ(c.judge({{bare}, {bare}}), 0);
+        const auto held = judgementFromJson(slurp(c.dir / "nodes" / c.dev / "pass-1" / "referee.json"));
+        CHECK(held && held->rulings.size() == 1 && held->rulings[0].ruling == kUndecided && held->rulings[0].draft.empty());
+        c.finish(judging, JobState::succeeded);
+        const auto next = c.sim.step();
+        CHECK(started(next, "agent") == 1 && started(next, "referee") == 0 && std::ranges::none_of(next, [](const WorkflowAction& a) { return a.note.contains("at fault"); }));
+        for (const char* record : {"verdict.json", "gate.txt"}) recorded::put(c.dir / "nodes" / c.dev / "pass-2" / record, slurp(c.from / record));
+        TestsStanding stoodBy;
+        stoodBy.returned.insert(held->rulings[0].id);
+        CHECK_EQ(trialOf(c.dir, c.plan, c.plan.items[1], 2, stoodBy).aside.size(), 1u);
+    }
+    {   // what the judge may change of a test file is the process's to say
+        LoopProcess process = builtinProcess("standard");
+        CHECK(process.set("trial.setup", "shared").has_value());
+        for (const bool shared : {true, false}) {
+            Case c{"20-dev-app-shell", shared ? process : builtinProcess("standard")};
+            const auto& argv = c.spec(c.only(c.firstFailure())).argv;
+            const auto at = std::ranges::find(argv, std::string{"--trial"});
+            CHECK(shared ? at != argv.end() && *std::next(at) == "setup=shared" : at == argv.end());
+        }
     }
     // A test that asks what nobody can do (calc-haiku-full-21: it never came before a judge, and the second one ended the run).
     const auto impossible = [](Case& c) {
@@ -404,7 +546,7 @@ int main()
         auto acts = c.firstFailure();
         CHECK(acts.size() == 1 && started(acts, "referee") == 1);
         const std::string judging = c.only(acts);
-        if (blamed) CHECK_EQ(c.judge({{reply({{"product", c.plan.items[1].card.contract.substr(0, 60), ""}})}}), 0);
+        if (blamed) CHECK_EQ(c.judge({{reply({{"product", c.plan.items[1].card.contract.substr(0, 60), "", "function setPressed(doc, opKey)"}})}}), 0);
         c.finish(judging, blamed ? JobState::succeeded : JobState::failed);
         acts = c.sim.step();
         CHECK(ofKind(acts, Kind::setAside) == 1 && started(acts, "gate") == 1 && started(acts, "agent") == 0 && ofKind(acts, Kind::recordDecision) == 0);

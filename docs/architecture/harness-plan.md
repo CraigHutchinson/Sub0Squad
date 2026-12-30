@@ -56,10 +56,10 @@ A read-only audit of ten Haiku runs (981 planner, reviewer and validator calls, 
 
 | Seen | State | Item |
 |---|---|---|
-| A suite that ran out of time was called an endless loop, on 6 passes | **in progress** (branch `fx-gatetime`) | [D1](#d-a-cause-guessed-from-a-symptom) |
-| 17 of 17 trial rulings said `product`, none quoting the draft | open | [A1](#a-a-judgement-that-does-not-rest-on-what-it-judges) |
-| The judge was not shown the hooks a test runs in | open | [B1](#b-an-excerpt-without-what-gives-it-meaning) |
-| 16 calls repeated a refusal, most of it "must hold the whole corrected test" | open | [C1](#c-a-whole-reply-refused-for-one-part) |
+| A suite that ran out of time was called an endless loop, on 6 passes | **built** (`684bb1b9`) | [D1](#d-a-cause-guessed-from-a-symptom) |
+| 17 of 17 trial rulings said `product`, none quoting the draft | **built** (`fx-referee`) | [A1](#a-a-judgement-that-does-not-rest-on-what-it-judges) |
+| The judge was not shown the hooks a test runs in | **built** (`fx-referee`) | [B1](#b-an-excerpt-without-what-gives-it-meaning) |
+| 16 calls repeated a refusal, most of it "must hold the whole corrected test" | **built** (`fx-referee`) | [C1](#c-a-whole-reply-refused-for-one-part) |
 | The reviewer could not see the cards the integrator calls | open | [B2](#b-an-excerpt-without-what-gives-it-meaning) |
 | Stubs reported missing that the plan has | open | [B3](#b-an-excerpt-without-what-gives-it-meaning) |
 | A test's step did nothing, and the test went on | open | [E1](#e-a-check-that-checks-nothing-and-passes) |
@@ -205,8 +205,8 @@ scripted run. Also here: C4, the qwen bridge's unforwarded fields, unknown keys 
 
 | Step | Work | Needs |
 |---|---|---|
-| 1 | Land D1 | in progress |
-| 2 | **The trial**: the source reader's first part (I), then B1, C1 and A1 as one change; the three Emberwake judgements are its fixture | – |
+| 1 | Land D1 | **done** (`684bb1b9`) |
+| 2 | **The trial**: the source reader's first part (`test_source`), `evidence`, `trial_policy`, B1, C1 and A1 as one change; the Emberwake judgements and replies are its fixture | **done** (`fx-referee`) |
 | 3 | **Before the next large run**: B2, B3, H1 to H3, E1, C2, C3, D2 | – |
 | 4 | Three new large plans, then experiments A, B, C, E and F's plan half on copies of them; P beside them | the owner's word |
 | 5 | Stage 6 with A2, A3, B4 for the reviewer; the loser of B deleted with `standstill` | 1 |

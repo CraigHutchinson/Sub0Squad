@@ -12,6 +12,7 @@
 #include "sub0squad/stance.hpp"
 #include "sub0squad/verdict.hpp"
 
+#include "evidence.hpp"
 #include "file_util.hpp"
 #include "json_util.hpp"
 #include "model_rows.hpp"
@@ -464,16 +465,11 @@ void checkRepeats(CraftCritique& critique, const std::vector<RegisteredFinding>&
         }
         return out;
     };
-    const auto spaceless = [](std::string_view text) {
-        std::string out;
-        for (const char c : text)
-            if (std::isspace(static_cast<unsigned char>(c)) == 0 && c != '`') out += c;
-        return out;
-    };
-    const std::string held = spaceless(now);
+    const auto plain = [](std::string_view text) { std::string out = spaceless(text); std::erase(out, '`'); return out; };   // a critic marks code as Markdown does
+    const std::string held = plain(now);
     std::set<std::size_t> shown;   // the targeted findings that words of the product as it is still show
     for (const auto& [number, quote] : critique.stillThere)
-        if (const std::string words = spaceless(quote); number >= 1 && words.size() >= 6 && held.contains(words)) shown.insert(static_cast<std::size_t>(number) - 1);
+        if (const std::string words = plain(quote); number >= 1 && words.size() >= 6 && held.contains(words)) shown.insert(static_cast<std::size_t>(number) - 1);
     for (RegisteredFinding& f : critique.findings) {
         const std::set<std::string> mine = wordsOf(f.text);
         bool repeats = false, still = false;

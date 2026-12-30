@@ -112,11 +112,14 @@ public:
     }
 
     /// A loop script (`--loop-script`) whose judge holds the product at fault for the one test the injected defect of `item` fails on its first pass.
-    std::string productFault(const std::string& item)
+    std::string productFault(const std::string& item, const std::string& draft)
     {
-        const auto file = home_ / (item + ".script.json");
+        std::string escaped;
+        for (const char c : draft) escaped += c == '"' || c == '\\' ? std::string{'\\', c} : std::string{c};
+        const auto file = home_ / (item + "-" + std::to_string(++scriptSeq_) + ".script.json");
         CHECK(sub0platform::writeFile(file, "{\"schema\":\"loop-script-1\",\"rulings\":{\"" + item +
-                                                "\":{\"1\":{\"rulings\":[{\"case\":1,\"ruling\":\"product\",\"quote\":\"calculator\",\"why\":\"the defect is injected\"}]}}}}").has_value());
+                                                "\":{\"1\":{\"rulings\":[{\"case\":1,\"ruling\":\"product\",\"quote\":\"calculator\",\"why\":\"the defect is injected\",\"draft\":\"" +
+                                                escaped + "\"}]}}}}").has_value());
         return file.string();
     }
 
@@ -130,6 +133,7 @@ private:
     std::string exe_;
     std::filesystem::path home_;
     sub0platform::Child daemon_;
+    int scriptSeq_ = 0;
 };
 
 }  // namespace e2e

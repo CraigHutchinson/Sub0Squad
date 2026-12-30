@@ -708,6 +708,7 @@ std::expected<JobSpec, std::string> architectJob(const WorkflowRecord& wf, const
     s.argv = {st.exe, llm ? "llm-architect" : "mock-architect", "--mode", mode, "--workflow-dir", wf.spec.sandboxDir, "--item", it.id, "--attempt", std::to_string(attempt)};
     if (std::string_view{mode} == "decompose" && wf.spec.process.delegate && wf.spec.process.delegate->flexibleDivision)
         s.argv.insert(s.argv.end(), {"--flexible-division", "1"});
+    if (const std::string rules = wf.spec.process.trial.toArg(); std::string_view{mode} == "referee" && !rules.empty()) s.argv.insert(s.argv.end(), {"--trial", rules});
     if (llm) {
         s.leaseResource = engine->endpoint; s.leaseCap = std::max(1, engine->maxConcurrent);
         s.argv.push_back("--engine"); s.argv.push_back(engine->toArg()); s.argv.push_back("--timeout"); s.argv.push_back("1700");
@@ -1354,7 +1355,7 @@ static ProductFaults productFaults(const std::string& sandbox, const std::string
     for (const TestRuling& r : ruled->rulings) {
         if (r.ruling != "product" || r.testsItem == item || !std::ranges::contains(failing, std::pair{r.file, r.name})) continue;
         ++held;
-        out.told += "A judge read the failing test \"" + r.name + "\" against the cards and holds the code at fault: " + r.why + " (\"" + r.quote + "\")\n";
+        out.told += "A judge read the failing test \"" + r.name + "\" against the cards and holds the code at fault: " + r.why + " (\"" + r.quote + "\")" + (r.draft.empty() ? "" : ", in your draft at \"" + r.draft + "\"") + "\n";
     }
     out.all = held > 0 && held == failing.size();
     return out;

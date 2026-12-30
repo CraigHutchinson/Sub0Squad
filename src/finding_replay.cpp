@@ -3,6 +3,7 @@
 #include "sub0canvas/content_id.hpp"
 #include "sub0squad/enhance.hpp"
 #include "sub0squad/plan.hpp"
+#include "sub0squad/referee.hpp"
 #include "sub0squad/supplied.hpp"
 #include "text_util.hpp"
 
@@ -694,6 +695,7 @@ private:
         handOff(findingsOf(tests), judge, kJudged, whereOf(event));
         answered(judge, [&](std::size_t) {
             if (event.name.empty()) return entry(FindingEvent::giveBack, judge, "it ruled on none of them");
+            if (event.name == kUndecided) return entry(FindingEvent::giveBack, judge, "it showed no line of the draft at fault: " + event.text, {event.key});
             FindingEntry given = entry(event.name == "product" ? FindingEvent::check : FindingEvent::rule, judge, event.name + ": " + event.text, {event.key});
             if (event.name == "product") return given;
             given.amends = event.name == "test" ? std::vector<std::string>{"test"} : std::vector<std::string>{"test", "card"};

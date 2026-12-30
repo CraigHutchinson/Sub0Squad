@@ -12,6 +12,7 @@
 #include "sub0squad/context_policy.hpp"
 #include "sub0squad/finding_policy.hpp"
 #include "sub0squad/moves.hpp"
+#include "sub0squad/trial_policy.hpp"
 
 #include <expected>
 #include <filesystem>
@@ -157,6 +158,7 @@ struct LoopProcess
     WallParams wall;
     FindingPolicy findings;                     ///< how what the reviews find is revised, carried and reviewed again; a file holds only what is not at its default
     ContextPolicy context;                      ///< who may ask for more of the run than it was given; the same
+    TrialPolicy trial;                          ///< what the judge of a test on trial may change; the same
     std::string lostJob = "rerun";              ///< rerun | attempt: a lost job runs again at the same pass, or counts as a failed attempt
     std::vector<std::string> mayNarrow = {"budget"};   ///< what a node may set narrower than its share: `budget`, or nothing
 

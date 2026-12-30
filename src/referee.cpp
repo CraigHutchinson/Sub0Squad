@@ -1,9 +1,8 @@
-#include "text_util.hpp"
 #include "sub0squad/referee.hpp"
 
+#include "evidence.hpp"
 #include "file_util.hpp"
 #include "json_util.hpp"
-#include "sub0canvas/content_id.hpp"
 #include "sub0squad/node.hpp"
 #include "sub0squad/paths.hpp"
 #include "sub0squad/review.hpp"
@@ -12,6 +11,7 @@
 #include "sub0squad/stance.hpp"
 #include "sub0squad/supplied.hpp"
 #include "sub0squad/verdict.hpp"
+#include "text_util.hpp"
 
 #include <algorithm>
 #include <array>
@@ -19,324 +19,12 @@
 #include <cmath>
 #include <cstdlib>
 #include <format>
-#include <iterator>
 #include <map>
 #include <regex>
-#include <sstream>
 
 namespace sub0squad {
-namespace {
 
 namespace fs = std::filesystem;
-
-
-[[nodiscard]] std::string trimmedValue(std::string_view v)
-{
-    v = text::trimmedBlock(v);
-    if (v.size() >= 2 && v.front() == v.back() && (v.front() == '\'' || v.front() == '"' || v.front() == '`')) v = v.substr(1, v.size() - 2);
-    return std::string{v};
-}
-
-[[nodiscard]] std::vector<std::string> linesOf(std::string_view source)
-{
-    std::vector<std::string> out;
-    std::istringstream in{std::string{source}};
-    for (std::string line; std::getline(in, line);) out.push_back(line);
-    return out;
-}
-
-[[nodiscard]] std::string joined(const std::vector<std::string>& lines, std::size_t from, std::size_t to)
-{
-    std::string out;
-    for (std::size_t i = from; i < to && i < lines.size(); ++i) out += lines[i] + "\n";
-    return out;
-}
-
-[[nodiscard]] std::size_t indentOf(const std::string& line) { return std::min(line.find_first_not_of(" \t"), line.size()); }
-
-[[nodiscard]] std::string spaceless(std::string_view text)
-{
-    std::string out;
-    std::ranges::copy_if(text, std::back_inserter(out), [](char c) { return !text::isSpace(c); });
-    return out;
-}
-
-/// Where the string that opens at `at` ends (exclusive): a template literal at its own backtick, past any it holds in a `${...}`; another at its line's end at the latest.
-[[nodiscard]] std::size_t endOfString(std::string_view source, std::size_t at)
-{
-    const char quote = source[at++];
-    while (at < source.size() && source[at] != quote && (quote == '`' || source[at] != '\n')) {
-        if (source[at] == '\\') { at += 2; continue; }
-        if (quote != '`' || !source.substr(at).starts_with("${")) { ++at; continue; }
-        at += 2;
-        for (int depth = 1; at < source.size() && depth > 0;) {
-            const char c = source[at];
-            if (c == '\'' || c == '"' || c == '`') { at = endOfString(source, at); continue; }
-            depth += c == '{' ? 1 : c == '}' ? -1 : 0;
-            ++at;
-        }
-    }
-    return std::min(at + 1, source.size());
-}
-
-/// The parts of `source` that are code, in order, as `each(text, where, string)`: comments are left out, and a string is one part.
-template <class Each>
-void codeIn(std::string_view source, Each&& each)
-{
-    bool lineStart = true;
-    for (std::size_t i = 0; i < source.size();) {
-        const char c = source[i], next = i + 1 < source.size() ? source[i + 1] : '\0';
-        if ((c == '/' && next == '/') || (c == '#' && lineStart)) { i = std::min(source.find('\n', i), source.size()); continue; }
-        if (c == '/' && next == '*') {
-            const auto close = source.find("*/", i + 2);
-            i = close == std::string_view::npos ? source.size() : close + 2;
-            continue;
-        }
-        const bool string = c == '\'' || c == '"' || c == '`';
-        const std::size_t end = string ? endOfString(source, i) : i + 1;
-        each(source.substr(i, end - i), i, string);
-        lineStart = c == '\n' || (lineStart && text::isSpace(c));
-        i = end;
-    }
-}
-
-/// `source` without its comments and layout; a string keeps all it says but its spaces.
-[[nodiscard]] std::string whatItDoes(std::string_view source)
-{
-    std::string kept;
-    codeIn(source, [&](std::string_view part, std::size_t, bool) { kept += part; });
-    return spaceless(kept);
-}
-
-/// A source as its lines, each with where it starts and whether that is inside a string: such a line opens and closes nothing.
-struct Lines
-{
-    std::vector<std::string> text;
-    std::vector<std::size_t> starts{0};
-    std::vector<bool> quoted;
-
-    explicit Lines(std::string_view source) : text(linesOf(source))
-    {
-        for (std::size_t i = 0; i < source.size(); ++i) if (source[i] == '\n') starts.push_back(i + 1);
-        quoted.resize(starts.size());
-        codeIn(source, [&](std::string_view part, std::size_t at, bool string) {
-            if (!string || !part.contains('\n')) return;
-            for (auto line = std::ranges::upper_bound(starts, at); line != starts.end() && *line < at + part.size(); ++line) quoted[static_cast<std::size_t>(line - starts.begin())] = true;
-        });
-    }
-};
-
-/// How a line opens a test: where its callee ends and its title literal lies, as offsets in the source.
-struct Opening
-{
-    std::size_t calleeFrom = 0, calleeTo = 0, titleFrom = 0, titleTo = 0;
-    std::string title;
-    bool call = false, indented = false;   ///< `call`: `name('title', ..)`; `indented`: its body ends where the indentation does (Python)
-};
-
-[[nodiscard]] std::optional<Opening> openingAt(std::string_view source, std::size_t at)
-{
-    while (at < source.size() && (source[at] == ' ' || source[at] == '\t')) ++at;
-    Opening o;
-    o.calleeFrom = at;
-    for (const std::string_view word : {"async def ", "def "})
-        if (source.substr(at).starts_with(word)) {
-            o.titleFrom = o.titleTo = at + word.size();
-            while (o.titleTo < source.size() && text::isIdentifier(source[o.titleTo])) ++o.titleTo;
-            o.title = source.substr(o.titleFrom, o.titleTo - o.titleFrom);
-            o.calleeTo = o.titleFrom;
-            o.indented = true;
-            return o.title.starts_with("test") ? std::optional{o} : std::nullopt;
-        }
-    std::size_t to = at;
-    while (to < source.size() && (text::isIdentifier(source[to]) || source[to] == '.')) ++to;
-    if (to == at || to >= source.size()) return std::nullopt;
-    const std::string_view callee = source.substr(at, to - at);
-    o.calleeTo = to;
-    while (to < source.size() && text::isSpace(source[to])) ++to;
-    if (to >= source.size() || source[to] != '(') return std::nullopt;
-    for (++to; to < source.size() && text::isSpace(source[to]); ++to) {}
-    o.titleFrom = to;
-    if (callee.starts_with("TEST")) {
-        const auto close = source.find(')', to);
-        if (close == std::string_view::npos) return std::nullopt;
-        o.titleTo = close;
-        o.title = source.substr(to, close - to);
-        return o;
-    }
-    if (to >= source.size() || !std::string_view{"'\"`"}.contains(source[to])) return std::nullopt;
-    const char quote = source[to++];
-    for (; to < source.size() && source[to] != quote; ++to) {
-        if (source[to] == '\n' && quote != '`') return std::nullopt;
-        if (source[to] == '\\' && to + 1 < source.size()) ++to;
-        o.title += source[to];
-    }
-    o.titleTo = std::min(to + 1, source.size());
-    for (to = o.titleTo; to < source.size() && text::isSpace(source[to]); ++to) {}
-    if (to >= source.size() || source[to] != ',') return std::nullopt;
-    for (const std::string_view group : {"describe", "suite", "context"}) if (callee == group || callee.starts_with(std::string{group} + ".")) return std::nullopt;
-    o.call = true;
-    return o;
-}
-
-/// The last line (exclusive) of the statement that begins at `start`: the line that closes it at its own indentation, or itself when it opens nothing.
-[[nodiscard]] std::size_t endOfStatement(const Lines& lines, std::size_t start, bool indented)
-{
-    const auto& text = lines.text;
-    const std::size_t indent = indentOf(text[start]);
-    const auto blank = [&](std::size_t i) { return !lines.quoted[i] && indentOf(text[i]) == text[i].size(); };
-    if (indented) {
-        std::size_t end = start + 1;
-        for (std::size_t i = start + 1; i < text.size(); ++i) {
-            if (blank(i)) continue;
-            if (!lines.quoted[i] && indentOf(text[i]) <= indent) break;
-            end = i + 1;
-        }
-        return end;
-    }
-    const auto next = [&](std::size_t i) { for (++i; i < text.size() && (blank(i) || lines.quoted[i]); ++i) {} return i; };
-    const bool bodyBelow = next(start) < text.size() && text[next(start)].substr(indentOf(text[next(start)])).starts_with("{");
-    const std::string head = whatItDoes(text[start]);
-    const auto balanced = [&](char open, char close) { return std::ranges::count(head, open) == std::ranges::count(head, close); };
-    if (!bodyBelow && !(start + 1 < text.size() && lines.quoted[start + 1]) && (head.ends_with(";") || (head.ends_with(")") && balanced('(', ')')) || (head.ends_with("}") && balanced('{', '}'))))
-        return start + 1;
-    for (std::size_t i = next(start); i < text.size(); i = next(i)) {
-        if (indentOf(text[i]) > indent) continue;
-        const std::string line = whatItDoes(text[i]);
-        if (line.empty() || (bodyBelow && i == next(start))) continue;
-        if (!std::string_view{")}]"}.contains(line.front())) return i;   // another statement: this one was not closed as it should be
-        if (!std::string_view{"{([,"}.contains(line.back()) && !line.ends_with("=>")) return i + 1;
-    }
-    return text.size();
-}
-
-/// A top-level statement of a file: its lines, and the names it binds.
-struct Statement
-{
-    std::size_t from = 0, to = 0;
-    std::vector<std::string> names;
-    std::string text;
-    bool import = false;
-};
-
-[[nodiscard]] std::vector<Statement> statementsOf(const Lines& source)
-{
-    static const std::regex kBinds{R"(^(?:export\s+)?(?:async\s+)?(?:const|let|var|function\*?|class|def|static|inline|constexpr)\s+(.*))"};
-    static const std::regex kImports{R"(^(?:import\s+([^]*?)\s+from\b|from\s+\S+\s+import\s+([^]*)|(?:import|using)\s+([^]*)))"};
-    const auto& lines = source.text;
-    std::vector<Statement> out;
-    for (std::size_t i = 0; i < lines.size();) {
-        if (source.quoted[i] || lines[i].empty() || text::isSpace(lines[i].front()) || whatItDoes(lines[i]).empty()) { ++i; continue; }
-        const bool python = lines[i].ends_with(":") && (lines[i].starts_with("def ") || lines[i].starts_with("async def ") || lines[i].starts_with("class "));
-        Statement s{i, endOfStatement(source, i, python), {}, {}, false};
-        s.text = joined(lines, s.from, s.to);
-        std::smatch m;
-        std::string bound;
-        if (std::regex_search(s.text, m, kImports)) { bound = m[1].str() + m[2].str() + m[3].str(); s.import = true; }
-        else if (std::regex_search(lines[i], m, kBinds)) { bound = m[1].str(); bound.resize(std::min(bound.find_first_of("=("), bound.size())); }
-        for (std::size_t at = 0; at < bound.size();) {
-            if (!text::isIdentifier(bound[at])) { ++at; continue; }
-            std::size_t end = at;
-            while (end < bound.size() && text::isIdentifier(bound[end])) ++end;
-            s.names.push_back(bound.substr(at, end - at));
-            at = end;
-        }
-        i = s.to;
-        out.push_back(std::move(s));
-    }
-    return out;
-}
-
-[[nodiscard]] bool usesWord(std::string_view text, std::string_view word)
-{
-    for (auto at = text.find(word); at != std::string_view::npos; at = text.find(word, at + 1))
-        if ((at == 0 || !text::isIdentifier(text[at - 1])) && (at + word.size() >= text.size() || !text::isIdentifier(text[at + word.size()]))) return true;
-    return false;
-}
-
-/// What `text` uses of the file's own top-level statements, in the file's order; its imports only `withImports`.
-[[nodiscard]] std::string helpersOf(const std::string& text, std::size_t from, std::size_t to, const std::vector<Statement>& statements, bool withImports)
-{
-    std::set<std::size_t> used;
-    std::vector<const std::string*> readers{&text};
-    for (std::size_t r = 0; r < readers.size(); ++r)
-        for (std::size_t i = 0; i < statements.size(); ++i) {
-            const Statement& s = statements[i];
-            if (used.contains(i) || (s.import && !withImports) || (s.from < to && s.to > from) || !std::ranges::any_of(s.names, [&](const std::string& name) { return usesWord(*readers[r], name); })) continue;
-            used.insert(i);
-            readers.push_back(&s.text);
-        }
-    std::string out;
-    for (const std::size_t i : used) out += statements[i].text;
-    return out;
-}
-
-/// `name` as a template literal could give it: its fixed parts, in order.
-[[nodiscard]] bool fromTemplate(std::string_view title, std::string_view name)
-{
-    std::size_t at = 0, given = 0;
-    bool first = true, any = false;
-    while (true) {
-        const auto hole = title.find("${", at);
-        const std::string_view part = title.substr(at, hole == std::string_view::npos ? hole : hole - at);
-        any = any || part.find_first_not_of(' ') != std::string_view::npos;
-        if (hole == std::string_view::npos) return any && name.size() >= given + part.size() && name.ends_with(part);
-        const auto found = name.find(part, given);
-        if (found == std::string_view::npos || (first && found != 0)) return false;
-        given = found + part.size();
-        first = false;
-        int depth = 1;
-        for (at = hole + 2; at < title.size() && depth > 0; ++at) depth += title[at] == '{' ? 1 : title[at] == '}' ? -1 : 0;
-    }
-}
-
-}  // namespace
-
-bool TestBlock::named(std::string_view name) const
-{
-    if (title == name) return true;
-    if (title.contains("${")) return fromTemplate(title, name);
-    const auto dot = name.contains(' ') ? std::string_view::npos : name.rfind('.');   // a runner may report `Class.method`
-    return dot != std::string_view::npos && title == name.substr(dot + 1);
-}
-
-std::vector<TestBlock> testsIn(std::string_view source)
-{
-    const Lines lines{source};
-    const std::vector<Statement> statements = statementsOf(lines);
-    std::vector<TestBlock> out;
-    for (std::size_t i = 0; i < lines.text.size();) {
-        const auto opening = lines.quoted[i] ? std::nullopt : openingAt(source, lines.starts[i]);
-        if (!opening) { ++i; continue; }
-        const std::size_t end = endOfStatement(lines, i, opening->indented);
-        TestBlock test;
-        test.title = opening->title;
-        test.from = i + 1;
-        test.to = end;
-        test.text = joined(lines.text, i, end);
-        const std::string_view callee = source.substr(opening->calleeFrom, opening->calleeTo - opening->calleeFrom);
-        test.skipped = callee.ends_with(".skip");
-        test.skippable = opening->call && !test.title.contains("${");
-        const std::string body = test.text.substr(std::min(opening->titleTo - lines.starts[i], test.text.size()));
-        const std::string uses = body + " " + std::string{callee};   // a wrapper of the file's own is part of what the test does
-        test.helpers = helpersOf(uses, i, end, statements, true);
-        test.id = sub0canvas::contentId(whatItDoes(body) + "\n" + whatItDoes(helpersOf(uses, i, end, statements, false))).substr(0, 16);
-        out.push_back(std::move(test));
-        i = end;
-    }
-    return out;
-}
-
-std::optional<TestBlock> testNamed(std::string_view source, std::string_view name)
-{
-    std::optional<TestBlock> found;
-    for (TestBlock& test : testsIn(source)) {
-        if (!test.named(name)) continue;
-        if (!test.title.contains("${")) return std::move(test);
-        if (!found) found = std::move(test);
-    }
-    return found;
-}
 
 std::vector<FailedTest> failedTestsIn(std::string_view verdictJson)
 {
@@ -374,7 +62,7 @@ std::vector<std::pair<std::string, std::string>> failingTestsIn(std::string_view
 
 bool onlyRounding(const FailedTest& test)
 {
-    if (test.message.contains('\'') || test.message.contains('"') || trimmedValue(test.expected) == trimmedValue(test.actual)) return false;
+    if (test.message.contains('\'') || test.message.contains('"') || unquoted(test.expected) == unquoted(test.actual)) return false;
     char *pEnd = nullptr, *qEnd = nullptr;
     const double p = std::strtod(test.expected.c_str(), &pEnd), q = std::strtod(test.actual.c_str(), &qEnd);
     return p != q && !test.expected.empty() && !test.actual.empty() && *pEnd == '\0' && *qEnd == '\0' && std::fabs(p - q) <= 1e-9 * std::max(1.0, std::fabs(p));
@@ -395,27 +83,6 @@ bool mostlyPassing(std::string_view verdictJson, const JudgeRules& rules)
         });
     } catch (const simdjson::simdjson_error&) { return false; }
     return rules.nearPass(tests, failed);
-}
-
-std::string skipTest(std::string_view source, std::string_view name)
-{
-    std::string out{source};
-    const auto test = testNamed(source, name);
-    if (!test || !test->skippable || test->skipped) return out;
-    const auto opening = openingAt(source, Lines{source}.starts[test->from - 1]);
-    const std::string_view callee = source.substr(opening->calleeFrom, opening->calleeTo - opening->calleeFrom);
-    // A wrapper of the file's own has no `.skip`: the runner's own call takes its place.
-    return out.replace(opening->calleeFrom, callee.size(), callee == "it" ? "it.skip" : "test.skip");
-}
-
-std::string replaceTest(std::string_view source, std::string_view name, std::string_view text)
-{
-    std::string out{source};
-    const auto test = testNamed(source, name);
-    if (!test) return out;
-    const auto starts = Lines{source}.starts;
-    const std::size_t from = starts[test->from - 1], to = test->to < starts.size() ? starts[test->to] : source.size();
-    return out.replace(from, to - from, std::string{text} + (text.ends_with('\n') ? "" : "\n"));
 }
 
 bool SetAside::meantBy(std::string_view text, bool ofItsFile) const
@@ -521,11 +188,17 @@ std::vector<std::string> applyRulings(const fs::path& workflowDir, const std::st
     std::vector<std::string> said;
     const auto judged = judgementFromJson(readArtefact(workflowDir, artefact::referee, {item, pass}));
     if (!judged) return {judged.error()};
+    std::set<std::string> files;
     for (const TestRuling& r : judged->rulings) {
         if (r.testsItem != testsItem || r.test.empty()) continue;
-        if (const auto text = testsAt(workflowDir, testsItem, item, pass, r.file))
-            if (const auto kept = keepTests(workflowDir, testsItem, item, pass, r.file, replaceTest(*text, r.name, r.test), "architect"); !kept) said.push_back(kept.error());
         said.push_back(std::format("test '{}' of '{}' put right, the {} at fault: {}", r.name, testsItem, r.ruling, r.why));
+        files.insert(r.file);
+    }
+    for (const std::string& file : files) {
+        const auto text = testsAt(workflowDir, testsItem, item, pass, file);
+        if (!text) continue;
+        const auto amended = judged->amended(file, *text);
+        if (const auto kept = amended ? keepTests(workflowDir, testsItem, item, pass, file, *amended, "architect") : std::unexpected(amended.error()); !kept) said.push_back(kept.error());
     }
     return said;
 }
@@ -554,13 +227,36 @@ std::vector<std::string> Judgement::amends() const
     return out;
 }
 
+std::expected<std::string, std::string> Judgement::amended(std::string_view file, std::string_view source) const
+{
+    std::string text{source};
+    std::vector<const TestRuling*> made;
+    for (const TestRuling& r : rulings) {
+        if (r.file != file || r.test.empty()) continue;
+        made.push_back(&r);
+        auto now = correctTest(text, r.name, {r.test, r.setup});
+        if (!now) return std::unexpected(now.error());
+        text = std::move(*now);
+    }
+    for (const TestRuling* r : made)   // each still stands beside the others: made again it changes nothing
+        if (const auto again = correctTest(text, r->name, {r->test, r->setup}); !again || *again != text)
+            return std::unexpected("two rulings give an import, helper or hook of '" + std::string{file} + "' otherwise, one of them that of the test \"" + r->name + "\": give it the same in both");
+    return text;
+}
+
 std::string toJson(const Judgement& judgement)
 {
     json::Writer w;
     w.beginObject().key("rulings").beginArray();
     for (const TestRuling& r : judgement.rulings) {
         w.beginObject().kv("item", r.testsItem).kv("file", r.file).kv("name", r.name).kv("id", r.id).kv("ruling", r.ruling).kv("quote", r.quote).kv("why", r.why);
+        if (!r.draft.empty()) w.kv("draft", r.draft);
         if (!r.test.empty()) w.kv("test", r.test).kv("amendedId", r.amendedId);
+        if (!r.setup.empty()) {
+            w.key("setup").beginArray();
+            for (const auto& statement : r.setup) w.str(statement);
+            w.endArray();
+        }
         if (r.passes) w.kvBool("passes", true);
         if (!r.amends.empty()) {
             w.key("amend").beginArray();
@@ -602,6 +298,7 @@ template <class Each>
                             if (k == "ruling") r.ruling = json::toString(v);
                             else if (k == "quote") r.quote = json::toString(v);
                             else if (k == "why") r.why = json::toString(v);
+                            else if (k == "draft") { if (v.type().value() == simdjson::ondemand::json_type::string) r.draft = json::toString(v); }
                             else if (k == "test") { if (v.type().value() == simdjson::ondemand::json_type::string) r.test = json::toString(v); }
                             else if (k == "amend") {
                                 simdjson::ondemand::array edits;
@@ -630,21 +327,21 @@ std::expected<Judgement, std::string> judgementFromJson(std::string_view json)
         else if (k == "id") r.id = json::toString(v);
         else if (k == "amendedId") r.amendedId = json::toString(v);
         else if (k == "passes") r.passes = v.get_bool().value();
+        else if (k == "setup") for (auto statement : v.get_array()) r.setup.push_back(json::toString(statement.value()));
     });
 }
 
 namespace {
 
-/// `r` as the ruling on `on` it is, or why it does not hold (`rulingsFromReply`); `held`: the evidence without spaces.
-[[nodiscard]] std::expected<TestRuling, std::string> rulingOn(const TrialCase& on, TestRuling r, const std::string& held)
+/// `r` as the ruling on `cases[n]` it is, or why it does not hold (`rulingsFromReply`).
+[[nodiscard]] std::expected<TestRuling, RefusedRuling> rulingOn(const std::vector<TrialCase>& cases, std::size_t n, TestRuling r, const Evidence& evidence, const Evidence& draft, const TrialPolicy& policy)
 {
-    const auto refuse = [](const char* why) { return std::unexpected(std::string{why}); };
+    const TrialCase& on = cases[n];
+    const auto refuse = [](std::string why) { return std::unexpected(RefusedRuling{std::move(why), {}}); };
     const bool cardLine = r.ruling == "card line";
     if (r.ruling != "product" && r.ruling != "test" && !cardLine) return refuse("\"ruling\" must be \"product\", \"test\" or \"card line\"");
-    const std::string quote = spaceless(trimmedValue(r.quote));
-    // A test that takes a wrong step shows it in its own words. They never show that the product or a card is at fault: that would be the test proving itself.
-    const bool found = held.contains(quote) || (r.ruling == "test" && spaceless(on.test.helpers + "\n" + on.test.text).contains(quote));
-    if (quote.empty() || !found)
+    // A test that takes a wrong step shows it in its own words, or in what it runs with. They never show that the product or a card is at fault: that would be the test proving itself.
+    if (!evidence.holds(r.quote) && !(r.ruling == "test" && Evidence{on.test.setup() + "\n" + on.test.text}.holds(r.quote)))
         return refuse("\"quote\" must hold the words that settle it, exactly as a card, the kit facts, the request, the observed failure or an accepted module has them, or the test itself when it is at fault");
     if (r.why.empty()) return refuse("\"why\" is missing");
     if (cardLine && (r.amends.empty() || !std::ranges::all_of(r.amends, [](const std::string& edit) { return edit.contains(" | "); })))
@@ -655,29 +352,47 @@ namespace {
     r.name = on.failure.name;
     r.id = on.test.id;
     r.passes = on.passes;
+    r.setup.clear();
+    if (r.ruling == "product" && !on.passes && !draft.empty() && !(quotesCode(r.draft) && draft.holds(r.draft))) {
+        TestRuling undecided = r;
+        undecided.ruling = kUndecided;
+        undecided.draft.clear();
+        undecided.test.clear();
+        return std::unexpected(RefusedRuling{"a ruling \"product\" also needs \"draft\": the line of the draft that is wrong, or the function that should do it and does not, exactly as the draft has it. "
+                                             "When no line of the draft is wrong, the product is not at fault: rule on the test or the card line",
+                                             std::move(undecided)});
+    }
+    if (r.ruling != "product") r.draft.clear();
     if (r.ruling == "product" || (cardLine && (on.passes || spaceless(r.test).empty()))) {
         r.test.clear();
         return r;
     }
-    const auto tests = testsIn(replaceTest(on.source, r.name, r.test));
-    const auto at = std::ranges::find(tests, on.test.from, &TestBlock::from);
-    static const std::regex kAsserts{R"(assert|expect|check|raise|throw)", std::regex::icase};
-    if (at == tests.end() || tests.size() != testsIn(on.source).size()) return refuse("\"test\" must hold the whole corrected test, declared as the one shown is, and nothing else");
-    const TestBlock& given = *at;
-    if (given.id == on.test.id) {
+    auto correction = correctionIn(r.test, on.source, on.test);
+    if (!correction) return refuse("\"test\": " + correction.error());
+    const auto amended = correctTest(on.source, r.name, *correction);
+    if (!amended) return refuse("\"test\": " + amended.error());
+    const auto onTrial = [&](const TestBlock& test) { return std::ranges::any_of(cases, [&](const TrialCase& one) { return one.failure.file == r.file && one.test.id == test.id; }); };
+    if (std::string problem = setupProblem(on.source, *amended, on.test.from, [&](const TestBlock& test) { return policy.mayShare() || test.skipped || onTrial(test); }); !problem.empty())
+        return refuse("\"test\": " + problem);
+    const auto was = testsIn(on.source), now = testsIn(*amended);
+    const TestBlock& given = now[static_cast<std::size_t>(std::ranges::find(was, on.test.from, &TestBlock::from) - was.begin())];
+    if (given.id == on.test.id && given.imports == on.test.imports) {
         if (!cardLine) return refuse("the corrected test is the test as it was");
         r.test.clear();
         return r;
     }
-    const bool byItself = std::regex_search(on.test.text, kAsserts);   // a test whose checks are all in a helper may go on so
-    if (given.skipped || !std::regex_search(byItself ? given.text : given.text + given.helpers, kAsserts)) return refuse("the corrected test checks nothing: what the request asks for may not be dropped");
+    const bool byItself = assertsIn(on.test.text);   // a test whose checks are all in a helper may go on so
+    if (given.skipped || !assertsIn(byItself ? given.text : given.text + given.helpers)) return refuse("the corrected test checks nothing: what the request asks for may not be dropped");
+    r.test = std::move(correction->test);
+    r.setup = std::move(correction->setup);
     r.amendedId = given.id;
     return r;
 }
 
 }  // namespace
 
-std::expected<std::vector<std::expected<TestRuling, std::string>>, std::string> rulingsFromReply(std::string_view reply, const std::vector<TrialCase>& cases, std::string_view evidence)
+std::expected<std::vector<std::expected<TestRuling, RefusedRuling>>, std::string> rulingsFromReply(std::string_view reply, const std::vector<TrialCase>& cases, std::string_view evidence,
+                                                                                                  std::string_view draft, const TrialPolicy& policy)
 {
     std::map<std::size_t, std::int64_t> number;
     auto said = readJudgement(reply, [&](const std::string& k, auto& v, TestRuling&, std::size_t index) {
@@ -685,15 +400,15 @@ std::expected<std::vector<std::expected<TestRuling, std::string>>, std::string> 
         if (k == "case" && !v.get_int64().get(n)) number[index] = n;
     });
     if (!said) return std::unexpected(said.error());
-    const std::string held = spaceless(evidence);
-    std::vector<std::expected<TestRuling, std::string>> out(cases.size(), std::unexpected(std::string{"no ruling gives its number as \"case\""}));
+    const Evidence held{evidence}, code{draft};
+    std::vector<std::expected<TestRuling, RefusedRuling>> out(cases.size(), std::unexpected(RefusedRuling{"no ruling gives its number as \"case\"", {}}));
     std::set<std::size_t> ruled;
     for (std::size_t i = 0; i < said->rulings.size(); ++i) {
         const auto of = number.find(i);
         if (of == number.end() || of->second < 1 || of->second > static_cast<std::int64_t>(cases.size())) continue;
         const std::size_t n = static_cast<std::size_t>(of->second) - 1;
-        if (ruled.insert(n).second) out[n] = rulingOn(cases[n], std::move(said->rulings[i]), held);
-        else out[n] = std::unexpected(std::string{"it is ruled on twice"});
+        if (ruled.insert(n).second) out[n] = rulingOn(cases, n, std::move(said->rulings[i]), held, code, policy);
+        else out[n] = std::unexpected(RefusedRuling{"it is ruled on twice", {}});
     }
     return out;
 }

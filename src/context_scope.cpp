@@ -62,7 +62,7 @@ std::string rulingsOf(const fs::path& dir, const std::string& item, const RunArt
             if (const auto judged = judgementFromJson(held.text))
                 for (const TestRuling& r : judged->rulings)
                     decided += "pass " + std::to_string(pass) + ": the test `" + r.name + "` of " + r.file +
-                               (!r.passes ? " failed, " + r.ruling + " at fault: " : r.ruling == "product" ? " and the cards hold together: " : " and a card excluded each other, " + r.ruling + " at fault: ") + r.why + "\n";
+                               (r.ruling == kUndecided ? " failed, and the judge showed no line of the draft at fault: " : !r.passes ? " failed, " + r.ruling + " at fault: " : r.ruling == "product" ? " and the cards hold together: " : " and a card excluded each other, " + r.ruling + " at fault: ") + r.why + "\n";
         for (const SetAside& gap : setAsideIn(record.text(artefact::gaps, at)))
             decided += "pass " + std::to_string(pass) + ": the test `" + gap.name + "` of " + gap.file + " is set aside: " + gap.why + "\n";
     }

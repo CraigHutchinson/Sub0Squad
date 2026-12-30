@@ -408,6 +408,9 @@ static void editing()
         const auto asks = LoopProcess::fromJson(f.toJson());
         CHECK(asks && *asks == f && *ContextPolicy::fromArg("ask=all") == f.context && !ContextPolicy::fromArg("ask=none") && *ContextPolicy::fromArg("") == ContextPolicy{});
         CHECK(f.set("context.ask", "current") && f.toJson() == plain);
+        CHECK(contains(f.set("trial.setup", "all").error(), "must be one of own, shared") && f.set("trial.setup", "shared") && f.trial.mayShare() && contains(f.toJson(), "\"trial\":{\"setup\":\"shared\"}"));   // the `trial` block, the same
+        CHECK(LoopProcess::fromJson(f.toJson()) == f && *TrialPolicy::fromArg("setup=shared") == f.trial && !TrialPolicy::fromArg("setup=none") && *TrialPolicy::fromArg("") == TrialPolicy{});
+        CHECK(f.set("trial.setup", "own") && f.toJson() == plain);
     }
     // parameterPaths: every settable parameter in file order, steps first; none is a list that holds commas or a constant.
     {
@@ -420,7 +423,7 @@ static void editing()
         const std::string json = standardJson();
         for (const auto& path : paths) {
             const bool written = contains(json, ("\"" + path.substr(path.rfind('.') + 1) + "\":").c_str());
-            CHECK((path == "delegate.flexibleDivision" || path.starts_with("findings.") || path.starts_with("context.")) ? !written : written);   // an optional disabled capability keeps the original default bytes
+            CHECK((path == "delegate.flexibleDivision" || path.starts_with("findings.") || path.starts_with("context.") || path.starts_with("trial.")) ? !written : written);   // an optional disabled capability keeps the original default bytes
         }
     }
     // removeStep(): a step nothing reads can go; one a later predicate reads cannot (the error is the reader's); the delegate block goes by its name.

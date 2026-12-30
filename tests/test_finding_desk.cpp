@@ -51,17 +51,19 @@ int main()
             onFindingEntry({});
             CHECK_EQ(onDisk.size(), std::size_t{3});
         }
-        auto desk = FindingDesk::open(d, "plan");
-        CHECK(desk && desk->session().isOpen() && desk->session().facts.at("path") == "modules" && desk->all().size() == 2);
-        const FindingRecord* first = desk->find("F1");
-        CHECK(first && first->holder == kAlpha && first->history.size() == 2 && desk->told("r1/ask/F1") && !desk->told("r1/ask/F2"));
-        CHECK(first && desk->causeOf(first->first()) == "r1/raise/a" && first->first().grounds.at("card-line/dev-app-alpha").by == toString(kAlpha) && first->first().text == "no unit");
-        FindingEntry again = raised("said in other words", "c2");
-        again.marks.push_back(markOf("F2"));
-        CHECK_EQ(desk->raise("r2/raise/c", again).value_or(""), std::string{"F2"});   // by its id it is the same one
-        CHECK(desk->conclude("held").has_value() && !desk->session().isOpen());
-        CHECK(desk->begin({}).has_value() && desk->all().empty());
-        CHECK_EQ(desk->raise("r1/raise/a", raised("no unit", "c1")).value_or(""), std::string{"F3"});
+        {
+            auto desk = FindingDesk::open(d, "plan");
+            CHECK(desk && desk->session().isOpen() && desk->session().facts.at("path") == "modules" && desk->all().size() == 2);
+            const FindingRecord* first = desk->find("F1");
+            CHECK(first && first->holder == kAlpha && first->history.size() == 2 && desk->told("r1/ask/F1") && !desk->told("r1/ask/F2"));
+            CHECK(first && desk->causeOf(first->first()) == "r1/raise/a" && first->first().grounds.at("card-line/dev-app-alpha").by == toString(kAlpha) && first->first().text == "no unit");
+            FindingEntry again = raised("said in other words", "c2");
+            again.marks.push_back(markOf("F2"));
+            CHECK_EQ(desk->raise("r2/raise/c", again).value_or(""), std::string{"F2"});   // by its id it is the same one
+            CHECK(desk->conclude("held").has_value() && !desk->session().isOpen());
+            CHECK(desk->begin({}).has_value() && desk->all().empty());
+            CHECK_EQ(desk->raise("r1/raise/a", raised("no unit", "c1")).value_or(""), std::string{"F3"});
+        }
         removeTree(d);
     }
     {   // a dispute is by the finding's id, with a reason, and may say whose the matter is
