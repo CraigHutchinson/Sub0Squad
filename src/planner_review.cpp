@@ -5,6 +5,7 @@
 #include "json_util.hpp"
 #include "sub0squad/base_product.hpp"
 #include "sub0squad/prompts.hpp"
+#include "sub0squad/machine_paths.hpp"
 
 #include <algorithm>
 #include <cstdio>
