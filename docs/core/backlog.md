@@ -134,6 +134,11 @@ It models solids and parts, not organic shapes.
   own rule forbids.
 - **Card examples against their own formula (emberwake-haiku-full-1, `springStep`):** `contradictedExample` compares one call's value across a card's text and
   examples only; nothing evaluates a formula. No sound general check is known.
+- **Qwen bridge support for `qwen-image-3.5` (owner, 2026-12-30):** evaluate adding `qwen-image-3.5` to
+  `validation/antigravity_sandbox/qwen_bridge.py` for improved text-to-image generation and image-to-text support on the Qwen bridge backend.
+  Today `qwen_bridge.py` serves only `qwen4-35b-a3b` on `/v1/chat/completions` (refusing other models and endpoints); adding `qwen-image-3.5`
+  would cover multi-model routing, per-model pricing/metering in `Meter` and the shared spend bucket, and the image request/response paths
+  needed for asset generation and visual inspection ([E6](../proving/qwen-element-tests.md#e6-visual-inspection-blocked)).
 - **Tooling:** `sub0squad metrics`, `--json` on `project wait`, agents raising inbox requests; a portal view for the human-engine inbox; remote portal remainder.
 - **Capability:** drive and look at a running app during review; a sandboxed browser distribution; an asset library; the
   [tool box](../architecture/tool-box.md); the [prompt composer](../architecture/prompt-composer.md) (awaits the owner).
