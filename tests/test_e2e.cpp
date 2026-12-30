@@ -482,7 +482,7 @@ int main(int argc, char** argv)
         CHECK(held.has_value() && held->has_value());
         const Result r = sq.cli({"preflight"}, true);
         CHECK_EQ(r.exitCode, 1);
-        CHECK(r.out.find("does not answer: it is hung") != std::string::npos);
+        CHECK(r.out.find("does not answer: it may be hung") != std::string::npos);
         held->reset();   // released: the same state directory is free again
         CHECK(sq.cli({"preflight"}, true).out.find("no daemon holds") != std::string::npos);
     }

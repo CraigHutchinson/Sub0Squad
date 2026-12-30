@@ -61,7 +61,7 @@ void checkRuns()
     ws.put("src/add.cpp", "#include \"add.hpp\"\n#include <cstdlib>\nint add(int, int) { std::abort(); }\n");
     const RunReport crashed = ws.runner->run(ws.request({"tests/add.test.cpp"}));
     CHECK(!crashed.complete && !crashed.timedOut);
-    CHECK(crashed.loadErrors.size() == 1 && crashed.loadErrors.front().message.find("crashed") != std::string::npos);
+    CHECK(crashed.loadErrors.size() == 1 && crashed.loadErrors.front().message.find("before it reported a result") != std::string::npos);
     CHECK(judged(ws, crashed).outcome == Outcome::fail);
 
     ws.put("src/add.cpp", "#include \"add.hpp\"\nint add(int a, int) { volatile bool on = true; while (on) {} return a; }\n");

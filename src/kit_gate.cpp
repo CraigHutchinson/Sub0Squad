@@ -745,6 +745,7 @@ void describeSources(const KitManifest& kit, GateObservation& seen, const std::f
     if (seen.role != Role::tests) seen.importedNames = importedLines(kit, ws, tests);
     if (seen.role == Role::tests || !seen.ownTests.empty() || !seen.statementIds.empty())
         for (const auto& t : tests) seen.testSources.push_back(slurp(ws / t));
+    for (const auto& t : tests) seen.declaredTests += declaredTestCount(slurp(ws / t));
 }
 
 std::expected<void, std::string> buildBaseline(const KitManifest& kit, const Plan& plan, const std::string& itemId, const std::filesystem::path& workflowDir,

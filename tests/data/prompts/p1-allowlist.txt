@@ -87,7 +87,7 @@ canvas_agent|functions or lines change, in what order, and wh
 canvas_agent|now replace a file whole: FILE, the complete new
 canvas_agent|only what is still missing, nothing already writ
 canvas_agent|read request refused: the reads are used up (a t
-canvas_agent|reply cut off at the token limit: the item is to
+canvas_agent|reply cut off at the token limit: the item is ta
 canvas_agent|rewrite scope closed after the implementation re
 canvas_agent|size verdict: split (the reply was cut off at th
 canvas_agent|the starting files were checked before the first
@@ -121,7 +121,7 @@ llm_agent|\nBefore writing any code, reply with a short pl
 llm_agent|\nContinue the open block and finish it with the
 llm_agent|done after {} turn(s): {}self-check {}, finish={
 llm_agent|llm-agent: --executor must be session or canvas 
-llm_agent|reply cut off at the token limit: the item is to
+llm_agent|reply cut off at the token limit: the item is ta
 llm_agent|size verdict: split (estimate {} tokens for {} t
 llm_agent|size verdict: split (the reply was cut off at th
 llm_agent|stagnated: the repair turn returned identical fi
@@ -134,7 +134,7 @@ overseer|The reply did not contain the required files in
 overseer|The same tests failed with the same messages acr
 overseer|Too many of your tests pass against the stub, so
 overseer|You wrote a file outside the files you were give
-overseer|\"). No worker can fix this: start or repair it,
+overseer|\"). No worker can fix this: repair what that me
 planner|: read exceeds the remaining room. Use a narrowe
 planner|No kit with that exact ID. Read kit-catalogue to
 planner|Use task=, theme=, target=, runner=, query= or p

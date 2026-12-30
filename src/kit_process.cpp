@@ -335,4 +335,10 @@ std::expected<fs::path, Diagnostic> hostTool(std::string_view tool)
     return std::unexpected(finding(FailureClass::toolMissing, what, known->hint));
 }
 
+std::string endedHow(const ProcResult& proc)
+{
+    if (proc.killed) return "crashed (a signal ended it)";   // there is no exit code of its own to give
+    return std::format("{} (exit code {})", proc.exitCode >= 128 ? "crashed" : "ended", proc.exitCode);
+}
+
 }  // namespace sub0squad

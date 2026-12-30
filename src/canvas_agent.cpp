@@ -185,7 +185,7 @@ bool gateSaysCrashed(const std::string& gateText)
 {
     if (!gateText.starts_with("GATE FAIL: a file failed while loading")) return false;
     const auto at = gateText.find("the test program ");
-    return at != std::string::npos && gateText.find(" crashed ", at) != std::string::npos;
+    return at != std::string::npos && gateText.find(" before it reported a result", at) != std::string::npos;
 }
 
 std::string precheckCanvas(const Canvas& canvas, const ItemChecks& checks, int attempt, const fs::path& attemptDir, bool partial)
@@ -1157,8 +1157,8 @@ int runCanvasAttempt(const AttemptContext& a)
     }
     events::progress(a.repairTurns + 1, a.repairTurns + 1, "written");
     if (!verified && lastFinish == "length") {
-        recordAttemptFailure(attemptDir, "agent", FailureClass::oversize, "the reply was cut off at the " + std::to_string(a.maxTokens) + " token limit and the item's tests do not pass: it does not fit one attempt");
-        events::note("reply cut off at the token limit: the item is too big for one attempt");
+        recordAttemptFailure(attemptDir, "agent", FailureClass::oversize, "the reply was cut off at the " + std::to_string(a.maxTokens) + " token limit and the item's tests do not pass: it is taken as too big for one attempt");
+        events::note("reply cut off at the token limit: the item is taken as too big for one attempt");
         std::println("size verdict: split (the reply was cut off at the {} token limit)", a.maxTokens);
         return 4;
     }

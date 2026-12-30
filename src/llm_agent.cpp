@@ -422,9 +422,9 @@ static int llmAgent(const std::vector<std::string>& args)
         writeFile(attemptDir / "agent.json", m.str());
     }
     if (!verified && lastFinish == "length") {   // cut off at the token limit and not passing: it does not fit one attempt, so hand it back to be divided at once
-        events::note("reply cut off at the token limit: the item is too big for one attempt");
+        events::note("reply cut off at the token limit: the item is taken as too big for one attempt");
         std::println("size verdict: split (the reply was cut off at the {} token limit)", maxTokens);
-        recordAttemptFailure(attemptDir, "agent", FailureClass::oversize, "the reply was cut off at the " + std::to_string(maxTokens) + " token limit and the item's tests do not pass: it does not fit one attempt");
+        recordAttemptFailure(attemptDir, "agent", FailureClass::oversize, "the reply was cut off at the " + std::to_string(maxTokens) + " token limit and the item's tests do not pass: it is taken as too big for one attempt");
         return 4;
     }
     return 0;

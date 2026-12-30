@@ -102,11 +102,11 @@ struct Record
     return found;
 }
 
-/// How the program ended before the drive was done with it.
-[[nodiscard]] std::string endedHow(const ProcResult& proc)
+/// How the program ended before the drive was done with it: an error it printed says more than its exit code alone.
+[[nodiscard]] std::string programEnd(const ProcResult& proc)
 {
-    if (proc.killed || proc.exitCode >= 128) return "crashed";
-    return saidWrong(proc.output).empty() ? std::format("ended (exit code {})", proc.exitCode) : std::format("was ended by an error (exit code {})", proc.exitCode);
+    const bool crashed = proc.killed || proc.exitCode >= 128;
+    return !crashed && !saidWrong(proc.output).empty() ? std::format("was ended by an error (exit code {})", proc.exitCode) : endedHow(proc);
 }
 
 /// Build the plugin against the program's Qt; "" or why it could not be.
@@ -203,10 +203,10 @@ std::string driveWindow(const RunRequest& req, const fs::path& scratch, const fs
         if (proc.output.contains("no Qt platform plugin could be initialized")) stopped = "Qt could not start without a display (its offscreen platform plugin was not found)";
         else if (seen.silent) fault = "the program stopped answering";
         else if (seen.noWindow) fault = "the program opened no window";
-        else if (!seen.ended && proc.timedOut && !seen.loaded) stopped = "the program ran and never started Qt's application, so the drive could not get into it";
+        else if (!seen.ended && proc.timedOut && !seen.loaded) stopped = std::format("it did not finish in {} s and the drive's plugin never loaded into it, so the drive could not get into it (as far as the drive saw, the program never started Qt's application)", proc.took.count() / 1000);
         else if (!seen.ended && proc.timedOut) stopped = std::format("it did not finish in {} s", proc.took.count() / 1000);
-        else if (!seen.ended) fault = "the program " + endedHow(proc);
-        else if (!proc.timedOut && !seen.stays && (proc.killed || proc.exitCode >= 128 || !saidWrong(proc.output).empty())) errors.push_back("the program " + endedHow(proc) + " as it was closed");
+        else if (!seen.ended) fault = "the program " + programEnd(proc);
+        else if (!proc.timedOut && !seen.stays && (proc.killed || proc.exitCode >= 128 || !saidWrong(proc.output).empty())) errors.push_back("the program " + programEnd(proc) + " as it was closed");
 
         if (checks.journeys.empty()) {
             if (!fault.empty() && !(seen.window.size() && proc.exitCode == 0 && !seen.silent))   // a button that closes the program is no fault

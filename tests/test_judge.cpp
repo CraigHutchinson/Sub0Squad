@@ -434,6 +434,7 @@ void everyRow()
         const Verdict crashed = judged(seenAs(Role::code, parseTap("Segmentation fault\n")));
         EXPECT_CLASS(crashed, testFailure);
         CHECK(crashed.forWorker.contains("ended before it reported a result") && crashed.forWorker.contains("Segmentation fault"));
+        CHECK(!crashed.forWorker.contains("failed while loading"));
     }
     {   // 7: time ran out
         RunReport run = parseTap("TAP version 13\n# Subtest: waits for ever\n");
@@ -442,6 +443,38 @@ void everyRow()
         EXPECT_CLASS(v, testFailure);
         CHECK(v.forWorker.contains("time ran out in waits for ever") && v.forWorker.contains("loop or a wait that never ends"));
         CHECK_EQ(v.findings[0].test, std::string{"waits for ever"});
+    }
+    {   // 7: a suite whose tests kept finishing is too slow, not hung (emberwake dev-app-index: 31 of 35 browser tests in 110 s)
+        RunReport run = report(31, 0);
+        for (auto& t : run.tests) t.took = std::chrono::milliseconds{3400};
+        run.took = std::chrono::milliseconds{109500};
+        run.complete = false;
+        run.timedOut = true;
+        run.slowest = "app integration";
+        GateObservation developer = seenAs(Role::code, run);
+        developer.declaredTests = 35;
+        const Verdict given = judged(developer);
+        EXPECT_CLASS(given, testFailure);
+        CHECK(given.forWorker.contains("31 of 35 tests ran in 110 s, about 3.4 s each") && given.forWorker.contains("raise a CONCERN"));
+        CHECK(!given.forWorker.contains("loop or a wait that never ends"));
+        const Verdict author = judged(seenAs(Role::tests, run));
+        CHECK(author.forWorker.contains("31 tests ran in 110 s") && author.forWorker.contains("share it"));
+        // A real hang: the same tests, and then nothing for longer than any test took.
+        run.took = std::chrono::milliseconds{160000};
+        const std::string hung = judged(seenAs(Role::code, run)).forWorker;
+        CHECK(hung.contains("time ran out in app integration") && hung.contains("loop or a wait that never ends"));
+        CHECK(hung.contains("measured: 31 test(s) had finished when the time ran out after 160 s"));
+        RunReport building;
+        building.timedOut = true;
+        building.slowest = "the build";
+        const std::string slow = judged(seenAs(Role::code, building)).forWorker;
+        CHECK(slow.contains("the build did not finish") && !slow.contains("loop or a wait"));
+        // A test that its own limit ended hung, however the rest went.
+        run.took = std::chrono::milliseconds{109500};
+        run.tests.front().outcome = TestOutcome::failed;
+        run.tests.front().message = "test timed out after 30000ms";
+        CHECK(judged(seenAs(Role::code, run)).forWorker.contains("loop or a wait that never ends"));
+        CHECK_EQ(declaredTestCount("test('a', f);\n  it('b', f)\n  await t.test('c', f)\nsplit.test(x)\n// test('no')\ndef test_d():\n"), std::size_t{4});
     }
     {   // 8: fewer tests than required
         const Verdict tester = judged(seenAs(Role::tests, report(1, 1), 3));

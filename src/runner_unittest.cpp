@@ -60,7 +60,7 @@ constexpr const char* kParse = "import ast, sys\n"
             d.message = line.substr(0, 300);
         }
     }
-    if (d.message.empty()) d.message = std::format("the file failed while loading or crashed (exit code {})", proc.exitCode);
+    if (d.message.empty()) d.message = std::format("the test file {} before it reported a result", endedHow(proc));
     return d;
 }
 

@@ -74,6 +74,15 @@ void checkPlain(const fs::path& dir)
     const auto ok = runTree(child("exit", "0"), dir, Deadline{30s});
     CHECK_EQ(ok.exitCode, 0);
     CHECK(!ok.timedOut && !ok.killed && !ok.leftovers && !ok.truncated);
+    {   // how a program ended is said as seen: only a signal, or a code one gives, is a crash
+        ProcResult ended;
+        ended.exitCode = 3;
+        CHECK_EQ(endedHow(ended), std::string{"ended (exit code 3)"});
+        ended.exitCode = 139;
+        CHECK_EQ(endedHow(ended), std::string{"crashed (exit code 139)"});
+        ended.killed = true;
+        CHECK_EQ(endedHow(ended), std::string{"crashed (a signal ended it)"});
+    }
     CHECK_EQ(ok.output, std::string{"leaving with 0\n"});
     CHECK(ok.outputId.empty());
     CHECK_EQ(runTree(child("exit", "7"), dir, Deadline{30s}).exitCode, 7);
