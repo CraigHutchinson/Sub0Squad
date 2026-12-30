@@ -11,6 +11,7 @@
 #include "sub0squad/design.hpp"
 #include "sub0squad/edits.hpp"
 #include "sub0squad/engine.hpp"
+#include "sub0squad/finding_policy.hpp"
 #include "sub0squad/finding_route.hpp"
 #include "sub0squad/kit_snapshot.hpp"
 #include "sub0squad/plan.hpp"
@@ -80,6 +81,7 @@ struct PlanningRun
     const int planPolishRounds;
     const bool planPolishEnabled;
     const int maxPlanReviews;
+    const FindingPolicy policy;             ///< how what the review finds is revised, carried and reviewed again
     const EngineProfile& reviewEngineBase;
     std::vector<PlanReviewRound>& planReviewRounds;
     PlanFindings& findings;                 ///< what the plan review found, on the desk
@@ -150,6 +152,7 @@ struct PlanHeld
 {
     std::string why{};
     bool reviewed = true;   ///< false: for want of a review, which the job run again asks for first
+    bool carries = false;   ///< it is not held: it is accepted with findings its workers are shown
 };
 /// The review and polish rounds over `plan`, which they revise. They go on from what the desk and the run's rounds hold.
 [[nodiscard]] PlanHeld reviewModulePlan(PlanningRun& run, ModuleSet& modules, PlanPublisher& publisher, Plan& plan);
@@ -208,8 +211,13 @@ using ReviewWriter = std::function<ReviewText(const Plan& plan, const std::strin
 /// first (`wiring`) every contract and dependency, then the full cards by module group. Fails when the cards of one module fit no request.
 /// On an engine with a price step a request "fits" under the step: the parts are of near one size, a module that passes the step alone is read with the others
 /// that do, up to the window, and a plan no part of which would stay under it is read as if there were no step.
+/// `only`: the full cards of these modules (`app-main`) alone are judged, the rest being listed; in one request where they fit one, else in parts as above.
+/// `small`: twice as many parts of full cards as are needed. A plan that fits one request is read whole all the same.
 [[nodiscard]] std::expected<std::vector<ReviewPart>, std::string> reviewParts(const Plan& plan, const std::string& design, const std::vector<PlanFinding>* prior,
-                                                                              bool wiring, const ReviewWriter& write);
+                                                                              bool wiring, const ReviewWriter& write, const std::set<std::string>& only = {}, bool small = false);
+/// The modules (`app-main`) to read again when `now` came of `reviewed`: those whose cards differ, those `named`, and the modules that wait for one of these or that
+/// one of these waits for. Empty when that is the whole plan, or nothing.
+[[nodiscard]] std::set<std::string> modulesToReview(const Plan& reviewed, const Plan& now, const std::vector<std::string>& named);
 
 /// What the requests of one review said together.
 struct Judgement
@@ -250,7 +258,8 @@ public:
         bool refused = false;            ///< the provider refused the request
         std::vector<std::string> asks{}; ///< the requests whose replies judged nothing (`ModelCalls::requestName`); empty when a call was lost, which says so itself
     };
-    [[nodiscard]] Outcome review(const Plan& plan, ReviewStage stage);
+    /// `only`: what changed since the last one, by `modulesToReview`; empty: the whole plan.
+    [[nodiscard]] Outcome review(const Plan& plan, ReviewStage stage, const std::set<std::string>& only = {});
     /// Whether the plan may be revised to what the replies did find, though they judged nothing.
     [[nodiscard]] bool mayRevise(const Outcome& outcome) const;
     /// Makes the edits of the brief and the design that `round` asks for, and records them as rulings. Done twice, it changes nothing.
@@ -266,7 +275,7 @@ public:
     int nextRound() { return ++lastRound_; }
 
 private:
-    [[nodiscard]] std::expected<std::vector<ReviewPart>, std::string> partsOf(const Plan& plan, const std::vector<PlanFinding>& open, int round);
+    [[nodiscard]] std::expected<std::vector<ReviewPart>, std::string> partsOf(const Plan& plan, const std::vector<PlanFinding>& open, int round, const std::set<std::string>& only);
     /// Asks on its own about what two reviews running left unanswered; the answers go to `said`. The ids asked about.
     std::vector<std::string> askAlone(PlanReply& said, const std::vector<std::string>& asked, const Plan& plan, EngineProfile engine, int round);
 

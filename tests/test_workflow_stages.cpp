@@ -47,6 +47,20 @@ int main()
                 }
             }
         }
+        for (const char* carry : {"none", "localised"}) {   // the planner is passed the `findings` settings that are not at their default, and nothing else changes
+            auto process = LoopProcess::fromJson("{\"schema\":\"process-2\",\"name\":\"p\",\"root\":[{\"name\":\"plan\",\"stage\":\"shape\",\"job\":{\"step\":\"planner\",\"tool\":\"llm-planner\",\"args\":[\"--engine\",\"\"]}}]}");
+            CHECK(process && process->set("findings.carry", carry).has_value());
+            if (!process) continue;
+            Sim s;
+            WorkflowSpec spec;
+            spec.task = "t"; spec.sandboxDir = "/sb"; spec.agent = "llm";
+            spec.engines = {"e=http://127.0.0.1:9/v1,slots=4"}; spec.process = *process;
+            s.submit(spec);
+            const auto acts = advance(*s.wfs.find("w-000001"), s.jobs, s.settings);
+            const std::vector<std::string> argv = acts.empty() ? std::vector<std::string>{} : acts[0].job.argv;
+            const auto at = std::ranges::find(argv, "--findings");
+            CHECK(!argv.empty() && (std::string{carry} == "none" ? at == argv.end() : at != argv.end() && at + 1 != argv.end() && *(at + 1) == "carry=localised"));
+        }
         // A tester's item and a wide developer's item that depends on it: the plan on which the processes differ.
         const auto widePlan = [&] {
             Plan p;

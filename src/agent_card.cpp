@@ -5,6 +5,7 @@
 #include "file_util.hpp"
 #include "sub0squad/run_record.hpp"
 #include "sub0squad/run_artefacts.hpp"
+#include "sub0squad/finding_desk.hpp"
 #include "sub0squad/gate_records.hpp"
 #include "sub0squad/prompts.hpp"
 #include "sub0squad/paths.hpp"
@@ -145,6 +146,15 @@ std::string buildCard(const fs::path& dir, const Plan& plan, const WorkItem& ite
             if (const WorkItem* dep = plan.find(depId); dep && workOf(*dep) == Work::tests)
                 if (const std::string open = acceptedConcerns(dir, depId); !open.empty())
                     card << "\n" << renderPrompt("worker/tester-raised", {{"tester", depId}, {"concerns", open}});
+    // What the plan was accepted with, that this module can put right by itself: the tester checks it and the developer meets it, both told the same.
+    if (const Work work = workOf(*item); work == Work::tests || writesCode(work)) {
+        const std::string tested = work == Work::tests && itemId.starts_with("test-") ? "dev-" + itemId.substr(5) : itemId;
+        std::string carried;
+        const auto findings = carriedBy(dir, tested);
+        if (!findings) std::println(stderr, "work card: the findings the plan was accepted with cannot be read: {}", findings.error());
+        for (const FindingRecord& finding : findings.value_or(std::vector<FindingRecord>{})) carried += "- " + shown(findingTypes().at(finding.type), finding) + "\n";
+        if (!carried.empty()) card << "\n" << renderPrompt("worker/carried-findings", {{"findings", carried}, {"tests", work == Work::tests}});
+    }
     if (!item->card.notes.empty()) { card << "\nNotes:\n"; for (const auto& x : item->card.notes) card << "- " << x << "\n"; }
     if (const std::string said = readArtefact(dir, artefact::ownerRequirements, {itemId}); !said.empty())
         card << "\nThe owner requires, over the contract above:\n" << said;

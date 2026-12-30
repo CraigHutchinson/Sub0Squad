@@ -16,6 +16,7 @@
 #include "sub0squad/portal.hpp"
 #include "sub0squad/qa.hpp"
 #include "sub0squad/recall.hpp"
+#include "sub0squad/plan_replay.hpp"
 #include "sub0squad/replay.hpp"
 #include "sub0squad/run_folder.hpp"
 #include "sub0squad/stance.hpp"
@@ -27,6 +28,7 @@
 #include "sub0squad/workflow_status.hpp"
 #include "sub0platform/file.hpp"
 #include "sub0platform/proc.hpp"
+#include <charconv>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -192,10 +194,50 @@ static int replayRunFindings(const RuntimePaths& paths, int argc, char** argv)
     return 0;
 }
 
+/// sub0squad replay plan DIR --set findings.X=Y... [--rounds N] [--after N] [--out DIR] [--engine PROFILE] [--review-engine PROFILE] [--prepare] [-- PLANNER ARGS]
+int replayPlanReview(const RuntimePaths& paths, int argc, char** argv)
+{
+    PlanReplayOptions o;
+    std::string target;
+    for (int i = 3; i < argc; ++i) {
+        const std::string a = argv[i];
+        const auto value = [&]() -> std::string { return i + 1 < argc ? argv[++i] : ""; };
+        const auto number = [&](int& into) {
+            const std::string text = value();
+            const auto [end, ec] = std::from_chars(text.data(), text.data() + text.size(), into);
+            if (ec == std::errc{} && end == text.data() + text.size() && into > 0) return true;
+            std::println(stderr, "replay plan: {} takes a number of rounds, not '{}'", a, text);
+            return false;
+        };
+        if (a == "--set") {
+            const std::string setting = value();
+            const auto equals = setting.find('=');
+            if (!setting.starts_with("findings.") || equals == std::string::npos) { std::println(stderr, "replay plan: --set takes findings.NAME=WORD, not '{}'", setting); return 2; }
+            if (const auto set = o.policy.set(setting.substr(9, equals - 9), setting.substr(equals + 1)); !set) { std::println(stderr, "replay plan: {}", set.error()); return 2; }
+        }
+        else if (a == "--rounds") { if (!number(o.rounds)) return 2; }
+        else if (a == "--after") { if (!number(o.after)) return 2; }
+        else if (a == "--out") o.out = value();
+        else if (a == "--engine") o.engine = value();
+        else if (a == "--review-engine") o.reviewEngine = value();
+        else if (a == "--prepare") o.prepareOnly = true;
+        else if (a == "--") { o.plannerArgs.assign(argv + i + 1, argv + argc); break; }
+        else if (target.empty() && !a.starts_with("--")) target = a;
+        else { std::println(stderr, "replay plan: '{}' is not understood", a); return 2; }
+    }
+    if (target.empty()) { std::println(stderr, "replay plan: name a run's directory (or its workflow)"); return 2; }
+    std::error_code ec;
+    if (std::filesystem::is_directory(target, ec)) o.dir = target;
+    else if (const auto folder = runFolder(paths, target)) o.dir = *folder;
+    else { std::println(stderr, "replay plan: {}", folder.error()); return 2; }
+    return replayPlan(o);
+}
+
 /// sub0squad replay WF NODE [--seeds 1,2,3] [--think] [--decompose] [--engine PROFILE] [--max-tokens N] [--repair-turns N]
 int cmdReplay(const RuntimePaths& paths, int argc, char** argv)
 {
     if (argc > 2 && std::string_view{argv[2]} == "findings") return replayRunFindings(paths, argc, argv);
+    if (argc > 2 && std::string_view{argv[2]} == "plan") return replayPlanReview(paths, argc, argv);
     if (argc < 4) { std::fputs(kUsage, stderr); return 2; }
     sub0squad::ReplayOptions ro;
     ro.node = argv[3];

@@ -18,6 +18,9 @@
 
 namespace sub0squad::planning {
 
+/// The fact of a review's session that holds the planner's arguments as a JSON list, without the workflow's directory.
+inline constexpr const char* kReviewArgs = "args";
+
 /// The part of a planning job a round belongs to.
 enum class ReviewStage { review, polish, polished };
 
@@ -33,6 +36,7 @@ struct PlanReviewRound
     std::vector<std::string> asked{};          ///< the ids of those it was shown
     std::vector<std::string> alone{};          ///< ... and of those it was asked about once more on their own
     std::string planKey{}, briefKey{}, designKey{};   ///< the exact revisions this round was shown
+    std::vector<std::string> changed{};        ///< the modules it read, where it was only shown what had changed; empty: the whole plan
     bool whole = true;                         ///< false: its reply was continued past its limit
     [[nodiscard]] bool judged() const { return stage != ReviewStage::polish && verdict != "none"; }
 };
@@ -99,6 +103,23 @@ public:
     /// How often the open finding raised most was raised, of those an arbitrator has ruled on.
     [[nodiscard]] int raisedThoughRuled() const;
 
+    /// The open findings the plan may not go to the workers with.
+    [[nodiscard]] std::vector<PlanFinding> stopping() const;
+    /// Whether the review `round` raised at least as many new findings that stop the plan as it closed: another revision then trades faults, it does not remove them.
+    [[nodiscard]] bool churned(int round) const;
+    /// Whether one module can put `finding` right by itself: it is that module's, what it asks for names no item or file of another's, and it does not say that an
+    /// item cannot pass its gate, which no worker can change. To import from a file of a module it depends on already is its own to do.
+    [[nodiscard]] bool localised(const PlanFinding& finding) const;
+    /// Accepts the plan `planKey` with `findings` open, each carried by the author of its module's work, where every one of them may be: it is localised and whoever
+    /// was asked has answered. False, and nothing is recorded, where one may not.
+    [[nodiscard]] bool carry(int round, const std::vector<PlanFinding>& findings, const std::string& planKey);
+    /// Carries the major findings still open that may be carried so, each by itself: the plan is accepted, and its workers would otherwise not hear of them.
+    void carryMajors(int round, const std::string& planKey);
+    /// The findings the plan is accepted with.
+    [[nodiscard]] std::vector<PlanFinding> carried() const;
+    /// The modules `finding` names: whose it is, and those beside it.
+    [[nodiscard]] std::vector<std::string> modulesOf(const PlanFinding& finding) const;
+
     [[nodiscard]] FindingDesk& desk() { return desk_; }
 
     /// The cards of module `at` in `plan`, as one text.
@@ -111,6 +132,8 @@ private:
     [[nodiscard]] PlanRoute route(const PlanFinding& finding) const { return routeOf(finding, modules_); }
     [[nodiscard]] FindingEntry entry(FindingEvent event, Actor by, std::string text, std::vector<std::string> evidence, const PlanFinding& about) const;
     void tell(const std::string& id, const std::string& cause, FindingEntry entry);
+    [[nodiscard]] bool carriable(const PlanFinding& finding) const;
+    void carryOne(int round, const PlanFinding& finding, const std::string& planKey);
 
     FindingDesk desk_;
     std::filesystem::path dir_;

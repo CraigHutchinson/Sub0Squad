@@ -1,1 +1,1 @@
-Your cards were refused: {{error}}. Reply again with the whole JSON object and every stub FILE block, changing just what the refusal names.
+{{#edits}}Your edits were refused: {{error}}. Your cards are as they were: reply again with every edit you make. Quote the old words exactly as they stand in the cards, or give a field whole in the JSON object.{{/edits}}{{^edits}}Your cards were refused: {{error}}. Reply again with the whole JSON object and every stub FILE block, changing just what the refusal names.{{/edits}}

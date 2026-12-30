@@ -310,6 +310,7 @@ int main()
     census("architect.rejected-retry", "marked", renderPrompt("architect/rejected-retry", {{"error", "@@error@@"}}));
     census("reviewer.rejected-retry", "marked", renderPrompt("reviewer/rejected-retry", {{"error", "@@error@@"}}));
     census("reviewer.plan-slice", "marked", renderPrompt("reviewer/plan-slice", {{"what", "@@what@@"}, {"index", "@@index@@"}}));
+    census("reviewer.plan-changed", "marked", renderPrompt("reviewer/plan-changed", {{"index", "@@index@@"}}));
     census("designer.system", "constant", renderPrompt("designer/system", {{"divideAt", "3500"}, {"wholeUnder", "1750"}}));
     census("enhancer.critique-system", "marked", renderPrompt("enhancer/critique-system", {{"rubric", "@@rubric@@"}}));
     census("enhancer.rubric-web-3d", "constant", renderPrompt("enhancer/rubric-web-3d"));
@@ -319,7 +320,11 @@ int main()
 
     census("planner.module-card-system", "constant", renderPrompt("planner/module-card-system"));
     census("planner.asked-of-module", "one", renderPrompt("planner/asked-of-module", {{"reader", "dev-a"}, {"what", "STEP, in units"}}));
-    census("planner.revision", "one", renderPrompt("planner/revision", {{"previous", "## dev-a\ncontract: f() returns 1\n"}, {"findings", "- [interface] add g()\n"}}));
+    census("planner.revision", "one", renderPrompt("planner/revision", {{"previous", "## dev-a\ncontract: f() returns 1\n"}, {"findings", "- [interface] add g()\n"}, {"edits", false}}));
+    census("planner.revision", "edits", renderPrompt("planner/revision", {{"previous", "## dev-a\ncontract: f() returns 1\n"}, {"findings", "- [interface] add g()\n"}, {"edits", true}}));
+    census("planner.card-rejected", "edits", renderPrompt("planner/card-rejected", {{"error", "@@error@@"}, {"edits", true}}));
+    census("worker.carried-findings", "tests", renderPrompt("worker/carried-findings", {{"findings", "@@findings@@"}, {"tests", true}}));
+    census("worker.carried-findings", "code", renderPrompt("worker/carried-findings", {{"findings", "@@findings@@"}, {"tests", false}}));
     censusStaticPrompts();
     checkNoNewProse();
     checkEveryPromptIsIndexed();

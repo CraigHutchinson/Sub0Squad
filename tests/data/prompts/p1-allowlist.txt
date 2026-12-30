@@ -222,3 +222,6 @@ designer|llm-designer: ideate round {} trimmed to fit vis
 designer|llm-designer: ideate round {} omitted to fit vis
 planner_review|llm-planner: kept from the later revision, its c
 planner_review|llm-planner: a review request of about {} tokens
+agent_card|work card: the findings the plan was accepted wi
+planner|llm-planner: --findings {} is for a plan made by
+planner_modules|it holds no REPLACE line, no FILE block, no JSON

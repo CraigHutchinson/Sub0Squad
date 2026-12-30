@@ -109,6 +109,49 @@ void keepUngiven(WorkCard& card, const WorkCard& before, const std::set<std::str
     if (!given.contains("examples")) card.examples = before.examples;
 }
 
+/// Makes `edits` (each `<item id or stub path> | <old> | <new>`) in a module's cards and stubs, each at every place its text holds the old words. A test card's contract
+/// and examples are the developer card's, so an edit of them is made there. Returns the edits whose words no text holds; "" when every one was made.
+std::string editCards(WorkItem& test, WorkItem& dev, std::vector<PlanFile>& stubs, const std::vector<std::string>& edits)
+{
+    const auto trimmed = [](std::string_view s) {
+        const auto from = s.find_first_not_of(" \t\r`"), to = s.find_last_not_of(" \t\r`");
+        return from == std::string_view::npos ? std::string{} : std::string{s.substr(from, to + 1 - from)};
+    };
+    const auto asText = [](std::string said) {   // the cards are shown as JSON, and an author may quote them so
+        for (const auto& [from, to] : {std::pair{"\\n", "\n"}, std::pair{"\\\"", "\""}})
+            for (std::size_t at = 0; (at = said.find(from, at)) != std::string::npos; at += 1) said.replace(at, 2, to);
+        return said;
+    };
+    const auto inItem = [](WorkItem& item, bool owns, const std::string& edit) {
+        bool made = amendText(item.title, {edit});
+        made = amendText(item.goal, {edit}) || made;
+        made = amendText(item.card.context, {edit}) || made;
+        if (owns) made = amendText(item.card.contract, {edit}) || made;
+        for (auto* list : {&item.card.acceptance, &item.card.notes, owns ? &item.card.examples : nullptr})
+            if (list)
+                for (std::string& line : *list) made = amendText(line, {edit}) || made;
+        return made;
+    };
+    std::set<std::string> done;
+    std::string unplaced;
+    for (const std::string& said : edits) {
+        const std::size_t bar = std::min(said.find('|'), said.size());
+        const std::string name = trimmed(said.substr(0, bar));
+        const auto stub = std::ranges::find(stubs, name, &PlanFile::path);
+        const bool named = name == test.id || name == dev.id || stub != stubs.end();
+        const std::string edit = trimmed(named ? std::string_view{said}.substr(std::min(bar + 1, said.size())) : std::string_view{said});
+        const auto make = [&](const std::string& words) {
+            if (stub != stubs.end()) return amendText(stub->content, {words});
+            if (name == dev.id) return inItem(dev, true, words);
+            if (inItem(test, false, words)) return true;
+            return inItem(dev, true, words);
+        };
+        if (make(edit) || make(asText(edit)) || done.contains(edit)) done.insert(edit);   // one said of both cards is made once, where the words are
+        else unplaced += (unplaced.empty() ? "" : "; ") + trimmed(said);
+    }
+    return unplaced;
+}
+
 /// The files a revision takes away: a line `=== REMOVE FILE: <path> ===` each, in `text`, the reply without its file blocks.
 std::set<std::string> filesRemoved(const std::string& text)
 {
@@ -285,42 +328,48 @@ int planPerModule(PlanningRun& run)
         std::string depsStr, testDepsStr;
         for (std::size_t i = 0; i < reqDeps.size(); ++i) depsStr += (i ? ", " : "") + reqDeps[i];
         for (std::size_t i = 0; i < testDeps.size(); ++i) testDepsStr += (i ? ", " : "") + testDeps[i];
-        std::string mUser = "# Request\n" + request + "\n";
-        if (!designBriefText.empty()) mUser += "\n# Design Brief\n" + designBriefText + "\n";
+        std::vector<Section> asked;
+        const auto say = [&asked](const char* id, std::string text, bool document = false) {
+            if (!text.empty()) asked.push_back({.id = id, .text = std::move(text), .priority = 9, .document = document});
+        };
+        say("request", "# Request\n" + request + "\n", true);
+        if (!designBriefText.empty()) say("brief", "\n# Design Brief\n" + designBriefText + "\n", true);
         // A revision amends the cards its module has: they say what it provides, and the design's line of it may be what a finding found wrong.
         const bool revising = [&] { const std::scoped_lock lk(sharedMu); return !reviewNotes.empty() && !authored[idx].devItem.id.empty(); }();
-        mUser += "\n# All Modules\n" + moduleIndex(revising ? std::optional{idx} : std::nullopt);
-        mUser += "\n# Target Module: " + m.id + "\n";
+        say("modules", "\n# All Modules\n" + moduleIndex(revising ? std::optional{idx} : std::nullopt));
+        std::string target = "\n# Target Module: " + m.id + "\n";
         if (const std::string existing = baseSource(dir, canonicalSrc(slugOf(m.id))); !existing.empty())
-            mUser += "\n" + renderPrompt("planner/existing-module", {{"path", canonicalSrc(slugOf(m.id))}, {"source", existing}, {"signatures", signatureList(existing)}}) + "\n";
+            target += "\n" + renderPrompt("planner/existing-module", {{"path", canonicalSrc(slugOf(m.id))}, {"source", existing}, {"signatures", signatureList(existing)}}) + "\n";
         {
             std::string parts;
             for (const auto& other : design->modules)
                 if (other.id.starts_with(m.id + ".")) parts += (parts.empty() ? "" : ", ") + other.id;
-            if (!parts.empty()) mUser += renderPrompt("planner/divided-module", {{"parts", parts}}) + "\n";
+            if (!parts.empty()) target += renderPrompt("planner/divided-module", {{"parts", parts}}) + "\n";
         }
-        if (!m.prose.empty()) mUser += m.prose + "\n";
-        if (!m.provides.empty() && !revising) mUser += "Provides: " + m.provides + "\n";
-        for (const auto& o : m.observable) mUser += "Observable: " + o + "\n";
-        if (!m.check.empty()) mUser += "Check: " + m.check + "\n";
+        if (!m.prose.empty()) target += m.prose + "\n";
+        if (!m.provides.empty() && !revising) target += "Provides: " + m.provides + "\n";
+        for (const auto& o : m.observable) target += "Observable: " + o + "\n";
+        if (!m.check.empty()) target += "Check: " + m.check + "\n";
+        say("target", std::move(target));
         {   // the brief's obligations the design gave this module (`Covers:`): its card is where each gets a check, or none does
             std::string owned;
             const std::vector<std::string> ids = coveredIds(m.covers);
             for (const Obligation& o : obligationsOf(designBriefText))
                 if (std::ranges::contains(ids, o.id)) owned += "- " + o.id + ": " + o.text + "\n";
-            if (!owned.empty()) mUser += "\n# Obligations it meets\n" + owned;
+            if (!owned.empty()) say("obligations", "\n# Obligations it meets\n" + owned);   // which of the brief's they are is what it says: never "as said above"
         }
-        mUser += "\nKit: " + kitId + "\nTest id: " + testId + "\nDev id: " + devId + "\nTest file: " + testFile + "\nSource file: " +
+        std::string names = "\nKit: " + kitId + "\nTest id: " + testId + "\nDev id: " + devId + "\nTest file: " + testFile + "\nSource file: " +
                  (!isEntry ? srcFile
                   : isWebApp ? "index.html, which you stub; a script of its own, only if it needs one, is " + srcFile
                              : srcFile + ", which you stub, and " + entryFile + ", which starts the program (its stub is given)") + "\nTest deps: " + (testDepsStr.empty() ? "(none)" : testDepsStr) + "\nDev deps: " + depsStr + "\nCard budget: " + std::to_string(cardBudget) + " tokens\n";
-        if (kitPtr && !kitPtr->planBrief.empty()) mUser += "Kit brief: " + kitPtr->planBrief + "\n";
+        if (kitPtr && !kitPtr->planBrief.empty()) names += "Kit brief: " + kitPtr->planBrief + "\n";
         // What the kit already supplies, read from the files themselves with its signatures: an author not told writes a card for a helper that is there
         // (calc-haiku-8), and one told only the names writes a test contract that cannot name the call (calc-haiku-11: createDom, startServer).
         const std::string order = pageOrder(idx);
-        if (!order.empty()) mUser += order + "\n";
+        if (!order.empty()) names += order + "\n";
+        say("names", std::move(names));
         if (kitPtr)
-            if (const std::string supplied = suppliedView(*kitPtr, SuppliedDetail::signatures, kSuppliedRoom); !supplied.empty()) mUser += supplied + "\n";
+            if (const std::string supplied = suppliedView(*kitPtr, SuppliedDetail::signatures, kSuppliedRoom); !supplied.empty()) say("supplied", supplied + "\n");
         if (!reviewNotes.empty()) {   // a revision amends its own earlier cards; authored afresh it repeats what the design says and drops the finding
             std::string previous, findings;
             {
@@ -338,9 +387,15 @@ int planPerModule(PlanningRun& run)
             std::string others;
             for (const std::size_t j : around)
                 if (const WorkItem* other = cardOf(j)) others += "## " + other->id + "\n" + other->card.contract + "\n";
-            if (!others.empty()) mUser += "\n# Contracts you must agree with\n" + others;
-            mUser += "\n" + renderPrompt("planner/revision", {{"previous", previous}, {"findings", findings}}) + "\n";
+            if (!others.empty()) say("neighbours", "\n# Contracts you must agree with\n" + others, true);
+            say("revision", "\n" + renderPrompt("planner/revision", {{"previous", previous}, {"findings", findings}, {"edits", run.policy.edits() && revising}}) + "\n");
         }
+        // Fitted like any other turn, and recorded. Nothing here can give way: a request past the window is refused by the engine client, and says so.
+        const agent::TokenScale scale = agent::tokenScale(*engine, {}, dir);
+        const ReviewRoom room = reviewRoom(*engine, modSysPrompt, scale);
+        const Composed composed = compose(std::move(asked), room.cheap, [&](std::string_view t) { return scale.tokens(t); });
+        std::string mUser;
+        for (const std::string& text : composed.texts) mUser += text;
         /// The cards a reply holds, with what the harness owns set from the design, or why they are refused. A refusal the author can put right only.
         const auto cardsFrom = [&](const std::string& content, bool hollowAsked) -> std::expected<ModuleCards, std::string> {
             std::string withoutBlocks;
@@ -350,22 +405,38 @@ int planPerModule(PlanningRun& run)
                 const std::scoped_lock lk(sharedMu);
                 if (!authored[idx].devItem.id.empty()) before = authored[idx];
             }
-            const std::string rawJson = jsonObject(withoutBlocks);
-            if (rawJson.empty()) return std::unexpected(std::string{"missing JSON object"});
-            const std::size_t itemsPos = rawJson.find("\"items\"");
-            if (itemsPos == std::string::npos) return std::unexpected(std::string{"missing items array"});
-            const std::size_t arrOpen = rawJson.find('[', itemsPos);
-            const std::size_t arrClose = rawJson.rfind(']');
-            if (arrOpen == std::string::npos || arrClose == std::string::npos || arrClose <= arrOpen) return std::unexpected(std::string{"malformed items array"});
-            const std::string itemsRead = "{\"schema\":\"plan-4\",\"task\":\"t\",\"kit\":\"" + kitId + "\",\"project\":\"app\",\"reasons\":[\"m\"],\"limitations\":[],\"items\":["
-                                        + rawJson.substr(arrOpen + 1, arrClose - arrOpen - 1) + "]}";
-            auto parsed = Plan::read(itemsRead);
-            if (!parsed) return std::unexpected(parsed.error());
-            if (parsed->items.size() != 2) return std::unexpected(std::string{"expected 2 items"});
+            const bool byEdits = before && run.policy.edits();
+            const std::vector<std::string> edits = byEdits ? takeEdits(withoutBlocks) : std::vector<std::string>{};
+            if (!edits.empty())
+                if (const std::string unplaced = editCards(before->testItem, before->devItem, before->stubs, edits); !unplaced.empty())
+                    return std::unexpected("these edits quote words that are not in the text they name: " + unplaced);
+            std::expected<Plan, std::string> parsed;
+            std::vector<std::set<std::string>> given;
+            if (byEdits && !withoutBlocks.contains("\"items\"")) {   // edits, new stubs or a dispute alone: the cards are as they were but for those
+                if (edits.empty() && stubs.empty() && filesRemoved(withoutBlocks).empty() && disputesIn(content).empty())
+                    return std::unexpected(std::string{"it holds no REPLACE line, no FILE block, no JSON object and no dispute"});
+                parsed->items = {before->testItem, before->devItem};
+                for (const PlanFile& stub : stubs)
+                    if (!std::ranges::contains(before->stubs, stub.path, &PlanFile::path) && !std::ranges::contains(parsed->items[1].files, stub.path)) parsed->items[1].files.push_back(stub.path);
+                for (WorkItem& item : parsed->items) item.deps.clear();   // the harness's
+            } else {
+                const std::string rawJson = jsonObject(withoutBlocks);
+                if (rawJson.empty()) return std::unexpected(std::string{"missing JSON object"});
+                const std::size_t itemsPos = rawJson.find("\"items\"");
+                if (itemsPos == std::string::npos) return std::unexpected(std::string{"missing items array"});
+                const std::size_t arrOpen = rawJson.find('[', itemsPos);
+                const std::size_t arrClose = rawJson.rfind(']');
+                if (arrOpen == std::string::npos || arrClose == std::string::npos || arrClose <= arrOpen) return std::unexpected(std::string{"malformed items array"});
+                const std::string itemsRead = "{\"schema\":\"plan-4\",\"task\":\"t\",\"kit\":\"" + kitId + "\",\"project\":\"app\",\"reasons\":[\"m\"],\"limitations\":[],\"items\":["
+                                            + rawJson.substr(arrOpen + 1, arrClose - arrOpen - 1) + "]}";
+                parsed = Plan::read(itemsRead);
+                if (!parsed) return std::unexpected(parsed.error());
+                if (parsed->items.size() != 2) return std::unexpected(std::string{"expected 2 items"});
+                given = cardFieldsGiven(itemsRead);
+            }
+            given.resize(2);
             WorkItem& ti = parsed->items[0];
             WorkItem& di = parsed->items[1];
-            auto given = cardFieldsGiven(itemsRead);
-            given.resize(2);
             if (workOf(ti) != Work::tests && workOf(di) == Work::tests) { std::swap(ti, di); std::swap(given[0], given[1]); }
             const auto stubOf = [&stubs](const std::string& path) { return std::ranges::find(stubs, path, &PlanFile::path); };
             if (before) {
@@ -490,16 +561,24 @@ int planPerModule(PlanningRun& run)
             std::vector<ChatMessage> msgs{{"system", modSysPrompt}, {"user", mUser}};
             if (!refused.empty()) {
                 msgs.push_back({"assistant", refused});
-                msgs.push_back({"user", renderPrompt("planner/card-rejected", {{"error", err}})});
+                msgs.push_back({"user", renderPrompt("planner/card-rejected", {{"error", err}, {"edits", run.policy.edits() && revising}})});
             }
             const ReplyBudget b = longReplyBudget(*engine, msgs, maxTokensArg);
             int callNum = 0;
-            { std::scoped_lock lk(sharedMu); callNum = ++totalCalls; }
+            {
+                const std::scoped_lock lk(sharedMu);
+                callNum = ++totalCalls;
+                if (attempt == 1) {
+                    ReviewText sent;
+                    sent.record = composeLine(callNum, composed.record, m.id, room.cheap, composed.over);
+                    recordCompose(dir, sent);
+                }
+            }
             const agent::ModelCall call{"call/planner/mod-" + slug + "/a" + std::to_string(attempt), "planner " + m.id, "planner", m.id, "planner", attempt, callNum};
             const auto reply = model.ask(*engine, msgs, call, b.tokens, timeoutSec);
             if (reply) {
                 const ReadReply read = readReply(reply->finishReason, ReplyNeeds::ended, b.tokens);
-                auto cards = read.usable() ? cardsFrom(reply->content, hollowAsked) : std::unexpected(read.refusal + ": give both cards whole, in fewer words");
+                auto cards = read.usable() ? cardsFrom(reply->content, hollowAsked) : std::unexpected(read.refusal + (run.policy.edits() && revising ? ": give fewer and shorter edits" : ": give both cards whole, in fewer words"));
                 if (cards) {
                     if (reviewNotes.empty()) { writeFile(kept, reply->content); noteLacked(idx, reply->content); }
                     else out.disputes = disputesIn(reply->content);
@@ -798,7 +877,7 @@ int planPerModule(PlanningRun& run)
         for (const ModuleRevision& revision : runBatch(batch))
             for (const FindingDispute& dispute : revision.disputes) disputed += dispute.about + " " + dispute.why + "\n";
         for (const UnmetCall& call : calls)
-            if (disputed.contains("." + call.name)) disputedCalls.insert(callOf(call));   // its author may name the module in full
+            if (disputed.contains((call.bare ? "" : ".") + call.name)) disputedCalls.insert(callOf(call));   // its author may name the module in full
         finalPlan = assemble();
         fixStaticScaffolds();
         publisher.publishPlan(finalPlan.toJson());

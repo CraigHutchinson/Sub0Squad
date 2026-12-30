@@ -4,7 +4,7 @@ Design and staged plan of 2026-12-29, extending [findings](findings.md) (the cor
 shared module that would make its whole class impossible; review the design first; and keep an unclear decision as a **setting**, or settle it by an **A/B experiment**,
 with its pros and cons weighed ([standing rules](../core/status.md#5-standing-rules)).
 
-**Status.** Stages 0 (ids and answers in the plan review), 1 (core and evidence) and 2 (the desk, with the plan review live on it) are built. Stages 3 to 8 are design.
+**Status.** Stages 0 (ids and answers in the plan review), 1 (core and evidence), 2 (the desk, with the plan review live on it) and 3 (convergence, each setting at today's behaviour until its experiment is won) are built. Stages 4 to 8 are design.
 Sections 2 and 3 describe the code as it was before stage 2.
 
 ## 1. Conclusion
@@ -130,13 +130,15 @@ in its next request, and becomes the holder only if the first returns it with `t
 
 ### Carrying a finding into the build
 
-A plan is accepted with an open finding only when all of these hold: the route is one existing module and the fix names no other module's item or file; it does not say that an item cannot pass its gate
-(`saysGateCannotPass`); its holder has answered at least once. The node's author and tester are then shown it beside the card. Still open at the end, it is a listed deficiency.
+A plan is accepted with an open finding only when all of these hold: the route is one existing module and the fix names no other module's item or file, but an import from one it depends on already; it does not say that an item cannot pass its gate
+(`saysGateCannotPass`); its holder has answered at least once. The node's author and tester are then shown it beside the card. Still open at the end, it is a listed deficiency
+(`carried-finding:F131`), until stage 6 lets a node's review close it. Under the setting the open **major** findings that meet the same conditions are carried too, whether or not a blocking one is.
 
 ### Context said twice
 
-Not a finding, so not the desk's. `compose()` leaves out a block under a heading that is byte for byte in an earlier section, and records it. The module authors' request is still put together by hand and
-moves onto `compose()` in the same stage, or the guard misses the larger half.
+Not a finding, so not the desk's. `compose()` leaves out a block under a heading that is byte for byte in an earlier section, and records it. The module authors' request goes through
+it too. It is marked section by section: the request, the brief and the neighbours' contracts are documents; code, cards and the list of a module's own obligations are not, since each line of those counts where it stands.
+On the 342 author requests kept from tennis-haiku-full-2 and -3 it would have left out nothing: no block under a heading comes twice there. It is a guard, not a saving.
 
 ### Types
 
@@ -156,7 +158,7 @@ Each is one merge that deletes the path it replaces. All proofs are offline.
 | 0. Ids in the plan review (**built**) | ids, `PRIOR`, `briefAlone`, one refusal for every oversized card | the quote-only rule | `test_plan`, `test_module_planner` |
 | 1. Core and evidence (**built**) | the core changes above; the history reader takes ids and answers; `run-tennis-2` recorded and grouped by hand; `bench.py churn` | `card-line-changed`; joining by quoted words | [replay figures](findings.md#what-the-replay-of-the-six-runs-says); conformance suite over every type; golden logs; `churn` gives section 2 |
 | 2. Desk, plan review live (**built**) | `finding_desk`, `finding_reply`, `finding_route` for plans; one round loop for review, polish re-review and the document planner; resume from the latest plan revision and the desk | `stillOpen`, `nameFindings`, `Overruled`, `overruledBy`, `topics`, `issueKeyOf`, the `disputes` and `refusedRevisions` closures, plan items on `issues`, two of the three loops, `--plan-review-strictness` | `test_module_planner` fixtures; **the scripted planner killed after every entry in turn: same final desk and plan**; the swap as a fixture, one author asked |
-| 3. Convergence | the `findings` settings below: edits, carry, the churn stop; carried findings reach author and tester; author requests through `compose()` with the duplicate guard | `blockerFocus`, `judgedSinceBest >= 4`, the settled-topic count of 6 | scripted: a localised blocker is carried, one across modules holds the plan; an edit touches only its words |
+| 3. Convergence (**built**) | the `findings` settings below: edits, carry, the churn stop, what later rounds read, smaller parts; carried findings reach author and tester; author requests through `compose()` with the duplicate guard; `replay plan`; a prior finding is put to one part of a review, which shows what it is about | the hand-built author request; asking a wiring part of everything. `blockerFocus`, `sinceBest >= 4` and the settled-topic count of 6 are the control arm of B: they act under `carry=none` alone and go with it | scripted: a localised blocker is carried, one across modules holds the plan; an edit touches only its words; a carrying planner killed after every entry; the replayed run unchanged |
 | 4. Harness checks of a plan | `PlanProblem`; type `plan-check`; the planner's side loops go through the desk | `modulesNaming`, `planCheckSubject`, `disputedCalls`, `prevFaults`, `sentStatic` | an oversized pair names both cards as data; a case for each check |
 | 5. Delegation | failing tests, concerns, requests ([findings, phase 2](findings.md#6-phases)) | both kinds of `dispute.txt`, `concernsNaming`, `settleRequests`, `reviseTried`, `testsRewritten`, `sentBack`, the `gaps.json` scans | scripted loops of runs 17, 18 and 20; golden action logs; the kill test |
 | 6. Node review, enhancement | findings phase 3; carried findings closed by id | `review-settled.json`, `findingOwner`, `fixOwner`, the `Enhancement` lists | loop scripts; replay of run 22 |
@@ -182,6 +184,7 @@ Scores are judgement, 1 to 5: convergence x3, risk to quality x3 (5 is safe), co
 | 6 | Minor findings in revisions | **Sent** (`strict`): 2,3,2,4 = 23. **Registered, offered in polish**: 4,4,4,4 = 36 | Registered | Invariant 6; the flag is gone, and polish is shown them |
 | 7 | Ids shown to workers | **Shown**: 4,4,3,3 = 33. **Not**: 2,4,4,4 = 30. Close, and it changes every worker's prompt | Shown | `findings.showIds` (default off); **experiment D**, at stage 5 |
 | 8 | A finding still unanswered after being asked twice | **Stay open**; **close**; **ask alone in one short call** | Ask alone, once, then a gap | Closing by silence is barred. Built: asked on its own after two judged reviews that left it out |
+| 9 | How closely a first review reads a plan in parts | **Full parts**: 2,4,3,4 = 28. **Small parts**: 4,4,2,4 = 32. Faults missed in round 1 come up late, on old words; each part repeats the brief | To be measured | `findings.parts` = `full` (default) or `small`; **experiment E** |
 
 ### Decided while building stage 2
 
@@ -194,22 +197,51 @@ Scores are judgement, 1 to 5: convergence x3, risk to quality x3 (5 is safe), co
 | `FindingPolicy` now, or with its first setting | **Now**: settings that do nothing. **At stage 3** | At stage 3 |
 | Parts of one review said to be about the same matter (`planner_slices`, `sameMatter`) | **By id only**: two parts cannot know each other's new ids. **By words, as now** | As now, inside one review; across rounds only the id joins |
 
+### Decided while building stage 3
+
+| Question | Options weighed | Taken |
+|---|---|---|
+| The three counts that stop or narrow the rounds today | **Delete**, as planned: `carry=none` is then no longer the behaviour B is measured against. **Keep them in that arm alone** | The latter. `standstill` holds them, to be deleted with the arm that loses |
+| Which plan is carried, when an earlier one had fewer stopping findings (tennis-haiku-full-3: round 4 found none, and round 5 found two in the same words) | **The best**: its count is low because a review missed them. **The latest**: its faults are the ones on record, each with its fix | The latest, with what is open carried. An earlier plan that is still clean, its later blockers being on words written since, is still gone back to |
+| The last request to the authors before a plan is carried | **Blocking findings only**: a major one nobody was asked of may not be carried, and reaches no worker (F131 and F132: the serve never starts). **All that is open** | All. That revision is not reviewed, as the one that answers a clean round is not |
+| Polish after a plan is accepted with findings carried | **Polish**: it rewrites cards that findings point into. **None** | None; the majors are carried instead |
+| A quote in an edit that is not in the card | **Take the rest**; **refuse the reply, naming the edit** | Refuse. The cards stay as they were, and the author gives every edit again or that field whole |
+| What `review=changed` ends on | **What changed**: three of the 13 later blockers of tennis-haiku-full-2 were on old words. **The whole plan** | The whole: a plan is accepted only on a review of all of it, and the last review allowed is one |
+| A prior finding, when the plan is read in parts | **Every wiring part, and the cards' part**: a wiring part answered `left out`, of acceptance lines and test cards it is not shown (tennis-haiku-full-3, 8 lines). **One part, which shows its evidence** | One: full cards for a finding on one module, on a test card, or quoting what the wiring part leaves out; else the wiring part. On that record each of 158 prior findings goes to one part, and the 8 to one with their card |
+| How large the parts are | **As full as fits**; **twice as many over the full cards** (`parts=small`): 12% more tokens on that record, with card parts of 29,000 to 38,000 tokens for 51,000 to 65,000 | A setting; experiment E |
+
 ### Experiments
 
-**The arm switch.** A planning job resumes from the desk and the plan revision, so an arm is a **copy of one run directory taken after review round 1**, resumed with another setting. Both arms
-share design, cards and first review. It needs `replay plan DIR --set findings.X=Y [--rounds N]`, about the size of `replay findings`. It is built with the first setting, at stage 3: before that there is nothing to set. The resuming half is there: the
-planner's own command on the copy, with `--resume-held N` when that run held its plan. Tested: `test_module_planner` moves a held run and goes on there.
+**The arm switch.** `replay plan DIR --set findings.X=Y [--rounds N]` copies a run's planning to `DIR/replays/plan-<setting>-<time>` (or `--out`), takes the copy back to where review round 1 had
+been told and nobody had been asked (`--after N` for a later round), and plans on there with the setting. The arms share the design, the cards and the rounds before the cut; the run itself is only read. It prints
+what each round found and whether the plan was accepted, and `bench.py churn` reads the copy like any run. `--prepare` makes the copy and prints the command without asking a model.
 
 | | Arms | Main measure | Must not get worse | Screening size and cost *(estimates)* |
 |---|---|---|---|---|
 | **A** revise | cards, edits | new blocking and major findings on words the revision wrote, a round (`bench.py churn`) | stopping findings open after 3 rounds; refused revisions | 3 different large plans, 3 rounds an arm: about $7 |
 | **B** carry | none, localised | runs that reach an accepted product | passes per accepted item; carried findings open at the end | 3 calculator pairs: about $5; one tennis pair if they pass |
 | **C** review | whole, changed | review cost per closed finding | blockers only the last whole review finds | A's copies, 3 rounds an arm: about $5 |
+| **E** parts | full, small | blocking and major findings after round 1 on words round 1 had read (`bench.py churn`) | review cost of three rounds | A's copies, 3 rounds an arm: about $5 |
 | **D** showIds | off, on | repeats a matter (`replay findings`) | first-pass acceptance; prompt tokens | 3 calculator pairs: about $5 |
 
 - **Screening is not proof.** Three pairs can drop an arm or justify more. Adoption as proven needs the [repository's bar](../proving/experiments.md), about 20 pairs; until then the setting is marked provisional.
 - **Decided before running:** an arm is adopted provisionally if its main measure falls in all three pairs and no guard is worse in two.
-- **How to run:** one process copy an arm (`process add NAME --from full-polish --set ...`). `scripts/campaign.py` has no process option yet. One setting at a time: A, B, C. Hosted runs need the owner's word each session.
+- **One setting at a time**: A, B, C, E. Hosted runs need the owner's word each session.
+
+#### How to run
+
+Any run planned by module **by a build with stage 3** serves as the start: it keeps its findings and says what its planner was asked with. The runs kept from before have neither, and are refused by name (checked on
+tennis-haiku-full-2 and -3), so the first step of A, C and E is three new large plans. `RUN` is a run's `sandbox`. An engine that sends prompts off the machine is never taken from the run: name it with `--engine` and
+`--review-engine`, with its bridge up.
+
+| | Each pair | Read | Adopt provisionally when |
+|---|---|---|---|
+| **A** | `replay plan RUN --set findings.revise=cards --rounds 3`, then the same with `=edits` | `python3 validation/plan_bench/bench.py churn COPY`: findings on new words a round, and cards rewritten unasked. Guard: the stopping findings of the last round in the printed table; `edits quote words` in the copies' refused calls | fewer on new words in all three pairs, and no more stopping findings in two |
+| **B** | `process add carry-none --from full-polish` and `process add carry-localised --from full-polish --set findings.carry=localised`; the same task under each. For the plan alone: `replay plan RUN --set findings.carry=none --rounds 5` against `=localised` | the run's outcome; passes per accepted item; `carried-finding:` among the deficiencies of its accepted nodes | more runs reach an accepted product, and passes per item are no more in two pairs |
+| **C** | `replay plan RUN --set findings.review=whole --rounds 3` against `=changed`, both with A's winner set too | review cost of the copy's calls over findings closed. Guard: blocking findings of the last whole review on words an earlier round's plan had (`churn`) | cheaper a closed finding in all three, and the last review finds no more old faults in two |
+| **E** | `replay plan RUN --set findings.parts=full --rounds 3` against `=small`. The first review is what the setting is for, so also plan the same task twice, one process copy an arm | findings after round 1 on old words. Guard: review cost | fewer late ones in all three, for no more than a quarter more review cost |
+
+`--set` says the arm whole: a setting not named is at its default, whatever the run had. The cost column above is an estimate, for Haiku; no arm has been run.
 
 ## 7. Risks, and what not to do
 

@@ -91,6 +91,9 @@ struct OpenedPage
 /// a file's name ("layout.hpp (", a bracket set apart is prose, not a call), a method of the kit's own platform or vendored files, or what the contract says
 /// is not to be called.
 ///
+/// Also a function called by its bare name (`isPressure(game)`) that one other item's stub exports and the caller neither has, nor depends on, nor says where it
+/// gets: written as if it were its own, it throws at the first call (tennis-haiku-full-3, `dev-app-main-wiring`). `module` is then the item that exports it.
+///
 /// Also the fields read from a shared record of constants (`TUNING.bankMax`, where one code item's stub exports `TUNING`) that the record's own card says
 /// nowhere: its author writes the record from that card, so the reader gets nothing. `owner` is that item.
 ///
@@ -99,6 +102,7 @@ struct UnmetCall
 {
     std::string item, module, name;
     std::string owner{};   ///< set for a field read: the item that writes the record `module`
+    bool bare = false;     ///< called by its name alone: `module` is the item that exports it
     [[nodiscard]] std::string toText() const;
 };
 [[nodiscard]] std::vector<UnmetCall> unmetCalls(const Plan& plan);
@@ -168,6 +172,11 @@ struct ModuleProximity
 
 /// The new modules an `unowned:` blocking finding asks for: each `dev-app-<name>` it names that no module of `leafIds` has, as the module's id.
 [[nodiscard]] std::vector<std::string> unownedNewModules(const PlanFinding& finding, const std::vector<std::string>& leafIds);
+
+/// Whether the card of item `id` holds the words `quoted`.
+[[nodiscard]] bool cardSays(const Plan& plan, const std::string& id, std::string_view quoted);
+/// What a finding quotes, in backticks or double quotes.
+[[nodiscard]] std::set<std::string> quotesIn(const std::string& text);
 
 /// What a plan reviewer's reply says. `verdict` is worked out from the findings, not taken on trust: any blocking or major finding is "revise" whatever the
 /// reply ends with; a reply without a VERDICT line and without such a finding was cut off before it judged and is "none".

@@ -118,6 +118,36 @@ int main(int, char** argv)
         p.items[1].card.contract = "sets the aspect and calls ai.updateProjectionMatrix()";
         CHECK(sub0squad::unmetCalls(p).empty());
     }
+    {   // a bare call of what only another item's stub exports is no declaration (tennis-haiku-full-3, `isPressure(match)` in the wiring): found once, unless the caller
+        // depends on that item itself, says where it comes from, or has one of its own; and no dependency is added for it
+        sub0squad::Plan p;
+        sub0squad::WorkItem ai, adapter, wiring;
+        ai.id = "dev-app-ai";
+        ai.files = {"src/app-ai.js"};
+        ai.card.contract = "isPressure(match) says whether a side is pressed.";
+        adapter.id = "dev-app-adapter";
+        adapter.files = {"src/app-adapter.js"};
+        adapter.deps = {"dev-app-ai"};
+        adapter.card.contract = "plan(live) uses isPressure(match).";
+        wiring.id = "dev-app-wiring";
+        wiring.files = {"src/app-wiring.js"};
+        wiring.deps = {"dev-app-adapter"};
+        const std::string bare = "wire(parts) sets pressed = isPressure(match); the banner is null when parts.ai.isPressure(match) is false.";
+        wiring.card.contract = bare;
+        p.items = {ai, adapter, wiring};
+        p.scaffold = {{"src/app-ai.js", "export function isPressure(match) { return false; }\n"}, {"src/app-adapter.js", "export function plan(live) {}\n"}, {"src/app-wiring.js", "export function wire(parts) {}\n"}};
+        const auto unmet = sub0squad::unmetCalls(p);
+        CHECK(unmet.size() == 1 && unmet[0].bare && unmet[0].item == "dev-app-wiring" && unmet[0].name == "isPressure" && unmet[0].module == "dev-app-ai" && unmet[0].toText().contains("by its bare name"));
+        CHECK(sub0squad::waitForCalledModules(p).empty());
+        p.items[2].card.contract = "wire(parts) sets pressed = isPressure(match), from app.ai.";
+        CHECK(sub0squad::unmetCalls(p).empty());
+        p.items[2].card.contract = bare;
+        p.items[2].deps.push_back("dev-app-ai");
+        CHECK(sub0squad::unmetCalls(p).empty());
+        p.items[2].deps.pop_back();
+        p.scaffold[2].content += "function isPressure(match) {}\n";
+        CHECK(sub0squad::unmetCalls(p).empty());
+    }
     {   // a field read from a shared record that the record's own card never says is found, with the item that writes the record
         sub0squad::Plan p;
         sub0squad::WorkItem tuning, flight;

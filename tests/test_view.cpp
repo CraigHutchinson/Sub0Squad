@@ -185,6 +185,22 @@ int main()
         }
         fs::remove_all(dir);
     }
+    {   // What a document says that an earlier section holds byte for byte is sent once, under its heading, and recorded; code and a part of a line never are.
+        const TokenCount count = [](std::string_view t) { return t.size(); };
+        const std::string rule = "Every length is in metres, and none is negative.";
+        const Section brief{.id = "brief", .text = "# Brief\n## Units\n" + rule + "\n\n## Page\nOne page.\n", .priority = 9, .document = true};
+        const std::string design = "\n# Design\n## Shared units\n" + rule + "\n\n## Own\nThe ball is round, and this is said here only.\n";
+        const auto once = compose({brief, {.id = "design", .text = design, .priority = 9, .document = true}}, 10000, count);
+        CHECK_EQ(once.texts[0], brief.text);
+        CHECK_EQ(once.texts[1], std::string{"\n# Design\n## Shared units\n(as said above)\n\n## Own\nThe ball is round, and this is said here only.\n"});
+        CHECK(once.record[1].saidBefore == std::vector<std::string>{"## Shared units"} && once.record[1].full == design.size() && once.record[1].sent == once.texts[1].size());
+        CHECK(composeLine(1, once.record, "", 10000, 0).contains("\"saidBefore\":[\"## Shared units\"]") && !composeLine(1, {once.record[0]}, "", 10000, 0).contains("saidBefore"));
+        const auto code = compose({brief, {.id = "code", .text = design, .priority = 9}}, 10000, count);
+        CHECK_EQ(code.texts[1], design);
+        const std::string part = "## Other\nis in metres, and none is negative.\n";
+        const auto partly = compose({brief, {.id = "design", .text = part, .priority = 9, .document = true}}, 10000, count);
+        CHECK_EQ(partly.texts[1], part);
+    }
     {   // The plan review is composed: whole while it fits, else the existing source gives way to one view of the project, the changed module and its siblings.
         Plan plan;
         plan.kit = "py/app@1";
@@ -264,6 +280,45 @@ int main()
         const auto mixed = partsOf(heavy, priced, brief);
         CHECK(mixed && std::ranges::count_if(*mixed, [](const auto& part) { return part.text.overStep > 0; }) == 1);
         CHECK(mixed && mixed->back().text.overStep > 0 && mixed->back().text.record.contains("\"overStep\":") && mixed->back().text.over == 0);
+        // `findings.parts=small`: twice as many parts of full cards, each card still in one; the wiring is cut as before, and a plan that fits one request is read whole.
+        const auto written = [&](const Plan& of) {
+            return planning::ReviewWriter{[&, at = &of](const Plan& part, const std::string& text, const std::vector<PlanFinding>* prior, const std::string& closing) {
+                return planning::planReviewRequest({.request = "a game", .plan = part, .whole = at, .designDoc = text, .designBrief = brief, .priorOpen = prior}, priced, system, {}, 1, closing);
+            }};
+        };
+        const auto full = planning::reviewParts(plan, design, nullptr, true, written(plan)), fine = planning::reviewParts(plan, design, nullptr, true, written(plan), {}, true);
+        const auto cardParts = [](const auto& parts) { return parts ? std::ranges::count_if(*parts, [](const auto& part) { return part.name.starts_with("cards"); }) : 0; };
+        CHECK(full && fine && cardParts(full) > 0 && cardParts(fine) == 2 * cardParts(full) && fine->size() - full->size() == static_cast<std::size_t>(cardParts(full)));
+        for (const WorkItem& item : plan.items)
+            CHECK(fine && std::ranges::count_if(*fine, [&](const auto& part) { return part.name.starts_with("cards") && part.text.user.contains("\"id\": \"" + item.id + "\""); }) == 1);
+        const Plan little = planOf(2, 100);
+        const auto once = planning::reviewParts(little, design, nullptr, true, written(little), {}, true);
+        CHECK(once && once->size() == 1 && once->front().name.empty());
+        // A prior finding is asked of one part, one that shows what it is about: a wiring part holds no acceptance line and no test card (tennis-haiku-full-3).
+        Plan told = plan;
+        for (int i = 0; i < 17; ++i) {
+            WorkItem test;
+            test.id = "test-app-m" + std::to_string(i);
+            test.files = {"tests/app-m" + std::to_string(i) + ".test.mjs"};
+            test.card.contract = "m" + std::to_string(i) + "()";
+            test.card.acceptance = {"m" + std::to_string(i) + " is seen to move"};
+            told.items.push_back(std::move(test));
+        }
+        const std::vector<PlanFinding> open{{"interface", "dev-app-m1", "blocking", "`dev-app-m1` and `dev-app-m16` differ", {}, {}, "F1"}, {"tests", "test-app-m2", "major", "nothing checks a stop", {}, {}, "F2"},
+                                            {"tests", "dev-app-m16", "major", "`dev-app-m1` is asked for \"m16 is seen to move\"", {}, {}, "F3"}, {"domain", "dev-app-m16", "major", "no unit is said", {}, {}, "F4"},
+                                            {"coverage", "plan", "blocking", "nothing keeps the score", {}, {}, "F5"}};
+        const auto putTo = planning::reviewParts(told, design, &open, true, [&](const Plan& part, const std::string& text, const std::vector<PlanFinding>* prior, const std::string& closing) {
+            return planning::planReviewRequest({.request = "a game", .plan = part, .whole = &told, .designDoc = text, .designBrief = brief, .priorOpen = prior}, priced, system, {}, 1, closing);
+        });
+        CHECK(putTo && putTo->size() > 2);
+        for (const PlanFinding& f : open) {
+            std::vector<const planning::ReviewPart*> asked;
+            for (std::size_t i = 0; putTo && i < putTo->size(); ++i)
+                if (const auto& part = (*putTo)[i]; part.text.user.contains("- " + f.id + " [")) asked.push_back(&part);
+            CHECK_EQ(asked.size(), std::size_t{1});
+            const bool wiring = f.id == "F1" || f.id == "F5";
+            CHECK(asked.size() == 1 && asked[0]->name.starts_with(wiring ? "wiring" : "cards") && (wiring || asked[0]->text.user.contains("\"id\": \"" + f.item + "\"")));
+        }
         // What every part repeats is past the step already: parts would save nothing, so the plan is read whole.
         const auto shared = partsOf(planOf(12, 4000), priced, std::string(260000, 'b'));
         CHECK(shared && shared->size() == 1 && shared->front().name.empty() && shared->front().text.overStep > 0);
