@@ -1,14 +1,6 @@
 #include "view.hpp"
 #include "agent_impl.hpp"
-#include "sub0squad/gate_records.hpp"
-#include "sub0squad/last_verdict.hpp"
-#include "sub0squad/run_artefacts.hpp"
-#include "sub0squad/base_product.hpp"
-#include "sub0squad/brief_amend.hpp"
-#include "sub0squad/paths.hpp"
 #include "sub0squad/review.hpp"
-#include "sub0squad/referee.hpp"
-#include "sub0squad/briefing.hpp"
 #include "sub0canvas/composed_source.hpp"
 #include "sub0canvas/memory_source.hpp"
 #include "sub0canvas/block_index.hpp"
@@ -27,17 +19,6 @@ namespace sub0squad::agent {
 namespace fs = std::filesystem;
 
 namespace {
-
-std::string planCard(const WorkItem& item)
-{
-    std::ostringstream card;
-    card << "# " << item.id << ": " << item.title << "\n\nFiles: ";
-    for (std::size_t i = 0; i < item.files.size(); ++i) card << (i ? ", " : "") << item.files[i];
-    card << "\n\n## Contract\n" << item.card.contract << "\n";
-    if (!item.card.acceptance.empty()) { card << "\n## Acceptance\n"; for (const auto& line : item.card.acceptance) card << "- " << line << "\n"; }
-    if (!item.card.examples.empty()) { card << "\n## Examples\n"; for (const auto& line : item.card.examples) card << "- " << line << "\n"; }
-    return card.str();
-}
 
 /// The lines a failure names in `path`: `path:line` references, and the definitions of the tests it names (`FAIL 13 - name` names no line, only itself).
 std::vector<int> focusLines(const std::string& path, const std::string& text, const std::string& focus)
@@ -69,66 +50,6 @@ std::string stableTarget(std::string target)
 }
 
 }  // namespace
-
-std::map<std::string, ProjectFile> projectFiles(const std::map<std::string, std::string>& starting, const Plan& plan, const fs::path& dir, const std::string& forItem,
-                                                std::string_view role)
-{
-    std::map<std::string, ProjectFile> files;
-    for (const auto& [path, text] : starting) files[path] = {text, "the project's starting file"};
-    std::set<std::string> built = plan.dependencyClosure(forItem);
-    built.insert(forItem);
-    for (const auto& [path, file] : acceptedFiles(plan, dir)) {
-        if (!plan.find(forItem) || built.contains(file.item)) {
-            files[path] = {file.text, "accepted from " + file.item};
-            continue;
-        }
-        // Accepted, but not part of this item's build (its gate never sees it): its names only, so nothing is written against its insides.
-        std::string names;
-        for (const auto& signature : publicSignatures(file.text)) names += signature + "\n";
-        files[path] = {names.empty() ? std::string{"(it declares no function)\n"} : names, "accepted from " + file.item + ", which is not built with you: its functions only",
-                       "'" + file.item + "' is not part of your build, so only its function names are yours to use."};
-    }
-    // The plan beside the code, read only (canvas-view-adoption.md step 6): what every item promises, and what the last pass of this item was told by the
-    // harness and its reviewer, by the same READ that reads a file.
-    for (const auto& item : plan.items) files["@plan/" + item.id + ".md"] = {planCard(item), "the plan's card for " + item.id};
-    // What settled a disagreement: the plan's decisions, and for this item what was arbitrated or set aside. Mounted only when there is one.
-    if (const std::string decisions = decisionsOf(readArtefact(dir, artefact::designBrief, {})); !decisions.empty())
-        files["@decisions/plan.md"] = {decisions, "what the plan review decided"};
-    if (const WorkItem* mine = plan.find(forItem)) {
-        const WorkflowLayout layout{dir};
-        const RunArtefacts record = RunArtefacts::load(dir, mine->id);
-        std::string decided;
-        for (int pass = 1; fs::is_directory(layout.passDir(mine->id, pass)); ++pass) {
-            const ArtefactPlace at{mine->id, pass};
-            if (const auto ruling = arbitrationFromJson(record.text(artefact::arbitration, at))) {
-                decided += "pass " + std::to_string(pass) + ": " + ruling->decision;
-                for (const auto& reason : ruling->reasons) decided += "\n- " + reason;
-                decided += "\n";
-            }
-            for (const ArtefactRevision& held : record.history(artefact::referee, at))
-                if (const auto judged = judgementFromJson(held.text))
-                    for (const TestRuling& r : judged->rulings)
-                        decided += "pass " + std::to_string(pass) + ": the test `" + r.name + "` of " + r.file +
-                                   (!r.passes ? " failed, " + r.ruling + " at fault: " : r.ruling == "product" ? " and the cards hold together: " : " and a card excluded each other, " + r.ruling + " at fault: ") + r.why + "\n";
-            for (const SetAside& gap : setAsideIn(record.text(artefact::gaps, at)))
-                decided += "pass " + std::to_string(pass) + ": the test `" + gap.name + "` of " + gap.file + " is set aside: " + gap.why + "\n";
-        }
-        if (!decided.empty()) files["@decisions/" + mine->id + ".md"] = {decided, "what was arbitrated for " + mine->id};
-        const ItemVerdicts verdicts{dir, mine->id};
-        for (const int pass : record.passes(artefact::gateText, mine->id)) {
-            const ArtefactPlace at{mine->id, pass};
-            const GateVerdict said = verdicts.at(pass);
-            files["@gate/" + mine->id + ".txt"] = {said.told(), "what the harness found at pass " + std::to_string(pass) + (said.current() ? "" : ", under tests that have changed since")};
-            if (const auto review = findingsOf(record, mine->id, pass))
-                files["@findings/" + mine->id + ".md"] = {findingsGuidance(*review), "the reviewer's findings on pass " + std::to_string(pass)};
-        }
-    }
-    for (const ViewPolicy& policy : kViewPolicies)
-        if (policy.role == role)
-            for (auto& [path, file] : files)
-                if (path.starts_with(policy.mount)) file = {"(not shown: " + std::string{policy.reason} + ")\n", file.origin, std::string{policy.reason}};
-    return files;
-}
 
 std::vector<ViewMark> findingMarks(const Review& review, const std::map<std::string, std::string>& reviewed, const std::map<std::string, std::string>& current)
 {
@@ -276,9 +197,8 @@ std::string fileView(const std::string& path, const std::string& text, const std
     return renderView(input, {focus, {}}, {0, room, {1.0, false}}).own[path];
 }
 
-bool ReadAllowance::note(const ReadRequest& request, const ReadResolved& shown)
+bool ReadAllowance::note(const ReadRequest& request, const Found& shown)
 {
-    if (!shown.found) return true;
     if (shown.from <= 0)
         return others.insert(request.path + " " + request.symbol + " " + std::to_string(request.from) + "-" + std::to_string(request.to)).second;
     bool fresh = false;
@@ -358,50 +278,6 @@ void KeptViews::save()
         record.folds.push_back(std::move(fold));
     }
     sub0canvas::LogViewStore(writer_->store()).putView(record);
-}
-
-std::size_t projectReadRoom(int contextTokens, int maxTokens)
-{
-    // As many characters as the window has tokens left over after the reply: about a third of what is free, so a read never crowds out the work.
-    return static_cast<std::size_t>(std::max(6000, contextTokens - maxTokens));
-}
-
-ReadResolved resolveRead(const ReadRequest& request, const std::map<std::string, std::string>& own, const std::map<std::string, ProjectFile>& project, std::size_t room)
-{
-    ReadRequest asked = request;
-    if (asked.path.starts_with("./")) asked.path.erase(0, 2);
-    if (const auto file = own.find(asked.path); file != own.end()) {
-        const auto shown = readAnswer(asked, file->second);
-        return {shown.text, shown.from, shown.to, true};
-    }
-    auto file = project.find(asked.path);
-    if (file == project.end()) {
-        // A gate names a file by the tail of its path (`app.test.mjs:140`): a READ by that name answers with the one file it can mean.
-        const std::string tail = "/" + asked.path;
-        const auto ends = [&](const auto& entry) { return entry.first.ends_with(tail); };
-        if (const auto first = std::ranges::find_if(project, ends); first != project.end() && std::ranges::count_if(project, ends) == 1) {
-            if (const auto held = own.find(first->first); held != own.end()) {
-                asked.path = first->first;
-                const auto shown = readAnswer(asked, held->second);
-                return {shown.text, shown.from, shown.to, true};
-            }
-            asked.path = first->first;
-            file = first;
-        }
-    }
-    if (file == project.end()) {
-        std::string names;
-        for (const auto& [path, text] : own) names += (names.empty() ? "" : ", ") + path;
-        for (const auto& [path, entry] : project)
-            if (!own.contains(path)) names += (names.empty() ? "" : ", ") + path;
-        return {"=== " + request.path + ": no such file in the project ===\nThe project's files: " + names + "\n", 0, 0, false};
-    }
-    if (!file->second.denied.empty() && (asked.from != 0 || !asked.symbol.empty()))
-        return {"=== " + asked.path + ": refused: " + file->second.denied + " If your work needs more, say so in a === CONCERN === block. ===\n", 0, 0, true};
-    std::string answer = "=== " + asked.path + ": read only, " + file->second.origin + " ===\n";
-    if (asked.from == 0 && asked.symbol.empty()) return {answer + fileView(asked.path, file->second.text, "", room) + "\n", 0, 0, true};
-    const auto shown = readAnswer(asked, file->second.text);
-    return {answer + shown.text, shown.from, shown.to, true};
 }
 
 }  // namespace sub0squad::agent

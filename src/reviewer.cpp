@@ -61,8 +61,7 @@ std::string changedLines(const std::string& path, const std::string& before, con
 
 /// Files for a reviewer: whole when they fit `room` characters together; else one change view of them, folded from the changed lines and what `focusText`
 /// names, over the project they are built on. `folded` says which it is.
-std::string filesShown(const fs::path& dir, const Plan& plan, const WorkItem& item, const std::map<std::string, std::string>& texts, std::size_t room,
-                       const std::string& focusText, bool& folded)
+std::string filesShown(const agent::ContextScope& scope, const std::map<std::string, std::string>& texts, std::size_t room, const std::string& focusText, bool& folded)
 {
     std::size_t total = 0;
     for (const auto& [name, text] : texts) total += text.size();
@@ -74,9 +73,9 @@ std::string filesShown(const fs::path& dir, const Plan& plan, const WorkItem& it
     }
     agent::ViewInput input;
     std::string focus = focusText + "\n";
-    for (const auto& [name, entry] : agent::projectFiles({}, plan, dir, item.id, "reviewer")) {
-        if (const auto mine = texts.find(name); mine != texts.end()) focus += changedLines(name, entry.text, mine->second);
-        else input.project[name] = entry.text;
+    for (const auto& [name, text] : scope.view(false)) {   // what changed is told against accepted work: against a stub, every line would be new
+        if (const auto mine = texts.find(name); mine != texts.end()) focus += changedLines(name, text, mine->second);
+        else input.project[name] = text;
     }
     input.attempt = texts;
     for (const auto& [name, text] : texts) input.own.push_back(name);
@@ -115,7 +114,7 @@ std::string suppliedTo(const fs::path& dir, const Plan& plan, const WorkItem& it
 }
 
 /// Everything the reviewer is shown. Nothing here comes from the author's conversation: the card, the files, the verdict and the scope the author wrote down.
-std::string reviewPrompt(const fs::path& dir, const Plan& plan, const WorkItem& item, int pass, const std::string& scopeMode, std::size_t room)
+std::string reviewPrompt(const fs::path& dir, const Plan& plan, const WorkItem& item, int pass, const std::string& scopeMode, std::size_t room, const agent::ContextScope& mayRead)
 {
     const fs::path passDir = passDirectory(dir, item.id, pass);
     std::ostringstream o;
@@ -137,13 +136,13 @@ std::string reviewPrompt(const fs::path& dir, const Plan& plan, const WorkItem& 
     std::map<std::string, std::string> written;
     if (std::error_code ec; fs::exists(passDir / "out", ec))
         for (const auto& name : files::filesUnder(passDir / "out")) written[name] = slurp(passDir / "out" / name);
-    const std::string shown = written.empty() ? std::string{"(the pass wrote no files)\n"} : filesShown(dir, plan, item, written, room, gate, folded);
+    const std::string shown = written.empty() ? std::string{"(the pass wrote no files)\n"} : filesShown(mayRead, written, room, gate, folded);
     o << "\n# The files of this pass\n" << shown;
     // The tests take what the files left of the room, and never less than a quarter of it.
     if (const auto tests = testsOf(dir, plan, item); !tests.empty()) {
         const std::size_t left = std::max(room / 4, room - std::min(room, shown.size()));
         bool testsFolded = false;
-        o << "\n# The tests it is judged by\n" << filesShown(dir, plan, item, tests, left, gate, testsFolded);
+        o << "\n# The tests it is judged by\n" << filesShown(mayRead, tests, left, gate, testsFolded);
     }
 
     if (const std::string supplied = suppliedTo(dir, plan, item, passDir / "out"); !supplied.empty()) o << "\n# What the project type supplies\n" << supplied;
@@ -285,12 +284,12 @@ static int llmReviewer(const std::vector<std::string>& args)
     ep.temperature = 0.2;
     const std::string part = "reviewer-" + std::to_string(panel);
     agent::ModelCalls calls(dir, "reviewer-" + itemId + "-a" + std::to_string(attempt) + "-p" + std::to_string(panel));
-    std::vector<ChatMessage> convo = {{"system", renderPrompt("reviewer/system")}, {"user", reviewPrompt(dir, *plan, item, attempt, scopeMode, windowRoom(engine->contextTokens, 2))}};
+    const auto mayRead = agent::ContextScope::open(dir, &*plan, {agent::ContextRole::reviewer, itemId, attempt});
+    std::vector<ChatMessage> convo = {{"system", renderPrompt("reviewer/system")}, {"user", reviewPrompt(dir, *plan, item, attempt, scopeMode, windowRoom(engine->contextTokens, 2), mayRead)}};
     constexpr int kTurns = 2;
     std::string lastError = "no reply";
     std::map<std::string, std::string> passFiles;
     for (const auto& name : files::filesUnder(passDir / "out")) passFiles[name] = slurp(passDir / "out" / name);
-    const auto project = agent::projectFiles({}, *plan, dir, itemId, "reviewer");
     std::set<std::string> asked;
     int readReplies = 0;
     for (int turn = 0; turn < kTurns; ++turn) {
@@ -312,7 +311,7 @@ static int llmReviewer(const std::vector<std::string>& args)
             std::string answer;
             bool fresh = false;
             for (const auto& read : reads) {
-                answer += agent::resolveRead(read, passFiles, project, agent::projectReadRoom(ep.contextTokens, kReviewAnswer)).text;
+                answer += mayRead.find(read, passFiles, agent::projectReadRoom(ep.contextTokens, kReviewAnswer)).text;
                 fresh = asked.insert(read.path + " " + read.symbol + " " + std::to_string(read.from) + "-" + std::to_string(read.to)).second || fresh;
             }
             if (fresh && readReplies < kMaxReadReplies) {

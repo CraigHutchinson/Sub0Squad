@@ -350,7 +350,8 @@ int runCanvasAttempt(const AttemptContext& a)
     long changedLines = 0;
 
     // The view (view.hpp): the project as accepted when the attempt began (its pin), this canvas over it, and what this role has read on the item before.
-    const std::map<std::string, ProjectFile> project = projectFiles(starting, *a.plan, a.dir, a.itemId);
+    const ContextScope scope = ContextScope::open(a.dir, a.plan, {workerRole(workOf(*a.item)), a.itemId, a.attempt});
+    const ProjectTexts project = scope.view();
     std::vector<std::string> nearest;
     for (const auto& id : a.plan->dependencyClosure(a.itemId))
         if (const WorkItem* dep = a.plan->find(id)) nearest.insert(nearest.end(), dep->files.begin(), dep->files.end());
@@ -358,14 +359,14 @@ int runCanvasAttempt(const AttemptContext& a)
     nearest.insert(nearest.end(), a.item->gate.tests.begin(), a.item->gate.tests.end());
     std::string sample;
     for (const auto& [path, textNow] : canvas.files()) sample += textNow;
-    for (const auto& [path, entry] : project) if (sample.size() < 20000) sample += entry.text;
+    for (const auto& [path, text] : project) if (sample.size() < 20000) sample += text;
     const TokenScale scale = tokenScale(a.engine, sample, a.dir);
     const std::size_t budget = turnBudget(a.engine, a.maxTokens);
     KeptViews views(a.dir, toString(workOf(*a.item)), a.itemId);
     const auto currentTexts = [&] {   // what the reader can open: the project at the pin with the canvas over it
         std::map<std::string, std::string> texts;
-        for (const auto& [path, entry] : project)
-            if (!allowed.contains(path)) texts[path] = entry.text;
+        for (const auto& [path, text] : project)
+            if (!allowed.contains(path)) texts[path] = text;
         for (const auto& [path, textNow] : canvas.files()) texts[path] = textNow;
         return texts;
     };
@@ -585,8 +586,8 @@ int runCanvasAttempt(const AttemptContext& a)
             shownLines.clear();
             if (canvas.paths().empty()) return std::string{"No file exists yet. Write every file whole: === FILE: <path> === ... === END FILE ===\n"};
             ViewInput input;
-            for (const auto& [path, entry] : project)
-                if (!allowed.contains(path)) input.project[path] = entry.text;
+            for (const auto& [path, text] : project)
+                if (!allowed.contains(path)) input.project[path] = text;
             input.attempt = canvas.files();
             input.own = canvas.paths();
             input.nearest = nearest;
@@ -950,9 +951,9 @@ int runCanvasAttempt(const AttemptContext& a)
                 std::size_t notFound = 0;
                 bool showsNew = !issueAsks.empty();
                 for (const auto& rq : parsed.reads) {
-                    const auto shown = resolveRead(rq, canvas.files(), project, projectReadRoom(a.engine.contextTokens, a.maxTokens));
+                    const Found shown = scope.find(rq, canvas.files(), projectReadRoom(a.engine.contextTokens, a.maxTokens));
                     answer += shown.text;
-                    if (!shown.found) ++notFound;
+                    if (!shown.found()) ++notFound;
                     showsNew = reads.note(rq, shown) || showsNew;
                     const int from = shown.from, to = shown.to;
                     if (const auto texts = currentTexts(); texts.contains(rq.path)) views.keep(rq.path, keptTarget(rq.path, texts.at(rq.path), rq));

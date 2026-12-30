@@ -102,11 +102,6 @@ struct ReadableChecks
 /// order while the view is under half its room. Nothing is cut: a folded region says what it hides and can be READ.
 [[nodiscard]] std::string productSources(const std::map<std::string, std::string>& sources, const std::string& hint, std::size_t room, double charsPerToken);
 
-/// The answers to the `=== READ:` requests of a repair reply over the product's `files`, by the one READ answer of every worker (view.hpp). A request in `seen`
-/// is not answered again; empty when there is nothing new to show. `room`: the characters a whole file may take before it is folded.
-[[nodiscard]] std::vector<std::string> answerProductReads(const std::string& reply, const std::map<std::string, std::string>& files, std::set<std::string>& seen,
-                                                          std::size_t room);
-
 /// The severity field of a `VISUAL_FINDING | severity | file | description` line: `blocking`, `major` or `minor`; empty when it is none of those.
 /// Only the field counts, so a description that says "major" does not raise a minor finding.
 [[nodiscard]] std::string visualFindingSeverity(const std::string& line);

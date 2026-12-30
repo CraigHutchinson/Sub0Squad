@@ -1,12 +1,12 @@
 #pragma once
 /// @file view.hpp
 /// The one view of the project a model is given (docs/sessions/canvas-view-adoption.md, the model in three parts): the accepted work and the starting files,
-/// the attempt's own files over them, and the non-code layers mounted beside them, folded as ONE Sub0Canvas project view under a band priced in the model's
-/// tokens. The same sources answer every READ. Nothing is ever cut part-way: what does not fit is folded and says what it hides.
+/// the attempt's own files over them, and the non-code layers mounted beside them (context_scope.hpp, which also answers every READ), folded as ONE Sub0Canvas
+/// project view under a band priced in the model's tokens. Nothing is ever cut part-way: what does not fit is folded and says what it hides.
 
+#include "context_scope.hpp"
 #include "sub0squad/engine.hpp"
 #include "sub0squad/outline.hpp"
-#include "sub0squad/plan.hpp"
 #include "sub0squad/review.hpp"
 #include "sub0squad/run_store.hpp"
 
@@ -21,22 +21,6 @@
 #include <vector>
 
 namespace sub0squad::agent {
-
-/// A file of the project as any worker may read it, and whose text it is. `denied`: why this reader may not open it further than `text` shows; a read of its
-/// lines is answered with that and the route to say the work needs it.
-struct ProjectFile { std::string text, origin, denied = {}; };
-
-/// The project as `forItem` reads it: the `starting` files (the platform's, the plan's stubs and given tests) with each item's accepted files over them, what is
-/// accepted but not part of the item's build at its names only, and the plan's cards under `@plan/`, the decisions that settle disputes under `@decisions/`
-/// and the item's last gate and findings under `@gate/` and `@findings/` (all read only). `role` is the reader's view policy (`kViewPolicies`).
-[[nodiscard]] std::map<std::string, ProjectFile> projectFiles(const std::map<std::string, std::string>& starting, const Plan& plan, const std::filesystem::path& dir,
-                                                              const std::string& forItem = {}, std::string_view role = {});
-
-/// What a role may not open, and why: the view policy, as data. Every reader is also refused the insides of work its build does not include.
-struct ViewPolicy { std::string_view role, mount, reason; };
-inline constexpr ViewPolicy kViewPolicies[] = {
-    {"reviewer", "@findings/", "a review judges the work afresh, so earlier findings are not shown to it."},
-};
 
 /// Characters per token of the engine that reads the view, measured with its own tokeniser on a sample of what it reads; the engine profile's `cpt=` when it
 /// states one. A ratio measured once is written to the workflow's record of the engine's profile (`<keptIn>/engine-cpt/<engine>--<model>`) and read from
@@ -115,16 +99,6 @@ private:
     std::vector<std::pair<std::string, std::string>> held_;
 };
 
-/// The one answer to a READ, for every worker. A file the reader holds (`own`) answers with its current lines; any other file of the project answers as read
-/// only, whole when it fits `room` characters and else folded; an unknown path is answered with the list of files.
-struct ReadResolved
-{
-    std::string text;
-    int from = 0, to = 0;   ///< the numbered lines shown (0: an outline or a notice)
-    bool found = true;
-};
-[[nodiscard]] ReadResolved resolveRead(const ReadRequest& request, const std::map<std::string, std::string>& own,
-                                       const std::map<std::string, ProjectFile>& project, std::size_t room);
 /// The most replies of reads alone that cost a worker nothing while they show something new: a runaway guard, not an allowance.
 inline constexpr int kReadCeiling = 16;
 /// What a worker's READs have shown it, and what they cost: free while they show something new, free once when they only repeat, then a turn each.
@@ -134,11 +108,8 @@ struct ReadAllowance
     std::set<std::string> others;                 ///< reads that show no line to keep (an outline, a notice), as asked
     int replies = 0, redundant = 0;
     /// Records what `request` was answered with and says whether any of it is new.
-    bool note(const ReadRequest& request, const ReadResolved& shown);
+    bool note(const ReadRequest& request, const Found& shown);
     /// Counts one reply of reads alone and says whether it costs a turn.
     bool spend(bool showedNew);
 };
-/// The characters one project read may show whole: what a model with this window and reply budget can take in, and never under 6,000.
-[[nodiscard]] std::size_t projectReadRoom(int contextTokens, int maxTokens);
-
 }  // namespace sub0squad::agent

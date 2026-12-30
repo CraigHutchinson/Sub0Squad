@@ -253,7 +253,7 @@ Steps 6 and 7 can run beside 4 and 5 once 3 has landed.
 - **Done** (2026-12-23): files that fit half the reviewer's window are shown whole, as before; else one view of them, folded from the lines that differ
   from what was accepted and from what the harness named, with `READ` answered before the review (new lines only, ceiling 8). Nothing is "not shown". A
   tester's view already holds an implementation that depends on its tests at names only (decision 8), by the dependency-closure rule.
-- **Since** (2026-12-24): the view policy is data (`kViewPolicies`): a reviewer is not shown earlier findings, and nobody reads the insides of work their
+- **Since** (2026-12-24): the view policy is data (now `kContextRules`, `context_scope.hpp`): a reviewer is not shown earlier findings, and nobody reads the insides of work their
   build does not include (the answer says why and to raise a CONCERN). A `now` finding anchored `file:line` is noted under that line in the author's view,
   followed there by a source anchor; the guidance text is unchanged.
   **Unproven on a model:** that a folded review with reads cuts unseen-content findings, and that the note under a line helps.

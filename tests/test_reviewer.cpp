@@ -190,18 +190,6 @@ int main()
         CHECK(sub0squad::applyRepairReply("=== FILE: ../out.js ===\nx\n=== END FILE ===\n", files, unit).changed.empty());
         CHECK(!sub0squad::applyRepairReply("=== READ: src/a.js ===", files, unit).hasEdits);
     }
-    {   // the validator reads the product by the one READ answer: a symbol is answered with that function, not with the top of the file
-        std::string source;
-        for (int i = 0; i < 300; ++i) source += "// filler " + std::to_string(i) + "\n";
-        source += "\nconst gap = 1;\n\nexport function deep() {\n  return 'deep-marker';\n}\n";
-        const std::map<std::string, std::string> files{{"src/a.js", source}};
-        std::set<std::string> seen;
-        const auto answers = sub0squad::answerProductReads("=== READ: src/a.js SYMBOL deep ===\n=== READ: ../secret ===\n", files, seen, 6000);
-        CHECK_EQ(answers.size(), std::size_t{2});
-        CHECK(answers.size() == 2 && answers[0].contains("deep-marker") && !answers[0].contains("filler 29"));
-        CHECK(answers.size() == 2 && answers[1].contains("no such file"));
-        CHECK(sub0squad::answerProductReads("=== READ: src/a.js SYMBOL deep ===", files, seen, 6000).empty());   // already shown
-    }
     {   // sources that fit their room are given whole; else one view of them, the failing function open, the rest folded and saying so
         std::string big = "export function broken() {\n  return 'broken-marker';\n}\n";
         for (int i = 0; i < 60; ++i) big += "export function other" + std::to_string(i) + "() {\n  const a = " + std::to_string(i) + ";\n  const b = a + 1;\n  return 'hidden-" + std::to_string(i) + "' + b;\n}\n";

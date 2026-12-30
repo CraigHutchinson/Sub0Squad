@@ -3,7 +3,8 @@
 Design and audit of `main` at `e9aa3e99` ([findings](findings-desk.md) stages 0 to 2 built), 2026-12-30; no model was called. Line numbers are of that commit. Findings stage 3 touches some of the
 same files; nothing here assumes its code.
 
-**Status.** Design, but for fault 4 (machine paths in hosted prompts), which is mended.
+**Status.** Stage 3b-1 is built: one scope (`src/context_scope.hpp`) answers every READ of the workers, the node reviewer, the planner and the validator's repair. Fault 4 (machine paths in hosted
+prompts) and faults 1 to 3 are mended. The rest is design. Sections 2 and 3 describe the code before it.
 
 ## 1. Conclusion
 
@@ -28,6 +29,21 @@ From the run stores of the Haiku proving runs in `out/proving/e2e`.
 | Node reviews that asked for a read | 3 of 332 | The offer is one clause in a long paragraph and names no path but the folded files |
 | Prompt size, 4,450 bridge calls | median 14,900 tokens, 90th percentile 39,000; 23 calls over 100,000 | One more round is cheap, except beside the price step |
 | Prompt cache, same calls | 29M tokens read, 64M written | A second round must keep the first one's text as its prefix, or it is paid for twice |
+
+**Counted over all 290 reports** (offline, no model): what a report names was held by the run at that moment, as a recorded text, a kit file, a planned file or a card, in **117 of 290 (40%)**. This is a
+ceiling, since a name that is held is not always the answer: many reports that name a card are about something the card leaves open. The hand sample's fifth is the lower figure, and the truth lies between.
+
+| Role | Kit file | Recorded text | Planned file | A card | Only mentioned | Held, of all |
+|---|---|---|---|---|---|---|
+| Node reviewer | 11 | 4 | 6 | 3 | 2 | **26 of 42** (62%) |
+| Architect | 4 | 8 | 2 | 0 | 1 | **15 of 25** (60%) |
+| Worker | 15 | 12 | 4 | 0 | 0 | **31 of 59** (53%) |
+| Planner | 8 | 0 | 9 | 21 | 3 | 41 of 142 (29%) |
+| Validator | 1 | 0 | 0 | 0 | 1 | 2 of 9 |
+| Designer | 2 | 0 | 0 | 0 | 0 | 2 of 13 |
+| All | 41 | 24 | 21 | 24 | 7 | 117 of 290 |
+
+The kit is the mount most often missed, and "nobody has recorded it" is the most common answer (173). It confirms the order of the stages: the node reviewer and the architect's family before the card authors.
 
 One reviewer's failed read shows the third answer's worth (`calc-haiku-full-9`): it asked for `index.html` and `src/app-page.js` and was told "no such file in the project". Neither was accepted yet, but the plan
 gives both to other items. The useful answer was "`dev-…` will write it; here is its card".
@@ -100,20 +116,24 @@ changes: a tool call would become the same `ReadRequest`.
 
 ### `context_scope.hpp`: what a role may see
 
-It replaces `projectFiles` and `kViewPolicies`, and absorbs `readKitCatalogue` and `answerProductReads`.
+It replaced `projectFiles` and `kViewPolicies`, and absorbed the readers of the kit catalogue and of the product.
 
 ```cpp
-struct ContextReader { std::string role, item; int pass = 0; };           // who asks, and about what
+struct ContextReader { ContextRole role; std::string item; int pass = 0; };  // who asks, and about what
 class ContextScope {
-  static ContextScope open(const fs::path& dir, const Plan*, ContextReader, ProjectTexts own);
-  std::string index(std::size_t room) const;                             // one row a mount or entry: path, what it is, size
-  Found find(const ReadRequest&) const;                                  // whole | names | denied | planned | unrecorded
+  static ContextScope open(const fs::path& dir, const Plan*, ContextReader);  // the plan may be null: before there is one
+  Found find(const ReadRequest&, const ProjectTexts& own, std::size_t room) const;  // text | names | denied | planned | unrecorded
+  ProjectTexts view(bool starting = true) const;                          // what a canvas worker's view is made of
+  std::string index() const;                                              // one line a mount beyond the view; today only in the "unrecorded" answer
 };
 ```
 
+As built, it differs from the first sketch in four places. The reader's `own` files go with each read, because a canvas changes them between reads. A role is an enumeration, with a row only for a role that can
+ask today. A pass is opened from the record when it is asked for, not at the start, and only once the harness has judged it. `@shots/` and `standalone.html` wait for stage 7, which records them.
+
 - **A mount is a row of one table**: prefix, artefact kinds, origin text. New: `@brief/` (request, vision, brief, obligations with ids), `@design/<module>.md`, `@checks/`, `@drive/`, `@kit/` (supplied files whole;
   the catalogue), `@passes/<item>/p<n>/…` (earlier drafts, gate and findings), `@shots/` (answered with a picture where the engine takes one). `@plan`, `@decisions`, `@gate`, `@findings` stay.
-- **Nothing is unreachable by accident.** A test goes over `artefact::all`: each kind is mounted or listed as *not for models*, with a reason.
+- **Nothing is unreachable by accident.** A test goes over `artefact::all`: each kind is in `kMounts` or in `kNotMounted`, with a reason.
 - **A scope is a snapshot** of when the job opened it: a reader never sees half of a plan revision, and parallel card authors get the same answers whatever order they finish in.
 
 ### Who may see what
@@ -123,8 +143,8 @@ Default: every mount, whole. The exceptions are data, each with its reason, chec
 | Reader | Not shown | Why |
 |---|---|---|
 | Everyone | conversations and reasoning (`call/…`), `recall`, the `harness` layer, raw captures, ledger | Independence; `harness_diagnostics.hpp` says a report is never shown to a model again |
-| Tester | the code its tests judge: **names only**, in drafts, accepted files and `@passes`; its author's concerns | Tests written from the code repeat its faults. Cards, stubs and tested dependencies stay open |
-| Code worker | files outside its build: names only | As today |
+| Tester | the code its tests judge: **names only**, in accepted files and drafts; the gate, failures, findings and concerns of its passes, which quote it | Tests written from the code repeat its faults. Cards, stubs and tested dependencies stay open |
+| Code worker | work outside its build: names only, and nothing of its passes' records | As today |
 | Node reviewer, each of a panel | earlier findings, the other's review, the author's concerns | It judges afresh, as today |
 | Visual reviewer | source and unit test results | It judges what is seen. A pass must not rest on code |
 | Referee, arbitrator, architect | nothing more | They rule between sides and need both |
@@ -213,7 +233,7 @@ One strict struct, `ContextPolicy`, in a `context` block of `process-2`. Both se
 | **F** index | requests answered as a share of calls; the same `missing` measure | prompt tokens; reads of what was already shown | the same 3 pairs' settings, about $5 |
 
 Three pairs screen; they do not prove. Proof is the repository's bar of about 20 pairs. Drop `all` for a role that asks in under 2% of its calls *and* whose `missing` reports do not fall: then the fix is what
-it is given. Hosted runs need the owner's word. **Offline first, free:** replay the 290 reports against each run's scope and count which would be answered. That replaces my hand sample with a measured ceiling.
+it is given. Hosted runs need the owner's word. **Offline first, free:** replay the 290 reports against each run's scope and count which would be answered. Done: 117 of 290 at most (section 2).
 
 ## 8. Stages
 
@@ -221,7 +241,7 @@ Each merge deletes the path it replaces, and all proofs are offline. Numbers are
 
 | Stage | Change | Deleted in the same change | Proof |
 |---|---|---|---|
-| **3b-1. One scope** (new, after 3) | `context_scope`, the mount table, roles passed by every reader, starting files for the reviewer, the four answers | `projectFiles`, `kViewPolicies`, `answerProductReads`' own lookup, `readKitCatalogue`'s dispatch | every artefact kind mounted or excused; every mount asked for as every role; a tester cannot reach its module's code by any path; no home path in a hosted prompt |
+| **3b-1. One scope** (built) | `context_scope`, the mount table, roles passed by every reader, starting files for the reviewer, the four answers | `projectFiles`, `kViewPolicies`, `answerProductReads`' own lookup, `readKitCatalogue`'s dispatch | every artefact kind mounted or excused; every mount asked for as every role; a tester cannot reach its module's code by any path; no home path in a hosted prompt |
 | **3b-2. One desk** | `context_desk`, layer `context`, replay of answers; the six loops use it | `kMaxReadReplies`, `freeReads`, `readAllowanceSpent`, `appendReadAnswer`, `seenReads`, `readRounds` | today's read tests unchanged; **a job killed after each request in turn ends the same with no reply paid twice**, also when a sibling is accepted in between; a turn at the step stays under it |
 | **4** (with plan checks) | plan reviewer, slices and card authors ask, behind `context.ask`; `unrecorded` leads to `MISSING` or a finding | – | scripted: a slice asks for a card of another; an author asks for something undecided and the owner is handed it |
 | **5** (with delegation) | architect, referee, arbitrator; forked sections go through `ModelCalls` and ask; the scope laid for command-line workers, with or without a canvas server | fork's raw calls; `provided` laying; the fixed cuts of evidence | loop scripts; a laid file is gone, and unchanged, before the gate reads |
@@ -229,7 +249,7 @@ Each merge deletes the path it replaces, and all proofs are offline. Numbers are
 | **7** (with validation) | check judge, auditor, repair, visual reviewer, critic, designer; `standalone.html` and screenshots recorded | the validator's `fitText` cuts of documents | validator fixtures; an engine without pictures is told so |
 | **8** (with show) | the portal shows what a role asked and was told; the two reports | – | portal tests |
 
-Stages 3b-1 and 3b-2 are worth doing even if both experiments fail: they mend faults 1 to 3 and turn six loops into one. The offline count comes before stage 4 and decides which roles go first; from the sample,
+Stages 3b-1 and 3b-2 are worth doing even if both experiments fail: they mend faults 1 to 3 and turn six loops into one. The offline count decides which roles go first:
 that is **the architect family and the node reviewer before the card authors**.
 
 ## 9. Risks, and what not to do
@@ -248,9 +268,9 @@ limits so that nobody has to ask. Do not add a seventh loop for a role "for now"
 
 ## 10. Not verified
 
-- The sample of 54 is one person's reading of one model's reports, and models report only when the diagnostics option is on. The subject sort is by keywords.
+- The sample of 54 is one person's reading of one model's reports, and models report only when the diagnostics option is on. The subject sort is by keywords, and the count over all 290 matches names: nobody
+  has read whether each match would have settled its report.
 - That Qwen or a small local model asks sensibly in roles that have never been offered it.
 - That a second round really reads its prefix from Claude's cache: the bridge is written to do so (`claude_bridge.py`, `Prefixes`), but no run has measured it for judges.
 - Whether the command-line worker's event stream names every file it opened, which stage 5 needs for its record.
-- The design has not been checked against the finished stage 3.
 - What a vendor's command-line worker tells its model of its own working directory: it runs in the attempt's directory, and its own prompt is not the harness's to filter.

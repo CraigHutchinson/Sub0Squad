@@ -106,6 +106,8 @@ struct PlanningRun
     std::function<void(const std::string& planKey)> writePlanReview;
     std::function<void(bool, int)> record;
     std::function<int(int, const std::vector<ChatMessage>&)> budgetFor;
+    const agent::ContextScope& mayRead;     ///< what the planner may read beside the document it writes
+    const std::size_t readRoom;             ///< the characters the answers to its reads may take
     std::function<bool(const ReadRequest&, std::string, std::string&, std::size_t)> appendReadAnswer;
 };
 
@@ -301,7 +303,5 @@ std::string keepTexts(PlanningRun& run, DesignTexts left, const std::string& der
 [[nodiscard]] std::string changedSources(const Plan& plan);
 void showTestersTheSource(Plan& plan);
 [[nodiscard]] std::string existingSection(const Plan& plan);
-[[nodiscard]] bool isKitRead(const ReadRequest& read);
-[[nodiscard]] std::string readKitCatalogue(const KitCatalogue& kits, const ReadRequest& read);
 
 }  // namespace sub0squad::planning

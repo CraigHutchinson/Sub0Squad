@@ -64,7 +64,6 @@ int planAsDocument(PlanningRun& run)
     auto& lastSpeedup = run.lastSpeedup;
     auto& barMet = run.barMet;
     auto& started = run.started;
-    auto& kits = run.kits;
     auto& engine = run.engine;
     auto& model = run.model;
     auto& callSeq = run.callSeq;
@@ -179,19 +178,14 @@ int planAsDocument(PlanningRun& run)
         } else reply = model.ask(*engine, askedMessages, call, turnBudget, std::min(timeoutSec, left));
         if (!reply) { std::println(stderr, "llm-planner: engine call failed: {}", reply.error()); record(false, turn - 1); return 2; }
         auto asked = haveDocument || !discoveryRequest.empty() ? parseReadRequests(reply->content) : std::vector<ReadRequest>{};
-        if (!haveDocument) std::erase_if(asked, [](const ReadRequest& read) { return !isKitRead(read); });
+        if (!haveDocument) std::erase_if(asked, [](const ReadRequest& read) { return !agent::ContextScope::isCatalogue(read.path); });
         const bool onlyReads = !asked.empty() && reply->content.find("=== EDIT:") == std::string::npos && reply->content.find("=== FILE:") == std::string::npos && reply->content.find("\"schema\"") == std::string::npos;
         const bool freeRead = onlyReads && freeReads < maxTurns;
         if (!given) recordCall(dir / "planner", turn, engine->name, *reply);   // one record per engine call: `run coverage` counts these (backbone review D3)
-        // What is read: from the document, kept to a quarter of the window so that the next reply has room (the rest is asked for again).
+        // What is read: the document first, kept to a quarter of the window so that the next reply has room (the rest is asked for again).
         const auto answerReads = [&](const std::map<std::string, std::string>& from) {
-            for (const auto& r : asked) {
-                std::string answer;
-                if (!discoveryRequest.empty() && isKitRead(r)) answer = readKitCatalogue(kits, r);
-                else if (const auto file = from.find(r.path); file != from.end()) answer = answerRead(r, file->second);
-                else answer = "=== " + r.path + ": the plan document has no such file ===\n";
-                if (!appendReadAnswer(r, std::move(answer), readAnswers, proseReads.size())) break;
-            }
+            for (const auto& r : asked)
+                if (!appendReadAnswer(r, run.mayRead.find(r, from, run.readRoom).text, readAnswers, proseReads.size())) break;
         };
         if (freeRead) {
             ++freeReads;

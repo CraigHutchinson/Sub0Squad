@@ -321,12 +321,14 @@ std::string productSources(const std::map<std::string, std::string>& sources, co
     return out;
 }
 
-std::vector<std::string> answerProductReads(const std::string& reply, const std::map<std::string, std::string>& files, std::set<std::string>& seen, std::size_t room)
+/// The answers to the `=== READ:` requests of a repair reply, but those in `seen`; empty when there is nothing new to show.
+static std::vector<std::string> answerReads(const std::string& reply, const agent::ContextScope& mayRead, const std::map<std::string, std::string>& product,
+                                            std::set<std::string>& seen, std::size_t room)
 {
     std::vector<std::string> answers;
     for (const ReadRequest& read : parseReadRequests(reply)) {
         if (!seen.insert(std::format("{}:{}-{}:{}", read.path, read.from, read.to, read.symbol)).second) continue;
-        answers.push_back(agent::resolveRead(read, files, {}, room).text);
+        answers.push_back(mayRead.find(read, product, room).text);
     }
     return answers;
 }
@@ -1369,6 +1371,7 @@ static int llmValidator(const std::vector<std::string>& args)
         VisualReviewOutcome openVis = visInit;
         std::string undoneFor;   // what the last undone edit broke of the protected unit tests
         std::vector<std::string> zoomedReads;   // whole answers, oldest first
+        const auto mayRead = agent::ContextScope::open(dir, &*plan, {agent::ContextRole::validator});   // opened each round: the round before may have changed the brief
         std::set<std::string> seenReads;
         int readRounds = 0;
         const std::string earlierRefused = stillRefused();   // of the rounds before: this round's own are in its attempt note
@@ -1448,8 +1451,8 @@ static int llmValidator(const std::vector<std::string>& args)
                                          "repair", "validator", attempt, calls};   // one run of refusals across the rounds
             if (!repair.hasEdits) {
                 // A reply of reads costs no attempt while it asks for something new (the one read rule of every worker, with its runaway ceiling).
-                const std::vector<std::string> readAns = answerProductReads(repReply->content, readRepairFiles(project), seenReads,
-                                                                           agent::projectReadRoom(engine->contextTokens, maxTokens));
+                const std::vector<std::string> readAns = answerReads(repReply->content, mayRead, readRepairFiles(project), seenReads,
+                                                                    agent::projectReadRoom(engine->contextTokens, maxTokens));
                 if (!readAns.empty() && readRounds < agent::kReadCeiling) {
                     ++readRounds;
                     previousFate = "read requests, answered above";

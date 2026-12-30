@@ -207,6 +207,7 @@ static int llmAgent(const std::vector<std::string>& args)
     std::size_t lastFiles = 0, lastRejected = 0;
     int continuations = 0, aborts = 0, concernCount = 0, concernOnly = 0;
     std::vector<Concern> raised;   // every concern of this attempt: the job's result (stance.hpp)
+    const ContextScope scope = ContextScope::open(dir, &*plan, {workerRole(workOf(*item)), itemId, attempt});   // what this worker may read of the run
     ReadAllowance reads;           // what this attempt has read, and what reading it again costs
     std::optional<TokenScale> scale;   // the engine's characters per token, measured once when a view first needs it
     std::string partialReply;                            // a reply cut off at the token limit, so far: the next reply is appended to it
@@ -290,12 +291,11 @@ static int llmAgent(const std::vector<std::string>& args)
                 std::string answer;
                 std::size_t notFound = 0;
                 bool fresh = false;
-                const auto project = projectFiles(checks.startingFiles(), *plan, dir, itemId);
                 for (const auto& rq : requests) {
-                    const auto shown = resolveRead(rq, currentFiles, project, projectReadRoom(engine->contextTokens, maxTokens));
+                    const Found shown = scope.find(rq, currentFiles, projectReadRoom(engine->contextTokens, maxTokens));
                     answer += shown.text;
                     fresh = reads.note(rq, shown) || fresh;
-                    if (!shown.found) ++notFound;
+                    if (!shown.found()) ++notFound;
                 }
                 // The one read rule of every worker (view.hpp): free while it shows something new, free once when it only repeats, then a turn each.
                 const bool costs = reads.spend(fresh);

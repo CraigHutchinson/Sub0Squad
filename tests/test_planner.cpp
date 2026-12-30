@@ -849,7 +849,7 @@ Split: write
             CHECK(second.find("SMALLEST edits") != std::string::npos);   // still the same repair, with its problems
             const std::string third = rq[3].last();                      // every answer since the last turn is kept: no history is carried
             CHECK(third.find("plan.json lines 418-") != std::string::npos && third.find("plan.json lines 2-3") != std::string::npos && third.find("plan.json lines 5-5") != std::string::npos);
-            CHECK(third.find("nowhere.js: the plan document has no such file") != std::string::npos);
+            CHECK(third.find("nowhere.js: no such file in the project: nobody has recorded it") != std::string::npos);
         }
         const std::string record = slurp(d / "planner.json");
         CHECK(record.find("\"turns\":2") != std::string::npos && record.find("\"reads\":2") != std::string::npos && record.find("\"readAllowanceSpent\":false") != std::string::npos);

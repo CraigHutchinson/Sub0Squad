@@ -319,6 +319,7 @@ foreach(t test_agent test_canvas_agent test_fork test_planner test_module_planne
   set_tests_properties(prompts_census_${t} PROPERTIES TIMEOUT 900)
 endforeach()
 sub0squad_add_test(test_view agents)
+sub0squad_add_test(test_context_scope agents)
 target_include_directories(test_view PRIVATE src)
 # What an engine profile makes of a kept review request, without a model (validation/plan_bench): a tool, run by its test on the kept case.
 add_executable(review_parts validation/plan_bench/review_parts.cpp)

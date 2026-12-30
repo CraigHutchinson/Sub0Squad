@@ -26,7 +26,6 @@
 
 #include <algorithm>
 #include <atomic>
-#include <charconv>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -49,9 +48,6 @@ namespace {
 using files::slurp;
 using files::writeFile;
 
-constexpr std::string_view kKitReadPath = "kit-catalogue";
-constexpr std::string_view kKitDetailPath = "kit-catalogue/";
-
 std::string plannerKitIndex(const KitCatalogue& kits, std::string_view request)
 {
     return renderPrompt("planner/kit-index", {{"index", kitPlanningIndex(kits, request)}});
@@ -60,47 +56,6 @@ std::string plannerKitIndex(const KitCatalogue& kits, std::string_view request)
 }  // namespace
 
 namespace planning {
-
-bool isKitRead(const ReadRequest& read)
-{
-    return read.path == kKitReadPath || read.path.starts_with(kKitDetailPath);
-}
-
-std::string readKitCatalogue(const KitCatalogue& kits, const ReadRequest& read)
-{
-    if (read.path.starts_with(kKitDetailPath)) {
-        const auto* kit = kits.find(std::string_view{read.path}.substr(kKitDetailPath.size()));
-        return kit ? answerRead(read, kitDetail(*kit)) : "No kit with that exact ID. Read kit-catalogue to list the IDs.\n";
-    }
-    const std::string_view action = read.symbol;
-    const std::string heading = "=== Kit catalogue (" + (read.symbol.empty() ? std::string{"list"} : read.symbol) + ") ===\n";
-    if (read.from != 0 || read.to != 0) return heading + "Use SYMBOL show ID or SYMBOL list with optional filters.\n";
-    if (action.starts_with("show ")) {
-        const auto* kit = kits.find(action.substr(5));
-        return heading + (kit ? kitDetail(*kit) : "No kit with that exact ID. Read kit-catalogue to list the IDs.\n");
-    }
-    if (action.empty() || action == "list") return heading + kitIndexPage(kits.query());
-    if (!action.starts_with("list ")) return heading + "Use SYMBOL show ID or SYMBOL list with optional filters.\n";
-    KitQuery query;
-    std::size_t page = 0;
-    std::string_view filters = action.substr(5);
-    while (!filters.empty()) {
-        const auto end = filters.find(';');
-        const auto filter = filters.substr(0, end);
-        const auto eq = filter.find('=');
-        const auto key = filter.substr(0, eq);
-        const auto value = eq == filter.npos ? std::string_view{} : filter.substr(eq + 1);
-        if (key == "page" && page == 0 && !value.empty()) {
-            const auto [ptr, ec] = std::from_chars(value.data(), value.data() + value.size(), page);
-            if (ec != std::errc{} || ptr != value.data() + value.size() || page == 0) return heading + "Use page=N with N starting at 1.\n";
-        } else if (!query.set(key, value)) {
-            return heading + "Use task=, theme=, target=, runner=, query= or page= once each, separated by semicolons.\n";
-        }
-        if (end == filters.npos) break;
-        filters.remove_prefix(end + 1);
-    }
-    return heading + kitIndexPage(kits.query(query), page == 0 ? 1 : page);
-}
 
 // A JSON text, tolerant of slips, laid out one element per line and indented: a line number then names a place, and a repair is an edit of a few lines.
 std::string layoutJson(const std::string& s)
@@ -325,9 +280,11 @@ static int llmPlanner(const std::vector<std::string>& args)
     const fs::path& storeDir = model.storeDir();
     RunStoreWriter* const runStore = model.store();
     int callSeq = 0;
-    // READ requests (the repair prompt offers them): answered from the plan document as it stands, and a reply that only reads is not a turn. The read allowance,
+    // READ requests (the repair prompt offers them): answered from the plan document as it stands and by the one scope, and a reply that only reads is not a turn. The read allowance,
     // a cost guard, is as many free reads as the run has turns; past it a reply that only reads is a turn like any other.
     const std::string_view discoveryRequest = std::ranges::find(args, "--kit-discovery") != args.end() ? std::string_view{request} : std::string_view{};
+    agent::ContextScope mayRead = agent::ContextScope::open(dir, nullptr, {agent::ContextRole::planner});
+    if (!discoveryRequest.empty()) mayRead.offerCatalogue(kits);
     const std::size_t readRoom = windowRoom(std::max(engine->contextTokens, 4096), 4);
     const auto appendReadAnswer = [&](const ReadRequest& read, std::string answer, std::string& accumulated, std::size_t earlier = 0) {
         if (answer.size() + accumulated.size() + earlier <= readRoom) {
@@ -374,14 +331,14 @@ static int llmPlanner(const std::vector<std::string>& args)
             if (!discoveryRequest.empty()) recordCall(dir / "planner", 0, engine->name, *lead);
             auto reads = discoveryRequest.empty() ? std::vector<ReadRequest>{} : parseReadRequests(lead->content);
             if (reads.empty() || lead->content.contains("PROJECT:") ||
-                !std::ranges::all_of(reads, isKitRead)) {
+                !std::ranges::all_of(reads, &agent::ContextScope::isCatalogue, &ReadRequest::path)) {
                 prose = std::move(lead->content);
                 break;
             }
             if (freeReads >= maxTurns) { std::println(stderr, "llm-planner: catalogue read allowance spent during the prose step"); return 1; }
             ++freeReads;
             for (const auto& read : reads)
-                if (!appendReadAnswer(read, readKitCatalogue(kits, read), proseReads)) break;
+                if (!appendReadAnswer(read, mayRead.find(read, {}, readRoom).text, proseReads)) break;
         }
         writeFile(dir / "planner" / "prose.md", prose + "\n");
         if (prose.size() < 200) { std::println(stderr, "llm-planner: the prose plan is too short ({} characters)", prose.size()); return 1; }
@@ -529,6 +486,8 @@ static int llmPlanner(const std::vector<std::string>& args)
                     .writePlanReview = writePlanReview,
                     .record = record,
                     .budgetFor = budgetFor,
+                    .mayRead = mayRead,
+                    .readRoom = readRoom,
                     .appendReadAnswer = appendReadAnswer};
     return perModule && design && !design->modules.empty() ? planPerModule(run) : planAsDocument(run);
 }

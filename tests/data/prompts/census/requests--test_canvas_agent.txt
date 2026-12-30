@@ -8363,11 +8363,16 @@ GATE PASS: test-engine attempt 1 (16 tests, 16 failing against stubs where expec
 
 Now reply with your edit.
 The lines you asked to read:
-=== calc/engine.py: read only, the project's starting file ===
+=== calc/engine.py: read only, the project's starting file, until dev-engine writes it ===
 <view>
 
-=== calc/nothing.py: no such file in the project ===
-The project's files: tests/eval_test.py, @gate/test-engine.txt, @plan/dev-app.md, @plan/dev-engine.md, @plan/test-app.md, @plan/test-engine.md, calc/__init__.py, calc/__main__.py, calc/engine.py, tests/helpers/cli.py, tests/helpers/tap.py
+=== calc/nothing.py: no such file in the project: nobody has recorded it ===
+The project's files: @gate/test-engine.txt, @plan/dev-app.md, @plan/dev-engine.md, @plan/test-app.md, @plan/test-engine.md, calc/__init__.py, calc/__main__.py, calc/engine.py, tests/eval_test.py, tests/helpers/cli.py, tests/helpers/tap.py
+What else can be read:
+- `@brief/`: the request, the vision, the design brief, its obligations with their ids, the owner's answers (@brief/request.md)
+- `@kit/`: the files the project type supplies, whole (@kit/tests/helpers/cli.py, @kit/tests/helpers/tap.py)
+- `@passes/`: each pass, `@passes/<item>/p<n>/`: its files under `out/`, `gate.txt`, `failures.txt`, `drive.txt`, `findings.md`, `concerns.md`
+If it is none of these and your work needs it decided, say so in a === CONCERN === block.
 
 
 === CANVAS: tests/eval_test.py (revision 1, 78 lines) ===

@@ -351,17 +351,6 @@ int main()
         }
         CHECK(slurp(attemptDir(d, 2) / "agent.json").find("\"reads\":3,\"redundantReads\":2") != std::string::npos);
     }
-    {   // The plan is read beside the code: what another item promises, by its `@plan/` address.
-        Plan plan;
-        plan.items.emplace_back();
-        plan.items.back().id = "dev-engine";
-        plan.items.back().files = {"calc/engine.py"};
-        plan.items.back().card.contract = "evaluate(expr) -> float";
-        const auto project = agent::projectFiles({}, plan, fs::temp_directory_path() / "s0q-no-such-workflow");
-        const auto read = agent::resolveRead({"@plan/" + plan.items.front().id + ".md", 0, 0, {}}, {}, project, 20000);
-        const std::string& answer = read.text;
-        CHECK(read.found && answer.find("evaluate(expr) -> float") != std::string::npos && answer.find("read only") != std::string::npos);
-    }
     {   // Accepted work is one project, unioned in plan order; what an item's gate never builds with is shown by its names only.
         const fs::path dir = makeTempDir("accepted-union");
         Plan plan;
@@ -374,9 +363,8 @@ int main()
         CHECK_EQ(std::string{acceptedFiles(plan, dir)["src/shared.js"].item}, std::string{"a-later"});   // plan order, not the alphabet's
         const std::set<std::string> mine{"z-first"};
         CHECK_EQ(std::string{acceptedFiles(plan, dir, &mine)["src/shared.js"].item}, std::string{"z-first"});
-        const auto seen = agent::projectFiles({}, plan, dir, "dev-me");
-        CHECK(seen.at("src/other.js").text.find("other(y)") != std::string::npos && seen.at("src/other.js").text.find("41") == std::string::npos);
-        CHECK(seen.at("src/other.js").origin.find("not built with you") != std::string::npos);
+        const auto seen = agent::ContextScope::open(dir, &plan, {agent::ContextRole::author, "dev-me"}).view();
+        CHECK(seen.at("src/other.js").find("other(y)") != std::string::npos && seen.at("src/other.js").find("41") == std::string::npos);
         // Acceptance lands over what others had accepted since the attempt began: other lines merge, the same lines or an unseen file are refused by name.
         put("z-first", "src/both.js", "one\ntwo\nthree\n");
         WorkItem me = *plan.find("dev-me");
@@ -415,10 +403,16 @@ int main()
     {   // A project read is as large as the model can take, not a fixed cut: a long file is whole in a wide window and folded in a narrow one.
         std::string body = "def long_one():\n";
         for (int i = 0; i < 400; ++i) body += "    value_" + std::to_string(i) + " = " + std::to_string(i) + "\n";
-        const std::map<std::string, agent::ProjectFile> project{{"lib.py", {body, "accepted from a"}}};
-        const auto wide = agent::resolveRead({"lib.py", 0, 0, {}}, {}, project, agent::projectReadRoom(65536, 8000));
-        CHECK(wide.found && wide.text.find("value_399 = 399") != std::string::npos);
-        CHECK(agent::resolveRead({"lib.py", 0, 0, {}}, {}, project, agent::projectReadRoom(8000, 3000)).text.find("value_399 = 399") == std::string::npos);
+        const fs::path dir = makeTempDir("read-room");
+        Plan plan;
+        plan.items.emplace_back();
+        plan.items.back().id = "a";
+        CHECK(accept(dir, "a", {{"lib.py", body}}, "a").has_value());
+        const auto scope = agent::ContextScope::open(dir, &plan, {agent::ContextRole::validator});
+        const auto wide = scope.find({"lib.py", 0, 0, {}}, {}, agent::projectReadRoom(65536, 8000));
+        CHECK(wide.found() && wide.text.find("value_399 = 399") != std::string::npos);
+        CHECK(scope.find({"lib.py", 0, 0, {}}, {}, agent::projectReadRoom(8000, 3000)).text.find("value_399 = 399") == std::string::npos);
+        fs::remove_all(dir);
     }
     {   // A read answer is what the worker asked to see: it is never clipped like a gate's output (2,400 characters). Clipped, the worker read the same
         // lines again until its turns ran out (tier 1 of 2026-11-17).

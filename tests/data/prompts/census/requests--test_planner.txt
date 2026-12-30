@@ -3153,7 +3153,9 @@ The lines you asked to read:
 <view>
 === plan.json lines 5-5 ===
 <view>
-=== nowhere.js: the plan document has no such file ===
+=== nowhere.js: no such file in the project: nobody has recorded it ===
+The project's files: plan.json
+If it is none of these and your work needs it decided, decide it in the plan you return.
 
 === MESSAGE user ===
 Request: write a word counting library in C++

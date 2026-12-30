@@ -75,21 +75,6 @@ int main()
         CHECK(agent::KeptViews(dir, "developer", "dev-a").held().empty());
         fs::remove_all(dir);
     }
-    {   // One READ for every worker: the reader's own file as it stands, any other read only, an unknown path answered with what there is.
-        const std::map<std::string, agent::ProjectFile> project{{"lib/helper.py", {small.project.at("lib/helper.py"), "accepted from a"}}};
-        const std::map<std::string, std::string> own{{"app.py", small.attempt.at("app.py")}};
-        const auto mine = agent::resolveRead({"./app.py", 1, 2, {}}, own, project, 20000);
-        CHECK(mine.found && mine.from == 1 && mine.to == 2 && mine.text.find("read only") == std::string::npos);
-        CHECK(agent::resolveRead({"lib/helper.py", 1, 2, {}}, own, project, 20000).text.find("read only, accepted from a") != std::string::npos);
-        const auto none = agent::resolveRead({"nope.py", 0, 0, {}}, own, project, 20000);
-        CHECK(!none.found && none.text.find("app.py, lib/helper.py") != std::string::npos);
-        // A gate names a file by the tail of its path: a READ by that name answers with it, unless it could mean two files.
-        const auto tail = agent::resolveRead({"helper.py", 1, 2, {}}, own, project, 20000);
-        CHECK(tail.found && tail.text.find("lib/helper.py: read only") != std::string::npos);
-        auto twice = project;
-        twice["other/helper.py"] = {"x = 1\n", "accepted from b"};
-        CHECK(!agent::resolveRead({"helper.py", 1, 2, {}}, own, twice, 20000).found);
-    }
     {   // Whatever grades an item is on its card: a gate test the card does not include is shown with the files it does, on every executor that reads cards.
         const fs::path dir = fs::temp_directory_path() / "s0q-view-card";
         fs::remove_all(dir);
@@ -135,15 +120,14 @@ int main()
         CHECK(rows.find("return 2\n      ^ review finding here: wrong") != std::string::npos);
         CHECK(view.echoes.at("app.py").size() >= 1);   // copied back in a reply, the mark is removed
     }
-    {   // Decisions are mounted only when there are some; a refused read says why and how to ask; a reviewer is not shown earlier findings.
+    {   // What the decision took of a review is what the next pass reads, wherever it reads it; decisions are mounted only when there are some.
         const fs::path dir = fs::temp_directory_path() / "s0q-view-policy";
         fs::remove_all(dir);
         Plan plan;
         for (const char* id : {"dev-a", "dev-b"}) { plan.items.emplace_back(); plan.items.back().id = id; plan.items.back().files = {std::string{id} + ".py"}; }
-        CHECK(!agent::projectFiles({}, plan, dir, "dev-a").contains("@decisions/plan.md"));
+        const auto seen = [&] { return agent::ContextScope::open(dir, &plan, {agent::ContextRole::author, "dev-a"}).view(); };
+        CHECK(!seen().contains("@decisions/plan.md"));
         recorded::put(dir / "design-brief.md", decideInBrief("# Brief\nshape\n", {"names are lower case"}));
-        CHECK(accept(dir, "dev-b", {{"dev-b.py", "def secret(x):\n    return x * 41\n"}}, "dev-b").has_value());
-        recorded::put(dir / "nodes/dev-a/pass-1/gaps.json", setAsideJson({{.file = "tests/t.py", .name = "exact timing", .id = "i", .why = "w"}}));
         recorded::put(dir / "nodes/dev-a/pass-1/gate.txt", "GATE FAIL\n");
         Review earlier;
         earlier.node = "dev-a";
@@ -152,21 +136,15 @@ int main()
         earlier.verdict = "revise";
         earlier.findings.push_back({"F1", "the sum is wrong", "dev-a.py:1", "a1", "", Question::wrong});
         recorded::put(dir / "nodes/dev-a/pass-1/review.json", toJson(earlier));
-        const auto project = agent::projectFiles({}, plan, dir, "dev-a");
-        CHECK(project.at("@decisions/plan.md").text.find("names are lower case") != std::string::npos && project.at("@decisions/plan.md").text.find("shape") == std::string::npos);
-        CHECK(project.at("@decisions/dev-a.md").text.find("`exact timing` of tests/t.py is set aside") != std::string::npos);
-        const auto refused = agent::resolveRead({"dev-b.py", 1, 2, {}}, {}, project, 20000);
-        CHECK(refused.text.find("refused: 'dev-b' is not part of your build") != std::string::npos && refused.text.find("CONCERN") != std::string::npos);
-        CHECK(refused.text.find("41") == std::string::npos);
-        CHECK(project.at("@findings/dev-a.md").text.find("the sum is wrong") != std::string::npos);
+        const auto project = seen();
+        CHECK(project.at("@decisions/plan.md").contains("names are lower case") && !project.at("@decisions/plan.md").contains("shape"));
+        CHECK(project.at("@findings/dev-a.md").contains("the sum is wrong"));
         Review settled = settledReview(earlier, "dev-a", 1, {{"F2", "the sum is not rounded", "dev-a.py:1", "a1", "", Question::gap}});
-        recorded::put(dir / "nodes/dev-a/pass-1/review-settled.json", toJson(settled));   // what the decision took is what the next pass reads, wherever it reads it
-        const auto told = agent::projectFiles({}, plan, dir, "dev-a");
-        CHECK(told.at("@findings/dev-a.md").text.contains("the sum is not rounded") && !told.at("@findings/dev-a.md").text.contains("the sum is wrong"));
+        recorded::put(dir / "nodes/dev-a/pass-1/review-settled.json", toJson(settled));
+        const auto told = seen();
+        CHECK(told.at("@findings/dev-a.md").contains("the sum is not rounded") && !told.at("@findings/dev-a.md").contains("the sum is wrong"));
         CHECK(agent::reviewFindingsFor(dir, "dev-a", 2).contains("the sum is not rounded") && !agent::reviewFindingsFor(dir, "dev-a", 2).contains("the sum is wrong"));
-        const auto judging = agent::projectFiles({}, plan, dir, "dev-a", "reviewer");
-        CHECK(judging.at("@findings/dev-a.md").text.find("not shown: a review judges the work afresh") != std::string::npos);
-        CHECK(agent::resolveRead({"@findings/dev-a.md", 1, 2, {}}, {}, judging, 20000).text.find("refused:") != std::string::npos);
+        CHECK(!agent::ContextScope::open(dir, &plan, {agent::ContextRole::reviewer, "dev-a"}).view().contains("@findings/dev-a.md"));
         fs::remove_all(dir);
     }
     {   // A measured ratio is kept in the workflow's record of the engine's profile: later jobs read it instead of measuring again.
