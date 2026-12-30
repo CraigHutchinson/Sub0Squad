@@ -1,6 +1,7 @@
 // The loop engine's own scenarios (docs/architecture/loop-core.md 12.1 to 12.6, 12.8 to 12.13): the Sim over a journal held in memory, with the reviews written
 // into a real sandbox as the review tool writes them. No model runs. Goldens: tests/data/loop-actions/<scenario>.ndjson.
 #include "workflow_sim.hpp"
+#include "sub0squad/finding_desk.hpp"
 #include "recorded.hpp"
 
 #include "sub0squad/review.hpp"
@@ -242,6 +243,40 @@ int main()
                 acts = s.step();
                 CHECK(acts.size() == 1 && acts[0].job.role == "agent" && acts[0].job.item == "b" && acts[0].job.attempt == 2);
             }
+        }
+    }
+    {   // a finding the plan was accepted with, which the node's author carries, is named when the node is accepted; another node's is not
+        for (const char* holder : {"a", "other"}) {
+            SCENARIO(std::string{holder} == "a" ? "loop-carried-finding" : "loop-carried-elsewhere");
+            Sandbox sb;
+            auto desk = FindingDesk::open(sb.dir, "plan");
+            CHECK(desk && desk->begin({}).has_value());
+            FindingEntry e;
+            e.by = {"plan-reviewer", ""};
+            e.text = "the unit is not stated";
+            e.evidence = {"call/plan-reviewer/r1"};
+            e.grounds = {{"card-line/dev-a", {"c1", "contract-owner of a"}}};
+            const std::string id = desk->raise("r1/raise/a", e).value_or("");
+            const auto told = [&](FindingEvent event, const Actor& by, const Actor& to, const char* cause) {
+                FindingEntry next;
+                next.event = event;
+                next.by = by;
+                next.to = to;
+                next.text = "said";
+                next.evidence = {"planning/plan@r2"};
+                const auto refused = desk->tell(id, cause, next);
+                if (refused) std::fprintf(stderr, "%s: %s\n", cause, refused->why.c_str());
+                CHECK(!refused);
+            };
+            const Actor harness{"harness", ""}, author{"contract-owner", "a"};
+            told(FindingEvent::handOff, harness, author, "r1/ask/F1");
+            told(FindingEvent::giveBack, author, {}, "r1/answer/F1");
+            told(FindingEvent::carry, harness, {"author", holder}, "r1/carry/F1");
+            Sim s = startLoop(sb, process, planOf());
+            const auto acts = authorAndGate(s, "a", 1);
+            const auto after = decisionOf(acts, "accept") ? acts : reviewed(s, sb, acts, reviewOfPass("a", 1, "fresh-context", {}));
+            const WorkflowAction* accept = decisionOf(after, "accept");
+            CHECK(accept && accept->decisionJson.contains("\"carried-finding:F1\"") == (std::string{holder} == "a"));
         }
     }
     {   // 12.5: a contract that changes after a dependant was accepted: the author reopens, the dependant is judged again (no pass spent), or reopens if that fails

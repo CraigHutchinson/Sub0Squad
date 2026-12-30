@@ -69,6 +69,7 @@ std::string planReviewJson(const std::vector<PlanReviewRound>& rounds)
         if (rd.stage == ReviewStage::polish) w.kvBool("polish", true);
         if (rd.stage == ReviewStage::polished) w.kvBool("polished", true);
         if (!rd.whole) w.kvBool("whole", false);
+        writeList(w, "changed", rd.changed);
         writeList(w, "dropped", rd.dropped);
         writeList(w, "asked", rd.asked);
         writeList(w, "alone", rd.alone);
@@ -118,6 +119,7 @@ std::expected<std::vector<PlanReviewRound>, std::string> readPlanReview(std::str
                         else if (key == "polish") rd.stage = ReviewStage::polish;
                         else if (key == "polished") rd.stage = ReviewStage::polished;
                         else if (key == "whole") rd.whole = value.get_bool().value();
+                        else if (key == "changed") rd.changed = list(value);
                         else if (key == "dropped") rd.dropped = list(value);
                         else if (key == "asked") rd.asked = list(value);
                         else if (key == "alone") rd.alone = list(value);
@@ -478,6 +480,100 @@ int PlanFindings::raisedThoughRuled() const
         if (isOpen(record) && std::ranges::any_of(record.history, [](const ToldEntry& t) { return !t.refusal && t.entry.event == FindingEvent::rule && t.entry.by == kArbitrator; }))
             most = std::max(most, record.repeats() + 1);
     return most;
+}
+
+// ---- What a plan may be accepted with ---------------------------------------------------------------------------------------------------------------------
+
+std::vector<PlanFinding> PlanFindings::stopping() const
+{
+    std::vector<PlanFinding> out = open();
+    std::erase_if(out, [](const PlanFinding& f) { return !f.stops(); });
+    return out;
+}
+
+bool PlanFindings::churned(int round) const
+{
+    int raised = 0, closed = 0;
+    for (const FindingRecord& record : desk_.all()) {
+        const auto f = said(record.id);
+        if (!f || !f->stops()) continue;
+        if (roundOf(desk_.causeOf(record.first())) == round) ++raised;
+        else if (desk_.told(cause(round, "close", record.id)) && !isOpen(record)) ++closed;
+    }
+    return raised >= closed;
+}
+
+bool PlanFindings::localised(const PlanFinding& finding) const
+{
+    const PlanRoute to = route(finding);
+    if (to.together || to.holders.size() != 1 || cardsOf(*plan_, modules_[to.holders.front()]).empty() || finding.saysGateCannotPass()) return false;
+    const std::size_t at = finding.text.rfind("Fix:");   // what it asks for; the fault itself may well be told by what another module does
+    const std::string asks = at == std::string::npos ? finding.text : finding.text.substr(at);
+    for (const std::size_t named : leavesNamed(asks, modules_))
+        if (named != to.holders.front()) return false;
+    std::set<std::string> dependsOn;
+    for (const WorkItem& item : plan_->items)
+        if (leavesForFinding(item.id, modules_) == to.holders) dependsOn.insert(item.deps.begin(), item.deps.end());
+    const auto imported = [&asks](std::size_t at) {   // `./app-court.js`, or "import { lineCall } from src/app-court.js"
+        const std::string_view before = std::string_view{asks}.substr(at > 80 ? at - 80 : 0, std::min<std::size_t>(at, 80));
+        return before.ends_with("./") || before.contains("import");
+    };
+    for (const WorkItem& item : plan_->items) {
+        if (leavesForFinding(item.id, modules_) == to.holders) continue;
+        for (const std::string& file : item.files) {
+            const std::string name = std::filesystem::path{file}.filename().string();
+            for (std::size_t at = asks.find(name); at != std::string::npos; at = asks.find(name, at + 1))
+                if (!dependsOn.contains(item.id) || !imported(at)) return false;
+        }
+    }
+    return true;
+}
+
+bool PlanFindings::carriable(const PlanFinding& finding) const
+{
+    const FindingRecord& record = *desk_.find(finding.id);
+    const bool answered = std::ranges::any_of(record.history, [](const ToldEntry& t) { return !t.refusal && isAnswer(t.entry.event); });
+    return localised(finding) && answered && !record.holder && record.state == ItemState::open;
+}
+
+void PlanFindings::carryOne(int round, const PlanFinding& finding, const std::string& planKey)
+{
+    std::string slug = modules_[route(finding).holders.front()];
+    std::ranges::replace(slug, '.', '-');
+    FindingEntry carried = entry(FindingEvent::carry, kHarness, {}, {planKey}, finding);
+    carried.to = Actor{"author", "dev-" + slug};
+    tell(finding.id, cause(round, "carry", finding.id), std::move(carried));
+}
+
+bool PlanFindings::carry(int round, const std::vector<PlanFinding>& findings, const std::string& planKey)
+{
+    if (!std::ranges::all_of(findings, [&](const PlanFinding& f) { return carriable(f); })) return false;
+    for (const PlanFinding& f : findings) carryOne(round, f, planKey);
+    return true;
+}
+
+void PlanFindings::carryMajors(int round, const std::string& planKey)
+{
+    for (const PlanFinding& f : open())
+        if (f.needsWork() && carriable(f)) carryOne(round, f, planKey);
+}
+
+std::vector<PlanFinding> PlanFindings::carried() const
+{
+    std::vector<PlanFinding> out;
+    for (const FindingRecord& record : desk_.all())
+        if (isOpen(record) && record.carriedBy)
+            if (auto f = said(record.id)) out.push_back(std::move(*f));
+    return out;
+}
+
+std::vector<std::string> PlanFindings::modulesOf(const PlanFinding& finding) const
+{
+    const PlanRoute to = route(finding);
+    std::vector<std::string> out;
+    for (const auto* named : {&to.holders, &to.beside})
+        for (const std::size_t i : *named) out.push_back(modules_[i]);
+    return out;
 }
 
 }  // namespace sub0squad::planning

@@ -40,6 +40,9 @@ public:
     /// Opens the desk of `writer` (`plan`, say) in a run's store with the last session's entries. Fails on an entry that cannot be read.
     [[nodiscard]] static std::expected<FindingDesk, std::string> open(const std::filesystem::path& workflowDir, std::string_view writer);
 
+    /// The same to read only: nothing is written and no segment is opened for writing, so any process may ask while the desk's own writes. Whatever is told is refused.
+    [[nodiscard]] static std::expected<FindingDesk, std::string> read(const std::filesystem::path& workflowDir, std::string_view writer);
+
     [[nodiscard]] const FindingSession& session() const { return session_; }
     /// Begins a new session, with no finding.
     [[nodiscard]] std::expected<void, std::string> begin(std::map<std::string, std::string, std::less<>> facts);
@@ -63,11 +66,12 @@ public:
     [[nodiscard]] const std::string& causeOf(const FindingEntry& entry) const;
 
 private:
-    FindingDesk(const std::filesystem::path& workflowDir, std::string_view writer);
+    FindingDesk() = default;
+    [[nodiscard]] std::expected<void, std::string> fold(const sub0canvas::Store& store);
     [[nodiscard]] std::expected<void, std::string> write(const FindingEntry& entry, const std::string& cause);
     [[nodiscard]] std::expected<void, std::string> writeSession();
 
-    std::unique_ptr<RunStoreWriter> writer_;
+    std::unique_ptr<RunStoreWriter> writer_;   ///< null: it is only read
     FindingSession session_;
     FindingRegister register_;
     std::map<std::string, std::string, std::less<>> byCause_;   ///< the entry's key, by its step
@@ -75,6 +79,10 @@ private:
     std::uint64_t at_ = 0;      ///< the last entry's place in the run
     int lastId_ = 0;            ///< the number of the last finding, of any session
 };
+
+/// The findings the run's plan was accepted with that the author of `node` (`dev-app-main`; a part of it, `dev-app-main.input`, too) carries and nothing has closed:
+/// what that author and its tester are shown, and what the node still lacks when it is accepted. Empty where no plan review was recorded.
+[[nodiscard]] std::expected<std::vector<FindingRecord>, std::string> carriedBy(const std::filesystem::path& workflowDir, std::string_view node);
 
 /// Told the key of each entry once it is on disk: where the test of a job that is killed stops it. Empty by default.
 void onFindingEntry(std::function<void(const std::string& key)> told);

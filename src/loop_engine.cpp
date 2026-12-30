@@ -6,6 +6,7 @@
 #include "json_util.hpp"
 
 #include "sub0squad/budget.hpp"
+#include "sub0squad/finding_desk.hpp"
 #include "sub0squad/moves.hpp"
 #include "sub0squad/node.hpp"
 #include "sub0squad/predicate.hpp"
@@ -1123,6 +1124,8 @@ std::string critiqueAndDecide(const PassCtx& c, const LoopNode& node)
         if (action == StopAction::acceptWithDeficiency) deficiencies.emplace_back(deficiencyOf(verdict.kind));
         if (!declinedRid.empty()) deficiencies.push_back("contract-request-declined:" + declinedRid);
         if (unsettled) deficiencies.emplace_back("contract-unsettled");
+        if (const auto carried = carriedBy(wf.spec.sandboxDir, id); !carried) deficiencies.emplace_back("carried-findings-unreadable");
+        else for (const FindingRecord& one : *carried) deficiencies.push_back("carried-finding:" + one.id);   // open until a review can say it is met
         const std::vector<Finding> moved = verdict.kind != StopKind::none && verdict.kind != StopKind::done ? now : std::vector<Finding>{};   // the findings the budget leaves open are registered, none is dropped
         json::Writer w;
         base(w, "accept");

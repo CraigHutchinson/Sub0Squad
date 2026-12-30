@@ -2,7 +2,7 @@
 /// @file composer.hpp
 /// The one place a turn is fitted to the model's window (docs/architecture/prompt-composer.md 2 and 3): a turn is a list of sections, each able to give way in
 /// its own form, and the composer makes the least important give way first until the turn fits. It records what every section was whole and what was sent
-/// (`compose.ndjson`, one line per turn). Pure: the caller counts tokens.
+/// (`compose.ndjson`, one line per turn). What a document says that an earlier section said already is sent once. Pure: the caller counts tokens.
 
 #include <cstddef>
 #include <functional>
@@ -27,6 +27,9 @@ struct Section
     /// The section in the room given, in whole units that say what they left out; empty: it cannot give way.
     std::function<std::string(std::size_t room)> fit{};
     int revision = 0;            ///< of a view: the canvas revision of the file it was made from (0: not a view)
+    /// It is a document: what stands under a heading of it is left out, and said to be, when an earlier section holds it byte for byte. Never set for code or a
+    /// reply to be amended, whose every line counts where it stands.
+    bool document = false;
 };
 
 /// How large a section was whole, and how much of it was sent.
@@ -35,6 +38,7 @@ struct SectionRecord
     std::string id;
     std::size_t full = 0, sent = 0;   ///< characters
     int revision = 0;
+    std::vector<std::string> saidBefore{};   ///< the headings whose text was left out, an earlier section holding it
 };
 
 struct Composed

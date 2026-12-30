@@ -1,0 +1,2 @@
+The review of the plan left these open against this module. They come before the contract where the two differ: {{#tests}}your tests check the behaviour as corrected here, not as the contract has it.{{/tests}}{{^tests}}build the behaviour as corrected here. If the provided tests ask for the uncorrected behaviour, meet the tests and say so in a CONCERN.{{/tests}} One you find wrong or already met by the contract needs nothing.
+{{findings}}

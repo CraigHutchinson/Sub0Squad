@@ -169,11 +169,10 @@ std::expected<std::vector<Unit>, std::string> pack(const std::vector<Unit>& unit
     return parts;
 }
 
-/// `packed`, the parts `pack` made of `units`, as the same number of parts of near one size: a full part beside a nearly empty one is read less evenly and is
+/// `packed`, the parts `pack` made of `units`, as `count` parts of near one size, or as many as there are undivided groups: a full part beside a nearly empty one is read less evenly and is
 /// closer to the limit than it need be. `weigh` says what a unit adds to a request. Parts that then do not fit are left as they were.
-std::vector<Unit> balanced(std::vector<Unit> packed, const std::vector<Unit>& units, const std::function<bool(const Unit&)>& fits, const std::function<double(const Unit&)>& weigh)
+std::vector<Unit> balanced(std::vector<Unit> packed, std::size_t count, const std::vector<Unit>& units, const std::function<bool(const Unit&)>& fits, const std::function<double(const Unit&)>& weigh)
 {
-    const std::size_t count = packed.size();
     if (count < 2) return packed;
     std::vector<Unit> whole;   // what is not divided: a module group that fits a part, else each of its modules
     for (std::size_t from = 0; from < units.size();) {
@@ -187,6 +186,7 @@ std::vector<Unit> balanced(std::vector<Unit> packed, const std::vector<Unit>& un
         else whole.insert(whole.end(), units.begin() + static_cast<std::ptrdiff_t>(from), units.begin() + static_cast<std::ptrdiff_t>(to));
         from = to;
     }
+    count = std::max(packed.size(), std::min(count, whole.size()));
     std::vector<double> upTo{0};
     for (const Unit& one : whole) upTo.push_back(upTo.back() + weigh(one));
     // The least sum of squares over the ways to cut the list, in its order, into `count` parts: `least[i]` is that of its first i, `cut` where the last part began.
@@ -212,36 +212,65 @@ std::vector<Unit> balanced(std::vector<Unit> packed, const std::vector<Unit>& un
     return std::ranges::all_of(out, [&](const Unit& part) { return !part.empty() && fits(part); }) ? out : packed;
 }
 
+/// Which part of a review shows what a finding is about: the one with the full cards of `module`, or the wiring part with its contract; no module: the first of those.
+struct Evidence
+{
+    bool cards = false;
+    std::string module;
+};
+
+/// Full cards where the finding is about one module, about a test card, or quotes what a wiring part leaves out; the wiring part where it is about how modules, or the
+/// plan, fit together (tennis-haiku-full-3: a wiring part was asked of acceptance lines and test cards, and answered that they were not shown).
+Evidence evidenceOf(const PlanFinding& finding, const Plan& plan, const Plan& bare, const std::vector<const WorkItem*>& wired, const std::vector<const WorkItem*>& carded)
+{
+    const auto among = [](const std::vector<const WorkItem*>& items, const std::string& module) {
+        return std::ranges::any_of(items, [&](const WorkItem* item) { return moduleOf(item->id) == module; });
+    };
+    std::vector<std::string> all, named;   // `named`: those it is filed on first
+    for (const WorkItem& item : plan.items)
+        if (const std::string module = moduleOf(item.id); !std::ranges::contains(all, module)) all.push_back(module);
+    const auto name = [&](std::size_t at) { if (!std::ranges::contains(named, all[at])) named.push_back(all[at]); };
+    std::ranges::for_each(leavesForFinding(finding.item, all), name);
+    std::ranges::for_each(leavesNamed(finding.text, all), name);
+    if (named.empty()) return {};
+
+    std::string left;   // the module whose words, which only its full cards have, it quotes
+    for (const std::string& quoted : quotesIn(finding.text))
+        for (const std::string& module : named) {
+            const bool full = cardSays(plan, "dev-" + module, quoted) || cardSays(plan, "test-" + module, quoted);
+            if (left.empty() && full && !std::ranges::any_of(wired, [&](const WorkItem* item) { return cardSays(bare, item->id, quoted); })) left = module;
+        }
+    const bool ofTests = finding.item.starts_with("test-") && std::ranges::none_of(wired, [&](const WorkItem* item) { return item->id == finding.item; });
+    if (left.empty() && (ofTests || named.size() == 1)) left = named.front();
+    if (!left.empty() && among(carded, left)) return {true, left};
+    const auto shown = std::ranges::find_if(named, [&](const std::string& module) { return among(wired, module); });
+    return {false, shown == named.end() ? std::string{} : *shown};
+}
+
 }  // namespace
 
 std::expected<std::vector<ReviewPart>, std::string> reviewParts(const Plan& plan, const std::string& design, const std::vector<PlanFinding>* prior, bool wiring,
-                                                                const ReviewWriter& write)
+                                                                const ReviewWriter& write, const std::set<std::string>& only, bool small)
 {
+    const auto judged = [&](const WorkItem& item) { return only.empty() || only.contains(moduleOf(item.id)); };
+    if (!only.empty()) {
+        const Plan compact = folded(plan);
+        std::vector<const WorkItem*> shown;
+        for (const WorkItem& item : compact.items)
+            if (judged(item)) shown.push_back(&item);
+        ReviewText text = write(partOf(compact, shown), designOf(design, plan, only), prior, renderPrompt("reviewer/plan-changed", {{"index", indexOf(plan, shown)}}));
+        if (text.over == 0 && text.overStep == 0) return std::vector<ReviewPart>{{"changed", std::move(text)}};
+    }
     ReviewText whole = write(plan, design, prior, {});
     const auto cheap = [](const ReviewText& text) { return text.over == 0 && text.overStep == 0; };
-    if (cheap(whole)) return std::vector<ReviewPart>{{"", std::move(whole)}};
-    const Plan small = folded(plan);
-    ReviewText one = write(small, design, prior, {});
-    if (cheap(one)) return std::vector<ReviewPart>{{"", std::move(one)}};
+    if (only.empty() && cheap(whole)) return std::vector<ReviewPart>{{"", std::move(whole)}};
+    const Plan compact = folded(plan);
+    ReviewText one = write(compact, design, prior, {});
+    if (only.empty() && cheap(one)) return std::vector<ReviewPart>{{"", std::move(one)}};
     const bool stepped = whole.overStep > 0;   // the engine has a price step, and the plan passes it
 
-    // What was open before is put to the part with the full cards it names; the first wiring part, which reads across items, is put all of it.
-    std::vector<std::string> modules;
-    for (const WorkItem& item : plan.items) modules.push_back(moduleOf(item.id));
-    const auto priorOf = [&](const Unit& shown) {
-        std::vector<PlanFinding> out;
-        for (std::size_t i = 0; prior && i < prior->size(); ++i) {
-            const std::vector<std::size_t> named = leavesForFinding((*prior)[i].item, modules);
-            const bool here = std::ranges::any_of(named, [&](std::size_t at) {
-                return std::ranges::any_of(shown, [&](const WorkItem* item) { return moduleOf(item->id) == modules[at]; });
-            });
-            if (here) out.push_back((*prior)[i]);
-        }
-        return out;
-    };
-
     // The wiring parts: every contract and dependency, with no test card whose developer card is there.
-    Plan bare = small;
+    Plan bare = compact;
     for (WorkItem& item : bare.items) {
         item.card.context.clear();
         item.card.acceptance.clear();
@@ -252,7 +281,21 @@ std::expected<std::vector<ReviewPart>, std::string> reviewParts(const Plan& plan
     std::vector<const WorkItem*> wired, carded;
     for (const WorkItem& item : bare.items)
         if (!(item.id.starts_with("test-") && bare.find("dev-" + moduleOf(item.id)))) wired.push_back(&item);
-    for (const WorkItem& item : small.items) carded.push_back(&item);
+    for (const WorkItem& item : compact.items)
+        if (judged(item)) carded.push_back(&item);
+
+    // What was open before is put to one part, one that shows what it is about: a part asked about words it is not shown can only say so.
+    std::vector<Evidence> about;
+    for (std::size_t i = 0; prior && i < prior->size(); ++i) about.push_back(evidenceOf((*prior)[i], compact, bare, wired, carded));
+    const auto priorOf = [&](const Unit& shown, bool isWiring, bool first) {
+        std::vector<PlanFinding> out;
+        for (std::size_t i = 0; i < about.size(); ++i) {
+            const auto& [cards, module] = about[i];
+            if (cards == isWiring) continue;
+            if (module.empty() ? first : std::ranges::any_of(shown, [&](const WorkItem* item) { return moduleOf(item->id) == module; })) out.push_back((*prior)[i]);
+        }
+        return out;
+    };
 
     std::vector<ReviewPart> out;
     const auto add = [&](const Plan& of, const std::vector<const WorkItem*>& items, bool isWiring) -> std::expected<void, std::string> {
@@ -261,7 +304,7 @@ std::expected<std::vector<ReviewPart>, std::string> reviewParts(const Plan& plan
             std::set<std::string> ofShown;
             if (!isWiring)
                 for (const WorkItem* item : shown) ofShown.insert(moduleOf(item->id));
-            const std::vector<PlanFinding> open = !isWiring ? priorOf(shown) : first && prior ? *prior : std::vector<PlanFinding>{};
+            const std::vector<PlanFinding> open = priorOf(shown, isWiring, first);
             return write(partOf(of, shown), designOf(design, plan, ofShown), &open, renderPrompt("reviewer/plan-slice", {{"what", what}, {"index", indexOf(plan, shown)}}));
         };
         const auto fitsWindow = [&, first = out.empty()](const Unit& shown) { return text(shown, first).over == 0; };
@@ -274,9 +317,11 @@ std::expected<std::vector<ReviewPart>, std::string> reviewParts(const Plan& plan
         }
         auto parts = pack(units, stepped ? std::function<bool(const Unit&)>{fitsCheap} : fitsWindow);
         if (!parts) return std::unexpected(parts.error());
-        if (stepped) {
+        const std::size_t count = parts->size() * (small && !isWiring ? 2 : 1);
+        if (stepped || count > parts->size()) {
+            const auto fits = stepped ? std::function<bool(const Unit&)>{fitsCheap} : fitsWindow;
             const auto sizeOf = [&, first = out.empty()](const Unit& shown) { return static_cast<double>(text(shown, first).tokens); };
-            *parts = balanced(std::move(*parts), units, fitsCheap, [&, none = sizeOf({})](const Unit& shown) { return sizeOf(shown) - none; });
+            *parts = balanced(std::move(*parts), count, units, fits, [&, none = sizeOf({})](const Unit& shown) { return sizeOf(shown) - none; });
             const auto rest = pack(dear, fitsWindow);
             if (!rest) return std::unexpected(rest.error());
             parts->insert(parts->end(), rest->begin(), rest->end());
@@ -288,13 +333,30 @@ std::expected<std::vector<ReviewPart>, std::string> reviewParts(const Plan& plan
     };
     std::expected<void, std::string> done;
     if (wiring) done = add(bare, wired, true);
-    if (done) done = add(small, carded, false);
+    if (done) done = add(compact, carded, false);
     if (stepped && (!done || std::ranges::none_of(out, [&](const ReviewPart& part) { return cheap(part.text); }))) {   // the parts would save nothing
         if (whole.over == 0) return std::vector<ReviewPart>{{"", std::move(whole)}};
         if (one.over == 0) return std::vector<ReviewPart>{{"", std::move(one)}};
     }
     if (!done) return std::unexpected(done.error());
     return out;
+}
+
+std::set<std::string> modulesToReview(const Plan& reviewed, const Plan& now, const std::vector<std::string>& named)
+{
+    std::set<std::string> all, seeds;
+    for (const WorkItem& item : now.items) all.insert(moduleOf(item.id));
+    for (const std::string& id : named)
+        if (const std::string module = moduleSlug(id); all.contains(module)) seeds.insert(module);
+    for (const std::string& module : all)
+        if (PlanFindings::cardsOf(reviewed, module) != PlanFindings::cardsOf(now, module)) seeds.insert(module);
+    std::set<std::string> out = seeds;
+    for (const WorkItem& item : now.items)
+        for (const std::string& dep : item.deps) {
+            if (seeds.contains(moduleOf(item.id))) out.insert(moduleOf(dep));
+            if (seeds.contains(moduleOf(dep))) out.insert(moduleOf(item.id));
+        }
+    return seeds.empty() || out == all ? std::set<std::string>{} : out;
 }
 
 Judgement judge(agent::ModelCalls& model, EngineProfile engine, const std::string& system, const std::vector<ReviewPart>& parts, const agent::ModelCall& call,

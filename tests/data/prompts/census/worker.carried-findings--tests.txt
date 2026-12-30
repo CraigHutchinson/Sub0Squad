@@ -1,0 +1,2 @@
+The review of the plan left these open against this module. They come before the contract where the two differ: your tests check the behaviour as corrected here, not as the contract has it. One you find wrong or already met by the contract needs nothing.
+@@findings@@

@@ -2,6 +2,8 @@
 // dependencies, gates) is set by the harness, not judged in the model's reply; one card that cannot be made costs that card, not the others; and a refused card is
 // shown to its author.
 #include "check.hpp"
+#include "../src/agent_impl.hpp"
+#include "../src/plan_findings.hpp"
 #include "recorded.hpp"
 #include "fake_engine.hpp"
 #include "kit_run.hpp"
@@ -10,6 +12,7 @@
 #include "sub0squad/kit_snapshot.hpp"
 #include "sub0squad/plan.hpp"
 #include "sub0squad/plan_checks.hpp"
+#include "sub0squad/plan_replay.hpp"
 #include "sub0squad/planner.hpp"
 #include "sub0squad/run_store.hpp"
 #include "sub0squad/runner.hpp"
@@ -114,6 +117,18 @@ std::vector<fake::Request> reviewsOfWide(const fs::path& d, int count, std::size
 }
 
 bool about(const fake::Request& r, const char* module) { return r.all().find(std::string{"# Target Module: "} + module + "\n") != std::string::npos; }
+
+/// A plan whose every review closes the fault before and brings another, `second`, in the card it was revised in.
+fake::Reply tradingReview(const fake::Request& r, const std::string& second)
+{
+    const std::string all = r.all();
+    if (about(r, "app.alpha"))
+        return {cards("app-alpha", "dev-app-alpha", "[]", all.contains("F2 [") ? "alpha(n) returns n + 1 metres, never minus zero" : all.contains("F1 [") ? "alpha(n) returns n + 1 metres" : "alpha(n) returns n + 1")};
+    if (about(r, "app.beta")) return {cards("app-beta", "dev-app-beta", "[]", "beta(n) returns n * 2")};
+    if (!all.contains("n + 1 metres")) return {"FINDING | domain | dev-app-alpha | blocking | the unit is not stated\nVERDICT: revise\n"};
+    if (all.contains("- F1 [")) return {"PRIOR | F1 | resolved | metres\nFINDING | domain | dev-app-alpha | blocking | " + second + "\nVERDICT: revise\n"};
+    return {"PRIOR | F2 | open | as before\nVERDICT: revise\n"};
+}
 
 }  // namespace
 
@@ -403,6 +418,178 @@ int main()
         CHECK_EQ(runLlmPlanner(a), 1);   // it was accepted: there is nothing held to give rounds to
         removeTree(copy);
     }
+    {   // `findings.carry=localised`: once a round brings as many blocking findings as it closes, what one module can put right by itself is asked of it once more and
+        // goes on with the plan, to its author and its tester; what another module has a part in holds the plan; and by default nothing is carried
+        const auto planned = [&](const fs::path& d, const std::string& second, const std::vector<std::string>& more, int& reviews) {
+            fake::Engine engine([&](const fake::Request& r, int) { return r.all().contains("VERDICT:") || r.all().contains("# Target Module: ") ? tradingReview(r, second) : fake::Reply{"no decision"}; });
+            engine.census = false;
+            auto a = args(d, engine);
+            a.insert(a.end(), {"--plan-review", "--max-plan-reviews", "4"});
+            a.insert(a.end(), more.begin(), more.end());
+            const int code = runLlmPlanner(a);
+            reviews = 0;
+            for (const auto& r : engine.requests()) reviews += r.all().contains("VERDICT:") && !r.all().contains("# Target Module: ");
+            return code;
+        };
+        const fs::path d = makeTempDir("module-findings-carried");
+        int reviews = 0;
+        CHECK_EQ(planned(d, "the sign of zero is not said. Fix: say it", {"--findings", "carry=localised"}, reviews), 0);
+        CHECK_EQ(reviews, 2);
+        const auto plan = Plan::fromJson(slurp(d / "plan.json"));
+        CHECK(plan && plan->find("dev-app-alpha")->card.contract.contains("never minus zero"));   // its author was asked before it was carried
+        const auto of = [&](const char* node) { return carriedBy(d, node).value_or(std::vector<FindingRecord>(9)).size(); };
+        CHECK(of("dev-app-alpha") == 1 && of("dev-app-alpha.input") == 1 && of("dev-app-beta") == 0 && of("test-app-alpha") == 0);
+        CHECK(slurp(d / "planner.json").contains("carried into the work"));
+        {   // what a module may put right by itself: an import from a file it depends on already is its own to add, a change to that file or a file of any other is not
+            const std::vector<planning::PlanReviewRound> rounds;
+            const std::string brief;
+            planning::PlanFindings findings{std::move(*FindingDesk::read(d, "plan")), d, rounds, brief};
+            findings.now(*plan, {"app.alpha", "app.beta"});
+            const auto own = [&](const char* item, const char* text) { return findings.localised({"interface", item, "blocking", text}); };
+            CHECK(own("dev-app-beta", "it calls zero out, `dev-app-alpha` does not. Fix: use alpha(n), with `alpha` added to the import from './app-alpha.js'"));
+            CHECK(!own("dev-app-beta", "Fix: src/app-alpha.js must return zero") && !own("dev-app-beta", "Fix: `dev-app-alpha` returns zero"));
+            CHECK(!own("dev-app-alpha", "Fix: add `beta` to the import from './app-beta.js'"));   // it does not depend on that one: whoever orders the work has to
+        }
+        long tests = 0;
+        const auto card = [&](const char* id) { return agent::buildCard(d, *plan, *plan->find(id), id, "baseline", tests, 100000); };
+        if (plan) {
+            CHECK(card("dev-app-alpha").contains("the sign of zero is not said") && card("dev-app-alpha").contains("build the behaviour as corrected here"));
+            CHECK(card("test-app-alpha").contains("the sign of zero is not said") && card("test-app-alpha").contains("your tests check the behaviour as corrected here"));
+            CHECK(!card("dev-app-beta").contains("the sign of zero") && !card("dev-app-alpha").contains("the unit is not stated"));
+        }
+        removeTree(d);
+
+        {   // a major finding is carried beside the blocking one, and where nothing blocking is left too; by default it is only listed
+            const auto majors = [&](const std::vector<std::string>& more, bool blocks) {
+                const fs::path at = makeTempDir("module-findings-majors");
+                std::atomic<int> judged{0};
+                fake::Engine engine([&](const fake::Request& r, int) {
+                    const std::string all = r.all();
+                    const int turn = all.contains("# Target Module: ") ? 0 : ++judged;
+                    if (about(r, "app.alpha")) return fake::Reply{cards("app-alpha", "dev-app-alpha", "[]", all.contains("no unit") ? "alpha(n) returns n + 1 metres" : "alpha(n) returns n + 1")};
+                    if (about(r, "app.beta")) return fake::Reply{cards("app-beta", "dev-app-beta", "[]", all.contains("never starts") ? "beta(n) starts, then returns n * 2" : "beta(n) returns n * 2")};
+                    if (turn > 1) return fake::Reply{std::string{"PRIOR | F1 | open | as before\nPRIOR | F2 | open | it "} + "never starts\nVERDICT: revise\n"};
+                    return fake::Reply{std::string{"FINDING | domain | dev-app-alpha | "} + (blocks ? "blocking" : "major") + " | no unit is said\nFINDING | domain | dev-app-beta | major | the serve never starts\nVERDICT: revise\n"};
+                });
+                engine.census = false;
+                auto a = args(at, engine);
+                a.insert(a.end(), {"--plan-review", "--max-plan-reviews", "3"});
+                a.insert(a.end(), more.begin(), more.end());
+                const int code = runLlmPlanner(a);
+                const std::size_t alphas = carriedBy(at, "dev-app-alpha")->size(), betas = carriedBy(at, "dev-app-beta")->size();
+                removeTree(at);
+                return std::vector<std::size_t>{static_cast<std::size_t>(code), alphas, betas};
+            };
+            CHECK((majors({"--findings", "carry=localised"}, true) == std::vector<std::size_t>{0, 1, 1}));
+            CHECK((majors({"--findings", "carry=localised"}, false) == std::vector<std::size_t>{0, 1, 1}));
+            CHECK((majors({}, false) == std::vector<std::size_t>{0, 0, 0}));
+        }
+
+        {   // a round found nothing blocking and the next finds that its plan had a fault all along (tennis-haiku-full-3, rounds 4 and 5): the later plan, whose faults
+            // are the ones on record, goes on with it carried, not the earlier one
+            const fs::path at = makeTempDir("module-findings-missed");
+            fake::Engine engine([&](const fake::Request& r, int) {
+                const std::string all = r.all();
+                if (about(r, "app.alpha")) return fake::Reply{cards("app-alpha", "dev-app-alpha", "[]", all.contains("no unit") ? "alpha(n) returns n + 1 metres" : "alpha(n) returns n + 1")};
+                if (about(r, "app.beta")) return fake::Reply{cards("app-beta", "dev-app-beta", "[]", "beta(n) returns n * 2")};
+                if (!all.contains("metres")) return fake::Reply{"FINDING | domain | dev-app-alpha | major | no unit is said\nVERDICT: revise\n"};
+                return fake::Reply{"PRIOR | F1 | resolved | metres\nFINDING | domain | dev-app-beta | blocking | \"beta(n) returns n * 2\" is wrong for zero\nVERDICT: revise\n"};
+            });
+            engine.census = false;
+            auto a = args(at, engine);
+            a.insert(a.end(), {"--plan-review", "--findings", "carry=localised"});
+            CHECK_EQ(runLlmPlanner(a), 0);
+            CHECK(slurp(at / "plan.json").contains("n + 1 metres") && carriedBy(at, "dev-app-beta")->size() == 1 && carriedBy(at, "dev-app-alpha")->empty());
+            removeTree(at);
+        }
+
+        const fs::path other = makeTempDir("module-findings-not-carried");
+        CHECK_EQ(planned(other, "zero differs. Fix: `dev-app-beta` must take minus zero", {"--findings", "carry=localised"}, reviews), 1);
+        CHECK(reviews == 2 && carriedBy(other, "dev-app-alpha")->empty());
+        removeTree(other);
+
+        const fs::path plain = makeTempDir("module-findings-default");
+        CHECK_EQ(planned(plain, "the sign of zero is not said. Fix: say it", {}, reviews), 1);
+        CHECK(reviews == 2 && carriedBy(plain, "dev-app-alpha")->empty());
+        CHECK_EQ(planned(plain, "x", {"--findings", "carry=all"}, reviews), 64);
+        removeTree(plain);
+    }
+    {   // `findings.revise=edits`: a revision says which words change and every other word stays; an edit that quotes nothing of the card is refused by name, and the
+        // cards stay as they were until it is given again
+        const fs::path d = makeTempDir("module-findings-edits");
+        std::vector<fake::Request> revisions;
+        fake::Engine engine([&](const fake::Request& r, int) {
+            if (r.all().contains("# Target Module: ")) {
+                if (!r.all().contains("# Plan Review Findings"))
+                    return fake::Reply{about(r, "app.alpha") ? cards("app-alpha", "dev-app-alpha", "[]", "alpha(n) returns \\\"n + 1\\\". It keeps no state.") : cards("app-beta", "dev-app-beta", "[]", "beta(n) returns n * 2")};
+                revisions.push_back(r);
+                if (revisions.size() == 1) return fake::Reply{"REPLACE | dev-app-alpha | returns n plus one | returns metres\nREPLACE | dev-app-alpha | f(1) is 2 | f(1) is 2 metres\n"};
+                return fake::Reply{"REPLACE | dev-app-alpha | returns \\\"n + 1\\\" | returns \\\"n + 1\\\" metres\nREPLACE | src/app-alpha.js | not implemented | not written\n"};
+            }
+            return fake::Reply{r.all().contains("- F1 [") ? "PRIOR | F1 | resolved | metres\nVERDICT: accept\n" : "FINDING | domain | dev-app-alpha | blocking | the unit is not stated\nVERDICT: revise\n"};
+        });
+        engine.census = false;
+        auto a = args(d, engine);
+        a.insert(a.end(), {"--plan-review", "--findings", "revise=edits"});
+        CHECK_EQ(runLlmPlanner(a), 0);
+        CHECK_EQ(revisions.size(), std::size_t{2});
+        CHECK(!revisions.empty() && revisions[0].last().contains("REPLACE | <item id, or the path of a stub>") && !revisions[0].last().contains("Amend them; keep what no finding touches"));
+        CHECK(revisions.size() == 2 && revisions[1].last().contains("returns n plus one") && !revisions[1].last().contains("f(1) is 2 metres;"));
+        const auto plan = Plan::fromJson(slurp(d / "plan.json"));
+        CHECK(plan && plan->find("dev-app-alpha")->card.contract == "alpha(n) returns \"n + 1\" metres. It keeps no state.");
+        CHECK((plan && plan->find("dev-app-alpha")->card.examples == std::vector<std::string>{"f(1) is 2", "f(2) is 3", "f(0) is 1"}));   // the refused reply left nothing behind
+        CHECK(plan && std::ranges::any_of(plan->scaffold, [](const PlanFile& f) { return f.path == "src/app-alpha.js" && f.content.contains("not written"); }));
+        removeTree(d);
+    }
+    {   // `findings.review=changed`: after a round with a blocking finding the reviewer reads what changed and what is around it, and the whole plan once more before
+        // it is accepted; and `replay plan` goes on from a round of that run, in a copy, with another setting
+        const fs::path d = makeTempDir("module-findings-changed");
+        const auto script = [](const fake::Request& r) {
+            const std::string all = r.all();
+            if (all.contains("# Target Module: ")) {
+                std::string made = wideCards(r, 20);
+                if (all.contains("the unit is not stated")) made.replace(made.find("returns n."), 10, "returns m.");
+                if (all.contains("the unit is not stated")) made.replace(made.rfind("returns n."), 10, "returns m.");
+                return fake::Reply{made};
+            }
+            return fake::Reply{all.contains("- F1 [") ? "PRIOR | F1 | resolved | metres\nVERDICT: accept\n" : all.contains("returns m.") ? "VERDICT: accept\n"
+                                                      : "FINDING | domain | dev-app-left-part1 | blocking | the unit is not stated\nVERDICT: revise\n"};
+        };
+        fake::Engine engine([&](const fake::Request& r, int) { return script(r); });
+        engine.census = false;
+        auto a = args(d, engine);
+        recorded::put(d / "design.md", wideDesign(6));
+        a.insert(a.end(), {"--plan-review", "--findings", "review=changed"});
+        CHECK_EQ(runLlmPlanner(a), 0);
+        std::vector<std::string> read;
+        for (const auto& r : engine.requests())
+            if (!r.all().contains("# Target Module: ")) read.push_back(r.all());
+        CHECK_EQ(read.size(), std::size_t{3});
+        if (read.size() == 3) {
+            CHECK(!read[0].contains("This Review Is Of What Changed") && read[1].contains("This Review Is Of What Changed") && !read[2].contains("This Review Is Of What Changed"));
+            CHECK(!read[1].contains("- dev-app-left-part1 | ") && read[1].contains("- dev-app-left-part0 | ") && !read[2].contains("- dev-app-left-part0 | ") && read[1].size() < read[2].size());
+        }
+        CHECK(slurp(d / "plan-review.json").contains("\"changed\":["));
+
+        const std::string segment = slurp(d / "store" / "segments" / "findings-plan.ndjson"), was = slurp(d / "plan.json"), review = slurp(d / "plan-review.json");
+        PlanReplayOptions o;
+        o.dir = d;
+        o.out = d.parent_path() / (d.filename().string() + "-arm");
+        o.rounds = 2;
+        CHECK_EQ(replayPlan(o), 0);
+        const std::size_t before = 6 + 3;
+        const auto all = engine.requests();
+        CHECK_EQ(all.size(), before + 1 + 2);   // the run: six authors, a revision and three reviews; the arm: the revision again and one review of the whole plan
+        CHECK(!all.back().all().contains("This Review Is Of What Changed") && all.back().all().contains("- F1 ["));
+        CHECK(slurp(o.out / "plan.json").contains("returns m.") && !slurp(o.out / "plan-review.json").contains("\"changed\""));
+        CHECK(slurp(d / "store" / "segments" / "findings-plan.ndjson") == segment && slurp(d / "plan.json") == was && slurp(d / "plan-review.json") == review);
+        CHECK_EQ(replayPlan(o), 2);   // the arm is there already
+        o.out = d.parent_path() / (d.filename().string() + "-none");
+        o.after = 7;
+        CHECK(replayPlan(o) == 2 && !fs::exists(o.out));
+        removeTree(d.parent_path() / (d.filename().string() + "-arm"));
+        removeTree(d);
+    }
 #ifndef _WIN32
     {   // a planning job killed after any entry of the desk and run again ends as one that was not: the same plan, and the same standing of every finding
         const auto script = [](const fake::Request& r) {
@@ -426,13 +613,14 @@ int main()
         };
         struct Ending { int code = -1; std::string plan, brief; std::vector<std::string> findings; std::size_t entries = 0; };
         // Runs the planner in a child that stops at the `last`th entry (0: never), then once more here if it did.
-        const auto run = [&](std::size_t last) {
+        const auto run = [&](std::size_t last, const std::function<fake::Reply(const fake::Request&)>& script, const std::vector<std::string>& more) {
             const fs::path d = makeTempDir("module-findings-killed");
             fake::Engine engine([&](const fake::Request& r, int) { return script(r); });
             engine.census = false;
             auto a = args(d, engine);
             recorded::put(d / "design-brief.md", "Kit: web/app@1\n\nThey are whole numbers.\n");
             a.push_back("--plan-review");
+            a.insert(a.end(), more.begin(), more.end());
             Ending out;
             if (last > 0) {
                 std::fflush(nullptr);
@@ -461,11 +649,11 @@ int main()
             removeTree(d);
             return out;
         };
-        const Ending whole = run(0);
+        const Ending whole = run(0, script, {});
         CHECK_EQ(whole.code, 0);
         CHECK(whole.findings.size() == 4 && whole.entries >= 14 && whole.plan.contains("dev-app-gamma") && whole.plan.contains("n + 1 metres") && whole.brief.contains("They are numbers."));
         for (std::size_t last = 1; last <= whole.entries; ++last) {
-            const Ending resumed = run(last);
+            const Ending resumed = run(last, script, {});
             CHECK_EQ(resumed.code, 0);
             CHECK_EQ(resumed.plan, whole.plan);
             CHECK_EQ(resumed.brief, whole.brief);
@@ -473,6 +661,17 @@ int main()
             for (std::size_t i = 0; i < resumed.findings.size() && resumed.findings != whole.findings; ++i)
                 std::println("killed at entry {}: {}\n  against {}", last, resumed.findings[i], i < whole.findings.size() ? whole.findings[i] : "none");
             CHECK_EQ(resumed.entries, whole.entries - last);
+        }
+        // the same of a plan that is accepted with a finding carried
+        const auto trading = [](const fake::Request& r) { return tradingReview(r, "the sign of zero is not said. Fix: say it"); };
+        const std::vector<std::string> carries{"--findings", "carry=localised"};
+        const Ending carried = run(0, trading, carries);
+        CHECK(carried.code == 0 && carried.findings.size() == 2 && carried.findings[1].contains("/carry/F2"));
+        for (std::size_t last = 1; last <= carried.entries; ++last) {
+            const Ending resumed = run(last, trading, carries);
+            CHECK_EQ(resumed.code, 0);
+            CHECK_EQ(resumed.plan, carried.plan);
+            CHECK_EQ(resumed.findings, carried.findings);
         }
     }
 #endif

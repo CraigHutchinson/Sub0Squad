@@ -1,0 +1,1 @@
+Your edits were refused: @@error@@. Your cards are as they were: reply again with every edit you make. Quote the old words exactly as they stand in the cards, or give a field whole in the JSON object.

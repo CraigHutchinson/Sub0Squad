@@ -1,4 +1,5 @@
 #include "sub0squad/plan_checks.hpp"
+#include "sub0squad/division.hpp"
 #include "code_names.hpp"
 #include "file_util.hpp"
 #include "model_rows.hpp"
@@ -614,6 +615,9 @@ std::string UnmetCall::toText() const
     if (!owner.empty())
         return "`" + item + "` reads `" + module + "." + name + "`, and the card of `" + owner + "`, which writes `" + module +
                "`, says no `" + name + "`: state it there (name, value and unit), or use the name its contract declares.";
+    if (bare)
+        return "`" + item + "` calls `" + name + "()` by its bare name, and only `" + module + "`, which it does not depend on, exports one: say in the contract where it comes from "
+               "(the import, or the object that holds it), or use a function of its own.";
     return "`" + item + "` calls `" + module + "." + name + "()`, which no item it depends on exports: use the name and arguments the module's contract declares, or add it to that contract (and the dependency).";
 }
 
@@ -744,6 +748,11 @@ std::vector<UnmetCall> unmetCalls(const Plan& plan)
     std::set<std::string> existing;   // what the product being built on already defines
     for (const auto& f : plan.base)
         if (f.path.starts_with("src/")) existing.merge(contractNames(f.content).declared);
+    std::map<std::string, std::set<std::string>> exporters;   // a function -> the items whose stubs export it
+    for (const auto& it : plan.items)
+        for (const PlanFile& file : plan.scaffold)
+            if (writesCode(workOf(it)) && std::ranges::contains(it.files, file.path))
+                for (const std::string& name : exportsOfModule(file.content).named) exporters[name].insert(it.id);
     std::vector<UnmetCall> out;
     for (const auto& it : plan.items) {
         if (workOf(it) == Work::tests) continue;
@@ -760,6 +769,18 @@ std::vector<UnmetCall> unmetCalls(const Plan& plan)
         have.insert(existing.begin(), existing.end());
         for (const auto& [module, name] : names[it.id].called)
             if (modules.contains(module) && !common.contains(name) && !have.contains(name) && !(kit && kitDefines(*kit, name))) out.push_back({it.id, module, name});
+        const auto its = [&](const std::string& name) {   // defined or imported in its own stub. That the card also calls it on what holds it (`parts.ai.isPressure`) does not excuse the bare call
+            return std::ranges::any_of(plan.scaffold, [&](const PlanFile& file) { return std::ranges::contains(it.files, file.path) && file.content.contains(name); });
+        };
+        for (const std::string& name : names[it.id].declared) {   // only what an item depends on itself is in its card: a dependency of a dependency does not say it
+            const auto by = exporters.find(name);
+            if (by == exporters.end() || by->second.size() != 1 || *by->second.begin() == it.id || std::ranges::contains(it.deps, *by->second.begin()) || common.contains(name) || existing.contains(name) || its(name)) continue;
+            const WorkItem& other = *byId[*by->second.begin()];
+            std::string slug = other.id.substr(other.id.find('-') + 1), dotted = slug;   // "calls unlockAudio() from app.audio"
+            std::ranges::replace(dotted, '-', '.');
+            const bool said = it.card.contract.contains(slug) || it.card.contract.contains(dotted) || std::ranges::any_of(other.files, [&](const std::string& file) { return it.card.contract.contains(std::filesystem::path{file}.filename().string()); });
+            if (!said) out.push_back({.item = it.id, .module = other.id, .name = name, .bare = true});
+        }
     }
     for (UnmetCall& read : unsaidFields(plan)) out.push_back(std::move(read));
     return out;
@@ -1472,9 +1493,6 @@ bool sameTopic(const std::set<std::string>& a, const std::set<std::string>& b)
     return shared >= 2 && shared * 2 >= std::min(a.size(), b.size()) && shared * 3 >= std::max(a.size(), b.size());
 }
 
-namespace {
-
-/// Whether the card of item `id` holds the words `quoted`.
 bool cardSays(const Plan& plan, const std::string& id, std::string_view quoted)
 {
     const WorkItem* item = plan.find(id);
@@ -1485,7 +1503,6 @@ bool cardSays(const Plan& plan, const std::string& id, std::string_view quoted)
            std::ranges::any_of(card.examples, holds);
 }
 
-/// What a finding quotes, in backticks or double quotes.
 std::set<std::string> quotesIn(const std::string& text)
 {
     std::set<std::string> quotes;
@@ -1498,8 +1515,6 @@ std::set<std::string> quotesIn(const std::string& text)
         }
     return quotes;
 }
-
-}  // namespace
 
 bool standsIn(const PlanFinding& finding, const Plan& judged, const Plan& earlier)
 {

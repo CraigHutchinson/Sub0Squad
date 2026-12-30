@@ -199,13 +199,13 @@ PlanReviewer::PlanReviewer(PlanningRun& run, PlanPublisher& publisher, int& tota
     left_ = run_.takenUp.more > 0 ? run_.takenUp.more : std::max(run_.maxPlanReviews - asked, pending ? 0 : 1);
 }
 
-std::expected<std::vector<ReviewPart>, std::string> PlanReviewer::partsOf(const Plan& plan, const std::vector<PlanFinding>& open, int round)
+std::expected<std::vector<ReviewPart>, std::string> PlanReviewer::partsOf(const Plan& plan, const std::vector<PlanFinding>& open, int round, const std::set<std::string>& only)
 {
     auto parts = reviewParts(plan, run_.designDocText, &open, true, [&](const Plan& part, const std::string& design, const std::vector<PlanFinding>* prior, const std::string& closing) {
         return planReviewRequest({.request = run_.request, .plan = part, .whole = &plan, .designDoc = design, .designBrief = run_.designBriefText, .briefLast = style_.briefLast,
                                   .priorOpen = prior, .disputes = findings_.disputes()},
                                  run_.reviewEngineBase, style_.system, run_.dir, round, closing + style_.closing);
-    });
+    }, only, run_.policy.smallParts());
     if (!parts) std::println(stderr, "llm-planner: plan-review: {}: nothing is sent", parts.error());
     else {
         for (const ReviewPart& part : *parts) recordCompose(run_.dir, part.text);
@@ -266,7 +266,7 @@ void PlanReviewer::record(PlanReviewRound& round)
         if (!f.outcome.empty()) std::println(stderr, "llm-planner: plan-review round {}: {}", round.round, f.outcome);
 }
 
-PlanReviewer::Outcome PlanReviewer::review(const Plan& plan, ReviewStage stage)
+PlanReviewer::Outcome PlanReviewer::review(const Plan& plan, ReviewStage stage, const std::set<std::string>& only)
 {
     EngineProfile engine = run_.reviewEngineBase;
     engine.thinking = true;   // a trace needs to reason before it judges
@@ -276,7 +276,8 @@ PlanReviewer::Outcome PlanReviewer::review(const Plan& plan, ReviewStage stage)
         const int round = ++lastRound_;
         --left_;
         const std::vector<PlanFinding> open = findings_.open();
-        const auto parts = partsOf(plan, open, round);
+        const std::set<std::string> read = left_ > 0 ? only : std::set<std::string>{};   // the last one allowed reads the whole plan, a second try too
+        const auto parts = partsOf(plan, open, round, read);
         if (!parts) break;
         ++totalCalls_;
         const std::string of = std::to_string(round);
@@ -293,7 +294,7 @@ PlanReviewer::Outcome PlanReviewer::review(const Plan& plan, ReviewStage stage)
         writeFile(run_.dir / ("plan-trace-r" + of + ".md"), judged.raw + "\n");   // what was traced, for whoever checks the review
         PlanReply& said = judged.said;
         PlanReviewRound rr{.round = round, .turn = totalCalls_, .verdict = said.verdict, .raw = judged.raw, .stage = stage, .planKey = publisher_.planKey,
-                           .briefKey = latestKey(run_.dir, artefact::designBrief), .designKey = latestKey(run_.dir, artefact::design), .whole = said.whole};
+                           .briefKey = latestKey(run_.dir, artefact::designBrief), .designKey = latestKey(run_.dir, artefact::design), .changed = {read.begin(), read.end()}, .whole = said.whole};
         for (const PlanFinding& f : open) rr.asked.push_back(f.id);
         if (said.verdict != "none") rr.alone = askAlone(said, rr.asked, plan, engine, round);
         rr.findings = std::move(said.findings);
@@ -337,6 +338,7 @@ struct Progress
     int last = 0, rounds = 0;
     std::size_t blocking = 0, stopping = 0, stoppingBefore = 0;
     bool whole = true;
+    bool partial = false;         ///< the last round read only what had changed
 
     [[nodiscard]] bool clean() const { return bestAt > 0 && fewest == 0; }
 
@@ -347,8 +349,9 @@ struct Progress
         blocking = static_cast<std::size_t>(std::ranges::count_if(round.findings, &PlanFinding::stops));
         for (const PlanFinding& f : round.findings)
             if (f.needsWork()) signature += f.category + "|" + f.item + "|" + f.severity + "\n";
-        // A review that was not whole clears nothing: a plan it found nothing blocking in counts as one with something left.
-        stopping = round.whole ? blocking : std::max<std::size_t>(blocking, 1);
+        // A review that was not whole, or not of the whole plan, clears nothing: a plan it found nothing blocking in counts as one with something left.
+        partial = !round.changed.empty();
+        stopping = round.whole && !partial ? blocking : std::max<std::size_t>(blocking, 1);
         whole = round.whole;
         verdict = round.verdict;
         last = round.round;
@@ -391,7 +394,7 @@ public:
     PlanHeld rounds()
     {
         PlanHeld held = converge(ReviewStage::review, {});
-        if (!held.why.empty() || !run_.planPolishEnabled) return held;
+        if (!held.why.empty() || held.carries || !run_.planPolishEnabled) return held;   // polish is for a plan with nothing blocking in it
         const auto polishes = of(ReviewStage::polish);
         Before before{plan_, publisher_.planKey, {run_.designBriefText, run_.designDocText}, reviewer_.lastRound()};
         if (!polishes.empty()) {
@@ -436,7 +439,14 @@ private:
 
     PlanHeld converge(ReviewStage stage, std::optional<Before> before);
     bool finished(const Progress& p, ReviewStage stage) const;
-    bool revise(const Progress& p, const Plan& judged, ReviewStage stage);
+    bool standstill(const Progress& p) const;
+    /// What the next review reads: what changed since the last, where the process says so and that one found something blocking; empty: the whole plan.
+    std::set<std::string> scopeOf(const Progress& p, ReviewStage stage) const;
+    bool revise(const Progress& p, const Plan& judged, ReviewStage stage, bool everything = false);
+    /// Whether every blocking finding left is one module's to put right by itself, and so may be carried once its author has answered.
+    bool localised() const;
+    /// Asks the authors of what is left once more, then accepts the plan with it. False when it may not be carried after all; the plan is then as they revised it.
+    bool carryRest(const Progress& p, ReviewStage stage);
     struct Added { std::map<std::string, std::size_t> modules; Notes notes; };   ///< by finding, the module made for it; and who writes because of it
     Added addUnowned(const PlanReviewRound& round, const Plan& judged);
     void settle(const std::vector<PlanFinding>& disputed, int round);
@@ -464,16 +474,23 @@ private:
 bool ModuleReview::finished(const Progress& p, ReviewStage stage) const
 {
     if (reviewer_.left() <= 0) return true;
+    if (p.partial) return false;   // the whole plan is read once more before it is taken or held
     // The cards such findings name are revised and reviewed again while fewer are left each time.
     if (stage == ReviewStage::polished) return p.stopping == 0 || (p.rounds > 1 && p.stopping >= p.stoppingBefore);
     if (p.verdict != "revise") return true;
     // Nothing blocking was left and one round of revision for the rest has been had: further rounds mostly rewrite sound cards and bring blockers back.
     if (p.clean() && p.last > p.bestAt) return true;
-    if (run_.takenUp.more > 0) return false;   // rounds given on request: neither a repeat nor a standstill ends them
+    return run_.takenUp.more <= 0 && standstill(p);   // rounds given on request: neither a repeat nor a standstill ends them
+}
+
+bool ModuleReview::standstill(const Progress& p) const
+{
     if (!p.signature.empty() && p.signature == p.before) {
         std::println(stderr, "llm-planner: plan-review stagnated at round {}", p.last);
         return true;
     }
+    if (run_.policy.carries()) return false;   // `churned` says when to stop, and what is left is carried where it can be
+    // The counts of the arm `findings.carry=none`, as it was measured. They go with that arm (docs/architecture/findings-desk.md, experiment B).
     if (p.sinceBest >= 4) {
         std::println(stderr, "llm-planner: plan-review: no fewer blocking findings in four rounds (fewest {} at round {})", p.fewest, p.bestAt);
         return true;
@@ -483,6 +500,27 @@ bool ModuleReview::finished(const Progress& p, ReviewStage stage) const
         return true;
     }
     return false;
+}
+
+std::set<std::string> ModuleReview::scopeOf(const Progress& p, ReviewStage stage) const
+{
+    // The last review allowed is of the whole plan, and so is the one after a partial round that stood still: nothing else can end the rounds.
+    if (!run_.policy.changedOnly() || stage != ReviewStage::review || p.rounds == 0 || p.blocking == 0 || reviewer_.left() <= 1 || (p.partial && standstill(p))) return {};
+    std::vector<std::string> named;
+    for (const PlanFinding& f : findings_.open()) std::ranges::move(findings_.modulesOf(f), std::back_inserter(named));
+    return modulesToReview(p.reviewed, plan_, named);
+}
+
+bool ModuleReview::localised() const
+{
+    const std::vector<PlanFinding> left = findings_.stopping();
+    return std::ranges::all_of(left, [&](const PlanFinding& f) { return findings_.localised(f); }) && (!left.empty() || !findings_.carried().empty());
+}
+
+bool ModuleReview::carryRest(const Progress& p, ReviewStage stage)
+{
+    (void)revise(p, p.reviewed, stage, true);   // of the major ones too: what nobody was asked of cannot be carried
+    return localised() && findings_.carry(p.last, findings_.stopping(), publisher_.planKey);
 }
 
 ModuleReview::Added ModuleReview::addUnowned(const PlanReviewRound& round, const Plan& judged)
@@ -577,12 +615,13 @@ std::vector<ModuleRevision> ModuleReview::rewrite(Notes notes, const Plan& judge
     return out;
 }
 
-bool ModuleReview::revise(const Progress& p, const Plan& judged, ReviewStage stage)
+bool ModuleReview::revise(const Progress& p, const Plan& judged, ReviewStage stage, bool everything)
 {
     const PlanReviewRound& round = run_.planReviewRounds.back();
     // Once down to the final few blockers after initial broad rounds, stop rewriting sound modules for minor/major findings
     // (which breeds fresh cross-module contradictions and prevents convergence); the dedicated polish pass handles them once blockers reach 0.
-    const bool blockerFocus = round.judged() && p.blocking > 0 && ((p.rounds >= 4 && p.blocking <= 2) || p.sinceBest >= 2);
+    const bool blockerFocus = round.judged() && p.blocking > 0 && !everything &&
+                              (run_.policy.carries() ? p.rounds > 1 && findings_.churned(p.last) : (p.rounds >= 4 && p.blocking <= 2) || p.sinceBest >= 2);
     if (blockerFocus && stage == ReviewStage::review)
         std::println(stderr, "llm-planner: plan-review round {}: focusing revisions on {} blocking finding(s) to converge", round.round, p.blocking);
     const bool stopping = blockerFocus || stage == ReviewStage::polished;
@@ -636,7 +675,7 @@ PlanHeld ModuleReview::converge(ReviewStage stage, std::optional<Before> before)
     for (;;) {
         findings_.now(plan_, ids());
         if (!std::exchange(pending, false)) {
-            const PlanReviewer::Outcome outcome = reviewer_.review(plan_, stage);
+            const PlanReviewer::Outcome outcome = reviewer_.review(plan_, stage, scopeOf(p, stage));
             if (!outcome.judged) {
                 // Twice running it judged nothing: the plan is revised once more to what is still open and what those replies found, when an earlier round
                 // judged; else it is held. A plan with nothing blocking stands: there is nothing to hold.
@@ -652,12 +691,19 @@ PlanHeld ModuleReview::converge(ReviewStage stage, std::optional<Before> before)
             p.note(run_.planReviewRounds.back(), plan_);
         }
         if (p.stopping == 0) modules_.cleared(p.reviewed);
-        if (finished(p, stage)) {
+        const bool over = finished(p, stage);
+        // Another round trades faults, or none is left to have: what one module can put right by itself goes on with the plan.
+        if (run_.policy.carries() && stage == ReviewStage::review && p.blocking > 0 && p.whole && !p.partial && !p.clean() &&
+            (over || (p.rounds > 1 && findings_.churned(p.last))) && localised()) {
+            if (carryRest(p, stage)) return {.carries = true};
+            if (!over) continue;   // it was revised to what was left: the reviewer looks at that
+        }
+        if (over) {
             if (plan_.toJson() != p.reviewed.toJson()) goBack(p.reviewed);   // what a job that was stopped after this review went on to do is done again
             break;
         }
         const Plan of = p.reviewed;
-        if (!revise(p, of, stage)) break;
+        if (!revise(p, of, stage) && !p.partial) break;
     }
     if (unreviewed) {
         held = {refused ? "want of a review: the provider refused it, so the plan was not reviewed" : "want of a review: the plan as it stands was not reviewed", false};
@@ -758,8 +804,11 @@ PlanHeld reviewModulePlan(PlanningRun& run, ModuleSet& modules, PlanPublisher& p
     if (!run.planReviewEnabled) return held;
     beginReview(run);
     held = ModuleReview{run, modules, publisher, plan}.rounds();
+    if (held.why.empty() && run.policy.carries() && !run.planReviewRounds.empty()) run.findings.carryMajors(run.planReviewRounds.back().round, publisher.planKey);
+    for (const PlanFinding& f : run.findings.carried()) std::println(stderr, "llm-planner: plan-review: carried into the work: {}: {}", f.item, f.told());
     std::vector<std::string> said;
     for (const PlanFinding& f : run.findings.open()) said.push_back("[plan-review] open " + f.severity + " finding on " + f.item + ": " + f.told());
+    for (const PlanFinding& f : run.findings.carried()) said.push_back("[plan-review] carried into the work: " + f.item + ": " + f.told());
     if (!said.empty()) run.problemsByTurn.push_back(std::move(said));
     return held;
 }
@@ -817,6 +866,14 @@ void beginReview(PlanningRun& run)
     facts["briefKey"] = latestKey(run.dir, artefact::designBrief);
     facts["designKey"] = latestKey(run.dir, artefact::design);
     facts["reviewKey"] = latestKey(run.dir, artefact::planReview);
+    json::Writer w;   // what it was asked with, so that the review can be gone through again with a setting changed (plan_replay.hpp)
+    w.beginArray();
+    for (std::size_t i = 0; i < run.args.size(); ++i) {
+        if (run.args[i] == "--workflow-dir") { ++i; continue; }
+        w.str(withoutMachinePaths(run.args[i], run.dir));
+    }
+    w.endArray();
+    facts[kReviewArgs] = w.take();
     if (const auto begun = run.findings.desk().begin(std::move(facts)); !begun) std::println(stderr, "llm-planner: findings: {}", begun.error());
 }
 

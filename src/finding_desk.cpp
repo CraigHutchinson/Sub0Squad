@@ -175,42 +175,64 @@ FindingSession sessionFrom(std::string_view text)
 
 void onFindingEntry(std::function<void(const std::string& key)> told) { entryTold() = std::move(told); }
 
-FindingDesk::FindingDesk(const std::filesystem::path& workflowDir, std::string_view writer)
-{
-    const std::string name = "findings-" + std::string{writer};
-    writer_ = std::make_unique<RunStoreWriter>(RunStoreWriter::segmentPath(workflowDir / "store", name), workflowDir.filename().string(), name);
-}
-
 std::expected<FindingDesk, std::string> FindingDesk::open(const std::filesystem::path& workflowDir, std::string_view writer)
 {
-    FindingDesk desk{workflowDir, writer};
+    FindingDesk desk;
+    const std::string name = "findings-" + std::string{writer};
+    desk.writer_ = std::make_unique<RunStoreWriter>(RunStoreWriter::segmentPath(workflowDir / "store", name), workflowDir.filename().string(), name);
+    if (auto folded = desk.fold(desk.writer_->store()); !folded) return std::unexpected(folded.error());
+    return desk;
+}
+
+std::expected<FindingDesk, std::string> FindingDesk::read(const std::filesystem::path& workflowDir, std::string_view writer)
+{
+    FindingDesk desk;
+    const std::filesystem::path segment = RunStoreWriter::segmentPath(workflowDir / "store", "findings-" + std::string{writer});
+    if (std::error_code ec; !std::filesystem::exists(segment, ec)) return desk;
+    if (auto folded = desk.fold(loadRunStoreFiles({segment}).store); !folded) return std::unexpected(folded.error());
+    return desk;
+}
+
+std::expected<std::vector<FindingRecord>, std::string> carriedBy(const std::filesystem::path& workflowDir, std::string_view node)
+{
+    std::vector<FindingRecord> out;
+    const auto desk = FindingDesk::read(workflowDir, "plan");
+    if (!desk) return std::unexpected(desk.error());
+    for (const FindingRecord& record : desk->all())
+        if (isOpen(record) && record.carriedBy && (record.carriedBy->node == node || node.starts_with(record.carriedBy->node + "."))) out.push_back(record);
+    return out;
+}
+
+std::expected<void, std::string> FindingDesk::fold(const sub0canvas::Store& store)
+{
     sub0canvas::Query query;
     query.layers.insert(kFindingsLayer);
     std::vector<StoredEntry> entries;
-    for (const auto* item : desk.writer_->store().items(query)) {
+    for (const auto* item : store.items(query)) {
         try {
             if (item->item.kind == "session") {
-                if (FindingSession session = sessionFrom(item->data); session.number > desk.session_.number) desk.session_ = std::move(session);
+                if (FindingSession session = sessionFrom(item->data); session.number > session_.number) session_ = std::move(session);
             } else entries.push_back(entryFrom(item->data));
         } catch (const std::exception& e) { return std::unexpected(std::format("the finding entry '{}' cannot be read: {}", item->item.key, e.what())); }
     }
     std::ranges::sort(entries, {}, [](const StoredEntry& e) { return e.entry.at; });
     for (StoredEntry& stored : entries) {
-        desk.at_ = std::max(desk.at_, stored.entry.at);
+        at_ = std::max(at_, stored.entry.at);
         if (int number = 0; stored.entry.event == FindingEvent::raise) {
             const std::string& key = stored.entry.key;
-            if (const auto [end, ec] = std::from_chars(key.data(), key.data() + key.size(), number); ec == std::errc{} && end == key.data() + key.size()) desk.lastId_ = std::max(desk.lastId_, number);
+            if (const auto [end, ec] = std::from_chars(key.data(), key.data() + key.size(), number); ec == std::errc{} && end == key.data() + key.size()) lastId_ = std::max(lastId_, number);
         }
-        if (stored.session != desk.session_.number) continue;
-        desk.byCause_[stored.cause] = stored.entry.key;
-        desk.causes_[stored.entry.key] = stored.cause;
-        (void)desk.register_.add(std::move(stored.entry));
+        if (stored.session != session_.number) continue;
+        byCause_[stored.cause] = stored.entry.key;
+        causes_[stored.entry.key] = stored.cause;
+        (void)register_.add(std::move(stored.entry));
     }
-    return desk;
+    return {};
 }
 
 std::expected<void, std::string> FindingDesk::writeSession()
 {
+    if (!writer_) return std::unexpected("this desk is only read");
     json::Writer w;
     w.beginObject().kv("schema", kSessionSchema).kv("session", session_.number).kv("outcome", session_.outcome).key("facts").beginObject();
     for (const auto& [name, value] : session_.facts) w.kv(name, value);
@@ -246,6 +268,7 @@ std::expected<void, std::string> FindingDesk::conclude(std::string outcome)
 
 std::expected<void, std::string> FindingDesk::write(const FindingEntry& entry, const std::string& cause)
 {
+    if (!writer_) return std::unexpected("this desk is only read");
     sub0canvas::ItemInput in;
     const std::string of = entry.event == FindingEvent::raise ? toString(entry.by) : entry.to ? toString(entry.by) + " to " + toString(*entry.to) : toString(entry.by);
     in.item = {kFindingsLayer, 0, std::string{toString(entry.event)}, std::format("{}: {}", toString(entry.event), of), entry.text, {}, std::format("finding/{}", entry.key)};

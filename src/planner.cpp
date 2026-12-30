@@ -319,6 +319,8 @@ static int llmPlanner(const std::vector<std::string>& args)
     }
     auto engine = EngineProfile::parse(jobArg(args, "engine"));
     if (!engine) { std::println(stderr, "llm-planner: {}", engine.error()); return 64; }
+    const auto policy = FindingPolicy::fromArg(jobArg(args, "findings"));   // the process's `findings` block: what is not at its default
+    if (!policy) { std::println(stderr, "llm-planner: --findings: {}", policy.error()); return 64; }
     agent::ModelCalls model(dir, "planner");
     const fs::path& storeDir = model.storeDir();
     RunStoreWriter* const runStore = model.store();
@@ -412,6 +414,7 @@ static int llmPlanner(const std::vector<std::string>& args)
     if (!desk) { std::println(stderr, "llm-planner: findings: {}", desk.error()); return 1; }
     const bool perModule = std::ranges::contains(args, "--per-module") && std::ranges::contains(args, "--design");
     const std::map<std::string, std::string, std::less<>> reviewOf{{"path", perModule ? "modules" : "document"}, {"request", sub0canvas::contentId(user)}};
+    if (!perModule && *policy != FindingPolicy{}) std::println(stderr, "llm-planner: --findings {} is for a plan made by module; this one is one document, and is reviewed as before", policy->toArg());
     const int resumeHeld = std::atoi(jobArg(args, "resume-held", "0").c_str());   // the rounds a plan held for its findings is given on request
     if (resumeHeld > 0 && !planReviewEnabled) { std::println(stderr, "llm-planner: --resume-held needs --plan-review"); return 64; }
     const ReviewTakenUp takenUp = planReviewEnabled ? takeUpReview(*desk, dir, reviewOf, resumeHeld, planReviewRounds) : ReviewTakenUp{};
@@ -501,6 +504,7 @@ static int llmPlanner(const std::vector<std::string>& args)
                     .planPolishRounds = planPolishRounds,
                     .planPolishEnabled = planPolishEnabled,
                     .maxPlanReviews = maxPlanReviews,
+                    .policy = *policy,
                     .reviewEngineBase = reviewEngineBase,
                     .planReviewRounds = planReviewRounds,
                     .findings = findings,

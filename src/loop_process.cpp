@@ -31,18 +31,18 @@ struct Field
     std::vector<Move>* moves = nullptr;
     const char* fixed = nullptr;   ///< a text the file must hold and no parameter changes (`child.process`)
     bool settable = true;          ///< `set` and `parameterPaths` know it
-    bool omitFalse = false;         ///< optional flags keep the default process representation when off
+    const char* omitAt = nullptr;  ///< a value (`false` for a flag) that is not written: an optional setting keeps the default process representation
 };
 
 /// The fields the three kinds of object share: a builder adds one per parameter.
 struct Fields
 {
     std::vector<Field> all;
-    void flag(const char* path, bool& v, bool omitFalse = false) { all.push_back({.path = path, .b = &v, .omitFalse = omitFalse}); }
+    void flag(const char* path, bool& v, const char* omitAt = nullptr) { all.push_back({.path = path, .b = &v, .omitAt = omitAt}); }
     void num(const char* path, int& v) { all.push_back({.path = path, .i = &v}); }
     void big(const char* path, long long& v) { all.push_back({.path = path, .l = &v}); }
     void real(const char* path, double& v) { all.push_back({.path = path, .d = &v}); }
-    void text(const char* path, std::string& v) { all.push_back({.path = path, .s = &v}); }
+    void text(const char* path, std::string& v, const char* omitAt = nullptr) { all.push_back({.path = path, .s = &v, .omitAt = omitAt}); }
     void list(const char* path, std::vector<std::string>& v, bool settable = true) { all.push_back({.path = path, .list = &v, .settable = settable}); }
     void moves(const char* path, std::vector<Move>& v) { all.push_back({.path = path, .moves = &v}); }
     void fixed(const char* path, const char* v) { all.push_back({.path = path, .fixed = v, .settable = false}); }
@@ -71,7 +71,7 @@ std::vector<Field> delegateFields(DelegateParams& d)
     f.text("delegate.when", d.when);
     f.text("delegate.done", d.done);
     f.num("delegate.maxDepth", d.maxDepth);
-    f.flag("delegate.flexibleDivision", d.flexibleDivision, true);
+    f.flag("delegate.flexibleDivision", d.flexibleDivision, "false");
     return std::move(f.all);
 }
 
@@ -110,6 +110,10 @@ std::vector<Field> settingFields(LoopProcess& p)
     f.flag("stop.diminishing", p.stop.diminishing);
     f.text("acceptance.statements", p.acceptance.statements);
     f.text("acceptance.reviewer", p.acceptance.reviewer);
+    f.text("findings.revise", p.findings.revise, "cards");
+    f.text("findings.carry", p.findings.carry, "none");
+    f.text("findings.review", p.findings.review, "whole");
+    f.text("findings.parts", p.findings.parts, "full");
     f.num("wallSeconds.agentLlm", p.wall.agentLlm);
     f.num("wallSeconds.agentOther", p.wall.agentOther);
     f.num("wallSeconds.gate", p.wall.gate);
@@ -157,7 +161,7 @@ void writeFields(json::Writer& w, const std::vector<Field>& fields)
 {
     std::vector<std::string> open;   // the objects currently open, as path components
     for (const Field& f : fields) {
-        if (f.omitFalse && f.b && !*f.b) continue;
+        if (f.omitAt && (f.b ? !*f.b : f.s && *f.s == f.omitAt)) continue;
         auto parts = split(f.path);
         const std::string leafKey = parts.back();
         parts.pop_back();
@@ -320,8 +324,8 @@ std::string predicateProblem(const std::string& text, const Vocabulary& vocabula
 }
 
 /// The keys of a file. A step or the delegate block may not take one of them as its name (`set` reads the first part of a path as a step's name or a block).
-constexpr std::string_view kBlocks[] = {"delegate", "author", "critique", "decide", "budget", "stop", "acceptance", "wallSeconds", "resume", "child"};
-const std::string kTopKeys = "schema, name, version, description, root, delegate, author, critique, decide, budget, stop, acceptance, wallSeconds, resume, child";
+constexpr std::string_view kBlocks[] = {"delegate", "author", "critique", "decide", "budget", "stop", "acceptance", "findings", "wallSeconds", "resume", "child"};
+const std::string kTopKeys = "schema, name, version, description, root, delegate, author, critique, decide, budget, stop, acceptance, findings, wallSeconds, resume, child";
 bool reservedName(std::string_view n)
 {
     return n == "schema" || n == "name" || n == "version" || n == "description" || n == "root" || std::find(std::begin(kBlocks), std::end(kBlocks), n) != std::end(kBlocks);
@@ -492,6 +496,7 @@ std::string LoopProcess::validate() const
     if (const std::string bad = oneOf(acceptance.statements, {"off", "required"}, "acceptance.statements"); !bad.empty()) return bad;
     if (const std::string bad = oneOf(acceptance.reviewer, {"none", "not-author"}, "acceptance.reviewer"); !bad.empty()) return bad;
     if (acceptance.reviewer == "not-author" && !reviewed) return "acceptance.reviewer 'not-author' needs critique.reviewer 'independent': no node could ever be reviewed";
+    if (std::string bad = findings.problem(); !bad.empty()) return bad;
     // wall times
     for (const std::string& bad : {range(wall.agentLlm, 60, 604800, "wallSeconds.agentLlm"), range(wall.agentOther, 10, 3600, "wallSeconds.agentOther"), range(wall.gate, 10, 3600, "wallSeconds.gate"),
                                    range(wall.architectLlm, 60, 86400, "wallSeconds.architectLlm"), range(wall.architectOther, 10, 3600, "wallSeconds.architectOther"),

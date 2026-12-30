@@ -390,6 +390,19 @@ static void editing()
     jobsOnly.delegate.reset();
     jobsOnly.root.pop_back();
     CHECK(contains(jobsOnly.set("delegate.maxDepth", "3").error(), "no parameter"));
+    {   // the `findings` block: unwritten at its defaults, one of the words it takes, read back as written, and handed on as one argument
+        LoopProcess f = standard();
+        const std::string plain = f.toJson();
+        CHECK(!contains(plain, "\"findings\"") && f.findings.toArg().empty());
+        CHECK(contains(f.set("findings.carry", "always").error(), "must be one of none, localised") && f == standard());
+        CHECK(f.set("findings.carry", "localised") && f.set("findings.revise", "edits") && f.findings.carries() && f.findings.edits() && !f.findings.changedOnly());
+        const auto back = LoopProcess::fromJson(f.toJson());
+        CHECK(back && *back == f && contains(f.toJson(), "\"findings\":{\"revise\":\"edits\",\"carry\":\"localised\"}"));
+        const auto arg = FindingPolicy::fromArg(f.findings.toArg());
+        CHECK(f.findings.toArg() == "revise=edits,carry=localised" && arg && *arg == f.findings);
+        CHECK(!FindingPolicy::fromArg("carry") && !FindingPolicy::fromArg("carried=none") && !FindingPolicy::fromArg("review=half") && *FindingPolicy::fromArg("") == FindingPolicy{});
+        CHECK(f.set("findings.carry", "none") && f.set("findings.revise", "cards") && f.toJson() == plain);
+    }
     // parameterPaths: every settable parameter in file order, steps first; none is a list that holds commas or a constant.
     {
         const auto paths = standard().parameterPaths();
@@ -401,7 +414,7 @@ static void editing()
         const std::string json = standardJson();
         for (const auto& path : paths) {
             const bool written = contains(json, ("\"" + path.substr(path.rfind('.') + 1) + "\":").c_str());
-            CHECK(path == "delegate.flexibleDivision" ? !written : written);   // an optional disabled capability keeps the original default bytes
+            CHECK((path == "delegate.flexibleDivision" || path.starts_with("findings.")) ? !written : written);   // an optional disabled capability keeps the original default bytes
         }
     }
     // removeStep(): a step nothing reads can go; one a later predicate reads cannot (the error is the reader's); the delegate block goes by its name.
