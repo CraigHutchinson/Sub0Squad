@@ -280,22 +280,14 @@ static int llmPlanner(const std::vector<std::string>& args)
     const fs::path& storeDir = model.storeDir();
     RunStoreWriter* const runStore = model.store();
     int callSeq = 0;
-    // READ requests (the repair prompt offers them): answered from the plan document as it stands and by the one scope, and a reply that only reads is not a turn. The read allowance,
-    // a cost guard, is as many free reads as the run has turns; past it a reply that only reads is a turn like any other.
+    // READ requests (the repair prompt offers them): answered from the plan document as it stands and by the one scope. A reply that only reads is no turn while it
+    // shows something new (context_desk.hpp); one that does not is a turn like any other.
     const std::string_view discoveryRequest = std::ranges::find(args, "--kit-discovery") != args.end() ? std::string_view{request} : std::string_view{};
-    agent::ContextScope mayRead = agent::ContextScope::open(dir, nullptr, {agent::ContextRole::planner});
+    auto mayRead = agent::ContextScope::open(dir, nullptr, {agent::ContextRole::planner});
     if (!discoveryRequest.empty()) mayRead.offerCatalogue(kits);
+    agent::ContextDesk reading{std::move(mayRead), *runStore, storeDir};
     const std::size_t readRoom = windowRoom(std::max(engine->contextTokens, 4096), 4);
-    const auto appendReadAnswer = [&](const ReadRequest& read, std::string answer, std::string& accumulated, std::size_t earlier = 0) {
-        if (answer.size() + accumulated.size() + earlier <= readRoom) {
-            accumulated += answer;
-            return true;
-        }
-        accumulated += "=== " + read.path + ": read exceeds the remaining room. Use a narrower lookup or return the plan. ===\n";
-        return false;
-    };
-    int freeReads = 0;
-    bool readAllowanceSpent = false;
+    int turnsOfReads = 0;       ///< the replies of reads that were counted as turns
     std::string readAnswers;   ///< what was read since the last turn: no history is carried, so each repair prompt holds all of it
     std::vector<std::pair<int, ReplyBudget>> budgets;   ///< by turn (0: the prose step): kept in planner.json, so a cut reply can be traced to its limit
     const auto budgetFor = [&](int turn, const std::vector<ChatMessage>& asked) {
@@ -317,12 +309,12 @@ static int llmPlanner(const std::vector<std::string>& args)
         const int configured = std::atoi(jobArg(args, "slots", std::to_string(engine->maxConcurrent)).c_str());
         const int available = capacity ? std::min(configured, capacity->total) : configured;
         const std::string proseSystem = prosePlannerPrompt(std::max(1, available), kits, discoveryRequest);
+        bool spent = false;   // its last reply showed nothing new
         for (int call = 0; ; ++call) {
             const int left = wallSec - static_cast<int>(std::chrono::duration_cast<std::chrono::seconds>(std::chrono::steady_clock::now() - started).count());
             if (left <= 0) { std::println(stderr, "llm-planner: wall budget spent during the prose step"); return 1; }
             std::string prompt = user + "\nWrite the plan in prose.\n" + proseReads;
-            if (!discoveryRequest.empty() && freeReads >= maxTurns)
-                prompt += "\nThe catalogue read allowance is spent. Return the prose plan now.\n";
+            if (spent) prompt += "\nThe catalogue read allowance is spent. Return the prose plan now.\n";
             const std::vector<ChatMessage> proseMessages = {{"system", proseSystem}, {"user", std::move(prompt)}};
             const int proseBudget = budgetFor(0, proseMessages);
             const std::string key = "call/planner/a1/prose/t" + std::to_string(call);
@@ -335,10 +327,10 @@ static int llmPlanner(const std::vector<std::string>& args)
                 prose = std::move(lead->content);
                 break;
             }
-            if (freeReads >= maxTurns) { std::println(stderr, "llm-planner: catalogue read allowance spent during the prose step"); return 1; }
-            ++freeReads;
-            for (const auto& read : reads)
-                if (!appendReadAnswer(read, mayRead.find(read, {}, readRoom).text, proseReads)) break;
+            if (spent) { std::println(stderr, "llm-planner: catalogue read allowance spent during the prose step"); return 1; }
+            const agent::ContextAnswer shown = reading.answer(reads, {}, {readRoom, readRoom - std::min(readRoom, proseReads.size())}, {key, *lead});
+            spent = shown.costs;
+            proseReads += shown.text();
         }
         writeFile(dir / "planner" / "prose.md", prose + "\n");
         if (prose.size() < 200) { std::println(stderr, "llm-planner: the prose plan is too short ({} characters)", prose.size()); return 1; }
@@ -426,7 +418,7 @@ static int llmPlanner(const std::vector<std::string>& args)
             w.beginObject().kv("turn", static_cast<std::int64_t>(turn)).kv("replyTokens", static_cast<std::int64_t>(b.tokens)).kv("boundBy", b.boundBy).kv("ctx", static_cast<std::int64_t>(engine->contextTokens))
                 .kv("promptEstimate", static_cast<std::int64_t>(b.promptEstimate)).kv("margin", static_cast<std::int64_t>(b.margin)).kv("engineReply", static_cast<std::int64_t>(engine->replyTokens))
                 .kv("runMaxTokens", static_cast<std::int64_t>(maxTokensArg)).kv("reasoning", engine->reasoningBudget).endObject();
-        w.endArray().kv("reads", static_cast<std::int64_t>(freeReads)).kvBool("readAllowanceSpent", readAllowanceSpent).kvBool("prose", !prose.empty()).kv("slots", static_cast<std::int64_t>(slots)).kv("minSpeedup", minSpeedup).kv("bar", bar).kv("speedup", lastSpeedup).kvBool("barMet", barMet).kv("barWaived", barWaived).kv("lint", lintText).endObject();
+        w.endArray().kv("reads", static_cast<std::int64_t>(reading.allowance().replies - turnsOfReads)).kvBool("readAllowanceSpent", turnsOfReads > 0).kvBool("prose", !prose.empty()).kv("slots", static_cast<std::int64_t>(slots)).kv("minSpeedup", minSpeedup).kv("bar", bar).kv("speedup", lastSpeedup).kvBool("barMet", barMet).kv("barWaived", barWaived).kv("lint", lintText).endObject();
         writeFile(dir / "planner.json", w.take() + "\n");
     };
 
@@ -451,8 +443,7 @@ static int llmPlanner(const std::vector<std::string>& args)
                     .runStore = runStore,
                     .callSeq = callSeq,
                     .discoveryRequest = discoveryRequest,
-                    .freeReads = freeReads,
-                    .readAllowanceSpent = readAllowanceSpent,
+                    .turnsOfReads = turnsOfReads,
                     .readAnswers = readAnswers,
                     .proseReads = proseReads,
                     .user = user,
@@ -486,9 +477,8 @@ static int llmPlanner(const std::vector<std::string>& args)
                     .writePlanReview = writePlanReview,
                     .record = record,
                     .budgetFor = budgetFor,
-                    .mayRead = mayRead,
-                    .readRoom = readRoom,
-                    .appendReadAnswer = appendReadAnswer};
+                    .reading = reading,
+                    .readRoom = readRoom};
     return perModule && design && !design->modules.empty() ? planPerModule(run) : planAsDocument(run);
 }
 

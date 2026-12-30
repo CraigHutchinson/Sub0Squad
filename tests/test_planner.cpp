@@ -857,7 +857,7 @@ Split: write
         CHECK(!fs::exists(d / "planner" / "turn-2-read-1.txt") && !fs::exists(d / "planner" / "turn-2.txt"));
         CHECK(coverageOf(d).calls == 4 && coverageOf(d).unaccounted.empty());
     }
-    {   // Free reads are bounded (the read allowance, a cost guard: as many as the run has turns); past it a read is a turn like any reply, and it is said.
+    {   // Free reads are bounded by what they show (context_desk.hpp): the same lines are free once more, then a read is a turn like any reply, and it is said.
         const fs::path d = makeTempDir("planner-read-bound");
         auto draft = Plan::fromJson(good);
         if (draft) draft->items[0].card.examples.clear();

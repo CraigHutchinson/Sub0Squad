@@ -197,22 +197,6 @@ std::string fileView(const std::string& path, const std::string& text, const std
     return renderView(input, {focus, {}}, {0, room, {1.0, false}}).own[path];
 }
 
-bool ReadAllowance::note(const ReadRequest& request, const Found& shown)
-{
-    if (shown.from <= 0)
-        return others.insert(request.path + " " + request.symbol + " " + std::to_string(request.from) + "-" + std::to_string(request.to)).second;
-    bool fresh = false;
-    for (int line = shown.from; line <= std::max(shown.from, shown.to); ++line) fresh = lines[request.path].insert(line).second || fresh;
-    return fresh;
-}
-
-bool ReadAllowance::spend(bool showedNew)
-{
-    ++replies;
-    if (!showedNew) ++redundant;
-    return (!showedNew && redundant > 1) || replies > kReadCeiling;
-}
-
 std::string keptTarget(std::string_view path, const std::string& text, const ReadRequest& request)
 {
     if (!request.symbol.empty()) return targetExists(path, text, request.symbol) ? stableTarget(request.symbol) : std::string{};

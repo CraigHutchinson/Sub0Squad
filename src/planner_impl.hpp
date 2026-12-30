@@ -3,6 +3,7 @@
 /// What the planner's units share: the state of one planning run (planner.cpp sets it up), the two ways a plan is made (planner_modules.cpp,
 /// planner_document.cpp) and the plan review (planner_review.cpp).
 
+#include "context_desk.hpp"
 #include "model_calls.hpp"
 #include "plan_findings.hpp"
 #include "view.hpp"
@@ -71,8 +72,7 @@ struct PlanningRun
     RunStoreWriter* runStore;
     int& callSeq;
     const std::string_view discoveryRequest;
-    int& freeReads;
-    bool& readAllowanceSpent;
+    int& turnsOfReads;                     ///< the replies of reads that were counted as turns
     std::string& readAnswers;
     std::string& proseReads;
     std::string& user;
@@ -106,9 +106,8 @@ struct PlanningRun
     std::function<void(const std::string& planKey)> writePlanReview;
     std::function<void(bool, int)> record;
     std::function<int(int, const std::vector<ChatMessage>&)> budgetFor;
-    const agent::ContextScope& mayRead;     ///< what the planner may read beside the document it writes
-    const std::size_t readRoom;             ///< the characters the answers to its reads may take
-    std::function<bool(const ReadRequest&, std::string, std::string&, std::size_t)> appendReadAnswer;
+    agent::ContextDesk& reading;           ///< what the planner may read beside the document it writes, and what it has
+    const std::size_t readRoom;            ///< the characters the answers to its reads may take
 };
 
 [[nodiscard]] int planPerModule(PlanningRun& run);

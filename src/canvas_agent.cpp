@@ -4,6 +4,7 @@
 // then do the item's tests run. A rejected transaction changes nothing and says why; a commit that makes the tests worse is reverted. Reads are bounded,
 // a runaway reply is cancelled while it streams, a reply cut off at the token limit is continued by appending. Off by default (`--canvas 1`).
 #include "agent_impl.hpp"
+#include "context_desk.hpp"
 #include "file_util.hpp"
 #include "model_calls.hpp"
 #include "sub0squad/composer.hpp"
@@ -350,8 +351,8 @@ int runCanvasAttempt(const AttemptContext& a)
     long changedLines = 0;
 
     // The view (view.hpp): the project as accepted when the attempt began (its pin), this canvas over it, and what this role has read on the item before.
-    const ContextScope scope = ContextScope::open(a.dir, a.plan, {workerRole(workOf(*a.item)), a.itemId, a.attempt});
-    const ProjectTexts project = scope.view();
+    ContextDesk desk{ContextScope::open(a.dir, a.plan, {workerRole(workOf(*a.item)), a.itemId, a.attempt}), *runStore, storeDir};   // what this attempt asks to read
+    const ProjectTexts project = desk.scope().view();
     std::vector<std::string> nearest;
     for (const auto& id : a.plan->dependencyClosure(a.itemId))
         if (const WorkItem* dep = a.plan->find(id)) nearest.insert(nearest.end(), dep->files.begin(), dep->files.end());
@@ -376,7 +377,6 @@ int runCanvasAttempt(const AttemptContext& a)
         recordVerdictInStore(runStore, storeDir, a.itemId, "", a.attempt, -1, "kept reads whose code is gone were dropped: " + names);
     }
     const auto reviewed = latestFindings(a.dir, a.itemId, a.attempt);   // its findings are marked under their lines, where those lines are now
-    ReadAllowance reads;   // what this attempt has been shown, and what reading it again costs
 
     // What the loop does in several places, each said once.
     const auto writeOut = [&] {   // out/ holds exactly the canvas's current files: what the gate judges and what the attempt hands on
@@ -681,7 +681,7 @@ int runCanvasAttempt(const AttemptContext& a)
                 if (shownAnswers.find(answer) != std::string::npos) rememberVisibleLines(shownLines, read.path, answer);
             }
         }
-        for (const auto& [path, lines] : shownLines) reads.lines[path].insert(lines.begin(), lines.end());
+        for (const auto& [path, lines] : shownLines) desk.shown(path, lines);
         if (visibleRanges && partial.empty()) issuedLines = shownLines;
         const std::string user = composed.texts[1] + composed.texts[2] + evidenceSent + verdictSent + "\n" + readsSent + state + composed.texts[8];
         verdictIsRead = false;
@@ -941,20 +941,18 @@ int runCanvasAttempt(const AttemptContext& a)
 
         CanvasReply parsed = parseCanvasReply(text, {}, canvas.files(), &foldEchoes);
         const std::vector<int> issueAsks = issueLayer ? parseIssueReads(text) : std::vector<int>{};
+        if (parsed.hasEdits()) desk.unserved(parsed.reads, {modelCall.key, *reply});   // the edit stands
         if (parsed.error.empty() && !parsed.hasEdits()) {
             const bool asksToRead = !parsed.reads.empty() || !issueAsks.empty();
             if (asksToRead) {
                 // A read (docs/architecture/canvas.md (Folded views)) costs no turn while it shows lines not yet shown; one that asks only for what the
                 // worker has is answered free once, and after that costs a turn. The ceiling is a runaway guard.
-                std::string answer;
+                const ContextAnswer given = desk.answer(parsed.reads, canvas.files(), roomWithin(a.engine, a.maxTokens), {modelCall.key, *reply}, !issueAsks.empty());
+                std::string answer = given.text();
+                const std::size_t notFound = given.notFound();
+                const bool showsNew = given.fresh, costs = given.costs;
                 int readEarlier = -1;   // every region read before, on the same revision: the turn it was first read in; -1 when any region is new
-                std::size_t notFound = 0;
-                bool showsNew = !issueAsks.empty();
-                for (const auto& rq : parsed.reads) {
-                    const Found shown = scope.find(rq, canvas.files(), projectReadRoom(a.engine.contextTokens, a.maxTokens));
-                    answer += shown.text;
-                    if (!shown.found()) ++notFound;
-                    showsNew = reads.note(rq, shown) || showsNew;
+                for (const auto& [rq, shown, fresh] : given.parts) {
                     const int from = shown.from, to = shown.to;
                     if (const auto texts = currentTexts(); texts.contains(rq.path)) views.keep(rq.path, keptTarget(rq.path, texts.at(rq.path), rq));
                     if (!canvas.has(rq.path) || from <= 0) { readEarlier = -2; continue; }   // not its own file, or an outline: nothing to keep open
@@ -974,7 +972,6 @@ int runCanvasAttempt(const AttemptContext& a)
                     answer += n >= 1 && n <= static_cast<int>(issues.size()) ? layerDetail(issues[static_cast<std::size_t>(n) - 1], blockIndex, canvas.files())
                                                                              : "=== ISSUE " + std::to_string(n) + ": there is no such issue (" + std::to_string(issues.size()) + " listed) ===\n";
                 }
-                const bool costs = reads.spend(showsNew);
                 if (costs) ++spent;
                 if (handoffRead) {
                     if (!editAfterRead) verdictBeforeRead = verdict;
@@ -1131,15 +1128,15 @@ int runCanvasAttempt(const AttemptContext& a)
     events::metric("canvas.staged", static_cast<double>(staged));
     events::metric("canvas.thinking_stops", static_cast<double>(thinkingStops));
     events::metric("canvas.aborted", static_cast<double>(aborts));
-    events::metric("canvas.reads", static_cast<double>(reads.replies));
-    events::metric("canvas.redundant_reads", static_cast<double>(reads.redundant));
+    events::metric("canvas.reads", static_cast<double>(desk.allowance().replies));
+    events::metric("canvas.redundant_reads", static_cast<double>(desk.allowance().redundant));
     events::metric("canvas.changed_lines", static_cast<double>(changedLines));
     events::metric("agent.concerns", static_cast<double>(concernCount));
     events::metric("canvas.issue_reads", static_cast<double>(issueReads));
     if (decodeTps > 0) events::metric("engine.decode_tps", decodeTps);
     if (a.engine.leavesMachine()) events::metric("engine.off_machine", 1.0);
     if (prefillTps > 0) events::metric("engine.prefill_tps", prefillTps);
-    std::println("done after {} call(s): canvas, {} commit(s), {} refused, {} read(s), {} cancelled, {} reverted, self-check {}, finish={}", calls, commits, rejects, reads.replies, aborts, reverts, verified ? "passed" : "not passed", lastFinish);
+    std::println("done after {} call(s): canvas, {} commit(s), {} refused, {} read(s), {} cancelled, {} reverted, self-check {}, finish={}", calls, commits, rejects, desk.allowance().replies, aborts, reverts, verified ? "passed" : "not passed", lastFinish);
     if (!haveFiles && !a.baselineFiles.empty()) haveFiles = writeOut();   // nothing was committed: the earlier draft stands, the best there is to hand on
     events::metric("tokens.work", haveFiles ? deliverableTokens(a.engine, out, totOut) : 0.0);   // the ledger's work ratio
     {
@@ -1148,7 +1145,7 @@ int runCanvasAttempt(const AttemptContext& a)
         m << "{\"treatment\":\"" << a.treatment << "\",\"stance\":\"" << a.stance << "\",\"concerns\":" << concernCount << ",\"engine\":\"" << a.engine.name << "\",\"offMachine\":" << (a.engine.leavesMachine() ? "true" : "false") << ",\"tokensIn\":" << totIn << ",\"tokensOut\":" << totOut << ",\"turns\":" << calls << ",\"issueLayer\":" << (issueLayer ? "true" : "false") << ",\"issueMode\":" << issueMode
           << ",\"issueInline\":" << inlineIssues << ",\"storeEvents\":" << (runStore ? runStore->store().eventCount() : 0) << ",\"layerShown\":" << layerShown << ",\"layerPassed\":" << layerPassed << ",\"issueReads\":" << issueReads
           << ",\"selfcheck\":" << (verified ? "true" : "false") << ",\"seconds\":" << secs
-          << ",\"canvas\":{\"commits\":" << commits << ",\"refused\":" << rejects << ",\"reads\":" << reads.replies << ",\"redundantReads\":" << reads.redundant << ",\"aborted\":" << aborts << ",\"continued\":" << continuations << ",\"prefilled\":" << prefilled
+          << ",\"canvas\":{\"commits\":" << commits << ",\"refused\":" << rejects << ",\"reads\":" << desk.allowance().replies << ",\"redundantReads\":" << desk.allowance().redundant << ",\"aborted\":" << aborts << ",\"continued\":" << continuations << ",\"prefilled\":" << prefilled
           << ",\"reverted\":" << reverts << ",\"restructuredAt\":" << restructuredAt << ",\"staged\":" << staged << ",\"thinkingStops\":" << thinkingStops << ",\"changedLines\":" << changedLines << ",\"fileLines\":" << fileLines << "}}";
         (void)writeFile(attemptDir / "agent.json", m.str());
     }

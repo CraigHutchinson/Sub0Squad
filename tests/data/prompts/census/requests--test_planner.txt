@@ -2412,8 +2412,6 @@ files:
   instrument tests/helpers/main.cpp
 
 Write the plan.
-The read allowance is spent. Return the plan or requested edits now.
-
 === MESSAGE user ===
 Request: write a word counting library in C++
 
@@ -2456,8 +2454,6 @@ files:
   instrument tests/helpers/app.hpp
   instrument tests/helpers/check.hpp
   instrument tests/helpers/main.cpp
-
-The catalogue read allowance is spent. Return the prose plan now.
 
 === MESSAGE user ===
 Request: write a word counting library in C++
@@ -2514,8 +2510,6 @@ files:
   instrument tests/helpers/app.hpp
   instrument tests/helpers/check.hpp
   instrument tests/helpers/main.cpp
-
-The read allowance is spent. Return the plan or requested edits now.
 
 === MESSAGE user ===
 Request: write a word counting library in C++

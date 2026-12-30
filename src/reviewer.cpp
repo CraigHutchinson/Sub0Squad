@@ -2,6 +2,7 @@
 // author said. What it reads is listed in `reviewPrompt` and nowhere else: the author's conversation, replies and reasoning are not among them, which a test asserts by
 // content. The mock version is `mock-reviewer` (sandbox.cpp).
 #include "job_args.hpp"
+#include "context_desk.hpp"
 #include "agent_impl.hpp"
 #include "model_calls.hpp"
 #include "model_rows.hpp"
@@ -39,8 +40,6 @@ namespace fs = std::filesystem;
 namespace {
 
 using files::slurp;
-
-constexpr int kMaxReadReplies = 8;   ///< a runaway guard: each reply of reads must show lines not shown before
 
 /// The lines of `now` that `before` does not hold, as `path:line` focus references: what a change view keeps open.
 std::string changedLines(const std::string& path, const std::string& before, const std::string& now)
@@ -284,17 +283,15 @@ static int llmReviewer(const std::vector<std::string>& args)
     ep.temperature = 0.2;
     const std::string part = "reviewer-" + std::to_string(panel);
     agent::ModelCalls calls(dir, "reviewer-" + itemId + "-a" + std::to_string(attempt) + "-p" + std::to_string(panel));
-    const auto mayRead = agent::ContextScope::open(dir, &*plan, {agent::ContextRole::reviewer, itemId, attempt});
-    std::vector<ChatMessage> convo = {{"system", renderPrompt("reviewer/system")}, {"user", reviewPrompt(dir, *plan, item, attempt, scopeMode, windowRoom(engine->contextTokens, 2), mayRead)}};
+    agent::ContextDesk desk{agent::ContextScope::open(dir, &*plan, {agent::ContextRole::reviewer, itemId, attempt}), *calls.store(), calls.storeDir()};
+    std::vector<ChatMessage> convo = {{"system", renderPrompt("reviewer/system")}, {"user", reviewPrompt(dir, *plan, item, attempt, scopeMode, windowRoom(engine->contextTokens, 2), desk.scope())}};
     constexpr int kTurns = 2;
     std::string lastError = "no reply";
     std::map<std::string, std::string> passFiles;
     for (const auto& name : files::filesUnder(passDir / "out")) passFiles[name] = slurp(passDir / "out" / name);
-    std::set<std::string> asked;
-    int readReplies = 0;
     for (int turn = 0; turn < kTurns; ++turn) {
         events::progress(turn, kTurns + 1, turn == 0 ? "waiting for the engine" : "repairing");
-        const agent::ModelCall call{"call/" + itemId + "/a" + std::to_string(attempt) + "/" + part + "/t" + std::to_string(turn + readReplies), itemId + " review t" + std::to_string(turn),
+        const agent::ModelCall call{"call/" + itemId + "/a" + std::to_string(attempt) + "/" + part + "/t" + std::to_string(turn + desk.allowance().replies), itemId + " review t" + std::to_string(turn),
                                     itemId, part, "reviewer", attempt, turn};
         const int limit = replyBudget(ep, convo, runCap, kReviewAnswer).tokens;
         const auto answered = calls.ask(ep, convo, call, limit, timeoutSec);
@@ -306,20 +303,17 @@ static int llmReviewer(const std::vector<std::string>& args)
             std::println(stderr, "llm-reviewer: engine call failed: {}", reply.error());
             return 2;
         }
-        // A reply of reads alone is answered and costs no turn while it asks for something new.
-        if (const auto reads = parseReadRequests(reply->content); !reads.empty() && reply->content.find("VERDICT:") == std::string::npos) {
-            std::string answer;
-            bool fresh = false;
-            for (const auto& read : reads) {
-                answer += mayRead.find(read, passFiles, agent::projectReadRoom(ep.contextTokens, kReviewAnswer)).text;
-                fresh = asked.insert(read.path + " " + read.symbol + " " + std::to_string(read.from) + "-" + std::to_string(read.to)).second || fresh;
-            }
-            if (fresh && readReplies < kMaxReadReplies) {
-                ++readReplies;
+        // A reply of reads alone is answered and costs no turn while it asks for something new. Beside a verdict it is not answered, and is on record.
+        if (const auto reads = parseReadRequests(reply->content); !reads.empty() && reply->content.contains("VERDICT:")) desk.unserved(reads, {call.key, *reply});
+        else if (!reads.empty()) {
+            auto asking = convo;
+            asking.push_back({"assistant", reply->content});
+            const agent::ContextAnswer shown = desk.answer(reads, passFiles, agent::roomAfter(ep, asking, kReviewAnswer), {call.key, *reply});
+            if (shown.fresh && !shown.costs) {
                 --turn;
                 calls.verdict(call, "read request answered");
-                convo.push_back({"assistant", reply->content});
-                convo.push_back({"user", answer + "\nNow give your review."});
+                asking.push_back({"user", shown.text() + "\nNow give your review."});
+                convo = std::move(asking);
                 continue;
             }
         }

@@ -191,6 +191,7 @@ std::expected<ChatResult, std::string> ModelCalls::ask(const EngineProfile& engi
             const std::string text = sub0platform::readFileText(file);
             const auto at = text.find('\n');
             ChatResult before;
+            before.replayed = true;
             before.finishReason = text.substr(0, at);
             before.content = at == std::string::npos ? std::string{} : text.substr(at + 1);
             if (diagnostics) (void)takeHarnessReports(before.content);   // recorded by the job that was answered; the caller never sees them

@@ -140,7 +140,8 @@ inline constexpr ContextRule kContextRules[] = {
 };
 
 /// How a request was answered.
-enum class Answered { text, names, denied, planned, unrecorded };
+enum class Answered { text, names, denied, planned, unrecorded, noRoom };   ///< `noRoom`: by the desk, when the turn cannot hold it
+inline constexpr Answered kAnswered[] = {Answered::text, Answered::names, Answered::denied, Answered::planned, Answered::unrecorded, Answered::noRoom};
 [[nodiscard]] std::string_view toString(Answered how);
 
 /// The answer to one READ.
@@ -149,7 +150,7 @@ struct Found
     std::string text;
     int from = 0, to = 0;   ///< the numbered lines shown (0: an outline, a file whole or folded, or a notice)
     Answered how = Answered::text;
-    [[nodiscard]] bool found() const { return how != Answered::unrecorded && how != Answered::planned; }
+    [[nodiscard]] bool found() const { return how == Answered::text || how == Answered::names || how == Answered::denied; }
 };
 
 /// What one reader may see of a run, as it stood when the job opened it. A pass is read from its own place in the record when it is asked for: what a judged pass

@@ -68,8 +68,7 @@ int planAsDocument(PlanningRun& run)
     auto& model = run.model;
     auto& callSeq = run.callSeq;
     auto& discoveryRequest = run.discoveryRequest;
-    auto& freeReads = run.freeReads;
-    auto& readAllowanceSpent = run.readAllowanceSpent;
+    auto& reading = run.reading;
     auto& readAnswers = run.readAnswers;
     auto& proseReads = run.proseReads;
     auto& user = run.user;
@@ -90,7 +89,6 @@ int planAsDocument(PlanningRun& run)
     auto& scaffoldProblems = run.scaffoldProblems;
     auto& record = run.record;
     auto& budgetFor = run.budgetFor;
-    auto& appendReadAnswer = run.appendReadAnswer;
     // The plan as a DOCUMENT (docs/core/backlog.md): once a first reply exists, a repair is a few edits to it, not a second plan. The document is
     // `plan.json` laid out one field per line (so a line number names a place) plus one file per scaffold file. The model is shown the numbered document and the
     // problems, and answers with EDIT transactions; nothing it got right is rewritten, and no history is carried (the conversation is rebuilt from the document).
@@ -150,6 +148,7 @@ int planAsDocument(PlanningRun& run)
         return out;
     };
 
+    bool readsSpent = false;   // the last reply of reads was counted as a turn
     for (int turn = 1; turn <= maxTurns; ++turn) {
         const int left = wallSec - static_cast<int>(std::chrono::duration_cast<std::chrono::seconds>(std::chrono::steady_clock::now() - started).count());
         if (left < 300) { std::println(stderr, "llm-planner: {} s of the wall budget left, too little for another turn", left); break; }
@@ -164,7 +163,7 @@ int planAsDocument(PlanningRun& run)
         auto askedMessages = messages;
         if (!readAnswers.empty())
             askedMessages.back().content += (discoveryRequest.empty() ? "\nThe lines you asked to read:\n" : "\nThe results you asked to read:\n") + readAnswers;
-        if (!discoveryRequest.empty() && freeReads >= maxTurns)
+        if (!discoveryRequest.empty() && readsSpent)
             askedMessages.back().content += "\nThe read allowance is spent. Return the plan or requested edits now.\n";
         const int turnBudget = budgetFor(turn, askedMessages);
         const int callId = ++callSeq;
@@ -180,21 +179,24 @@ int planAsDocument(PlanningRun& run)
         auto asked = haveDocument || !discoveryRequest.empty() ? parseReadRequests(reply->content) : std::vector<ReadRequest>{};
         if (!haveDocument) std::erase_if(asked, [](const ReadRequest& read) { return !agent::ContextScope::isCatalogue(read.path); });
         const bool onlyReads = !asked.empty() && reply->content.find("=== EDIT:") == std::string::npos && reply->content.find("=== FILE:") == std::string::npos && reply->content.find("\"schema\"") == std::string::npos;
-        const bool freeRead = onlyReads && freeReads < maxTurns;
         if (!given) recordCall(dir / "planner", turn, engine->name, *reply);   // one record per engine call: `run coverage` counts these (backbone review D3)
-        // What is read: the document first, kept to a quarter of the window so that the next reply has room (the rest is asked for again).
-        const auto answerReads = [&](const std::map<std::string, std::string>& from) {
-            for (const auto& r : asked)
-                if (!appendReadAnswer(r, run.mayRead.find(r, from, run.readRoom).text, readAnswers, proseReads.size())) break;
-        };
-        if (freeRead) {
-            ++freeReads;
-            answerReads(doc);
-            std::println(stderr, "llm-planner: turn {}: answered {} read request(s) (read {} of {})", turn, asked.size(), freeReads, maxTurns);
-            --turn;   // the same turn is asked again, with the answers
-            continue;
+        readsSpent = false;
+        // Kept to a quarter of the window, so that the next reply has room (the rest is asked for again).
+        const auto room = [&] { return agent::ReadRoom{run.readRoom, run.readRoom - std::min(run.readRoom, readAnswers.size() + proseReads.size())}; };
+        if (onlyReads) {
+            const agent::ContextAnswer shown = reading.answer(asked, doc, room(), {callKey, *reply});
+            readsSpent = shown.costs;
+            readAnswers += shown.text();
+            if (!shown.costs) {
+                std::println(stderr, "llm-planner: turn {}: answered {} read request(s), no turn used", turn, asked.size());
+                --turn;   // the same turn is asked again, with the answers
+                continue;
+            }
+            ++run.turnsOfReads;
+        } else {   // the next prompt is made without what was read for this one
+            readAnswers.clear();
+            reading.forget();
         }
-        readAnswers.clear();
 
         std::vector<std::string> problems;
         std::string withoutBlocks;
@@ -202,10 +204,8 @@ int planAsDocument(PlanningRun& run)
         std::string json = jsonObject(withoutBlocks);
         bool edited = false;
         if (onlyReads) {   // past the allowance
-            readAllowanceSpent = true;
-            answerReads(doc);
             problems = lastProblems;
-            problems.insert(problems.begin(), "the read allowance is spent (" + std::to_string(freeReads) + " free reads): this reply only reads, so it used a turn; return the plan or requested edits");
+            problems.insert(problems.begin(), "the read allowance is spent: this reply only reads, so it used a turn; return the plan or requested edits");
         } else if (haveDocument && withoutBlocks.find("\"schema\"") == std::string::npos) {   // not a second plan: the edits apply to the document
             std::set<std::string> allowed;
             for (const auto& [path, text] : doc) allowed.insert(path);
@@ -335,7 +335,7 @@ int planAsDocument(PlanningRun& run)
             for (const auto& p : problems) again += "- " + p + "\n";
             messages = {{"system", systemPrompt}, {"user", again}};
         }
-        if (!onlyReads && !asked.empty()) answerReads(doc);   // reads sent beside edits: answered from the document as it now is
+        if (!onlyReads && !asked.empty()) readAnswers += reading.beside(asked, doc, room(), {callKey, *reply}).text();   // reads sent beside edits: answered from the document as it now is
         // The document is kept on disk, every turn: the planner can be resumed from it, and a reader sees what each repair changed.
         for (const auto& [path, text] : doc) writeFile(dir / "planner" / "doc" / ("turn-" + std::to_string(turn)) / path, text);
         bool repeated = false;

@@ -99,17 +99,4 @@ private:
     std::vector<std::pair<std::string, std::string>> held_;
 };
 
-/// The most replies of reads alone that cost a worker nothing while they show something new: a runaway guard, not an allowance.
-inline constexpr int kReadCeiling = 16;
-/// What a worker's READs have shown it, and what they cost: free while they show something new, free once when they only repeat, then a turn each.
-struct ReadAllowance
-{
-    std::map<std::string, std::set<int>> lines;   ///< lines shown, per file (by a view or a read)
-    std::set<std::string> others;                 ///< reads that show no line to keep (an outline, a notice), as asked
-    int replies = 0, redundant = 0;
-    /// Records what `request` was answered with and says whether any of it is new.
-    bool note(const ReadRequest& request, const Found& shown);
-    /// Counts one reply of reads alone and says whether it costs a turn.
-    bool spend(bool showedNew);
-};
 }  // namespace sub0squad::agent

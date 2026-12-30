@@ -165,7 +165,7 @@ planner|[plan-review] the review gave no verdict: reply
 designer|: a page's markup and styling are not modules. K
 designer|\nSend all of it again, changing only what the r
 agent_card|(folded regions hide their lines: ask for them w
-planner_document| free reads): this reply only reads, so it used 
+planner_document|the read allowance is spent: this reply only rea
 planner_document|. Check the JSON: every string on ONE line with 
 planner_document|. Raise it by splitting the work into more INDEP
 planner_document|\nFix exactly these problems with the SMALLEST e

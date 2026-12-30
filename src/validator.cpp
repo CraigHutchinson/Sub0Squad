@@ -1,4 +1,5 @@
 #include "job_args.hpp"
+#include "context_desk.hpp"
 #include "sub0squad/harness_diagnostics.hpp"
 #include "sub0squad/supplied.hpp"
 #include "sub0squad/run_artefacts.hpp"
@@ -319,18 +320,6 @@ std::string productSources(const std::map<std::string, std::string>& sources, co
     for (const auto& [path, rows] : view.own) out += block(path, rows, " (view)");   // by path, whatever their rank: the prompt cache shares it
     if (!view.context.empty()) out += "=== PROJECT (the other source files; READ any of it) ===\n" + view.context + "=== END PROJECT ===\n\n";
     return out;
-}
-
-/// The answers to the `=== READ:` requests of a repair reply, but those in `seen`; empty when there is nothing new to show.
-static std::vector<std::string> answerReads(const std::string& reply, const agent::ContextScope& mayRead, const std::map<std::string, std::string>& product,
-                                            std::set<std::string>& seen, std::size_t room)
-{
-    std::vector<std::string> answers;
-    for (const ReadRequest& read : parseReadRequests(reply)) {
-        if (!seen.insert(std::format("{}:{}-{}:{}", read.path, read.from, read.to, read.symbol)).second) continue;
-        answers.push_back(mayRead.find(read, product, room).text);
-    }
-    return answers;
 }
 
 RepairEdits applyRepairReply(const std::string& reply, const std::map<std::string, std::string>& files, const std::set<std::string>& protectedFiles,
@@ -1371,9 +1360,8 @@ static int llmValidator(const std::vector<std::string>& args)
         VisualReviewOutcome openVis = visInit;
         std::string undoneFor;   // what the last undone edit broke of the protected unit tests
         std::vector<std::string> zoomedReads;   // whole answers, oldest first
-        const auto mayRead = agent::ContextScope::open(dir, &*plan, {agent::ContextRole::validator});   // opened each round: the round before may have changed the brief
-        std::set<std::string> seenReads;
-        int readRounds = 0;
+        // Opened each round: the round before may have changed the brief.
+        agent::ContextDesk desk{agent::ContextScope::open(dir, &*plan, {agent::ContextRole::validator}), *runStore, storeDir};
         const std::string earlierRefused = stillRefused();   // of the rounds before: this round's own are in its attempt note
         for (int attempt = 1; attempt <= repairAttempts && !fixed; ++attempt) {
             attemptsMade = attempt;
@@ -1449,14 +1437,16 @@ static int llmValidator(const std::vector<std::string>& args)
             }
             const agent::ModelCall asked{std::format("call/validator/repair/r{}-a{}", round, attempt), std::format("validator repair r{} a{}", round, attempt), "validator",
                                          "repair", "validator", attempt, calls};   // one run of refusals across the rounds
+            const auto requests = parseReadRequests(repReply->content);
+            if (repair.hasEdits) desk.unserved(requests, {asked.key, *repReply});   // the edit stands
             if (!repair.hasEdits) {
                 // A reply of reads costs no attempt while it asks for something new (the one read rule of every worker, with its runaway ceiling).
-                const std::vector<std::string> readAns = answerReads(repReply->content, mayRead, readRepairFiles(project), seenReads,
-                                                                    agent::projectReadRoom(engine->contextTokens, maxTokens));
-                if (!readAns.empty() && readRounds < agent::kReadCeiling) {
-                    ++readRounds;
+                const agent::ContextAnswer shown = requests.empty() ? agent::ContextAnswer{}
+                    : desk.answer(requests, readRepairFiles(project), agent::roomWithin(*engine, maxTokens), {asked.key, *repReply});
+                if (shown.fresh && !shown.costs) {
                     previousFate = "read requests, answered above";
-                    zoomedReads.insert(zoomedReads.end(), readAns.begin(), readAns.end());
+                    for (const auto& part : shown.parts)
+                        if (part.fresh) zoomedReads.push_back(part.found.text);
                     extraNote = "Your requested source lines are shown above under 'Zoomed-In Source Lines'. Now reply with surgical === EDIT: <path> === patches to fix the root causes.";
                     --attempt;
                     continue;

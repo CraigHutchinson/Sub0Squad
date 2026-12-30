@@ -1,4 +1,5 @@
 #include "sub0squad/harness_diagnostics.hpp"
+#include "context_desk.hpp"
 #include "sub0squad/gate_records.hpp"
 #include "job_args.hpp"
 #include "agent_impl.hpp"
@@ -207,8 +208,7 @@ static int llmAgent(const std::vector<std::string>& args)
     std::size_t lastFiles = 0, lastRejected = 0;
     int continuations = 0, aborts = 0, concernCount = 0, concernOnly = 0;
     std::vector<Concern> raised;   // every concern of this attempt: the job's result (stance.hpp)
-    const ContextScope scope = ContextScope::open(dir, &*plan, {workerRole(workOf(*item)), itemId, attempt});   // what this worker may read of the run
-    ReadAllowance reads;           // what this attempt has read, and what reading it again costs
+    ContextDesk desk{ContextScope::open(dir, &*plan, {workerRole(workOf(*item)), itemId, attempt}), *runStore, storeDir};   // what this attempt asks to read
     std::optional<TokenScale> scale;   // the engine's characters per token, measured once when a view first needs it
     std::string partialReply;                            // a reply cut off at the token limit, so far: the next reply is appended to it
     std::map<std::string, std::string> currentFiles = baselineFiles;  // the files of the latest turn (or the best earlier attempt): what an edit applies to
@@ -285,25 +285,20 @@ static int llmAgent(const std::vector<std::string>& args)
                                                 "\nContinue the open block and finish it with the original closing marker.");
             continue;
         }
+        if (replyBlocks.hasEdits()) desk.unserved(replyBlocks.reads, {callKey, *reply});   // the edit stands
         if (replyBlocks.error.empty() && !replyBlocks.hasEdits()) {
             const auto& requests = replyBlocks.reads;
             if (!requests.empty()) {
-                std::string answer;
-                std::size_t notFound = 0;
-                bool fresh = false;
-                for (const auto& rq : requests) {
-                    const Found shown = scope.find(rq, currentFiles, projectReadRoom(engine->contextTokens, maxTokens));
-                    answer += shown.text;
-                    fresh = reads.note(rq, shown) || fresh;
-                    if (!shown.found()) ++notFound;
-                }
-                // The one read rule of every worker (view.hpp): free while it shows something new, free once when it only repeats, then a turn each.
-                const bool costs = reads.spend(fresh);
+                auto asking = convo;
+                asking.push_back({"assistant", reply->content});
+                const ContextAnswer shown = desk.answer(requests, currentFiles, roomAfter(*engine, asking, maxTokens), {callKey, *reply});
+                const std::size_t notFound = shown.notFound();
+                const bool fresh = shown.fresh, costs = shown.costs;
                 if (!costs) ++turnLimit;
                 recordVerdictInStore(runStore, storeDir, itemId, "", attempt, turn, "read request: " + std::to_string(requests.size() - notFound) + " region(s) shown" + (notFound ? ", " + std::to_string(notFound) + " not found" : std::string{}) + (fresh ? "" : ", all of them shown before") + (costs ? ", counted as a turn" : ", no repair turn used"));
                 std::println("turn {}: read request answered ({} region(s)){}", turn, requests.size(), costs ? ", turn spent" : "");
                 if (turn == turnLimit) break;
-                continueWith(reply->content, false, answer + renderPrompt("worker/after-read", {{"fresh", fresh}, {"costs", !fresh && costs}, {"repeat", !fresh && !costs}}));
+                continueWith(reply->content, false, shown.text() + renderPrompt("worker/after-read", {{"fresh", fresh}, {"costs", !fresh && costs}, {"repeat", !fresh && !costs}}));
                 continue;
             }
         }

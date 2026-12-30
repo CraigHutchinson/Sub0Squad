@@ -156,6 +156,7 @@ std::string_view toString(Answered how)
         case Answered::denied: return "denied";
         case Answered::planned: return "planned";
         case Answered::unrecorded: return "unrecorded";
+        case Answered::noRoom: return "no-room";
     }
     return "unrecorded";
 }

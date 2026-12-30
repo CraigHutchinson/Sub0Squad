@@ -83,6 +83,7 @@ struct ChatResult
     double costUsd = 0;               ///< what the call cost, when the server says (a priced bridge); 0 for a local engine
     std::size_t reasoningChars = 0;   ///< characters of reasoning_content (thinking), which the completion token count includes
     std::string reasoning;            ///< the reasoning text itself when the server returns it (kept in the conversation trace)
+    bool replayed = false;            ///< given again from what the run kept of a job that was stopped, without a call
 };
 
 struct ChatMessage { std::string role, content; std::vector<std::string> images{}; };

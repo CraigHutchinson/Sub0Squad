@@ -3,8 +3,8 @@
 Design and audit of `main` at `e9aa3e99` ([findings](findings-desk.md) stages 0 to 2 built), 2026-12-30; no model was called. Line numbers are of that commit. Findings stage 3 touches some of the
 same files; nothing here assumes its code.
 
-**Status.** Stage 3b-1 is built: one scope (`src/context_scope.hpp`) answers every READ of the workers, the node reviewer, the planner and the validator's repair. Fault 4 (machine paths in hosted
-prompts) and faults 1 to 3 are mended. The rest is design. Sections 2 and 3 describe the code before it.
+**Status.** Stages 3b-1 and 3b-2 are built: one scope (`src/context_scope.hpp`) and one desk (`src/context_desk.hpp`) answer, bound, record and replay every READ of the workers, the node reviewer, the
+planner and the validator's repair. Faults 1 to 4 are mended. The rest is design. Sections 2 and 3 describe the code before it.
 
 ## 1. Conclusion
 
@@ -158,19 +158,23 @@ Default: every mount, whole. The exceptions are data, each with its reason, chec
 
 ```cpp
 class ContextDesk {
-  ContextAnswer answer(const ReadRequests&, std::size_t room);           // for executors that rebuild their prompt each turn
+  ContextAnswer answer(requests, own, ReadRoom, Asking, alsoNew = false);   // a reply that only asks: the answers, whether any is new, whether it costs a turn
+  ContextAnswer beside(requests, own, ReadRoom, Asking);                    // requests that came with work, for a prompt made anew: nothing is counted
+  void unserved(requests, Asking);                                          // requests beside work or a verdict that are not answered: on record
 };
-std::expected<ChatResult, std::string> askWithContext(ModelCalls&, ContextDesk&, engine, messages, call, …);  // for one-shot roles
 ```
 
-`askWithContext` stands in for `model.ask` at every site with no loop, so a role gains access by changing one call and a scope. Rules, the same for all:
+Built without the sketched `askWithContext`: of the roles that can ask today only the reviewer appends to its conversation, and its loop is a few lines over the desk. It is worth making in stage 4, where several
+roles with no loop of their own get one. Rules, the same for all:
 
 1. **A reply of requests alone** is answered and costs no attempt. The answer is **appended**: the first messages stay byte for byte the same, so a prompt cache keeps them.
 2. **A reply with requests and an answer.** An edit or a card stands, and the request is recorded as unserved. A judge's *pass* does not stand while something new it asked for is unread: it is answered and
-   asked once more. This is the rule of `verdictStands` (what is doubtful never passes anything), and it ends the silent drop in the reviewer.
-3. **Bounded by progress and room, not a count.** Another round needs something not shown before (`ReadAllowance`). `kReadCeiling` stays as the one runaway guard, in place of 8, 16 and `maxTurns`.
+   asked once more (stage 6; until then it stands, and the request is recorded as unserved). This is the rule of `verdictStands` (what is doubtful never passes anything), and it ends the silent drop in the reviewer.
+3. **Bounded by progress and room, not a count.** Another round needs something not shown before (`ReadAllowance`). `kReadCeiling` stays as the one runaway guard, in place of 8, 16 and `maxTurns`
+   (32 by default, so a document planner has fewer free reads than it had, and is no longer told after a number of useful ones that they are spent).
 4. **Room** is `turnBudget(engine, reply)` less the prompt, which is **under the price step** when the engine has one. An answer too large comes folded, with how to ask for less. A request already over the step
-   may use the window. With no room left, the role is told to answer with what it has and say what it could not check.
+   may use the window. Where a prompt is made anew around the answers (the canvas worker, the repair) they take at most half of a turn. Reading never takes the last of the window: the next call must
+   still fit, or a hosted job would end by having read. With no room left, the role is told to answer with what it has and say what it could not check.
 5. **Four answers**: the text; *not for you*, with the reason; *planned*, with the item that will write it and its card; *unrecorded*: "nobody has recorded this. If your work needs it decided, …".
 
 **What becomes of "unrecorded".** The desk does not raise a finding by itself, since a wrong path is not a defect. It tells the role its own line for raising one, which reaches the findings desk by the normal
@@ -180,7 +184,9 @@ route with the request as evidence. `MISSING | module | what` is already that li
 
 - Each request is an item on a new layer, `context`: who asked, the path, which of the four answers, tokens, and the answer's **body by content id**, linked to the call that asked. Written before the next call.
 - **A job run again uses the recorded answer** when the call that asked is replayed, not today's text. Otherwise a sibling accepted meanwhile changes the prompt, the request key changes, and paid replies are lost.
-  Any call not replayed gets a fresh scope.
+  Any call not replayed is answered from the scope the job opened. The record is found by the call, the text of the reply that asked and the request, so a reply that differs gets a fresh answer.
+- **Not covered:** a *first* prompt that itself holds the project (the canvas worker's view, a review too large to be shown whole) still changes when a sibling is accepted between the kill and the next job,
+  and is then asked again.
 - Two reports come free: *what each role asks for* (what to give it at the start) and *what is asked for and unrecorded* (what to store or decide).
 
 ### Given at the start, or on request
@@ -242,14 +248,14 @@ Each merge deletes the path it replaces, and all proofs are offline. Numbers are
 | Stage | Change | Deleted in the same change | Proof |
 |---|---|---|---|
 | **3b-1. One scope** (built) | `context_scope`, the mount table, roles passed by every reader, starting files for the reviewer, the four answers | `projectFiles`, `kViewPolicies`, `answerProductReads`' own lookup, `readKitCatalogue`'s dispatch | every artefact kind mounted or excused; every mount asked for as every role; a tester cannot reach its module's code by any path; no home path in a hosted prompt |
-| **3b-2. One desk** | `context_desk`, layer `context`, replay of answers; the six loops use it | `kMaxReadReplies`, `freeReads`, `readAllowanceSpent`, `appendReadAnswer`, `seenReads`, `readRounds` | today's read tests unchanged; **a job killed after each request in turn ends the same with no reply paid twice**, also when a sibling is accepted in between; a turn at the step stays under it |
+| **3b-2. One desk** (built) | `context_desk`, layer `context`, replay of answers; the six loops use it | `kMaxReadReplies`, `freeReads`, `readAllowanceSpent`, `appendReadAnswer`, `seenReads`, `readRounds` | today's read tests unchanged; **a job killed after each request in turn ends the same with no reply paid twice**, also when a sibling is accepted in between; a turn at the step stays under it |
 | **4** (with plan checks) | plan reviewer, slices and card authors ask, behind `context.ask`; `unrecorded` leads to `MISSING` or a finding | – | scripted: a slice asks for a card of another; an author asks for something undecided and the owner is handed it |
 | **5** (with delegation) | architect, referee, arbitrator; forked sections go through `ModelCalls` and ask; the scope laid for command-line workers, with or without a canvas server | fork's raw calls; `provided` laying; the fixed cuts of evidence | loop scripts; a laid file is gone, and unchanged, before the gate reads |
 | **6** (with node review) | node reviewer's index and obligations | – | reviewer fixtures; a pass beside an unread request is asked again |
 | **7** (with validation) | check judge, auditor, repair, visual reviewer, critic, designer; `standalone.html` and screenshots recorded | the validator's `fitText` cuts of documents | validator fixtures; an engine without pictures is told so |
 | **8** (with show) | the portal shows what a role asked and was told; the two reports | – | portal tests |
 
-Stages 3b-1 and 3b-2 are worth doing even if both experiments fail: they mend faults 1 to 3 and turn six loops into one. The offline count decides which roles go first:
+Stages 3b-1 and 3b-2 are worth doing even if both experiments fail: they mended faults 1 to 3 and turned six loops' rules into one. The offline count decides which roles go first:
 that is **the architect family and the node reviewer before the card authors**.
 
 ## 9. Risks, and what not to do
