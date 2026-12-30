@@ -60,10 +60,10 @@ A read-only audit of ten Haiku runs (981 planner, reviewer and validator calls, 
 | 17 of 17 trial rulings said `product`, none quoting the draft | **built** (`fx-referee`) | [A1](#a-a-judgement-that-does-not-rest-on-what-it-judges) |
 | The judge was not shown the hooks a test runs in | **built** (`fx-referee`) | [B1](#b-an-excerpt-without-what-gives-it-meaning) |
 | 16 calls repeated a refusal, most of it "must hold the whole corrected test" | **built** (`fx-referee`) | [C1](#c-a-whole-reply-refused-for-one-part) |
-| The reviewer could not see the cards the integrator calls | open | [B2](#b-an-excerpt-without-what-gives-it-meaning) |
-| Stubs reported missing that the plan has | open | [B3](#b-an-excerpt-without-what-gives-it-meaning) |
-| A test's step did nothing, and the test went on | open | [E1](#e-a-check-that-checks-nothing-and-passes) |
-| Test objects placed at fixed points while the ship flies on; a wait of 0.8 s for a projectile that lives 10 s | open | [E2](#e-a-check-that-checks-nothing-and-passes) |
+| The reviewer could not see the cards the integrator calls | **built** (Step 3) | [B2](#b-an-excerpt-without-what-gives-it-meaning) |
+| Stubs reported missing that the plan has | **built** (Step 3) | [B3](#b-an-excerpt-without-what-gives-it-meaning) |
+| A test's step did nothing, and the test went on | **built** (Step 3) | [E1](#e-a-check-that-checks-nothing-and-passes) |
+| Test objects placed at fixed points while the ship flies on; a wait of 0.8 s for a projectile that lives 10 s | **built** (Step 3) | [E2](#e-a-check-that-checks-nothing-and-passes) |
 | `index.html` listed as supplied though an item writes it | mended (a865ee40: a review part passes the whole plan to `existingSection`) | 25 of 123 kept requests had it, each a part without the page's item, all sent before the daemon was restarted on `55ac4a8b`. No planning has run since: look for it in the next large run |
 | Disputes that name no finding on record, or a card since rewritten | built since (stages 2 and 4) | confirm in the next large run |
 
@@ -207,8 +207,8 @@ scripted run. Also here: C4, the qwen bridge's unforwarded fields, unknown keys 
 | Step | Work | Needs |
 |---|---|---|
 | 1 | Land D1 | **done** (`684bb1b9`) |
-| 2 | **The trial**: the source reader's first part (`test_source`), `evidence`, `trial_policy`, B1, C1 and A1 as one change; the Emberwake judgements and replies are its fixture | **done** (`fx-referee`) |
-| 3 | **Before the next large run**: B2, B3, H1 to H3, E1, C2, C3, D2 | – |
+| 2 | **The trial**: the source reader's first part (`test_source`), `evidence`, `trial_policy`, B1, C1 and A1 as one change; the Emberwake judgements and replies are its fixture | **done** (`6138e9a4`) |
+| 3 | **Before the next large run**: B2, B3, H1 to H3, E1, E2, C2, C3, D2 | **done** (Step 3) |
 | 4 | Three new large plans, then experiments A, B, C, E and F's plan half on copies of them; P beside them | the owner's word |
 | 5 | Stage 6 with A2, A3, B4 for the reviewer; the loser of B deleted with `standstill` | 1 |
 | 6 | Stage 7 with E3 to E5; then stage 8 | 5 |

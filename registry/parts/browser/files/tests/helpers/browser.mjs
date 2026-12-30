@@ -361,6 +361,13 @@ export async function openPage({ root = process.cwd(), path = '/', html, url, wi
     await mouse('mouseMoved', p);
     for (let i = 1; i <= count; i++) { await mouse('mousePressed', p, button, i); await mouse('mouseReleased', p, button, i); }
   };
+  /** Clicks an element required by the test; fails with S0Q-MISUSE if no element matches the selector so a step is never silently skipped. */
+  page.clickRequired = async (selector, opts = {}) => {
+    if (typeof selector !== 'string' || !selector.trim()) throw new Error(`S0Q-MISUSE: page.clickRequired takes a non-empty CSS or text= selector, got ${JSON.stringify(selector)}`);
+    const exists = await run(onFound(selector, (e) => !!e));
+    if (!exists) throw new Error(`S0Q-MISUSE: page.clickRequired: nothing matches ${selector}` + await pageLine('', [selector]));
+    return page.click(selector, opts);
+  };
   page.drag = async (from, to, { steps = 8 } = {}) => {
     const a = await point(from), b = await point(to);
     await mouse('mouseMoved', a);

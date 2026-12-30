@@ -915,5 +915,27 @@ int main()
         CHECK((PlanProblem{"r", {"a"}, {}, ""}).key() != (PlanProblem{"r", {}, {"a"}, ""}).key());
         CHECK_EQ(toText(PlanProblems{{"r", {}, {}, "one"}, {"r", {}, {}, "two"}}), std::string{"one\ntwo"});
     }
+    {   // C2: tolerant scalar/list reading and field-naming JSON type mismatch diagnostics.
+        const std::string arrayContract = R"({"schema":"plan-4","task":"t","kit":"web/app@1","project":"app","reasons":["m"],"limitations":[],"items":[)"
+                                          R"({"id":"dev-a","title":"A","goal":"g","files":"src/a.js","complexity":1,"card":{"context":["line 1","line 2"],"contract":["fnA() -> 1","fnB() -> 2"],"acceptance":"one check","include":"tests/a.test.mjs","notes":"note 1","examples":["ex 1"]},"gate":{"minTests":1,"tests":"tests/a.test.mjs"}}]})";
+        const auto ok = Plan::read(arrayContract);
+        CHECK(ok.has_value());
+        if (ok) {
+            CHECK(ok->items[0].files == std::vector<std::string>{"src/a.js"});
+            CHECK(ok->items[0].card.context == "line 1\nline 2");
+            CHECK(ok->items[0].card.contract == "fnA() -> 1\nfnB() -> 2");
+            CHECK(ok->items[0].card.acceptance == std::vector<std::string>{"one check"});
+            CHECK(ok->items[0].card.include == std::vector<std::string>{"tests/a.test.mjs"});
+            CHECK(ok->items[0].gate.tests == std::vector<std::string>{"tests/a.test.mjs"});
+        }
+        const std::string badFiles = R"({"schema":"plan-4","task":"t","kit":"web/app@1","project":"app","reasons":["m"],"limitations":[],"items":[)"
+                                     R"({"id":"dev-a","title":"A","goal":"g","files":42,"complexity":1,"card":{"context":"c","contract":"c","acceptance":[],"include":[],"notes":[],"examples":[]}}]})";
+        const auto errFiles = Plan::read(badFiles);
+        CHECK(!errFiles && errFiles.error().contains("field 'files'") && errFiles.error().contains("got number"));
+        const std::string badContract = R"({"schema":"plan-4","task":"t","kit":"web/app@1","project":"app","reasons":["m"],"limitations":[],"items":[)"
+                                        R"({"id":"dev-a","title":"A","goal":"g","files":["src/a.js"],"complexity":1,"card":{"context":"c","contract":123,"acceptance":[],"include":[],"notes":[],"examples":[]}}]})";
+        const auto errContract = Plan::read(badContract);
+        CHECK(!errContract && errContract.error().contains("field 'card'.contract") && errContract.error().contains("got number"));
+    }
     return finish();
 }

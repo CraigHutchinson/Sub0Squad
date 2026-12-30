@@ -423,7 +423,7 @@ static void editing()
         const std::string json = standardJson();
         for (const auto& path : paths) {
             const bool written = contains(json, ("\"" + path.substr(path.rfind('.') + 1) + "\":").c_str());
-            CHECK((path == "delegate.flexibleDivision" || path.starts_with("findings.") || path.starts_with("context.") || path.starts_with("trial.")) ? !written : written);   // an optional disabled capability keeps the original default bytes
+            CHECK((path == "delegate.flexibleDivision" || path.starts_with("findings.") || path.starts_with("context.") || path.starts_with("trial.") || path == "wallSeconds.gateBudget" || path == "wallSeconds.gateMax") ? !written : written);   // an optional disabled capability keeps the original default bytes
         }
     }
     // removeStep(): a step nothing reads can go; one a later predicate reads cannot (the error is the reader's); the delegate block goes by its name.
@@ -520,6 +520,16 @@ static void moves()
     CHECK(chooseMove(c, retryOnly).action == Action::fail && chooseMove(c, retryOnly).reasons.back().starts_with("attempt budget exhausted (10 attempts"));
     c.totalAttempts = 0; c.failureClass = FailureClass::engineUnavailable;
     CHECK(chooseMove(c, retryOnly).action == Action::pause);   // no sibling engine: pause, even at attempt 0
+
+    // D2: wallSeconds.gateBudget defaults to "fixed" (omitted from default JSON) and validates "scaled" + gateMax.
+    LoopProcess p = builtinProcess("standard");
+    CHECK(!p.toJson().contains("gateBudget") && !p.toJson().contains("gateMax"));
+    CHECK(p.set("wallSeconds.gateBudget", "scaled").has_value());
+    CHECK(p.set("wallSeconds.gateMax", "420").has_value());
+    CHECK(p.toJson().contains("\"gateBudget\":\"scaled\"") && p.toJson().contains("\"gateMax\":420"));
+    const auto roundTrip = LoopProcess::fromJson(p.toJson());
+    CHECK(roundTrip && roundTrip->wall.gateBudget == "scaled" && roundTrip->wall.gateMax == 420);
+    CHECK(!p.set("wallSeconds.gateBudget", "auto").has_value());
 }
 
 int main()

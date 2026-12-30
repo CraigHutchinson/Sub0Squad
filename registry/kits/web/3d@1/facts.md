@@ -1,3 +1,3 @@
-- Vendored libraries in workspace: `vendor/three.module.min.js` (ThreeJS r170 ES module) and `vendor/GLTFLoader.js`.
-- The one-file copy bundles every imported module, ThreeJS too, into a base64 importmap, so the deliverable opens from disk with zero network access.
-- Every authored source module must be reachable from `index.html`'s live import graph; unreachable modules fail strict integration checks.
+- Vendored offline libs: `vendor/three.module.min.js` (ThreeJS r170) and `vendor/GLTFLoader.js`; `/vendor/` and `/src/` resolve identically in Chrome and `node --test`.
+- The one-file copy bundles imported modules (ThreeJS included) into a base64 importmap for offline disk opening.
+- Every authored source module must be reachable from `index.html`'s live import graph.

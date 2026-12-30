@@ -39,7 +39,7 @@ struct Fields
 {
     std::vector<Field> all;
     void flag(const char* path, bool& v, const char* omitAt = nullptr) { all.push_back({.path = path, .b = &v, .omitAt = omitAt}); }
-    void num(const char* path, int& v) { all.push_back({.path = path, .i = &v}); }
+    void num(const char* path, int& v, const char* omitAt = nullptr) { all.push_back({.path = path, .i = &v, .omitAt = omitAt}); }
     void big(const char* path, long long& v) { all.push_back({.path = path, .l = &v}); }
     void real(const char* path, double& v) { all.push_back({.path = path, .d = &v}); }
     void text(const char* path, std::string& v, const char* omitAt = nullptr) { all.push_back({.path = path, .s = &v, .omitAt = omitAt}); }
@@ -120,6 +120,8 @@ std::vector<Field> settingFields(LoopProcess& p)
     f.num("wallSeconds.agentLlm", p.wall.agentLlm);
     f.num("wallSeconds.agentOther", p.wall.agentOther);
     f.num("wallSeconds.gate", p.wall.gate);
+    f.text("wallSeconds.gateBudget", p.wall.gateBudget, "fixed");
+    f.num("wallSeconds.gateMax", p.wall.gateMax, "300");
     f.num("wallSeconds.architectLlm", p.wall.architectLlm);
     f.num("wallSeconds.architectOther", p.wall.architectOther);
     f.num("wallSeconds.reviewLlm", p.wall.reviewLlm);
@@ -164,7 +166,7 @@ void writeFields(json::Writer& w, const std::vector<Field>& fields)
 {
     std::vector<std::string> open;   // the objects currently open, as path components
     for (const Field& f : fields) {
-        if (f.omitAt && (f.b ? !*f.b : f.s && *f.s == f.omitAt)) continue;
+        if (f.omitAt && (f.b ? !*f.b : f.i ? std::to_string(*f.i) == f.omitAt : f.s && *f.s == f.omitAt)) continue;
         auto parts = split(f.path);
         const std::string leafKey = parts.back();
         parts.pop_back();
@@ -504,9 +506,11 @@ std::string LoopProcess::validate() const
     if (std::string bad = trial.problem(); !bad.empty()) return bad;
     // wall times
     for (const std::string& bad : {range(wall.agentLlm, 60, 604800, "wallSeconds.agentLlm"), range(wall.agentOther, 10, 3600, "wallSeconds.agentOther"), range(wall.gate, 10, 3600, "wallSeconds.gate"),
+                                   range(wall.gateMax, 10, 3600, "wallSeconds.gateMax"),
                                    range(wall.architectLlm, 60, 86400, "wallSeconds.architectLlm"), range(wall.architectOther, 10, 3600, "wallSeconds.architectOther"),
                                    range(wall.reviewLlm, 60, 86400, "wallSeconds.reviewLlm"), range(wall.reviewOther, 10, 3600, "wallSeconds.reviewOther")})
         if (!bad.empty()) return bad;
+    if (const std::string bad = oneOf(wall.gateBudget, {"fixed", "scaled"}, "wallSeconds.gateBudget"); !bad.empty()) return bad;
     if (const std::string bad = oneOf(lostJob, {"attempt", "rerun"}, "resume.lostJob"); !bad.empty()) return bad;
     if (const std::string bad = subsetOf(mayNarrow, {"budget"}, "child.mayNarrow"); !bad.empty()) return bad;
     return {};

@@ -58,15 +58,12 @@ Each tests/NAME_test.py runs on its own and defines unittest.TestCase classes (n
   Supplied (read only; nothing can be added to them): tests/helpers/cli.py (package, run); tests/helpers/tap.py (TestTimeout, TapResult, main).
   Its plan must supply: The PLAN carries the project's own package as scaffold FILE blocks: its __init__.py and, when there is a program, its __main__.py. The harness supplies tests/helpers/; do not write it.
 A STUB, as a scaffold FILE block, of every Python module a developer writes: it defines every name the tests import and returns a neutral value such as None, 0 or an empty string; it never raises, so a test that expects an error cannot pass against it.
-- "web/3d@1" (test files end in ".test.mjs"; runs in: browser, 3d): Browser 3D JavaScript (ES modules) with **vendored offline ThreeJS r170** and `GLTFLoader` in the workspace:
-- Import ThreeJS in every 3D module via `import * as THREE from '/vendor/three.module.min.js'` (`window.THREE` is undefined); import `GLTFLoader` via `/vendor/GLTFLoader.js` when loading `.glb` assets from `/assets/`. A test's own page may import both.
-
-Rendering and UX:
-- Use `THREE.WebGLRenderer` with antialiasing, pixel ratio capped at 2, and `PCFSoftShadowMap` shadows. On `resize` set `camera.aspect` and give the renderer the window size with `false` as the third argument of `setSize`: a size read back from the canvas never grows again.
-- Build scenes with `THREE.Group` hierarchies, `MeshStandardMaterial`, shadow-casting directional light + `HemisphereLight`, a backdrop (`scene.background`), and `side: THREE.DoubleSide` on thin planes so no face is culled.
-- Hide a full-screen menu (`display: none`) after Start so `document.elementFromPoint(cx, cy)` reaches `<canvas>`.
-- Never swallow an initialization error in an empty `catch`; make visual and DOM updates in `requestAnimationFrame`. `index.html` loads every module.
-- Support touch as well as the desktop, and keep pure logic (rules, physics) free of DOM and WebGL.
+- "web/3d@1" (test files end in ".test.mjs"; runs in: browser, 3d): Browser 3D ES modules with **vendored offline ThreeJS r170** and `GLTFLoader`:
+- Use one import form in browser and `node --test` (the kit's Node resolver maps `/src/` and `/vendor/` to workspace root): `import * as THREE from '/vendor/three.module.min.js'` (`window.THREE` is undefined); `/vendor/GLTFLoader.js` for `.glb` assets from `/assets/`.
+- `THREE.WebGLRenderer` (antialias, pixelRatio ≤ 2, `PCFSoftShadowMap`); on `resize` update `camera.aspect` and pass `false` as the third argument of `setSize`.
+- Build scenes with `THREE.Group`, `MeshStandardMaterial`, directional shadow light + `HemisphereLight`, `scene.background`, `side: THREE.DoubleSide` on thin planes. Hide full-screen menus (`display: none`) after Start so `<canvas>` is reachable.
+- Never swallow init errors; animate in `requestAnimationFrame`; `index.html` loads every module. Support touch and desktop; keep pure logic free of DOM/WebGL.
+- Tests of moving 3D worlds: place targets relative to live entities (not fixed coordinates), step time explicitly, align waits to module lifetimes.
 The plan's scaffold supplies a STUB of every .js module a developer writes: it exports every name the tests import, with bodies that do nothing and never throw. A number that is not whole is compared with a tolerance (`assert.ok(Math.abs(got - 0.3) < 1e-9)`), never with `strictEqual`.
 index.html, at the root, loads modules by path (`<script type="module" src="./src/NAME.js">`), and a module in src/ imports another from './NAME.js'; never paste their code into it. Opened from disk (file:) index.html runs no modules: for that the harness builds standalone.html, the one-file copy, and what is said or checked about opening from disk names that file.
 The layout holds the longest value each element can ever show: text wraps (`overflow-wrap: anywhere`, `min-width: 0` on a flex or grid child) or scrolls in its own box, and never widens the page or covers what is beside it.
@@ -75,9 +72,9 @@ Pure logic needing no screen may use the fake DOM tests/helpers/dom-stub.mjs: `c
   It cannot: reach the internet; use external CDN packages; run a server-side component.
   Supplied (read only; nothing can be added to them): serve.mjs (startServer); tests/helpers/browser.mjs (findChrome, openPage, withPage); tests/helpers/dom-stub.mjs (createDom); tests/helpers/measure.mjs (openMeasured, withMeasured, record, visibility, coverage, geometry, pointCollinearity, craft, kinematics, controlled, settleTime, penetrations, judge, expect, inspect); tests/helpers/net-guard.mjs (nothing to import); vendor/GLTFLoader.js (GLTFLoader); vendor/three.module.min.js (a library of 415 names).
   A project of it may also contain: web/library, 3d/mesh.
-  Its plan must supply: Plan a modular 3D browser application using vendored offline ThreeJS (`vendor/three.module.min.js`).
-Use sculpted procedural geometry (displaced rocks/terrain, composite silhouettes, varied materials, 3D particle scatter) instead of bare primitives.
-Support `?stage=<n>` when there are multiple stages so each environment can be visually inspected directly.
+  Its plan must supply: Plan a modular 3D browser app with vendored offline ThreeJS (`vendor/three.module.min.js`).
+Match geometry to the design: sculpted procedural geometry for natural terrain/organic forms, clean geometry where designed.
+Support `?stage=<n>` only when the design has multiple stages.
 A stub, as a scaffold FILE block, for every .js or .mjs file a developer item writes (exporting every name the tests import, with bodies that do nothing and never throw).
 The page loads the modules; the harness builds the one-file copy. A page's contract names the id of every element a test touches, and tests select by id or aria-label, never by position.
   Its items: Keep pure domain logic (physics, rules, scoring, progression, state) separated from 3D scene/mesh builders, camera/renderer, audio, and HUD/menus. Keep root app orchestration (`index.html` + optional single orchestrator module) cohesive: never split it into many mocked pass-through micro-modules.

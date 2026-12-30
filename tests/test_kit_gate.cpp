@@ -1015,6 +1015,62 @@ void intentGate(const fs::path& base, const fs::path& exe)
     CHECK(has(text(dir / "nodes/double/pass-7/verdict.json"), "\"rules\":\"intent;"));
 }
 
+/// D2: structural gate budget scaling from measured time/test and declared tests, off by default, never scaling a genuine hang.
+void scaledBudgetTest(const fs::path& base)
+{
+    {   // pure formula checks
+        RunReport r;
+        r.timedOut = true;
+        r.took = std::chrono::milliseconds(10000);
+        for (int i = 1; i <= 2; ++i) {
+            TestResult t;
+            t.name = "t" + std::to_string(i);
+            t.number = i;
+            t.leaf = true;
+            t.outcome = TestOutcome::passed;
+            t.took = std::chrono::milliseconds(5000);
+            r.tests.push_back(std::move(t));
+        }
+        CHECK_EQ(scaledGateBudget(r, 4, std::chrono::seconds(10), std::chrono::seconds(60)).count(), 30000);
+        CHECK_EQ(scaledGateBudget(r, 20, std::chrono::seconds(10), std::chrono::seconds(60)).count(), 60000);   // clamped to maxBudget
+        CHECK_EQ(scaledGateBudget(r, 2, std::chrono::seconds(10), std::chrono::seconds(60)).count(), 0);        // all declared ran
+        RunReport hung;
+        hung.timedOut = true;
+        hung.took = std::chrono::milliseconds(10000);
+        CHECK_EQ(scaledGateBudget(hung, 4, std::chrono::seconds(10), std::chrono::seconds(60)).count(), 0);     // ran == 0: real hang
+    }
+    // End-to-end slow test suite through runGate(): fixed budget times out mid-suite; scaleBudget=true measures per-test time and passes all 4.
+    Plan plan;
+    plan.task = "slow suite";
+    plan.kit = "py/app@1";
+    WorkItem item;
+    item.id = "dev-slow";
+    item.files = {"slow.py"};
+    item.gate.tests = {"tests/test_slow.py"};
+    item.gate.minTests = 4;
+    plan.items = {item};
+    plan.given = {{"tests/test_slow.py",
+                   "import time, unittest\n"
+                   "class SlowTests(unittest.TestCase):\n"
+                   "    def test_1(self):\n        time.sleep(0.35)\n        self.assertEqual(1, 1)\n"
+                   "    def test_2(self):\n        time.sleep(0.35)\n        self.assertEqual(2, 2)\n"
+                   "    def test_3(self):\n        time.sleep(0.35)\n        self.assertEqual(3, 3)\n"
+                   "    def test_4(self):\n        time.sleep(0.35)\n        self.assertEqual(4, 4)\n"}};
+    const fs::path dir = workflow(base, "scaled-budget", plan);
+    put(dir / "nodes/dev-slow/pass-1/out/slow.py", "X = 1\n");
+    GateRequest fixed{.workflowDir = dir, .itemId = "dev-slow", .attempt = 1, .publish = false, .budget = std::chrono::milliseconds(1000)};
+    const GateOutcome timedOut = runGate(fixed);
+    CHECK(timedOut.verdict.outcome == Outcome::fail && timedOut.verdict.forWorker.contains("timed out"));
+
+    put(dir / "nodes/dev-slow/pass-2/out/slow.py", "X = 2\n");
+    GateRequest scaled = fixed;
+    scaled.attempt = 2;
+    scaled.scaleBudget = true;
+    scaled.maxBudget = std::chrono::seconds(15);
+    const GateOutcome passed = runGate(scaled);
+    CHECK(passed.verdict.outcome == Outcome::pass && passed.verdict.tests == 4);
+}
+
 }  // namespace
 
 int main(int argc, char** argv)
@@ -1035,6 +1091,7 @@ int main(int argc, char** argv)
     dataOnly(base);
     fixtureSuites(base);
     intentGate(base, fs::absolute(argv[1]));
+    scaledBudgetTest(base);
     unsuppliedGate(base);
     suspectRefusals();
     suspectEngine(base);

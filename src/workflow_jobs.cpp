@@ -689,10 +689,15 @@ namespace { std::string budgetArg(int wallSeconds) { return std::to_string(std::
 
 JobSpec gateJob(const WorkflowRecord& wf, const WorkflowSettings& st, const WorkItem& it, int attempt, const std::string& tier, int wallSeconds, std::string_view role)
 {
-    JobSpec s = baseJob(wf, st, std::string{role}, "kit-gate", tier, wallSeconds);
+    const bool scaled = wf.spec.process.wall.gateBudget == "scaled";
+    const int jobWall = scaled ? std::max(wallSeconds, wf.spec.process.wall.gateMax) : wallSeconds;
+    JobSpec s = baseJob(wf, st, std::string{role}, "kit-gate", tier, jobWall);
     s.item = it.id;
     s.attempt = attempt;
     s.argv = {st.exe, "kit-gate", "--workflow-dir", wf.spec.sandboxDir, "--item", it.id, "--attempt", std::to_string(attempt), "--budget-ms", budgetArg(wallSeconds)};
+    if (scaled && jobWall > wallSeconds) {
+        s.argv.insert(s.argv.end(), {"--scale-budget", "1", "--max-budget-ms", budgetArg(jobWall)});
+    }
     if (role == "regate") s.argv.insert(s.argv.end(), {"--accepted", "1"});   // judged again: what is accepted, a validator's repairs included, not the pass's output
     return s;
 }

@@ -192,13 +192,56 @@ bool validPath(const std::string& p)
 }  // namespace
 
 namespace {
+/// A parse problem that is the plan's, not the JSON's: the message says what to write instead.
+struct PlanError : std::runtime_error { using std::runtime_error::runtime_error; };
+std::string jsonTypeName(simdjson::ondemand::json_type t)
+{
+    switch (t) {
+        case simdjson::ondemand::json_type::array: return "array";
+        case simdjson::ondemand::json_type::object: return "object";
+        case simdjson::ondemand::json_type::number: return "number";
+        case simdjson::ondemand::json_type::string: return "string";
+        case simdjson::ondemand::json_type::boolean: return "boolean";
+        case simdjson::ondemand::json_type::null: return "null";
+        case simdjson::ondemand::json_type::unknown: return "unknown";
+    }
+    return "unknown";
+}
 // Tolerant reading, because small models write what comes naturally: a single string where a list is wanted, a number or a boolean written as text.
-void readStrings(simdjson::ondemand::value v, std::vector<std::string>& out)
+void readStrings(simdjson::ondemand::value v, std::vector<std::string>& out, const std::string& where)
 {
     const auto t = v.type().value();
     if (t == simdjson::ondemand::json_type::null) return;
     if (t == simdjson::ondemand::json_type::string) { out.push_back(json::toString(v)); return; }
-    for (auto x : v.get_array()) out.push_back(json::toString(x.value()));
+    if (t != simdjson::ondemand::json_type::array)
+        throw PlanError("plan field " + where + ": expected an array of strings (or a single string), got " + jsonTypeName(t));
+    for (auto x : v.get_array()) {
+        auto xv = x.value();
+        const auto xt = xv.type().value();
+        if (xt != simdjson::ondemand::json_type::string)
+            throw PlanError("plan field " + where + ": expected string entries in array, got " + jsonTypeName(xt));
+        out.push_back(json::toString(xv));
+    }
+}
+// Prose scalar fields (card.context, card.contract) tolerate a list of strings joined with newlines, or null as empty.
+std::string readProseScalar(simdjson::ondemand::value v, const std::string& where)
+{
+    const auto t = v.type().value();
+    if (t == simdjson::ondemand::json_type::null) return {};
+    if (t == simdjson::ondemand::json_type::string) return json::toString(v);
+    if (t == simdjson::ondemand::json_type::array) {
+        std::string joined;
+        for (auto x : v.get_array()) {
+            auto xv = x.value();
+            const auto xt = xv.type().value();
+            std::string part = xt == simdjson::ondemand::json_type::string ? json::toString(xv)
+                             : xt == simdjson::ondemand::json_type::null ? std::string{}
+                             : std::string{simdjson::to_json_string(xv).value()};
+            if (!part.empty()) joined += (joined.empty() ? "" : "\n") + part;
+        }
+        return joined;
+    }
+    throw PlanError("plan field " + where + ": expected a string, got " + jsonTypeName(t));
 }
 // Prose lists (acceptance, notes, examples, reasons, constraints) also tolerate structured entries such as `{call, returns}` objects.
 void readProseStrings(simdjson::ondemand::value v, std::vector<std::string>& out)
@@ -218,8 +261,6 @@ void readProseStrings(simdjson::ondemand::value v, std::vector<std::string>& out
     for (auto x : v.get_array())
         if (std::string s = elem(x.value()); !s.empty()) out.push_back(std::move(s));
 }
-/// A parse problem that is the plan's, not the JSON's: the message says what to write instead.
-struct PlanError : std::runtime_error { using std::runtime_error::runtime_error; };
 std::int64_t readBig(simdjson::ondemand::value v)
 {
     if (v.type().value() == simdjson::ondemand::json_type::string) return std::atoll(json::toString(v).c_str());
@@ -323,10 +364,10 @@ std::expected<Plan, std::string> Plan::read(std::string_view text)
                                     const std::string_view ck = cf.unescaped_key();
                                     auto cv = cf.value();
                                     where = cardWhere + "." + std::string{ck};
-                                    if (ck == "context") it.card.context = json::toString(cv);
-                                    else if (ck == "contract") it.card.contract = json::toString(cv);
+                                    if (ck == "context") it.card.context = readProseScalar(cv.value(), where);
+                                    else if (ck == "contract") it.card.contract = readProseScalar(cv.value(), where);
                                     else if (ck == "acceptance") readProseStrings(cv.value(), it.card.acceptance);
-                                    else if (ck == "include") readStrings(cv.value(), it.card.include);
+                                    else if (ck == "include") readStrings(cv.value(), it.card.include, where);
                                     else if (ck == "notes") readProseStrings(cv.value(), it.card.notes);
                                     else if (ck == "examples") readProseStrings(cv.value(), it.card.examples);
                                 }
@@ -337,12 +378,12 @@ std::expected<Plan, std::string> Plan::read(std::string_view text)
                                     auto cv = cf.value();
                                     where = gateWhere + "." + std::string{ck};
                                     if (ck == "minTests") it.gate.minTests = readInt(cv.value());
-                                    else if (ck == "tests") readStrings(cv.value(), it.gate.tests);
+                                    else if (ck == "tests") readStrings(cv.value(), it.gate.tests, where);
                                 }
                             }
-                            else if (gk == "files") readStrings(gv.value(), it.files);
+                            else if (gk == "files") readStrings(gv.value(), it.files, where);
                             else if (gk == "region") it.region = json::toString(gv);
-                            else if (gk == "deps") readStrings(gv.value(), it.deps);
+                            else if (gk == "deps") readStrings(gv.value(), it.deps, where);
                         }
                         plan.items.push_back(std::move(it));
                     }

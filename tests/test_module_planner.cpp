@@ -416,8 +416,10 @@ int main()
         CHECK(alphaRevised == 1 && betaRevised == 0 && reviews == 2);
         const std::string plan = slurp(d / "plan.json");
         CHECK(plan.contains("alpha(n) returns `total`") && plan.contains("beta(n) reads `total`"));
-        const auto desk = FindingDesk::open(d, "plan");
-        CHECK(desk && desk->session().outcome == "accepted" && desk->all().size() == 1 && desk->all()[0].state == sub0canvas::ItemState::verified);
+        {
+            const auto desk = FindingDesk::open(d, "plan");
+            CHECK(desk && desk->session().outcome == "accepted" && desk->all().size() == 1 && desk->all()[0].state == sub0canvas::ItemState::verified);
+        }
         removeTree(d);
     }
     {   // a plan held for its findings is planned anew by the job run again, unless it is given more rounds: then it goes on from what was found
@@ -700,14 +702,16 @@ int main()
             onFindingEntry({});
             out.plan = slurp(d / "plan.json");
             out.brief = slurp(d / "design-brief.md");
-            const auto desk = FindingDesk::open(d, "plan");
-            CHECK(desk.has_value());
-            if (desk)
-                for (const FindingRecord& record : desk->all()) {
-                    std::string line = record.id + " " + std::to_string(static_cast<int>(record.state));
-                    for (const ToldEntry& told : record.history) line += "; " + desk->causeOf(told.entry) + " " + std::string{toString(told.entry.event)} + (told.refusal ? " refused" : "");
-                    out.findings.push_back(std::move(line));
-                }
+            {
+                const auto desk = FindingDesk::open(d, "plan");
+                CHECK(desk.has_value());
+                if (desk)
+                    for (const FindingRecord& record : desk->all()) {
+                        std::string line = record.id + " " + std::to_string(static_cast<int>(record.state));
+                        for (const ToldEntry& told : record.history) line += "; " + desk->causeOf(told.entry) + " " + std::string{toString(told.entry.event)} + (told.refusal ? " refused" : "");
+                        out.findings.push_back(std::move(line));
+                    }
+            }
             removeTree(d);
             return out;
         };
@@ -864,10 +868,12 @@ int main()
         CHECK_EQ(runLlmPlanner(a), 0);
         CHECK_EQ(alphaAsked.load(), 2);
         CHECK(slurp(d / "plan.json").contains("STEP = 1"));
-        const auto desk = FindingDesk::open(d, "plan");
-        CHECK(desk && desk->all().size() == 3);
-        if (desk)
-            for (const FindingRecord& record : desk->all()) CHECK(isOpen(record) == record.first().text.contains("the colour"));
+        {
+            const auto desk = FindingDesk::open(d, "plan");
+            CHECK(desk && desk->all().size() == 3);
+            if (desk)
+                for (const FindingRecord& record : desk->all()) CHECK(isOpen(record) == record.first().text.contains("the colour"));
+        }
         removeTree(d);
     }
     {   // a module whose card cannot be made costs that module only: the other is kept for the next run, and the refused reply is shown back to its author
@@ -1744,6 +1750,32 @@ int main()
         fake::Engine sound([](const fake::Request&, int) { return fake::Reply{"VERDICT: accept\n"}; });
         CHECK_EQ(runLlmPlanner(paid(sound)), 0);
         CHECK_EQ(sound.requestCount(), std::size_t{1});
+        removeTree(d);
+    }
+    {   // C3, H3, and B2: duplicate item count error names the duplicate, obligations rule is omitted when no obligations apply, and entry module sees upstream contracts on initial pass.
+        const fs::path d = makeTempDir("module-cards-c3-h3-b2");
+        const std::string dupAlpha =
+            "{\"items\":["
+            "{\"id\":\"test-app-alpha\",\"title\":\"Tests\",\"goal\":\"g\",\"files\":[\"tests/app-alpha.test.mjs\"],\"complexity\":1,\"card\":{\"context\":\"c\",\"acceptance\":[\"tests/app-alpha.test.mjs passes\"],\"include\":[\"src/app-alpha.js\"],\"notes\":[]}},"
+            "{\"id\":\"dev-app-alpha\",\"title\":\"Dev\",\"goal\":\"g\",\"files\":[\"src/app-alpha.js\"],\"complexity\":1,\"card\":{\"context\":\"c\",\"contract\":\"alpha(n) returns n + 1\",\"acceptance\":[\"tests/app-alpha.test.mjs passes\"],\"include\":[\"tests/app-alpha.test.mjs\"],\"notes\":[],\"examples\":[\"alpha(1) === 2\",\"alpha(0) === 1\",\"alpha(-1) === 0\"]}},"
+            "{\"id\":\"dev-app-alpha\",\"title\":\"DevDup\",\"goal\":\"g\",\"files\":[\"src/app-alpha.js\"],\"complexity\":1,\"card\":{\"context\":\"c\",\"contract\":\"alpha(n) returns n + 1\",\"acceptance\":[\"tests/app-alpha.test.mjs passes\"],\"include\":[\"tests/app-alpha.test.mjs\"],\"notes\":[],\"examples\":[\"alpha(1) === 2\",\"alpha(0) === 1\",\"alpha(-1) === 0\"]}}"
+            "]}\n=== FILE: src/app-alpha.js ===\nexport function alpha(n) { return 0; }\n=== END FILE ===\n";
+        std::atomic<int> alphaCalls{0};
+        std::string retryPrompt, alphaSys, betaPrompt;
+        fake::Engine engine([&](const fake::Request& r, int) {
+            if (about(r, "app.alpha")) {
+                if (alphaCalls == 0) alphaSys = r.all();
+                if (alphaCalls == 1) retryPrompt = r.last();
+                return fake::Reply{alphaCalls++ == 0 ? dupAlpha : alpha};
+            }
+            betaPrompt = r.all();
+            return fake::Reply{beta};
+        });
+        engine.census = false;
+        CHECK_EQ(runLlmPlanner(args(d, engine)), 0);
+        CHECK(retryPrompt.contains("duplicate 'dev-app-alpha'"));
+        CHECK(!alphaSys.contains("# Obligations it meets"));
+        CHECK(betaPrompt.contains("# Upstream Module Contracts") && betaPrompt.contains("## dev-app-alpha") && betaPrompt.contains("alpha(n) returns n + 1"));
         removeTree(d);
     }
     return finish();
