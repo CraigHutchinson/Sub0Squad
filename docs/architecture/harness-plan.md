@@ -127,6 +127,19 @@ Depends on: C1 on B1 (the same reading of a file). Weighed for C1: *refuse and e
 | **D3** | A second copy of "the provider refused" by words (`planner_review.cpp:115`) beside `failure_class.cpp:68`; `engine.cpp:632` decides on the word "quota" | Both ask `providerStop` | `test_engine_ladder` cases |
 | **D4** | The cause of a failure is the first line that holds "Error" (`runner_node.cpp:105`, `runner_unittest.cpp:59`, `test_report.cpp:218`), and a build failure is known by words (`verdict.cpp:203`, `:219`) | The runner's own structured report where it has one; else the line is marked as a guess | kit fixtures, the corpus replay |
 
+Still open in this class after the suite-timeout fix (found by text search, so maybe incomplete):
+
+| Where | What it asserts | Why open |
+|---|---|---|
+| `src/workflow_jobs.cpp` | a gate with no verdict "was killed, or could not start" | not yet changed |
+| `src/cli_backend.cpp` | any nonzero exit is `engine_unavailable` | not yet changed |
+| `src/runner_check.hpp` | a check that timed out is `compileError` | the class drives routing |
+| `src/fork.cpp` | a section's spent budget is `engine_timeout` | the class drives routing |
+| `src/failure_class.cpp` | an unrecognised provider error is `engine_unavailable` | the class drives routing |
+| `src/verdict.cpp` (`refuseLoad`) | a crashed ctest program is headed "a file failed while loading" | gate-text readers match the heading |
+| `src/daemon_jobs.cpp` | "supervisor vanished" when only the watch failed | not investigated |
+| `src/overseer.cpp` | `SyntaxError` anywhere in gate text means a load failure | changes triage |
+
 ### E. A check that checks nothing, and passes
 
 **Shared model: held, failed, or nothing checked.** The drive already keeps `held` apart from `aside` (`runner_node.cpp:606`). Make that the result of every check, with one rule: *nothing checked never passes and never proves*.
