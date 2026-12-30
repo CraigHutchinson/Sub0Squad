@@ -73,13 +73,13 @@ Each class names one owner. "Elsewhere" is a search of `src`, `registry` and `va
 
 ### A. A judgement that does not rest on what it judges
 
-**Shared module: `evidence` (new, small).** One matcher of quoted words, and one table: for each ruling of each role, which text must hold its quote. Today the matching is written at least five times:
-`spaceless` in `referee.cpp:57` and again in `enhance.cpp:460`, `quotesIn` (`plan_checks.cpp:1532`), `quotedIn` (`run_history.cpp:541`), `placesToEdit` (`brief_amend.cpp:101`). The rule beside `verdictStands`:
+**Shared module: `evidence` (`src/evidence.hpp`, built).** The one matcher of quoted words: spaces, quotation marks and layout do not count, and `quotesCode` says whether words show a place in code or only a bare name. The referee and
+`checkRepeats` (`enhance.cpp`) use it; A2 and A3 are to. `quotesIn` (`plan_checks.cpp`), `quotedIn` (`run_history.cpp`) and `placesToEdit` (`brief_amend.cpp`) stay: they extract quotes or find where to edit, which is another job. The rule beside `verdictStands`:
 *a ruling that something is at fault quotes the thing at fault.*
 
 | Item | Fault and evidence | Change | Offline test |
 |---|---|---|---|
-| **A1** | A ruling `product` needs a quote from a card, the request, the kit, the observation or a loaded module (`rulingOn`, `referee.cpp:646`). The card always holds one, so it proves nothing about the draft. Emberwake: 17 of 17 on passes 5, 6 and 9. The restart test was ruled `product` twice, with the reason that the draft *does* set the score to 0. A test so ruled is `upheld` and is no longer set aside when its author returns it as it was (`referee.cpp:854`) | `product` carries a second quote, `draft`: the line at fault, or the function that should do it and does not. Without one it is asked once more, then recorded as undecided: it upholds nothing. Not asked where the draft is only stubs, or in a trial of passing tests (`contradictionOf`) | `test_trial`: the three Emberwake judgements are refused as they stand; one with a draft line holds; an undecided one does not enter `upheld` |
+| **A1** | A ruling `product` needs a quote from a card, the request, the kit, the observation or a loaded module (`rulingOn`, `referee.cpp:646`). The card always holds one, so it proves nothing about the draft. Emberwake: 17 of 17 on passes 5, 6 and 9. The restart test was ruled `product` twice, with the reason that the draft *does* set the score to 0. A test so ruled is `upheld` and is no longer set aside when its author returns it as it was (`referee.cpp:854`) | **Built.** `product` carries a second quote, `draft`: the line at fault, or the function that should do it and does not. Without one it is asked once more, then recorded as `undecided`: it upholds nothing, and the worker is not told its code is at fault. Not asked where the tests ran against stubs, or in a trial of passing tests (`contradictionOf`). The worker is told the line | `test_trial`: the three Emberwake judgements are refused as they stand; one with a draft line holds; an undecided one does not enter `upheld` |
 | **A2** | The arbitrator overturns a finding with reasons and no quote, and is told that it cannot read the work (`arbitrate-system.md`) | Its overturn quotes the work or the contract, now that it can ask | loop scripts |
 | **A3** | `PRIOR … resolved` must quote the deciding words by its prompt, but `finding_reply.cpp` does not look for them in the plan | Checked by the same matcher; an answer whose words are not there leaves the finding open | `test_module_planner` |
 
@@ -92,7 +92,7 @@ judge is right but quotes badly; *undecided after one more* bounds that cost. Th
 
 | Item | Fault and evidence | Change | Offline test |
 |---|---|---|---|
-| **B1** | `helpersOf` (`referee.cpp:258`) follows the names a test uses. `before(…)`, `beforeEach(…)`, `after(…)` and a `describe` around the test bind no name, so `statementsOf` gives them none and they are never shown. Two reports in Emberwake (`app-input`, `app-hud`) | `testsIn` adds the hooks in force at the test, of the file and of each enclosing group, and what they use. They join the test's id: a changed hook is a changed test. Python's `setUp` and fixtures by the same rule | `test_trial`: a hook at file level, one in a group, one of another group left out; ids of tests without hooks unchanged |
+| **B1** | `helpersOf` (`referee.cpp:258`) follows the names a test uses. `before(…)`, `beforeEach(…)`, `after(…)` and a `describe` around the test bind no name, so `statementsOf` gives them none and they are never shown. Two reports in Emberwake (`app-input`, `app-hud`) | **Built** (`test_source.hpp`). `testsIn` gives each test the hooks in force, of the file and of each enclosing group, and what they use. They join the test's id: a changed hook is a changed test. Python's `setUp` and autouse fixtures, and the class of a `TEST_F`, by the same rule | `test_trial`: a hook at file level, one in a group, one of another group left out; a changed hook changes the ids of its own tests only |
 | **B2** | **Integrator visibility.** *Built with stage 5: a command-line worker's prompt is sized from its engine and keeps the signature of every export it builds on.* A part of a review lists other items as id, files and deps (`indexOf`, `planner_slices.cpp`). `dev-app-index` called 14 functions of `dev-app-world` and `dev-app-story`, whose cards that part did not hold | A part that shows an item also holds the contract lines its calls name; the rest by `READ` (`context.ask=all`, built). The integrator's own author and worker get the same: the exports it calls and what each already does (its draft pushed bolts the combat module had pushed, and stepped them twice) | `review_parts` on the kept Emberwake plan: each called name is in the part or its index; tokens a part before and after |
 | **B3** | `partOf` drops the stubs of items outside the part and does not say so: a reviewer reported three stubs missing that the plan had | `plan-slice` says that a listed item's stubs exist too | prompt census |
 | **B4** | Fixed cuts whose reader is not told how to get the rest: `architect.cpp:187` to `189` (an eighth of the window each), `reviewer.cpp:131`, `:149`, `cli_backend.cpp:858`, `enhancer.cpp:116` to `141`, `loop_engine.cpp:649` | Each role as its context stage lands. `fitText` then takes the path the rest is read at, and names it in the cut | view tests; `context.ask=current` keeps every prompt as it is |
@@ -108,12 +108,12 @@ each made, or refused with its reason; only the refused ones are asked for again
 
 | Item | Fault and evidence | Change | Offline test |
 |---|---|---|---|
-| **C1** | A corrected test that comes with an import, a helper or a hook is refused: the file then has other statements than before (`referee.cpp:665`). Up to 38 cases were refused in one reply, and again in the next. The judge often cannot mend a test without its setup | Setup is a **file-level amendment** of the same judgement: imports, helpers and hooks go in once for the file, by name, and the tests by title. Checked together by the kit's precheck. Every other test of the file must keep its assertions, and one a changed helper touches is judged again | `test_trial`: a test with an import; a shared helper changed; a helper that would empty another test's check is refused; the Emberwake replies re-read from the store |
+| **C1** | A corrected test that comes with an import, a helper or a hook is refused: the file then has other statements than before (`referee.cpp:665`). Up to 38 cases were refused in one reply, and again in the next. The judge often cannot mend a test without its setup | **Built** (`correctionIn`, `correctTest`, `Judgement::amended`). Setup is a **file-level amendment** of the same judgement: imports, helpers and hooks go in once for the file, by name, and the tests by title; what the file has already is left out. Rulings that give one helper otherwise are refused. All are checked together by the kit's precheck. Every other test keeps its assertions, and what a changed helper may touch is `trial.setup`. A test cut short of its closing line (`}` for `});`) is completed. The plan's "typed parts" became one text read as a small file: that is what the judge already sent | `test_trial`: a test with an import, a helper, a hook; a shared helper under both settings; a helper that empties another test's check is refused; two saved Emberwake replies. All 32 replies refused for this, replayed by hand: 265 of 279 cases hold now, 27 replies whole |
 | **C2** | One field of the wrong JSON type refuses both cards and the stubs (`plan.cpp:355`): three of the repeated card refusals in Emberwake | A string where a list is wanted is read as a list of one, and recorded. Any other mismatch names the field and asks for that field | `test_module_planner` |
 | **C3** | "expected 2 items" does not say what came (`planner_modules.cpp:434`); the reply had repeated one item | Take the pair by id; name what is extra or absent | `test_module_planner` |
 | **C4** | The hosted adapter skips a file whose edits do not match, and says only that the file is lacking (`write_files`, `squad_adapter.py`) | Name the edit whose words were not found | the adapter's cases in `test_qwen_smoke.py` |
 
-Depends on: C1 on B1 (the same reading of a file). Weighed for C1: *refuse and explain better* leaves the judge without a legal way to give what it must give; *take the whole file back* lets it rewrite tests nobody disputed;
+Of the 14 cases still refused, 6 change setup that a test not on trial runs with, 6 give one hook in two ways and 2 correct nothing. Weighed for C1: *refuse and explain better* leaves the judge without a legal way to give what it must give; *take the whole file back* lets it rewrite tests nobody disputed;
 *typed parts* costs one more shape in the reply. The last.
 
 ### D. A cause guessed from a symptom
@@ -122,7 +122,7 @@ Depends on: C1 on B1 (the same reading of a file). Weighed for C1: *refuse and e
 
 | Item | Fault and evidence | Change | Offline test |
 |---|---|---|---|
-| **D1** (**in progress**) | `run.timedOut` always advised "look for a loop" (`verdict.cpp:703`). Emberwake's suite opens about 35 pages one after another at 2 to 10 s each and was ended at 109.5 s, after test 31 | Tests that kept finishing are told apart from a hang: how many of how many ran, the time of each, and the tests' author is told to share setup | `test_judge` |
+| **D1** (**built**) | `run.timedOut` always advised "look for a loop" (`verdict.cpp:703`). Emberwake's suite opens about 35 pages one after another at 2 to 10 s each and was ended at 109.5 s, after test 31 | Tests that kept finishing are told apart from a hang: how many of how many ran, the time of each, and the tests' author is told to share setup | `test_judge` |
 | **D2** | The same suite would still not fit its gate. The budget is fixed at 110 s (`kit_gate.hpp:37`), whatever the number of tests | After D1. Options: *share a page* (the author's work, cheap), *run files side by side* (memory), *a budget from the measured time a test and the declared tests, under the job's wall* (structural). Pick the first with the last as a setting, default today's | `test_kit_gate` with a slow fake runner |
 | **D3** | A second copy of "the provider refused" by words (`planner_review.cpp:115`) beside `failure_class.cpp:68`; `engine.cpp:632` decides on the word "quota" | Both ask `providerStop` | `test_engine_ladder` cases |
 | **D4** | The cause of a failure is the first line that holds "Error" (`runner_node.cpp:105`, `runner_unittest.cpp:59`, `test_report.cpp:218`), and a build failure is known by words (`verdict.cpp:203`, `:219`) | The runner's own structured report where it has one; else the line is marked as a guess | kit fixtures, the corpus replay |
@@ -182,8 +182,9 @@ A hosted adapter's worker is one request to a model without tools, and is no lon
 ### I. Model-written code read by pattern
 
 **Shared module: one reader of source from the syntax tree** (`code_names.hpp` is its start). Regular expressions still decide in `plan_checks.cpp` (33 uses; `contractNames` `:644`, `checkWebScaffoldImports` `:1013`,
-`contradictedExample` `:1325`), `supplied.cpp` (10), `verdict.cpp` (6), `division.cpp` (6), `mends.cpp`, `stubs.cpp` (`importsOf` `:26`), and the referee's own scanner of statements and tests (`referee.cpp:60` to `:330`). B1, C1 and E1
-all need to know a file's hooks, helpers and steps, so **this reader is built for them first** and the others move to it one by one. Each rule moved joins `checkCorpus`. Test: the same answers over the corpus, and the case that made the move worth it.
+`contradictedExample` `:1325`), `supplied.cpp` (10), `verdict.cpp` (6), `division.cpp` (6), `mends.cpp`, `stubs.cpp` (`importsOf` `:26`), and the reader of test files (`test_source.cpp`). B1, C1 and E1
+all need to know a file's hooks, helpers and steps, so **this reader is built for them first** (`test_source.hpp`: tests, hooks, helpers and imports, and their correction), and the others move to it one by one. It reads by layout, **not yet from the syntax tree**: Sub0Canvas gives
+declarations and uses, not statements or hooks. The next step is a `statementsOf` there, behind this same interface. Each rule moved joins `checkCorpus`. Test: the same answers over the corpus, and the case that made the move worth it.
 
 ### J. Things dropped without a word
 
@@ -224,6 +225,7 @@ No arm has been run. Costs are estimates at Haiku prices. Three pairs screen; ad
 | **C** | `findings.review` = `whole`, `changed` | review cost a closed finding | old faults only the last review finds | A's copies, about $5 | same |
 | **E** | `findings.parts` = `full`, `small` | late findings on words round 1 had read | review cost | A's copies, about $5 | same |
 | **D** | `findings.showIds` = `off`, `on` | repeats a matter | first-pass acceptance; prompt tokens | 3 calculator pairs, about $5 | one process copy an arm (`process add NAME --from full-polish --set findings.showIds=on`), then `replay findings` |
+| **T** | `trial.setup` = `own`, `shared` | rulings refused for shared setup | tests of an accepted item that fail after a ruling | read from the pairs of A to F first; no runs of its own yet | process copies, `--set trial.setup=shared` |
 | **F** | `context.ask` = `current`, `all` | `missing` reports a call that the run could have answered | first-pass acceptance; tokens; share of calls over the step | 3 calculator pairs, about $5; plan half about $2 | process copies; plan half `replay plan RUN --set context.ask=all --rounds 3` ([context, section 7](context-access.md#7-settings-and-experiments)) |
 | **G** | `context.index` = `none`, `mounts`, `entries` (not built) | requests answered as a share of calls | prompt tokens | F's pairs, about $5 | after F |
 | **P** | engine profile `step=` unset, `100000` | known faults found by the review | tokens a trial | 4 trials an arm on the kept case, whose size needs `step=60000` | `review_bench.py`, whose header has the commands (`--parts`) |
@@ -242,7 +244,7 @@ Each has a default, so none blocks offline work.
 | 2 | Which arms `full-polish` takes once they win a screen | every setting at today's behaviour | switch it first, marked provisional; other processes after proof |
 | 3 | `step=100000` in the Haiku runs' `--engine` | unset | set it when P finds no loss: 16 calls past the step took $3.84 of $6.76 in two tennis runs |
 | 4 | The effort lever (K1, H) | parked | take it up after A to C have settled |
-| 5 | Whether a judge may change a test file's shared setup (C1) | refused, as today | allow, with every other test's assertions kept |
+| 5 | Whether a judge may change setup that tests not on trial run with (C1) | refused (`trial.setup=own`) | allow (`shared`), with every other test's assertions kept |
 | 6 | What an unreviewed product is at the end (E4) | reported only | a listed deficiency |
 
 Decided already: [findings, section 8](findings.md#8-decided-by-the-owner-2026-12-29).
@@ -250,5 +252,6 @@ Decided already: [findings, section 8](findings.md#8-decided-by-the-owner-2026-1
 ## 7. Not verified
 
 - That a draft quote (A1) would have turned Emberwake's wrong rulings: the fixture shows they would be refused, not what the judge would then say. Which of them were wrong is the reading of one review.
+- That a judge given the new prompt quotes the draft well, or mends setup soundly: no model has been called with it. The replay shows that replies are taken, not that the corrected tests pass.
 - That the integrator's faults (B2) come from what it was shown.
 - "No caller" and "elsewhere" are text searches. The two branches in progress were read as they stood, unmerged and still changing.
