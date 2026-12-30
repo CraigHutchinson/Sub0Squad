@@ -145,7 +145,23 @@ int main()
         CHECK_EQ(validate(d, engine, "1"), 0);
         CHECK(judged.contains("sys-e2e-r1"));
         CHECK(sub0platform::readFileText(d / "product/tests/sys-e2e-r1.test.mjs").contains("one(), 1)"));
+        // What was wrong with it is told to the audit of the next validation too, which would write it into a new check otherwise.
+        std::string audited;
+        fake::Engine next([&](const fake::Request& r, int) -> fake::Reply {
+            if (r.all().contains("VISUAL & UX REVIEWER")) return {"VISUAL_VERDICT: pass\n"};
+            audited = r.all();
+            return {"CONVERGED"};
+        });
+        CHECK_EQ(validate(d, next, "1"), 0);
+        CHECK(audited.contains("## tests/sys-e2e-r1.test.mjs\n- ") && audited.contains("assert.equal(one(), 2)") && audited.contains("+ ") && audited.contains("assert.equal(one(), 1)"));
         removeTree(d);
+    }
+    {   // The lines two texts differ in; a long one from where they part.
+        CHECK_EQ(changedLines("a\n  b\nc\n", "a\nb\nd\n"), std::string{"- c\n+ d\n"});
+        CHECK(changedLines("a\nb", "b\na").empty());
+        const std::string head(5000, 'x');
+        const std::string change = changedLines(head + "5.", head + "5.5");
+        CHECK(change.size() < 300 && change.contains("x5.\n") && change.contains("x5.5\n") && change.starts_with("- ..."));
     }
     {   // A visual finding withdrawn on dispute changed nothing: the page is not driven again, in the round or at delivery.
         const fs::path d = enhanced("1");

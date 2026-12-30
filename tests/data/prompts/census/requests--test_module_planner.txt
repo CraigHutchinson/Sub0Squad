@@ -3964,6 +3964,7 @@ export function beta(n) { throw new Error('not implemented'); }
 # Plan Review Findings
 Each must be met in the new cards, or disputed: when a finding is wrong (it contradicts the request, the Kit brief or a contract above), keep what it is about as it is and write, before the JSON, one line `DISPUTE | <the finding's id, or what it asks where it has none> | <why it is wrong>`. When it is right but another card must change, end the line with ` | <that item's id, or brief>`. The reviewer then judges it again with your reason. A finding outranks what the design says of the target module. Your previous cards say what the module provides; when a finding asks for a member, parameter or behaviour they do not list, add it to `card.contract`, the examples and the stub. The Design Brief above holds what the review has amended in it: a card that still follows the old words changes.
 - F1 [interface] `value` and `count` differ between `dev-app-alpha` and `dev-app-beta` (still open: `value` and `count` differ still)
+- [minor] Put this right too while you write these cards, where a few words do it and no other module reads what they change; leave it otherwise. F4 [testability] name the case
 
 
 === MESSAGE user ===
@@ -4237,6 +4238,7 @@ export function beta(n) { throw new Error('not implemented'); }
 Each must be met in the new cards, or disputed: when a finding is wrong (it contradicts the request, the Kit brief or a contract above), keep what it is about as it is and write, before the JSON, one line `DISPUTE | <the finding's id, or what it asks where it has none> | <why it is wrong>`. When it is right but another card must change, end the line with ` | <that item's id, or brief>`. The reviewer then judges it again with your reason. A finding outranks what the design says of the target module. Your previous cards say what the module provides; when a finding asks for a member, parameter or behaviour they do not list, add it to `card.contract`, the examples and the stub. The Design Brief above holds what the review has amended in it: a card that still follows the old words changes.
 - F1 [interface] `value` and `count` differ between `dev-app-alpha` and `dev-app-beta` (still open: `value` and `count` differ still)
 - F5 [domain] units
+- [minor] Put this right too while you write these cards, where a few words do it and no other module reads what they change; leave it otherwise. F4 [testability] name the case
 
 
 === MESSAGE user ===
@@ -4418,6 +4420,7 @@ export function beta(n) { throw new Error('not implemented'); }
 Each must be met in the new cards, or disputed: when a finding is wrong (it contradicts the request, the Kit brief or a contract above), keep what it is about as it is and write, before the JSON, one line `DISPUTE | <the finding's id, or what it asks where it has none> | <why it is wrong>`. When it is right but another card must change, end the line with ` | <that item's id, or brief>`. The reviewer then judges it again with your reason. A finding outranks what the design says of the target module. Your previous cards say what the module provides; when a finding asks for a member, parameter or behaviour they do not list, add it to `card.contract`, the examples and the stub. The Design Brief above holds what the review has amended in it: a card that still follows the old words changes.
 - F1 [interface] `value` and `count` differ between `dev-app-alpha` and `dev-app-beta`
 - F3 [brief-errata] negative numbers are numbers too (noted above the Design Brief: it quotes no words to replace)
+- [minor] Put this right too while you write these cards, where a few words do it and no other module reads what they change; leave it otherwise. F4 [testability] name the case
 
 
 === MESSAGE user ===

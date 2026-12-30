@@ -564,6 +564,8 @@ static int llmDesigner(const std::vector<std::string>& args)
     const int designPolishRounds = std::min(scope.designPolishRounds, std::max(designPolishFlag ? 1 : 0, std::atoi(jobArg(args, "design-polish-rounds", "0").c_str())));
     if (designPolishRounds > 0) {
         std::string allReviews;
+        std::vector<std::string> unmade;   // edits of the last round that could not be made: of the brief, then of the design
+        std::size_t ofBrief = 0;
         for (int pr = 1; pr <= designPolishRounds; ++pr) {
             events::progress(calls, calls + designPolishRounds - pr + 1, std::format("polishing design (round {})", pr));
             ++calls;
@@ -572,31 +574,42 @@ static int llmDesigner(const std::vector<std::string>& args)
             if (!brief.empty()) pUser += "\n# Design Brief\n" + brief + "\n";
             pUser += kitFacts();
             pUser += "\n# Module Design (design.md)\n" + design + "\n";
+            if (!unmade.empty()) pUser += "\n# Edits Not Made Last Round\n";
+            for (const std::string& one : unmade) pUser += "- " + one + "\n";
             const std::vector<ChatMessage> pMsgs{{"system", renderPrompt("designer/polish-system", scoped)}, {"user", pUser}};
             const auto pReply = model.ask(*engine, pMsgs, {std::format("call/designer/polish/r{}", pr), std::format("designer polish r{}", pr), "designer",
                                                            std::format("polish-r{}", pr), "designer", 1, calls}, replyLimit(pMsgs), timeoutSec);
-            if (!pReply || pReply->content.empty() || !readReply(pReply->finishReason, ReplyNeeds::unbroken).usable()) break;   // a cut or joined revision would pass for a shorter brief
-            std::string trimmed = pReply->content;
-            allReviews += (allReviews.empty() ? "" : "\n\n---\n\n") + trimmed + "\n";
+            if (!pReply || pReply->content.empty() || !readReply(pReply->finishReason, ReplyNeeds::unbroken).usable()) break;   // an edit cut short would pass for a shorter one
+            std::string reply = pReply->content;
+            allReviews += (allReviews.empty() ? "" : "\n\n---\n\n") + reply + "\n";
             (void)keepArtefact(dir, artefact::designReview, {}, allReviews, "designer-polish", latestKey(dir, artefact::design));
-            // What the design says against the brief is put right in the design: this is its author's last sight of it, and every later role reads both.
-            const std::vector<std::string> edits = takeEdits(trimmed);
-            const std::string before = brief;
-            if (!trimmed.starts_with("NONE") && !trimmed.starts_with("CONVERGED") && trimmed.size() > 16) {
-                // The brief is revised, not appended to: it goes whole to every author. A section that loses a heading, a name or a number stays as it was.
-                const Revision revision = keepRevision(brief, ownNames(briefAlone(trimmed)));
-                if (!revision.lost.empty()) std::println(stderr, "llm-designer: polish {}: lost {} ({}), its section stays", pr, revision.lost.size(), revision.lost.front());
-                brief = revision.text;
+            const bool told = !unmade.empty();
+            const std::vector<std::string> replaced = takeEdits(reply, "BRIEF"), added = takeEdits(reply, "ADD"), inDesign = takeEdits(reply);
+            BriefAmendment polished = polishBrief(brief, replaced, added);
+            polished.brief = ownNames(polished.brief);
+            const int changed = changedPercent(brief, polished.brief);
+            if (polished.brief != brief) {
+                brief = std::move(polished.brief);
+                (void)keepArtefact(dir, artefact::designBrief, {}, brief, "designer-polish", latestKey(dir, artefact::designReview));
             }
-            if (brief != before) (void)keepArtefact(dir, artefact::designBrief, {}, brief, "designer-polish", latestKey(dir, artefact::designReview));
-            const DesignAmendment amended = amendDesign(design, brief, edits);   // against the brief as it now reads
-            for (const std::string& refused : amended.refused) deficiencies.push_back("design.md: an amendment was not made: " + refused);
+            // What the design says against the brief is put right in the design, against the brief as it now reads: this is its author's last sight of it,
+            // and every later role reads both.
+            const DesignAmendment amended = amendDesign(design, brief, inDesign);
             if (!amended.made.empty()) {
                 design = amended.design;
                 (void)keepArtefact(dir, artefact::design, {}, design, "designer-polish", latestKey(dir, artefact::designReview));
             }
-            if (brief == before) break;
+            unmade.clear();
+            for (const std::string& refused : polished.refused) unmade.push_back("design-brief.md: an edit was not made: " + refused);
+            if (replaced.empty() && added.empty() && inDesign.empty() && !reply.starts_with("NONE") && !reply.starts_with("CONVERGED")) unmade.push_back("the reply held no edit line");
+            ofBrief = unmade.size();
+            for (const std::string& refused : amended.refused) unmade.push_back("design.md: an amendment was not made: " + refused);
+            for (const std::string& one : unmade) std::println(stderr, "llm-designer: polish {}: {}", pr, one);
+            // Each round reads everything again: once one hardly changes the brief another finds as little (calc-haiku-full-25: six rounds, to the cap). An edit
+            // that could not be made is told once, and may be given again.
+            if (changed < limits.polishLeast && (unmade.empty() || told)) break;
         }
+        deficiencies.insert(deficiencies.end(), unmade.begin() + static_cast<std::ptrdiff_t>(ofBrief), unmade.end());   // the design's owner is told; the brief stands
     }
     std::string notes;
     for (const auto& d : deficiencies) notes += d + "\n";

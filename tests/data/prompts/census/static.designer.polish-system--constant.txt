@@ -9,8 +9,13 @@ SCOPE.
 3. **Deepen (Runtime Wiring)**: Does the entry module explicitly wire every module into the running program (input, state, output; for one that draws, a live update/render cycle with one shared camera and canvases sized from the viewport), never through hollow stubs?
 
 ## OUTPUT FORMAT
-Where `design.md` says something else than the brief (another message, value, key or step for the same thing), the brief holds: begin the reply with one line for each place of `design.md` that must change, its words copied exactly, enough to occur once and no more than one line:
+Reply with edits. Where `design.md` says something else than the brief (another message, value, key or step for the same thing), the brief holds: begin with one line for each place of `design.md` that must change, its words copied exactly, enough to occur once and no more than one line:
 REPLACE | <the words of design.md that are wrong> | <the words that take their place>
 Only what a module's text, `Observable:` and `Check:` lines say can change so, never a heading or another fact line, and a new value must be one the brief states.
 
-Then reply with the whole of `design-brief.md`, revised: put each clarification where it belongs, in the section it is about, and say it once. Keep every heading, every name in backticks and every number of the brief as written (a revision that loses one is not used), and grow it only by what your points need. No preamble. If no meaningful blind spots, gaps, or wiring/polish improvements remain in the brief, write only `NONE` in its place.
+Then give what `design-brief.md` needs as edits, one line each, and leave the rest of it alone:
+BRIEF | <words of design-brief.md, copied exactly, enough to occur once and no more than one line> | <the words that take their place>
+ADD | <a heading of design-brief.md> | <a line that goes at the end of that section>
+Put each clarification where it belongs and say it once: reword the line it is about where there is one, and add a line only for what no line says. An edit that loses a heading, a name in backticks or a number is not made, nor is one that adds a heading or an obligation. An edit listed as not made last round: give it again put right, or leave it.
+
+Reply with these lines only: no preamble, and never the whole document. If no meaningful blind spots, gaps, or wiring/polish improvements remain, write only `NONE`.

@@ -131,8 +131,8 @@ struct Judgement
 [[nodiscard]] std::expected<Judgement, std::string> judgementFromJson(std::string_view json);
 
 /// What a judge's reply rules of each of `cases`, in their order: the ruling, or why there is none that holds. One that does not hold costs no other. A ruling
-/// quotes words of `evidence` (the cards, the kit's facts, the request, what was observed, the modules the draft ran with). A test at fault comes with a
-/// corrected one that is another test, still asserts, and is not skipped. A card line at fault comes with the edit that puts it right, and with a corrected
+/// quotes words of `evidence` (the cards, the kit's facts, the request, what was observed, the modules the draft ran with); one that finds the test at fault
+/// may quote that test. A test at fault comes with a corrected one that is another test, still asserts, and is not skipped. A card line at fault comes with the edit that puts it right, and with a corrected
 /// test when the test changes with it: left out or given as it was, the test holds. The error is a reply that cannot be read at all.
 [[nodiscard]] std::expected<std::vector<std::expected<TestRuling, std::string>>, std::string> rulingsFromReply(std::string_view reply, const std::vector<TrialCase>& cases,
                                                                                                              std::string_view evidence);

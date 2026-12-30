@@ -8,6 +8,7 @@
 #include "fake_engine.hpp"
 #include "sub0squad/design.hpp"
 #include "sub0squad/designer.hpp"
+#include "sub0squad/enhance.hpp"
 #include "sub0squad/enhancer.hpp"
 #include "sub0squad/harness_diagnostics.hpp"
 #include "sub0squad/runner.hpp"
@@ -567,14 +568,31 @@ Split: write
         CHECK(design.contains("Observable: a wrong field shows `enter two numbers`\nCheck: x\n") && slurp(d / "design-brief.md").starts_with(brief));
         CHECK(slurp(d / "design-deficiencies.txt").contains("the design brief does not state `99`"));
     }
-    {   // A polish that writes its request back after the brief leaves the brief the brief: every later role is given the other parts on their own.
-        const fs::path d = makeTempDir("designer-polish-echo");
-        const std::string brief = "## Kit Selection\nKit: web/app@1\nA page.\n", design = "## app.page\nProvides: index.html\nCheck: x\nSplit: write\n";
-        fake::Engine engine({{brief}, {design}, {brief + "It works offline.\n\n# Kit brief (web/app@1)\nThe harness's, and fixed.\n\n# Module Design (design.md)\n## app\nx\n\n" + design}, {"NONE"}});
-        CHECK_EQ(runLlmDesigner({"--workflow-dir", d.string(), "--engine", engine.profile(), "--request", "a calculator web page", "--timeout", "30", "--frame", "--design-polish",
-                                 "--scope-level", "ambitious"}), 0);
-        const std::string kept = slurp(d / "design-brief.md");
-        CHECK(kept.contains("It works offline.") && !kept.contains("# Kit brief") && !kept.contains("# Module Design"));
+    {   // Polish asks for edits. A round that hardly changes the brief is the last; what could not be made is told once first (calc-haiku-full-25: six rounds, each
+        // the whole brief again).
+        std::string rules;
+        for (int i = 0; i < 60; ++i) rules += "- rule number " + std::to_string(i) + " says one thing\n";
+        const std::string brief = "## Kit Selection\nKit: web/app@1\nA page.\n## Rules\n" + rules, design = "## app.page\nProvides: index.html\nCheck: x\nSplit: write\n";
+        const auto run = [&](const std::vector<fake::Reply>& polish, std::string& kept) {
+            const fs::path d = makeTempDir("designer-polish-edits");
+            std::vector<fake::Reply> replies{{brief}, {design}};
+            replies.insert(replies.end(), polish.begin(), polish.end());
+            fake::Engine engine(replies);
+            engine.census = false;
+            CHECK_EQ(runLlmDesigner({"--workflow-dir", d.string(), "--engine", engine.profile(), "--request", "a calculator web page", "--timeout", "30", "--frame", "--design-polish-rounds", "6",
+                                     "--scope-level", "ambitious"}), 0);
+            kept = slurp(d / "design-brief.md");
+            return engine.requests();
+        };
+        std::string kept, much;
+        for (int i = 0; i < 20; ++i) much += "ADD | Rules | a new line about matter " + std::to_string(i) + "\n";
+        auto asked = run({{much}, {"BRIEF | A page. | A page that works offline.\n"}, {"NONE"}}, kept);
+        CHECK_EQ(asked.size(), std::size_t{4});   // the second round changed four words: there is no third
+        CHECK(kept.contains("A page that works offline.") && kept.contains("- a new line about matter 19") && kept.contains("- rule number 59 says one thing\n- a new line"));
+        asked = run({{"BRIEF | A sheet. | A page that works offline.\n"}, {"BRIEF | A page. | A page that works offline.\n"}, {"NONE"}}, kept);
+        CHECK(asked.size() == 4 && asked.back().last().contains("# Edits Not Made Last Round\n- design-brief.md: an edit was not made: A sheet. | ") && kept.contains("works offline"));
+        asked = run({{brief + "It works offline.\n"}, {brief}, {"NONE"}}, kept);   // the whole document is no edit
+        CHECK(asked.size() == 4 && asked.back().last().contains("the reply held no edit line") && !kept.contains("works offline"));
     }
     {   // A part that only tests is left out without asking again; a refusal is answered from the reply it refused, so its good parts are not lost.
         const auto part = [](const std::string& id, const std::string& needs) {
@@ -1350,7 +1368,24 @@ Split: write
         fake::Engine engine([&](const fake::Request& r, int) -> fake::Reply { asked = r.all(); return {"POLISH_VERDICT: converged\n"}; });
         engine.census = false;
         CHECK_EQ(runEnhancer({"--workflow-dir", d.string(), "--engine", engine.profile(), "--polish", "high"}), 0);
-        CHECK(asked.contains("# Findings Withdrawn On Dispute") && asked.contains("it meets the contrast rule"));
+        CHECK(asked.contains("# Findings Withdrawn On Dispute") && asked.contains("it meets the contrast rule") && !asked.contains("# Targeted Findings"));
+        // What a round worked on is shown with the source as it is now, and one said again without words of it is on record, not open.
+        const std::string text = "craft critique (drive.png): the result text is inset from the labels above it by twelve pixels";
+        Enhancement worked;
+        worked.round = 1;
+        worked.registered.push_back({.node = "dev-app", .key = "dev-app|craft-1", .text = text, .anchor = "drive.png", .screenshot = "drive.png"});
+        worked.taken = {"dev-app|craft-1"};
+        recorded::put(d / "enhancement.json", worked.toJson());
+        recorded::put(d / "product" / "src" / "app.js", "const css = '.result { padding: 0 }';\n");
+        fake::Engine second([&](const fake::Request& r, int) -> fake::Reply {
+            asked = r.all();
+            return {"CRAFT_SCORE: 6\nPOLISH_VERDICT: improve\nCRAFT_FINDING | 2 | S | dev-app | drive.png | tweak | the result text is inset from the labels above by twelve pixels\nSTILL_THERE | T1 | padding: 12px\n"};
+        });
+        second.census = false;
+        CHECK_EQ(runEnhancer({"--workflow-dir", d.string(), "--engine", second.profile(), "--polish", "high"}), 0);
+        CHECK(asked.contains("- T1 `dev-app`: craft critique (drive.png)") && asked.contains("=== src/app.js ===\nconst css = '.result { padding: 0 }';"));
+        const Enhancement judged = Enhancement::fromJson(slurp(d / "enhancement.json"));
+        CHECK(judged.registered.size() == 2 && judged.pending.empty() && std::ranges::any_of(judged.registered, [](const RegisteredFinding& f) { return f.recordOnly.starts_with("targeted before"); }));
         removeTree(d);
     }
     return finish();

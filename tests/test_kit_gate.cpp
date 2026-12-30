@@ -12,6 +12,7 @@
 #include "sub0squad/division.hpp"
 #include "sub0squad/node.hpp"
 #include "sub0squad/runner.hpp"
+#include "sub0squad/finding_desk.hpp"
 #include "sub0squad/kit_gate.hpp"
 #include "sub0squad/kit_replay.hpp"
 #include "sub0squad/plan_checks.hpp"
@@ -272,8 +273,21 @@ void flow(const fs::path& base, const fs::path& exe)
         }
         CHECK(gate(dir, item, 1).verdict.outcome == Outcome::pass);
     }
+    {   // what the plan review found and nobody put right is in the report
+        auto desk = FindingDesk::open(dir, "plan");
+        CHECK(desk && desk->begin({}).has_value());
+        FindingEntry minor;
+        minor.by = {"plan-reviewer", {}};
+        minor.text = "the card does not say how a long number is cut";
+        minor.disposition = Disposition::registered;
+        minor.marks = {{MarkKind::fingerprint, "cut"}};
+        minor.grounds["card-line/brief"] = {"b", {}};
+        minor.grounds["card-line/dev-engine"] = {"c", {}};
+        CHECK(desk && desk->raise("r1/raise/cut", minor).has_value());
+    }
     CHECK_EQ(runIntegrate(dir, std::chrono::seconds(120)), 0);
     CHECK(has(text(dir / "report.md"), "## Verification") && has(text(dir / "report.md"), "## How each item was built"));
+    CHECK(has(text(dir / "report.md"), "## Open plan findings") && has(text(dir / "report.md"), "- `dev-engine` (F1, noted): the card does not say how a long number is cut"));
     CHECK(has(text(dir / "deliverables.json"), "all 4 items accepted"));
     CHECK(fs::exists(dir / "product/calc/engine.py"));
     // an enhancement whose whole does not integrate is taken back: what had passed is put back and integrated

@@ -389,6 +389,10 @@ CraftCritique parseCraftCritique(std::string_view text, const Plan* plan, const 
                 const std::string w = trim(std::string_view{line}.substr(sep + 1));
                 if (!w.empty() && lower(w) != "none") out.stillWeak.push_back(w);
             }
+        } else if (line.starts_with("STILL_THERE")) {
+            const auto parts = splitBars(line, 3);
+            const auto digits = parts.size() < 3 ? std::string::npos : parts[1].find_first_of("0123456789");
+            if (digits != std::string::npos) out.stillThere.emplace_back(std::atoi(parts[1].c_str() + digits), parts[2]);
         } else if (line.starts_with("CRAFT_FINDING")) {
             // CRAFT_FINDING | <value 1-3> | <cost S|M|L> | <node_id> | <screenshot_file> | <tweak|rebuild> | <description>
             const auto parts = splitBars(line, 7);
@@ -429,6 +433,58 @@ CraftCritique parseCraftCritique(std::string_view text, const Plan* plan, const 
     return out;
 }
 
+std::vector<RegisteredFinding> targetedFindings(const Enhancement& record)
+{
+    std::vector<RegisteredFinding> out;
+    for (const RegisteredFinding& f : record.registered) {
+        const auto unlanded = record.unlanded.find(f.node);
+        const bool landed = !record.rolledBack.contains(f.key) && (unlanded == record.unlanded.end() || !std::ranges::includes(unlanded->second, f.files));
+        if (record.taken.contains(f.key) && landed) out.push_back(f);
+    }
+    return out;
+}
+
+void checkRepeats(CraftCritique& critique, const std::vector<RegisteredFinding>& targeted, std::string_view now)
+{
+    const auto wordsOf = [](std::string_view text) {   // of what is said, without "craft critique (<screenshot>): "
+        if (const auto end = text.find("): "); end != std::string_view::npos && (text.starts_with("craft critique (") || text.starts_with("visual review ("))) text.remove_prefix(end + 3);
+        std::set<std::string> out;
+        std::string word;
+        for (const char c : std::string{text} + " ") {
+            if (std::isalnum(static_cast<unsigned char>(c)) != 0) { word += static_cast<char>(std::tolower(static_cast<unsigned char>(c))); continue; }
+            if (word.size() > 3) out.insert(word);
+            word.clear();
+        }
+        return out;
+    };
+    const auto spaceless = [](std::string_view text) {
+        std::string out;
+        for (const char c : text)
+            if (std::isspace(static_cast<unsigned char>(c)) == 0 && c != '`') out += c;
+        return out;
+    };
+    const std::string held = spaceless(now);
+    std::set<std::size_t> shown;   // the targeted findings that words of the product as it is still show
+    for (const auto& [number, quote] : critique.stillThere)
+        if (const std::string words = spaceless(quote); number >= 1 && words.size() >= 6 && held.contains(words)) shown.insert(static_cast<std::size_t>(number) - 1);
+    for (RegisteredFinding& f : critique.findings) {
+        const std::set<std::string> mine = wordsOf(f.text);
+        bool repeats = false, still = false;
+        for (std::size_t i = 0; i < targeted.size(); ++i) {
+            const RegisteredFinding& was = targeted[i];
+            const std::set<std::string> theirs = wordsOf(was.text);
+            const auto shared = static_cast<std::size_t>(std::ranges::count_if(mine, [&](const std::string& word) { return theirs.contains(word); }));
+            // In the calc-haiku-full runs a point said again on one screenshot shared about half of the shorter's words or more (once 48 %) and on another about
+            // three quarters; different matters on one screenshot mostly shared under 40 %.
+            const std::size_t share = !f.screenshot.empty() && was.text.contains(f.screenshot) ? 45 : 70;
+            if (was.node != f.node || shared < 4 || shared * 100 < share * std::min(mine.size(), theirs.size())) continue;
+            repeats = true;
+            still = still || shown.contains(i);
+        }
+        if (repeats && !still) f.recordOnly = "targeted before and changed since: said again without words of the product as it is now that show it";
+    }
+}
+
 void applyCritique(Enhancement& record, const CraftCritique& critique)
 {
     if (critique.score >= 1 && critique.score <= 10) {
@@ -439,8 +495,8 @@ void applyCritique(Enhancement& record, const CraftCritique& critique)
     if (!critique.stillWeak.empty()) record.stillWeak = critique.stillWeak;
     if (critique.judged && critique.converged) record.ended = true;
     if (record.ended && record.stillWeak.empty() && !critique.findings.empty()) {
-        for (std::size_t i = 0; i < critique.findings.size() && i < 3; ++i)
-            record.stillWeak.push_back(critique.findings[i].text);
+        for (const RegisteredFinding& f : critique.findings)
+            if (f.recordOnly.empty() && record.stillWeak.size() < 3) record.stillWeak.push_back(f.text);
     }
 }
 

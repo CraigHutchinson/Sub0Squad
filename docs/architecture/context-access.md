@@ -68,7 +68,7 @@ gives both to other items. The useful answer was "`dev-…` will write it; here 
 | Plan reviewer (`planner_review.cpp:237,543`, `planner_slices.cpp:320`) | request, brief, design, whole plan or a slice, open findings | **No** | in a slice the other slices' cards; folded sources; earlier rounds' answers |
 | Designer: ideas, vision, brief, division, polish (`designer.cpp:272-576`) | request, kit brief, own earlier text | **No** | sections outside the reply being mended (3 of 9 sampled reports), kit files, existing product |
 | Validator: repair (`validator.cpp:1428`) | sources view, brief, checks, drive, failures | **Yes**, own loop: product files only (`answerProductReads` passes no project, `:329`) | cards, decisions, design, full drive log, kit files |
-| Validator: check judge (`:1038`), test audit (`:1185`) | brief, checks, failures; sources view | **No** | product source (check judge), cards, earlier corrections |
+| Validator: check judge (`:1038`), test audit (`:1185`) | brief, checks, failures; sources view | **No** | product source (check judge), cards |
 | Visual reviewer (`:967`), craft critic (`enhancer.cpp:150`) | screenshots, telemetry, vision | **No** | other screenshots already taken, source of what looks wrong, cards |
 | Setup wizard (`wizard.cpp:202`) | the checklist | n/a | nothing; stays as it is |
 | Clarify, integrate, qa, triage | rules, no model | n/a | n/a |

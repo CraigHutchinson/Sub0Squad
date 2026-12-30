@@ -12,8 +12,10 @@
 #include <filesystem>
 #include <map>
 #include <optional>
+#include <set>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace sub0squad::planning {
@@ -84,8 +86,16 @@ public:
     [[nodiscard]] std::vector<PlanFinding> open() const;
     /// What a reviewer is told beside them: the disputes of their authors, and what is settled against or beside the cards: by a ruling, or by a check of the harness.
     [[nodiscard]] std::string disputes() const;
+    /// What a review is asked about: those, and each finding nobody is asked about whose card was written again since it was last raised.
+    [[nodiscard]] std::vector<PlanFinding> toAsk() const;
     /// The open findings nobody is asked about, for the polisher; "" when there are none.
     [[nodiscard]] std::string minors() const;
+    /// ... and those the authors of `modules`, who write their cards again for another reason, can put right as they do, by module; all of them under 0 when
+    /// one author wrote every card. No hand-off: nothing waits for them, and no card is written again for one.
+    [[nodiscard]] std::map<std::size_t, std::vector<PlanFinding>> alongside(const std::set<std::size_t>& modules) const;
+    /// Puts the findings of the polish `round` that have no id yet on record as nobody's to act on, and names them. `call` is the reply's record. `judged`: the
+    /// plan it was a round of, where that is not the plan taken: only what holds for the plan taken too is recorded. Whether any was.
+    bool leave(PlanReviewRound& round, const std::string& call, const Plan* judged = nullptr);
 
     /// Who is asked now, of what `round` left open: each finding's next holder, recorded. One whose holder has answered waits for the next review.
     /// `stopping`: only those the plan may not go to the workers with. `added`: by finding id, a module that was made for it.
@@ -129,6 +139,12 @@ private:
     [[nodiscard]] static std::string cause(int round, std::string_view step, const std::string& id) { return "r" + std::to_string(round) + "/" + std::string{step} + "/" + id; }
     [[nodiscard]] Grounds grounds(const PlanFinding& finding, const std::string& reading = {}) const;
     [[nodiscard]] std::optional<PlanFinding> said(const std::string& id) const;
+    /// Raises `f` in `round` and names it by its id. False, and it is said why, when the desk refuses it.
+    bool raise(PlanFinding& f, int round, const std::string& call, Disposition disposition);
+    /// The open findings nobody is asked about, each with its record.
+    [[nodiscard]] std::vector<std::pair<const FindingRecord*, PlanFinding>> registered() const;
+    /// Whether the cards `finding` is filed on are the same in `other` and in the plan as it is.
+    [[nodiscard]] bool sameCards(const PlanFinding& finding, const Plan& other) const;
     [[nodiscard]] PlanRoute route(const PlanFinding& finding) const { return routeOf(finding, modules_); }
     [[nodiscard]] FindingEntry entry(FindingEvent event, Actor by, std::string text, std::vector<std::string> evidence, const PlanFinding& about) const;
     void tell(const std::string& id, const std::string& cause, FindingEntry entry);

@@ -359,6 +359,35 @@ int main(int, char** argv)
         CHECK(rep.contains("### Craft progression") && rep.contains("5/10 -> 5/10"));
         CHECK(rep.contains("### What remains weak or unchecked") && rep.contains("lighting remains flat"));
 
+        {   // What was targeted and changed since is said again only with words of the product as it is now that show it (calc-haiku-full-25: five of six points of
+            // the second critique were the first's, three of them put right by then).
+            Enhancement worked;
+            const auto was = [&](const char* node, const char* shot, const char* text) {
+                worked.registered.push_back({.node = node, .key = std::string{node} + "|" + text, .text = std::string{"craft critique ("} + shot + "): " + text, .anchor = shot, .screenshot = shot});
+                worked.taken.insert(worked.registered.back().key);
+            };
+            was("dev-app-hud", "drive-narrow.png", "The result text is inset about 12 px from the labels and inputs, so it does not align with the form column. Remove the inset.");
+            was("dev-app-hud", "drive-zero.png", "The warning rule hangs about 12 px left of the text edge shared by the echo and the result. Align the rule.");
+            was("dev-app-ship", "drive.png", "The wings are flat triangles without panel lines or engine glow anywhere on them.");
+            worked.unlanded["dev-app-ship"] = {};   // put back: it stands as it was, and may be said again
+            const auto targeted = targetedFindings(worked);
+            CHECK_EQ(targeted.size(), std::size_t{2});
+            CraftCritique again = parseCraftCritique(
+                "CRAFT_SCORE: 6\nPOLISH_VERDICT: improve\n"
+                "CRAFT_FINDING | 2 | S | dev-app-hud | drive-narrow.png | tweak | The result text is inset 12 px from the labels and inputs and does not align with the form column. Drop the inset.\n"
+                "CRAFT_FINDING | 2 | S | dev-app-hud | drive-zero.png | tweak | The warning rule hangs about 12 px left of the text edge the echo and the result share. Align it.\n"
+                "CRAFT_FINDING | 2 | S | dev-app-hud | drive-zero.png | tweak | The operator glyphs are small and light against flat grey buttons with no hover depth.\n"
+                "CRAFT_FINDING | 2 | S | dev-app-ship | drive.png | tweak | The wings are flat triangles without panel lines or engine glow.\n"
+                "STILL_THERE | T1 | .result { padding-left: 12px }\nSTILL_THERE | T2 | `.warning { margin-left: -0.75rem; }`\n", &plan);
+            CHECK_EQ(again.stillThere.size(), std::size_t{2});
+            checkRepeats(again, targeted, ".result {\n  padding: 0;\n}\n.warning {\n  margin-left: -0.75rem;\n}\n");
+            CHECK(again.findings.size() == 4 && again.findings[0].recordOnly.starts_with("targeted before"));
+            for (const std::size_t i : {1u, 2u, 3u}) CHECK(again.findings.at(i).recordOnly.empty());
+            const Enhancement after = nextRound(worked, again.findings, 3, 1);
+            CHECK(!after.taken.contains(again.findings[0].key) && after.taken.contains(again.findings[1].key));
+            CHECK(withEnhancementSection("", after).contains("[on record: targeted before"));
+        }
+
         // Validator persisted minor visual findings are ingested by registeredFindings().
         const std::filesystem::path dir = std::filesystem::temp_directory_path() / ("s0q-visfind-" + std::to_string(sub0platform::currentProcess()));
         std::filesystem::create_directories(dir);

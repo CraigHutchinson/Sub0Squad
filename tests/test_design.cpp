@@ -193,39 +193,43 @@ static void repeated()
     CHECK_EQ(unsaidPoints(said, flash), flash);
     CHECK_EQ(unsaidPoints("", flash + flash), flash);
     CHECK_EQ(unsaidPoints(said, "prose only"), std::string{"prose only"});
-    {   // A revision replaces the brief only when it keeps every heading, name and number.
+    {   // What a revision loses: a heading, a name or a number.
         const std::string brief = "# Brief\n## Input\n- `onKey` listens on window; 60 fps, 1.5 s delay.\n";
-        CHECK(keepRevision(brief, "# Brief\n## Input\n- `onKey` listens on window at 60 fps and waits 1.5 s. Escape pauses.\n## Audio\n- beep\n").lost.empty());
-        CHECK_EQ(keepRevision(brief, "# Brief\n## Input\n- the key handler listens on window; 60 fps, 1.5 s delay.\n").lost, (std::vector<std::string>{"`onKey`"}));
-        CHECK_EQ(keepRevision(brief, "## Design Polish\n- clarify `onKey`\n").lost.size(), static_cast<std::size_t>(4));
+        CHECK(lostFrom(brief, "# Brief\n## Input\n- `onKey` listens on window at 60 fps and waits 1.5 s. Escape pauses.\n## Audio\n- beep\n").empty());
+        CHECK_EQ(lostFrom(brief, "# Brief\n## Input\n- the key handler listens on window; 60 fps, 1.5 s delay.\n"), (std::vector<std::string>{"`onKey`"}));
+        CHECK_EQ(lostFrom("- `{score, mode, paused}`\n", "- `{score, mode:'mission'|'demo', paused}`\n").size(), std::size_t{0});   // reworded, with every identifier
+        CHECK_EQ(changedPercent("one two three four", "one two three four"), 0);
+        CHECK_EQ(changedPercent("one two three four", "one three two four five"), 25);
+        CHECK_EQ(changedPercent("one two three four", "one two"), 50);
     }
 }
 
-// A polished brief is taken section by section: a reworded span keeps every identifier and loses nothing; only a section that lost something is put back.
-static void revised()
+// A polish edits the brief: each edit is made or refused by itself, and the rest of the brief is not written again.
+static void polished()
 {
-    const std::string brief = "# Brief\n## Shapes\n- HUD: `{score, mode, paused}`; 60 fps.\n## Input\n- `onKey` pauses.\n## Audio\n- `beep` at 440 Hz.\n";
-    const std::string reworded = "# Brief\n## Shapes\n- HUD: `{score, mode:'mission'|'demo', paused}`; 60 fps.\n## Input\n- `onKey` pauses and resumes.\n## Audio\n- `beep` at 440 Hz.\n";
-    const Revision whole = keepRevision(brief, reworded);
-    CHECK(whole.lost.empty());
-    CHECK_EQ(whole.text, reworded);
-
-    const Revision part = keepRevision(brief, "# Brief\n## Shapes\n- HUD: `{score, mode, paused}` at 60 fps, shown top left.\n## Input\n- the key pauses.\n");
-    CHECK_EQ(part.text, std::string{"# Brief\n## Shapes\n- HUD: `{score, mode, paused}` at 60 fps, shown top left.\n## Input\n- `onKey` pauses.\n## Audio\n- `beep` at 440 Hz.\n"});
-    CHECK_EQ(part.lost, (std::vector<std::string>{"`onKey`", "## Audio", "`beep`", "440"}));
-
-    const Revision renamed = keepRevision(brief, "# Brief\n## Shapes\n- HUD: `{score, mode, paused}`; 60 fps.\n## Controls\n- `onKey` pauses.\n## Audio\n- `beep` at 440 Hz.\n");
-    CHECK_EQ(renamed.text, brief);
+    const std::string brief = "# Brief\nKit: web/app@1\n## Shapes\n- R1: HUD: `{score, paused}`; 60 fps.\n\n## Input\n- `onKey` pauses.\n\n```\n## Input\n```\n## Audio\nA beep.\n";
+    const BriefAmendment made = polishBrief(brief, {" `onKey` pauses. | `onKey` pauses on Escape."}, {" ## Shapes | the HUD stands top left", " audio | It lasts 0.2 s."});
+    CHECK(made.refused.empty());
+    CHECK_EQ(made.brief, std::string{"# Brief\nKit: web/app@1\n## Shapes\n- R1: HUD: `{score, paused}`; 60 fps.\n- the HUD stands top left\n\n## Input\n- `onKey` pauses on Escape.\n\n"
+                                     "```\n## Input\n```\n## Audio\nA beep.\nIt lasts 0.2 s.\n"});
+    for (const auto& [edit, why] : std::vector<std::pair<std::string, std::string>>{{" `onKey` pauses | the key pauses", "it would lose `onKey`"},
+                                                                                     {" at 90 fps | at 60 fps", "its quote is not in the brief"},
+                                                                                     {" ## Audio | ## Sound", "heading"}}) {
+        const BriefAmendment refused = polishBrief(brief, {edit}, {});
+        CHECK(refused.brief == brief && refused.refused.size() == 1 && contains(refused.refused[0], why));
+    }
+    for (const auto& [line, why] : std::vector<std::pair<std::string, std::string>>{{" Colours | red", "no such heading"}, {" Audio | A beep.", "says it already"}, {" Audio | ## More", "heading"}, {" Audio", "it is not"}}) {
+        const BriefAmendment refused = polishBrief(brief, {}, {line});
+        CHECK(refused.brief == brief && refused.refused.size() == 1 && contains(refused.refused[0], why));
+    }
+    std::string reply = "BRIEF | a | b\nREPLACE | c | d\nADD | e | f\nNONE\n";
+    CHECK(takeEdits(reply, "BRIEF") == std::vector<std::string>{" a | b"} && takeEdits(reply, "ADD") == std::vector<std::string>{" e | f"} && takeEdits(reply) == std::vector<std::string>{" c | d"});
 
     // The parts of its request a designer writes back after the brief are not the brief's (tennis-haiku-full-2); its own sections stay wherever they stand.
-    const std::string echoed = "# Kit brief (web/3d@1)\nThe harness's, and fixed.\n";
-    CHECK_EQ(briefAlone(brief + "\n" + echoed + "\n# Module Design (design.md)\n## app\nAll.\n\n## app.hud\nProvides: hud()\n"), brief.substr(0, brief.size() - 1));
+    const std::string whole = "# Brief\n## Shapes\n- a HUD.\n## Audio\n- a beep.\n", echoed = "# Kit brief (web/3d@1)\nThe harness's, and fixed.\n";
+    CHECK_EQ(briefAlone(whole + "\n" + echoed + "\n# Module Design (design.md)\n## app\nAll.\n\n## app.hud\nProvides: hud()\n"), whole.substr(0, whole.size() - 1));
     CHECK_EQ(briefAlone(echoed + "## Shapes\n- a\n# Module Design (design.md)\n## app.hud\nx\n## Audio\n- b\n# Notes\n- c\n"), std::string{"## Shapes\n- a\n## Audio\n- b\n# Notes\n- c"});
     CHECK_EQ(briefAlone("# Brief\nThe `# Module Design` is separate.\n"), std::string{"# Brief\nThe `# Module Design` is separate."});
-
-    const Revision unrelated = keepRevision(brief, "## Design Polish\n- clarify `onKey`\n");
-    CHECK_EQ(unrelated.text, brief);
-    CHECK(!unrelated.lost.empty());
 }
 
 // An id written too deep is made a child where its short name is free; the page's owner is put right in the design once the entry is chosen.
@@ -284,7 +288,7 @@ int main()
         CHECK_EQ(withModuleFiles("src/arith.cpp and tests/arith_test.cpp", design, "src/{module}.cpp", "_test.cpp"), std::string("src/app-arith.cpp and tests/app-arith_test.cpp"));
     }
     uncalled();
-    revised();
+    polished();
     mended();
     designAmended();
     repeated();

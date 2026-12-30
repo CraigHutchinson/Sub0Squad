@@ -281,7 +281,9 @@ int main()
         CHECK_EQ(c.judge({{reply({{"card line", held, mended}})}}), 3);                                           // no edit of the card
         CHECK_EQ(c.judge({{reply({{"card line", held, mended}}, {c.plan.task.substr(0, 40) + " | something else"})}}), 3);
         CHECK(!fs::exists(c.dir / "nodes" / c.dev / "pass-1" / "referee.json"));
-        CHECK_EQ(c.judge({{"no json"}, {reply({{"test", held, mended}})}}), 0);
+        const std::string step = "'first', 'the controls module ran and focused the first field'";   // the test's own words: they show what is wrong with it, and with nothing else
+        CHECK_EQ(c.judge({{reply({{"product", step, ""}})}}), 3);
+        CHECK_EQ(c.judge({{"no json"}, {reply({{"test", step, mended}})}}), 0);
     }
     {   // a ruling that holds stands whatever is wrong with another, and only the other is asked for again (calc-haiku-full-23: four were lost for one)
         const std::string line = "second field holds 1e400 (value parses to Infinity) and an input event fires = second-hint text 'too large to show', second aria-invalid 'true', second aria-describedby 'second-hint'";
