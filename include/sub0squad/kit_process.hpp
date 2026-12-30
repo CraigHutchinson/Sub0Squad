@@ -83,4 +83,8 @@ private:
 /// finding, an unknown name a `harnessDefect`. What is found is remembered per process (and looked for again if PATH or the override changes).
 [[nodiscard]] std::expected<std::filesystem::path, Diagnostic> hostTool(std::string_view tool);
 
+/// How a program that was not stopped for its time ended, saying only what was seen: "crashed (a signal ended it)", "crashed (exit code N)" for a code a
+/// signal gives (128 and up), else "ended (exit code N)". An early exit is not a crash.
+[[nodiscard]] std::string endedHow(const ProcResult& proc);
+
 }  // namespace sub0squad

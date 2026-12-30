@@ -175,7 +175,7 @@ RunReport reportOf(const Execution& done, const fs::path& root)
                 if (d.file.empty()) d.file = p.file;
                 if (d.test.empty()) d.test = p.file;
                 if (d.message.empty())
-                    d.message = std::format("{} ended (exit code {}) before it reported a result", p.name, p.proc.exitCode);
+                    d.message = std::format("{} {} before it reported a result", p.name, endedHow(p.proc));
                 one.loadErrors.push_back(std::move(d));
             } else if (p.proc.exitCode != 0 && one.leafFailed() == 0) {
                 Diagnostic d;

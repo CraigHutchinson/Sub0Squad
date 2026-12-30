@@ -392,7 +392,7 @@ struct Build
     p.proc = runTree(std::vector<std::string>{(build / p.name).string()}, req.ws.root, within(req, programLimit(req)), projectEnvironment(req, scratch));
     Diagnostic d;   // say which: an endless loop and a crash are fixed differently
     d.file = testFile;
-    d.message = std::format("the test program {} crashed (exit code {}) before it reported a result", p.name, p.proc.exitCode);
+    d.message = std::format("the test program {} {} before it reported a result", p.name, endedHow(p.proc));
     p.noReport = std::move(d);
     return p;
 }

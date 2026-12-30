@@ -39,7 +39,7 @@ OverseerVerdict analyseEscalation(const OverseerInput& in)
     for (const char* sign : {"engine call failed", "Connection refused", "cannot connect", "connection to the engine", "No such file or directory: node", "node: command not found"})
         if (has(in.agentNote, sign)) {
             v.triage = "fatal";
-            v.analysis = "The engine or the tooling was unreachable (\"" + in.agentNote.substr(0, 160) + "\"). No worker can fix this: start or repair it, then answer retry.";
+            v.analysis = "An engine call or a tool failed (\"" + in.agentNote.substr(0, 160) + "\"). No worker can fix this: repair what that message names, then answer retry.";
             return v;
         }
     const std::string last = in.gates.empty() ? std::string{} : in.gates.back();

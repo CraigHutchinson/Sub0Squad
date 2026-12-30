@@ -91,6 +91,7 @@ struct GateObservation
     std::vector<std::string> statementIds;        ///< the node's acceptance statements (`a1`..), for the evidence a verdict carries
     std::vector<std::string> lastPassing;         ///< names of the tests that passed in the node's last accepted verdict: one that still passes before the change and states no intent is `preserve`
     std::vector<std::string> testSources;         ///< the gate's test files' text (the "passes on stub:" and `intent:` comments)
+    std::size_t declaredTests = 0;                ///< tests the gate's test files declare, counted from their text; 0: unknown
     std::vector<std::string> unacceptedSections;  ///< fork sections still stubbed
     std::optional<Previous> previous;             ///< for "same failures" and "stuck near pass"
     std::vector<std::string> importedNames;       ///< "tests/x imports {a, b} from '../src/y'", for interface findings
@@ -132,6 +133,10 @@ struct Verdict
 };
 
 [[nodiscard]] Verdict judge(const GateObservation& seen, const JudgeRules& rules);
+
+/// How many tests a test file's text declares: the lines that begin a `test(`, `it(`, `TEST_CASE(` or `def test_`. A table of tests made in a loop counts
+/// once, so this is a floor and no more.
+[[nodiscard]] std::size_t declaredTestCount(const std::string& source);
 
 /// The files of `seen.others` that hold every located error of a check, build or load that failed; empty when one is anywhere else (the item's own file, a
 /// kit's, the toolchain's) or none is located. Where an error stands is not proof of whose it is (an item's header breaks who includes it): `broken` is.

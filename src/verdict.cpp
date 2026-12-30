@@ -422,7 +422,8 @@ void refuseInfra(Verdict& v, Diagnostic fault)
 void refuseLoad(Verdict& v, const GateObservation& seen, const RunReport& run)
 {
     std::vector<Diagnostic> errors = run.loadErrors;
-    if (errors.empty()) {   // the report ends without a summary: a crash, or a runner that printed nothing
+    const bool cutShort = errors.empty();   // no file is known to have failed to load: only that the report stopped
+    if (cutShort) {   // the report ends without a summary: a crash, or a runner that printed nothing
         Diagnostic d;
         d.message = run.note.empty() ? std::string{"the test run ended before it reported a result"}
                                      : std::format("the test run ended before it reported a result; it printed:\n{}", run.note);
@@ -438,6 +439,9 @@ void refuseLoad(Verdict& v, const GateObservation& seen, const RunReport& run)
     if (namesMissingSymbol(locatedList(errors))) return refuseGap(v, seen, errors, std::format("a file failed while loading:\n{}", list));
     const bool syntax = errors.front().message.contains("SyntaxError");
     const FailureClass cls = seen.role == Role::tests ? FailureClass::formatError : syntax ? FailureClass::compileError : FailureClass::testFailure;
+    if (cutShort)
+        return refuse(v, cls, errors, "the test run ended before it reported a result (this is not a test count)", list,
+                      "read what it printed above; nothing shows which file or test ended it.");
     refuse(v, cls, errors, "a file failed while loading, so its tests did not run (this is not a test count)", list,
            "make the file load: fix the first error above.");
 }
@@ -689,6 +693,67 @@ void refuseIntent(Verdict& v, std::vector<Diagnostic> found, std::size_t judged)
            "`intent: guard: <reason>` in a comment above it), and a `preserve` test must pass.");
 }
 
+/// A run that ran out of time while its tests kept finishing: what it got through. nullopt for a hang, or when the run cannot say which it was: the build
+/// ran out, fewer than three tests finished, a test was ended by its own limit, the tests ran side by side (their times add to more than the run's), or the
+/// time no finished test accounts for is more than one more test would take.
+struct SlowSuite
+{
+    std::size_t ran = 0;
+    std::chrono::milliseconds each{};
+};
+
+[[nodiscard]] std::optional<SlowSuite> slowSuite(const RunReport& run)
+{
+    std::size_t ran = 0;
+    std::chrono::milliseconds sum{}, longest{};
+    for (const TestResult* t : run.leaves()) {
+        if (t->outcome != TestOutcome::passed && t->outcome != TestOutcome::failed) continue;
+        if (t->message.contains("test timed out after")) return std::nullopt;   // node's `--test-timeout` ended it
+        ++ran;
+        sum += t->took;
+        longest = std::max(longest, t->took);
+    }
+    if (run.slowest == "the build" || ran < 3 || sum > run.took) return std::nullopt;
+    const std::chrono::milliseconds each = sum / static_cast<long>(ran), rest = run.took - sum;
+    if (rest > std::max(longest, each * 3) || rest > sum) return std::nullopt;
+    return SlowSuite{ran, each};
+}
+
+/// Row 7, what was measured, said before the advice guesses at a cause: how many tests had finished, and after how long when that is known.
+[[nodiscard]] std::string finishedText(const RunReport& run)
+{
+    const auto ran = std::ranges::count_if(run.leaves(), [](const TestResult* t) { return t->outcome == TestOutcome::passed || t->outcome == TestOutcome::failed; });
+    const std::string after = run.took.count() > 0 ? std::format(" after {:.0f} s", static_cast<double>(run.took.count()) / 1000.0) : std::string{};
+    return std::format("measured: {} test(s) had finished when the time ran out{}\n", ran, after);
+}
+
+/// Row 7 when the build used the time: no test ran, so there is nothing to say about what the code does.
+void refuseSlowBuild(Verdict& v, const RunReport& run)
+{
+    Diagnostic d;
+    d.message = "tests timed out: the build did not finish within its time limit, so no test ran";
+    const std::string headline = d.message;
+    refuse(v, FailureClass::testFailure, {std::move(d)}, headline, failuresText(run),
+           "look at what makes the build slow. No test ran, so this says nothing of what the code does.");
+}
+
+/// Row 7 for a suite too slow for its budget: nothing to find in a loop, and only the tests' author can make them cheaper.
+void refuseSlowSuite(Verdict& v, const GateObservation& seen, SlowSuite slow)
+{
+    const RunReport& run = *seen.run;
+    const std::string count = seen.declaredTests >= slow.ran ? std::format("{} of {} tests", slow.ran, seen.declaredTests) : std::format("{} tests", slow.ran);
+    Diagnostic d;
+    d.message = std::format("tests timed out: {} ran in {:.0f} s, about {:.1f} s each, and they kept finishing: the suite is too slow for its time limit", count,
+                            static_cast<double>(run.took.count()) / 1000.0, static_cast<double>(slow.each.count()) / 1000.0);
+    const bool author = seen.role == Role::tests || !seen.ownTests.empty();
+    const std::string headline = d.message;
+    refuse(v, FailureClass::testFailure, {std::move(d)}, headline, failuresText(run),
+           author ? "make the tests cheaper, not the code: nothing hung. Do the costly setup once and share it (one page opened in `before()` and closed in "
+                    "`after()`), resetting state between tests, instead of one per test."
+                  : "nothing hung, so look for no loop. Fix any failure above; the time is spent by the tests, which are not yours to change: raise a CONCERN that "
+                    "their author must share the costly setup (one page for the suite) instead of making it in each test.");
+}
+
 /// Rows 3 to 13: what a run says about the code.
 void judgeRun(Verdict& v, const GateObservation& seen, const JudgeRules& rules)
 {
@@ -701,11 +766,13 @@ void judgeRun(Verdict& v, const GateObservation& seen, const JudgeRules& rules)
     if (!run.buildErrors.empty()) return refuseCompile(v, seen, run.buildErrors, "the build failed");
     if (!run.loadErrors.empty() || (!run.complete && !run.timedOut)) return refuseLoad(v, seen, run);
     if (run.timedOut) {
+        if (run.slowest == "the build") return refuseSlowBuild(v, run);
+        if (const auto slow = slowSuite(run)) return refuseSlowSuite(v, seen, *slow);
         Diagnostic d;
         d.test = run.slowest;
         d.message = run.slowest.empty() ? std::string{"tests timed out"} : std::format("tests timed out: time ran out in {}", run.slowest);
         const std::string headline = d.message;
-        return refuse(v, FailureClass::testFailure, {std::move(d)}, headline, failuresText(run), "look for a loop or a wait that never ends.");
+        return refuse(v, FailureClass::testFailure, {std::move(d)}, headline, finishedText(run) + failuresText(run), "look for a loop or a wait that never ends.");
     }
 
     const std::vector<std::string> names = counted(run, rules);
@@ -795,6 +862,15 @@ std::string_view toString(IntentKind kind)
     case IntentKind::guard: return "guard";
     }
     return "";
+}
+
+std::size_t declaredTestCount(const std::string& source)
+{
+    static const std::regex kDeclares{R"(^\s*(?:(?:await\s+)?(?:test|it|t\.test)\s*\(|TEST_CASE\s*\(|(?:async\s+)?def\s+test_))"};
+    std::size_t count = 0;
+    std::istringstream lines(source);
+    for (std::string line; std::getline(lines, line);) count += std::regex_search(line, kDeclares) ? 1 : 0;
+    return count;
 }
 
 std::map<std::string, TestIntent> intentsOf(const std::vector<std::string>& sources, const std::vector<std::string>& names)

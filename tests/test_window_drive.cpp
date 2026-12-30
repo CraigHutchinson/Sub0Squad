@@ -270,7 +270,7 @@ void checkFaults()
     // Nothing was seen of a program the drive could not get into: that is no pass and no fault of the product's.
     ws.put("src/main.cpp", "#include <QThread>\nint main() { QThread::sleep(60); }\n");
     const DriveReading never = readDrive(ws.driven({}));
-    CHECK(never.verdict() == "NOT CHECKED" && never.notChecked.contains("never started Qt's application"));
+    CHECK(never.verdict() == "NOT CHECKED" && never.notChecked.contains("never started Qt's application") && never.notChecked.contains("never loaded"));
     fs::remove(ws.root / "src/main.cpp");
     CHECK(readDrive(ws.driven({})).notChecked.contains("no program"));
     ws.put("src/main.cpp", "int main() { return nothing; }\n");
