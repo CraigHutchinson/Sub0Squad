@@ -106,6 +106,8 @@ Presets (`CMakePresets.json`, dir `out/build/default`): `cmake --preset default`
   python validation/engines/claude_bridge.py --send-off-machine --port 8193 --max-calls 60 --log out/runs/haiku-smoke/bridge
   ```
   Model-free check: `python validation/engines/test_claude_bridge.py`.
+- **Hosted Qwen bridges (owner-requested runs only):** PAYG on port 8095 (four slots) and Token Plan on port 8096 (two slots).
+  The [QwenCloud runbook](../proving/qwen-smoke.md#pay-as-you-go-and-token-plan) covers secure local key entry, detached user services, engine routing, budgets and readiness checks.
 
 ## Compact Run Monitoring and Isolated T0/T1 Operator Session
 

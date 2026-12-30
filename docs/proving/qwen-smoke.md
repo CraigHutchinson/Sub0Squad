@@ -108,8 +108,9 @@ this pilot and the Luna readiness check. The default limit is back to 12.
 
 ## Squad on the hosted model
 
-`validation/antigravity_sandbox/qwen_bridge.py` serves this model to Sub0Squad on `127.0.0.1`, charging the same bucket
-with its own `--cap` and `--max-calls`. Prompts and code leave the machine, so use it for an owner-requested run only:
+`validation/antigravity_sandbox/qwen_bridge.py` serves this model to Sub0Squad on `127.0.0.1`, with its own
+`--cap` and `--max-calls` for each billing profile. PAYG also charges the shared dollar bucket.
+Prompts and code leave the machine, so use it for an owner-requested run only:
 declare the engine `offmachine=1` and arm the daemon for that one workflow
 ([cli-reference.md](../tooling/cli-reference.md)).
 
@@ -122,10 +123,13 @@ See the [API key types](https://docs.qwencloud.com/api-reference/preparation/api
 [Token Plan model list](https://docs.qwencloud.com/token-plan/personal/token-plan-personal-overview)
 and [usage policy](https://docs.qwencloud.com/token-plan/token-plan-permissions-and-usage).
 
-| Profile | Local port | Key type | Upstream host | Ledger file |
+| Profile | Local port | Key type | Upstream OpenAI-compatible base URL | Ledger file |
 |---|---:|---|---|---|
-| `payg` (default) | 8095 | `sk-ws-` or older `sk-` | `ap-southeast-1.maas.qwencloudapi.com` | `qwen-smoke.sqlite3` |
-| `token-plan` | 8096 | `sk-sp-` | `token-plan.maas.qwencloudapi.com` | `qwen-token-plan.sqlite3` |
+| `payg` (default) | 8095 | `sk-ws-` or older `sk-` | `https://ap-southeast-1.maas.qwencloudapi.com/compatible-mode/v1` | `qwen-smoke.sqlite3` |
+| `token-plan` | 8096 | `sk-sp-` | `https://token-plan.maas.qwencloudapi.com/compatible-mode/v1` | `qwen-token-plan.sqlite3` |
+
+The bridge forwards OpenAI-compatible chat completions. QwenCloud also offers the Token Plan Anthropic-compatible
+base URL `https://token-plan.maas.qwencloudapi.com/apps/anthropic` for Anthropic-compatible clients.
 
 Store the second credential in the distinct masked GNOME Keyring dialog:
 
@@ -144,13 +148,43 @@ python3 -E -s -B validation/antigravity_sandbox/qwen_bridge.py --profile payg --
 python3 -E -s -B validation/antigravity_sandbox/qwen_bridge.py --profile token-plan --send --slots 2
 ```
 
-On Linux, the Token Plan bridge can instead be started independently of the terminal after the key is saved:
+#### Detached Linux services
+
+Both bridges can run independently of the operator's terminal or Codex session as transient systemd user services.
+Use these names for subsequent checks and management:
+
+| Profile | User service | Loopback endpoint | Concurrent slots |
+|---|---|---|---:|
+| PAYG | `sub0squad-qwen-bridge-8095.service` | `http://127.0.0.1:8095/v1` | 4 |
+| Token Plan | `sub0squad-qwen-bridge-8096.service` | `http://127.0.0.1:8096/v1` | 2 |
+
+After the matching key has been saved, start only a missing service from the repository root:
 
 ```sh
+systemd-run --user --collect --unit=sub0squad-qwen-bridge-8095 \
+  --working-directory="$PWD" /usr/bin/python3 -E -s -B \
+  validation/antigravity_sandbox/qwen_bridge.py --profile payg --port 8095 --send --slots 4
 systemd-run --user --collect --unit=sub0squad-qwen-bridge-8096 \
   --working-directory="$PWD" /usr/bin/python3 -E -s -B \
-  validation/antigravity_sandbox/qwen_bridge.py --profile token-plan --send --slots 2
+  validation/antigravity_sandbox/qwen_bridge.py --profile token-plan --port 8096 --send --slots 2
 ```
+
+Check service status, recent logs and local readiness without sending model requests:
+
+```sh
+systemctl --user status sub0squad-qwen-bridge-8095.service sub0squad-qwen-bridge-8096.service
+journalctl --user -u sub0squad-qwen-bridge-8095.service -u sub0squad-qwen-bridge-8096.service -n 50
+for bridge_port in 8095 8096; do
+  curl --max-time 5 "http://127.0.0.1:$bridge_port/props"
+  curl --max-time 5 "http://127.0.0.1:$bridge_port/ready"
+  curl --max-time 5 "http://127.0.0.1:$bridge_port/usage"
+done
+```
+
+The `/ready` endpoint checks the running local service, available slots and budget limits. Live provider access requires an authorised work request.
+The launch commands use transient user services, which need starting again if the system or user service manager shuts down.
+
+#### Choose the profile for a workflow
 
 For an interactive owner-requested Squad workflow, choose the matching worker adapter and planner endpoint together:
 
