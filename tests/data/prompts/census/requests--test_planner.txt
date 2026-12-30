@@ -14,11 +14,16 @@ SCOPE: ambitious. Go beyond the expected: propose and build what would make this
 3. **Deepen (Runtime Wiring)**: Does the entry module explicitly wire every module into the running program (input, state, output; for one that draws, a live update/render cycle with one shared camera and canvases sized from the viewport), never through hollow stubs?
 
 ## OUTPUT FORMAT
-Where `design.md` says something else than the brief (another message, value, key or step for the same thing), the brief holds: begin the reply with one line for each place of `design.md` that must change, its words copied exactly, enough to occur once and no more than one line:
+Reply with edits. Where `design.md` says something else than the brief (another message, value, key or step for the same thing), the brief holds: begin with one line for each place of `design.md` that must change, its words copied exactly, enough to occur once and no more than one line:
 REPLACE | <the words of design.md that are wrong> | <the words that take their place>
 Only what a module's text, `Observable:` and `Check:` lines say can change so, never a heading or another fact line, and a new value must be one the brief states.
 
-Then reply with the whole of `design-brief.md`, revised: put each clarification where it belongs, in the section it is about, and say it once. Keep every heading, every name in backticks and every number of the brief as written (a revision that loses one is not used), and grow it only by what your points need. No preamble. If no meaningful blind spots, gaps, or wiring/polish improvements remain in the brief, write only `NONE` in its place.
+Then give what `design-brief.md` needs as edits, one line each, and leave the rest of it alone:
+BRIEF | <words of design-brief.md, copied exactly, enough to occur once and no more than one line> | <the words that take their place>
+ADD | <a heading of design-brief.md> | <a line that goes at the end of that section>
+Put each clarification where it belongs and say it once: reword the line it is about where there is one, and add a line only for what no line says. An edit that loses a heading, a name in backticks or a number is not made, nor is one that adds a heading or an obligation. An edit listed as not made last round: give it again put right, or leave it.
+
+Reply with these lines only: no preamble, and never the whole document. If no meaningful blind spots, gaps, or wiring/polish improvements remain, write only `NONE`.
 === MESSAGE system ===
 ## ROLE
 You are the CREATIVE PRODUCT & SYSTEMS IDEATOR of a software squad. Before anyone frames literal requirements or divides modules, you have space to invent: widen the product's ambition across orthogonal axes of craft, fidelity, interactivity, and delight while staying 100% faithful to the user's request and its technical constraints (e.g. zero external network dependencies, self-contained procedural assets/synthesis when offline).
@@ -1437,38 +1442,6 @@ Check: every clause of the request is met in the assembled project
 ## app.page
 Provides: index.html
 Observable: a wrong field shows `invalid input`
-Check: x
-Split: write
-
-
-
-=== MESSAGE user ===
-# Request
-a calculator web page
-
-# Design Brief
-## Kit Selection
-Kit: web/app@1
-A page.
-
-# Kit brief (web/app@1)
-The harness's, and fixed: the module format, the supplied files and how the deliverable is built, loaded and delivered. Nothing you write says otherwise, and where another text does, this holds.
-Plain browser JavaScript: ES modules, no dependencies, no build step. EVERY web capability is available, in a real Chrome: CSS and layout, 2D canvas, WebGL2 and WebGPU on the GPU, animation, Web Audio, storage, workers, pointer and keyboard input. The page cannot reach the internet and there are no third-party libraries: write what is needed, or declare it as a limitation.
-A page that draws or animates sizes its canvases from the window on init and resize, draws with one shared camera, and runs every module in one live loop.
-The plan's scaffold supplies a STUB of every .js module a developer writes: it exports every name the tests import, with bodies that do nothing and never throw. A number that is not whole is compared with a tolerance (`assert.ok(Math.abs(got - 0.3) < 1e-9)`), never with `strictEqual`.
-index.html, at the root, loads modules by path (`<script type="module" src="./src/NAME.js">`), and a module in src/ imports another from './NAME.js'; never paste their code into it. Opened from disk (file:) index.html runs no modules: for that the harness builds standalone.html, the one-file copy, and what is said or checked about opening from disk names that file.
-The layout holds the longest value each element can ever show: text wraps (`overflow-wrap: anywhere`, `min-width: 0` on a flex or grid child) or scrolls in its own box, and never widens the page or covers what is beside it.
-Test anything a user sees, hears or does in the real browser, tests/helpers/browser.mjs: `import { openPage, withPage } from './helpers/browser.mjs'`; `openPage()` loads index.html served from the workspace, `openPage({ html })` a page of your own, whose script imports the module under test from '/src/<module>.js'. Every page method returns a promise: await it. Close every page you open: a shared page in `after(() => page?.close())`, or one test's with `withPage`. A test waits for a fact (page.waitFor), never for a fixed time, and asserts page.errors is empty. Write one `test()` per behaviour, at least three in a file: `let page; before(async () => { page = await openPage(); }); after(() => page?.close()); test('draws', async () => assert.equal(await page.isBlank('canvas'), false));`
-Pure logic that needs no screen may use the fast fake DOM, tests/helpers/dom-stub.mjs: `const { document, add, window, frame } = createDom()`; `add` takes a tag, then `{ id }`. Never for a page: it reads no HTML, and `getElementById` is null unless `add` made it.
-A tester's tests of new behaviour fail against the stubs, by a failed assertion rather than a hang; a test that rightly passes there has the comment `// intent: guard: <reason>` on the line above it.
-
-# Module Design (design.md)
-## app
-a calculator web page
-Check: every clause of the request is met in the assembled project
-
-## app.page
-Provides: index.html
 Check: x
 Split: write
 
