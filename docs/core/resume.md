@@ -9,6 +9,8 @@ Current state and immediate priorities. **Done work is in `git log`.** Direction
 - The 2026-12-28 hosted Qwen Lylat run failed in planning (`planner failed twice`). Its evidence is in the
   [requirements layer](../sessions/requirements-layer-2026-12-24.md#12-lylat-qwen-evidence-2026-12-28); the diagnostic path it asked for is the
   [harness-reviewer brief](../sessions/harness-resilience-2026-12-24.md#independent-harness-reviewer-owner-2026-12-28-provisional). Emberwake has since replaced the Lylat Wars brief.
+- The 2026-12-31 Emberwake run on Qwen Token Plan failed in planning the same way (9 plan-review rounds, findings stuck at 35–50, blocking down to 2). Traces, options and
+  reproduction: [emberwake-qwen-plan-convergence-2026-12-31](../sessions/emberwake-qwen-plan-convergence-2026-12-31.md). The max-lever run waits on a plan that passes.
 - The current plan is the [harness plan](../architecture/harness-plan.md): findings stages 0 to 5 and context stages 3b to 5 are built; next are the referee's trial, the faults to mend before the next large run, and the experiments (backlog row 15).
 
 ## Next Priorities

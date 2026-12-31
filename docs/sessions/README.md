@@ -42,6 +42,7 @@ Status: open (<date>). Backlog: [../core/backlog.md](../core/backlog.md).
 
 | Brief | Focus | Priority / Milestone |
 |---|---|---|
+| [emberwake-qwen-plan-convergence-2026-12-31.md](emberwake-qwen-plan-convergence-2026-12-31.md) | Emberwake on Qwen Token Plan: plan review never converges (9 rounds); options A–E, repro | open (2026-12-31) |
 | [claude-endpoint-review-2026-12-24.md](claude-endpoint-review-2026-12-24.md) | Claude endpoints: findings, fixes, the Haiku and Sonnet calculator runs with caps and cost estimates | open (2026-12-24) |
 | [gemini-endpoint-review-2026-12-26.md](gemini-endpoint-review-2026-12-26.md) | Gemini (`agy` 1.5.29) endpoint: P1–P5 findings, bridge/ladder integration, `gemini-4-hydrogen-low` calculator smoke run, next `helium`/`neon` runs | open (2026-12-26) |
 | [canvas-view-adoption.md](canvas-view-adoption.md) | Every stage sees the project through budgeted canvas views | built; a paired model run remains (2026-12-27) |
