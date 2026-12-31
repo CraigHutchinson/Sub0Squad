@@ -64,8 +64,8 @@ bool hasAny(const std::string& text, std::initializer_list<std::string_view> nee
     return std::ranges::any_of(needles, [&](std::string_view needle) { return text.contains(needle); });
 }
 
-/// A provider declining a request under its usage policy: the bridge's own class word, or the link the provider's message carries.
-bool policyRefusal(const std::string& lower) { return hasAny(lower, {"provider_refused", "anthropic.com/legal/aup"}); }
+/// A provider declining a request under its usage policy: the bridge's own class word, the adapter's wording, or the link the provider's message carries.
+bool policyRefusal(const std::string& lower) { return hasAny(lower, {"provider_refused", "anthropic.com/legal/aup", "declined the request (refusal)"}); }
 
 /// A subscription's spent allowance, as the providers' command lines say it ("You've hit your 5-hour limit · resets 12:30am", "weekly limit reached").
 bool spentLimit(const std::string& lower)

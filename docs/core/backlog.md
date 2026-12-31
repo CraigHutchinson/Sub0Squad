@@ -18,11 +18,6 @@ Before adding a rule, find the cause in the run's evidence and ask whether an ex
 | 14 | **Independent harness diagnosis** ([provisional brief](../sessions/harness-resilience-2026-12-24.md#independent-harness-reviewer-owner-2026-12-28-provisional)): scoped Canvas evidence, a read-only Qwen or Codex Terra/Sol reviewer, diagnostic reports linked to calls and revisions | A reviewer of the harness can see failures between roles that each product agent cannot | Recorded packet and response fixtures; bounded Qwen and Terra/Sol diagnostic comparison | — |
 | 15 | **The [harness plan](../architecture/harness-plan.md)**: findings stages 5 to 8, context stages 5 to 8, the open faults of the audit and the Emberwake review by class, the experiments and their order | One index: status, evidence, shared module, offline test and dependencies of each item are there and not repeated here | As each item says | Its experiments need hosted runs the owner approves |
 
-**Clang build blocker (2026-12-30).** At `d7cd865f`, [test_trial.cpp](../../tests/test_trial.cpp) lines 558, 674 and 709
-fail with `-Werror,-Wdangling-gsl`. The shared [CHECK_EQ](../../tests/check.hpp) holds a reference into the temporary
-`itemStatuses(...)` result. Keep operands alive through the comparison, audit the related assertion helpers and prove
-the fix with a strict Clang build and `test_trial`.
-
 ## Proving ladder (goal state)
 
 The owner set this goal on 2026-12-24: one product proven on three models, then a larger one. Each run is compared with `validation/run_kpis.py` (keep the usage test's output as `accept.txt` in the run folder), and

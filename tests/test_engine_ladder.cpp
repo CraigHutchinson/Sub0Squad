@@ -1,5 +1,10 @@
 #include "check.hpp"
+#include "fake_engine.hpp"
+#include "sub0squad/engine.hpp"
 #include "sub0squad/engine_ladder.hpp"
+#include "sub0squad/failure_class.hpp"
+
+#include <chrono>
 
 using namespace sub0squad;
 
@@ -178,6 +183,40 @@ int main()
     CHECK(!parseOffMachineConsent({"--frontier", "owner_approved_run", "--approve-engine", "qwen"}).has_value());
     CHECK(!parseOffMachineConsent({"--frontier", "live"}).has_value());
     CHECK(!parseOffMachineConsent({"--frontier", "off"})->permits("qwen", true, "public", 0));
+
+    // D3: providerStop is the one source of truth for non-retryable provider stops across engine.cpp and planner_slices.cpp.
+    {
+        CHECK(providerStop("engine returned HTTP 422: provider_refused") == FailureClass::providerRefused);
+        CHECK(providerStop("Learn more: https://www.anthropic.com/legal/aup") == FailureClass::providerRefused);
+        CHECK(providerStop("the model declined the request (refusal)") == FailureClass::providerRefused);
+        CHECK(providerStop("engine returned HTTP 502: You've hit your 5-hour limit · resets 12:30am") == FailureClass::quotaExhausted);
+        CHECK(providerStop("engine returned HTTP 402: spend cap") == FailureClass::quotaExhausted);
+        CHECK(providerStop("engine returned HTTP 401: invalid key") == FailureClass::authRequired);
+        CHECK(providerStop("engine returned HTTP 403: forbidden") == FailureClass::authRequired);
+
+        // Hosted chatCompleteMessages must not sleep/retry (5s+20s) on spent-limit 502, refusal 422/500, or auth 403.
+        struct StopCase { int status; const char* body; FailureClass expected; };
+        const StopCase cases[] = {
+            {502, "You've hit your 5-hour limit \u00b7 resets 12:30am", FailureClass::quotaExhausted},
+            {422, "provider_refused: policy", FailureClass::providerRefused},
+            {500, "the model declined the request (refusal)", FailureClass::providerRefused},
+            {403, "forbidden", FailureClass::authRequired},
+        };
+        for (const StopCase& tc : cases) {
+            fake::Engine server({fake::Reply{.content = tc.body, .status = tc.status}});
+            server.census = false;
+            auto profile = EngineProfile::parse(server.profile() + ",offmachine=1");
+            CHECK(profile.has_value() && profile->leavesMachine());
+            if (!profile) continue;
+            const auto t0 = std::chrono::steady_clock::now();
+            const auto reply = chatCompleteMessages(*profile, {{"user", "ping"}}, 32, 10);
+            const auto elapsed = std::chrono::steady_clock::now() - t0;
+            CHECK(!reply.has_value());
+            if (!reply) CHECK(providerStop(reply.error()) == tc.expected);
+            CHECK_EQ(server.requestCount(), std::size_t{1});
+            CHECK(elapsed < std::chrono::seconds{4});
+        }
+    }
 
     return finish();
 }

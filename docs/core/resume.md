@@ -45,7 +45,6 @@ Run a rung only after the rung below passes ([../dev/dev-setup.md](../dev/dev-se
 | T2 | Same plan with forked sections | Gated on T1 |
 | Clean slate | Scientific calculator from bare request | Builds/passes; design gaps in [backlog.md](backlog.md) |
 
-## Engine
+## Engines & Providers
 
-A shared local OpenAI-compatible server on port 8092 ([rules](status.md#5-standing-rules)). Before any real run, read its `/props` for the model and slot
-count, and check that the per-slot context fits Squad's configured limit.
+See [../dev/model-providers.md](../dev/model-providers.md) for the unified provider matrix, launch recipes and budgets. Summary: local server on `:8092` is shared (query `/props`, never stop/restart); owner-approved hosted Qwen runs implicitly prioritise the Token Plan bridge (`:8096`, `slots=2`, `qwen_token_plan_adapter.py`) before PAYG (`:8095`, fallback only).

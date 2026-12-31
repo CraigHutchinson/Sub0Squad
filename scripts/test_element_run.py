@@ -90,7 +90,15 @@ class Pure(unittest.TestCase):
         self.assertEqual(er.approved_calls(3, er.ELEMENTS["E1"]), 3)
 
     def test_a_hosted_launch_is_armed_for_one_workflow_and_each_engine_once(self):
-        args = type("A", (), dict(dry_run=False, bridge_port=8095, authorised_by="owner", session_id="s1"))()
+        for port, adapter_name, slots in ((8096, "qwen_token_plan_adapter.py", 2), (8095, "squad_adapter.py", 4)):
+            with self.subTest(port=port):
+                args = type("A", (), dict(dry_run=False, bridge_port=port, authorised_by="owner", session_id="s1"))()
+                hosted = er.engines_for(args)
+                self.assertIn(adapter_name, hosted["engines"][0])
+                self.assertIn(f"slots={slots}", hosted["engines"][0])
+                self.assertIn(f"slots={slots}", hosted["engines"][1])
+                self.assertIn(f"127.0.0.1:{port}/v1", hosted["plan"])
+        args = type("A", (), dict(dry_run=False, bridge_port=8096, authorised_by="owner", session_id="s1"))()
         hosted = er.engines_for(args)
         up = er.daemon_args(hosted, 40)
         self.assertEqual(up[:2], ["up", "--no-portal"])

@@ -39,6 +39,7 @@ PINS = REPO / "docs" / "proving" / "element-runs" / "identity.json"
 REQUEST_FILE = REPO / "docs" / "proving" / "element-runs" / "request-calculator-tiny.txt"
 CENSUS = REPO / "tests" / "data" / "prompts" / "census"
 ADAPTER = REPO / "validation" / "antigravity_sandbox" / "squad_adapter.py"
+TOKEN_PLAN_ADAPTER = REPO / "validation" / "antigravity_sandbox" / "qwen_token_plan_adapter.py"
 MODEL = "qwen4-35b-a3b"
 PRICE = dict(input=0.06, cached=0.003, output=0.36)   # USD per million tokens: validation/antigravity_sandbox/qwen_smoke.py PRICE, the model card's list price
 PROCESSES = ("standard", "planned", "iterative")       # the processes whose identity is pinned
@@ -384,10 +385,13 @@ def engines_for(args) -> dict:
     if args.dry_run:
         return dict(engines=[], approve=[], engine_for=[], plan="", access=dict(endpoint="mock", model="mock", bridge="none", authorised_by="", session_id="", session_scoped=False))
     port = args.bridge_port
+    token_plan = port == 8096
+    adapter = TOKEN_PLAN_ADAPTER if token_plan else ADAPTER
+    slots = 2 if token_plan else 4
     url = f"http://127.0.0.1:{port}/v1"
-    plan = f"plan={url},model={MODEL},ctx=131072,slots=4,offmachine=1"
-    worker = f"qwen={ADAPTER},kind=cli-adapter,model={MODEL},ctx=65536,slots=4,offmachine=1"
-    return dict(engines=[worker, plan], approve=[f"qwen={ADAPTER}", f"plan={url}"], engine_for=["planner=plan"], plan=plan,
+    plan = f"plan={url},model={MODEL},ctx=131072,slots={slots},offmachine=1"
+    worker = f"qwen={adapter},kind=cli-adapter,model={MODEL},ctx=65536,slots={slots},offmachine=1"
+    return dict(engines=[worker, plan], approve=[f"qwen={adapter}", f"plan={url}"], engine_for=["planner=plan"], plan=plan,
                 access=dict(endpoint=url, model=MODEL, bridge=f"qwen_bridge.py on 127.0.0.1:{port}", authorised_by=args.authorised_by, session_id=args.session_id, session_scoped=True))
 
 
@@ -653,7 +657,7 @@ def main(argv: list[str]) -> int:
     ap.add_argument("--hosted-qwen", action="store_true", help="the hosted Qwen endpoint through the loopback bridge (needs the owner's approval for this session)")
     ap.add_argument("--authorised-by", default="", help="who approved the hosted run, as the owner said it in this session")
     ap.add_argument("--session-id", default="", help="the session the approval was given in; it does not carry over")
-    ap.add_argument("--bridge-port", type=int, default=8095)
+    ap.add_argument("--bridge-port", type=int, default=8096, help="loopback bridge port (default: 8096 Token Plan; 8095 for PAYG fallback)")
     ap.add_argument("--approve-calls", type=int, default=None, help="default: the element's bridge --max-calls")
     for cap in ("tokens", "cost", "wall", "stall"):
         ap.add_argument(f"--cap-{cap}", type=float, default=None, help=f"override the element's {cap} cap (0 turns it off)")

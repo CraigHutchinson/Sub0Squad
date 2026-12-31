@@ -500,7 +500,7 @@ statement, a root clause or `contract` is `now` when its cost fits `budget.left(
 `askParent` contract request; an `extra` finding is `register`, except one per pass with cost S, value 3, more than half the budget left
 and no change to a contract outside the node. Ahead of all of that, a reviewer's finding worth 1 (not `extra`) is
 `register` when the review accepted the work and did not ask for it now, when the review found every statement met, or when an earlier pass of the node registered
-the same fingerprint (`FindingStanding`); what the harness itself raises is not. It is asked once: what the decision took is kept as the pass's `review-settled.json` (`settledReview`),
+the same fingerprint (`FindingStanding`); what the harness itself raises is not. It is asked once: what the decision took is kept on `kReviewDesk` (`recordSettledReview` / `settledReviewOf` on `FindingDesk`),
 and the next pass is told that, never the reviewer's proposals. Duplicate fingerprints within a node merge (the register-flood rule's first line).
 
 ### 5.9 Budgets
@@ -953,7 +953,7 @@ host. New behaviour is reachable only with `--loop-core` until step 9; `iterativ
    replies or `concerns.md` (asserted by content). Its reply is lines (`VERDICT:`, `STATEMENT | a1 | met | test:NAME`, `SCOPE | a1 | same`, `FINDING | question | trace | value | cost |
    proposed | anchor | text`), not "one line per question": the question is a field of each finding line. It is sent back once with the reason (a missing verdict or statement, a
    `revise` with nothing proposed `now`, an `accept` with one); the second failure exits 3, which the engine turns into a mechanical critique. (5) The next pass is told the
-   findings the decision took (the nearest earlier `review-settled.json`) by `findingsGuidance` (`briefing.cpp`) read through `agent::reviewFindingsFor` (`agent_card.cpp`), appended
+   findings the decision took (the nearest earlier settled review on `kReviewDesk` via `recordSettledReview` / `settledReviewOf` on `FindingDesk`) by `findingsGuidance` (`briefing.cpp`) read through `agent::reviewFindingsFor` (`agent_card.cpp`), appended
    after the gate text by `llm-agent`, the canvas guidance and the fork card. (6) `--scope echo|reviewed` on `llm-agent`
    (session executor only; the canvas and fork executors do not write a scope, so under `iterative` their nodes need the echo check to treat a missing scope as not asked) asks for a
    `=== SCOPE ===` block (`scopeSyntax`, `takeScope`) once per contract revision; `mock-agent --scope` writes an echo of each statement under the same rule (`latestScope`).

@@ -17,10 +17,31 @@
 inline int gFailures = 0;
 /// Every directory `makeTempDir` made for this test program: a passing test leaves none behind (`finish`).
 inline std::vector<std::filesystem::path> gTempDirs;
-#define CHECK(cond) do { if (!(cond)) { std::fprintf(stderr, "%s:%d: CHECK failed: %s\n", __FILE__, __LINE__, #cond); ++gFailures; } } while (0)
-#define CHECK_EQ(a, b) do { auto&& _a = (a); auto&& _b = (b); if (!(_a == _b)) { std::fprintf(stderr, "%s:%d: CHECK_EQ failed: %s != %s\n", __FILE__, __LINE__, #a, #b); ++gFailures; } } while (0)
+namespace detail {
 
-#define CHECK_GE(a, b) do { auto&& _a = (a); auto&& _b = (b); if (!(_a >= _b)) { std::fprintf(stderr, "%s:%d: CHECK_GE failed: %s < %s\n", __FILE__, __LINE__, #a, #b); ++gFailures; } } while (0)
+template <typename A, typename B>
+inline void checkEq(const A& a, const B& b, const char* file, int line, const char* exprA, const char* exprB)
+{
+    if (!(a == b)) {
+        std::fprintf(stderr, "%s:%d: CHECK_EQ failed: %s != %s\n", file, line, exprA, exprB);
+        ++gFailures;
+    }
+}
+
+template <typename A, typename B>
+inline void checkGe(const A& a, const B& b, const char* file, int line, const char* exprA, const char* exprB)
+{
+    if (!(a >= b)) {
+        std::fprintf(stderr, "%s:%d: CHECK_GE failed: %s < %s\n", file, line, exprA, exprB);
+        ++gFailures;
+    }
+}
+
+}  // namespace detail
+
+#define CHECK(cond) do { if (!(cond)) { std::fprintf(stderr, "%s:%d: CHECK failed: %s\n", __FILE__, __LINE__, #cond); ++gFailures; } } while (0)
+#define CHECK_EQ(a, b) do { ::detail::checkEq((a), (b), __FILE__, __LINE__, #a, #b); } while (0)
+#define CHECK_GE(a, b) do { ::detail::checkGe((a), (b), __FILE__, __LINE__, #a, #b); } while (0)
 
 /// A fresh directory under `$SUB0SQUAD_TEST_TMP`, or `test-tmp` in the working directory (ctest runs in the build directory, so
 /// tests never write to shared locations like /tmp). Local socket paths are limited to ~107 bytes: the POSIX socket code uses the

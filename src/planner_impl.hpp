@@ -145,10 +145,6 @@ struct ModuleSet
     std::function<void(const Plan& plan)> adopt = [](const Plan&) {};
 };
 
-/// Whether an engine's error says the provider refused the request for what it holds. Asking again cannot help, and no prompt is reworded to get past it.
-/// Read from the words of the error until refusals have a failure class of their own.
-[[nodiscard]] bool providerRefusedRequest(std::string_view error);
-
 /// The fact `name` of the plan's session as it stands (finding_desk.hpp); "" when it has none.
 [[nodiscard]] std::string factOf(const PlanningRun& run, std::string_view name);
 /// Begins the session of a plan its modules' authors are to write, unless a job that was stopped before a review of it began had: what the harness finds wrong with the

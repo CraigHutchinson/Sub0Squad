@@ -110,11 +110,6 @@ ReviewText planReviewRequest(const ReviewRequest& ask, const EngineProfile& engi
     return out;
 }
 
-bool providerRefusedRequest(std::string_view error)
-{
-    return error.contains("provider_refused") || error.contains("anthropic.com/legal/aup") || error.contains("declined the request (refusal)");
-}
-
 PlanReply planReviewReply(agent::ModelCalls& model, const agent::ModelCall& call, const ChatResult& reply)
 {
     PlanReply said = readPlanReply(reply.content);
@@ -638,10 +633,11 @@ std::vector<ModuleRevision> ModuleReview::rewrite(Notes notes, const Plan& judge
 bool ModuleReview::revise(const Progress& p, const Plan& judged, ReviewStage stage, bool everything)
 {
     const PlanReviewRound& round = run_.planReviewRounds.back();
-    // Once down to the final few blockers after initial broad rounds, stop rewriting sound modules for minor/major findings
-    // (which breeds fresh cross-module contradictions and prevents convergence); the dedicated polish pass handles them once blockers reach 0.
+    // Once churn appears after round 1 (as many blocking findings raised as closed), focus revisions on blocking findings regardless of `carry`
+    // so sound modules are not rewritten for minor/major findings while blockers remain; `carry=none` also keeps its late-round/stagnation fallback.
     const bool blockerFocus = round.judged() && p.blocking > 0 && !everything &&
-                              (run_.policy.carries() ? p.rounds > 1 && findings_.churned(p.last) : (p.rounds >= 4 && p.blocking <= 2) || p.sinceBest >= 2);
+                              ((p.rounds > 1 && findings_.churned(p.last)) ||
+                               (!run_.policy.carries() && ((p.rounds >= 4 && p.blocking <= 2) || p.sinceBest >= 2)));
     if (blockerFocus && stage == ReviewStage::review)
         std::println(stderr, "llm-planner: plan-review round {}: focusing revisions on {} blocking finding(s) to converge", round.round, p.blocking);
     const bool stopping = blockerFocus || stage == ReviewStage::polished;

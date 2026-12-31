@@ -17,12 +17,14 @@ int main()
         CHECK(sub0squad::classifyProviderError("RESOURCE_EXHAUSTED: quota exceeded") == FailureClass::quotaExhausted);
         CHECK(sub0squad::classifyProviderError("Gemini Models Five Hour Limit reached \u00b7 resets 15:30") == FailureClass::quotaExhausted);
         CHECK(sub0squad::providerStop("engine returned HTTP 401: no") == FailureClass::authRequired);
+        CHECK(sub0squad::providerStop("engine returned HTTP 403: forbidden") == FailureClass::authRequired);
         for (const char* text : {"engine returned HTTP 502: bad gateway", "engine returned HTTP 429: all bridge slots busy", "the reply reached its token limit", "rate limit, try later", ""})
             CHECK(!sub0squad::providerStop(text));
         CHECK(sub0squad::classifyProviderError("429 rate limit") == FailureClass::rateLimited);
         // The provider's refusal is its own class, ends the job's calls and is no passing fault, however it is worded or carried.
         for (const char* text : {"engine returned HTTP 422: {\"error\": \"provider_refused: the model's provider refused this request\"}",
-                                 "API Error: the model can't help with this.\n\nLearn more: https://www.anthropic.com/legal/aup"}) {
+                                 "API Error: the model can't help with this.\n\nLearn more: https://www.anthropic.com/legal/aup",
+                                 "the model declined the request (refusal)"}) {
             CHECK(sub0squad::providerStop(text) == FailureClass::providerRefused);
             CHECK(sub0squad::classifyProviderError(text) == FailureClass::providerRefused);
         }

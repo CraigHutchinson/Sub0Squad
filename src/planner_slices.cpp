@@ -4,6 +4,7 @@
 #include "sub0squad/division.hpp"
 
 #include "sub0squad/design.hpp"
+#include "sub0squad/failure_class.hpp"
 #include "sub0squad/plan_checks.hpp"
 #include "sub0squad/planner.hpp"
 #include "sub0squad/prompts.hpp"
@@ -535,7 +536,7 @@ Judgement judge(agent::ModelCalls& model, EngineProfile engine, const std::strin
             const auto reply = agent::askWithContext(model, desk, msgs, asked);
             if (!reply) {
                 out.failure = reply.error();
-                out.refused = providerRefusedRequest(reply.error());
+                out.refused = providerStop(reply.error()) == FailureClass::providerRefused;
                 if (engine.leavesMachine()) break;   // the engine client has asked a hosted engine again already
                 continue;
             }

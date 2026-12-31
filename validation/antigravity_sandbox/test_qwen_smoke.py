@@ -491,6 +491,68 @@ class Smoke(unittest.TestCase):
                                              ["src/main.mjs"], root), [])
         self.assertFalse((root / "src/main.mjs").exists())
 
+    def test_adapter_names_failed_edit_search_blocks_and_clears_superseded_errors(self):
+        """C4: failed EDIT blocks report the specific file and reason in errorDetail; a later valid FILE block supersedes the error."""
+        import squad_adapter as adapter
+
+        def run_case(tag, reply, current_files):
+            attempt = self.path.parent / f"c4-{tag}"
+            attempt.mkdir()
+            return attempt, adapter.run(
+                dict(artifactsDir=str(attempt), workspaceDir=str(attempt / "out"), promptText="p", model="qwen4", offMachine=True,
+                     allowedWritePaths=["src/a.js"], currentFiles=current_files),
+                lambda model, prompt: (reply, dict(finish="stop")),
+            )
+
+        # 1. Unmatched SEARCH block names the file and the missing SEARCH line.
+        _, out = run_case(
+            "unmatched",
+            "=== EDIT: src/a.js ===\n<<<<<<< SEARCH\nconst nonexistentValue = 999;\n=======\nconst v = 1;\n>>>>>>> REPLACE\n=== END EDIT ===\n",
+            {"src/a.js": "const realValue = 1;\n"},
+        )
+        self.assertEqual(out["status"], "failed")
+        self.assertEqual(out["failureClass"], "format_error")
+        self.assertIn("src/a.js: SEARCH block not found: 'const nonexistentValue = 999;'", out["errorDetail"])
+
+        # 2. EDIT block with no SEARCH/REPLACE hunks names the failure.
+        _, out = run_case(
+            "no-hunks",
+            "=== EDIT: src/a.js ===\nexport const x = 1;\n=== END EDIT ===\n",
+            {"src/a.js": "export const x = 0;\n"},
+        )
+        self.assertEqual(out["status"], "failed")
+        self.assertIn("src/a.js: edit block had no SEARCH/REPLACE hunks", out["errorDetail"])
+
+        # 3. EDIT block with no base file and edit producing an empty file report their reasons.
+        _, out = run_case(
+            "no-base",
+            "=== EDIT: src/a.js ===\n<<<<<<< SEARCH\na\n=======\nb\n>>>>>>> REPLACE\n=== END EDIT ===\n",
+            {},
+        )
+        self.assertEqual(out["status"], "failed")
+        self.assertIn("src/a.js: edit has no base file", out["errorDetail"])
+
+        _, out = run_case(
+            "empty-result",
+            "=== EDIT: src/a.js ===\n<<<<<<< SEARCH\nonly line\n=======\n   \n>>>>>>> REPLACE\n=== END EDIT ===\n",
+            {"src/a.js": "only line"},
+        )
+        self.assertEqual(out["status"], "failed")
+        self.assertIn("src/a.js: edit produced an empty file", out["errorDetail"])
+
+        # 4. A subsequent valid FILE block for the same file succeeds without reporting the superseded edit failure.
+        superseded = (
+            "=== EDIT: src/a.js ===\n<<<<<<< SEARCH\nmissing line\n=======\nreplaced\n>>>>>>> REPLACE\n=== END EDIT ===\n"
+            "=== FILE: src/a.js ===\nexport const fixed = true;\n=== END FILE ===\n"
+        )
+        attempt, out = run_case("superseded", superseded, {"src/a.js": "export const fixed = false;\n"})
+        self.assertEqual(out["status"], "ok")
+        self.assertNotIn("errorDetail", out)
+        self.assertEqual((attempt / "out/src/a.js").read_text(), "export const fixed = true;\n")
+        errors = []
+        self.assertEqual(adapter.write_files(superseded, ["src/a.js"], attempt / "out2", {"src/a.js": "old"}, errors=errors), ["src/a.js"])
+        self.assertEqual(errors, [])
+
     def test_adapter_reports_concerns_before_work_only(self):
         import squad_adapter as adapter
         reply = ("=== CONCERN: wrong ===\ntests/example.test.mjs needs a browser API.\n=== END CONCERN ===\n"

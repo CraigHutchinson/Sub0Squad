@@ -16,8 +16,8 @@ the bridge process ([qwen-smoke.md](qwen-smoke.md)); nothing here reads, prints 
 
 A hosted run names two engines, as the earlier runs did (the harness builds both for `--hosted-qwen`):
 
-- `qwen=<adapter>,kind=cli-adapter,model=qwen4-35b-a3b,ctx=65536,slots=4,offmachine=1`: the workers, one hosted request per job through `validation/antigravity_sandbox/squad_adapter.py`.
-- `plan=http://127.0.0.1:8095/v1,model=qwen4-35b-a3b,ctx=131072,slots=4,offmachine=1`: the bridge, a completion engine. The planner is routed to it (`--engine-for planner=plan`),
+- `qwen=<adapter>,kind=cli-adapter,model=qwen4-35b-a3b,ctx=65536,slots=2,offmachine=1`: the workers, one hosted request per job through `validation/antigravity_sandbox/qwen_token_plan_adapter.py` by default on Token Plan port 8096 (or `squad_adapter.py` with `slots=4` on PAYG fallback port 8095 via `--bridge-port 8095`).
+- `plan=http://127.0.0.1:8096/v1,model=qwen4-35b-a3b,ctx=131072,slots=2,offmachine=1`: the Token Plan bridge (default; `:8095` for PAYG fallback), a completion engine. The planner is routed to it (`--engine-for planner=plan`),
   and so are the architect and the arbitrator unless a route says otherwise: a command-line adapter cannot complete chat messages, and until the fix of 2026-12-16 an unrouted
   architect took the adapter and every `llm-architect` job failed with "only http:// URLs are supported".
 
@@ -36,12 +36,11 @@ The harness does 2 to 6 itself and refuses to start if one fails (exit 2, nothin
    (`kit show ID`), and one hash over the prompt census (`tests/data/prompts/census`). A difference refuses the run. After reviewing a change to a prompt, kit or process:
    `ctest --test-dir out/build/dev -R prompts_census`, then `python3 scripts/element_run.py --pin`, and commit the pin with the change.
 3. **Approval of this session** recorded: `--authorised-by` names who said yes in this session and `--session-id` the session.
-4. **Bridge up with this element's budget** (in the owner's terminal, key from the keyring): `python3 -E -s -B validation/antigravity_sandbox/qwen_bridge.py --send --port 8095 --slots 4 --cap USD --max-calls N`
-   with the figures of the table below. For an existing persistent port budget, explicitly open an idle new window with `--reset-budget --cap USD --max-calls N` for the new element. See [bridge budget administration](qwen-smoke.md#bridge-budget-administration). The harness reads `GET /usage` (loopback, no model call) before and after, and refuses when it does not answer.
+4. **Bridge up with this element's budget** (see [model providers](../dev/model-providers.md#qwen-token-plan-and-payg)): Token Plan on port 8096 first (`slots=2`), or PAYG fallback on port 8095 (`slots=4`), with the caps below (open an idle new window with `--reset-budget --cap USD --max-calls N` per [budget administration](../dev/model-providers.md#budget-and-readiness-administration)). The harness reads `GET /usage` (loopback, no model call) before and after, and refuses when it does not answer.
 5. **Engines reachable, no model call:** `sub0squad preflight --engine <qwen spec> --engine <plan spec>` (the harness runs it in the run's own state directory): the adapter's prerequisites, the bridge's
    `/models` and `/slots`, no other daemon holding the machine. `doctor` is the same without the machine check.
 6. **Budgets set:** the run gets `--budget-tokens`, `--budget-wall` and `--max-tokens`; the harness watches the caps below; the bridge stops at its own cap with HTTP 402.
-7. **Nothing else running** that needs the host; ports 8092, 8095 (the bridge, yours) and 8780 are not otherwise used: each run starts its own daemon with `--no-portal` in `out/element-runs/<id>/home`.
+7. **Nothing else running** that needs the host; ports 8092, 8096/8095 (the bridges) and 8780 are not otherwise used: each run starts its own daemon with `--no-portal` in `out/element-runs/<id>/home`.
 
 ## Running one element
 

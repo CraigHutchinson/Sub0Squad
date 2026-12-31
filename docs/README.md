@@ -73,7 +73,8 @@ Done work lives in `git log`; retired docs live in [archive.md](archive.md).
 
 | Document | Holds |
 |---|---|
-| [dev/dev-setup.md](dev/dev-setup.md) | Toolchains, CPM (`CPM_Sub0Canvas_SOURCE`), Basalt engine, test tiers, CI, T0/T1 session |
+| [dev/dev-setup.md](dev/dev-setup.md) | Toolchains, CPM (`CPM_Sub0Canvas_SOURCE`), test tiers, CI, T0/T1 session |
+| [dev/model-providers.md](dev/model-providers.md) | **Unified model providers & bridges runbook**: local `:8092`, Qwen Token Plan `:8096` (primary) & PAYG `:8095` (fallback), Claude `:8193`, Gemini `:8195`, budgets, services |
 
 ## `proving/` — Verification, Metrics & Self-Mending
 

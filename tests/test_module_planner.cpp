@@ -2085,5 +2085,52 @@ int main()
         }
         removeTree(d);
     }
+    {   // Early churned-triggered blockerFocus is decoupled from carry=localised: under default carry=none, round-2 churn
+        // with 1 blocking finding on app.alpha and 1 major finding on app.beta rewrites ONLY app.alpha (not app.beta).
+        const fs::path d = makeTempDir("module-review-churn-blocker-focus");
+        std::atomic<int> alphaCalls{0}, betaCalls{0}, reviews{0};
+        fake::Engine engine([&](const fake::Request& r, int) {
+            const std::string all = r.all();
+            if (about(r, "app.alpha")) {
+                ++alphaCalls;
+                if (all.contains("negative input handling is missing"))
+                    return fake::Reply{cards("app-alpha", "dev-app-alpha", "[]", "alpha(n) returns n + 1 metres and handles negative n")};
+                if (all.contains("the unit of alpha is missing"))
+                    return fake::Reply{cards("app-alpha", "dev-app-alpha", "[]", "alpha(n) returns n + 1 metres")};
+                return fake::Reply{alpha};
+            }
+            if (about(r, "app.beta")) {
+                ++betaCalls;
+                return fake::Reply{beta};
+            }
+            const int n = reviews++;
+            if (n == 0)
+                return fake::Reply{"FINDING | domain | dev-app-alpha | blocking | the unit of alpha is missing\nVERDICT: revise\n"};
+            if (n == 1)
+                return fake::Reply{"PRIOR | F1 | resolved | \"n + 1 metres\"\n"
+                                   "FINDING | domain | dev-app-alpha | blocking | negative input handling is missing\n"
+                                   "FINDING | domain | dev-app-beta | major | clarify return label\n"
+                                   "VERDICT: revise\n"};
+            return fake::Reply{"PRIOR | F2 | resolved | \"handles negative n\"\nVERDICT: accept\n"};
+        });
+        engine.census = false;
+        auto a = args(d, engine);
+        a.insert(a.end(), {"--plan-review", "--max-plan-reviews", "3"});
+        CHECK_EQ(runLlmPlanner(a), 0);
+        CHECK_EQ(alphaCalls.load(), 3);   // initial + r1 + r2 (blocking only)
+        CHECK_EQ(betaCalls.load(), 1);    // initial only: blockerFocus at r2 skipped major finding on app.beta
+        {
+            const auto desk = FindingDesk::read(d, "plan");
+            CHECK(desk.has_value());
+            if (desk) {
+                const FindingRecord* f3 = desk->find("F3");
+                CHECK(f3 != nullptr && isOpen(*f3) && !f3->holder.has_value());
+                if (f3) {
+                    CHECK(std::ranges::none_of(f3->history, [](const ToldEntry& t) { return !t.refusal && t.entry.event == FindingEvent::handOff; }));
+                }
+            }
+        }
+        removeTree(d);
+    }
     return finish();
 }

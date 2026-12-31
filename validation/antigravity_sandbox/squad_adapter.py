@@ -113,11 +113,12 @@ def keep_unmentioned(reply, left_out, task):
     return kept
 
 
-def write_files(reply, allowed, root, base_contents=None, complete=False):
+def write_files(reply, allowed, root, base_contents=None, complete=False, errors=None):
     """Write the reply's allowed files under ``root`` (supporting === FILE === and === EDIT === blocks). Returns the names written.
     ``complete`` says the reply came to its end, so a last block without its END line is a whole one. A reply continued over turns may
     begin a cut file again: a later whole block replaces the earlier, and an edit applies to what this reply wrote before it."""
     written = {}
+    failed = {}
     base_contents = {name: text.replace("\r\n", "\n") for name, text in (base_contents or {}).items()}
     reply = reply.replace("\r\n", "\n")
     headers = list(FILE.finditer(reply))
@@ -144,24 +145,39 @@ def write_files(reply, allowed, root, base_contents=None, complete=False):
             if base is None and path.is_file():
                 base = path.read_text(errors="replace").replace("\r\n", "\n")
             if base is None:
+                failed[name] = f"{name}: edit has no base file"
                 continue
             hunks = list(HUNK.finditer(content))
             if not hunks:
+                failed[name] = f"{name}: edit block had no SEARCH/REPLACE hunks"
                 continue
             patched = base
             ok = True
             for hunk in hunks:
                 search, repl = hunk[1], hunk[2]
                 if not search or search not in patched:
+                    first_line = next((line.strip() for line in search.splitlines() if line.strip()), "")
+                    snippet = first_line[:80] if first_line else "(empty SEARCH)"
+                    failed[name] = f"{name}: SEARCH block not found: {snippet!r}"
                     ok = False
                     break
                 patched = patched.replace(search, repl, 1)
-            if not ok or not patched.strip():
+            if not ok:
+                continue
+            if not patched.strip():
+                failed[name] = f"{name}: edit produced an empty file"
                 continue
             content = patched
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(content)
         written[name] = content
+        failed.pop(name, None)
+    if errors is not None:
+        unresolved = {name: msg for name, msg in failed.items() if name not in written}
+        if isinstance(errors, dict):
+            errors.update(unresolved)
+        else:
+            errors.extend(unresolved.values())
     return list(written)
 
 
@@ -242,15 +258,20 @@ def run(task, ask=None):
         Path(task["artifactsDir"], "reply.txt").write_text(reply)
         if concerns := reported_concerns(reply):
             outcome["concerns"] = concerns
-        written = write_files(reply, allowed, Path(task["workspaceDir"]), task.get("currentFiles"), ended)
+        edit_errors = []
+        written = write_files(reply, allowed, Path(task["workspaceDir"]), task.get("currentFiles"), ended, errors=edit_errors)
         if written and ended:
             written += keep_unmentioned(reply, set(allowed) - set(written), task)
         outcome["nativeArtifacts"] = written
         if sorted(written) == sorted(allowed):
             outcome["status"] = "ok"
         else:
-            outcome.update(failureClass="format_error",
-                           errorDetail=("reply cut off at the token limit; " if finish == "length" else "") + "reply lacked: " + ", ".join(sorted(set(allowed) - set(written))))
+            written_set = set(written)
+            detail = ("reply cut off at the token limit; " if finish == "length" else "") + "reply lacked: " + ", ".join(sorted(set(allowed) - written_set))
+            unresolved = [err for err in edit_errors if err.split(": ", 1)[0] not in written_set]
+            if unresolved:
+                detail += "; " + "; ".join(unresolved)
+            outcome.update(failureClass="format_error", errorDetail=detail)
     except urllib.error.HTTPError as error:
         try:
             retry_after = float(error.headers.get("Retry-After", "")) if error.headers else 0

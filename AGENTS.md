@@ -16,5 +16,6 @@ Everything needed to work here is in this repository. Keep context lean: read on
    - Check for running builds/daemons. Build and test under the machine lease (`scripts/verify.sh`, or Sub0Perf's `lease run`), never while a real model run needs the host.
    - Build all targets, read the result, then test (`STALE BUILD` / `LINK WILL FAIL` means binaries on disk are stale).
    - Port 8092's model server is shared: query it, never stop/restart/retune it. Stop only processes you started and verify no orphaned jobs remain after `down`.
+   - **Model providers & hosted Qwen priority ([docs/dev/model-providers.md](docs/dev/model-providers.md)):** for all owner-approved Qwen runs, implicitly prioritise the Token Plan bridge (`http://127.0.0.1:8096/v1`, `slots=2`, `qwen_token_plan_adapter.py`, `sub0squad-qwen-bridge-8096.service`) before PAYG API calls (`:8095`, `squad_adapter.py`). Fall back to `:8095` only when `:8096` is unavailable/exhausted or explicitly required. Never stop or restart detached bridge services.
    - Never commit while a push is running.
    - **Iterate E2E by stage/node before full sweeps:** use `--stop-after <stage|node>`, `--start-from <stage>`, `project pause|resume|retry`, and `replay <wf> <node>` to isolate wrinkles without re-running already-accepted nodes; run a full fresh E2E sweep once blockers are cleared.

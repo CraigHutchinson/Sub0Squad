@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Does the plan reviewer find the faults we know a plan has? Run before and after a change to its prompt or settings.
 
-  review_bench.py run --url http://127.0.0.1:8095/v1 --model NAME --out DIR [--trials 4] [--system FILE] [--no-think] [--temperature 0.2]
+  review_bench.py run --url http://127.0.0.1:8096/v1 --model NAME --out DIR [--trials 4] [--system FILE] [--no-think] [--temperature 0.2]
       sends each review/<case>.input.txt with the reviewer prompt to the model (this spends tokens), keeps the replies in DIR, then scores them
       with --parts DIR a case is asked as the requests DIR/<case>.part*.input.txt, whose replies are joined and scored as one: the way a plan is reviewed in parts
   review_bench.py score DIR      scores kept replies; sends nothing

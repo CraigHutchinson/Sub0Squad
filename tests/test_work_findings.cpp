@@ -308,6 +308,74 @@ int main()
             CHECK(toldOf(killDir, kEnhanceDesk) == r1Live);
             CHECK(fs::exists(killSeg));
         }
+
+        // Helper to seed a committed round-1 state (round 1 saved + pending cleared by daemon).
+        const auto seedRound1 = [&](const fs::path& target) {
+            removeTree(target);
+            fs::create_directories(target);
+            Enhancement s1 = nextRound({}, {page, total}, 3, 1);
+            s1.reopened = {{"dev-a", 4}, {"dev-b", 2}};
+            CHECK(saveEnhancement(target, s1, "enhance").has_value());
+            Enhancement applied = Enhancement::fromJson(readArtefact(target, artefact::enhancement, {}));
+            applied.pending.clear();
+            CHECK(writeArtefact(target, artefact::enhancement, {}, applied.toJson(), "daemon").has_value());
+        };
+        const auto runRound2 = [&](const fs::path& target) {
+            Enhancement settled = settledRound(loadEnhancement(target), [](const std::string& n) { return n == "dev-a" ? 4 : 3; });
+            Enhancement r2 = nextRound(settled, {page, total, fresh}, 3, 1);
+            r2.reopened = {{"dev-a", 4}};
+            return saveEnhancement(target, r2, "enhance");
+        };
+        const auto sameEnhancement = [](const Enhancement& a, const Enhancement& b) {
+            return a.round == b.round && a.ended == b.ended && a.taken == b.taken && a.latest == b.latest &&
+                   a.rolledBack == b.rolledBack && a.unlanded == b.unlanded && a.reopened == b.reopened;
+        };
+
+        // Killed after any desk entry of round-2 saveEnhancement -> restart matches uninterrupted round-2 state.
+        seedRound1(killDir);
+        std::size_t r2Entries = 0;
+        onFindingEntry([&](const std::string&) { ++r2Entries; });
+        CHECK(runRound2(killDir).has_value());
+        onFindingEntry({});
+        const std::vector<std::string> r2Live = toldOf(killDir, kEnhanceDesk);
+        const Enhancement r2Final = loadEnhancement(killDir);
+        CHECK(r2Entries >= 3);
+        for (std::size_t last = 1; last <= r2Entries; ++last) {
+            seedRound1(killDir);
+            std::size_t at = 0;
+            onFindingEntry([&](const std::string&) { if (++at == last) throw Killed{}; });
+            bool killed = false;
+            try { (void)runRound2(killDir); } catch (const Killed&) { killed = true; }
+            onFindingEntry({});
+            CHECK(killed);
+            CHECK(runRound2(killDir).has_value());
+            CHECK(sameEnhancement(loadEnhancement(killDir), r2Final));
+            CHECK(toldOf(killDir, kEnhanceDesk) == r2Live);
+        }
+
+        // Killed after any desk entry of noteEnhancementRolledBack -> restart matches uninterrupted final state.
+        seedRound1(killDir);
+        CHECK(runRound2(killDir).has_value());
+        std::size_t rbEntries = 0;
+        onFindingEntry([&](const std::string&) { ++rbEntries; });
+        noteEnhancementRolledBack(killDir);
+        onFindingEntry({});
+        CHECK(rbEntries >= 1);
+        CHECK(sameEnhancement(loadEnhancement(killDir), finalView));
+        CHECK(toldOf(killDir, kEnhanceDesk) == live);
+        for (std::size_t last = 1; last <= rbEntries; ++last) {
+            seedRound1(killDir);
+            CHECK(runRound2(killDir).has_value());
+            std::size_t at = 0;
+            onFindingEntry([&](const std::string&) { if (++at == last) throw Killed{}; });
+            bool killed = false;
+            try { noteEnhancementRolledBack(killDir); } catch (const Killed&) { killed = true; }
+            onFindingEntry({});
+            CHECK(killed);
+            noteEnhancementRolledBack(killDir);
+            CHECK(sameEnhancement(loadEnhancement(killDir), finalView));
+            CHECK(toldOf(killDir, kEnhanceDesk) == live);
+        }
         removeTree(killDir);
         removeTree(dir);
     }

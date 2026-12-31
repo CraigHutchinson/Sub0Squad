@@ -87,27 +87,16 @@ Presets (`CMakePresets.json`, dir `out/build/default`): `cmake --preset default`
 - **CI:** `ci.yml` runs smoke (Linux GCC 14) on pushes to `main` and on PRs; docs-only changes skip the push run only (PRs have no paths-ignore, so a docs-only PR still builds). `ci-full.yml` runs full (Linux GCC 14 + Clang 19, Windows MinGW-w64 UCRT) on `v*`/`milestone/*` tags, `ci:full` PRs, weekly, or dispatch. PR labels honoured by the workflows in this repo: `ci:full`, `ci:local-verified`, `ci:skip` (`ci:release` appears in no workflow here); repo var `CI_MODE` (`off`/`smoke`/`full`).
 - **Pre-push gate:** `git config core.hooksPath .githooks` scans for private repo names (`~/.config/kismo/private-names.txt`) and runs quick tier (skipped for docs-only). Verify the hook with `python ../CraigHutchinson.github/tools/ci/hook_check.py --repo .`. Local attestation: `python ../CraigHutchinson.github/tools/ci/local_ci.py --level quick|full`.
 
-## Local Engine & Running a Request
+## Engines, Hosted Bridges & Running a Request
 
-- **Current local engine (Basalt 0.6.2 + Inkling 2 Mini):**
-  ```powershell
-  <basalt>/Basalt.exe serve --config "<repo>\Basalt-Inkling2.config"
-  ```
-  Profiles (`--max-context` / `--parallel`): `32768/4` (benchmarked: 6.9 GB VRAM, 37 tok/s solo / 49 tok/s ×4), `24576/6`, `49152/2`, `98304/1`. Legacy Windows CUDA setup: `python -m sub0llmengine start|status|serve` from sibling `Sub0LlmEngine`.
-- **Run a request** (build `out/build/latest` first; scripts query `/props` for slots/context/model and never start the engine):
+- **Provider runbook (Local `:8092`, Qwen Token Plan `:8096` primary / PAYG `:8095` fallback, Claude `:8193`, Gemini `:8195`):** see [model-providers.md](model-providers.md) for the provider matrix, keyring setup, detached services, engine specs, budgets and zero-model bridge tests.
+- **Run a local request** (build `out/build/latest` first; scripts query `/props` for slots/context/model and never start the engine):
   ```sh
   scripts/new-request.sh browser-os-1 docs/requests/browser-os.txt [--dry-run] [--wait 7200]
   # PowerShell: ./scripts/new-request.ps1 browser-os-1 docs/requests/browser-os.txt [-DryRun] [-Wait 7200]
   scripts/start-daemon.sh browser-os-1 [stop]   # or ./scripts/start-daemon.ps1 browser-os-1 [-Stop]
   ```
   Env overrides: `SUB0SQUAD_ENGINE_URL` (default `http://127.0.0.1:8092/v1`), `SUB0SQUAD_ENGINE`, `SUB0SQUAD_MAX_TOKENS`, `SUB0SQUAD_PORTAL_PORT`.
-- **Hosted smoke bridge (owner-requested runs ONLY; prompts leave machine):**
-  ```sh
-  python validation/engines/claude_bridge.py --send-off-machine --port 8193 --max-calls 60 --log out/runs/haiku-smoke/bridge
-  ```
-  Model-free check: `python validation/engines/test_claude_bridge.py`.
-- **Hosted Qwen bridges (owner-requested runs only):** PAYG on port 8095 (four slots) and Token Plan on port 8096 (two slots).
-  The [QwenCloud runbook](../proving/qwen-smoke.md#pay-as-you-go-and-token-plan) covers secure local key entry, detached user services, engine routing, budgets and readiness checks.
 
 ## Compact Run Monitoring and Isolated T0/T1 Operator Session
 

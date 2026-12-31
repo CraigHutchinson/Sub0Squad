@@ -109,9 +109,13 @@ def live(binary, output, endpoint):
     stage_stack(staging)
     environment = dict(os.environ, SUB0SQUAD_HOME=str(home), SUB0SQUAD_CAPTURE="1")
     model = "qwen4-35b-a3b"
-    adapter = Path(__file__).resolve().parents[1] / "antigravity_sandbox" / "squad_adapter.py"
-    if endpoint != "http://127.0.0.1:8095/v1":
-        raise ValueError("The existing Qwen adapter uses the shared loopback bridge on port 8095")
+    sandbox = Path(__file__).resolve().parents[1] / "antigravity_sandbox"
+    if endpoint == "http://127.0.0.1:8096/v1":
+        adapter = sandbox / "qwen_token_plan_adapter.py"
+    elif endpoint == "http://127.0.0.1:8095/v1":
+        adapter = sandbox / "squad_adapter.py"
+    else:
+        raise ValueError("Use the Qwen Token Plan bridge on http://127.0.0.1:8096/v1 (preferred) or PAYG fallback on http://127.0.0.1:8095/v1")
     engine = f"qwen={adapter},kind=cli-adapter,model={model},ctx=65536,slots=1,offmachine=1"
     started = time.monotonic()
 
