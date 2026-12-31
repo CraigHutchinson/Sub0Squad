@@ -53,4 +53,7 @@ private:
 /// The test files of `item` as they stand in the workspace `ws` it was judged in, but those it writes itself: path to content id.
 [[nodiscard]] std::map<std::string, std::string> judgedTestIds(const WorkItem& item, const std::filesystem::path& ws);
 
+/// The judged item, dependency cards and supplied scaffold and base inputs.
+[[nodiscard]] std::string judgedContractId(const Plan& plan, const WorkItem& item);
+
 }  // namespace sub0squad

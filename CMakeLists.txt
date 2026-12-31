@@ -418,6 +418,8 @@ set_tests_properties(test_portal_inbox_browser PROPERTIES TIMEOUT 120)
 add_test(NAME test_measure COMMAND ${SUB0SQUAD_NODE} ${CMAKE_SOURCE_DIR}/tests/measure_analysis.mjs)
 set_tests_properties(test_measure PROPERTIES TIMEOUT 30)
 if(Python3_Interpreter_FOUND)
+  add_test(NAME test_part COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_part.py $<TARGET_FILE:sub0squad>)
+  set_tests_properties(test_part PROPERTIES TIMEOUT 180)
   add_test(NAME test_cli_docs COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/validation/antigravity_sandbox/check_cli_docs.py)
   set_tests_properties(test_cli_docs PROPERTIES TIMEOUT 300)   # it reads every tracked file: minutes from a cold NTFS cache
   add_test(NAME test_context_report COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/validation/context_report.py selftest)

@@ -45,6 +45,52 @@ Use `--ladder FILE` with a `ladder-1` JSON file whose candidates name the suppli
 - `request list [WF]` (offline-capable; an open request also shows its detail and its choices, each with the `--resolution` it sends) · `request raise WF [--kind question] [--from user] [--title T] [--detail D] [--blocking] [--option O]... [--scope a,b]` (JSON) · `request answer WF RID --answer TEXT [--resolution retry|uphold|stop]` (JSON; `uphold` only where the request offers it: a gate rule on trial is right. Such a request judges a rule, so its answer must give `--resolution`: an answer in words alone is refused, naming the choices).
 - `process list` · `process show NAME` (JSON) · `process tools` · `process check FILE` · `process mends [--json | --check FILE]` · `process add NAME [--from standard] [--without STEP]... [--set PATH=VALUE]... [--describe TEXT] | [--file FILE]`.
 
+## Local project parts
+
+`part` works offline without a daemon. A reference is `owner/name@version`. Omitting the owner selects
+`local` and omitting the version selects `1`. Use lower-case letters, numbers, dots, underscores and hyphens.
+All commands accept `--json`. Scope is a local namespace within one installation. It does not isolate accounts
+that share filesystem access.
+
+```bash
+sub0squad part capture w-000001 transform --name studio/transform@1 --project map --licence MIT
+sub0squad part list --project map --target browser --query transform
+sub0squad part show studio/transform@1 --project map --fold
+sub0squad part promote studio/transform@1 --project map --personal
+sub0squad part verify studio/transform@1 --json
+```
+
+- `part capture WF NODE --name REF [--project ID] [--licence TEXT] [--dependency NODE=REF]...` packages
+  accepted files and matching tests from a workflow ID or recorded directory. Project defaults to the workflow
+  directory name. Supply a project ID for a directory with an unsuitable name. The default licence is
+  `unspecified` unless mesh provenance supplies it. Bind every non-tester dependency to an already captured
+  revision in that project. Capture needs a whole item and a current pass with recorded contract and input
+  identities. Re-run the kit gate if that evidence is missing or stale. Unpinned base products are excluded.
+  Keep JavaScript imports static and relative or use Node built-ins. Capture checks import paths conservatively.
+  A release records the producing gate's result. Each consumer still needs to test the part in its own target.
+- `part list [--project ID] [--task T] [--theme T] [--target T] [--kit KIT] [--query TEXT]` intersects the
+  kit's facets with a text search on reference, purpose and contract. Without a project, list personal releases.
+  `part list --helpers [--query TEXT]` lists embedded kit helpers separately.
+- `part show REF [--fold]` reads the manifest. Folding verifies the files and renders source and tests through
+  Canvas. `part verify REF` rechecks the stored bytes and all dependency pins. Neither runs code.
+  Use `--project ID` for that project's releases and add `--drafts` to inspect drafts.
+- `part promote REF --project ID --personal` makes the revision and its pinned dependencies available in your
+  personal catalogue in one operation. A version conflict leaves the entire personal catalogue unchanged.
+  Nothing is sent elsewhere.
+
+For your own source, supply a `part.json` descriptor in the import directory, for example
+
+```json
+{"ref":"local/scale@1","purpose":"Scale a value","contract":"twice(x) returns twice x","licence":"internal",
+ "kit":"web/library@1","sources":["src/scale.js"],"tests":["tests/scale.test.mjs"]}
+```
+
+`part import DIR --project ID --in-house` records only the named files as a draft. Use `--in-house` only
+for trusted work you control. `part check REF --project ID --in-house` **runs the retained tests and code**
+in a fresh kit workspace and releases the revision locally if it passes. Draft checking currently supports
+`web/library@1`. This workspace does not confine untrusted code. External libraries and remote publishing
+remain [planned](../sessions/kit-parts/roadmap.md).
+
 ## Kit Discovery
 
 - `kit list [--task TASK] [--theme THEME] [--target TARGET] [--runner RUNNER] [--query TEXT] [--workflow-dir DIR] [--json]` lists built-in and installed user kits in ID order. The facets intersect and compare exact values case-insensitively. Text search requires every ASCII word in the query to occur in the ID, runner, target or discovery tags. Kits without discovery tags can also match words in their description. An empty result is successful and returns `[]` with `--json`.

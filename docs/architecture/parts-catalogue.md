@@ -1,8 +1,25 @@
 # Kit parts catalogue
 
-**Proposed, 2026-12-30.** [Work packages and proof order](../sessions/kit-parts/roadmap.md) ·
+**Local catalogue and planned extensions.** [Work packages and proof order](../sessions/kit-parts/roadmap.md) ·
 [Owner's direction](tool-box.md#in-house-first-owner-2026-12-14) · [Current capabilities](../core/status.md#1-proven-without-a-model).
-All commands and fields introduced here are proposals. Catalogue use is disabled by default.
+The [local CLI](../tooling/cli-reference.md#local-project-parts) covers capture, in-house intake, inspection,
+verification and personal promotion. Automatic consumption, editing, sharing and external sources remain proposals.
+
+## Local store
+
+Under the installation's `state/parts`, `objects/<sha256>` holds a canonical `part-1` manifest and its files.
+The [source interface](../../include/sub0squad/part.hpp) reads project or personal scope. Each scope has a
+release map in `releases/refs.json`. Project imports have a separate `drafts/refs.json`. These maps record
+scope membership. Search rebuilds its results from the manifests on every read. Writers verify staged content
+and hold the scope lock while replacing a map. Promotion checks the complete dependency set before making
+any of it visible. The scopes organise one installation and assume a trusted filesystem user.
+
+Capture compares current accepted texts and the producing kit against a passing verdict, including the judged
+cards, input identities and tests. A tester can pass by exposing failures in the stubs. The developer must pass
+the actual tests. A mesh also needs the published delivery bundle and matching editable recipe, placement and
+preview. Verification checks retained bytes offline. Only an explicit in-house draft check executes imported
+source. Proofs live in [test_part](../../tests/test_part.py) and the optional
+[mesh exercise](../../validation/mesh_asset/prove_catalogue.py).
 
 ## What the catalogue holds
 

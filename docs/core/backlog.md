@@ -91,12 +91,12 @@ kit versions side by side. External kits and parts need an explicit flag and use
 ([rules](../architecture/tool-box.md#in-house-first-owner-2026-12-14)). Then: [Windows verification](../sessions/windows-verification.md) and the
 [kit designer](../architecture/kit-designer.md) follow-ons; the Three.js names in the `es-module` part's `hostCalls` (moving them to `web/3d` alters what `web/app` resolves to, so it needs a replay of the calculator corpus's plans of its own).
 
-**[Kit parts catalogue](../architecture/parts-catalogue.md)** (proposed 2026-12-30).
+**[Kit parts catalogue](../architecture/parts-catalogue.md)**.
 Follow the [programme roadmap](../sessions/kit-parts/roadmap.md) for dependencies and end-to-end proof.
 
-- In house, [KP1 capture and inspect](../sessions/kit-parts/local-catalogue.md), [KP2 plan and consume](../sessions/kit-parts/plan-and-consume.md)
+- In house, [KP2 plan and consume](../sessions/kit-parts/plan-and-consume.md)
   and [KP3 continue and extend](../sessions/kit-parts/continue-and-extend.md) prove reuse across projects and safe upgrades.
-- [KP4 trust and sharing](../sessions/kit-parts/trust-and-sharing.md) starts after KP1. It governs
+- [KP4 trust and sharing](../sessions/kit-parts/trust-and-sharing.md) can start alongside KP2. It governs
   [KP5 third-party libraries](../sessions/kit-parts/third-party-libraries.md) and
   [KP6 GitHub publication](../sessions/kit-parts/github-publication.md). External operations stay off pending their prerequisites.
 

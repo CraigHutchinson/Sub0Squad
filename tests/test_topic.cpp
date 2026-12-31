@@ -36,7 +36,15 @@ std::size_t occurrences(std::string text, std::string word)
     std::transform(text.begin(), text.end(), text.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
     std::transform(word.begin(), word.end(), word.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
     std::size_t n = 0;
-    for (auto at = text.find(word); at != std::string::npos; at = text.find(word, at + word.size())) ++n;
+    for (auto at = text.find(word); at != std::string::npos; at = text.find(word, at + word.size())) {
+        // The catalogue's "personal" scope is a distinct word. Still catch personaId and other compound identifiers.
+        const auto identifier = [&](std::size_t i) {
+            return i < text.size() && (std::isalnum(static_cast<unsigned char>(text[i])) || text[i] == '_');
+        };
+        if (word == "persona" && text.compare(at, 8, "personal") == 0 &&
+            (at == 0 || !identifier(at - 1)) && !identifier(at + 8)) continue;
+        ++n;
+    }
     return n;
 }
 
@@ -75,6 +83,8 @@ int main()
     for (const auto& [path, n] : allowed)
         if (!found.count(path)) { std::fprintf(stderr, "topic: %s no longer names the calculator: remove it from tests/data/topic-allowlist.txt (it allowed %zu)\n", path.c_str(), n); CHECK(false); }
     {   // the retired-engine guard: the words of the engine step 9 deleted appear nowhere in src/ or include/
+        CHECK(occurrences("--personal Personal", "persona") == 0);
+        CHECK(occurrences("Persona personaId setPersona personaList", "persona") == 4);
         const std::vector<std::pair<std::string, std::string>> retired = {
             {"persona", "ask workOf(item) (node.hpp) and route by engineRoleOf"},
             {"StageKind", "a process is a LoopProcess (loop_process.hpp)"},

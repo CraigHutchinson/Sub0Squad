@@ -246,6 +246,16 @@ void conclude(const GateRequest& req, const Loaded* l, const GateObservation& se
             w.key("testIds").beginObject();
             for (const auto& [path, id] : judgedTestIds(*l->item, attemptDir / "ws")) w.kv(path, id);
             w.endObject();
+            if (v.outcome == Outcome::pass) {
+                w.kv("contractId", judgedContractId(l->plan, *l->item));
+                const auto deps = l->plan.dependencyClosure(req.itemId);
+                std::set<std::string> paths(l->item->files.begin(), l->item->files.end());
+                for (const auto& dep : l->plan.items)
+                    if (deps.contains(dep.id)) paths.insert(dep.files.begin(), dep.files.end());
+                w.key("inputIds").beginObject();
+                for (const auto& path : paths) w.kv(path, sub0canvas::contentId(slurp(attemptDir / "ws" / path)));
+                w.endObject();
+            }
         }
         w.key("durationMs").beginObject().kv("prepare", took.prepare).kv("precheck", took.precheck).kv("run", took.run).endObject().endObject();
         std::string text = toJson(v);

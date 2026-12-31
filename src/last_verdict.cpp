@@ -106,6 +106,18 @@ GateVerdict ItemVerdicts::last(int before, bool failed) const
     return {};
 }
 
+std::string judgedContractId(const Plan& plan, const WorkItem& item)
+{
+    Plan subset;
+    subset.scaffold = plan.scaffold;
+    subset.base = plan.base;
+    subset.items.push_back(item);
+    const auto deps = plan.dependencyClosure(item.id);
+    for (const auto& dep : plan.items)
+        if (deps.contains(dep.id)) subset.items.push_back(dep);
+    return sub0canvas::contentId(subset.toJson());
+}
+
 std::map<std::string, std::string> judgedTestIds(const WorkItem& item, const std::filesystem::path& ws)
 {
     std::map<std::string, std::string> out;

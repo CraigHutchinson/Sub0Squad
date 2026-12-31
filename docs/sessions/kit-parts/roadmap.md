@@ -11,15 +11,14 @@ External operations stay disabled until their owner and execution boundaries are
 
 ## Work order
 
-Each row is one independently assignable session brief. Start with KP1. KP4 can proceed alongside KP2 after
-the local records are defined. KP5 and KP6 use the same permission checks and portable revision format.
+Each row is one independently assignable session brief. Build on the [local catalogue](../../architecture/parts-catalogue.md#local-store)
+with KP2 and KP4. KP5 and KP6 use the same permission checks and portable revision format.
 
 | Brief | Requires | Observable outcome |
 |---|---|---|
-| [KP1 Local catalogue](local-catalogue.md) | Accepted run and delivery evidence | A source module and editable asset survive removal of their producing workflow |
-| [KP2 Plan and consume](plan-and-consume.md) | KP1 | A second project selects a part and proves it in the actual target |
+| [KP2 Plan and consume](plan-and-consume.md) | Local catalogue | A second project selects a part and proves it in the actual target |
 | [KP3 Continue and extend](continue-and-extend.md) | KP2 | A revision and a derivative coexist with old pins, with upgrade and rollback |
-| [KP4 Trust and sharing](trust-and-sharing.md) | KP1 to start, KP2 for integration | A common decision protects discovery, execution and export, including after restart |
+| [KP4 Trust and sharing](trust-and-sharing.md) | Local catalogue to start, KP2 for integration | A common decision protects discovery, execution and export, including after restart |
 | [KP5 Third-party libraries](third-party-libraries.md) | KP2, KP4 | A compatible project uses an existing library without changing upstream |
 | [KP6 GitHub publication](github-publication.md) | KP3, KP4 | Two installations exchange a reviewed revision using independent repositories and a shared index |
 

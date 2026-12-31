@@ -65,10 +65,9 @@ Status: open (<date>). Backlog: [../core/backlog.md](../core/backlog.md).
 | [canvas-reasoning-workflow.md](canvas-reasoning-workflow.md) | T0 reasoning experiments (`#2`, `#3`, `#4`, `#6`) & async scratch checks | Proving |
 | [engine-registry-integration.md](engine-registry-integration.md) | `Sub0LlmEngine` / `Sub0LlmModelRegistry` provenance & `bench.lock` | Infra |
 | [Kit parts roadmap](kit-parts/roadmap.md) | [Catalogue design](../architecture/parts-catalogue.md), dependencies and cross-project proof | Kits programme |
-| [KP1 Local catalogue](kit-parts/local-catalogue.md) | Capture accepted modules and assets, verify and retain them locally | Start here for parts |
-| [KP2 Plan and consume](kit-parts/plan-and-consume.md) | Select, pin and prove parts in their consumer | After KP1 |
+| [KP2 Plan and consume](kit-parts/plan-and-consume.md) | Select, pin and prove parts in their consumer | Start here for parts |
 | [KP3 Continue and extend](kit-parts/continue-and-extend.md) | Refine, derive, upgrade and roll back | After KP2 |
-| [KP4 Trust and sharing](kit-parts/trust-and-sharing.md) | Ownership, visibility, local-only use and independent authorisation | Start after KP1, integrate after KP2 |
+| [KP4 Trust and sharing](kit-parts/trust-and-sharing.md) | Ownership, visibility, local-only use and independent authorisation | Start alongside KP2, integrate after KP2 |
 | [KP5 Third-party libraries](kit-parts/third-party-libraries.md) | Adapt existing libraries and prove offline consumption | After KP2 and KP4 |
 | [KP6 GitHub publication](kit-parts/github-publication.md) | Personal and organisation repositories, contributions and indexes | After KP3 and KP4 |
 | [3d-production/production-roadmap.md](3d-production/production-roadmap.md) | Adaptive repair, agent agency, hero character and racket, living 3D environment | Next 3D production increments |

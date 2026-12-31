@@ -24,7 +24,7 @@ sub0squad down [--cancel]                      # pause running workflows (resuma
 | Health & daemon | `doctor`, `preflight`, `up`, `down`, `serve`, `ping`, `check`, `stop`, `portal`, `archive`, `wizard` | `Lifecycle and Daemon` |
 | Workflows & inbox | `do`, `project submit\|status\|plan\|pause\|resume\|retry\|bundle\|items\|show\|accepted\|check-record\|wait\|watch\|cancel\|answers`, `request list\|raise\|answer`, `process list\|show\|tools\|check\|mends\|add` | `Workflows and Inbox` |
 | Raw process jobs | `submit`, `status`, `logs`, `wait`, `cancel`, `resume` | `Process Jobs` |
-| Analysis & proving | `replay`, `qa`, `recall`, `plan-lint`, `blueprint`, `kit list\|show\|replay`, `prompts list\|show`, `guard`, `fetch-model`, `block list\|run`, `scenario list\|selftest\|run\|compare`, `run coverage`, `optimize-job` | `Analysis and Proving` |
+| Analysis & proving | `replay`, `qa`, `recall`, `plan-lint`, `blueprint`, `kit list\|show\|replay`, `part list\|show\|capture\|verify\|promote\|import\|check`, `prompts list\|show`, `guard`, `fetch-model`, `block list\|run`, `scenario list\|selftest\|run\|compare`, `run coverage`, `optimize-job` | `Analysis and Proving` |
 | Role jobs (internal, run by the engine) | `mock-reviewer`, `llm-reviewer`, `mock-arbitrator`, `mock-architect\|llm-architect --mode revise\|arbitrate` | `Internal Worker Commands` |
 | Engine spec | `NAME=http://HOST:PORT/PATH[,model=...,ctx=...,slots=...,reply=...,step=...,offmachine=0\|1]` (`step`: the prompt size in tokens above which the provider charges more, 100000 for Haiku 5.5; turns are kept under it and a plan review is cut into even parts; unset: only the window counts) or profile name in `<state>/engines/NAME.profile` | `Engine Spec Format` |
 

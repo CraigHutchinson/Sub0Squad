@@ -7,6 +7,7 @@
 
 #include <string_view>
 #include <Version.hpp>
+#include "cmd_part.hpp"
 #include "sub0squad/kit_gate.hpp"
 #include "sub0squad/kit_replay.hpp"
 #include "sub0squad/designer.hpp"
@@ -263,6 +264,7 @@ int main(int argc, char** argv)
         if (std::strcmp(argv[1], "kit-gate") == 0) return sub0squad::runKitGate(rest);
         if (std::strcmp(argv[1], "kit-integrate") == 0) return sub0squad::runKitIntegrate(rest);
         if (std::strcmp(argv[1], "kit") == 0 && !rest.empty() && rest.front() == "replay") return sub0squad::runKitReplay({rest.begin() + 1, rest.end()});
+        if (std::strcmp(argv[1], "part") == 0) return sub0squad::runPartCommand(rest);
         if (std::strcmp(argv[1], "kit") == 0) return kitCommand(rest);
         if (std::strcmp(argv[1], "prompts") == 0) return promptsCommand(rest);
     }

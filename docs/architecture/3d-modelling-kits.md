@@ -62,6 +62,7 @@ The built-in `3d/mesh@1` kit uses the `blender-mesh` runner, a restricted static
 ```bash
 export SUB0SQUAD_BLENDER=/snap/blender/current/blender
 python3 validation/mesh_asset/prove_kit.py --exe out/build/dev/sub0squad --output out/mesh-kit-proof
+python3 validation/mesh_asset/prove_catalogue.py --exe out/build/default/sub0squad
 python3 validation/mesh_asset/prove_stack.py --exe out/build/dev/sub0squad --output out/mesh-stack-proof
 python3 validation/mesh_asset/prove_characters.py --blender "$SUB0SQUAD_BLENDER" --chrome /usr/bin/google-chrome --output out/character-proof
 ```

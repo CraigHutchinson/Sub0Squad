@@ -196,7 +196,7 @@ the old path is deleted in the same increment.
 **Goal:** reuse accepted work in a new project and prove it in the consuming target. The kit core already
 validates per-item kits and file ownership. [Kit discovery](kit-discovery.md) supplies the existing query path.
 
-Follow [KP1 to KP3](../sessions/kit-parts/roadmap.md) for local capture, selection, nested contract checks,
+Follow the [catalogue roadmap](../sessions/kit-parts/roadmap.md) for selection, nested contract checks,
 integration and revision. Use `plan-4` and the accepted run record. General salvage of unfinished work stays
 with [GW6](../sessions/unified-workflow.md#5-open-groundwork-items). The roadmap owns the cross-project proof
 and deferred five-seed browser OS comparison.
@@ -229,7 +229,7 @@ and publication. See [owner authority and external sources](parts-catalogue.md#t
 
 ## 7. Recommendation
 
-Start the catalogue with [local capture](../sessions/kit-parts/local-catalogue.md). Prove a consumer
+Use [local capture](../tooling/cli-reference.md#local-project-parts). Prove a consumer
 can reproduce a component after its producer has gone before adding remote distribution.
 
 ## Decisions for the owner
