@@ -3,6 +3,7 @@
 // harness has never heard of (a word counter): the plan carries its own interface and stubs, so nothing calculator-shaped is in the workspace.
 #include "sub0squad/finding_route.hpp"
 #include "sub0squad/plan_scaffold.hpp"
+#include "sub0squad/part_workflow.hpp"
 #include "recorded.hpp"
 #include "kit_run.hpp"
 #include "check.hpp"
@@ -1172,6 +1173,43 @@ Split: write
             CHECK(discoveryCalls[1].last().contains("Kit catalogue (show cpp/app@1)") && discoveryCalls[1].last().contains("Its plan must supply"));
             CHECK(discoveryCalls[2].last().contains("PROJECT: wordcount"));
             CHECK(discoveryCalls[2].last().contains("Kit catalogue (show cpp/app@1)") && discoveryCalls[2].last().contains("Its plan must supply"));
+        }
+        // A matching purpose alone is insufficient. The C++ plan records the local ES module it declined.
+        const fs::path local = makeTempDir("planner-local-parts");
+        LocalParts catalogue(local / "personal", {});
+        PartPackage package;
+        auto& revision = package.revision;
+        revision.ref = PartRef::parse("team/count@1");
+        revision.kit = "web/library@1";
+        revision.kitHash = builtinKit(revision.kit).contentHash;
+        revision.targets = {"browser", "node"};
+        revision.origin = "in-house";
+        revision.purpose = "Count words";
+        revision.contract = "count(text) returns the number of words";
+        revision.tests = 1;
+        package.add("src/count.js", "source", "export function count(s) { return s.split(' ').length; }");
+        package.add("tests/count.test.mjs", "test", "import { count } from '../src/count.js'; if (count('a b') !== 2) throw Error();");
+        catalogue.retain(package);
+        const auto frozen = freezeParts(catalogue, local);
+        auto planned = Plan::fromJson(good);
+        CHECK(frozen && planned);
+        if (frozen && planned) {
+            auto& choice = planned->items.back().parts.emplace_back();
+            choice.module = "src/wc.cpp";
+            choice.origin = "project";
+            choice.decision = "build";
+            choice.contract = planned->items.back().card.contract;
+            choice.reason = "Native C++ required";
+            choice.rejected = {"team/count@1 requires JavaScript"};
+            fake::Engine picker({{"=== READ: @brief/parts.md ==="}, {lead + choice.rejected.front()}, {planned->toJson()}});
+            auto localArgs = plannerArgs(local, picker, 1);
+            localArgs.insert(localArgs.end(), {"--prose", "--parts-id", *frozen});
+            CHECK_EQ(runLlmPlanner(localArgs), 0);
+            const auto requests = picker.requests();
+            CHECK(requests.size() == 3 && requests[1].last().contains(revision.digest()));
+            const auto saved = Plan::fromJson(slurp(local / "plan.json"));
+            CHECK(saved && saved->items.back().parts == planned->items.back().parts);
+            CHECK(!fs::exists(local / "parts.lock.json"));
         }
     }
     {   // The scaffold as plain FILE blocks after the JSON (no escaping to get wrong): the same plan results, and the blocks fill in what the JSON leaves out.

@@ -12,6 +12,7 @@
 #include "sub0squad/referee.hpp"
 #include "sub0squad/division.hpp"
 #include "sub0squad/plan_scaffold.hpp"
+#include "sub0squad/part_workflow.hpp"
 #include "sub0squad/kit_snapshot.hpp"
 #include "sub0squad/kit_gate.hpp"
 #include "sub0squad/paths.hpp"
@@ -40,16 +41,40 @@ namespace {
 /// "" once `plan` is the run's latest plan revision and its working copy, else why not: every plan the daemon changes is recorded as the planner's are.
 [[nodiscard]] std::string writePlanRefusal(const std::filesystem::path& workflowDir, const Plan& plan)
 {
+    if (auto checked = resolveParts(workflowDir, plan); !checked) return checked.error();
     const auto done = writeArtefact(workflowDir, artefact::plan, {}, plan.toJson(), "daemon");
     return done ? std::string{} : done.error();
 }
 
 /// `canRun` (plan_scaffold.hpp) by the kits of the workflow's snapshot: what every plan the daemon starts a run from is held to, whoever made it.
-[[nodiscard]] std::expected<void, std::string> canRunHere(const Plan& plan, const std::filesystem::path& workflowDir)
+[[nodiscard]] std::expected<void, std::string> canRunHere(const Plan& plan, const WorkflowSpec& spec)
 {
+    const auto& workflowDir = spec.sandboxDir;
+    if (usesParts(plan) && (!spec.parts || spec.partsId.empty())) return std::unexpected("part decisions require --parts at submission");
     const auto kits = KitCatalogue::readSnapshot(kitSnapshotDir(workflowDir));
     if (!kits) return std::unexpected(kits.error());
-    if (const auto ok = canRun(plan, *kits); !ok) return std::unexpected(toText(ok.error()));
+    const auto projected = projectParts(workflowDir, plan, spec.partsId);
+    if (!projected) return std::unexpected(projected.error());
+    if (const auto ok = canRun(*projected, *kits); !ok) return std::unexpected(toText(ok.error()));
+    if (auto mount = resolveParts(workflowDir, plan, PartAction::adopt, spec.partsId); !mount) return std::unexpected(mount.error());
+    return {};
+}
+
+/// Fail before charging a pass or moving existing work on retry.
+[[nodiscard]] std::string partsRefusal(const WorkflowRecord& wf)
+{
+    if (!wf.spec.parts) return {};
+    if (wf.spec.partsId.empty()) return "missing catalogue identity";
+    if (!wf.plan) {
+        try { (void)frozenParts(wf.spec.sandboxDir, wf.spec.partsId); }
+        catch (const std::exception& e) { return e.what(); }
+    } else {
+        const auto recorded = Plan::fromJson(readArtefact(wf.spec.sandboxDir, artefact::plan, {}));
+        if (!recorded) return recorded.error();
+        for (const Plan* plan : {&*wf.plan, &*recorded})
+            if (auto mount = resolveParts(wf.spec.sandboxDir, *plan, PartAction::verify, wf.spec.partsId); !mount)
+                return mount.error();
+    }
     return {};
 }
 
@@ -81,7 +106,7 @@ void Daemon::Impl::executeWorkflowAction(const std::string& wfId, const Workflow
             if (!wf) break;
             auto plan = Plan::fromJson(readArtefact(wf->spec.sandboxDir, artefact::plan, {}));
             if (plan) {
-                if (const auto ok = canRunHere(*plan, wf->spec.sandboxDir); !ok) plan = std::unexpected(ok.error());
+                if (const auto ok = canRunHere(*plan, wf->spec); !ok) plan = std::unexpected(ok.error());
             }
             if (plan) {
                 record("workflowPlanned", wfbody::planned(wfId, *plan));
@@ -144,7 +169,8 @@ void Daemon::Impl::executeWorkflowAction(const std::string& wfId, const Workflow
                 }
                 if (flexible && !wf->plan->scaffold.empty()) {
                     const auto kit = kitOfItem(sandbox, *merged, a.item);
-                    const std::string bad = kit ? toText(checkPlanScaffold(*kit, *merged)) : kit.error();
+                    const auto view = projectParts(sandbox, *merged);
+                    const std::string bad = !view ? view.error() : kit ? toText(checkPlanScaffold(*kit, *view)) : kit.error();
                     if (!bad.empty()) {
                         record("workflowAmendRejected", wfbody::amendRejected(wfId, a.item, a.attempt, bad));
                         logf("workflow %s: division of '%s' rejected: %s", wfId.c_str(), a.item.c_str(), bad.c_str());
@@ -333,6 +359,12 @@ void Daemon::Impl::advanceWorkflows()
             const auto actions = advance(*wf, store, settings);  // copies what it needs: the store is mutated below
             settings.ledger = {};
             settings.work = nullptr;
+            if (wf->spec.parts && std::ranges::any_of(actions, [](const auto& a) { return a.kind == WorkflowAction::Kind::startJob; })) {
+                if (const auto why = partsRefusal(*wf); !why.empty()) {
+                    record("workflowFinished", wfbody::finished(id, WorkflowState::paused, "restore the frozen parts and resume: " + why));
+                    continue;
+                }
+            }
             for (const auto& a : actions) { executeWorkflowAction(id, a); acted = true; }
         }
         if (!acted) break;
@@ -455,6 +487,7 @@ std::string Daemon::Impl::doWorkflowSubmit(const std::string& specJson)
     if (!journalOk) return errorReply("journal is failing: not accepting new work");
     auto spec = WorkflowSpec::fromJson(specJson);
     if (!spec) return errorReply(spec.error());
+    if (!spec->partsId.empty()) return errorReply("a submission cannot supply its own parts snapshot");
     const std::string id = wfStore.nextId();
     const auto authorization = opts.offMachine.forWorkflow(id);
     if (spec->agent == "llm") {
@@ -498,6 +531,9 @@ std::string Daemon::Impl::doWorkflowSubmit(const std::string& specJson)
         const WorkflowLayout layout{spec->sandboxDir};
         if (const std::string refused = layout.checkFormat(); !refused.empty()) return errorReply(refused);
         if (const std::string refused = checkRecorded(layout.dir); !refused.empty()) return errorReply(refused);
+        for (const auto* name : {"parts", "parts.lock.json"})
+            if (std::filesystem::exists(std::filesystem::symlink_status(layout.dir / name, ec)))
+                return errorReply("parts already present, resume or choose a fresh sandbox");
         if (const std::string failed = layout.stampFormat(); !failed.empty()) return errorReply(failed);
     }
     {   // every installed kit, before there is a plan: gates read these files, never the live catalogue
@@ -506,6 +542,11 @@ std::string Daemon::Impl::doWorkflowSubmit(const std::string& specJson)
         auto taken = snapshotKits(*kits, spec->sandboxDir);
         if (!taken) return errorReply("cannot snapshot the kits: " + taken.error());
         spec->kits = std::move(*taken);
+    }
+    if (spec->parts) {
+        auto idTaken = freezeParts(LocalParts(opts.paths.stateDir / "parts", {}), spec->sandboxDir);
+        if (!idTaken) return errorReply("cannot snapshot parts: " + idTaken.error());
+        spec->partsId = *idTaken;
     }
     // The gate reads the workflow's own mends, and the scripted agents the loop script, from the sandbox: a run without them is not the run asked for.
     for (const auto& [name, text] : {std::pair{"mends.json", &spec->mends}, std::pair{"loop-script.json", &spec->loopScript}})
@@ -570,7 +611,7 @@ std::string Daemon::Impl::doWorkflowSubmit(const std::string& specJson)
         const std::filesystem::path existingPlan = std::filesystem::path{spec->sandboxDir} / "plan.json";
         if (std::filesystem::is_regular_file(existingPlan, ec)) {
             if (auto plan = Plan::fromJson(sub0platform::readFileText(existingPlan))) {
-                if (const auto ok = canRunHere(*plan, spec->sandboxDir); !ok) logf("workflow %s: the plan.json there is not used: %s", id.c_str(), ok.error().c_str());
+                if (const auto ok = canRunHere(*plan, *spec); !ok) logf("workflow %s: the plan.json there is not used: %s", id.c_str(), ok.error().c_str());
                 else {
                     // The file is what the owner hands over here, edited or not: it becomes the run's recorded plan.
                     if (const std::string refused = writePlanRefusal(spec->sandboxDir, *plan); !refused.empty()) return errorReply(refused);
@@ -587,7 +628,10 @@ std::string Daemon::Impl::doWorkflowSubmit(const std::string& specJson)
         if (!snapshot) return errorReply("cannot read the kit snapshot: " + snapshot.error());
         TriageResult t = triage(spec->taskText.empty() ? spec->task : spec->taskText, *snapshot);
         const std::filesystem::path packet = std::filesystem::path{spec->sandboxDir} / "needs-plan.md";
-        (void)sub0platform::writeFile(packet, needsPlanPacket(spec->taskText.empty() ? spec->task : spec->taskText, t, id, *snapshot));
+        std::string brief = needsPlanPacket(spec->taskText.empty() ? spec->task : spec->taskText, t, id, *snapshot);
+        try { brief += partBrief(spec->sandboxDir, spec->partsId); }
+        catch (const std::exception& e) { return errorReply(e.what()); }
+        (void)sub0platform::writeFile(packet, brief);
         record("workflowAwaitingPlan", wfbody::awaitingPlan(id, packet.string()));
         logf("workflow %s awaits a plan: %s", id.c_str(), packet.c_str());
     }
@@ -604,7 +648,7 @@ std::string Daemon::Impl::doWorkflowPlan(const std::string& id, const std::strin
     if (wf->state != WorkflowState::awaitingPlan) return errorReply("workflow " + id + " is " + toString(wf->state) + ", not awaiting a plan");
     auto plan = Plan::fromJson(planJson);
     if (!plan) return errorReply("plan rejected: " + plan.error());
-    if (const auto ok = canRunHere(*plan, wf->spec.sandboxDir); !ok)
+    if (const auto ok = canRunHere(*plan, wf->spec); !ok)
         return errorReply("plan rejected: " + ok.error());
     if (const std::string refused = writePlanRefusal(std::filesystem::path{wf->spec.sandboxDir}, *plan); !refused.empty()) return errorReply(refused);
     record("workflowPlanned", wfbody::planned(id, *plan));
@@ -665,6 +709,7 @@ std::string Daemon::Impl::doWorkflowResume(const std::string& id, const std::str
     if (!wf) return errorReply("no such workflow: " + id);
     if (const auto refusal = verbRefusal(id, wf->state, WorkflowVerb::resume); !refusal.empty()) return errorReply(refusal);
     if (const std::string refused = checkRecorded(wf->spec.sandboxDir); !refused.empty()) return errorReply(refused);
+    if (const auto why = partsRefusal(*wf); !why.empty()) return errorReply("restore the frozen parts: " + why);
     if (wf->awaitedPlan && !wf->plan) return errorReply("workflow " + id + " was waiting for a plan that never came; submit it again with its plan (`project plan` only answers an awaiting-plan workflow)");
     std::string stopAfter;
     if (!specJson.empty()) {
@@ -701,6 +746,7 @@ std::string Daemon::Impl::doWorkflowRetry(const std::string& id, const std::stri
     if (!wf) return errorReply("no such workflow: " + id);
     if (const auto refusal = harness ? std::string{} : verbRefusal(id, wf->state, WorkflowVerb::retry); !refusal.empty()) return errorReply(refusal);
     if (const std::string refused = checkRecorded(wf->spec.sandboxDir); !refused.empty()) return errorReply(refused);
+    if (const auto why = partsRefusal(*wf); !why.empty()) return errorReply("restore the frozen parts: " + why);
     if (wf->awaitedPlan && !wf->plan) return errorReply("workflow " + id + " was waiting for a plan that never came; submit it again with its plan");
     std::vector<std::string> requested;
     std::map<std::string, std::string> guidance;

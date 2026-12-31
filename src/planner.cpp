@@ -1,4 +1,5 @@
 #include "job_args.hpp"
+#include "sub0squad/part_workflow.hpp"
 #include "sub0squad/supplied.hpp"
 #include "sub0squad/design.hpp"
 #include "sub0squad/planner.hpp"
@@ -218,7 +219,7 @@ static int llmPlanner(const std::vector<std::string>& args)
 {
     std::setvbuf(stdout, nullptr, _IOLBF, 0);
     const fs::path dir = jobArg(args, "workflow-dir");
-    const std::string request = jobArg(args, "request");
+    std::string request = jobArg(args, "request");
     const int maxTurns = std::atoi(jobArg(args, "max-turns", "32").c_str());   // generous runaway failsafe; stagnation stops stuck loops early
     const int timeoutSec = std::atoi(jobArg(args, "timeout", "3300").c_str());   // one engine call; a small model on a CPU writes a plan at a few tokens a second
     const int maxTokensArg = std::atoi(jobArg(args, "max-tokens", "0").c_str());
@@ -240,6 +241,8 @@ static int llmPlanner(const std::vector<std::string>& args)
     const auto rootKit = [&](const Plan& plan) { return kits.find(plan.kit); };   // nullptr: the checks take the built-in kit
     // Whether the snapshot's kits can gate the plan at all.
     const auto runnable = [&](const Plan& plan) { return plan.validateKits(kits); };
+    const auto partsId = jobArg(args, "parts-id");
+    const auto projected = [&](const Plan& plan) { return projectParts(dir, plan, partsId); };
     const auto scaffoldProblems = [&](const Plan& plan) {
         const KitManifest* kit = rootKit(plan);
         return kit ? checkPlanScaffold(*kit, plan) : PlanProblems{};
@@ -250,8 +253,10 @@ static int llmPlanner(const std::vector<std::string>& args)
         if (!supplied) { std::println(stderr, "llm-planner: the supplied plan is refused: {}", supplied.error()); return 1; }
         const std::vector<std::string> suppliedMends = mendPlan(*supplied, rootKit(*supplied));
         for (const auto& m : suppliedMends) std::println(stderr, "llm-planner: supplied plan mended: {}", m);
-        for (const auto& problem : checkPlan(*supplied, rootKit(*supplied))) std::println(stderr, "llm-planner: supplied plan: {}", problem.text);
-        if (const auto ok = canRun(*supplied, kits); !ok) { std::println(stderr, "llm-planner: the supplied plan is refused: {}", toText(ok.error())); return 1; }
+        const auto view = projected(*supplied);
+        if (!view) { std::println(stderr, "llm-planner: {}", view.error()); return 1; }
+        for (const auto& problem : checkPlan(*view, rootKit(*view))) std::println(stderr, "llm-planner: supplied plan: {}", problem.text);
+        if (const auto ok = canRun(*view, kits); !ok) { std::println(stderr, "llm-planner: the supplied plan is refused: {}", toText(ok.error())); return 1; }
         if (const auto written = writeArtefact(dir, artefact::plan, {}, supplied->toJson(), "planner"); !written) { std::println(stderr, "llm-planner: {}", written.error()); return 1; }
         {   // the record the portal reads: no turns, and what was mended on the way in
             json::Writer w;
@@ -275,8 +280,14 @@ static int llmPlanner(const std::vector<std::string>& args)
     int callSeq = 0;
     // READ requests (the repair prompt offers them): answered from the plan document as it stands and by the one scope. A reply that only reads is no turn while it
     // shows something new (context_desk.hpp); one that does not is a turn like any other.
-    const std::string_view discoveryRequest = std::ranges::find(args, "--kit-discovery") != args.end() ? std::string_view{request} : std::string_view{};
     auto mayRead = agent::ContextScope::open(dir, nullptr, {agent::ContextRole::planner});
+    if (!partsId.empty()) {
+        if (engine->leavesMachine()) { std::println(stderr, "parts require a local planner"); return 1; }
+        try { mayRead.offerParts(dir, partsId); }
+        catch (const std::exception& e) { std::println(stderr, "parts: {}", e.what()); return 1; }
+        request += "\nInspect the frozen catalogue with READ @brief/parts.md before deciding which modules to build. Read a manifest with READ @brief/parts/OWNER/NAME@VERSION.json.";
+    }
+    const std::string_view discoveryRequest = std::ranges::find(args, "--kit-discovery") != args.end() ? std::string_view{request} : std::string_view{};
     if (!discoveryRequest.empty()) mayRead.offerCatalogue(kits);
     agent::ContextDesk reading{std::move(mayRead), *runStore, storeDir};
     const std::size_t readRoom = windowRoom(std::max(engine->contextTokens, 4096), 4);
@@ -314,9 +325,11 @@ static int llmPlanner(const std::vector<std::string>& args)
             auto lead = model.ask(*engine, proseMessages, {key, "planner prose", "planner", "prose", "planner", 1, call}, proseBudget, std::min(timeoutSec, left));
             if (!lead) { std::println(stderr, "llm-planner: the prose step failed: {}", lead.error()); return 2; }
             if (!discoveryRequest.empty()) recordCall(dir / "planner", 0, engine->name, *lead);
-            auto reads = discoveryRequest.empty() ? std::vector<ReadRequest>{} : parseReadRequests(lead->content);
+            auto reads = discoveryRequest.empty() && partsId.empty() ? std::vector<ReadRequest>{} : parseReadRequests(lead->content);
             if (reads.empty() || lead->content.contains("PROJECT:") ||
-                !std::ranges::all_of(reads, &agent::ContextScope::isCatalogue, &ReadRequest::path)) {
+                !std::ranges::all_of(reads, [&](const auto& path) {
+                    return agent::ContextScope::isCatalogue(path) || (!partsId.empty() && (path == "@brief/parts.md" || path.starts_with("@brief/parts/")));
+                }, &ReadRequest::path)) {
                 prose = std::move(lead->content);
                 break;
             }
@@ -343,6 +356,7 @@ static int llmPlanner(const std::vector<std::string>& args)
         auto parsed = EngineProfile::parse(reviewEngineArg);
         if (!parsed) { std::println(stderr, "llm-planner: --review-engine: {}", parsed.error()); return 64; }
         reviewEngineBase = std::move(*parsed);
+        if (!partsId.empty() && reviewEngineBase.leavesMachine()) { std::println(stderr, "parts require a local reviewer"); return 1; }
     }
     const auto writePlanReview = [&](const std::string& planKey) {
         for (const auto& line : planReviewRounds.empty() ? std::vector<std::string>{} : planReviewRounds.back().dropped)
@@ -467,6 +481,7 @@ static int llmPlanner(const std::vector<std::string>& args)
                     .mendsMade = mendsMade,
                     .rootKit = rootKit,
                     .runnable = runnable,
+                    .projected = projected,
                     .scaffoldProblems = scaffoldProblems,
                     .writePlanReview = writePlanReview,
                     .record = record,

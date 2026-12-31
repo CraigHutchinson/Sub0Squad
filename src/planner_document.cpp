@@ -252,15 +252,17 @@ int planAsDocument(PlanningRun& run)
                 }
                 // given tests are the owner's (Plan::given): a planner that wrote them would be grading its own plan
                 if (!plan->given.empty()) problems.push_back("the plan is refused: 'given' is for the owner's acceptance tests; the squad's tests come from tester items (leave 'given' out)");
+                const auto view = run.projected(*plan);
+                if (!view) problems.push_back(view.error());
                 if (problems.empty())
-                    for (PlanProblem& problem : checkPlan(*plan, rootKit(*plan))) problems.push_back(std::move(problem.text));
+                    for (PlanProblem& problem : checkPlan(*view, rootKit(*view))) problems.push_back(std::move(problem.text));
                 if (problems.empty() && design) problems = checkPlanCoversDesign(*plan, *design);
                 if (problems.empty() && !unmetCallsShown) {   // asked for once: a wrong guess about prose must not spend every repair turn
                     for (const UnmetCall& call : unmetCalls(*plan)) problems.push_back(call.toText());
                     unmetCallsShown = !problems.empty();
                 }
                 if (problems.empty())
-                    if (std::string bad = toText(scaffoldProblems(*plan)); !bad.empty()) problems.push_back(std::move(bad));
+                    if (std::string bad = toText(scaffoldProblems(*view)); !bad.empty()) problems.push_back(std::move(bad));
                 PlanLint barLint;
                 bool below = false;
                 if (problems.empty()) {

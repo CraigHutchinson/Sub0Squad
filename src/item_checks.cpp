@@ -1,6 +1,7 @@
 #include "sub0squad/item_checks.hpp"
 
 #include "sub0squad/kit_gate.hpp"
+#include "sub0squad/part_workflow.hpp"
 #include "sub0squad/paths.hpp"
 #include "file_util.hpp"
 
@@ -65,7 +66,10 @@ std::string ItemChecks::precheck(int attempt, const std::filesystem::path& files
 
 std::map<std::string, std::string> ItemChecks::startingFiles() const
 {
-    return kit_ ? sub0squad::startingFiles(*kit_, plan_) : std::map<std::string, std::string>{};
+    if (!kit_) return {};
+    auto files = sub0squad::startingFiles(*kit_, plan_);
+    if (auto mount = resolveParts(dir_, plan_, PartAction::verify, {}, item_)) files.merge(mount->sources);
+    return files;
 }
 
 std::string ItemChecks::brief(SuppliedSeen seen) const

@@ -225,6 +225,7 @@ std::string workflowStatusJson(const WorkflowStore& workflows, const JobStore& j
         for (const auto& e : wf.spec.engines) w.str(e);
         w.endArray();
         writeSettings(w, wf.spec);
+        if (wf.spec.parts) w.kv("partsId", wf.spec.partsId);
         if (wf.spec.harnessDiagnostics) {   // the developer option (harness_diagnostics.hpp): how much was reported, and what more than one call reported
             const std::filesystem::path sandbox{wf.spec.sandboxDir};
             const auto groups = harnessReportGroups(sandbox);
@@ -291,6 +292,7 @@ std::string workflowStatusJson(const WorkflowStore& workflows, const JobStore& j
                 .kv("builtBy", it.status != "accepted" ? std::string{} : it.tier == "frontier-stub" ? std::string{"stub"} : pi && workOf(*pi) == Work::compose ? std::string{"parts"} : wf.spec.agent == "mock" ? std::string{"mock"} : std::string{"model"})
                 .kv("work", pi ? std::string{toString(workOf(*pi))} : std::string{}).kv("parent", dot == std::string::npos ? std::string{} : it.id.substr(0, dot))
                 .kv("tokensIn", tin).kv("tokensOut", tout).kv("durationSec", dur).kv("engine", engine);
+            if (pi && !pi->parts.empty()) w.kvRaw("parts", partUsesJson(pi->parts));
             w.key("activeLadderRung");
             const auto active = activeAgentEngines.find(it.id);
             const LadderRung* rung = active != activeAgentEngines.end() && pi

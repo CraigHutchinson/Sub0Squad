@@ -1142,6 +1142,8 @@ bool advanceJobStep(const WorkflowRecord& wf, const Mine& mine, const WorkflowSe
         s.argv = {st.exe, command};
         const std::string engineArg = engine ? engine->toArg() : std::string{};
         for (const auto& a : p.args) s.argv.push_back(substituted(a, wf, engineArg));
+        if (wf.spec.parts && (command == "llm-designer" || command == "llm-planner"))
+            s.argv.insert(s.argv.end(), {"--parts-id", wf.spec.partsId});
         if (command == "llm-planner")   // the settings that are not at their default
             for (const auto& [flag, policy] : {std::pair{"--findings", wf.spec.process.findings.toArg()}, std::pair{"--context", wf.spec.process.context.toArg()}})
                 if (!policy.empty()) s.argv.insert(s.argv.end(), {flag, policy});

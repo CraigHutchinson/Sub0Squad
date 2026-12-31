@@ -24,6 +24,7 @@
 #include "sub0squad/run_store.hpp"
 #include "sub0squad/kit_gate.hpp"
 #include "sub0squad/kit_snapshot.hpp"
+#include "sub0squad/part_workflow.hpp"
 #include "sub0squad/last_verdict.hpp"
 #include "sub0squad/plan.hpp"
 #include "sub0squad/plan_checks.hpp"
@@ -835,7 +836,8 @@ static int llmArchitect(const std::vector<std::string>& args)
             else if (auto merged = flexible ? amendFlexibleDivision(*plan, itemId, *fragment, dir, divisionEvidence) : Plan::amended(*plan, itemId, *fragment); !merged) error = merged.error();  // would it merge now, so the daemon's later merge is no surprise
             else if (const auto held = validateAgainstSnapshot(*merged, dir); !held) error = held.error();
             // A plan with stubs of its own is held to them after a division too: a new module without one is a file its tests can never load.
-            else if (const std::string bad = plan->scaffold.empty() ? std::string{} : toText(checkPlanScaffold(*kit, *merged)); !bad.empty())
+            else if (const auto view = projectParts(dir, *merged); !view) error = view.error();
+            else if (const std::string bad = plan->scaffold.empty() ? std::string{} : toText(checkPlanScaffold(*kit, *view)); !bad.empty())
                 error = renderPrompt("architect/division-no-stub", {{"problems", bad}});
             else if (const std::string wrong = [&] { std::string all; for (const auto& part : fragment->items) all += wrongIn(part.card); return all; }(); !wrong.empty())
                 error = renderPrompt("architect/wrong-import", {{"problems", wrong}});

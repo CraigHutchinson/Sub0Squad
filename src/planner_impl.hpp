@@ -104,6 +104,7 @@ struct PlanningRun
     std::vector<std::pair<int, std::string>>& mendsMade;
     std::function<const KitManifest*(const Plan&)> rootKit;
     std::function<std::expected<void, PlanProblem>(const Plan&)> runnable;
+    std::function<std::expected<Plan, std::string>(const Plan&)> projected;
     std::function<PlanProblems(const Plan&)> scaffoldProblems;
     std::function<void(const std::string& planKey)> writePlanReview;
     std::function<void(bool, int)> record;

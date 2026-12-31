@@ -86,6 +86,7 @@ struct RunRequest
     std::string only{};                             ///< node-test: run only the tests of this name, so that one is seen apart from what others leave behind
     std::vector<AcceptanceRun> acceptance;          ///< delivery: runs of the program that must pass, after the tests
     std::function<void(std::string_view)> onPhase;  ///< told as delivery goes from one phase to the next; may be empty
+    std::filesystem::path browserCoverage{};       ///< optional per-test record of modules exercised by Chrome
 };
 
 /// The per-test limit for a run that has `run` left: half of it, at most 30 s (docs/architecture/kit-core.md section 9), at least 1 s.

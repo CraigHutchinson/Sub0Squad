@@ -81,6 +81,28 @@ std::expected<void, PlanProblem> Plan::validateKits(const KitCatalogue& kits) co
     return {};
 }
 
+std::string partUsesJson(const std::vector<PartUse>& choices)
+{
+    json::Writer w;
+    w.beginArray();
+    const auto strings = [&](const char* name, const std::vector<std::string>& list) {
+        w.key(name).beginArray();
+        for (const auto& x : list) w.str(x);
+        w.endArray();
+    };
+    for (const auto& p : choices) {
+        w.beginObject().kv("module", p.module).kv("origin", p.origin).kv("decision", p.decision)
+         .kv("contract", p.contract).kv("reason", p.reason);
+        if (!p.ref.empty()) w.kv("ref", p.ref);
+        if (!p.sha256.empty()) w.kv("sha256", p.sha256);
+        if (!p.test.empty()) w.kv("test", p.test);
+        strings("examples", p.examples);
+        strings("rejected", p.rejected);
+        w.endObject();
+    }
+    return w.endArray().take();
+}
+
 std::string Plan::toJson() const
 {
     json::Writer w;
@@ -130,6 +152,7 @@ std::string Plan::toJson() const
         w.key("examples").beginArray(); for (const auto& x : it.card.examples) w.str(x); w.endArray();
         w.endObject();
         if (!it.kit.empty()) w.kv("kit", it.kit);
+        if (!it.parts.empty()) w.kvRaw("parts", partUsesJson(it.parts));
         w.key("gate").beginObject();
         w.kv("minTests", it.gate.minTests);
         w.key("tests").beginArray(); for (const auto& x : it.gate.tests) w.str(x); w.endArray();
@@ -366,6 +389,29 @@ std::expected<Plan, std::string> Plan::read(std::string_view text)
                                 }
                             }
                             else if (gk == "kit") it.kit = json::toString(gv);
+                            else if (gk == "parts") {
+                                if (!it.parts.empty()) throw PlanError("duplicate parts list");
+                                for (auto choice : gv.get_array()) {
+                                    auto& p = it.parts.emplace_back();
+                                    std::set<std::string> keys;
+                                    for (auto field : choice.get_object()) {
+                                        const std::string key{json::keyOf(field)};
+                                        if (!keys.insert(key).second) throw PlanError("duplicate part field " + key);
+                                        auto value = field.value();
+                                        if (key == "module") p.module = json::toString(value);
+                                        else if (key == "origin") p.origin = json::toString(value);
+                                        else if (key == "decision") p.decision = json::toString(value);
+                                        else if (key == "ref") p.ref = json::toString(value);
+                                        else if (key == "sha256") p.sha256 = json::toString(value);
+                                        else if (key == "contract") p.contract = json::toString(value);
+                                        else if (key == "reason") p.reason = json::toString(value);
+                                        else if (key == "test") p.test = json::toString(value);
+                                        else if (key == "examples") readProseStrings(value.value(), p.examples);
+                                        else if (key == "rejected") readProseStrings(value.value(), p.rejected);
+                                        else throw PlanError("unknown part field " + key);
+                                    }
+                                }
+                            }
                             else if (gk == "card") {
                                 const std::string cardWhere = where;
                                 for (auto cf : gv.get_object()) {
@@ -531,6 +577,19 @@ std::expected<void, PlanProblem> Plan::validate(int cardBudgetTokens) const
     const auto holds = [](const std::string& outer, const std::string& inner) { return inner == outer || inner.starts_with(outer + "."); };
     PlanProblem oversized{.rule = "card-budget", .text = {}};   // every card over its budget, for one refusal: told of one, an author cuts that one alone
     for (const auto& it : plan.items) {
+        std::set<std::string> modules;
+        for (const auto& p : it.parts) {
+            const bool reuse = p.decision == "reuse";
+            if (p.module.empty() || !modules.insert(p.module).second || p.contract.empty() || p.reason.empty())
+                return refusedBy("part-contract", {it.id}, {}, "each part needs a unique module, contract and reason");
+            if (p.decision == "refine" || p.decision == "extend")
+                return refusedBy("part-edit", {it.id}, {}, "editing a pinned module is unavailable: declare a blocking limitation");
+            if (reuse && (p.test.empty() || !std::ranges::contains(it.gate.tests, p.test) || it.gate.minTests < 1))
+                return refusedBy("part-test", {it.id}, {}, "bind reuse to a test in the consuming item's gate");
+            if (reuse ? p.origin != "local" || p.ref.empty() || p.sha256.size() != 64 :
+                (p.decision != "build" && p.decision != "replace") || p.origin != "project" || !p.ref.empty() || !p.sha256.empty())
+                return refusedBy("part-choice", {it.id}, {}, "reuse needs a local ref and sha256; build or replace needs project origin without a pin");
+        }
         if (!validId(it.id)) return refusedBy("item-id", {it.id}, {}, "invalid item id '" + it.id + "'");
         if (!ids.insert(it.id).second) return refusedBy("item-id", {it.id}, {}, "duplicate item id '" + it.id + "'");
         if (it.complexity < 1 || it.complexity > 5) return refusedBy("item-complexity", {it.id}, {}, "item '" + it.id + "': complexity must be 1..5");
@@ -620,7 +679,7 @@ std::expected<Plan, std::string> Plan::amended(const Plan& base, const std::stri
     for (const auto& f : fragment.items) for (const auto& d : f.deps) depended.insert(d);
     // The V: on a web project the parent stays in the plan as a coordinator that integrates its parts. Each part must be gradeable on its own:
     // a part whose gate is the parent's test file could only pass when every other part's code exists too (the first real page item).
-    const bool coordinate = workOf(*parent) != Work::compose;   // a divided item stays as the coordinator of its parts; dividing a coordinator replaces it
+    const bool coordinate = workOf(*parent) != Work::compose || !parent->parts.empty();   // a locked consumer keeps the id and tests bound by the lock
     if (coordinate) {
         const std::set<std::string> parentTests(parent->gate.tests.begin(), parent->gate.tests.end());
         int developers = 0;
@@ -661,6 +720,7 @@ std::expected<Plan, std::string> Plan::amended(const Plan& base, const std::stri
                 co.deps = leaves;
                 co.card = parent->card;
                 co.kit = parent->kit;
+                co.parts = parent->parts;
                 co.gate = parent->gate;
                 out.items.push_back(std::move(co));
             }

@@ -95,6 +95,8 @@ std::string WorkflowSpec::toJson() const
     if (ladder) w.kvRaw("ladder", ladder->toJson());
     if (!loopScript.empty()) w.kvRaw("loopScript", loopScript);   // written only when set
     if (rootBudget != Envelope{}) w.key("rootBudget").beginObject().kv("tokens", static_cast<std::int64_t>(rootBudget.tokens)).kv("costUnits", rootBudget.costUnits).kv("wallSeconds", static_cast<std::int64_t>(rootBudget.wallSeconds)).endObject();
+    if (parts) w.kvBool("parts", true);
+    if (!partsId.empty()) w.kv("partsId", partsId);
     if (!stopAfter.empty()) w.kv("stopAfter", stopAfter);
     if (!startFrom.empty()) w.kv("startFrom", startFrom);
     if (harnessDiagnostics) w.kvBool("harnessDiagnostics", true);   // written only when set: a run without it reads exactly as before
@@ -125,6 +127,8 @@ std::expected<WorkflowSpec, std::string> WorkflowSpec::fromJson(std::string_view
                 else if (k == "treatment") s.treatment = json::toString(v);
                 else if (k == "stance") s.stance = json::toString(v);
                 else if (k == "harnessDiagnostics") s.harnessDiagnostics = v.get_bool();
+                else if (k == "parts") s.parts = v.get_bool();
+                else if (k == "partsId") s.partsId = json::toString(v);
                 else if (k == "executor") s.executor = json::toString(v);
                 else if (k == "process") {
                     std::string_view r = v.raw_json();
@@ -188,6 +192,10 @@ std::expected<WorkflowSpec, std::string> WorkflowSpec::fromJson(std::string_view
     std::set<std::string> names;
     for (const auto& e : s.engines) { auto p = EngineProfile::parse(e); if (!p) return std::unexpected("engine '" + e + "': " + p.error()); if (!names.insert(p->name).second) return std::unexpected("duplicate engine name: " + p->name); }
     if (s.agent == "llm" && s.engines.empty()) return std::unexpected("agent llm needs at least one --engine");
+    if (!s.parts && !s.partsId.empty()) return std::unexpected("partsId requires --parts");
+    if (s.parts)
+        for (const auto& raw : s.engines)
+            if (EngineProfile::parse(raw)->leavesMachine()) return std::unexpected("--parts requires local engines only");
     if (s.ladder.has_value() && !s.engines.empty()) {
         for (const auto& [role, rungs] : s.ladder->roles) {
             for (const auto& rung : rungs) {

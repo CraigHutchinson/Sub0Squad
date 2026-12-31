@@ -51,6 +51,16 @@ struct GateSpec
     int minTests = 1;
 };
 
+/// A consumer's decision about one module. Reuse pins an immutable in-house revision.
+struct PartUse
+{
+    std::string module, origin, decision, ref, sha256, contract, reason, test;
+    std::vector<std::string> examples, rejected;
+    bool operator==(const PartUse&) const = default;
+};
+/// The same decisions in the plan and the module author's revision packet.
+[[nodiscard]] std::string partUsesJson(const std::vector<PartUse>& choices);
+
 /// One unit of delegated work.
 struct WorkItem
 {
@@ -69,6 +79,7 @@ struct WorkItem
     int rev = 1;                              ///< the revision of this node's contract; only `reviseContract` raises it (a revision of the whole item, journalled)
     std::vector<std::string> constraints{};    ///< this node's own; its effective ones are its own plus every ancestor's (`constraintsOf`)
     NodeBudget budget{};                      ///< a limit of its own, never wider than the division gives
+    std::vector<PartUse> parts{};             ///< explicit module choices, never editable outputs
 };
 
 /// A file the PLAN supplies to every workspace: the project's own interface (a header, the stubs of what developers will write). The kit keeps the

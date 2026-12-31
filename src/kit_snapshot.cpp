@@ -1,4 +1,5 @@
 #include "sub0squad/kit_snapshot.hpp"
+#include "sub0squad/part_workflow.hpp"
 
 #include <format>
 #include <system_error>
@@ -40,6 +41,7 @@ std::expected<void, std::string> validateAgainstSnapshot(const Plan& plan, const
     const auto kits = KitCatalogue::readSnapshot(kitSnapshotDir(workflowDir));
     if (!kits) return std::unexpected(kits.error());
     if (const auto ok = plan.validateKits(*kits); !ok) return std::unexpected(ok.error().text);
+    if (const auto checked = resolveParts(workflowDir, plan); !checked) return std::unexpected(checked.error());
     return {};
 }
 

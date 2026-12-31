@@ -71,6 +71,8 @@ struct WorkflowSpec
     /// `--harness-diagnostics`, a developer option (harness_diagnostics.hpp): every model call of the run is also asked to report faults in the harness
     /// itself. Off by default; kept here so a resumed or retried run keeps it, and handed to every job of the run as SUB0SQUAD_HARNESS_DIAGNOSTICS=1.
     bool harnessDiagnostics = false;
+    bool parts = false;                          ///< opt in to this installation's personal releases
+    std::string partsId{};                       ///< identity of the catalogue frozen by the daemon
 
     [[nodiscard]] std::string processName() const { return process.name; }
     [[nodiscard]] int processVersion() const { return process.version; }

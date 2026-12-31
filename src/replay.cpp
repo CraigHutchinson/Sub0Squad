@@ -3,6 +3,8 @@
 #include "sub0squad/paths.hpp"
 #include "sub0squad/kit_gate.hpp"
 #include "sub0squad/replay.hpp"
+#include "sub0squad/part_workflow.hpp"
+#include "sub0squad/engine.hpp"
 
 #include "sub0squad/plan.hpp"
 #include "sub0squad/run_artefacts.hpp"
@@ -66,6 +68,17 @@ int runReplay(const ReplayOptions& o)
     auto plan = Plan::fromJson(readArtefact(o.sandbox, artefact::plan, {}));
     if (!plan) { std::println(stderr, "replay: cannot read the workflow's plan: {}", plan.error()); return 2; }
     const WorkItem* node = plan->find(o.node);
+    const auto parts = resolveParts(o.sandbox, *plan);
+    if (!parts) { std::println(stderr, "replay: {}", parts.error()); return 2; }
+    if (usesParts(*plan)) {
+        auto engine = EngineProfile::parse(o.engineProfile);
+        if (!engine || engine->leavesMachine()) { std::println(stderr, "replay of parts requires a local engine"); return 2; }
+        for (const auto& ov : o.accepted)
+            if (!plan->find(ov.item) || !std::ranges::contains(plan->find(ov.item)->files, ov.file)) {
+                std::println(stderr, "replay: a part is read only, override only owned files");
+                return 2;
+            }
+    }
     if (!node) { std::println(stderr, "replay: the plan has no node '{}'", o.node); return 2; }
     if (o.engineProfile.empty()) { std::println(stderr, "replay: no engine profile (give --engine NAME=URL,model=..)"); return 2; }
     for (const auto& ov : o.accepted) {
@@ -85,6 +98,13 @@ int runReplay(const ReplayOptions& o)
         if (const auto written = writeArtefact(v.dir, artefact::plan, {}, plan->toJson(), "replay"); !written) { std::println(stderr, "replay: {}", written.error()); return 1; }
         if (fs::is_directory(kitSnapshotDir(o.sandbox), ec))   // the variant is judged by the same kits
             fs::copy(kitSnapshotDir(o.sandbox), kitSnapshotDir(v.dir), fs::copy_options::recursive | fs::copy_options::overwrite_existing, ec);
+        if (usesParts(*plan)) {
+            fs::copy(o.sandbox / "parts", v.dir / "parts", fs::copy_options::recursive, ec);
+            if (ec || !sub0platform::writeFile(v.dir / "parts.lock.json", parts->lock)) {
+                std::println(stderr, "replay: cannot retain the selected modules");
+                return 1;
+            }
+        }
         for (const auto& dep : plan->dependencyClosure(o.node)) {   // what the node is given: the accepted outputs of everything it depends on
             if (hasAccepted(o.sandbox, dep)) (void)accept(v.dir, dep, acceptedTexts(o.sandbox, dep), "replay");
         }

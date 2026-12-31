@@ -1,33 +1,23 @@
 # KP2 — Plan with parts and prove consumption
 
-Status: open (2026-12-30). Requires KP1. [Backlog](../../core/backlog.md#kits-owner-2026-12-14) · [Roadmap](roadmap.md).
+Status: local ES module consumption available. [Backlog](../../core/backlog.md#kits-owner-2026-12-14) · [Roadmap](roadmap.md).
 
 ## Goal
 
-Have a second project discover, select and genuinely use a component from the first. Implement
-[planning and execution](../../architecture/parts-catalogue.md#planning-and-execution) in the existing workflow.
-Initial delivery is local and in-house. A planner must still be able to decide that building fresh is cheaper.
+Extend the [local workflow](../../tooling/cli-reference.md#using-a-local-part) beyond the scripted browser
+consumer. Start with [the daemon and Chrome fixture](../../../tests/test_part_workflow.py) and the
+[shared resolver](../../../src/part_workflow.cpp). Keep the catalogue opt-in and in-house.
 
-## Steps
+## Remaining work
 
-1. Add an in-house opt-in `--parts` to submission and persist it in the workflow spec. Freeze the eligible catalogue at
-   submission beside the kit snapshot. Offer `part list|show --workflow-dir DIR` and matching read-only lookups
-   to the designer, planner and human handoff. Use one query and the existing folded view budget. Present the
-   previous pin, purpose, examples, constraints and check evidence before offering source. Expose admission,
-   materialisation, gate and resume checks to KP4. Deny all external sources until those checks are wired in.
-2. Have the planner state the required contract and choose reuse, refine, extend, replace or build. Record why
-   promising alternatives did not fit. Add optional typed module, origin, decision and selected reference fields
-   to `plan-4` items. Round-trip through JSON and prose planning, review, edits, division and coordinator creation.
-   Keep omitted fields absent in existing plans. Until KP3, route requested editing to a visible limitation.
-3. Extend common plan validation and snapshot checks. Resolve the dependency closure against the frozen view,
-   verify the actual parent and child kits, target, path ownership, exports and contract examples. A divided
-   module's stubs must fulfil the parent's interface. Check direct, generated and amended plans identically.
-4. Write `parts.lock.json` with exact revisions, edges, bindings and destinations before execution. Retain the
-   closure for this workflow. Mount dependencies read-only in Canvas and include them in workspace construction,
-   precheck, gate, integration and delivery. Do not charge a developer attempt for a missing retained object.
-5. Require a test in the consuming kit for each cross-kit edge. Run the part's checks against the locked bytes
-   and the consumer's own checks against the actual delivery. Surface decisions, rejected candidates, failures
-   and digest references in the run record and owner views. Resume or replay never consults a newer catalogue.
+1. Exercise the whole design, per-module authoring, review, division and replay sequence with scripted
+   replies selecting the same pin. Assert that an invalid child stub cannot narrow the parent's contract.
+   Check the disabled baseline against the same request and keep prior pins visible on continuation.
+2. Prove consumption of the retained mesh in the integrated preview from the
+   [programme proof](roadmap.md#end-to-end-proof). Define target-specific evidence before admitting another
+   payload type. Keep unapproved external sources out of discovery, planning and execution.
+3. Coordinate permission rechecks with KP4 and preserve the exact binding when capturing a new part
+   from a consumer. Capture currently refuses items that depend on a locked release.
 
 ## Done means
 

@@ -78,6 +78,33 @@ sub0squad part verify studio/transform@1 --json
   personal catalogue in one operation. A version conflict leaves the entire personal catalogue unchanged.
   Nothing is sent elsewhere.
 
+### Using a local part
+
+Submit with `--parts` to freeze eligible personal `web/library@1` releases alongside the workflow's kits.
+This requires local engines. Leave web networking disabled. The snapshot excludes project-only releases,
+drafts, assets and external libraries. Without the flag, submission skips the personal catalogue entirely.
+
+```bash
+sub0squad project submit --task custom --sandbox "$PWD/counter" --parts
+sub0squad part list --workflow-dir "$PWD/counter" --target browser
+sub0squad part show studio/transform@1 --workflow-dir "$PWD/counter" --json
+sub0squad part verify studio/transform@1 --workflow-dir "$PWD/counter"
+```
+
+For a human handoff, read `needs-plan.md`. In a `plan-4` consumer item's `parts` array, set
+`decision` to `reuse` and `origin` to `local`. Copy the exact `ref`, `sha256`, `contract` and
+`examples` from the snapshot. Set `module` to the source path, `test` to a path in this item's
+`gate.tests`, `reason` to the fit, and `rejected` to the alternatives and reasons. Leave all locked
+source paths out of writer lists, scaffolds and supplied files. A browser test must open the delivered
+`index.html` and exercise a function in the selected module. Submit with `project plan ID --file plan.json`.
+
+For a fresh implementation use `decision` of `build` or `replace`, `origin` of `project` and omit
+the pin. Record a mandatory missing component or required edit as a blocking plan limitation.
+The workflow retains the decisions in `parts.lock.json`. If a retained file is missing or has changed,
+restore the workflow copy and resume. Updating the live catalogue cannot repair a different pin.
+
+### Checking an in-house draft
+
 For your own source, supply a `part.json` descriptor in the import directory, for example
 
 ```json

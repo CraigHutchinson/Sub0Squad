@@ -2,6 +2,7 @@
 #include "sub0squad/run_record.hpp"
 #include "sub0squad/finding_route.hpp"
 #include "sub0squad/kit_gate.hpp"
+#include "part_check.hpp"
 #include "sub0squad/supplied.hpp"
 #include "sub0squad/enhance.hpp"
 #include "sub0squad/stubs.hpp"
@@ -90,6 +91,7 @@ constexpr double kPrecheckShare = 0.2;
 struct Loaded
 {
     Plan plan;
+    PartMount parts;
     const WorkItem* item = nullptr;
     KitManifest kit;
     const IRunner* runner = nullptr;
@@ -102,6 +104,11 @@ struct Loaded
     auto plan = Plan::fromJson(readArtefact(dir, artefact::plan, {}));
     if (!plan) return std::unexpected("cannot load the plan: " + plan.error());
     loaded->plan = std::move(*plan);
+    auto mount = resolveParts(dir, loaded->plan, PartAction::verify, {}, itemId);
+    if (!mount) return std::unexpected(mount.error());
+    loaded->parts = std::move(*mount);
+    if (!loaded->parts.sources.empty() && networkAllowed())
+        return std::unexpected("disable SUB0SQUAD_WEB_NETWORK for local parts");
     if (!itemId.empty()) {
         loaded->item = loaded->plan.find(itemId);
         if (!loaded->item) return std::unexpected("there is no item '" + itemId + "' in the plan");
@@ -541,8 +548,10 @@ void gate(const GateRequest& req, GateOutcome& out, std::unique_ptr<Loaded>& l, 
         else {
             // A file that is not the item's is left out and said: the rest of the pass is still judged.
             std::string dropped;
-            for (const auto& rel : sortedFilesUnder(mine))
+            for (const auto& rel : sortedFilesUnder(mine)) {
+                if (l->parts.sources.contains(rel)) seen.scope.push_back(finding(FailureClass::formatError, "part is read-only: " + rel, rel));
                 if (std::ranges::find(item.files, rel) == item.files.end()) dropped += rel + "\n";
+            }
             if (!dropped.empty()) {
                 writeFile(attemptDir / "dropped.txt", dropped);
                 std::print("gate: left out, not the item's files:\n{}", dropped);
@@ -744,6 +753,8 @@ void gate(const GateRequest& req, GateOutcome& out, std::unique_ptr<Loaded>& l, 
             }
         }
     }
+    if (auto checked = l->parts.check(ws.root); !checked)
+        seen.precheck.push_back(finding(FailureClass::workspaceCorrupt, checked.error()));
     done();
 }
 
@@ -906,9 +917,13 @@ std::string workerBrief(const KitManifest& kit, const Plan& plan, SuppliedSeen s
 std::expected<void, std::string> buildWorkspace(const KitManifest& kit, const Plan& plan, const std::string& itemId, const std::filesystem::path& workflowDir,
                                                 const GateWorkspace& ws)
 {
+    auto mount = resolveParts(workflowDir, plan, PartAction::verify, {}, itemId);
+    if (!mount) return std::unexpected(mount.error());
     if (auto written = writeFiles(startingFiles(kit, plan), ws.root); !written) return written;
+    if (auto written = writeFiles(mount->sources, ws.root); !written) return written;
     const auto closure = plan.dependencyClosure(itemId);
-    return copyAccepted(acceptedFiles(plan, workflowDir, &closure), ws.root);
+    if (auto copied = copyAccepted(acceptedFiles(plan, workflowDir, &closure), ws.root); !copied) return copied;
+    return mount->check(ws.root);
 }
 
 namespace {
@@ -943,6 +958,16 @@ void writeReport(const Plan& plan, const KitManifest& kit, const Delivery& deliv
         md += " |\n";
     }
     md += "\n## Verification\n\n" + delivery.verification + "\n";
+    if (usesParts(plan)) {
+        md += "\n## Module decisions\n\n";
+        for (const auto& item : plan.items)
+            for (const auto& choice : item.parts) {
+                md += "- " + item.id + " " + choice.decision + " `" + choice.module + "` " + choice.reason + "\n";
+                if (!choice.ref.empty()) md += "  Producer tests passed for `" + choice.ref + "` at `" + choice.sha256 + "`.\n";
+                if (!choice.test.empty()) md += "  Consumer test passed in `" + choice.test + "`.\n";
+                for (const auto& why : choice.rejected) md += "  - Rejected " + why + "\n";
+            }
+    }
     std::string gaps;
     for (const auto& it : plan.items)
         for (const SetAside& gap : openGaps(workflowDir, plan, it.id)) gaps += "- `" + gap.name + "` (" + gap.file + ", checks " + it.id + "): " + gap.why + "\n";
@@ -1033,10 +1058,19 @@ int runIntegrate(const std::filesystem::path& workflowDir, std::chrono::millisec
     if (!loaded) return fail(loaded.error());
     const Loaded& l = **loaded;
     const fs::path project = WorkflowLayout{workflowDir}.productDir();
+    for (const auto& [path, _] : l.parts.sources)
+        if (fs::exists(fs::symlink_status(workflowDir / "repairs" / path)))
+            return fail("repair would overwrite locked part: " + path);
+    for (const auto& [name, package] : l.parts.selected) {
+        try { (void)checkLibraryPart(workflowDir, package, l.parts); }
+        catch (const std::exception& e) { return fail("producer checks for " + name + ": " + e.what()); }
+        std::println("PART PASS: {} {} ({} tests)", name, package.revision.digest(), package.revision.tests);
+    }
     std::error_code ec;
     (void)sub0platform::removeTree(project);
     events::progress(0, 3, "merge");
     if (auto written = writeFiles(startingFiles(l.kit, l.plan), project); !written) return fail(written.error());
+    if (auto written = writeFiles(l.parts.sources, project); !written) return fail(written.error());
     for (const auto& it : l.plan.items)
         if (!hasAccepted(workflowDir, it.id)) return fail("item '" + it.id + "' has no accepted output");
     const auto accepted = acceptedFiles(l.plan, workflowDir);
@@ -1045,26 +1079,64 @@ int runIntegrate(const std::filesystem::path& workflowDir, std::chrono::millisec
         for (const std::string& path : files::filesUnder(repairs))
             if (!accepted.contains(path))
                 if (!writeFile(project / path, slurp(repairs / path))) return fail("cannot lay the validated repair of '" + path + "' over the product");
+    if (auto checked = l.parts.check(project); !checked) return fail(checked.error());
+    for (const auto& item : l.plan.items) {
+        for (const auto& choice : item.parts) {
+            if (choice.decision != "reuse" || l.kit.id.str() == "web/app@1") continue;
+            auto owners = l.plan.dependencyClosure(item.id);
+            owners.insert(item.id);
+            bool imported = false;
+            for (const auto& [path, file] : accepted) {
+                if (!owners.contains(file.item) || isTestPath(path)) continue;
+                for (const auto& line : importsOf(l.kit, path, file.text))
+                    if (std::ranges::contains(line.paths, choice.module)) imported = true;
+            }
+            if (!imported) return fail("no named import of " + choice.module + " in consumer " + item.id);
+        }
+    }
     if (const std::vector<Diagnostic> missing = l.runner->probe(l.kit); !missing.empty()) return fail(missing.front().message);
 
     RunRequest req;
     req.kit = &l.kit;
     req.ws.root = project;
     req.tests = testFilesIn(project, l.kit.testSuffix);
+    std::optional<PartStage> evidence;
+    if (!l.parts.sources.empty() && l.kit.id.str() == "web/app@1") {
+        evidence.emplace(workflowDir);
+        req.browserCoverage = fs::absolute(evidence->path / "calls");
+    }
     req.deadline = total.share(1.0, std::chrono::seconds(1));
     req.perStep = budget * 4 / 5;
     req.perTest = std::min<milliseconds>(std::chrono::seconds(120), budget / 2);
     req.perCheck = std::min<milliseconds>(std::chrono::seconds(30), budget / 4);
     // A plan that brought no scaffold took the default fixture's stubs (startingFiles), so the integrated project is that fixture's and must do what
     // it declares; its program then needs no bare start.
-    if (l.plan.scaffold.empty())
+    if (l.plan.scaffold.empty() && l.parts.sources.empty())
         for (const KitFixture& fixture : builtinFixtures())
             if (fixture.isDefault && fixture.kit == l.kit.id) req.acceptance = fixture.acceptance;
     req.startProgram = req.acceptance.empty();
     req.network = networkAllowed();
     req.drive = drive;
     req.onPhase = [](std::string_view phase) { events::progress(phase == "build" || phase == "test" ? 1 : 2, 3, phase); };
-    const Delivery done = l.runner->deliver(req);
+    Delivery done = l.runner->deliver(req);
+    const auto failedPart = [&](std::string why) {
+        done.ok = false;
+        done.failed = "parts";
+        done.problems.insert(done.problems.begin(), Diagnostic{});
+        done.problems.front().message = std::move(why);
+    };
+    if (auto checked = l.parts.check(project); !checked) failedPart(checked.error());
+    if (done.ok && evidence) {
+        std::istringstream calls(slurp(req.browserCoverage));
+        std::set<std::string> seen;
+        for (std::string line; std::getline(calls, line);) seen.insert(line);
+        for (const auto& item : l.plan.items)
+            for (const auto& choice : item.parts) {
+                if (choice.decision != "reuse") continue;
+                if (!seen.contains(choice.test + "\t" + choice.module))
+                    failedPart(choice.test + " did not exercise " + choice.module + " in the browser");
+            }
+    }
     const fs::path base = workflowDir / kEnhancementBase;
     if (!done.ok && fs::exists(base, ec)) {
         // An improvement never costs a working product: put back what each redone item had accepted and integrate that.
@@ -1120,12 +1192,16 @@ int runIntegrate(const std::filesystem::path& workflowDir, std::chrono::millisec
 std::expected<void, std::string> keepValidated(const fs::path& workflowDir, const Plan& plan, const std::set<std::string>& repaired)
 {
     const fs::path project = WorkflowLayout{workflowDir}.productDir();
+    auto mount = resolveParts(workflowDir, plan);
+    if (!mount) return std::unexpected(mount.error());
+    if (auto checked = mount->check(project); !checked) return checked;
     const auto accepted = acceptedFiles(plan, workflowDir);
     const auto kit = kitOfItem(workflowDir, plan, "");
     if (!kit) return std::unexpected(kit.error());
     const auto starting = startingFiles(*kit, plan);
     std::error_code ec;
     for (const std::string& path : repaired) {
+        if (mount->sources.contains(path)) continue;
         if (!fs::is_regular_file(project / path, ec)) continue;
         const auto owned = accepted.find(path);
         const std::string text = slurp(project / path);
@@ -1158,6 +1234,9 @@ std::expected<bool, std::string> restoreValidated(const fs::path& workflowDir, c
     const fs::path kept = workflowDir / "validated-product";
     std::error_code ec;
     if (!fs::exists(workflowDir / kEnhancementUnproved, ec) || !fs::exists(kept, ec)) return false;
+    auto mount = resolveParts(workflowDir, plan);
+    if (!mount) return std::unexpected(mount.error());
+    if (auto checked = mount->check(kept); !checked) return std::unexpected(checked.error());
     const fs::path project = WorkflowLayout{workflowDir}.productDir();
     if (!keepAs.empty()) {
         (void)sub0platform::removeTree(workflowDir / keepAs);

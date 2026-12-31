@@ -3,7 +3,8 @@
 **Local catalogue and planned extensions.** [Work packages and proof order](../sessions/kit-parts/roadmap.md) ·
 [Owner's direction](tool-box.md#in-house-first-owner-2026-12-14) · [Current capabilities](../core/status.md#1-proven-without-a-model).
 The [local CLI](../tooling/cli-reference.md#local-project-parts) covers capture, in-house intake, inspection,
-verification and personal promotion. Automatic consumption, editing, sharing and external sources remain proposals.
+verification and personal promotion. [Local reuse](../tooling/cli-reference.md#using-a-local-part) is opt-in.
+Revision editing, sharing and external sources remain proposals.
 
 ## Local store
 
@@ -91,6 +92,16 @@ use possible. Refuse an export whose audience, licence or destination conflicts 
 An ordinary publication request cannot lift a local-only restriction. Changing policy is a separate owner action.
 
 ## Planning and execution
+
+The [workflow resolver](../../src/part_workflow.cpp) freezes local libraries on submission and checks
+the catalogue identity recorded in the workflow. Plan validation uses a temporary view with locked modules
+as existing files. The saved plan holds decisions and pins, with no duplicate source text. The lock includes
+the consumer test and the transitive source destinations. Individual items see their own dependencies.
+Integration repeats the producer checks, merges the selected sources and runs the consumer suite.
+For a web app, the named test must serve the actual page and module together. Chrome coverage must
+show a function call in that module. Loading an unused import alone is insufficient.
+
+The wider programme also requires the following behaviour as new source types become available.
 
 - Offer `part list` and `part show` to operators and read-only planner tools, including JSON and workflow snapshot
   views. Use the same query for design, human handoff and planning. Preserve today's behaviour when disabled.

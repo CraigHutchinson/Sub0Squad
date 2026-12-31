@@ -6,6 +6,7 @@
 #include "sub0squad/brief_amend.hpp"
 #include "sub0squad/design.hpp"
 #include "sub0squad/kit.hpp"
+#include "sub0squad/part_workflow.hpp"
 #include "sub0squad/triage.hpp"
 #include "sub0squad/prompts.hpp"
 #include "sub0squad/engine.hpp"
@@ -283,9 +284,17 @@ static int llmDesigner(const std::vector<std::string>& args)
     // The one place every design role is told what the kit fixes: a role not told writes the page's module format and delivery itself, and every later role
     // must obey it or fight it (calc-haiku-full-1 and -3: classic scripts, because the page "opens from disk"). Until the brief names the kit, it is the
     // one the request suggests.
+    std::string modules;
+    if (const auto id = jobArg(args, "parts-id"); !id.empty()) {
+        if (engine->leavesMachine()) { std::println(stderr, "parts require a local designer"); return 1; }
+        try { modules = partBrief(dir, id); }
+        catch (const std::exception& e) { std::println(stderr, "parts: {}", e.what()); return 1; }
+        const auto room = windowRoom(std::max(engine->contextTokens, 4096), 4);
+        if (modules.size() > room) modules.resize(modules.rfind('\n', room) + 1);
+    }
     const auto kitFacts = [&]() -> std::string {
         const KitManifest* kit = builtinKits().find(kitOfDesign(brief, request, builtinKits()));
-        return kit ? kitBriefSection(*kit, !brief.empty()) : std::string{};
+        return (kit ? kitBriefSection(*kit, !brief.empty()) : std::string{}) + modules;
     };
     if (ideationRounds > 0) {
         // Bound accumulated ideation to what the vision synthesis call can actually fit in the engine's context window,

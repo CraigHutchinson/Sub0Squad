@@ -5,8 +5,10 @@
 #include "sub0canvas/outline.hpp"
 #include "sub0platform/file.hpp"
 #include "sub0platform/proc.hpp"
-#include "sub0squad/kit_gate.hpp"
+#include "part_check.hpp"
+#include "sub0squad/kit.hpp"
 #include "sub0squad/part.hpp"
+#include "sub0squad/part_workflow.hpp"
 #include "sub0squad/run_artefacts.hpp"
 #include "sub0squad/run_folder.hpp"
 
@@ -25,7 +27,8 @@ int usage()
         "       sub0squad part import DIR --project ID --in-house | check REF --project ID --in-house\n"
         "       sub0squad part list [--kit KIT] [--target T] [--task T] [--theme T] [--query TEXT] [--helpers]\n"
         "       sub0squad part show REF [--fold] | verify REF | promote REF --project ID --personal\n"
-        "       All accept --json. Select --project ID for project scope, --drafts for unproven imports.");
+        "       All accept --json. Select --project ID for project scope, --drafts for unproven imports.\n"
+        "       list, show and verify also accept --workflow-dir DIR to read a frozen catalogue.");
     return 2;
 }
 
@@ -58,48 +61,6 @@ void show(const PartRevision& p, const std::string& scope, bool asJson, std::str
     }
 }
 
-/// Only an explicit operator check may execute trusted in-house source. Give it an ordinary, fresh kit workspace.
-PartPackage checkDraft(const fs::path& root, const PartPackage& draft)
-{
-    const auto& p = draft.revision;
-    const auto* kit = builtinKits().find(p.kit);
-    if (!kit || kit->contentHash != p.kitHash || p.kit != "web/library@1")
-        throw std::runtime_error("draft checking requires the matching built-in web/library@1 kit");
-    if (sub0platform::getEnvironment("SUB0SQUAD_WEB_NETWORK") == "1")
-        throw std::runtime_error("disable SUB0SQUAD_WEB_NETWORK before checking a local draft");
-    PartStage stage(root);
-    Plan plan;
-    plan.task = p.purpose;
-    plan.project = p.ref.name;
-    plan.kit = p.kit;
-    auto& item = plan.items.emplace_back();
-    item.id = "component";
-    item.title = item.goal = p.purpose;
-    item.card.contract = p.contract;
-    item.card.acceptance = {"Pass the supplied contract tests."};
-    for (const auto& [path, file] : p.files) {
-        const auto& text = draft.contents.at(path);
-        if (file.role == "test") {
-            plan.given.push_back({path, text});
-            item.gate.tests.push_back(path);
-        } else {
-            item.files.push_back(path);
-            if (!sub0platform::writeFile(WorkflowLayout{stage.path}.passDir(item.id, 1) / "out" / path, text))
-                throw std::runtime_error("cannot stage " + path);
-        }
-    }
-    if (auto wrote = writeKitDir(*kit, kitSnapshotDir(stage.path) / p.kit); !wrote) throw std::runtime_error(wrote.error());
-    if (auto wrote = writeArtefact(stage.path, artefact::plan, {}, plan.toJson(), "operator"); !wrote) throw std::runtime_error(wrote.error());
-    GateRequest req;
-    req.workflowDir = stage.path;
-    req.itemId = item.id;
-    const auto result = runGate(req);
-    if (result.verdict.outcome != Outcome::pass) throw std::runtime_error("draft remains unproven: " + result.verdict.forWorker);
-    auto checked = capturePart(stage.path, item.id, p.ref, p.licence, {});
-    if (checked.contents != draft.contents) throw std::runtime_error("checked bytes differ from submitted draft");
-    checked.revision.origin = "in-house";
-    return checked;
-}
 
 int command(const std::vector<std::string>& args)
 {
@@ -109,7 +70,7 @@ int command(const std::vector<std::string>& args)
     const std::size_t n = list ? 1 : capture ? 3 : 2;
     if (args.size() < n) return usage();
     bool asJson = false, personal = false, inHouse = false, helpers = false, drafts = false, folded = false;
-    std::string name, project, licence;
+    std::string name, project, licence, workflow;
     PartQuery query;
     std::map<std::string, std::string> bindings;
     for (std::size_t i = n; i < args.size(); ++i) {
@@ -124,6 +85,7 @@ int command(const std::vector<std::string>& args)
             if (++i >= args.size() || args[i].empty() || args[i].starts_with("--")) return usage();
             const auto& value = args[i];
             if (flag == "--project" && project.empty()) project = value;
+            else if (flag == "--workflow-dir" && workflow.empty() && (list || action == "show" || action == "verify")) workflow = value;
             else if (flag == "--name" && capture && name.empty()) name = value;
             else if (flag == "--licence" && capture && licence.empty()) licence = value;
             else if (flag == "--dependency" && capture) {
@@ -154,8 +116,9 @@ int command(const std::vector<std::string>& args)
         show(package.revision, project, asJson);
         return 0;
     }
-    LocalParts catalogue(root, project, drafts || importing);
-    const std::string scope = (project.empty() ? "personal" : project) + (drafts || importing ? "/drafts" : "");
+    if (!workflow.empty() && (!project.empty() || drafts || helpers)) return usage();
+    LocalParts catalogue = workflow.empty() ? LocalParts(root, project, drafts || importing) : frozenParts(workflow);
+    const std::string scope = workflow.empty() ? (project.empty() ? "personal" : project) + (drafts || importing ? "/drafts" : "") : "workflow";
     if (list) {
         json::Writer rows;
         rows.beginArray();
@@ -184,7 +147,7 @@ int command(const std::vector<std::string>& args)
     }
     const auto ref = PartRef::parse(args[1]);
     if (checking) {
-        auto package = checkDraft(root, LocalParts(root, project, true).fetch(ref));
+        auto package = checkLibraryPart(root, LocalParts(root, project, true).fetch(ref), {});
         catalogue.retain(package);
         show(package.revision, scope, asJson);
     } else if (personal) {

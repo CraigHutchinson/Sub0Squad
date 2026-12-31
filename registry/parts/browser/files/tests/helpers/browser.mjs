@@ -46,7 +46,7 @@ function servedRecord() {
   return (file) => { try { appendFileSync(to, page + local(file) + '\n'); } catch {} };
 }
 
-function serve(root, pages) {
+function serve(root, pages, delivered) {
   const base = resolve(root);
   const served = servedRecord();
   const server = createServer(async (req, res) => {
@@ -58,6 +58,7 @@ function serve(root, pages) {
       if (file !== base && !file.startsWith(base + sep)) throw new Error('outside the workspace');
       const body = await readFile(file);
       served(file);
+      delivered?.add(relative(process.cwd(), file).split(sep).join('/'));
       res.writeHead(200, { 'content-type': (TYPES[extname(file)] ?? 'application/octet-stream') + '; charset=utf-8', 'cache-control': 'no-store' });
       res.end(body);
     } catch { res.writeHead(404); res.end('not found'); }
@@ -185,10 +186,12 @@ export async function openPage({ root = process.cwd(), path = '/', html, url, wi
   const release = () => { if (--browser.open === 0) browser.hold(false); };
 
   const pages = new Map();
+  const coverage = process.env.S0Q_BROWSER_COVERAGE;
+  const delivered = coverage ? new Set() : null;
   let server, origin, browserContextId, session, targetId;
   const listeners = new Map();
   try {
-    server = await serve(root, pages);
+    server = await serve(root, pages, delivered);
     origin = 'http://127.0.0.1:' + server.address().port;
     ({ browserContextId } = await browser.send('Target.createBrowserContext', {}));
     ({ targetId } = await browser.send('Target.createTarget', { url: 'about:blank', browserContextId, newWindow: true, width, height }));
@@ -296,6 +299,7 @@ export async function openPage({ root = process.cwd(), path = '/', html, url, wi
     }
   };
   const loaded = async (go) => {
+    if (collect) await collect();
     const fired = new Promise((done) => loads.push(done));
     const r = await go();
     if (r?.errorText) throw new Error('could not open the page: ' + r.errorText);
@@ -493,8 +497,44 @@ export async function openPage({ root = process.cwd(), path = '/', html, url, wi
   page.evaluate = page.eval;
   page.waitForFunction = page.waitFor;
 
+  // Associate each script with the document that loaded it. A journey can leave the
+  // delivered page, or open its own HTML importing the same module in the same tab.
+  let collect;
+  if (coverage) {
+    const scripts = new Set();
+    let entry = false;
+    on('Page.frameNavigated', ({ frame }) => {
+      if (frame.id !== targetId) return;
+      const url = new URL(frame.url);
+      entry = url.origin === origin && ['/', '/index.html'].includes(url.pathname);
+    });
+    on('Debugger.scriptParsed', ({ scriptId, url, executionContextAuxData }) => {
+      if (entry && executionContextAuxData?.frameId === targetId && url.startsWith(origin + '/src/')) scripts.add(scriptId);
+    });
+    const sample = async () => {
+      if (!delivered.has('index.html')) return;
+      try {
+        const { result } = await send('Profiler.takePreciseCoverage');
+        const test = relative(process.cwd(), process.argv[1]).split(sep).join('/');
+        for (const script of result) {
+          // Module evaluation alone also happens for an unused import.
+          if (!scripts.has(script.scriptId)) continue;
+          if (!script.functions.slice(1).some(fn => fn.ranges[0]?.count > 0)) continue;
+          const module = decodeURIComponent(new URL(script.url).pathname.slice(1));
+          if (delivered.has(module)) appendFileSync(coverage, test + '\t' + module + '\n');
+        }
+      } catch {} // Closing the browser still takes priority. Missing evidence fails the delivery.
+    };
+    let pending = Promise.resolve();
+    collect = () => (pending = pending.then(sample));
+    on('Page.frameRequestedNavigation', ({ frameId }) => {
+      if (entry && frameId === targetId) void collect();
+    });
+  }
+
   let closed = null;
   page.close = () => (closed ??= (async () => {
+    if (collect) await collect();
     // A page that will not go takes the browser with it; the next page starts another.
     let hung;
     const gone = await Promise.race([
@@ -510,6 +550,12 @@ export async function openPage({ root = process.cwd(), path = '/', html, url, wi
   })());
   try {
     await send('Runtime.enable');
+    if (coverage) {
+      await send('Debugger.enable');
+      await send('Debugger.setSkipAllPauses', { skip: true });
+      await send('Profiler.enable');
+      await send('Profiler.startPreciseCoverage', { callCount: true, detailed: true });
+    }
     await send('Page.enable');
     await send('Network.enable');
     await send('Emulation.setFocusEmulationEnabled', { enabled: true });

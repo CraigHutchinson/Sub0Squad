@@ -5,6 +5,7 @@
 #include "sub0squad/kit_snapshot.hpp"
 #include "sub0squad/last_verdict.hpp"
 #include "sub0squad/node.hpp"
+#include "sub0squad/part_workflow.hpp"
 #include "sub0squad/run_record.hpp"
 #include "sub0squad/stubs.hpp"
 
@@ -134,6 +135,11 @@ PartPackage capturePart(const fs::path& dir, const std::string& node, const Part
 {
     const auto plan = Plan::fromJson(readArtefact(dir, artefact::plan, {}));
     if (!plan) throw std::runtime_error(plan.error());
+    if (usesParts(*plan)) {
+        auto mount = resolveParts(dir, *plan, PartAction::verify, {}, node);
+        if (!mount) throw std::runtime_error(mount.error());
+        require(mount->selected.empty(), "capture of a consuming item needs its locked bindings preserved");
+    }
     const auto* root = plan->find(node);
     require(root && writesCode(workOf(*root)) && !root->card.contract.empty(), "need a code or asset node with a contract: " + node);
     require(plan->base.empty(), "capture requires a self-contained item without an unpinned base");

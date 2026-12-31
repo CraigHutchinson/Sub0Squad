@@ -571,10 +571,29 @@ int main()
         frag.items[1].deps = {"t-f"}; frag.items[1].gate = gate("tests/f.test.mjs");
         // a new module's stub comes in with the division; a file that has one keeps it
         base.scaffold = {{"src/e.js", "the plan's"}};
+        CHECK(!base.toJson().contains("\"parts\""));
+        PartUse choice;
+        choice.module = "src/count.js";
+        choice.origin = "local";
+        choice.decision = "reuse";
+        choice.ref = "team/count@1";
+        choice.sha256 = std::string(64, 'a');
+        choice.contract = "count words";
+        choice.examples = {"count('a b') is 2"};
+        choice.reason = "same API";
+        choice.rejected = {"duplicate implementation"};
+        choice.test = "tests/e.test.mjs";
+        base.items[1].parts = {choice};
+        const auto roundTrip = Plan::fromJson(base.toJson());
+        CHECK(roundTrip && roundTrip->items[1].parts == base.items[1].parts);
+        Plan wrong = base;
+        wrong.items[1].parts.front().test = "tests/g.test.mjs";
+        CHECK(!Plan::fromJson(wrong.toJson()));
         frag.scaffold = {{"src/e.js", "the division's"}, {"src/new.js", "export default () => {};"}};
         auto merged = Plan::amended(base, "eng", frag);
         CHECK(merged && merged->scaffold.size() == 2 && merged->scaffold[0].content == "the plan's" && merged->scaffold[1].path == "src/new.js");
         const WorkItem* coord = merged ? merged->find("eng") : nullptr;
+        CHECK(coord && coord->parts == base.items[1].parts);
         CHECK(coord && workOf(*coord) == Work::compose && coord->files.empty() && coord->deps.size() == 2);   // the parent stays, waiting for both parts
         const WorkItem* dependent = merged ? merged->find("after") : nullptr;
         CHECK(dependent && std::find(dependent->deps.begin(), dependent->deps.end(), std::string{"eng"}) != dependent->deps.end());   // dependents still wait for it

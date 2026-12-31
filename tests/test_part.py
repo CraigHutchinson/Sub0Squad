@@ -24,7 +24,7 @@ def run(*args, fail=False):
     result = subprocess.run([EXE, *args], capture_output=True, text=True, timeout=120)
     if (result.returncode != 0) != fail:
         raise AssertionError((args, result.returncode, result.stdout, result.stderr))
-    return result.stderr if fail else result.stdout
+    return result.stderr + result.stdout if fail else result.stdout
 
 
 def part(*args):
@@ -242,9 +242,10 @@ def imports(home):
     assert not part("list", *scope, "--query", "broken")
 
 
-for scenario in (capture, imports, test_first, dependencies):
-    with tempfile.TemporaryDirectory() as temp:
-        os.environ["SUB0SQUAD_HOME"] = temp
-        os.environ["SUB0SQUAD_WEB_NETWORK"] = "0"
-        scenario(Path(temp))
-print("Local catalogue capture, retention, integrity and draft gates passed.")
+if __name__ == "__main__":
+    for scenario in (capture, imports, test_first, dependencies):
+        with tempfile.TemporaryDirectory() as temp:
+            os.environ["SUB0SQUAD_HOME"] = temp
+            os.environ["SUB0SQUAD_WEB_NETWORK"] = "0"
+            scenario(Path(temp))
+    print("Local catalogue capture, retention, integrity and draft gates passed.")

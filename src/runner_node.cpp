@@ -1122,6 +1122,7 @@ register('data:text/javascript,' + encodeURIComponent(loader), import.meta.url);
         const fs::path served = req.ws.scratchDir() / "served.txt";
         fs::remove(served, ec);
         env.emplace_back("S0Q_SERVED", served.string());
+        if (!req.browserCoverage.empty()) env.emplace_back("S0Q_BROWSER_COVERAGE", req.browserCoverage.string());
         p.proc = runTree(argv, req.ws.root, within(req, req.perStep), env);
         p.served = servedPages(served);
         fs::remove(served, ec);

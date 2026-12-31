@@ -223,7 +223,20 @@ int replayPlan(const PlanReplayOptions& o)
                 if (const auto engine = EngineProfile::parse(profile); !engine || engine->leavesMachine())
                     return fail(std::format("the run's --{} sends prompts off this machine: name the engine to use with --{}", name, name));
 
+    if (fs::exists(o.dir / "parts" / "catalogue.id")) {
+        for (const auto* name : {"engine", "review-engine"}) {
+            const auto raw = jobArg(args, name);
+            if (!raw.empty())
+                if (auto engine = EngineProfile::parse(raw); !engine || engine->leavesMachine()) return fail("parts require local engines");
+        }
+        setArg(args, "--parts-id", sub0platform::readFileText(o.dir / "parts" / "catalogue.id"));
+    }
     if (const auto cut = cutBackToRound(o.dir, to, o.after); !cut) return fail(cut.error());
+    if (fs::exists(o.dir / "parts.lock.json")) {
+        std::error_code ec;
+        fs::copy_file(o.dir / "parts.lock.json", to / "parts.lock.json", ec);
+        if (ec) return fail("cannot retain the parts lock");
+    }
     if (o.rounds > 0) {
         const auto had = planning::readPlanReview(readArtefact(to, artefact::planReview, {}));
         setArg(args, "--max-plan-reviews", std::to_string((had ? had->size() : 0) + static_cast<std::size_t>(o.rounds)));

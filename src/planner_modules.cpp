@@ -66,6 +66,7 @@ std::string cardsText(const std::vector<const WorkItem*>& items, const std::vect
         };
         w.beginObject().kv("id", item->id).kv("title", item->title).kv("goal", item->goal);
         list("files", item->files);
+        if (!item->parts.empty()) w.kvRaw("parts", partUsesJson(item->parts));
         w.kv("complexity", item->complexity).key("card").beginObject().kv("context", item->card.context);
         if (!tests) w.kv("contract", item->card.contract);
         list("acceptance", item->card.acceptance);
@@ -91,7 +92,9 @@ std::vector<std::set<std::string>> cardFieldsGiven(const std::string& text)
                 for (auto item : part.value().get_array()) {
                     std::set<std::string>& given = out.emplace_back();
                     for (auto field : item.get_object()) {
-                        if (json::keyOf(field) != "card") continue;
+                        const auto key = json::keyOf(field);
+                        if (key == "parts") { given.insert("item.parts"); continue; }
+                        if (key != "card") continue;
                         for (auto entry : field.value().get_object()) given.emplace(json::keyOf(entry));
                     }
                 }
@@ -495,6 +498,8 @@ int planPerModule(PlanningRun& run)
             if (before) {
                 keepUngiven(ti.card, before->testItem.card, given[0]);
                 keepUngiven(di.card, before->devItem.card, given[1]);
+                if (!given[0].contains("item.parts")) ti.parts = before->testItem.parts;
+                if (!given[1].contains("item.parts")) di.parts = before->devItem.parts;
                 std::set<std::string> removed = filesRemoved(withoutBlocks);
                 std::erase_if(removed, [&](const std::string& path) { return (isEntry && path == entryFile) || stubOf(path) != stubs.end(); });
                 std::erase_if(di.files, [&](const std::string& path) { return removed.contains(path); });
@@ -686,13 +691,15 @@ int planPerModule(PlanningRun& run)
         std::vector<char> done(batch.size(), 0);
         std::condition_variable someDone;
         const auto revisedBefore = [&](std::size_t pos, std::size_t at) { return at + workers <= pos; };
-        if (run.context.everyRoleAsks()) {   // one snapshot a batch: its authors are shown the same, whoever is answered first
+        const auto partsId = jobArg(args, "parts-id");
+        if (run.context.everyRoleAsks() || !partsId.empty()) {   // one snapshot a batch: its authors are shown the same, whoever is answered first
             Plan cards;
             cards.task = request;
             cards.kit = kitId;
             for (const ModuleCards& module : authored)
                 if (!module.devItem.id.empty()) cards.items.insert(cards.items.end(), {module.testItem, module.devItem});
             mayRead = agent::ContextScope::open(dir, cards.items.empty() ? nullptr : &cards, {.role = agent::ContextRole::cardAuthor});
+            if (!partsId.empty()) mayRead->offerParts(dir, partsId);
         }
         parallelFor(batch.size(), workers, [&](std::size_t pos) {
             const auto& [idx, notes] = batch[pos];
@@ -771,8 +778,12 @@ int planPerModule(PlanningRun& run)
     PlanProblems judgement;
     const auto refusalOf = [&](const Plan& plan) -> const PlanProblems& {
         if (std::string text = plan.toJson(); text != judgedPlan) {
-            const auto ok = canRun(plan, kits);
-            judgement = ok ? PlanProblems{} : ok.error();
+            const auto view = run.projected(plan);
+            if (!view) judgement = {{"part-binding", {}, {}, view.error()}};
+            else {
+                const auto ok = canRun(*view, kits);
+                judgement = ok ? PlanProblems{} : ok.error();
+            }
             judgedPlan = std::move(text);
         }
         return judgement;
@@ -790,8 +801,12 @@ int planPerModule(PlanningRun& run)
     const auto planProblems = [&](const Plan& plan) {
         PlanProblems found;
         for (const ChangedSignature& changed : changedSignatures(plan)) found.push_back({std::string{kKeptSignature}, {changed.item}, {changed.file, changed.signature}, changed.toText()});
-        std::ranges::move(checkPlan(plan, rootKit(plan)), std::back_inserter(found));
-        std::ranges::copy(refusalOf(plan), std::back_inserter(found));
+        const auto view = run.projected(plan);
+        if (!view) found.push_back({"part-binding", {}, {}, view.error()});
+        else {
+            std::ranges::move(checkPlan(*view, rootKit(*view)), std::back_inserter(found));
+            std::ranges::copy(refusalOf(plan), std::back_inserter(found));
+        }
         return found;
     };
     const auto ofThePlan = [](std::string_view rule, const std::string&) { return rule != kUnmetCall && rule != kAskedValue; };   // the rules of `planProblems`
@@ -917,7 +932,9 @@ int planPerModule(PlanningRun& run)
         if (!isWebApp) return;
         for (int sp = 0; sp < 2; ++sp) {
             checks.begin(after + "/stubs" + std::to_string(sp + 1), finalPlan);
-            const PlanProblems found = checkWebScaffoldImports(finalPlan);
+            const auto view = run.projected(finalPlan);
+            if (!view) break;
+            const PlanProblems found = checkWebScaffoldImports(*view);
             checks.settle(found, [](std::string_view rule, const std::string&) { return ofScaffoldImports(rule); });
             for (const PlanProblem& problem : found) std::println(stderr, "llm-planner: static check: {}", problem.text);
             const auto asked = checks.ask(found);

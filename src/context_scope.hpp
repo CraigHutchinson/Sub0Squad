@@ -172,6 +172,8 @@ public:
 
     /// Also answers `kit-catalogue`, for a planner that is offered the catalogue. `kits` outlives the scope.
     void offerCatalogue(const KitCatalogue& kits) { kits_ = &kits; }
+    /// Offer only frozen contracts and metadata, through the normal read budget.
+    void offerParts(const std::filesystem::path& dir, std::string_view id);
     /// True for a path of the catalogue.
     [[nodiscard]] static bool isCatalogue(std::string_view path);
 

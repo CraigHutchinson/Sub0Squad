@@ -8,6 +8,7 @@
 #include "sub0squad/design.hpp"
 #include "sub0squad/gate_records.hpp"
 #include "sub0squad/kit_gate.hpp"
+#include "sub0squad/part_workflow.hpp"
 #include "sub0squad/kit_snapshot.hpp"
 #include "sub0squad/last_verdict.hpp"
 #include "sub0squad/paths.hpp"
@@ -167,6 +168,13 @@ void ContextScope::put(Mount mount, const std::string& name, std::string text, s
     entries_[path] = {mount, path, std::move(item), std::move(text), std::move(origin)};
 }
 
+void ContextScope::offerParts(const fs::path& dir, std::string_view id)
+{
+    put(Mount::brief, "parts.md", partBrief(dir, id), "frozen personal modules");
+    for (const auto& p : frozenParts(dir, id).search({}))
+        put(Mount::brief, "parts/" + p.ref.str() + ".json", p.manifest(), "local part contract and evidence");
+}
+
 ContextScope ContextScope::open(const fs::path& dir, const Plan* plan, ContextReader reader)
 {
     ContextScope scope;
@@ -204,6 +212,8 @@ ContextScope ContextScope::open(const fs::path& dir, const Plan* plan, ContextRe
     }
     // The project: the files it starts with, what is accepted over them, and the plan beside the code.
     const auto accepted = acceptedFiles(*plan, dir);
+    if (auto mount = resolveParts(dir, *plan, PartAction::verify, {}, mine))
+        for (auto& [path, text] : mount->sources) scope.put(Mount::starting, path, std::move(text), "locked part (read only)");
     if (const auto kit = kitOfItem(dir, *plan, mine)) {
         for (auto& [path, text] : startingFiles(*kit, *plan)) scope.put(Mount::starting, path, std::move(text), "the project's starting file");
         for (const SuppliedFile& file : suppliedFiles(*kit)) scope.put(Mount::kit, file.path, kit->file(file.path)->content, "supplied by " + kit->id.str());
