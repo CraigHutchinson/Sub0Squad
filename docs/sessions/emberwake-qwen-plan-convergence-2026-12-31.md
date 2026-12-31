@@ -57,6 +57,23 @@ Recommended order: A (cheap diagnostic) → if it fails the same way, C or D as 
 First check whether `plan-lint` or an existing flag already covers "blocking-only acceptance" before writing code (not yet checked).
 Use `sub0squad replay` (`src/plan_replay.cpp`) to try plan-review changes against this recorded run without new model calls.
 
+## Addendum: resumed with more rounds (2026-12-31, later)
+
+- **The review was not repetition:** in r9 only 1 of 35 findings resembled an earlier round's; the desk resolved most of the ~75 it asked about each round.
+- **Raising `--max-plan-reviews` alone does nothing.** The planner stops when six findings that were ruled on keep coming back (`raisedThoughRuled() >= 6`,
+  `src/planner_review.cpp` `standstill`, "a settled disagreement is still open; the plan is held"). Rounds given on request bypass that: use
+  `llm-planner ... --resume-held N` (`src/planner.cpp:374`). `sub0squad replay plan WF --after 9 --rounds N --prepare` makes the copy; its printed command
+  must be run by hand (`--` planner args replace the defaults), adding `--allow-off-machine` and `--resume-held N`.
+- **Result** (copy `out/runs/lylat-qwen-tp-1/replay-plan-r9`, \$0.10, 30 calls): r10 had **0 blocking** (49 findings), r11 had 1 blocking; then the **static check refused the plan**
+  and the run stopped at round 11 of 14: `dev-app-collision` imports `src/app-weapons.js` without depending on `dev-app-weapons`; `dev-app-score` calls `fire()` owned by weapons.
+- **Root cause found: genuine dependency cycles in the plan.** `dev-app-weapons` already depends on `dev-app-collision` and on `dev-app-score`, so adding the dependencies the check
+  asks for would make cycles (weapons→collision→weapons, weapons→score→weapons). The planner cannot mend this with `deps`; the contracts must change (collision and
+  score must not import weapons: pass the deactivate/fire callbacks in, or move the shared projectile pool to `dev-app-weapons-projectiles`). These are the same two
+  mends that stayed open in the first run (`collision`↔`environment-walls`/`weapons`, `weapons`↔`score`).
+- **So the planner's feedback is circular:** the static check tells the author to add a dependency that would create a cycle. This is a harness fault (the mend text should name the cycle and
+  say to remove the import or invert the call), more than a reviewer convergence problem. Suggested next step: make the mend cycle-aware, then repeat the resume. Option C/B above are secondary.
+- Bridge after this: 357 calls, \$0.71 of \$1.00 used (\$0.29 left).
+
 ## How to reproduce or continue
 
 Standing rules: Token Plan bridge first; never stop or restart bridge services; the Qwen bridge budget is per port and persisted.
