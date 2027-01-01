@@ -86,6 +86,8 @@ public:
     [[nodiscard]] std::vector<PartRevision> search(const PartQuery& query) const override;
     [[nodiscard]] PartRevision inspect(const PartRef& ref) const override;
     [[nodiscard]] PartPackage fetch(const PartRef& ref) const override;
+    /// Require exact scope membership before reading any payload, including dependencies.
+    [[nodiscard]] PartPackage fetchPinned(const PartRef& ref, const std::map<std::string, std::string>& approved) const;
     /// Atomically bind a verified revision. Repeating the same write is harmless.
     void retain(const PartPackage& part) const;
     /// Promote the entire verified closure into the personal catalogue.
@@ -97,7 +99,7 @@ private:
     [[nodiscard]] Pins bindings() const;
     void bind(const Pins& pins) const;
     [[nodiscard]] PartRevision readRevision(const std::string& name, const std::string& id) const;
-    [[nodiscard]] PartPackage verified(const PartRef& ref, Pins& closure) const;
+    [[nodiscard]] PartPackage verified(const PartRef& ref, Pins& closure, const Pins& pins) const;
 };
 
 /// SHA-256 of arbitrary bytes, including binary artefacts.

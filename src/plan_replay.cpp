@@ -5,6 +5,7 @@
 #include "plan_findings.hpp"
 #include "sub0platform/file.hpp"
 #include "sub0squad/engine.hpp"
+#include "sub0squad/part_workflow.hpp"
 #include "sub0squad/planner.hpp"
 #include "sub0squad/run_artefacts.hpp"
 
@@ -227,7 +228,7 @@ int replayPlan(const PlanReplayOptions& o)
         for (const auto* name : {"engine", "review-engine"}) {
             const auto raw = jobArg(args, name);
             if (!raw.empty())
-                if (auto engine = EngineProfile::parse(raw); !engine || engine->leavesMachine()) return fail("parts require local engines");
+                if (auto engine = EngineProfile::parse(raw); !engine || !localPartsEngine(*engine)) return fail("parts require local engines");
         }
         setArg(args, "--parts-id", sub0platform::readFileText(o.dir / "parts" / "catalogue.id"));
     }

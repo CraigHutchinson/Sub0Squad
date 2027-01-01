@@ -34,10 +34,10 @@ test('the actual page counts the supplied words', async () => {
 
 
 @contextmanager
-def daemon(home):
+def daemon(home, *consent):
     log = home / "daemon.log"
     with log.open("a") as stream:
-        server = subprocess.Popen([EXE, "serve", "--max-jobs", "2", "--frontier", "off",
+        server = subprocess.Popen([EXE, "serve", "--max-jobs", "2", *(consent or ("--frontier", "off")),
                                    "--exit-with", str(os.getpid())], stdout=stream, stderr=subprocess.STDOUT)
         try:
             for _ in range(150):
@@ -171,6 +171,10 @@ def prove(home):
                      "--parts", "--engine", "fake=http://127.0.0.1:9/v1,model=m,offmachine=1",
                      "--allow-off-machine", fail=True)
         assert "local engines" in denial and not (remote / "parts").exists(), denial
+        for engine in ("unmarked=http://127.0.0.1:8096/v1,model=m", "cli=/bin/true,kind=cli-adapter,model=m"):
+            denial = run("project", "submit", "--task", "custom", "--sandbox", remote, "--agent", "llm",
+                         "--parts", "--engine", engine, fail=True)
+            assert "local engines" in denial and not (remote / "parts").exists(), denial
         plain = home / "disabled"
         disabled = submit(plain)
         assert "--parts" in supply(home, disabled, plan, fail=True)
@@ -262,13 +266,14 @@ def prove(home):
     print(f"Verified offline {REF} {digest} and rejected a browser-only failure.")
 
 
-with tempfile.TemporaryDirectory() as temp:
-    os.environ["SUB0SQUAD_HOME"] = temp
-    os.environ["SUB0SQUAD_WEB_NETWORK"] = "0"
-    try:
-        prove(Path(temp))
-    except Exception:
-        log = Path(temp) / "daemon.log"
-        if log.exists():
-            print(log.read_text()[-2000:], file=sys.stderr)
-        raise
+if __name__ == "__main__":
+    with tempfile.TemporaryDirectory() as temp:
+        os.environ["SUB0SQUAD_HOME"] = temp
+        os.environ["SUB0SQUAD_WEB_NETWORK"] = "0"
+        try:
+            prove(Path(temp))
+        except Exception:
+            log = Path(temp) / "daemon.log"
+            if log.exists():
+                print(log.read_text()[-2000:], file=sys.stderr)
+            raise

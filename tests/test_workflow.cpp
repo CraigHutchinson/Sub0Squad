@@ -38,6 +38,14 @@ long syncLayer(const std::filesystem::path& file, const sub0squad::WorkflowRecor
 
 int main()
 {
+    {   // A stricter daemon policy must not make a previously accepted workflow disappear on recovery.
+        WorkflowSpec spec;
+        spec.task = "custom";
+        spec.parts = true;
+        spec.agent = "llm";
+        spec.engines = {"worker=/bin/true,kind=cli-adapter,model=m,ctx=4096,slots=1"};
+        CHECK(WorkflowSpec::fromJson(spec.toJson()).has_value());
+    }
     {   // unrouted chat-completing roles take the planner's completion engine, never a command-line worker (adaptive repair needs the reviewer)
         WorkflowSpec spec;
         spec.engines = {"worker=/bin/true,kind=cli-adapter,model=m,ctx=4096,slots=1", "plan=http://127.0.0.1:1/v1,model=m,ctx=4096,slots=1"};

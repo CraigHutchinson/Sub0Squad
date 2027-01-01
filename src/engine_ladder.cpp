@@ -1,4 +1,5 @@
 #include "sub0squad/engine_ladder.hpp"
+#include "sub0squad/part.hpp"
 
 #include "json_util.hpp"
 
@@ -96,6 +97,25 @@ std::expected<OffMachineAuthorization, std::string> parseOffMachineConsent(const
             if (equals == std::string::npos || equals == 0 || equals + 1 == value.size()) return std::unexpected("--approve-engine takes NAME=PROGRAM or NAME=URL");
             auth.allowedEngines.push_back(value.substr(0, equals));
             auth.engineEndpoints[value.substr(0, equals)] = value.substr(equals + 1);
+        }
+        else if (name == "--approve-part") {
+            const auto colon = value.find(':');
+            const auto equals = value.find('=');
+            if (colon == value.npos || !colon || equals == value.npos || equals <= colon + 1)
+                return std::unexpected("--approve-part takes PROJECT:OWNER/NAME@VERSION=SHA256");
+            const auto project = value.substr(0, colon);
+            const auto ref = value.substr(colon + 1, equals - colon - 1);
+            const auto pin = value.substr(equals + 1);
+            try {
+                (void)LocalParts({}, project); // validate the scope including platform path restrictions
+                if (PartRef::parse(ref).str() != ref)
+                    return std::unexpected("expected a project and canonical part reference");
+            } catch (const std::exception& e) { return std::unexpected(e.what()); }
+            if (pin.size() != 64 || pin.find_first_not_of("0123456789abcdef") != pin.npos)
+                return std::unexpected("expected a lowercase SHA-256 digest for --approve-part");
+            if ((!auth.partProject.empty() && auth.partProject != project) || !auth.partPins.emplace(ref, pin).second)
+                return std::unexpected("approve unique part revisions from one project");
+            auth.partProject = project;
         }
         else if (name == "--approve-data") {
             if (value != "public" && value != "synthetic") return std::unexpected("--approve-data takes public or synthetic; private data stays on this machine");

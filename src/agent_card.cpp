@@ -110,6 +110,10 @@ std::string buildCard(const fs::path& dir, const Plan& plan, const WorkItem& ite
     card << "Task: " << item->goal << "\nFiles to write: ";
     for (std::size_t i = 0; i < item->files.size(); ++i) card << (i ? ", " : "") << item->files[i];
     card << "\n\nContext: " << item->card.context << "\n\nContract:\n" << item->card.contract << "\n";
+    // Only direct bindings belong on this card. The worker needs the interface, not the producer's files.
+    for (const auto& part : item->parts)
+        if (part.decision == "reuse")
+            card << "\nImport the read-only module " << part.module << ". Its contract follows.\n" << part.contract << "\n";
     if (!item->card.acceptance.empty()) { card << "\nAcceptance:\n"; for (const auto& x : item->card.acceptance) card << "- " << x << "\n"; }
     if (!item->card.examples.empty()) { card << "\nExamples (facts the contract commits to: the tests and the code must both agree with them; if a test or an example looks wrong, say so):\n"; for (const auto& x : item->card.examples) card << "- " << x << "\n"; }
     // The contracts of the developer items this one is built on: the program must know how the library reports an error (the first full clean-slate run: the

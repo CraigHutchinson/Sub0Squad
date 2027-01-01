@@ -73,6 +73,7 @@ struct WorkflowSpec
     bool harnessDiagnostics = false;
     bool parts = false;                          ///< opt in to this installation's personal releases
     std::string partsId{};                       ///< identity of the catalogue frozen by the daemon
+    std::string partsProject{};                  ///< explicit source for hosted work, never an approval
 
     [[nodiscard]] std::string processName() const { return process.name; }
     [[nodiscard]] int processVersion() const { return process.version; }

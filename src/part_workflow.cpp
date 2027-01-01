@@ -3,11 +3,13 @@
 #include "part_detail.hpp"
 #include "sub0platform/file.hpp"
 #include "sub0squad/division.hpp"
+#include "sub0squad/engine.hpp"
 #include "sub0squad/kit_snapshot.hpp"
 #include "sub0squad/plan_checks.hpp"
 #include "sub0squad/stubs.hpp"
 
 #include <algorithm>
+#include <charconv>
 #include <format>
 #include <set>
 
@@ -15,13 +17,36 @@ namespace sub0squad {
 namespace fs = std::filesystem;
 using parts::require;
 
-namespace {
-std::string identity(const LocalParts& source)
+bool localPartsEngine(const EngineProfile& engine)
+{
+    if (engine.isCli() || engine.leavesMachine() || !engine.endpoint.starts_with("http://")) return false;
+    std::string_view host{engine.endpoint};
+    host.remove_prefix(7);
+    host = host.substr(0, host.find('/'));
+    if (host == "[::1]" || !host.contains(':')) return true;
+    const auto raw = host.substr(host.rfind(':') + 1);
+    unsigned port = 0;
+    const auto end = raw.data() + raw.size();
+    const auto parsed = std::from_chars(raw.data(), end, port);
+    if (parsed.ec != std::errc{} || parsed.ptr != end || port == 0 || port > 65535) return false;
+    // The Qwen, Claude and Gemini relays documented in docs/dev/model-providers.md.
+    return port != 8095 && port != 8096 && (port < 8193 || port > 8196);
+}
+
+std::string partsCatalogueId(const std::map<std::string, std::string>& pins)
 {
     json::Writer w;
     w.beginObject();
-    for (const auto& p : source.search({})) w.kv(p.ref.str(), p.digest());
+    for (const auto& [name, digest] : pins) w.kv(name, digest);
     return partDigest(w.endObject().take());
+}
+
+namespace {
+std::string identity(const LocalParts& source)
+{
+    std::map<std::string, std::string> pins;
+    for (const auto& p : source.search({})) pins.emplace(p.ref.str(), p.digest());
+    return partsCatalogueId(pins);
 }
 
 bool eligible(const PartRevision& p)
@@ -59,24 +84,42 @@ bool usesParts(const Plan& plan)
     return std::ranges::any_of(plan.items, [](const auto& it) { return !it.parts.empty(); });
 }
 
-std::expected<std::string, std::string> freezeParts(const LocalParts& personal, const fs::path& dir)
+std::expected<std::string, std::string> freezeParts(const LocalParts& source, const fs::path& dir,
+                                                    const std::map<std::string, std::string>* approved)
 {
     try {
         require(!fs::exists(dir / "parts") && !fs::exists(dir / "parts.lock.json"), "parts already present, resume or choose a fresh sandbox");
+        // Check the entire disclosure set from manifests before reading even one source or test.
+        if (approved) {
+            require(!approved->empty(), "missing project part approvals");
+            for (const auto& [name, digest] : *approved) {
+                const auto p = source.inspect(PartRef::parse(name));
+                require(p.digest() == digest && eligible(p), "project release does not match approval");
+                require(p.licence == "MIT" || p.licence == "Apache-2.0" || p.licence == "BSD-2-Clause" ||
+                        p.licence == "BSD-3-Clause" || p.licence == "ISC" || p.licence == "0BSD", "part licence needs review");
+                for (const auto& [dep, pin] : p.dependencies)
+                    require(approved->contains(dep) && approved->at(dep) == pin, "missing exact dependency approval");
+            }
+        }
         PartStage stage(dir);
         LocalParts frozen(stage.path, {});
         std::set<std::string> copied;
         const auto copy = [&](auto& self, const PartRef& ref) -> void {
             if (copied.contains(ref.str())) return;
-            auto package = personal.fetch(ref);
+            auto package = approved ? source.fetchPinned(ref, *approved) : source.fetch(ref);
             require(eligible(package.revision), "ineligible dependency: " + ref.str());
             for (const auto& [dep, _] : package.revision.dependencies) self(self, PartRef::parse(dep));
             frozen.retain(package);
             copied.insert(ref.str());
         };
-        for (const auto& p : personal.search({}))
-            if (eligible(p)) copy(copy, p.ref);
+        if (approved) {
+            for (const auto& [name, _] : *approved) copy(copy, PartRef::parse(name));
+        } else {
+            for (const auto& p : source.search({}))
+                if (eligible(p)) copy(copy, p.ref);
+        }
         const auto id = identity(frozen);
+        require(!approved || id == partsCatalogueId(*approved), "approved catalogue changed");
         require(sub0platform::writeFile(stage.path / "catalogue.id", id).has_value(), "cannot record parts snapshot");
         stage.publish(dir / "parts");
         return id;

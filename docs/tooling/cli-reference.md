@@ -81,7 +81,8 @@ sub0squad part verify studio/transform@1 --json
 ### Using a local part
 
 Submit with `--parts` to freeze eligible personal `web/library@1` releases alongside the workflow's kits.
-This requires local engines. Leave web networking disabled. The snapshot excludes project-only releases,
+Use mock workers or local HTTP completion engines. CLI adapters and known hosted bridges are refused.
+Leave web networking disabled. The snapshot excludes project-only releases,
 drafts, assets and external libraries. Without the flag, submission skips the personal catalogue entirely.
 
 ```bash
@@ -102,6 +103,33 @@ For a fresh implementation use `decision` of `build` or `replace`, `origin` of `
 the pin. Record a mandatory missing component or required edit as a blocking plan limitation.
 The workflow retains the decisions in `parts.lock.json`. If a retained file is missing or has changed,
 restore the workflow copy and resume. Updating the live catalogue cannot repair a different pin.
+
+### One approved hosted worker
+
+Only for an owner-requested run with trusted in-house `web/library@1` releases. Review the whole project,
+including the plan, worker context, dependency contracts, tests and possible failure diagnostics, for the
+approved audience. Use `part show REF --project PROJECT --json` to check the exact digest, dependencies
+and licence. Repeat `--approve-part` for every dependency. Approval covers one workflow in one installation.
+Use a fresh home containing the reviewed project releases, a fresh sandbox and a trusted one-call adapter.
+For example, with the next workflow ID, adapter path, model and reviewed manifest hash in shell variables
+
+```bash
+sub0squad serve --frontier owner_approved_run --approve-workflow "$id" \
+  --approve-engine "worker=$adapter" --approve-data synthetic --approve-calls 1 \
+  --approve-part "demo:demo/step@1=$digest"
+# In another terminal using the same home
+sub0squad project submit --task custom --parts --parts-from demo --agent llm \
+  --engine "worker=$adapter,kind=cli-adapter,model=$model,ctx=65536,slots=2,offmachine=1" \
+  --allow-off-machine --data-class synthetic
+sub0squad project plan "$id" --file reviewed-plan.json
+```
+
+The standard process waits for a human plan. Supply the same reuse fields as for local consumption.
+The daemon accepts only public or synthetic data, a single explicitly hosted adapter, and eligible
+project releases with MIT, Apache-2.0, BSD-2-Clause, BSD-3-Clause, ISC or 0BSD licence labels. The owner
+remains responsible for checking rights and notices. A ladder, preloaded plan, existing base, hosted
+planner or private data is refused. After restart, arm the same workflow, worker, data class and exact
+set of pins again. Previous call reservations still count. Replay stays local.
 
 ### Checking an in-house draft
 

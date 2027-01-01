@@ -1,6 +1,11 @@
 # KP4 — Enforce ownership, trust and sharing
 
-Status: open (2026-12-30). Start after KP1, integrate after KP2. [Backlog](../../core/backlog.md#kits-owner-2026-12-14) · [Roadmap](roadmap.md).
+Status: in progress (2027-01-01). [Backlog](../../core/backlog.md#kits-owner-2026-12-14) · [Roadmap](roadmap.md).
+
+The [in-house worker path](../../architecture/parts-catalogue.md#approved-in-house-interfaces) covers
+daemon approval of an exact project release set, human plan handoff and revalidation on launch and restart.
+The user, installation and adapter are trusted. Team access, publication, OS confinement, revocation during
+a live call and general policy across all surfaces still need the work below.
 
 ## Goal
 

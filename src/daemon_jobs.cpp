@@ -252,8 +252,6 @@ void Daemon::Impl::startRun(const JobRecord& job, int leaseIndex)
     std::filesystem::create_directories(runDir, ec);
     JobSpec spec = job.spec;
     if (leaseIndex >= 0) spec.env["SUB0SQUAD_LEASE_INDEX"] = std::to_string(leaseIndex);
-    if (job.run > 1 && !spec.resumeArgv.empty()) spec.argv = spec.resumeArgv;
-    (void)sub0platform::writeFile(runDir / "spec.json", spec.toJson());
     {
         auto envMap = currentSquadSwitches();
         const auto absRunDir = std::filesystem::absolute(runDir, ec);
@@ -320,6 +318,19 @@ bool Daemon::Impl::hostedLaunchPermitted(const JobRecord& job) const
         !((spec.argv[3] == "adapter" && spec.argv[4] == "--adapter-cmd") || (spec.argv[3] == "claude" && spec.argv[4] == "--claude-exe"))) return false;
     const auto engine = std::string_view{spec.leaseResource}.substr(7);
     const std::string& program = spec.argv[5];
+    if (!wf->spec.partsProject.empty()) {
+        // Reconstruct the entire worker command from the journal. Extra flags could change the
+        // adapter, workspace, prompt, write permissions or which item is sent to the provider.
+        const auto* item = wf->plan ? wf->plan->find(spec.item) : nullptr;
+        if (!item || mockScopes.contains(wf->id)) return false;
+        WorkflowSettings settings;
+        settings.exe = opts.exe.string();
+        settings.offMachine = opts.offMachine.forWorkflow(wf->id);
+        const auto rules = rulesOf(wf->spec.process);
+        const auto expected = agentJob(*wf, settings, *item, spec.attempt, spec.tier, rules.author, rules.wall);
+        if (!expected || !expected->reservesOffMachineCall || expected->leaseResource != spec.leaseResource ||
+            expected->argv != spec.argv) return false;
+    }
     OffMachineAuthorization auth;
     if (const auto scope = mockScopes.find(spec.workflow); scope != mockScopes.end()) {
         if (!mockTickets.contains(job.id) || spec.argv[3] != "adapter" || program != opts.mockAdapter.string()) return false;
@@ -357,12 +368,28 @@ void Daemon::Impl::onShimStart(const std::string& id, int run, sub0pipeline::Com
             return;
         }
     }
-    if (job && job->spec.reservesOffMachineCall && (run > 1 || !hostedLaunchPermitted(*job))) {
+    if (const auto* wf = wfStore.find(job->spec.workflow); wf && wf->spec.parts) {
+        if (const auto why = partsRefusal(*wf); !why.empty() ||
+            (!wf->spec.partsProject.empty() && (job->spec.role == "agent" || job->spec.tool == "cli-agent") && !job->spec.reservesOffMachineCall)) {
+            finalizeWith(id, JobState::failed, R"({"result":{"failureClass":"harness_defect"}})",
+                         why.empty() ? "missing hosted worker reservation" : why);
+            return;
+        }
+    }
+    if (job->spec.reservesOffMachineCall && (run > 1 || !hostedLaunchPermitted(*job))) {
         finalizeWith(id, JobState::failed, R"({"result":{"failureClass":"harness_defect"}})", run > 1 ? "hosted jobs cannot be resumed" :
                      "hosted job launch is not approved for this workflow, engine, program, data class or call count");
         return;
     }
     const auto runDir = opts.paths.runDir(id, run);
+    // The shim reads this file. Never fall through to an old or partially written launch.
+    JobSpec spec = job->spec;
+    if (r.leaseIndex >= 0) spec.env["SUB0SQUAD_LEASE_INDEX"] = std::to_string(r.leaseIndex);
+    if (run > 1 && !spec.resumeArgv.empty()) spec.argv = spec.resumeArgv;
+    if (!sub0platform::writeFileAtomic(runDir / "spec.json", spec.toJson())) {
+        finalizeWith(id, JobState::failed, R"({"result":{"failureClass":"harness_defect"}})", "cannot write shim launch specification");
+        return;
+    }
     auto pid = spawnShim(opts.exe, runDir);
     if (!pid) {
         logf("job %s: %s", id.c_str(), pid.error().c_str());

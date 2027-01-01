@@ -183,6 +183,27 @@ int main()
     CHECK(!parseOffMachineConsent({"--frontier", "owner_approved_run", "--approve-engine", "qwen"}).has_value());
     CHECK(!parseOffMachineConsent({"--frontier", "live"}).has_value());
     CHECK(!parseOffMachineConsent({"--frontier", "off"})->permits("qwen", true, "public", 0));
+    {
+        const std::string digest(64, 'a');
+        const std::string pin = "demo:owner/name@1=" + digest;
+        const auto approval = [](const std::vector<std::string>& pins) {
+            std::vector<std::string> args{"--frontier", "owner_approved_run", "--approve-workflow", "w-000001",
+                "--approve-engine", "worker=/opt/worker", "--approve-data", "synthetic", "--approve-calls", "1"};
+            for (const auto& value : pins) args.insert(args.end(), {"--approve-part", value});
+            return parseOffMachineConsent(args);
+        };
+        const auto granted = approval({pin, "demo:owner/helper@1=" + digest});
+        CHECK(granted && granted->partProject == "demo" && granted->partPins.size() == 2);
+        CHECK(granted && granted->forWorkflow("w-000002").partPins.empty());
+        CHECK(!approval({pin, pin}));
+        CHECK(!approval({pin, "other:owner/helper@1=" + digest}));
+        CHECK(!approval({"demo:name=" + digest}));
+        CHECK(!approval({"demo:owner/name=" + digest}));
+        CHECK(!approval({":owner/name@1=" + digest}));
+        CHECK(!approval({"../:owner/name@1=" + digest}));
+        CHECK(!approval({pin + "a"}));
+        CHECK(!approval({"demo:owner/name@1=" + std::string(64, 'A')}));
+    }
 
     // D3: providerStop is the one source of truth for non-retryable provider stops across engine.cpp and planner_slices.cpp.
     {

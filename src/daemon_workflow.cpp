@@ -60,10 +60,42 @@ namespace {
     return {};
 }
 
+/// Only the daemon can arm an exact project snapshot. A journal entry alone never grants access.
+std::string partsPolicyRefusal(const WorkflowSpec& spec, const OffMachineAuthorization& auth)
+{
+    if (spec.partsProject.empty()) {
+        if (!auth.partPins.empty()) return "this workflow has part approvals and requires --parts-from";
+        if (!spec.parts) return {};
+        for (const auto& raw : spec.engines)
+            if (!localPartsEngine(*EngineProfile::parse(raw))) return "personal parts require local engines without adapters or hosted bridges";
+        if (spec.ladder)
+            for (const auto& [_, rungs] : spec.ladder->roles)
+                for (const auto& rung : rungs)
+                    if (rung.requiresOffMachine) return "personal parts cannot leave the machine through a ladder";
+        return {};
+    }
+    if (!spec.parts || spec.agent != "llm" || (spec.dataClass != "public" && spec.dataClass != "synthetic"))
+        return "--parts-from needs --parts, an llm worker and public or synthetic data";
+    if (spec.task != "custom" || !spec.startFrom.empty() || !spec.loopScript.empty() || spec.ladder || spec.engines.size() != 1 ||
+        spec.process.toJson() != builtinProcess("standard").toJson())
+        return "hosted parts require a fresh custom task, the standard process and one approved adapter without a ladder";
+    if (auth.policy != OffMachinePolicy::ownerApprovedRun || auth.partProject != spec.partsProject || auth.partPins.empty())
+        return "missing owner approval for project parts";
+    const auto engine = EngineProfile::parse(spec.engines.front());
+    if (!engine || engine->kind != "cli-adapter" || !engine->offMachine) return "hosted parts require a cli-adapter with offmachine=1";
+    if (!auth.bindsTo(engine->name, engine->endpoint) || !auth.permits(engine->name, true, spec.dataClass, 0))
+        return "hosted parts require the approved worker and data class";
+    if (!spec.partsId.empty() && spec.partsId != partsCatalogueId(auth.partPins))
+        return "part approvals differ from the frozen snapshot";
+    return {};
+}
+}  // namespace
+
 /// Fail before charging a pass or moving existing work on retry.
-[[nodiscard]] std::string partsRefusal(const WorkflowRecord& wf)
+std::string Daemon::Impl::partsRefusal(const WorkflowRecord& wf) const
 {
     if (!wf.spec.parts) return {};
+    if (auto why = partsPolicyRefusal(wf.spec, opts.offMachine.forWorkflow(wf.id)); !why.empty()) return why;
     if (wf.spec.partsId.empty()) return "missing catalogue identity";
     if (!wf.plan) {
         try { (void)frozenParts(wf.spec.sandboxDir, wf.spec.partsId); }
@@ -77,8 +109,6 @@ namespace {
     }
     return {};
 }
-
-}  // namespace
 
 void Daemon::Impl::executeWorkflowAction(const std::string& wfId, const WorkflowAction& a)
 {
@@ -352,6 +382,12 @@ void Daemon::Impl::advanceWorkflows()
             applyEnhancement(id);
             const WorkflowRecord* wf = wfStore.find(id);
             if (!wf || wf->state != WorkflowState::running) continue;
+            if (wf->spec.parts) {
+                if (auto why = partsPolicyRefusal(wf->spec, opts.offMachine.forWorkflow(id)); !why.empty()) {
+                    record("workflowFinished", wfbody::finished(id, WorkflowState::paused, why));
+                    continue;
+                }
+            }
             const auto scope = mockScopes.find(id);
             settings.offMachine = scope == mockScopes.end() ? opts.offMachine : scope->second;
             settings.ledger = std::span<const LedgerRecord>{ledgerCache(*wf)};   // the budgets' spend (loop-core.md B7); advance only reads it
@@ -490,6 +526,7 @@ std::string Daemon::Impl::doWorkflowSubmit(const std::string& specJson)
     if (!spec->partsId.empty()) return errorReply("a submission cannot supply its own parts snapshot");
     const std::string id = wfStore.nextId();
     const auto authorization = opts.offMachine.forWorkflow(id);
+    if (auto why = partsPolicyRefusal(*spec, authorization); !why.empty()) return errorReply(why);
     if (spec->agent == "llm") {
         if (authorization.policy == OffMachinePolicy::ownerApprovedRun) {
             for (const auto& rawEngine : spec->engines) {
@@ -527,6 +564,9 @@ std::string Daemon::Impl::doWorkflowSubmit(const std::string& specJson)
     std::error_code ec;
     std::filesystem::create_directories(spec->sandboxDir, ec);
     if (ec) return errorReply("cannot create the sandbox " + spec->sandboxDir + ": " + ec.message());
+    if (!spec->partsProject.empty() && (std::filesystem::is_symlink(spec->sandboxDir, ec) || ec ||
+                                       !std::filesystem::is_empty(spec->sandboxDir, ec) || ec))
+        return errorReply("hosted parts require a fresh empty sandbox");
     {   // an older layout is refused before anything is written into it; a fresh or current one is marked
         const WorkflowLayout layout{spec->sandboxDir};
         if (const std::string refused = layout.checkFormat(); !refused.empty()) return errorReply(refused);
@@ -534,19 +574,21 @@ std::string Daemon::Impl::doWorkflowSubmit(const std::string& specJson)
         for (const auto* name : {"parts", "parts.lock.json"})
             if (std::filesystem::exists(std::filesystem::symlink_status(layout.dir / name, ec)))
                 return errorReply("parts already present, resume or choose a fresh sandbox");
-        if (const std::string failed = layout.stampFormat(); !failed.empty()) return errorReply(failed);
-    }
-    {   // every installed kit, before there is a plan: gates read these files, never the live catalogue
         const auto kits = KitCatalogue::load(opts.paths.stateDir / "kits");
         if (!kits) return errorReply("cannot load the kits: " + kits.error());
+        // A refused approval must leave the same default directory available for a corrected submission.
+        if (spec->parts) {
+            auto taken = freezeParts(LocalParts(opts.paths.stateDir / "parts", spec->partsProject), layout.dir,
+                                     spec->partsProject.empty() ? nullptr : &authorization.partPins);
+            if (!taken && !spec->partsProject.empty()) return errorReply("cannot verify approved releases, licences and dependency pins");
+            if (!taken) return errorReply("cannot snapshot parts: " + taken.error());
+            spec->partsId = *taken;
+        }
+        if (const std::string failed = layout.stampFormat(); !failed.empty()) return errorReply(failed);
+        // Every installed kit, before there is a plan. Gates read these files, never the live catalogue.
         auto taken = snapshotKits(*kits, spec->sandboxDir);
         if (!taken) return errorReply("cannot snapshot the kits: " + taken.error());
         spec->kits = std::move(*taken);
-    }
-    if (spec->parts) {
-        auto idTaken = freezeParts(LocalParts(opts.paths.stateDir / "parts", {}), spec->sandboxDir);
-        if (!idTaken) return errorReply("cannot snapshot parts: " + idTaken.error());
-        spec->partsId = *idTaken;
     }
     // The gate reads the workflow's own mends, and the scripted agents the loop script, from the sandbox: a run without them is not the run asked for.
     for (const auto& [name, text] : {std::pair{"mends.json", &spec->mends}, std::pair{"loop-script.json", &spec->loopScript}})
@@ -585,6 +627,7 @@ std::string Daemon::Impl::doWorkflowSubmit(const std::string& specJson)
     for (const auto& [role, eng] : spec->route) mw.kv(role, eng);
     mw.endObject();
     mw.kv("offMachinePolicy", toString(authorization.policy));
+    if (!spec->partsProject.empty()) mw.kv("partsProject", spec->partsProject).kv("partsId", spec->partsId);
     if (spec->ladder) mw.kvRaw("ladder", spec->ladder->toJson());
     mw.endObject();
     const std::filesystem::path storeDir = std::filesystem::path{spec->sandboxDir} / "store";
@@ -646,6 +689,8 @@ std::string Daemon::Impl::doWorkflowPlan(const std::string& id, const std::strin
     const WorkflowRecord* wf = wfStore.find(id);
     if (!wf) return errorReply("no such workflow: " + id);
     if (wf->state != WorkflowState::awaitingPlan) return errorReply("workflow " + id + " is " + toString(wf->state) + ", not awaiting a plan");
+    if (wf->spec.parts)
+        if (auto why = partsRefusal(*wf); !why.empty()) return errorReply(why);
     auto plan = Plan::fromJson(planJson);
     if (!plan) return errorReply("plan rejected: " + plan.error());
     if (const auto ok = canRunHere(*plan, wf->spec); !ok)

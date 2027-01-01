@@ -70,9 +70,9 @@ int runReplay(const ReplayOptions& o)
     const WorkItem* node = plan->find(o.node);
     const auto parts = resolveParts(o.sandbox, *plan);
     if (!parts) { std::println(stderr, "replay: {}", parts.error()); return 2; }
-    if (usesParts(*plan)) {
+    if (usesParts(*plan) || fs::exists(o.sandbox / "parts" / "catalogue.id")) {
         auto engine = EngineProfile::parse(o.engineProfile);
-        if (!engine || engine->leavesMachine()) { std::println(stderr, "replay of parts requires a local engine"); return 2; }
+        if (!engine || !localPartsEngine(*engine)) { std::println(stderr, "replay of parts requires a local engine"); return 2; }
         for (const auto& ov : o.accepted)
             if (!plan->find(ov.item) || !std::ranges::contains(plan->find(ov.item)->files, ov.file)) {
                 std::println(stderr, "replay: a part is read only, override only owned files");

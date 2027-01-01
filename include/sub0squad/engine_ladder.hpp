@@ -35,6 +35,8 @@ struct OffMachineAuthorization
     int maxCalls = 0;
     std::string workflowId{};  ///< Owner-selected workflow. Empty never arms a live run.
     std::map<std::string, std::string, std::less<>> engineEndpoints{};  ///< Engine name to the program or URL the owner approved for it.
+    std::string partProject{};                  ///< Explicit in-house project, never the personal catalogue.
+    std::map<std::string, std::string> partPins{}; ///< Exact canonical references and manifest digests approved for this run only.
 
     /// Whether the owner approved exactly this program or URL under this engine name: a name alone confers nothing.
     [[nodiscard]] bool bindsTo(std::string_view engineId, std::string_view endpoint) const;

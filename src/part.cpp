@@ -267,13 +267,21 @@ std::vector<PartRevision> LocalParts::search(const PartQuery& query) const
 PartPackage LocalParts::fetch(const PartRef& ref) const
 {
     Pins closure;
-    return verified(ref, closure);
+    return verified(ref, closure, bindings());
 }
 
-PartPackage LocalParts::verified(const PartRef& ref, Pins& seen) const
+PartPackage LocalParts::fetchPinned(const PartRef& ref, const Pins& approved) const
+{
+    const auto pins = bindings();
+    for (const auto& [name, digest] : approved)
+        require(pins.contains(name) && pins.at(name) == digest, "project release does not match approval");
+    Pins closure;
+    return verified(ref, closure, approved);
+}
+
+PartPackage LocalParts::verified(const PartRef& ref, Pins& seen, const Pins& pins) const
 {
     PartPackage out;
-    const auto pins = bindings();
     const auto visit = [&](auto& self, const PartRef& key, const std::string& pin) -> void {
         const auto name = key.str();
         if (auto it = seen.find(name); it != seen.end()) {
@@ -283,8 +291,8 @@ PartPackage LocalParts::verified(const PartRef& ref, Pins& seen) const
         seen[name] = {};
         require(pins.contains(name), "unknown part: " + name);
         const auto& id = pins.at(name);
-        auto p = readRevision(name, id);
         require(pin.empty() || id == pin, "dependency digest mismatch: " + name);
+        auto p = readRevision(name, id);
         for (const auto& [dep, digest] : p.dependencies) self(self, PartRef::parse(dep), digest);
         for (const auto& [path, file] : p.files) {
             auto bytes = parts::read(root_ / "objects" / id / "files", path);
@@ -334,7 +342,7 @@ void LocalParts::promote(const PartRef& ref) const
 {
     require(!drafts_, "cannot promote an unproven draft");
     Pins closure;
-    (void)verified(ref, closure);
+    (void)verified(ref, closure, bindings());
     LocalParts(root_, {}).bind(closure);
 }
 

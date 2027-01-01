@@ -6,6 +6,21 @@ The [local CLI](../tooling/cli-reference.md#local-project-parts) covers capture,
 verification and personal promotion. [Local reuse](../tooling/cli-reference.md#using-a-local-part) is opt-in.
 Revision editing, sharing and external sources remain proposals.
 
+## Approved in-house interfaces
+
+The [hosted worker path](../tooling/cli-reference.md#one-approved-hosted-worker) assumes a trusted local
+operator, adapter and filesystem. The daemon binds one project and a complete set of approved manifest
+digests to the workflow. It checks scope membership, eligibility, licences and transitive pins before
+copying payloads. The workflow records the project and catalogue digest. Live authority exists only in
+the daemon. Recovery preserves records even when the current policy blocks dispatch.
+
+The work card includes the direct module path and interface. Producer tests and source stay in the local
+snapshot and gates. Review all other prompt inputs, including diagnostics, before authorising a run.
+The daemon rechecks policy, snapshot and selection at launch, reconstructs the worker arguments and
+requires a call reservation. The [recording adapter test](../../tests/test_hosted_parts.py) runs offline.
+The [synthetic Token Plan check](../proving/kit-parts.md) exercises one real worker.
+External identity, OS confinement, team grants and redistribution checks remain open.
+
 ## Local store
 
 Under the installation's `state/parts`, `objects/<sha256>` holds a canonical `part-1` manifest and its files.

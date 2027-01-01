@@ -35,6 +35,9 @@ sub0squad down [--cancel]                      # pause running workflows (resuma
 - **Local reuse** — `project submit --task TASK --parts` freezes eligible personal libraries for a local workflow.
   Inspect them with `part list --workflow-dir DIR` and `part show REF --workflow-dir DIR --json`.
   [Bind a consumer test and exact revision](cli-reference.md#using-a-local-part) before execution.
+- **Hosted reuse** requires a [separately approved project](cli-reference.md#one-approved-hosted-worker),
+  `--parts --parts-from PROJECT` and one `--approve-part PROJECT:OWNER/NAME@VERSION=SHA256` on the daemon
+  for every release and dependency. The personal catalogue stays local.
 - **Prompts:** `prompts list` names every embedded prompt (registry/prompts) with the values its tags read; `prompts show ID [--set NAME=TEXT]... [--set-list NAME=A,B]... [--flag NAME]...` renders one.
 - **Offline-readable:** `status`, `project status`, `project bundle`, `project items\|show\|accepted\|check-record`, `request list`, `logs`, and `portal` read the journal/logs/store directly when the daemon is stopped.
 - **Build-ID guard:** after a rebuild, run `sub0squad down && sub0squad up` (stale daemon rejects `submit`/`do`/`resume` with exit `1`).

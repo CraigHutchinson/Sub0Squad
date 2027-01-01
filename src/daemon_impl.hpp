@@ -176,6 +176,7 @@ struct Daemon::Impl
     /// Whether a hosted worker may start now: a CLI engine job, approved for this workflow by the owner (or inside the mock
     /// fixture), running the approved program, within the approved data class and call count.
     [[nodiscard]] bool hostedLaunchPermitted(const JobRecord& job) const;
+    [[nodiscard]] std::string partsRefusal(const WorkflowRecord& wf) const;
     bool inAdvance = false;
     bool journalOk = true;
     bool stopping = false;

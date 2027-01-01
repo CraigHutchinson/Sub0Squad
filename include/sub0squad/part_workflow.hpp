@@ -8,6 +8,10 @@
 
 namespace sub0squad {
 
+struct EngineProfile;
+/// Local HTTP completion engines only. Known loopback relays are hosted even if mislabelled.
+[[nodiscard]] bool localPartsEngine(const EngineProfile& engine);
+
 /// Verified files for the consuming workspace. Only the producer check sees package tests.
 struct PartMount
 {
@@ -20,8 +24,11 @@ struct PartMount
 
 /// A decision, including the explicit choice to build, requires an opted-in workflow.
 [[nodiscard]] bool usesParts(const Plan& plan);
-/// Take a standalone copy of eligible personal releases before asking anyone to plan.
-[[nodiscard]] std::expected<std::string, std::string> freezeParts(const LocalParts& personal, const std::filesystem::path& dir);
+/// Identity of an ordered set of revision pins, independent of its storage location.
+[[nodiscard]] std::string partsCatalogueId(const std::map<std::string, std::string>& pins);
+/// Freeze eligible personal releases or only the approved project releases and their approved dependencies.
+[[nodiscard]] std::expected<std::string, std::string> freezeParts(const LocalParts& source, const std::filesystem::path& dir,
+    const std::map<std::string, std::string>* approved = nullptr);
 /// Open only the workflow's copy, matching the journal identity when supplied.
 [[nodiscard]] LocalParts frozenParts(const std::filesystem::path& dir, std::string_view expected = {});
 /// Compact metadata for a human or local planner. No source code or tests.

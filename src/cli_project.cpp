@@ -446,6 +446,11 @@ int parseWorkflowFlags(int argc, char** argv, int from, WorkflowSpec& spec)
         else if (a == "--stance") spec.stance = val();
         else if (a == "--harness-diagnostics") spec.harnessDiagnostics = true;
         else if (a == "--parts") spec.parts = true;
+        else if (a == "--parts-from") {
+            if (!spec.partsProject.empty() || i + 1 >= argc || std::string_view{argv[i + 1]}.starts_with("--")) return 2;
+            spec.partsProject = val();
+            if (spec.partsProject.empty()) return 2;
+        }
         else if (a == "--executor") spec.executor = val();
         else if (a == "--scope") spec.scope = val();
         else if (a == "--polish") spec.polish = val();
@@ -489,6 +494,7 @@ int applyBase(int argc, char** argv, WorkflowSpec& spec)
     std::string base;
     for (int i = 1; i + 1 < argc; ++i) if (std::string_view{argv[i]} == "--base") base = argv[i + 1];
     if (base.empty()) return 0;
+    if (!spec.partsProject.empty()) { std::println(stderr, "--parts-from requires a fresh sandbox without --base"); return 2; }
     if (spec.sandboxDir.empty()) { std::println(stderr, "--base needs --sandbox: the existing files are copied there"); return 2; }
     const auto brief = stageBase(base, spec.sandboxDir);
     if (!brief) { std::println(stderr, "{}", brief.error()); return 2; }

@@ -423,6 +423,10 @@ if(Python3_Interpreter_FOUND)
   add_test(NAME test_part_workflow COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_part_workflow.py $<TARGET_FILE:sub0squad>)
   # This fixture starts its own daemon and Chrome. Avoid simultaneous browser suites exhausting the host thread budget.
   set_tests_properties(test_part_workflow PROPERTIES TIMEOUT 300 RUN_SERIAL TRUE)
+  if(UNIX)
+    add_test(NAME test_hosted_parts COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_hosted_parts.py $<TARGET_FILE:sub0squad>)
+    set_tests_properties(test_hosted_parts PROPERTIES TIMEOUT 180 RUN_SERIAL TRUE)
+  endif()
   add_test(NAME test_cli_docs COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/validation/antigravity_sandbox/check_cli_docs.py)
   set_tests_properties(test_cli_docs PROPERTIES TIMEOUT 300)   # it reads every tracked file: minutes from a cold NTFS cache
   add_test(NAME test_context_report COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/validation/context_report.py selftest)

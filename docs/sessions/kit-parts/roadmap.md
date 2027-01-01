@@ -22,8 +22,9 @@ with KP2 and KP4. KP5 and KP6 use the same permission checks and portable revisi
 | [KP5 Third-party libraries](third-party-libraries.md) | KP2, KP4 | A compatible project uses an existing library without changing upstream |
 | [KP6 GitHub publication](github-publication.md) | KP3, KP4 | Two installations exchange a reviewed revision using independent repositories and a shared index |
 
-KP1–KP3 use only locally produced, permitted in-house work. Until KP4, enforce project and personal isolation,
-exclude external sources and block off-machine use of catalogue data. KP4 can prove its denials and synthetic
+KP1–KP3 use only locally produced, permitted in-house work. Keep personal catalogues local. The
+[first KP4 increment](trust-and-sharing.md) permits an explicitly approved worker to use exact in-house
+project releases. Keep external sources disabled. KP4 can prove its denials and synthetic
 grants while [M6](../../architecture/multi-engine-backbone.md#m6-operator-boundary-and-verification-plan) and
 OS confinement are outstanding. Keep live integrations unavailable where those prerequisites are missing.
 No package authorises a download, credential change, hosted run, remote creation or upload.
