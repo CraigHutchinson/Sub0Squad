@@ -417,6 +417,10 @@ add_test(NAME test_portal_inbox_browser COMMAND ${SUB0SQUAD_NODE} ${CMAKE_SOURCE
 set_tests_properties(test_portal_inbox_browser PROPERTIES TIMEOUT 120)
 add_test(NAME test_measure COMMAND ${SUB0SQUAD_NODE} ${CMAKE_SOURCE_DIR}/tests/measure_analysis.mjs)
 set_tests_properties(test_measure PROPERTIES TIMEOUT 30)
+# Chrome can push the daemon over its thread admission threshold for the entire
+# failover observation window. Preserve the deadline and the host guard.
+set_tests_properties(test_e2e test_browser_keys test_portal_inbox_browser test_measure
+                     PROPERTIES RESOURCE_LOCK browser_threads)
 if(Python3_Interpreter_FOUND)
   add_test(NAME test_part COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_part.py $<TARGET_FILE:sub0squad>)
   set_tests_properties(test_part PROPERTIES TIMEOUT 180)
