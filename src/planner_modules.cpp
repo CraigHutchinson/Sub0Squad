@@ -253,8 +253,9 @@ int planPerModule(PlanningRun& run)
     const auto slugOf = [](const std::string& id) { return moduleSlug(id); };
     const std::string modulePath = kitPtr ? kitPtr->modulePath : std::string{};
     const auto canonicalSrc = [&](const std::string& slug) { return moduleSource(modulePath, slug); };
-    const std::string modSysPlain = renderPrompt("planner/module-card-system", {{"obligations", false}});
-    const std::string modSysWithObligations = renderPrompt("planner/module-card-system", {{"obligations", true}});
+    const auto partRules = partPlannerRules(run.partsOffered);
+    const std::string modSysPlain = renderPrompt("planner/module-card-system", {{"obligations", false}}) + partRules;
+    const std::string modSysWithObligations = renderPrompt("planner/module-card-system", {{"obligations", true}}) + partRules;
     struct ModuleCards { WorkItem testItem, devItem; std::vector<PlanFile> stubs; };
     std::vector<ModuleCards> authored(design->modules.size());
     std::size_t entryLeaf = entryModule(design->modules, entryFile);   // from the design; only a design with no module that wires anything can lose it to an added one
@@ -321,7 +322,7 @@ int planPerModule(PlanningRun& run)
         const std::string slug = slugOf(m.id);
         const std::string testId = "test-" + slug;
         const std::string devId = "dev-" + slug;
-        const std::string testFile = moduleTest(testSuffix, slug);
+        const std::string defaultTest = moduleTest(testSuffix, slug);
         const std::string srcFile = canonicalSrc(slug);
         const bool isEntry = !entryFile.empty() && idx == entryLeaf;
         const std::vector<std::string> testDeps = waitsOf(idx);
@@ -365,7 +366,7 @@ int planPerModule(PlanningRun& run)
                 say("obligations", "\n# Obligations it meets\n" + owned);   // which of the brief's they are is what it says: never "as said above"
             }
         }
-        std::string names = "\nKit: " + kitId + "\nTest id: " + testId + "\nDev id: " + devId + "\nTest file: " + testFile + "\nSource file: " +
+        std::string names = "\nKit: " + kitId + "\nTest id: " + testId + "\nDev id: " + devId + "\nTest file: " + defaultTest + "\nSource file: " +
                  (!isEntry ? srcFile
                   : isWebApp ? "index.html, which you stub; a script of its own, only if it needs one, is " + srcFile
                              : srcFile + ", which you stub, and " + entryFile + ", which starts the program (its stub is given)") + "\nTest deps: " + (testDepsStr.empty() ? "(none)" : testDepsStr) + "\nDev deps: " + depsStr + "\nCard budget: " + std::to_string(cardBudget) + " tokens\n";
@@ -514,6 +515,10 @@ int planPerModule(PlanningRun& run)
             di.id = devId;
             ti.complexity = std::clamp(ti.complexity, 1, 5);
             di.complexity = std::clamp(di.complexity, 1, 5);
+            const bool proposal = run.partsOffered && di.parts.size() == 1 && !di.parts.front().outputRef.empty();
+            const bool pinned = proposal && !di.parts.front().ref.empty();
+            const auto& testFile = proposal ? di.parts.front().test : defaultTest;
+            const auto& primary = pinned ? di.parts.front().module : srcFile;
             ti.files = {testFile};   // the tester writes its test file and nothing else; the developer never writes it
             const auto anothers = [&](const std::string& f) {   // a test, another module's source, or what a person opens when this is not the module that writes it
                 return f.starts_with("tests/") || (!isEntry && !entryFile.empty() && f == entryFile) || std::ranges::any_of(design->modules, [&](const DesignModule& other) {
@@ -525,14 +530,14 @@ int planPerModule(PlanningRun& run)
                 return true;
             });
             std::erase_if(stubs, [&](const PlanFile& stub) { return anothers(stub.path); });
-            if (di.files.empty()) di.files = {srcFile};
-            else if (std::ranges::find(di.files, srcFile) == di.files.end()) {
+            if (di.files.empty()) di.files = {primary};
+            else if (std::ranges::find(di.files, primary) == di.files.end()) {
                 // A module that is only the page has no script of its own: forced to write one, it writes a file nothing imports, which the drive refuses.
                 const bool pageOnly = isWebApp && std::ranges::find(di.files, "index.html") != di.files.end() &&
                                       std::ranges::none_of(stubs, [&](const PlanFile& s) { return s.path == srcFile; });
-                if (!pageOnly) di.files.insert(di.files.begin(), srcFile);
+                if (!pageOnly) di.files.insert(di.files.begin(), primary);
             }
-            if (const std::string& shown = std::ranges::find(di.files, srcFile) != di.files.end() ? srcFile : std::string{"index.html"};
+            if (const std::string& shown = std::ranges::find(di.files, primary) != di.files.end() ? primary : std::string{"index.html"};
                 std::ranges::find(ti.card.include, shown) == ti.card.include.end())
                 ti.card.include.push_back(shown);
             ti.gate.tests = {testFile};
@@ -549,6 +554,13 @@ int planPerModule(PlanningRun& run)
             // tested against the other. An author that wrote either on the test card alone is taken at its word. The test card says whose the contract is.
             if (di.card.contract.empty()) di.card.contract = ti.card.contract;
             if (di.card.examples.empty()) di.card.examples = ti.card.examples;
+            if (before && !given[1].contains("item.parts")) {
+                for (auto& choice : di.parts) {
+                    if (choice.outputRef.empty()) continue;
+                    choice.contract = di.card.contract;
+                    choice.examples = di.card.examples;
+                }
+            }
             ti.card.contract = testsContract(di, testFile);
             ti.card.examples = di.card.examples;
             if (!order.empty() && !std::ranges::contains(ti.card.notes, order)) ti.card.notes.push_back(order);   // the tester sees only its card
@@ -569,6 +581,7 @@ int planPerModule(PlanningRun& run)
                 const auto itS = stubOf(f);
                 const bool isJs = f.ends_with(".js") || f.ends_with(".mjs");
                 if (itS == stubs.end()) {
+                    if (pinned) continue;   // projectParts verifies the pin and supplies the editable files, except for replacements
                     if (f == "src/main.cpp") continue;   // mendPlan gives it an empty main
                     if (const std::string_view empty = emptyStub(f); !empty.empty()) stubs.push_back({f, std::string{empty}});
                     else if (namesSourceFile(f)) stubless += (stubless.empty() ? "" : "; ") + ((isJs ? "missing FILE block with export declarations for " : "missing FILE block for ") + f);

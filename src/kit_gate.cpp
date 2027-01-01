@@ -107,7 +107,7 @@ struct Loaded
     auto mount = resolveParts(dir, loaded->plan, PartAction::verify, {}, itemId);
     if (!mount) return std::unexpected(mount.error());
     loaded->parts = std::move(*mount);
-    if (!loaded->parts.sources.empty() && networkAllowed())
+    if ((!loaded->parts.sources.empty() || developsParts(loaded->plan)) && networkAllowed())
         return std::unexpected("disable SUB0SQUAD_WEB_NETWORK for local parts");
     if (!itemId.empty()) {
         loaded->item = loaded->plan.find(itemId);
@@ -721,6 +721,17 @@ void gate(const GateRequest& req, GateOutcome& out, std::unique_ptr<Loaded>& l, 
     const Surface* surface = surfaceOf(l->kit);
     const bool isEntryNode = surface && seen.role != Role::tests && std::ranges::contains(item.files, surface->entryFile);
     const bool testsGreen = seen.precheck.empty() && seen.run && seen.run->complete && seen.run->leafFailed() == 0 && seen.run->loadErrors.empty() && seen.run->buildErrors.empty();
+    // A passing predecessor suite cannot vouch for a skipped change test.
+    if (testsGreen) {
+        for (const auto& choice : item.parts) {
+            if (choice.outputRef.empty()) continue;
+            if (std::ranges::none_of(seen.run->tests, [&](const TestResult& t) {
+                    return t.leaf && t.file == choice.test && t.outcome == TestOutcome::passed &&
+                           t.name != t.file && !t.name.ends_with("/" + t.file);
+                }))
+                seen.precheck.push_back(finding(FailureClass::intentMismatch, "no passing change test in " + choice.test, choice.test));
+        }
+    }
     if (isEntryNode && testsGreen && !std::getenv("SUB0SQUAD_SKIP_ENTRY_DRIVE")) {
         RunRequest dreq;
         dreq.kit = &l->kit;
@@ -963,8 +974,12 @@ void writeReport(const Plan& plan, const KitManifest& kit, const Delivery& deliv
         for (const auto& item : plan.items)
             for (const auto& choice : item.parts) {
                 md += "- " + item.id + " " + choice.decision + " `" + choice.module + "` " + choice.reason + "\n";
-                if (!choice.ref.empty()) md += "  Producer tests passed for `" + choice.ref + "` at `" + choice.sha256 + "`.\n";
-                if (!choice.test.empty()) md += "  Consumer test passed in `" + choice.test + "`.\n";
+                if (!choice.outputRef.empty()) {
+                    md += "  Proposed release `" + choice.outputRef + "` awaits operator capture.\n";
+                    if (!choice.ref.empty()) md += "  Based on `" + choice.ref + "` at `" + choice.sha256 + "`.\n";
+                    if (!choice.migration.empty()) md += "  Migration guidance follows. " + choice.migration + "\n";
+                } else if (!choice.ref.empty()) md += "  Producer tests passed for `" + choice.ref + "` at `" + choice.sha256 + "`.\n";
+                if (!choice.test.empty()) md += std::string(choice.outputRef.empty() ? "  Consumer" : "  Change") + " test passed in `" + choice.test + "`.\n";
                 for (const auto& why : choice.rejected) md += "  - Rejected " + why + "\n";
             }
     }

@@ -22,6 +22,21 @@ The plan chose the approved step over duplicating the increment. This checks con
 permission boundary for one worker. It does not measure time or token savings, automate selection,
 authorise external sources or establish isolation for untrusted code.
 
+## Local development
+
+On 2027-01-01 `test_part_development` used a scripted loopback engine with the real daemon, Node gate
+and integration on Sub0Canvas `73873bbc66f4b22a26d1372aa1842341dbe87bf8`. It created a doubling library,
+repaired a refinement that broke doubling, stopped at the component, restarted, refused a damaged lock
+and resumed after restoration. The fork used Canvas. Independent replacement used a session worker.
+Each retained the original tests and left the base unchanged. Skipped-only and comment-only change
+files failed the gate. A separate planned workflow read the frozen brief, assigned a tester and a
+developer, added string rejection and passed five tests. The operator captured the new version.
+
+`test_planner` covers a per-module fork without a replacement stub. `test_part_workflow` checks direct
+and transitive consumer lookup. `test_hosted_parts` checks that an approved worker cannot adopt a
+development plan. These scripted tests require no hosted provider. They exercise the workflow and
+permissions without measuring a model's ability to select a part.
+
 ## Reproduction
 
 After [building every target under the machine lease](../dev/dev-setup.md), run the offline CTest

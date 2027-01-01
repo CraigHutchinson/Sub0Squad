@@ -446,10 +446,11 @@ int parseWorkflowFlags(int argc, char** argv, int from, WorkflowSpec& spec)
         else if (a == "--stance") spec.stance = val();
         else if (a == "--harness-diagnostics") spec.harnessDiagnostics = true;
         else if (a == "--parts") spec.parts = true;
-        else if (a == "--parts-from") {
-            if (!spec.partsProject.empty() || i + 1 >= argc || std::string_view{argv[i + 1]}.starts_with("--")) return 2;
-            spec.partsProject = val();
-            if (spec.partsProject.empty()) return 2;
+        else if (a == "--parts-from" || a == "--parts-project") {
+            auto& project = a == "--parts-from" ? spec.partsProject : spec.localPartsProject;
+            if (!project.empty() || i + 1 >= argc || std::string_view{argv[i + 1]}.starts_with("--")) return 2;
+            project = val();
+            if (project.empty()) return 2;
         }
         else if (a == "--executor") spec.executor = val();
         else if (a == "--scope") spec.scope = val();
@@ -786,6 +787,20 @@ int watchProject(const RuntimePaths& paths, int argc, char** argv)
 
 }  // namespace
 
+int submitProjectPlan(const RuntimePaths& paths, const std::string& id, const std::string& planText, bool asJson)
+{
+    auto client = ControlClient::connect(paths);
+    if (!client) { std::println(stderr, "{}", client.error().message); return 3; }
+    json::Writer w;
+    const auto fields = w.beginObject().kv("id", id).kvRaw("spec", planText).endObject().take();
+    auto reply = client->request("workflowPlan", std::string_view{fields}.substr(1, fields.size() - 2));
+    if (!reply) { std::println(stderr, "{}", reply.error()); return 1; }
+    const Reply r = parseReply(*reply);
+    if (!r.ok) { std::println(stderr, "error: {}", r.error); return 1; }
+    std::println("{}", asJson ? *reply : "plan accepted");
+    return 0;
+}
+
 int cmdProject(const RuntimePaths& paths, int argc, char** argv)
 {
     if (argc < 1) { std::fputs(kUsage, stderr); return 2; }
@@ -913,14 +928,7 @@ int cmdProject(const RuntimePaths& paths, int argc, char** argv)
         if (id.empty() || file.empty()) { std::fputs(kUsage, stderr); return 2; }
         const std::string planText = slurpFile(file);
         if (planText.empty()) { std::println(stderr, "cannot read {}", file); return 2; }
-        auto client = ControlClient::connect(paths);
-        if (!client) { std::println(stderr, "{}", client.error().message); return 3; }
-        auto reply = client->request("workflowPlan", "\"id\":\"" + id + "\",\"spec\":" + planText);
-        if (!reply) { std::println(stderr, "{}", reply.error()); return 1; }
-        const Reply r = parseReply(*reply);
-        if (!r.ok) { std::println(stderr, "error: {}", r.error); return 1; }
-        std::println("plan accepted");
-        return 0;
+        return submitProjectPlan(paths, id, planText, false);
     }
     if (sub == "watch") return watchProject(paths, argc, argv);
     if (sub == "wait") {

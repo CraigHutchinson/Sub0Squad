@@ -47,6 +47,8 @@ bool takeAllowMismatch(int& argc, char** argv);
 [[nodiscard]] int doRequest(const RuntimePaths& paths, int argc, char** argv, std::string* replyOut);
 [[nodiscard]] int cmdRequest(const RuntimePaths& paths, int argc, char** argv);
 [[nodiscard]] int cmdProject(const RuntimePaths& paths, int argc, char** argv);
+/// Adopt a human or catalogue plan through the daemon's ordinary workflow checks.
+[[nodiscard]] int submitProjectPlan(const RuntimePaths& paths, const std::string& id, const std::string& planText, bool asJson);
 
 // Over one workflow's run store, no daemon needed (cli_record.cpp). `argc`/`argv` start at the sub-command word.
 [[nodiscard]] int cmdBundle(const RuntimePaths& paths, int argc, char** argv);

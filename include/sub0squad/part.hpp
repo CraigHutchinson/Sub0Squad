@@ -28,6 +28,14 @@ struct PartFile
     std::int64_t bytes = 0;
 };
 
+/// A predecessor is evidence of ancestry, never an implicit runtime dependency.
+struct PartChange
+{
+    std::string mode, parent, sha256, reason, migration;
+    /// Refuse silent rebinding, an invalid pin or an incorrect identity for this operation.
+    void validate(const PartRef& output) const;
+};
+
 /// The portable part-1 manifest. Scope and mutable catalogue state never enter the digest.
 struct PartRevision
 {
@@ -37,6 +45,7 @@ struct PartRevision
     std::map<std::string, PartFile> files;
     std::map<std::string, std::string> dependencies;
     int tests = 0;
+    PartChange change{};
     /// Stable manifest in path order.
     [[nodiscard]] std::string manifest() const;
     /// SHA-256 of the canonical manifest.

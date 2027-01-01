@@ -427,6 +427,8 @@ if(Python3_Interpreter_FOUND)
   add_test(NAME test_part_workflow COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_part_workflow.py $<TARGET_FILE:sub0squad>)
   # This fixture starts its own daemon and Chrome. Avoid simultaneous browser suites exhausting the host thread budget.
   set_tests_properties(test_part_workflow PROPERTIES TIMEOUT 300 RUN_SERIAL TRUE)
+  add_test(NAME test_part_development COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_part_development.py $<TARGET_FILE:sub0squad>)
+  set_tests_properties(test_part_development PROPERTIES TIMEOUT 240 RUN_SERIAL TRUE)
   if(UNIX)
     add_test(NAME test_hosted_parts COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_hosted_parts.py $<TARGET_FILE:sub0squad>)
     set_tests_properties(test_hosted_parts PROPERTIES TIMEOUT 180 RUN_SERIAL TRUE)

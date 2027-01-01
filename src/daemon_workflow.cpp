@@ -47,10 +47,12 @@ namespace {
 }
 
 /// `canRun` (plan_scaffold.hpp) by the kits of the workflow's snapshot: what every plan the daemon starts a run from is held to, whoever made it.
-[[nodiscard]] std::expected<void, std::string> canRunHere(const Plan& plan, const WorkflowSpec& spec)
+[[nodiscard]] std::expected<void, std::string> canRunHere(Plan& plan, const WorkflowSpec& spec)
 {
     const auto& workflowDir = spec.sandboxDir;
     if (usesParts(plan) && (!spec.parts || spec.partsId.empty())) return std::unexpected("part decisions require --parts at submission");
+    if (developsParts(plan) && !spec.partsProject.empty()) return std::unexpected("part development requires a local workflow");
+    if (auto prepared = preparePartOutputs(workflowDir, plan, spec.partsId); !prepared) return prepared;
     const auto kits = KitCatalogue::readSnapshot(kitSnapshotDir(workflowDir));
     if (!kits) return std::unexpected(kits.error());
     const auto projected = projectParts(workflowDir, plan, spec.partsId);
@@ -103,6 +105,8 @@ std::string Daemon::Impl::partsRefusal(const WorkflowRecord& wf) const
     } else {
         const auto recorded = Plan::fromJson(readArtefact(wf.spec.sandboxDir, artefact::plan, {}));
         if (!recorded) return recorded.error();
+        if (!wf.spec.partsProject.empty() && (developsParts(*wf.plan) || developsParts(*recorded)))
+            return "part development requires a local workflow";
         for (const Plan* plan : {&*wf.plan, &*recorded})
             if (auto mount = resolveParts(wf.spec.sandboxDir, *plan, PartAction::verify, wf.spec.partsId); !mount)
                 return mount.error();
@@ -137,6 +141,10 @@ void Daemon::Impl::executeWorkflowAction(const std::string& wfId, const Workflow
             auto plan = Plan::fromJson(readArtefact(wf->spec.sandboxDir, artefact::plan, {}));
             if (plan) {
                 if (const auto ok = canRunHere(*plan, wf->spec); !ok) plan = std::unexpected(ok.error());
+                else if (developsParts(*plan)) {
+                    const auto why = writePlanRefusal(wf->spec.sandboxDir, *plan);
+                    if (!why.empty()) plan = std::unexpected(why);
+                }
             }
             if (plan) {
                 record("workflowPlanned", wfbody::planned(wfId, *plan));
@@ -524,6 +532,9 @@ std::string Daemon::Impl::doWorkflowSubmit(const std::string& specJson)
     auto spec = WorkflowSpec::fromJson(specJson);
     if (!spec) return errorReply(spec.error());
     if (!spec->partsId.empty()) return errorReply("a submission cannot supply its own parts snapshot");
+    const auto& sourceProject = spec->partsProject.empty() ? spec->localPartsProject : spec->partsProject;
+    try { (void)LocalParts({}, sourceProject); }
+    catch (const std::exception& e) { return errorReply(e.what()); }
     const std::string id = wfStore.nextId();
     const auto authorization = opts.offMachine.forWorkflow(id);
     if (auto why = partsPolicyRefusal(*spec, authorization); !why.empty()) return errorReply(why);
@@ -578,7 +589,7 @@ std::string Daemon::Impl::doWorkflowSubmit(const std::string& specJson)
         if (!kits) return errorReply("cannot load the kits: " + kits.error());
         // A refused approval must leave the same default directory available for a corrected submission.
         if (spec->parts) {
-            auto taken = freezeParts(LocalParts(opts.paths.stateDir / "parts", spec->partsProject), layout.dir,
+            auto taken = freezeParts(LocalParts(opts.paths.stateDir / "parts", sourceProject), layout.dir,
                                      spec->partsProject.empty() ? nullptr : &authorization.partPins);
             if (!taken && !spec->partsProject.empty()) return errorReply("cannot verify approved releases, licences and dependency pins");
             if (!taken) return errorReply("cannot snapshot parts: " + taken.error());
@@ -628,6 +639,7 @@ std::string Daemon::Impl::doWorkflowSubmit(const std::string& specJson)
     mw.endObject();
     mw.kv("offMachinePolicy", toString(authorization.policy));
     if (!spec->partsProject.empty()) mw.kv("partsProject", spec->partsProject).kv("partsId", spec->partsId);
+    if (!spec->localPartsProject.empty()) mw.kv("localPartsProject", spec->localPartsProject).kv("partsId", spec->partsId);
     if (spec->ladder) mw.kvRaw("ladder", spec->ladder->toJson());
     mw.endObject();
     const std::filesystem::path storeDir = std::filesystem::path{spec->sandboxDir} / "store";
@@ -672,7 +684,7 @@ std::string Daemon::Impl::doWorkflowSubmit(const std::string& specJson)
         TriageResult t = triage(spec->taskText.empty() ? spec->task : spec->taskText, *snapshot);
         const std::filesystem::path packet = std::filesystem::path{spec->sandboxDir} / "needs-plan.md";
         std::string brief = needsPlanPacket(spec->taskText.empty() ? spec->task : spec->taskText, t, id, *snapshot);
-        try { brief += partBrief(spec->sandboxDir, spec->partsId); }
+        try { brief += partBrief(spec->sandboxDir, spec->partsId, spec->partsProject.empty()); }
         catch (const std::exception& e) { return errorReply(e.what()); }
         (void)sub0platform::writeFile(packet, brief);
         record("workflowAwaitingPlan", wfbody::awaitingPlan(id, packet.string()));

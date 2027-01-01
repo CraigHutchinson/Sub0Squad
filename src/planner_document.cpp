@@ -152,6 +152,7 @@ int planAsDocument(PlanningRun& run)
     };
 
     bool readsSpent = false;   // the last reply of reads was counted as a turn
+    const bool discovery = !discoveryRequest.empty() || run.partsOffered;
     for (int turn = 1; turn <= maxTurns; ++turn) {
         const int left = wallSec - static_cast<int>(std::chrono::duration_cast<std::chrono::seconds>(std::chrono::steady_clock::now() - started).count());
         if (left < 300) { std::println(stderr, "llm-planner: {} s of the wall budget left, too little for another turn", left); break; }
@@ -166,7 +167,7 @@ int planAsDocument(PlanningRun& run)
         auto askedMessages = messages;
         if (!readAnswers.empty())
             askedMessages.back().content += (discoveryRequest.empty() ? "\nThe lines you asked to read:\n" : "\nThe results you asked to read:\n") + readAnswers;
-        if (!discoveryRequest.empty() && readsSpent)
+        if (discovery && readsSpent)
             askedMessages.back().content += "\nThe read allowance is spent. Return the plan or requested edits now.\n";
         const int turnBudget = budgetFor(turn, askedMessages);
         const int callId = ++callSeq;
@@ -179,8 +180,10 @@ int planAsDocument(PlanningRun& run)
             reply->finishReason = "stop";
         } else reply = model.ask(*engine, askedMessages, call, turnBudget, std::min(timeoutSec, left));
         if (!reply) { std::println(stderr, "llm-planner: engine call failed: {}", reply.error()); record(false, turn - 1); return 2; }
-        auto asked = haveDocument || !discoveryRequest.empty() ? parseReadRequests(reply->content) : std::vector<ReadRequest>{};
-        if (!haveDocument) std::erase_if(asked, [](const ReadRequest& read) { return !agent::ContextScope::isCatalogue(read.path); });
+        auto asked = haveDocument || discovery ? parseReadRequests(reply->content) : std::vector<ReadRequest>{};
+        if (!haveDocument) std::erase_if(asked, [&](const ReadRequest& read) {
+            return !catalogueRead(read.path, !discoveryRequest.empty(), run.partsOffered);
+        });
         const bool onlyReads = !asked.empty() && reply->content.find("=== EDIT:") == std::string::npos && reply->content.find("=== FILE:") == std::string::npos && reply->content.find("\"schema\"") == std::string::npos;
         if (!given) recordCall(dir / "planner", turn, engine->name, *reply);   // one record per engine call: `run coverage` counts these (backbone review D3)
         readsSpent = false;

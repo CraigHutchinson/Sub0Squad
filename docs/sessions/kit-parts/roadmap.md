@@ -17,7 +17,7 @@ with KP2 and KP4. KP5 and KP6 use the same permission checks and portable revisi
 | Brief | Requires | Observable outcome |
 |---|---|---|
 | [KP2 Plan and consume](plan-and-consume.md) | Local catalogue | A second project selects a part and proves it in the actual target |
-| [KP3 Continue and extend](continue-and-extend.md) | KP2 | A revision and a derivative coexist with old pins, with upgrade and rollback |
+| [KP3 Continue and extend](continue-and-extend.md) | KP2 | Local ES revisions and forks coexist with old pins. Consumer upgrade and rollback remain open. |
 | [KP4 Trust and sharing](trust-and-sharing.md) | Local catalogue to start, KP2 for integration | A common decision protects discovery, execution and export, including after restart |
 | [KP5 Third-party libraries](third-party-libraries.md) | KP2, KP4 | A compatible project uses an existing library without changing upstream |
 | [KP6 GitHub publication](github-publication.md) | KP3, KP4 | Two installations exchange a reviewed revision using independent repositories and a shared index |

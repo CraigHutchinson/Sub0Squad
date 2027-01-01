@@ -114,6 +114,12 @@ std::string buildCard(const fs::path& dir, const Plan& plan, const WorkItem& ite
     for (const auto& part : item->parts)
         if (part.decision == "reuse")
             card << "\nImport the read-only module " << part.module << ". Its contract follows.\n" << part.contract << "\n";
+        else if (!part.outputRef.empty()) {
+            card << "\nPart proposal " << part.outputRef << " (" << part.decision << "). " << part.reason << "\n";
+            if (!part.ref.empty()) card << "Predecessor " << part.ref << " at " << part.sha256 << " remains immutable. Preserve its tests.\n";
+            if (!part.migration.empty()) card << "Migration guidance\n" << part.migration << "\n";
+            card << "Write only the assigned files. Release and promotion are separate owner actions.\n";
+        }
     if (!item->card.acceptance.empty()) { card << "\nAcceptance:\n"; for (const auto& x : item->card.acceptance) card << "- " << x << "\n"; }
     if (!item->card.examples.empty()) { card << "\nExamples (facts the contract commits to: the tests and the code must both agree with them; if a test or an example looks wrong, say so):\n"; for (const auto& x : item->card.examples) card << "- " << x << "\n"; }
     // The contracts of the developer items this one is built on: the program must know how the library reports an error (the first full clean-slate run: the

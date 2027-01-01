@@ -227,6 +227,7 @@ std::string workflowStatusJson(const WorkflowStore& workflows, const JobStore& j
         writeSettings(w, wf.spec);
         if (wf.spec.parts) w.kv("partsId", wf.spec.partsId);
         if (!wf.spec.partsProject.empty()) w.kv("partsProject", wf.spec.partsProject);
+        if (!wf.spec.localPartsProject.empty()) w.kv("localPartsProject", wf.spec.localPartsProject);
         if (wf.spec.harnessDiagnostics) {   // the developer option (harness_diagnostics.hpp): how much was reported, and what more than one call reported
             const std::filesystem::path sandbox{wf.spec.sandboxDir};
             const auto groups = harnessReportGroups(sandbox);

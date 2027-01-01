@@ -1210,6 +1210,28 @@ Split: write
             const auto saved = Plan::fromJson(slurp(local / "plan.json"));
             CHECK(saved && saved->items.back().parts == planned->items.back().parts);
             CHECK(!fs::exists(local / "parts.lock.json"));
+
+            // A per-module planner must not invent a stub over the predecessor or reuse its test filename.
+            const fs::path derivative = makeTempDir("planner-part-fork");
+            const auto id = freezeParts(catalogue, derivative);
+            CHECK(id);
+            recorded::put(derivative / "design.md", "## count\nProvides: count(text)\nObservable: counts words\nCheck: splits spaces\nSplit: write\n");
+            const std::string cards = R"({"items":[{"id":"test-count","files":["tests/change.test.mjs"],"title":"Test","goal":"Check spaces"},
+                {"id":"dev-count","title":"Count","goal":"Handle spaces","files":["src/count.js"],
+                 "card":{"contract":"Count words","acceptance":["Repeated spaces separate words"],
+                         "examples":["one gives 1","one two gives 2","empty gives 0"]},
+                 "parts":[{"module":"src/count.js","decision":"fork","origin":"local","ref":"team/count@1","outputRef":"other/count@1",
+                           "contract":"Count words","examples":["one gives 1","one two gives 2","empty gives 0"],"test":"tests/change.test.mjs",
+                           "reason":"Support repeated spaces","migration":"Check runs of spaces","sha256":")" + revision.digest() + "\"}]}]}";
+            fake::Engine author(std::vector<fake::Reply>{{cards}});
+            auto args = plannerArgs(derivative, author, 2);
+            args[5] = "Fork a JavaScript word counter";
+            args.insert(args.end(), {"--parts-id", id.value(), "--design", "--per-module", "--kit", "web/library@1"});
+            CHECK_EQ(runLlmPlanner(args), 0);
+            const auto forked = Plan::fromJson(slurp(derivative / "plan.json"));
+            CHECK(forked && forked->scaffold.empty() && forked->find("test-count") &&
+                  forked->find("test-count")->files == std::vector<std::string>{"tests/change.test.mjs"});
+            removeTree(derivative);
         }
     }
     {   // The scaffold as plain FILE blocks after the JSON (no escaping to get wrong): the same plan results, and the blocks fill in what the JSON leaves out.

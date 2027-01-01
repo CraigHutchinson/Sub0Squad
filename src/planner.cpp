@@ -285,7 +285,9 @@ static int llmPlanner(const std::vector<std::string>& args)
         if (engine->leavesMachine()) { std::println(stderr, "parts require a local planner"); return 1; }
         try { mayRead.offerParts(dir, partsId); }
         catch (const std::exception& e) { std::println(stderr, "parts: {}", e.what()); return 1; }
-        request += "\nInspect the frozen catalogue with READ @brief/parts.md before deciding which modules to build. Read a manifest with READ @brief/parts/OWNER/NAME@VERSION.json.";
+        request += "\nInspect the frozen catalogue before deciding which modules to build. Send this line alone\n=== READ: @brief/parts.md ===\n"
+                   "It also explains how to create, refine, improve, fork, extend or replace a library part using outputRef. "
+                   "Read a manifest with a separate line\n=== READ: @brief/parts/OWNER/NAME@VERSION.json ===\n";
     }
     const std::string_view discoveryRequest = std::ranges::find(args, "--kit-discovery") != args.end() ? std::string_view{request} : std::string_view{};
     if (!discoveryRequest.empty()) mayRead.offerCatalogue(kits);
@@ -312,7 +314,7 @@ static int llmPlanner(const std::vector<std::string>& args)
         const auto capacity = engineSlots(*engine);
         const int configured = std::atoi(jobArg(args, "slots", std::to_string(engine->maxConcurrent)).c_str());
         const int available = capacity ? std::min(configured, capacity->total) : configured;
-        const std::string proseSystem = prosePlannerPrompt(std::max(1, available), kits, discoveryRequest);
+        const std::string proseSystem = prosePlannerPrompt(std::max(1, available), kits, discoveryRequest) + partPlannerRules(!partsId.empty());
         bool spent = false;   // its last reply showed nothing new
         for (int call = 0; ; ++call) {
             const int left = wallSec - static_cast<int>(std::chrono::duration_cast<std::chrono::seconds>(std::chrono::steady_clock::now() - started).count());
@@ -328,7 +330,7 @@ static int llmPlanner(const std::vector<std::string>& args)
             auto reads = discoveryRequest.empty() && partsId.empty() ? std::vector<ReadRequest>{} : parseReadRequests(lead->content);
             if (reads.empty() || lead->content.contains("PROJECT:") ||
                 !std::ranges::all_of(reads, [&](const auto& path) {
-                    return agent::ContextScope::isCatalogue(path) || (!partsId.empty() && (path == "@brief/parts.md" || path.starts_with("@brief/parts/")));
+                    return catalogueRead(path, !discoveryRequest.empty(), !partsId.empty());
                 }, &ReadRequest::path)) {
                 prose = std::move(lead->content);
                 break;
@@ -405,7 +407,7 @@ static int llmPlanner(const std::vector<std::string>& args)
     // slot there is none.
     const double bar = slots < 2 ? 0.0 : std::min(minSpeedup, 0.75 * slots);
     barMet = bar <= 0;
-    const std::string systemPrompt = plannerSystemPrompt(slots, stance, kits, discoveryRequest);
+    const std::string systemPrompt = plannerSystemPrompt(slots, stance, kits, discoveryRequest) + partPlannerRules(!partsId.empty());
     std::vector<ChatMessage> messages = {{"system", systemPrompt}, {"user", user}};
     std::string lintText, barWaived;                          ///< why a plan under the bar was taken anyway (serialByNature)
     std::vector<std::vector<std::string>> problemsByTurn;
@@ -450,6 +452,7 @@ static int llmPlanner(const std::vector<std::string>& args)
                     .runStore = runStore,
                     .callSeq = callSeq,
                     .discoveryRequest = discoveryRequest,
+                    .partsOffered = !partsId.empty(),
                     .turnsOfReads = turnsOfReads,
                     .readAnswers = readAnswers,
                     .proseReads = proseReads,

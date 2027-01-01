@@ -74,6 +74,7 @@ struct WorkflowSpec
     bool parts = false;                          ///< opt in to this installation's personal releases
     std::string partsId{};                       ///< identity of the catalogue frozen by the daemon
     std::string partsProject{};                  ///< explicit source for hosted work, never an approval
+    std::string localPartsProject{};             ///< local project releases instead of the personal catalogue
 
     [[nodiscard]] std::string processName() const { return process.name; }
     [[nodiscard]] int processVersion() const { return process.version; }

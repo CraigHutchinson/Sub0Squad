@@ -2,6 +2,7 @@
 
 #include "part_detail.hpp"
 #include "sub0canvas/content_id.hpp"
+#include "sub0squad/division.hpp"
 #include "sub0squad/kit_snapshot.hpp"
 #include "sub0squad/last_verdict.hpp"
 #include "sub0squad/node.hpp"
@@ -181,6 +182,20 @@ PartPackage capturePart(const fs::path& dir, const std::string& node, const Part
         p.limits = kit.cannot;
         p.origin = "accepted";
         p.licence = terms;
+        for (const auto& choice : item.parts) {
+            if (choice.outputRef.empty()) continue;
+            require(choice.outputRef == name.str(), "capture must use the proposed outputRef");
+            const auto exports = exportsOfModule(accepted.files.at(choice.module));
+            require(!exports.named.empty() || exports.isDefault, "part has no exports: " + choice.module);
+            p.change = {choice.decision, choice.ref, choice.sha256, choice.reason, choice.migration};
+            p.change.validate(name);
+            if (!choice.ref.empty()) {
+                const auto parent = frozenParts(dir).inspect(PartRef::parse(choice.ref));
+                require(parent.digest() == choice.sha256, "changed predecessor");
+                require(terms == "unspecified" || terms == parent.licence, "cannot change the predecessor licence");
+                p.licence = parent.licence;
+            }
+        }
         p.tests = accepted.tests;
         for (const auto& [path, text] : accepted.files)
             out.add(path, isTestPath(path) ? "test" : "source", text);

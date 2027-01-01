@@ -82,8 +82,9 @@ sub0squad part verify studio/transform@1 --json
 
 Submit with `--parts` to freeze eligible personal `web/library@1` releases alongside the workflow's kits.
 Use mock workers or local HTTP completion engines. CLI adapters and known hosted bridges are refused.
-Leave web networking disabled. The snapshot excludes project-only releases,
-drafts, assets and external libraries. Without the flag, submission skips the personal catalogue entirely.
+Leave web networking disabled. Add `--parts-project ID` to select that project's releases in place of
+the personal catalogue. Both exclude drafts, assets and external libraries. Without `--parts`, submission
+skips the catalogue entirely.
 
 ```bash
 sub0squad project submit --task custom --sandbox "$PWD/counter" --parts
@@ -100,9 +101,69 @@ source paths out of writer lists, scaffolds and supplied files. A browser test m
 `index.html` and exercise a function in the selected module. Submit with `project plan ID --file plan.json`.
 
 For a fresh implementation use `decision` of `build` or `replace`, `origin` of `project` and omit
-the pin. Record a mandatory missing component or required edit as a blocking plan limitation.
+the pin. Record a mandatory missing component as a blocking plan limitation.
 The workflow retains the decisions in `parts.lock.json`. If a retained file is missing or has changed,
 restore the workflow copy and resume. Updating the live catalogue cannot repair a different pin.
+
+### Developing a part
+
+Use a local engine and a fresh sandbox. A planner can propose a release directly. For example, set
+`ENGINE` to a local engine profile and run the following with the daemon up.
+
+```bash
+sub0squad do "Fork studio/scale@1 as team/scale@1. Reject strings and keep numeric results." \
+  --process planned --agent llm --engine "$ENGINE" --parts --parts-project studio --sandbox "$PWD/fork"
+```
+
+For a handoff, provide an independent Node test importing the module from `../src/`. Each command below
+uses the workflow ID from its preceding submission. Substitute the actual IDs. Wait for success and
+review the accepted files before each capture. Choose a licence you have authority to grant.
+
+```bash
+sub0squad project submit --task custom --parts --parts-project studio --sandbox "$PWD/first" \
+  --agent llm --engine "$ENGINE" --executor canvas
+sub0squad part create studio/scale@1 --module src/scale.js --contract "Export twice(x) returning 2*x" \
+  --request "Double a number" --test scale.test.mjs --submit w-000001
+sub0squad project status w-000001
+sub0squad part capture w-000001 component --name studio/scale@1 --project studio --licence MIT
+
+sub0squad project submit --task custom --parts --parts-project studio --sandbox "$PWD/next" \
+  --agent llm --engine "$ENGINE" --executor session
+sub0squad part develop studio/scale@1 --mode refine --name studio/scale@2 \
+  --request "Reject strings" --test strings.test.mjs --submit w-000002 \
+  --contract "Export twice(x) returning 2*x. Throw TypeError for strings." --migration "Convert strings first."
+sub0squad project status w-000002
+sub0squad part capture w-000002 component --name studio/scale@2 --project studio
+sub0squad part diff studio/scale@1 studio/scale@2 --project studio --json
+```
+
+Omit `--submit` to print a `plan-4` document for review. For development, choose the predecessor from
+the personal catalogue, `--project ID` or `--workflow-dir DIR`. With `--submit WF` the helper uses that
+workflow's snapshot. Use `project pause`, `project resume` and `project retry` on the same workflow to
+continue work. A worker never releases or promotes a proposal.
+
+| Developer item's single `parts` entry | Identity and starting source |
+| --- | --- |
+| `create`, origin `project` | Fresh `outputRef`, no predecessor |
+| `refine` or `improve`, origin `local` | New version of the same owner/name, editable copy |
+| `fork` or `extend`, origin `local` | Different owner/name, editable copy |
+| `replace`, origin `local` | Different owner/name, independent implementation |
+
+Agents can read `=== READ: @brief/parts.md ===` and a specific `=== READ: @brief/parts/OWNER/NAME@VERSION.json ===`.
+Set `decision`, `outputRef`, `module` and `reason`. Match the output card's `contract` and `examples`.
+Set `test` to a new `tests/*.test.mjs` in the writer's gate. Model planners assign it to a tester
+dependency. An operator can supply it in `given`. At least one case in this file must pass. Mark
+regression cases that already pass with `// intent: preserve`.
+
+For revisions, copy the exact `ref` and `sha256`, supply `migration` when the contract or examples
+change, and assign every original source path to the writer. Omit inherited source and tests from
+the proposal. Adoption supplies them and retains the original tests even for replacement. The resulting
+release inherits the predecessor's licence. Review the recorded request and migration before sharing.
+This workflow supports self-contained in-house `web/library@1` parts with `.js` or `.mjs` files under `src/`.
+
+`part consumers REF --workflow-dir DIR [--workflow-dir DIR ...] --json` checks the named workflow locks
+for direct and transitive runtime pins. Ancestry alone does not count. Neither this command nor `part diff`
+changes a consumer or establishes compatibility. Recheck each affected project separately.
 
 ### One approved hosted worker
 

@@ -158,6 +158,19 @@ static int llmAgent(const std::vector<std::string>& args)
         ctx.began = began;
         return runCanvasAttempt(ctx);
     }
+    // Canvas already opens the scaffold. Session workers also need the approved
+    // starting text for edits, but a later attempt must keep its better draft.
+    std::map<std::string, std::string> currentFiles = baselineFiles;
+    if (currentFiles.empty() && std::ranges::any_of(item->parts, [](const auto& p) {
+            return !p.outputRef.empty() && !p.ref.empty() && p.decision != "replace";
+        })) {
+        for (const auto& file : plan->scaffold) {
+            if (!std::ranges::contains(item->files, file.path)) continue;
+            currentFiles.emplace(file.path, file.content);
+            card << "\nEditable starting file\n=== FILE: " << file.path << " ===\n"
+                 << fileView(file.path, file.content, "", windowRoom(engine->contextTokens, 2)) << "\n=== END FILE ===\n";
+        }
+    }
     const std::string user = card.str() + (feedback.empty() ? "" : "\n" + feedback);
 
     bool est1 = false, est2 = false, est3 = false;
@@ -212,7 +225,6 @@ static int llmAgent(const std::vector<std::string>& args)
     ContextDesk desk{ContextScope::open(dir, &*plan, {workerRole(workOf(*item)), itemId, attempt}), *runStore, storeDir};   // what this attempt asks to read
     std::optional<TokenScale> scale;   // the engine's characters per token, measured once when a view first needs it
     std::string partialReply;                            // a reply cut off at the token limit, so far: the next reply is appended to it
-    std::map<std::string, std::string> currentFiles = baselineFiles;  // the files of the latest turn (or the best earlier attempt): what an edit applies to
     int turnLimit = repairTurns;   // continuing a cut-off file does not use up a repair turn
     for (int turn = 0; turn <= turnLimit; ++turn) {
         events::progress(turn, turnLimit + 1, turn == 0 ? "generating" : "repairing");

@@ -24,6 +24,11 @@ struct PartMount
 
 /// A decision, including the explicit choice to build, requires an opted-in workflow.
 [[nodiscard]] bool usesParts(const Plan& plan);
+/// Whether a writer proposes a new release rather than just consuming a module.
+[[nodiscard]] bool developsParts(const Plan& plan);
+/// Seed editable sources and mandatory predecessor tests from the verified workflow copy.
+[[nodiscard]] std::expected<void, std::string> preparePartOutputs(const std::filesystem::path& dir, Plan& plan,
+                                                                std::string_view expected);
 /// Identity of an ordered set of revision pins, independent of its storage location.
 [[nodiscard]] std::string partsCatalogueId(const std::map<std::string, std::string>& pins);
 /// Freeze eligible personal releases or only the approved project releases and their approved dependencies.
@@ -32,7 +37,7 @@ struct PartMount
 /// Open only the workflow's copy, matching the journal identity when supplied.
 [[nodiscard]] LocalParts frozenParts(const std::filesystem::path& dir, std::string_view expected = {});
 /// Compact metadata for a human or local planner. No source code or tests.
-[[nodiscard]] std::string partBrief(const std::filesystem::path& dir, std::string_view expected);
+[[nodiscard]] std::string partBrief(const std::filesystem::path& dir, std::string_view expected, bool local = true);
 /// Preview only, first plan adoption, or revalidation of an existing lock.
 enum class PartAction { preview, adopt, verify };
 /// Resolve the closed set of exact pins with no live catalogue fallback.

@@ -213,6 +213,9 @@ def prove(home):
         saved = lock.read_bytes()
         assert json.loads(saved)["revisions"][REF]["sha256"] == digest
         assert json.loads(saved)["revisions"][REF]["dependencies"] == {CHILD: child["sha256"]}
+        for name, sha in ((REF, digest), (CHILD, child["sha256"])):
+            assert part("consumers", name, "--workflow-dir", box) == [
+                dict(workflow=str(box), ref=name, sha256=sha)]
         status = json.loads(run("project", "status", wf, "--json"))["workflows"][0]
         assert status["partsId"] == json.loads(saved)["catalogue"]
         assert next(i for i in status["items"] if i["id"] == "dev-page")["parts"][0]["sha256"] == digest

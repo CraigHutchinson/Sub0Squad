@@ -170,6 +170,7 @@ def exercise(home, live):
         assert state["partsProject"] == "demo"
         assert [p["ref"] for p in part("list", "--workflow-dir", box)] == [PIN]
         assert "private-sentinel" not in (box / "needs-plan.md").read_text()
+        assert "outputRef" not in (box / "needs-plan.md").read_text()
     if not live:
         for args in [[], approve(endpoint, grant[:-64] + "1" * 64)]:
             with daemon(home, *args):
@@ -177,6 +178,11 @@ def exercise(home, live):
                 assert not (box / "parts.lock.json").exists()
         assert not adapter.with_suffix(".calls").exists()
     with daemon(home, *consent):
+        if not live:
+            proposal = part("create", "demo/extra@1", "--module", MODULE, "--contract", CONTRACT,
+                            "--request", "Make a module", "--test", home / "input/tests/step.test.mjs")
+            assert "local workflow" in supply(home, WF, proposal, fail=True)
+            assert not adapter.with_suffix(".calls").exists()
         supply(home, WF, plan(revision))
         deadline = time.monotonic() + (600 if live else 60)
         while (current := status())["state"] != "succeeded":

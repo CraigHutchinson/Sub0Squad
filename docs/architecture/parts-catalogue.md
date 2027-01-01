@@ -4,7 +4,8 @@
 [Owner's direction](tool-box.md#in-house-first-owner-2026-12-14) · [Current capabilities](../core/status.md#1-proven-without-a-model).
 The [local CLI](../tooling/cli-reference.md#local-project-parts) covers capture, in-house intake, inspection,
 verification and personal promotion. [Local reuse](../tooling/cli-reference.md#using-a-local-part) is opt-in.
-Revision editing, sharing and external sources remain proposals.
+[Local development](../tooling/cli-reference.md#developing-a-part) supports self-contained ES libraries.
+Shared publication, consumer upgrades and external sources remain proposals.
 
 ## Approved in-house interfaces
 
@@ -139,9 +140,18 @@ The wider programme also requires the following behaviour as new source types be
 | Choice | Starting point | Result |
 |---|---|---|
 | Reuse | Exact pin | Read-only consumption with fresh consumer evidence |
-| Continue or refine | Editable copy of an accepted revision, or its saved draft | New revision of the same part for an authorised maintainer, otherwise a contribution proposal |
-| Extend | Exact base and a new contract or specialised behaviour | Separately named derivative with a recorded parent. Lock the base as a dependency if still needed at runtime or build time. |
+| Create | New contract and test | First local release under the proposed identity |
+| Refine or improve | Editable copy of an accepted revision | Another version of the same qualified name |
+| Extend or fork | Editable copy of an exact base | Separately named derivative with a recorded parent |
 | Replace | Required contract and acceptance examples | Independently identified alternative. Retain the superseded selection and reason. |
+
+The local planner reads the same snapshot as an operator. A proposal belongs to one developer item.
+On adoption Squad verifies the parent digest and supplies source as editable starting files, except for
+replacement. It supplies predecessor tests as read-only inputs in every revision mode and checks the new
+test file for a passing case. Recovery verifies the inputs and lock again. A retry keeps its saved draft.
+Capture checks the proposed identity against the accepted node and records the request, migration and
+parent digest. A parent is historical evidence. Only explicit runtime pins appear in consumer lookup.
+Development currently requires a self-contained parent. Existing consumers stay pinned until replanned.
 
 Recheck compatibility against retained contract examples, tests and affected consumers. Show breaking changes,
 required migrations and unverified consumers before adoption. A failed draft remains resumable. Promotion requires

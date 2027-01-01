@@ -1,6 +1,12 @@
 # KP3 — Continue, extend and upgrade a part
 
-Status: open (2026-12-30). Requires KP2. [Backlog](../../core/backlog.md#kits-owner-2026-12-14) · [Roadmap](roadmap.md).
+Status: in progress (2027-01-01). Requires KP2. [Backlog](../../core/backlog.md#kits-owner-2026-12-14) · [Roadmap](roadmap.md).
+
+The [agent and operator paths](../../tooling/cli-reference.md#developing-a-part) cover creation, refinement,
+improvement, extension, forks and replacement for self-contained in-house ES libraries. Local capture,
+comparison and scoped consumer lookup are available. See the [scripted proof](../../proving/kit-parts.md#local-development).
+Remaining work includes dependent parts, cross-owner proposals, consumer rechecks, upgrade and rollback,
+editable meshes and shared kit helpers. Keep these separate from local authoring.
 
 ## Goal
 

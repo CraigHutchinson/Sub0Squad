@@ -64,6 +64,17 @@ PartRevision parseManifest(const std::string& text)
         else if (k == "kitHash") p.kitHash = json::toString(v);
         else if (k == "licence") p.licence = json::toString(v);
         else if (k == "origin") p.origin = json::toString(v);
+        else if (k == "change") {
+            for (auto entry : v.get_object()) {
+                const auto key = json::keyOf(entry);
+                auto value = json::toString(entry.value());
+                if (key == "mode") p.change.mode = value;
+                else if (key == "parent") p.change.parent = value;
+                else if (key == "sha256") p.change.sha256 = value;
+                else if (key == "reason") p.change.reason = value;
+                else if (key == "migration") p.change.migration = value;
+            }
+        }
         else if (k == "tests") p.tests = static_cast<int>(v.get_int64().value());
         else if (k == "tasks") p.tasks = parts::strings(v);
         else if (k == "themes") p.themes = parts::strings(v);
@@ -90,6 +101,7 @@ PartRevision parseManifest(const std::string& text)
             }
         }
     });
+    if (!p.change.mode.empty()) p.change.validate(p.ref);
     require(!p.files.empty() && !p.contract.empty() && p.manifest() == text, "invalid or noncanonical part-1 manifest");
     return p;
 }
@@ -127,11 +139,33 @@ PartRef PartRef::parse(std::string_view ref)
 
 std::string PartRef::str() const { return owner + "/" + name + "@" + version; }
 
+void PartChange::validate(const PartRef& output) const
+{
+    require(reason.find_first_not_of(" \n\r\t") != reason.npos, "part work needs a change request");
+    if (mode == "create") {
+        require(parent.empty() && sha256.empty() && migration.empty(), "a new part has no predecessor");
+        return;
+    }
+    const bool refine = mode == "refine" || mode == "improve";
+    require(refine || mode == "extend" || mode == "fork" || mode == "replace", "unknown part development mode");
+    const auto previous = PartRef::parse(parent);
+    require(previous.str() == parent && isDigest(sha256), "part work needs an exact predecessor");
+    const bool same = output.owner == previous.owner && output.name == previous.name;
+    require(refine ? same && output.version != previous.version : !same,
+            refine ? "refinement needs a new version of the same part" : "a derivative needs a new qualified name");
+}
+
 std::string PartRevision::manifest() const
 {
     json::Writer w;
     w.beginObject().kv("schema", "part-1").kv("kind", "project").kv("ref", ref.str()).kv("purpose", purpose)
      .kv("contract", contract).kv("kit", kit).kv("kitHash", kitHash).kv("licence", licence).kv("origin", origin).kv("tests", tests);
+    if (!change.mode.empty()) {
+        w.key("change").beginObject().kv("mode", change.mode).kv("reason", change.reason);
+        if (!change.parent.empty()) w.kv("parent", change.parent).kv("sha256", change.sha256);
+        if (!change.migration.empty()) w.kv("migration", change.migration);
+        w.endObject();
+    }
     const auto array = [&](std::string_view key, const auto& values) {
         w.key(key).beginArray();
         for (const auto& value : values) w.str(value);

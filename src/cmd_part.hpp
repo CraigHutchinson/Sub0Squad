@@ -5,6 +5,6 @@
 #include <vector>
 
 namespace sub0squad {
-/// The words after `sub0squad part`. No running daemon or network connection required.
+/// The words after `sub0squad part`. Only explicit plan submission needs a daemon.
 [[nodiscard]] int runPartCommand(const std::vector<std::string>& args);
 } // namespace sub0squad

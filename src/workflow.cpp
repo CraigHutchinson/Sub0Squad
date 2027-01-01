@@ -98,6 +98,7 @@ std::string WorkflowSpec::toJson() const
     if (parts) w.kvBool("parts", true);
     if (!partsId.empty()) w.kv("partsId", partsId);
     if (!partsProject.empty()) w.kv("partsProject", partsProject);
+    if (!localPartsProject.empty()) w.kv("localPartsProject", localPartsProject);
     if (!stopAfter.empty()) w.kv("stopAfter", stopAfter);
     if (!startFrom.empty()) w.kv("startFrom", startFrom);
     if (harnessDiagnostics) w.kvBool("harnessDiagnostics", true);   // written only when set: a run without it reads exactly as before
@@ -131,6 +132,7 @@ std::expected<WorkflowSpec, std::string> WorkflowSpec::fromJson(std::string_view
                 else if (k == "parts") s.parts = v.get_bool();
                 else if (k == "partsId") s.partsId = json::toString(v);
                 else if (k == "partsProject") s.partsProject = json::toString(v);
+                else if (k == "localPartsProject") s.localPartsProject = json::toString(v);
                 else if (k == "executor") s.executor = json::toString(v);
                 else if (k == "process") {
                     std::string_view r = v.raw_json();
@@ -196,6 +198,8 @@ std::expected<WorkflowSpec, std::string> WorkflowSpec::fromJson(std::string_view
     if (s.agent == "llm" && s.engines.empty()) return std::unexpected("agent llm needs at least one --engine");
     if (!s.parts && !s.partsId.empty()) return std::unexpected("partsId requires --parts");
     if (!s.parts && !s.partsProject.empty()) return std::unexpected("--parts-from requires --parts");
+    if (!s.localPartsProject.empty() && (!s.parts || !s.partsProject.empty()))
+        return std::unexpected("--parts-project requires local --parts without --parts-from");
     // Journal recovery must still decode historical local adapters. The daemon applies
     // today's policy before admitting a workflow and again before launching any job.
     if (s.parts && s.partsProject.empty())

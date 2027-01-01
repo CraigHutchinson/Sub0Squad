@@ -2,6 +2,7 @@
 #include "sub0squad/division.hpp"
 #include "sub0squad/kit.hpp"
 #include "sub0squad/node.hpp"
+#include "sub0squad/part.hpp"
 
 #include "json_util.hpp"
 
@@ -96,6 +97,8 @@ std::string partUsesJson(const std::vector<PartUse>& choices)
         if (!p.ref.empty()) w.kv("ref", p.ref);
         if (!p.sha256.empty()) w.kv("sha256", p.sha256);
         if (!p.test.empty()) w.kv("test", p.test);
+        if (!p.outputRef.empty()) w.kv("outputRef", p.outputRef);
+        if (!p.migration.empty()) w.kv("migration", p.migration);
         strings("examples", p.examples);
         strings("rejected", p.rejected);
         w.endObject();
@@ -406,6 +409,8 @@ std::expected<Plan, std::string> Plan::read(std::string_view text)
                                         else if (key == "contract") p.contract = json::toString(value);
                                         else if (key == "reason") p.reason = json::toString(value);
                                         else if (key == "test") p.test = json::toString(value);
+                                        else if (key == "outputRef") p.outputRef = json::toString(value);
+                                        else if (key == "migration") p.migration = json::toString(value);
                                         else if (key == "examples") readProseStrings(value.value(), p.examples);
                                         else if (key == "rejected") readProseStrings(value.value(), p.rejected);
                                         else throw PlanError("unknown part field " + key);
@@ -570,7 +575,7 @@ std::expected<void, PlanProblem> Plan::validate(int cardBudgetTokens) const
             if (!seen.insert(f.path).second) return refusedBy("scaffold-twice", {}, {f.path}, "scaffold: '" + f.path + "' is listed twice");
         }
     }
-    std::set<std::string> ids;
+    std::set<std::string> ids, outputs;
     std::map<std::string, std::vector<const WorkItem*>> fileOwner;
     const char* canvasTarget = std::getenv("SUB0SQUAD_CANVAS_TARGET");
     const bool regionsShare = plan.document == "shared" || (canvasTarget && std::string_view{canvasTarget} == "1");
@@ -582,8 +587,19 @@ std::expected<void, PlanProblem> Plan::validate(int cardBudgetTokens) const
             const bool reuse = p.decision == "reuse";
             if (p.module.empty() || !modules.insert(p.module).second || p.contract.empty() || p.reason.empty())
                 return refusedBy("part-contract", {it.id}, {}, "each part needs a unique module, contract and reason");
-            if (p.decision == "refine" || p.decision == "extend")
-                return refusedBy("part-edit", {it.id}, {}, "editing a pinned module is unavailable: declare a blocking limitation");
+            if (!p.outputRef.empty()) {
+                if (it.parts.size() != 1 || !it.region.empty() || !std::ranges::contains(it.files, p.module) ||
+                    !outputs.insert(p.outputRef).second || it.card.contract != p.contract || it.card.examples != p.examples ||
+                    p.origin != (p.decision == "create" ? "project" : "local") || !std::ranges::contains(it.gate.tests, p.test) || it.gate.minTests < 1)
+                    return refusedBy("part-output", {it.id}, {}, "one part output needs a unique name, owned module, matching card, origin and gate test");
+                try {
+                    const auto target = PartRef::parse(p.outputRef);
+                    if (target.str() != p.outputRef) throw std::runtime_error("use owner/name@version for outputRef");
+                    PartChange{p.decision, p.ref, p.sha256, p.reason, p.migration}.validate(target);
+                } catch (const std::exception& e) { return refusedBy("part-output", {it.id}, {}, e.what()); }
+                continue;
+            }
+            if (!p.migration.empty()) return refusedBy("part-output", {it.id}, {}, "migration needs outputRef");
             if (reuse && (p.test.empty() || !std::ranges::contains(it.gate.tests, p.test) || it.gate.minTests < 1))
                 return refusedBy("part-test", {it.id}, {}, "bind reuse to a test in the consuming item's gate");
             if (reuse ? p.origin != "local" || p.ref.empty() || p.sha256.size() != 64 :
