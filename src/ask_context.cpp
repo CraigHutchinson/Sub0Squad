@@ -40,7 +40,7 @@ std::expected<ChatResult, std::string> askWithContext(ModelCalls& model, Context
             return reply;
         }
         model.verdict(asked.call, answered ? "read request beside pass answered; asking again" : "read request answered");
-        next.push_back({"user", shown.text() + (answered ? "\nYou asked to read more before passing the work; here it is. " : "\n") + std::string{asked.then}});
+        next.push_back({"user", shown.text() + (answered ? "\nYou asked to read more before passing the work; here it is. " : "\n") + std::string{asked.then}, shown.images()});
         messages = std::move(next);
         if (asked.again) asked.again(asked.call);
         else asked.call.key = firstKey + "/read" + std::to_string(read);

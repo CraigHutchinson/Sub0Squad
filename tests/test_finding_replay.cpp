@@ -162,7 +162,7 @@ void aTypeIsData()
     if (!history) return;
     CHECK_EQ(replayFindings(*history).untyped, 2);
     FindingTypes types = findingTypes();
-    types.emplace("visual", *visual);
+    types.insert_or_assign("visual", *visual);
     const FindingReplay replay = replayFindings(*history, types);
     CHECK_EQ(replay.untyped, 0);
     CHECK_EQ(replay.repeats(), 1);

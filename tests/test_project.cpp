@@ -18,6 +18,7 @@
 #include "sub0squad/run_artefacts.hpp"
 #include "sub0squad/run_record.hpp"
 #include "sub0squad/stance.hpp"
+#include "sub0squad/work_findings.hpp"
 
 using namespace e2e;
 
@@ -316,7 +317,7 @@ int main(int, char** argv)
         }
         std::filesystem::remove_all(dir);
     }
-    {   // polish levels decouple from scope; craft critique parses, tracks progression, caps nodes per round, enables rebuild, and ingests visual-findings.txt
+    {   // polish levels decouple from scope; craft critique parses, tracks progression, caps nodes per round, enables rebuild, and ingests visual findings from kValidationDesk
         using namespace sub0squad;
         CHECK(knownPolish("none") && knownPolish("standard") && knownPolish("high") && knownPolish("max") && !knownPolish("ultra"));
         CHECK_EQ(polishLevel("", "asked").name, std::string{"none"});
@@ -435,11 +436,14 @@ int main(int, char** argv)
             CHECK(withEnhancementSection("", after).contains("[on record: targeted before"));
         }
 
-        // Validator persisted minor visual findings are ingested by registeredFindings().
+        // Validator persisted minor visual findings on `kValidationDesk` are ingested by registeredFindings().
         const std::filesystem::path dir = std::filesystem::temp_directory_path() / ("s0q-visfind-" + std::to_string(sub0platform::currentProcess()));
         std::filesystem::create_directories(dir);
         recorded::put(dir / "plan.json", plan.toJson());
-        recorded::put(dir / "visual-findings.txt", "VISUAL_FINDING | minor | drive.png | display a|b in src/corridor.js\n");
+        const std::vector<ShotRef> visShots{{"drive.png", "shot-drive-1"}};
+        const std::vector<VisualShotRecord> visRecords{{{"shot-drive-1"}, "VISUAL_FINDING | minor | drive.png | display a|b in src/corridor.js"}};
+        CHECK(recordVisualJudgement(dir, visShots, visRecords).has_value());
+        CHECK(!std::filesystem::exists(dir / "visual-findings.txt"));
         const auto visFound = registeredFindings(dir);
         CHECK_EQ(visFound.size(), std::size_t{1});
         if (!visFound.empty()) {

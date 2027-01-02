@@ -2,10 +2,12 @@
 
 #include "agent_impl.hpp"
 #include "file_util.hpp"
+#include "json_util.hpp"
 #include "sub0squad/base_product.hpp"
 #include "sub0squad/brief_amend.hpp"
 #include "sub0squad/briefing.hpp"
 #include "sub0squad/design.hpp"
+#include "sub0squad/engine.hpp"
 #include "sub0squad/gate_records.hpp"
 #include "sub0squad/kit_gate.hpp"
 #include "sub0squad/part_workflow.hpp"
@@ -15,6 +17,7 @@
 #include "sub0squad/referee.hpp"
 #include "sub0squad/review.hpp"
 #include "sub0squad/supplied.hpp"
+#include "sub0squad/triage.hpp"
 #include "view.hpp"
 
 #include <algorithm>
@@ -143,6 +146,47 @@ std::string joined(const std::set<std::string>& names)
     return out;
 }
 
+struct ParsedShot
+{
+    std::string file, bodyId, moment;
+    std::int64_t bytes = 0;
+};
+
+/// Reads the `shots.json` manifest: either a JSON array of `{file, bodyId, bytes, moment}` objects or an object holding `"shots": [...]`.
+std::vector<ParsedShot> parseShotsManifest(const std::string& jsonText)
+{
+    std::vector<ParsedShot> out;
+    if (jsonText.empty()) return out;
+    try {
+        json::PooledParser parser;
+        simdjson::padded_string padded{jsonText};
+        auto doc = (*parser).iterate(padded);
+        const auto readArray = [&](simdjson::ondemand::array arr) {
+            for (auto elem : arr) {
+                ParsedShot s;
+                for (auto field : elem.get_object()) {
+                    const std::string_view key = json::keyOf(field);
+                    if (key == "file") s.file = json::toString(field.value());
+                    else if (key == "bodyId") s.bodyId = json::toString(field.value());
+                    else if (key == "bytes") s.bytes = field.value().get_int64();
+                    else if (key == "moment") s.moment = json::toString(field.value());
+                }
+                if (!s.file.empty() && !s.bodyId.empty()) out.push_back(std::move(s));
+            }
+        };
+        const auto type = doc.type().value();
+        if (type == simdjson::ondemand::json_type::array) {
+            readArray(doc.get_array());
+        } else if (type == simdjson::ondemand::json_type::object) {
+            for (auto field : doc.get_object())
+                if (json::keyOf(field) == "shots") readArray(field.value().get_array());
+        }
+    } catch (const simdjson::simdjson_error&) {
+        return {};
+    }
+    return out;
+}
+
 }  // namespace
 
 const Asker& askerOf(ContextRole role) { return *std::ranges::find(kAskers, role, &Asker::role); }
@@ -175,7 +219,7 @@ void ContextScope::offerParts(const fs::path& dir, std::string_view id)
         put(Mount::brief, "parts/" + p.ref.str() + ".json", p.manifest(), "local part contract and evidence");
 }
 
-ContextScope ContextScope::open(const fs::path& dir, const Plan* plan, ContextReader reader)
+ContextScope ContextScope::open(const fs::path& dir, const Plan* plan, ContextReader reader, const std::string& request)
 {
     ContextScope scope;
     scope.dir_ = dir;
@@ -188,19 +232,34 @@ ContextScope ContextScope::open(const fs::path& dir, const Plan* plan, ContextRe
         if (std::string text = record.text(kind, {}); !text.empty()) scope.put(mount, name, std::move(text), origin);
     };
     if (plan && !plan->task.empty()) scope.put(Mount::brief, "request.md", plan->task + "\n", "the request");
+    else if (!request.empty()) scope.put(Mount::brief, "request.md", request + "\n", "the request");
     whole(Mount::brief, artefact::designVision, "vision.md", "the design vision");
     whole(Mount::brief, artefact::designBrief, "brief.md", "the design brief");
     whole(Mount::brief, artefact::brief, "answers.json", "what the owner settled");
     whole(Mount::checks, artefact::projectChecks, "project-checks.json", "the checks of the whole product");
     whole(Mount::checks, artefact::validationReport, "validation-report.md", "what the last validation reported");
     whole(Mount::drive, artefact::drive, "drive.txt", "what driving the product showed");
+    whole(Mount::accepted, artefact::standalone, "standalone.html", "the standalone deliverable");
+    for (ParsedShot& shot : parseShotsManifest(record.text(artefact::shots, {}))) {
+        std::string key = std::string{mountOf(Mount::shots).path} + shot.file;
+        scope.shots_[std::move(key)] = {std::move(shot.file), std::move(shot.bodyId), std::move(shot.moment), shot.bytes};
+    }
     const std::string designBrief = record.text(artefact::designBrief, {});
     std::string obligations;
     for (const Obligation& one : obligationsOf(designBrief)) obligations += one.id + ": " + one.text + "\n";
     if (!obligations.empty()) scope.put(Mount::brief, "obligations.md", std::move(obligations), "the design brief's obligations");
     for (auto& [module, text] : designSections(record.text(artefact::design, {}))) scope.put(Mount::design, module + ".md", std::move(text), "the module design");
     if (std::string decisions = decisionsOf(designBrief); !decisions.empty()) scope.put(Mount::decisions, "plan.md", std::move(decisions), "what the plan review decided");
-    if (!plan) return scope;
+    if (!plan) {
+        if (scope.reader_.role == ContextRole::designer) {
+            const std::string kitId = kitOfDesign(designBrief, request, builtinKits());
+            if (const KitManifest* kit = builtinKits().find(kitId))
+                for (const SuppliedFile& file : suppliedFiles(*kit))
+                    if (const KitFile* kf = kit->file(file.path))
+                        scope.put(Mount::kit, file.path, kf->content, "supplied by " + kit->id.str());
+        }
+        return scope;
+    }
 
     scope.items_ = plan->items;
     const WorkItem* item = plan->find(mine);
@@ -352,6 +411,42 @@ Found ContextScope::missing(const ReadRequest& asked, const ProjectTexts& own) c
     return {out + "If it is none of these and your work needs it decided, " + route + ".\n", 0, 0, Answered::unrecorded};
 }
 
+std::optional<Found> ContextScope::answerShot(std::string_view path) const
+{
+    const std::string_view prefix = mountOf(Mount::shots).path;
+    if (path == "@shots" || path == prefix) {
+        if (shots_.empty()) return std::nullopt;
+        std::string list = "=== @shots/: recorded screenshots ===\n";
+        for (const auto& [shotPath, shot] : shots_) {
+            list += "- `" + shotPath + "`";
+            if (shot.bytes > 0) list += " (" + std::to_string(shot.bytes) + " bytes)";
+            if (!shot.moment.empty()) list += ": " + shot.moment;
+            list += "\n";
+        }
+        return Found{std::move(list), 0, 0, Answered::text};
+    }
+    const auto it = shots_.find(std::string{path});
+    if (it == shots_.end()) return std::nullopt;
+    const Entry probe{Mount::shots, it->first, {}, {}, {}};
+    if (const ContextRule* rule = ruleFor(probe)) {
+        const std::string reason = reasonFor(*rule, {});
+        return Found{"=== " + it->first + ": refused: " + reason + " If your work needs more, " + std::string{askerOf(reader_.role).route} + ". ===\n", 0, 0, Answered::denied};
+    }
+    if (!reader_.vision)
+        return Found{"=== " + it->first + ": this engine cannot see pictures (vision=0); read @drive/drive.txt for telemetry instead ===\n", 0, 0, Answered::text};
+    const Shot& shot = it->second;
+    const auto raw = readBody(dir_ / "store", shot.bodyId);
+    if (!raw)
+        return Found{"=== " + it->first + ": screenshot body '" + shot.bodyId + "' is missing from the run store ===\n", 0, 0, Answered::unrecorded};
+    std::string uri = encodeImageBytes(*raw, imageMimeOf(fs::path{shot.file}));
+    if (uri.empty())
+        return Found{"=== " + it->first + ": screenshot could not be encoded ===\n", 0, 0, Answered::unrecorded};
+    std::string label = "=== " + it->first + ": screenshot attached";
+    if (!shot.moment.empty()) label += " (" + shot.moment + ")";
+    label += " ===\n";
+    return Found{std::move(label), 0, 0, Answered::text, std::move(uri), shot.bodyId};
+}
+
 Found ContextScope::find(const ReadRequest& request, const ProjectTexts& own, std::size_t room) const
 {
     ReadRequest asked = request;
@@ -364,6 +459,7 @@ Found ContextScope::find(const ReadRequest& request, const ProjectTexts& own, st
         return {lines.text, lines.from, lines.to, Answered::text};
     }
     if (kits_ && isCatalogue(asked.path)) return {readCatalogue(*kits_, asked), 0, 0, Answered::text};
+    if (const auto shot = answerShot(asked.path)) return *shot;
     if (const auto entry = ofPass(asked.path)) return answer(asked, *entry, room);
     return missing(asked, own);
 }
@@ -397,6 +493,7 @@ std::string ContextScope::index(bool all) const
 {
     std::set<Mount> held;
     for (const auto& [path, entry] : entries_) held.insert(entry.mount);
+    if (!shots_.empty()) held.insert(Mount::shots);
     if (!items_.empty()) held.insert(Mount::drafts);
     if (kits_) held.insert(Mount::catalogue);
     std::string out;
@@ -405,6 +502,8 @@ std::string ContextScope::index(bool all) const
         std::set<std::string> names;
         for (const auto& [path, entry] : entries_)
             if (entry.mount == mount.mount) names.insert(path);
+        if (mount.mount == Mount::shots)
+            for (const auto& [path, shot] : shots_) names.insert(path);
         out += (mount.path.empty() ? std::string{"- "} : "- `" + std::string{mount.path} + "`: ") + std::string{mount.what} + (names.empty() ? "" : " (" + joined(names) + ")") + "\n";
     }
     return out;

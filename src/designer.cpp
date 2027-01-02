@@ -4,6 +4,7 @@
 #include "sub0squad/designer.hpp"
 
 #include "sub0squad/brief_amend.hpp"
+#include "sub0squad/context_policy.hpp"
 #include "sub0squad/design.hpp"
 #include "sub0squad/kit.hpp"
 #include "sub0squad/part_workflow.hpp"
@@ -13,6 +14,9 @@
 #include "sub0squad/event_channel.hpp"
 #include "sub0squad/run_store.hpp"
 #include "agent_impl.hpp"
+#include "ask_context.hpp"
+#include "context_desk.hpp"
+#include "context_scope.hpp"
 #include "model_calls.hpp"
 #include "file_util.hpp"
 
@@ -254,6 +258,9 @@ static int llmDesigner(const std::vector<std::string>& args)
     if (dir.empty() || request.empty()) { std::println(stderr, "llm-designer: --workflow-dir and --request are required"); return 64; }
     auto engine = EngineProfile::parse(jobArg(args, "engine"));
     if (!engine) { std::println(stderr, "llm-designer: {}", engine.error()); return 64; }
+    const auto context = ContextPolicy::fromArg(jobArg(args, "context"));
+    if (!context) { std::println(stderr, "llm-designer: {}", context.error()); return 64; }
+    const bool asksAll = context->everyRoleAsks();
     const DesignLimits limits;
     const bool sortClauses = std::ranges::find(args, "--directives") != args.end();
     std::vector<std::string> directives;
@@ -267,6 +274,12 @@ static int llmDesigner(const std::vector<std::string>& args)
     const auto replyLimit = [&](const std::vector<ChatMessage>& messages) { return longReplyBudget(*engine, messages, runCap, 12000).tokens; };
     const int timeoutSec = std::atoi(jobArg(args, "timeout", "3300").c_str());
     agent::ModelCalls model(dir, "designer");
+    const auto openDesk = [&]() -> std::optional<agent::ContextDesk> {
+        if (!asksAll) return std::nullopt;
+        auto scope = agent::ContextScope::open(dir, nullptr, {agent::ContextRole::designer, {}, 0, engine->vision}, request);
+        scope.offerCatalogue(builtinKits());
+        return agent::ContextDesk{std::move(scope), *model.store(), model.storeDir()};
+    };
     // A document the later steps build on: one cut off at its limit is not taken for a shorter one.
     const auto askWhole = [&](const std::vector<ChatMessage>& messages, const agent::ModelCall& call) {
         const int limit = replyLimit(messages);
@@ -323,14 +336,34 @@ static int llmDesigner(const std::vector<std::string>& args)
             ++calls;
             std::string ask = "# Request\n" + request + "\n" + kitFacts();
             if (round > 1) ask += "\n# Prior Brainstorm\n" + accumulated + "\n\n# Round " + std::to_string(round);
-            const std::vector<ChatMessage> msgs{{"system", renderPrompt(round == 1 ? "designer/ideate-diverge-system" : "designer/ideate-deepen-system", scoped)}, {"user", ask}};
+            auto ideateDesk = openDesk();
+            std::string ideateSys = renderPrompt(round == 1 ? "designer/ideate-diverge-system" : "designer/ideate-deepen-system", scoped);
+            if (ideateDesk) ideateSys += "\n" + agent::howToAsk(ideateDesk->scope());
+            std::vector<ChatMessage> msgs{{"system", std::move(ideateSys)}, {"user", ask}};
             if (!replyBudget(*engine, msgs, runCap, 2048).fits) {
                 std::println(stderr, "llm-designer: ideate round {} skipped to preserve context headroom for vision", round);
                 break;
             }
-            const int limit = std::min(replyLimit(msgs), roundShareTokens);
-            const auto reply = model.ask(*engine, msgs, {std::format("call/designer/ideate/r{}", round), std::format("designer ideate r{}", round), "designer",
-                                                         std::format("ideate-r{}", round), "designer", 1, calls, true}, limit, timeoutSec);
+            int limit = std::min(replyLimit(msgs), roundShareTokens);
+            const agent::ModelCall ideateCall{std::format("call/designer/ideate/r{}", round), std::format("designer ideate r{}", round), "designer",
+                                              std::format("ideate-r{}", round), "designer", 1, calls, true};
+            std::expected<ChatResult, std::string> reply;
+            if (ideateDesk) {
+                agent::ContextCall asked{.engine = *engine,
+                                         .call = ideateCall,
+                                         .timeoutSec = timeoutSec,
+                                         .limit = [&](const std::vector<ChatMessage>& m) { return std::min(replyLimit(m), roundShareTokens); },
+                                         .reply = 2048,
+                                         .then = "Now give your ideation notes.",
+                                         .answers = [](std::string_view text) {
+                                             return text.contains("# ") || text.contains("## ") || text.contains("CONVERGED") ||
+                                                    text.starts_with("- ") || text.contains("\n- ");
+                                         }};
+                reply = agent::askWithContext(model, &*ideateDesk, msgs, asked);
+                limit = asked.lastLimit;
+            } else {
+                reply = model.ask(*engine, msgs, ideateCall, limit, timeoutSec);
+            }
             if (!reply) { std::println(stderr, "llm-designer: ideate round {}: {}", round, reply.error()); return 2; }
             std::string text = reply->content;
             const bool truncated = !readReply(reply->finishReason, ReplyNeeds::unbroken).usable();
@@ -360,10 +393,27 @@ static int llmDesigner(const std::vector<std::string>& args)
             events::progress(calls, calls + 1, "synthesizing design vision");
             ++calls;
             if (accumulated.size() > maxAccumChars) accumulated = trimAtNewline(accumulated, maxAccumChars);
-            const std::vector<ChatMessage> synthMsgs{
-                {"system", visionSystem},
+            auto visionDesk = openDesk();
+            std::string synthSys = visionSystem;
+            if (visionDesk) synthSys += "\n" + agent::howToAsk(visionDesk->scope());
+            std::vector<ChatMessage> synthMsgs{
+                {"system", std::move(synthSys)},
                 {"user", visionHead + accumulated}};
-            const auto reply = askWhole(synthMsgs, {"call/designer/ideate/converge", "designer vision", "designer", "vision", "designer", 1, calls, true});
+            const agent::ModelCall visionCall{"call/designer/ideate/converge", "designer vision", "designer", "vision", "designer", 1, calls, true};
+            std::expected<ChatResult, std::string> reply;
+            if (visionDesk) {
+                agent::ContextCall asked{.engine = *engine,
+                                         .call = visionCall,
+                                         .timeoutSec = timeoutSec,
+                                         .limit = replyLimit,
+                                         .reply = 4096,
+                                         .then = "Now write the design vision.",
+                                         .answers = [](std::string_view text) { return text.contains("# ") || text.contains("## "); }};
+                reply = agent::askWithContext(model, &*visionDesk, synthMsgs, asked);
+                reply = wholeReply(std::move(reply), asked.lastLimit);
+            } else {
+                reply = askWhole(synthMsgs, visionCall);
+            }
             if (!reply) { std::println(stderr, "llm-designer: vision: {}", reply.error()); return 2; }
             vision = reply->content;
             (void)keepArtefact(dir, artefact::designVision, {}, vision + "\n", "designer", latestKey(dir, artefact::ideation));
@@ -376,11 +426,28 @@ static int llmDesigner(const std::vector<std::string>& args)
         frameUser += "\n# Available Kits\n" + kitPlanningIndex(builtinKits(), request) + "\n" + kitFacts();
         if (!vision.empty()) frameUser += "\n# Feature Vision\n" + vision + "\n";
         frameUser += "\nProduce the design brief (including ## Kit Selection).";
-        const std::vector<ChatMessage> frameMsgs{
-            {"system", renderPrompt("designer/frame-system", scoped)},
+        auto frameDesk = openDesk();
+        std::string frameSys = renderPrompt("designer/frame-system", scoped);
+        if (frameDesk) frameSys += "\n" + agent::howToAsk(frameDesk->scope());
+        std::vector<ChatMessage> frameMsgs{
+            {"system", std::move(frameSys)},
             {"user", frameUser}
         };
-        const auto reply = askWhole(frameMsgs, {"call/designer/a1/t" + std::to_string(calls), "designer frame", "designer", "app", "designer", 1, calls, true});
+        const agent::ModelCall frameCall{"call/designer/a1/t" + std::to_string(calls), "designer frame", "designer", "app", "designer", 1, calls, true};
+        std::expected<ChatResult, std::string> reply;
+        if (frameDesk) {
+            agent::ContextCall asked{.engine = *engine,
+                                     .call = frameCall,
+                                     .timeoutSec = timeoutSec,
+                                     .limit = replyLimit,
+                                     .reply = 4096,
+                                     .then = "Now produce the design brief.",
+                                     .answers = [](std::string_view text) { return text.contains("## ") || text.contains("# ") || text.contains("Kit:"); }};
+            reply = agent::askWithContext(model, &*frameDesk, frameMsgs, asked);
+            reply = wholeReply(std::move(reply), asked.lastLimit);
+        } else {
+            reply = askWhole(frameMsgs, frameCall);
+        }
         if (!reply) { std::println(stderr, "llm-designer: frame: {}", reply.error()); return 2; }
         brief = briefAlone(reply->content);
         (void)keepArtefact(dir, artefact::designBrief, {}, brief + "\n", "designer", vision.empty() ? std::string{} : latestKey(dir, artefact::designVision));
@@ -417,9 +484,26 @@ static int llmDesigner(const std::vector<std::string>& args)
             if (!problem.empty()) user += "\nYour last reply was refused: " + problem + "\nIt was:\n" + refused +
                                          "\nSend all of it again, changing only what the refusal names: every other section stays.\n";
             ++calls;
-            const std::vector<ChatMessage> msgs{{"system", renderPrompt("designer/system", {{"divideAt", std::to_string(limits.divideAt)}, {"wholeUnder", std::to_string(limits.wholeUnder())}})}, {"user", user}};
-            const agent::ModelCall call{"call/designer/a1/t" + std::to_string(calls), "designer " + parent.id, "designer", parent.id, "designer", 1, calls};
-            const auto reply = model.ask(*engine, msgs, call, replyLimit(msgs), timeoutSec);
+            auto divDesk = openDesk();
+            std::string divSys = renderPrompt("designer/system", {{"divideAt", std::to_string(limits.divideAt)}, {"wholeUnder", std::to_string(limits.wholeUnder())}});
+            if (divDesk) divSys += "\n" + agent::howToAsk(divDesk->scope());
+            std::vector<ChatMessage> msgs{{"system", std::move(divSys)}, {"user", user}};
+            agent::ModelCall call{"call/designer/a1/t" + std::to_string(calls), "designer " + parent.id, "designer", parent.id, "designer", 1, calls};
+            std::expected<ChatResult, std::string> reply;
+            if (divDesk) {
+                const std::string childHeading = "## " + parent.id + ".";
+                agent::ContextCall asked{.engine = *engine,
+                                         .call = call,
+                                         .timeoutSec = timeoutSec,
+                                         .limit = replyLimit,
+                                         .reply = 4096,
+                                         .then = "Now give the module division.",
+                                         .answers = [&](std::string_view text) { return text.contains(childHeading); }};
+                reply = agent::askWithContext(model, &*divDesk, msgs, asked);
+                call = std::move(asked.call);
+            } else {
+                reply = model.ask(*engine, msgs, call, replyLimit(msgs), timeoutSec);
+            }
             if (!reply) { std::println(stderr, "llm-designer: {}: {}", parent.id, reply.error()); return 2; }
             files::writeFile(dir / "designer" / std::format("call-{}.md", calls), reply->content + "\n");
             const std::string division = flattenedIds(reply->content, parent.id, known);   // a dotted short name is mended here, not asked again
@@ -585,9 +669,29 @@ static int llmDesigner(const std::vector<std::string>& args)
             pUser += "\n# Module Design (design.md)\n" + design + "\n";
             if (!unmade.empty()) pUser += "\n# Edits Not Made Last Round\n";
             for (const std::string& one : unmade) pUser += "- " + one + "\n";
-            const std::vector<ChatMessage> pMsgs{{"system", renderPrompt("designer/polish-system", scoped)}, {"user", pUser}};
-            const auto pReply = model.ask(*engine, pMsgs, {std::format("call/designer/polish/r{}", pr), std::format("designer polish r{}", pr), "designer",
-                                                           std::format("polish-r{}", pr), "designer", 1, calls}, replyLimit(pMsgs), timeoutSec);
+            auto polishDesk = openDesk();
+            std::string polishSys = renderPrompt("designer/polish-system", scoped);
+            if (polishDesk) polishSys += "\n" + agent::howToAsk(polishDesk->scope());
+            std::vector<ChatMessage> pMsgs{{"system", std::move(polishSys)}, {"user", pUser}};
+            const agent::ModelCall pCall{std::format("call/designer/polish/r{}", pr), std::format("designer polish r{}", pr), "designer",
+                                         std::format("polish-r{}", pr), "designer", 1, calls};
+            std::expected<ChatResult, std::string> pReply;
+            if (polishDesk) {
+                agent::ContextCall asked{.engine = *engine,
+                                         .call = pCall,
+                                         .timeoutSec = timeoutSec,
+                                         .limit = replyLimit,
+                                         .reply = 4096,
+                                         .then = "Now give your polish edits or NONE.",
+                                         .answers = [](std::string_view text) {
+                                             return text.contains("BRIEF |") || text.contains("REPLACE |") || text.contains("ADD |") ||
+                                                    text.starts_with("NONE") || text.starts_with("CONVERGED") ||
+                                                    text.contains("\nNONE") || text.contains("\nCONVERGED");
+                                         }};
+                pReply = agent::askWithContext(model, &*polishDesk, pMsgs, asked);
+            } else {
+                pReply = model.ask(*engine, pMsgs, pCall, replyLimit(pMsgs), timeoutSec);
+            }
             if (!pReply || pReply->content.empty() || !readReply(pReply->finishReason, ReplyNeeds::unbroken).usable()) break;   // an edit cut short would pass for a shorter one
             std::string reply = pReply->content;
             allReviews += (allReviews.empty() ? "" : "\n\n---\n\n") + reply + "\n";

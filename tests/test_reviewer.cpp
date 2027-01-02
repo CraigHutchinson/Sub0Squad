@@ -17,6 +17,7 @@
 #include "sub0squad/runner.hpp"
 #include "sub0squad/sandbox.hpp"
 #include "sub0squad/validator.hpp"
+#include "sub0squad/work_findings.hpp"
 #include "sub0platform/file.hpp"
 
 #include <cstdlib>
@@ -252,7 +253,7 @@ int main()
         const std::string finding = "VISUAL_VERDICT: fail\nVISUAL_FINDING | major | drive-empty.png | the message is shown, which is fine\n";
         const std::string limit = "engine_unavailable: claude reported an error: success You've hit your 5-hour limit \u00b7 resets 12:30am (Europe/London)";
         const auto validate = [&](const std::string& profile, const char* rounds) {
-            fs::remove(d / "validator" / "judged-shots");   // each is a run of its own: no earlier review of these pictures
+            fs::remove(d / "store" / "segments" / "findings-validation.ndjson");   // each is a run of its own: no earlier review of these pictures
             return sub0squad::runLlmValidator({"--workflow-dir", d.string(), "--request", "Write a calculator", "--engine", profile + ",ctx=65536", "--validation-rounds", rounds, "--repair-attempts", "6"});
         };
         {   // the review is asked again with the reason, and withdraws: nothing is unresolved (calc-haiku-10: "no repair is needed" was refused six times)
@@ -279,9 +280,9 @@ int main()
             CHECK(again.contains("# Findings In Dispute") && again.contains("the message is what the brief asks for") && again.contains("- drive-empty.png: ") && !again.contains("- drive.png: "));
             CHECK(slurp(d / "validation-report.md").contains("withdrew its findings"));
             CHECK(!fs::exists(d / "visual-findings.txt"));   // nothing rebutted is left for the enhancement
+            CHECK(sub0squad::openVisualFindings(d).empty());
             const std::string withdrawn = sub0squad::withdrawnSection(d);
             CHECK(withdrawn.contains("a tight margin") && withdrawn.contains("the message is what the brief asks for"));
-            fs::remove(d / "validator" / "withdrawn-findings");
         }
         {   // a review that stands by its findings: the engineer is told so, and a second answer without an edit ends the round; the next round's dispute clears it
             int reviews = 0, repairs = 0;
@@ -415,17 +416,18 @@ int main()
         const auto said = [](const char* lines) { return sub0squad::readVisualReview(lines, "stop"); };
         const auto lines = sub0squad::linesByShot(driven);
         CHECK(lines.size() == 5 && lines[1].shots.size() == 2 && lines[1].text.contains("40 x 40") && lines[2].text == "check a [o1]: PASS\n  did: press\n" && lines[4].shots.front() == "drive.png");
-        const fs::path file = d / "validator" / "judged-shots";
         const auto all = shots(driven);
         {
-            sub0squad::JudgedShots judged(file);
+            sub0squad::JudgedShots judged(d);
             CHECK_EQ(names(judged.unjudged(all)), std::string{",-a,-b,-view.dark,-view.narrow,"});
             judged.judge(all, said("VISUAL_VERDICT: fail\nVISUAL_FINDING | major | `drive-a.png` | clipped\nVISUAL_FINDING | minor | drive-b.png | tight\n"));
             CHECK(judged.unjudged(all).empty() && names(judged.found(all)) == "-a,-b,");   // a dispute takes in every finding, minor too
             const auto stands = judged.standing(all);
             CHECK(stands.judged && !stands.passed && stands.severityScore == 1 && stands.findings.contains("clipped") && stands.findings.contains("tight"));
+            CHECK(sub0squad::openVisualFindings(d).contains("clipped") && sub0squad::openVisualFindings(d).contains("tight"));
         }
-        sub0squad::JudgedShots later(file);   // the validation of the enhanced product
+        CHECK(!fs::exists(d / "validator" / "judged-shots") && fs::exists(d / "store" / "segments" / "findings-validation.ndjson"));
+        sub0squad::JudgedShots later(d);   // the validation of the enhanced product
         CHECK(later.unjudged(all).empty() && !later.standing(all).passed);
         CHECK_EQ(names(later.unjudged(shots(driven, "another rubric"))), names(all));
         CHECK_EQ(names(later.unjudged(shots(driven + "check c: PASS\n"))), std::string{});             // another journey's line is not about these
@@ -437,14 +439,16 @@ int main()
         CHECK_EQ(names(later.unjudged(mended)), std::string{"-a,"});
         later.judge(later.unjudged(mended), said("VISUAL_VERDICT: pass\n"));
         CHECK(later.standing(mended).passed && later.standing(mended).findings.contains("tight") && !later.standing(mended).findings.contains("clipped"));
+        CHECK(sub0squad::openVisualFindings(d).contains("tight") && !sub0squad::openVisualFindings(d).contains("clipped"));
         CHECK(!later.standing(all).passed && later.unjudged(all).empty());                              // put back as it was, it is as it was judged
         const std::string disputed = later.standing(all).findings;
         later.judge(later.found(all), said("VISUAL_VERDICT: pass\n"));                                  // withdrawn when it was disputed, the minor one with it
-        CHECK(later.standing(all).passed && later.standing(all).findings.empty());
-        // What a dispute withdraws is kept with why; what its review still says of a screenshot is not.
+        CHECK(later.standing(all).passed && later.standing(all).findings.empty() && sub0squad::openVisualFindings(d).empty());
+        // What a dispute withdraws is kept with why on `kValidationDesk`; what its review still says of a screenshot is not.
         CHECK(sub0squad::withdrawnSection(d).empty());
         sub0squad::keepWithdrawn(d, disputed, "- VISUAL_FINDING | minor | `drive-b.png` | tight still\n", "the brief asks for the clip");
         CHECK(sub0squad::withdrawnSection(d).contains("| clipped\nAnswered: the brief asks for the clip\n") && !sub0squad::withdrawnSection(d).contains("tight"));
+        CHECK(!fs::exists(d / "validator" / "withdrawn-findings"));
         // A finding that names no screenshot is about all it was said of, and is asked again of those left when one of them changes; so is a failure that names none.
         later.judge(all, said("VISUAL_VERDICT: fail\n"));
         CHECK(!later.standing(all).passed && names(later.found(all)) == names(all));

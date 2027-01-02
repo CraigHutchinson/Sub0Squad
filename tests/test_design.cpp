@@ -1,7 +1,12 @@
 // A module design (docs/sessions/design-first.md, D1): parsed from design.md, projected to its leaf modules in dependency order.
 #include "check.hpp"
+#include "fake_engine.hpp"
+#include "sub0platform/process.hpp"
 #include "sub0squad/brief_amend.hpp"
 #include "sub0squad/design.hpp"
+#include "sub0squad/kit.hpp"
+#include "sub0squad/run_artefacts.hpp"
+#include "sub0squad/supplied.hpp"
 #include <sub0canvas/blocks.hpp>
 #include <sub0canvas/markers.hpp>
 #include "sub0squad/plan_checks.hpp"
@@ -264,7 +269,68 @@ static void uncalled()
     CHECK(uncalledNewModules({{"app.bolts", {}}}, {}).empty());
 }
 
-int main()
+static void designerContextAsk(const std::string& exe)
+{
+    const KitManifest* webKit = builtinKits().find("web/app@1");
+    CHECK(webKit != nullptr);
+    if (!webKit) return;
+    const auto supplied = suppliedFiles(*webKit);
+    CHECK(!supplied.empty());
+    if (supplied.empty()) return;
+    const std::string kitFile = supplied.front().path;
+    const std::string division = "## app.calc\nProvides: calc(x)\nObservable: returns x\nCheck: unit tests\nSplit: write - small\n";
+
+    // Under context.ask=all, the designer is told how to ask, issues a READ for @kit/<file>, receives the kit file, and completes cleanly.
+    const std::filesystem::path dAll = makeTempDir("design-ctx-all");
+    {
+        fake::Engine engine({{"=== READ: @kit/" + kitFile + " ===\n"}, {division}});
+        engine.census = false;
+        const auto ran = sub0platform::runCaptured({.argv = {exe, "llm-designer", "--workflow-dir", dAll.string(), "--engine", engine.profile(32768),
+                                                             "--request", "a calculator web page", "--timeout", "30", "--context", "ask=all"}});
+        CHECK(ran && ran->status.exited() && ran->status.code == 0);
+        const auto reqs = engine.requests();
+        CHECK_EQ(reqs.size(), std::size_t{2});
+        if (reqs.size() == 2) {
+            CHECK(!reqs[0].messages.empty() && contains(reqs[0].messages.front().second, "=== READ:") && contains(reqs[0].messages.front().second, "@kit/"));
+            CHECK(contains(reqs[1].last(), "=== @kit/" + kitFile + ": read only, supplied by web/app@1 ===") && contains(reqs[1].last(), "Now give the module division."));
+        }
+        CHECK(contains(readArtefact(dAll, artefact::design, {}), "## app.calc"));
+    }
+    removeTree(dAll);
+
+    // Under context.ask=current (and when --context is omitted), prompts stay byte-identical and carry no READ instructions.
+    const std::filesystem::path dCur = makeTempDir("design-ctx-cur");
+    const std::filesystem::path dDef = makeTempDir("design-ctx-def");
+    std::vector<std::pair<std::string, std::string>> curMsgs, defMsgs;
+    {
+        fake::Engine engine({{division}});
+        engine.census = false;
+        const auto ran = sub0platform::runCaptured({.argv = {exe, "llm-designer", "--workflow-dir", dCur.string(), "--engine", engine.profile(32768),
+                                                             "--request", "a calculator web page", "--timeout", "30", "--context", "ask=current"}});
+        CHECK(ran && ran->status.exited() && ran->status.code == 0);
+        const auto reqs = engine.requests();
+        CHECK_EQ(reqs.size(), std::size_t{1});
+        if (reqs.size() == 1) {
+            curMsgs = reqs[0].messages;
+            CHECK(!curMsgs.empty() && !contains(curMsgs.front().second, "=== READ:"));
+        }
+    }
+    {
+        fake::Engine engine({{division}});
+        engine.census = false;
+        const auto ran = sub0platform::runCaptured({.argv = {exe, "llm-designer", "--workflow-dir", dDef.string(), "--engine", engine.profile(32768),
+                                                             "--request", "a calculator web page", "--timeout", "30"}});
+        CHECK(ran && ran->status.exited() && ran->status.code == 0);
+        const auto reqs = engine.requests();
+        CHECK_EQ(reqs.size(), std::size_t{1});
+        if (reqs.size() == 1) defMsgs = reqs[0].messages;
+    }
+    CHECK(curMsgs == defMsgs);
+    removeTree(dCur);
+    removeTree(dDef);
+}
+
+int main(int argc, char** argv)
 {
     {   // the brief is read with the harness's file names, not its author's (calc-haiku-9, calc-haiku-10: every card report named the contradiction)
         using namespace sub0squad;
@@ -407,5 +473,6 @@ int main()
             CHECK(checkPlanCoversDesign(plan, *p).empty());
         }
     }
+    if (argc >= 2) designerContextAsk(argv[1]);
     return finish();
 }

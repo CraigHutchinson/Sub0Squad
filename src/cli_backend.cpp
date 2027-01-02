@@ -894,7 +894,7 @@ int runCliAgent(const std::vector<std::string>& args)
                     task.currentFiles[file] = std::move(text);
                 }
                 if (!failure.empty()) {
-                    failure = fitText(failure, 12000);
+                    failure = fitText(failure, 12000, laysAll ? "@gate/" + item + ".txt" : "");
                     own += (draft.files.empty() || last.pass != attempt - 1 || said.pass == last.pass ? "\nYour last attempt failed its check:\n" : "\nThat draft is the best so far. It failed its check:\n") + failure + "\n";
                 }
                 const std::size_t room = promptTokens * kTokenChars, taken = task.promptText.size() + own.size();

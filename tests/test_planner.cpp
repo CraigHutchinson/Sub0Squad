@@ -28,6 +28,7 @@
 #include "sub0squad/recall.hpp"
 #include "sub0squad/run_record.hpp"
 #include "sub0squad/run_store.hpp"
+#include "sub0squad/work_findings.hpp"
 
 #include <atomic>
 #include <tuple>
@@ -1436,7 +1437,7 @@ Split: write
         CHECK(std::ranges::any_of(faults, [](const HarnessReportGroup& g) {
             return g.subject == "craft critique" && g.roles.contains("craft-critic") && !g.texts.empty() && g.texts.front().contains("the product was not critiqued");
         }));
-        recorded::put(d / "validator" / "withdrawn-findings", "- VISUAL_FINDING | minor | drive.png | faint\nAnswered: it meets the contrast rule\n\n");
+        CHECK(recordWithdrawnVisual(d, "- VISUAL_FINDING | minor | drive.png | faint", "it meets the contrast rule").has_value());
         std::string asked;   // the critic is told what a dispute withdrew, so it does not ask for it again
         fake::Engine engine([&](const fake::Request& r, int) -> fake::Reply { asked = r.all(); return {"POLISH_VERDICT: converged\n"}; });
         engine.census = false;

@@ -57,22 +57,50 @@ std::size_t wordsUsed(const KitManifest& kit, const std::string& lowercase)
     return static_cast<std::size_t>(std::ranges::count_if(kit.requestWords, [&](const std::string& word) { return names(lowercase, word); }));
 }
 
+/// How many of `kit`'s request words `lowercase` uses that are not already in `base`.
+std::size_t distinctiveWordsUsed(const KitManifest& kit, const KitManifest& base, const std::string& lowercase)
+{
+    return static_cast<std::size_t>(std::ranges::count_if(kit.requestWords, [&](const std::string& word) {
+        return names(lowercase, word) && std::ranges::find(base.requestWords, word) == base.requestWords.end();
+    }));
+}
+
 /// Whether `kit` is one of the three the platform wording above already sorts.
 bool isPlatformKit(const KitManifest& kit) { const std::string id = kit.id.str(); return id == "web/app@1" || id == "cpp/app@1" || id == "py/app@1"; }
 
-/// The other kit that the request names more plainly than any platform kit; nullptr when there is none. `language` is the family of the language the request
-/// names (`py`, `web`; empty: none that rules another out): a Python program with a window is no request for a kit of C++.
-const KitManifest* plainlyNamed(const KitCatalogue& kits, const std::string& lowercase, std::string_view language)
+/// The other kit that the request names more plainly than any platform kit, or a specialized kit in `basePlatform`'s own family when the request uses at least
+/// one of its distinctive words; nullptr when there is none. `language` is the family of the language the request names (`py`, `web`; empty: none that rules
+/// another out): a Python program with a window is no request for a kit of C++.
+const KitManifest* plainlyNamed(const KitCatalogue& kits, const std::string& lowercase, std::string_view language, const KitManifest* basePlatform)
 {
+    const bool asksForWebPage = has(lowercase, {"html", "browser", "website", "web page", "web app", "page", "game", "frontend"});
     const KitManifest* best = nullptr;
-    std::size_t most = 0, mostPlatform = 0;
+    const KitManifest* bestSameFamily = nullptr;
+    const KitManifest* bestKitAuthor = nullptr;
+    std::size_t most = 0, mostPlatform = 0, mostDistinctive = 0, bestSameFamilyUsed = 0, mostKitAuthor = 0;
     for (const KitManifest& kit : kits.all()) {
         const std::size_t used = wordsUsed(kit, lowercase);
-        if (isPlatformKit(kit)) mostPlatform = std::max(mostPlatform, used);
-        else if (!language.empty() && kit.id.family != language && (kit.id.family == "cpp" || kit.id.family == "py" || kit.id.family == "web")) continue;
-        else if (used > most) { most = used; best = &kit; }
+        if (isPlatformKit(kit)) { mostPlatform = std::max(mostPlatform, used); continue; }
+        if (kit.id.family == "kit") {
+            if (used > mostKitAuthor) { mostKitAuthor = used; bestKitAuthor = &kit; }
+            continue;
+        }
+        if (!language.empty() && kit.id.family != language && (kit.id.family == "cpp" || kit.id.family == "py" || kit.id.family == "web")) continue;
+        if (kit.id.str() == "web/library@1" && asksForWebPage) continue;
+        if (basePlatform && basePlatform->id.str() == "web/app@1" && kit.id.family == basePlatform->id.family) {
+            const std::size_t distinctive = distinctiveWordsUsed(kit, *basePlatform, lowercase);
+            if (distinctive > 0 && (distinctive > mostDistinctive || (distinctive == mostDistinctive && used > bestSameFamilyUsed))) {
+                mostDistinctive = distinctive;
+                bestSameFamilyUsed = used;
+                bestSameFamily = &kit;
+            }
+            continue;
+        }
+        if (used > most) { most = used; best = &kit; }
     }
-    return most > mostPlatform ? best : nullptr;
+    if (bestKitAuthor) return bestKitAuthor;
+    if (most > mostPlatform) return best;
+    return bestSameFamily;
 }
 }  // namespace
 
@@ -129,7 +157,8 @@ TriageResult triage(const std::string& original, const KitCatalogue& kits)
     const bool calc = asksOnlyForCalculator(t);
     r.projectType = python ? "py/app@1" : native ? "cpp/app@1" : web ? "web/app@1" : calc ? "cpp/app@1" : "unknown";
     r.reasons.push_back(python ? "mentions Python: the kit py/app@1 (standard library, unittest, a TAP runner, a text-frame capture)" : native ? "mentions a native or command-line program: the kit cpp/app@1 (CMake, sanitizers, test executables, a text-frame capture)" : web ? "mentions a web page or browser: the kit web/app@1 (static server, node test runner, fake DOM)" : calc ? "a calculator with no web wording: header-only C++ sandbox project" : "no known project type in the task text");
-    const KitManifest* other = calc ? nullptr : plainlyNamed(kits, t, browserWorded || has(t, {"web"}) ? "web" : python ? "py" : "");
+    const KitManifest* basePlatform = r.projectType == "unknown" ? nullptr : kits.find(r.projectType);
+    const KitManifest* other = calc ? nullptr : plainlyNamed(kits, t, browserWorded || has(t, {"web"}) ? "web" : python ? "py" : "", basePlatform);
     if (other) {
         r.projectType = other->id.str();
         r.reasons.back() = "the request uses the words of the kit " + other->id.str() + ": " + other->description;

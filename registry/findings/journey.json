@@ -1,0 +1,10 @@
+{
+  "schema": "finding-type-1", "name": "journey", "version": 1,
+  "subject": "journey",
+  "raisedBy": ["validator"],
+  "restsOn": ["card-line", "observed-values", "work"],
+  "holders": ["author", "contract-owner", "owner"],
+  "closedBy": ["journey-passed"],
+  "mayAmend": ["brief", "card"],
+  "shownAs": "finding/journey"
+}

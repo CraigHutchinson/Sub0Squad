@@ -114,6 +114,12 @@ Evaluate it for `3d/mesh@1` and `web/3d@1`. Settle first: its licence reads GPL-
 user-trust rules for external packages, and its release and maintenance state (only its repository page has been read, and its benchmarks are its own).
 It models solids and parts, not organic shapes.
 
+**Agent-owned kit selection with ranked suggestions & missing-kit escalation** (owner, 2027-01-02). Like a bug tracker surfacing similar threads before filing,
+`triage` should present ranked kit suggestions alongside the compact catalogue rather than locking in a single heuristic guess pre-`frame`. The designer agent
+makes the final choice (already partly live at `frame` via `# Available Kits` and `Kit: <id>`) and gains an explicit structured escape hatch
+(`Kit: new <family>/<name>` / `missing-kit`) to report that no installed kit fits and either raise an owner request or propose authoring/extending a kit via
+`kit/designer@1`.
+
 ## Later
 
 - **Polish, ideation & enhancement prompt patterns (owner, 2026-12-26; [issue #16](https://github.com/CraigHutchinson/Sub0Squad/issues/16)):** Phases 1–3 of [polish-enhancement-cycle-design.md](../sessions/polish-enhancement-cycle-design.md) landed in `28b474dc` (decoupled `--polish none|standard|high|max`, Layer 4 active fresh-context craft critic with kit craft rubrics and `REBUILD PERMITTED`, persisted `minor` visual findings, multi-frame `burst` contact sheets + `goto` multi-stage journeys, and 3D `craft` telemetry). Next: a paired A/B `enhance` proof on Emberwake (the Lylat Wars runs used the brief it replaced, so none of them is a baseline).

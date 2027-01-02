@@ -1,0 +1,10 @@
+{
+  "schema": "finding-type-1", "name": "system-test", "version": 1,
+  "subject": "test-id",
+  "raisedBy": ["validator"],
+  "restsOn": ["card-line", "observed-values", "work"],
+  "holders": ["author", "contract-owner", "owner"],
+  "closedBy": ["test-passed"],
+  "mayAmend": ["test", "brief"],
+  "shownAs": "finding/system-test"
+}

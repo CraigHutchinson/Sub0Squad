@@ -1,0 +1,10 @@
+{
+  "schema": "finding-type-1", "name": "harness", "version": 1,
+  "subject": "harness-fault",
+  "raisedBy": ["harness", "validator"],
+  "restsOn": ["observed-values"],
+  "holders": ["owner"],
+  "closedBy": ["harness-cleared"],
+  "mayAmend": ["card"],
+  "shownAs": "finding/harness"
+}

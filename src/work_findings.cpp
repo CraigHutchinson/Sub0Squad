@@ -1,6 +1,7 @@
 #include "sub0squad/work_findings.hpp"
 
 #include "json_util.hpp"
+#include "sub0canvas/content_id.hpp"
 #include "sub0squad/finding_desk.hpp"
 #include "sub0squad/last_verdict.hpp"
 #include "sub0squad/machine_paths.hpp"
@@ -12,10 +13,12 @@
 #include "sub0squad/workflow_jobs.hpp"
 
 #include <algorithm>
+#include <cctype>
 #include <cstdlib>
 #include <format>
 #include <optional>
 #include <set>
+#include <sstream>
 #include <utility>
 #include <vector>
 
@@ -100,6 +103,13 @@ const TestsStanding& WorkStanding::of(std::string_view node) const
     return at == tests.end() ? none : at->second;
 }
 
+const RefusalStanding& WorkStanding::refusalsOf(std::string_view node) const
+{
+    static const RefusalStanding none;
+    const auto at = refusals.find(node);
+    return at == refusals.end() ? none : at->second;
+}
+
 WorkStanding tellWork(const WorkflowRecord& workflow, std::span<const JournalRecord> journal)
 {
     WorkStanding out;
@@ -126,7 +136,58 @@ WorkStanding tellWork(const WorkflowRecord& workflow, std::span<const JournalRec
         const FindingEntry* kept = desk->entryOf(cause);
         return kept ? *kept : entry;
     };
-    out.tests = replayFindings(*history, findingTypes(), telling).tests;
+    FindingReplay replayed = replayFindings(*history, findingTypes(), telling);
+    if (desk) {
+        for (const auto& [node, epoch] : replayed.restartEpochs) {
+            const std::string factKey = "refusal/restarted/" + node;
+            const std::string factVal = std::to_string(epoch);
+            if (const auto had = desk->session().facts.find(factKey); had == desk->session().facts.end() || had->second != factVal)
+                if (const auto noted = desk->note(factKey, factVal); !noted && out.problem.empty()) out.problem = noted.error();
+        }
+    }
+    out.tests = std::move(replayed.tests);
+    out.refusals = std::move(replayed.refusals);
+    return out;
+}
+
+RefusalStanding refusalStandingOf(const fs::path& workflowDir, std::string_view node)
+{
+    RefusalStanding out;
+    if (workflowDir.empty() || node.empty()) return out;
+    const auto desk = FindingDesk::read(workflowDir, kWorkDesk);
+    if (!desk) return out;
+    int restartEpoch = 0;
+    if (const auto it = desk->session().facts.find("refusal/restarted/" + std::string{node}); it != desk->session().facts.end())
+        restartEpoch = std::atoi(it->second.c_str());
+    for (const FindingRecord& rec : desk->all()) {
+        if (rec.type != "refusal" || rec.history.empty() || rec.first().by.node != node) continue;
+        std::size_t start = 0;
+        for (std::size_t i = 0; i < rec.history.size(); ++i)
+            if (!rec.history[i].refusal && rec.history[i].entry.event == FindingEvent::withdraw && rec.history[i].entry.closing == kNotTaken) start = i + 1;
+        for (std::size_t i = start; i < rec.history.size(); ++i) {
+            const ToldEntry& told = rec.history[i];
+            if (told.refusal) continue;
+            const FindingEntry& e = told.entry;
+            std::string rule, res;
+            int pass = 0, epoch = 0;
+            for (const std::string& ev : e.evidence) {
+                const std::string_view sv{ev};
+                if (sv.starts_with("refusal:rule=")) rule = std::string{sv.substr(13)};
+                else if (sv.starts_with("refusal:pass=")) pass = std::atoi(ev.c_str() + 13);
+                else if (sv.starts_with("refusal:res=")) res = std::string{sv.substr(12)};
+                else if (sv.starts_with("refusal:epoch=")) epoch = std::atoi(ev.c_str() + 14);
+            }
+            if (rule.empty() || pass <= 0 || epoch < restartEpoch) continue;
+            if (e.event == FindingEvent::handOff && e.to == Actor{"owner", ""}) {
+                ++out.asked[{rule, pass}];
+                out.open.insert({rule, pass});
+            } else if ((e.event == FindingEvent::rule || e.event == FindingEvent::check || e.event == FindingEvent::giveBack) && e.by == Actor{"owner", ""}) {
+                out.open.erase({rule, pass});
+                if (!res.empty()) out.resolution[{rule, pass}] = res;
+                if (res == "uphold") out.upheld.insert(rule);
+            }
+        }
+    }
     return out;
 }
 
@@ -272,7 +333,8 @@ std::expected<void, std::string> recordSettledReview(const fs::path& workflowDir
         answered.by = author;
         answered.text = std::format("pass {} revised the work", settlement.pass);
         answered.evidence = {passTag};
-        (void)desk->tell(fid, std::format("{}/answer/{}", causePrefix, fid), std::move(answered));
+        if (const auto refusal = desk->tell(fid, std::format("{}/answer/{}", causePrefix, fid), std::move(answered)))
+            return std::unexpected(std::format("could not answer review finding '{}': {}", fid, refusal->why));
     }
 
     const auto raiseOne = [&](const std::string& stepKind, const Finding& f, Disposition disp) -> std::expected<std::string, std::string> {
@@ -301,7 +363,8 @@ std::expected<void, std::string> recordSettledReview(const fs::path& workflowDir
         hand.text = "taken";
         hand.evidence = {passTag};
         hand.grounds = grounds;
-        (void)desk->tell(*id, std::format("{}/take/{}", causePrefix, fp), std::move(hand));
+        if (const auto refusal = desk->tell(*id, std::format("{}/take/{}", causePrefix, fp), std::move(hand)); refusal && refusal->invariant == 0)
+            return std::unexpected(std::format("could not hand off review finding '{}': {}", *id, refusal->why));
     }
     for (const Finding& f : settlement.registered) {
         if (const auto id = raiseOne("register", f, Disposition::registered); !id) return std::unexpected(id.error());
@@ -320,7 +383,8 @@ std::expected<void, std::string> recordSettledReview(const fs::path& workflowDir
         hand.text = "ask-parent";
         hand.evidence = {passTag};
         hand.grounds = grounds;
-        (void)desk->tell(*id, std::format("{}/ask-parent/{}", causePrefix, fp), std::move(hand));
+        if (const auto refusal = desk->tell(*id, std::format("{}/ask-parent/{}", causePrefix, fp), std::move(hand)); refusal && refusal->invariant == 0)
+            return std::unexpected(std::format("could not hand off review finding '{}': {}", *id, refusal->why));
     }
     for (const Finding& f : settlement.overturned) {
         const std::string fp = fingerprintFor(f);
@@ -337,7 +401,8 @@ std::expected<void, std::string> recordSettledReview(const fs::path& workflowDir
             drop.text = overturnedBefore ? "already overturned by an earlier arbitration" : "overturned by the arbitrator";
             drop.evidence = {passTag};
             drop.grounds = grounds;
-            (void)desk->tell(*id, std::format("{}/overturned/{}", causePrefix, fp), std::move(drop));
+            if (const auto refusal = desk->tell(*id, std::format("{}/overturned/{}", causePrefix, fp), std::move(drop)))
+                return std::unexpected(std::format("could not withdraw overturned finding '{}': {}", *id, refusal->why));
         }
     }
     for (const Finding& f : settlement.ruled) {
@@ -352,7 +417,8 @@ std::expected<void, std::string> recordSettledReview(const fs::path& workflowDir
             drop.text = "settled by a judge between the card and the tests";
             drop.evidence = {passTag};
             drop.grounds = grounds;
-            (void)desk->tell(*id, std::format("{}/ruled/{}", causePrefix, fp), std::move(drop));
+            if (const auto refusal = desk->tell(*id, std::format("{}/ruled/{}", causePrefix, fp), std::move(drop)))
+                return std::unexpected(std::format("could not withdraw ruled finding '{}': {}", *id, refusal->why));
         }
     }
 
@@ -393,7 +459,8 @@ std::expected<void, std::string> withdrawSettledReviews(const fs::path& workflow
         drop.closing = std::string{kNotTaken};
         drop.text = "the node is retried";
         drop.evidence = {std::format("retry/{}/e{}", node, epoch)};
-        (void)desk->tell(fid, std::format("{}/e{}/withdraw/{}", node, epoch, fid), std::move(drop));
+        if (const auto refusal = desk->tell(fid, std::format("{}/e{}/withdraw/{}", node, epoch, fid), std::move(drop)))
+            return std::unexpected(std::format("could not withdraw review finding '{}': {}", fid, refusal->why));
     }
     if (const auto noted = desk->note("epoch/" + std::string{node}, std::to_string(epoch + 1)); !noted) return std::unexpected(noted.error());
     return {};
@@ -444,6 +511,554 @@ std::optional<Review> settledReviewOf(const fs::path& workflowDir, std::string_v
     if (out.findings.size() > kMaxSettledFindings) out.findings.resize(kMaxSettledFindings);
     out.verdict = out.findings.empty() ? "accept" : "revise";
     return out;
+}
+
+namespace {
+
+constexpr std::string_view kVisualJudgedKeysFact = "visual/judged-keys";
+constexpr std::string_view kVisualLatestFilePrefix = "visual/latest-file/";
+constexpr std::string_view kVisualBatchFact = "visual/batch";
+constexpr std::string_view kVisualLastDigestFact = "visual/last-digest";
+constexpr std::string_view kValidationJudgedChecksFact = "validation/judged-checks";
+constexpr std::string_view kValidationRefusedEditsFact = "validation/refused-edits";
+
+std::expected<FindingDesk, std::string> openValidationDesk(const fs::path& workflowDir)
+{
+    auto desk = FindingDesk::open(workflowDir, kValidationDesk);
+    if (!desk) return std::unexpected(desk.error());
+    if (!desk->session().isOpen())
+        if (const auto begun = desk->begin({}); !begun) return std::unexpected(begun.error());
+    return desk;
+}
+
+std::expected<void, std::string> noteIfChanged(FindingDesk& desk, const std::string& key, std::string value)
+{
+    if (const auto had = desk.session().facts.find(key); had != desk.session().facts.end() && had->second == value) return {};
+    return desk.note(key, std::move(value));
+}
+
+bool isMinorVisualLine(std::string_view line)
+{
+    const auto first = line.find('|');
+    if (first == std::string_view::npos) return false;
+    const auto second = line.find('|', first + 1);
+    std::string_view field = line.substr(first + 1, second == std::string_view::npos ? std::string_view::npos : second - first - 1);
+    const auto from = field.find_first_not_of(" \t\r`*<>");
+    if (from == std::string_view::npos) return false;
+    field = field.substr(from, field.find_last_not_of(" \t\r`*<>") - from + 1);
+    std::string lowered;
+    lowered.reserve(field.size());
+    for (const char c : field) lowered += static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    return lowered == "minor";
+}
+
+std::set<std::string> unmetVisualShots(const FindingRecord& rec)
+{
+    std::set<std::string> out;
+    for (const Mark& mark : rec.subjects) {
+        if (mark.kind != MarkKind::shot || mark.value.starts_with("dispute/")) continue;
+        if (rec.shownMet.contains(toString(mark))) continue;
+        const auto hash = mark.value.find('#');
+        out.insert(hash == std::string::npos ? mark.value : mark.value.substr(0, hash));
+    }
+    return out;
+}
+
+bool raisedInBatch(const FindingRecord& rec, std::string_view batchTag)
+{
+    for (auto it = rec.history.rbegin(); it != rec.history.rend(); ++it) {
+        if (it->refusal || it->entry.event != FindingEvent::raise) continue;
+        return std::ranges::contains(it->entry.evidence, batchTag);
+    }
+    return false;
+}
+
+std::string visualBatchDigest(std::span<const ShotRef> sent, std::span<const VisualShotRecord> findings)
+{
+    std::vector<std::pair<std::string, std::string>> sortedSent;
+    sortedSent.reserve(sent.size());
+    for (const ShotRef& s : sent) sortedSent.emplace_back(s.file, s.key);
+    std::ranges::sort(sortedSent);
+    std::string raw;
+    for (const auto& [file, key] : sortedSent) raw += "S:" + file + "\t" + key + "\n";
+    for (const VisualShotRecord& f : findings) {
+        if (f.finding.empty() || f.shots.empty()) continue;
+        raw += "F:";
+        for (const std::string& k : f.shots) raw += k + ",";
+        raw += "\t" + f.finding + "\n";
+    }
+    return sub0canvas::contentId(raw);
+}
+
+std::set<std::string> splitCsv(std::string_view text)
+{
+    std::set<std::string> out;
+    std::istringstream in{std::string{text}};
+    for (std::string part; std::getline(in, part, ',');)
+        if (!part.empty()) out.insert(std::move(part));
+    return out;
+}
+
+std::string joinCsv(const std::set<std::string>& items)
+{
+    std::string out;
+    for (const std::string& item : items) {
+        if (!out.empty()) out += ',';
+        out += item;
+    }
+    return out;
+}
+
+}  // namespace
+
+std::expected<void, std::string> recordVisualJudgement(const fs::path& workflowDir, std::span<const ShotRef> sent,
+                                                       std::span<const VisualShotRecord> findings)
+{
+    if (workflowDir.empty() || sent.empty()) return {};
+    auto desk = openValidationDesk(workflowDir);
+    if (!desk) return std::unexpected(desk.error());
+
+    const std::string digest = visualBatchDigest(sent, findings);
+    if (const auto last = desk->session().facts.find(std::string{kVisualLastDigestFact}); last != desk->session().facts.end() && last->second == digest) return {};
+
+    int prevBatch = 0;
+    if (const auto it = desk->session().facts.find(std::string{kVisualBatchFact}); it != desk->session().facts.end()) prevBatch = std::atoi(it->second.c_str());
+    const int batch = prevBatch + 1;
+    const std::string batchTag = std::format("visual:batch={}", batch);
+    const Grounds grounds{{"work", {std::format("b{}", batch), ""}}};
+
+    std::set<std::string> sentKeys;
+    for (const ShotRef& s : sent) sentKeys.insert(s.key);
+
+    // Step 1: close any open visual finding whose unmet shot keys overlap `sentKeys` (skipping findings raised by this batch on crash-restart).
+    struct ToClose { std::string fid, shotKey, subject; };
+    std::vector<ToClose> toClose;
+    for (const FindingRecord& rec : desk->all()) {
+        if (rec.type != "visual" || !isOpen(rec) || raisedInBatch(rec, batchTag)) continue;
+        for (const Mark& mark : rec.subjects) {
+            if (mark.kind != MarkKind::shot || mark.value.starts_with("dispute/")) continue;
+            if (rec.shownMet.contains(toString(mark))) continue;
+            const auto hash = mark.value.find('#');
+            const std::string shotKey = hash == std::string::npos ? mark.value : mark.value.substr(0, hash);
+            if (sentKeys.contains(shotKey)) toClose.push_back({rec.id, shotKey, toString(mark)});
+        }
+    }
+    for (const ToClose& c : toClose) {
+        FindingEntry closeEntry;
+        closeEntry.event = FindingEvent::close;
+        closeEntry.by = Actor{"visual-reviewer", ""};
+        closeEntry.text = "screenshot re-judged";
+        closeEntry.closing = "shot-passed";
+        closeEntry.subject = c.subject;
+        closeEntry.evidence = {batchTag};
+        closeEntry.grounds = grounds;
+        if (const auto refusal = desk->tell(c.fid, std::format("visual/b{}/close/{}/{}", batch, c.fid, c.shotKey), std::move(closeEntry)))
+            return std::unexpected(std::format("could not close visual finding '{}': {}", c.fid, refusal->why));
+    }
+
+    // Step 2: raise each new visual finding for this batch.
+    for (const VisualShotRecord& f : findings) {
+        if (f.finding.empty() || f.shots.empty()) continue;
+        const std::string shotCsv = joinCsv(f.shots);
+        const std::string findingHash = sub0canvas::contentId(shotCsv + "\n" + f.finding);
+        FindingEntry entry;
+        entry.by = Actor{"visual-reviewer", ""};
+        entry.text = f.finding;
+        entry.disposition = isMinorVisualLine(f.finding) ? Disposition::registered : Disposition::now;
+        for (const std::string& shotKey : f.shots) entry.marks.push_back({MarkKind::shot, shotKey + "#" + findingHash});
+        entry.evidence = {batchTag};
+        entry.grounds = grounds;
+        if (const auto id = desk->raise(std::format("visual/b{}/raise/{}", batch, findingHash), std::move(entry)); !id) return std::unexpected(id.error());
+    }
+
+    // Step 3: update session facts last so any mid-batch crash restarts with the exact same `batch`.
+    std::set<std::string> judgedKeys;
+    if (const auto it = desk->session().facts.find(std::string{kVisualJudgedKeysFact}); it != desk->session().facts.end()) judgedKeys = splitCsv(it->second);
+    judgedKeys.insert(sentKeys.begin(), sentKeys.end());
+    if (const auto ok = noteIfChanged(*desk, std::string{kVisualJudgedKeysFact}, joinCsv(judgedKeys)); !ok) return std::unexpected(ok.error());
+    for (const ShotRef& s : sent)
+        if (!s.file.empty())
+            if (const auto ok = noteIfChanged(*desk, std::string{kVisualLatestFilePrefix} + s.file, s.key); !ok) return std::unexpected(ok.error());
+    if (const auto ok = noteIfChanged(*desk, std::string{kVisualLastDigestFact}, digest); !ok) return std::unexpected(ok.error());
+    if (const auto ok = noteIfChanged(*desk, std::string{kVisualBatchFact}, std::to_string(batch)); !ok) return std::unexpected(ok.error());
+    return {};
+}
+
+std::vector<VisualShotRecord> loadVisualJudgements(const fs::path& workflowDir)
+{
+    std::vector<VisualShotRecord> out;
+    if (workflowDir.empty()) return out;
+    const auto desk = FindingDesk::read(workflowDir, kValidationDesk);
+    if (!desk) return out;
+    if (const auto it = desk->session().facts.find(std::string{kVisualJudgedKeysFact}); it != desk->session().facts.end())
+        for (const std::string& key : splitCsv(it->second)) out.push_back({{key}, {}});
+    for (const FindingRecord& rec : desk->all()) {
+        if (rec.type != "visual" || !isOpen(rec) || rec.history.empty()) continue;
+        std::set<std::string> shots = unmetVisualShots(rec);
+        if (!shots.empty()) out.push_back({std::move(shots), rec.first().text});
+    }
+    return out;
+}
+
+std::expected<void, std::string> recordWithdrawnVisual(const fs::path& workflowDir, std::string_view line, std::string_view reason)
+{
+    if (workflowDir.empty() || line.empty()) return {};
+    auto desk = openValidationDesk(workflowDir);
+    if (!desk) return std::unexpected(desk.error());
+
+    const std::string cleanReason = reason.empty() ? std::string{"withdrawn on dispute"} : std::string{reason};
+    const std::string keyId = sub0canvas::contentId(std::string{line} + "\n" + cleanReason);
+    const std::string prefix = "visual/withdraw/" + keyId;
+    const Grounds grounds{{"work", {"dispute:" + keyId, ""}}};
+
+    FindingEntry raiseEntry;
+    raiseEntry.by = Actor{"visual-reviewer", ""};
+    raiseEntry.text = std::string{line};
+    raiseEntry.disposition = Disposition::now;
+    raiseEntry.marks = {{MarkKind::shot, "dispute/" + keyId}};
+    raiseEntry.evidence = {"visual:withdrawn"};
+    raiseEntry.grounds = grounds;
+    const auto fid = desk->raise(prefix + "/raise", std::move(raiseEntry));
+    if (!fid) return std::unexpected(fid.error());
+
+    FindingEntry hand;
+    hand.event = FindingEvent::handOff;
+    hand.by = Actor{"harness", ""};
+    hand.to = Actor{"author", ""};
+    hand.text = "disputed";
+    hand.evidence = {"visual:withdrawn"};
+    hand.grounds = grounds;
+    if (const auto refusal = desk->tell(*fid, prefix + "/handOff", std::move(hand)))
+        return std::unexpected(std::format("could not hand off disputed visual finding '{}': {}", *fid, refusal->why));
+
+    FindingEntry ret;
+    ret.event = FindingEvent::giveBack;
+    ret.by = Actor{"author", ""};
+    ret.text = cleanReason;
+    ret.evidence = {"visual:withdrawn"};
+    ret.grounds = grounds;
+    if (const auto refusal = desk->tell(*fid, prefix + "/giveBack", std::move(ret)))
+        return std::unexpected(std::format("could not return disputed visual finding '{}': {}", *fid, refusal->why));
+
+    FindingEntry drop;
+    drop.event = FindingEvent::withdraw;
+    drop.by = Actor{"visual-reviewer", ""};
+    drop.text = cleanReason;
+    drop.evidence = {"visual:withdrawn"};
+    drop.grounds = grounds;
+    if (const auto refusal = desk->tell(*fid, prefix + "/withdraw", std::move(drop)))
+        return std::unexpected(std::format("could not withdraw disputed visual finding '{}': {}", *fid, refusal->why));
+    return {};
+}
+
+std::vector<WithdrawnVisual> withdrawnVisualFindings(const fs::path& workflowDir)
+{
+    std::vector<WithdrawnVisual> out;
+    if (workflowDir.empty()) return out;
+    const auto desk = FindingDesk::read(workflowDir, kValidationDesk);
+    if (!desk) return out;
+    for (const FindingRecord& rec : desk->all()) {
+        if (rec.type != "visual" || rec.state != sub0canvas::ItemState::dropped || rec.history.empty()) continue;
+        for (auto it = rec.history.rbegin(); it != rec.history.rend(); ++it) {
+            if (!it->refusal && it->entry.event == FindingEvent::withdraw && it->entry.by.role == "visual-reviewer") {
+                out.push_back({rec.first().text, it->entry.text});
+                break;
+            }
+        }
+    }
+    return out;
+}
+
+std::string openVisualFindings(const fs::path& workflowDir)
+{
+    if (workflowDir.empty()) return {};
+    const auto desk = FindingDesk::read(workflowDir, kValidationDesk);
+    if (!desk) return {};
+    std::set<std::string> activeKeys;
+    for (const auto& [k, v] : desk->session().facts)
+        if (std::string_view{k}.starts_with(kVisualLatestFilePrefix) && !v.empty()) activeKeys.insert(v);
+    std::string out;
+    std::set<std::string> seen;
+    for (const FindingRecord& rec : desk->all()) {
+        if (rec.type != "visual" || !isOpen(rec) || rec.history.empty()) continue;
+        const std::set<std::string> shots = unmetVisualShots(rec);
+        if (shots.empty()) continue;
+        if (!activeKeys.empty() && !std::ranges::includes(activeKeys, shots)) continue;
+        if (seen.insert(rec.first().text).second) out += rec.first().text + "\n";
+    }
+    return out;
+}
+
+namespace {
+
+std::size_t raiseCount(const FindingRecord& rec)
+{
+    return static_cast<std::size_t>(std::ranges::count_if(rec.history, [](const ToldEntry& t) {
+        return !t.refusal && t.entry.event == FindingEvent::raise;
+    }));
+}
+
+std::string_view latestRaiseText(const FindingRecord& rec)
+{
+    for (auto it = rec.history.rbegin(); it != rec.history.rend(); ++it)
+        if (!it->refusal && it->entry.event == FindingEvent::raise) return it->entry.text;
+    return {};
+}
+
+const FindingRecord* findBySubject(const FindingDesk& desk, std::string_view typeName, const Mark& mark)
+{
+    for (const FindingRecord& rec : desk.all())
+        if (rec.type == typeName && std::ranges::contains(rec.subjects, mark)) return &rec;
+    return nullptr;
+}
+
+}  // namespace
+
+std::expected<std::string, std::string> recordValidationIssue(const fs::path& workflowDir, ValidationIssueKind kind,
+                                                              std::string_view subject, std::string_view summary, int round,
+                                                              std::string_view evidenceKey)
+{
+    if (workflowDir.empty() || subject.empty()) return std::string{};
+    auto desk = openValidationDesk(workflowDir);
+    if (!desk) return std::unexpected(desk.error());
+
+    const bool sys = kind == ValidationIssueKind::systemTest;
+    const std::string_view typeName = sys ? "system-test" : "journey";
+    const Mark mark{sys ? MarkKind::testId : MarkKind::journey, std::string{subject}};
+    const std::string text = summary.empty() ? std::string{subject} : std::string{summary};
+    const FindingRecord* existing = findBySubject(*desk, typeName, mark);
+    if (existing && isOpen(*existing) && latestRaiseText(*existing) == text) return existing->id;
+
+    const std::size_t cycle = existing ? raiseCount(*existing) : 0;
+    const std::string ev = evidenceKey.empty() ? std::format("validation/r{}", round) : std::string{evidenceKey};
+    const std::string subjectHash = sub0canvas::contentId(subject);
+    FindingEntry entry;
+    entry.by = Actor{"validator", ""};
+    entry.text = text;
+    entry.disposition = Disposition::now;
+    entry.marks = {mark};
+    entry.evidence = {ev};
+    entry.grounds = {
+        {"observed-values/" + std::string{subject}, {"open:" + sub0canvas::contentId(text), ""}},
+        {"work", {std::format("r{}:c{}", round, cycle), ""}},
+    };
+    return desk->raise(std::format("val/r{}/raise/{}/{}/c{}", round, sys ? "sys" : "journey", subjectHash, cycle), std::move(entry));
+}
+
+std::expected<void, std::string> closeValidationIssue(const fs::path& workflowDir, ValidationIssueKind kind,
+                                                      std::string_view subject, std::string_view detail, int round,
+                                                      std::string_view evidenceKey)
+{
+    if (workflowDir.empty() || subject.empty()) return {};
+    const fs::path segment = RunStoreWriter::segmentPath(workflowDir / "store", "findings-" + std::string{kValidationDesk});
+    if (std::error_code ec; !fs::exists(segment, ec)) return {};
+    auto desk = openValidationDesk(workflowDir);
+    if (!desk) return std::unexpected(desk.error());
+
+    const bool sys = kind == ValidationIssueKind::systemTest;
+    const std::string_view typeName = sys ? "system-test" : "journey";
+    const Mark mark{sys ? MarkKind::testId : MarkKind::journey, std::string{subject}};
+    const std::string ev = evidenceKey.empty() ? std::format("validation/r{}", round) : std::string{evidenceKey};
+    const std::string subjectStr = toString(mark);
+    const std::string subjectHash = sub0canvas::contentId(subject);
+    struct Target { std::string fid; std::size_t raises = 0; };
+    std::vector<Target> targets;
+    for (const FindingRecord& rec : desk->all())
+        if (rec.type == typeName && isOpen(rec) && std::ranges::contains(rec.subjects, mark)) targets.push_back({rec.id, raiseCount(rec)});
+    for (const Target& t : targets) {
+        FindingEntry closeEntry;
+        closeEntry.event = FindingEvent::close;
+        closeEntry.by = sys ? Actor{"gate", "validator"} : Actor{"validator", ""};
+        closeEntry.text = detail.empty() ? std::string{"passed"} : std::string{detail};
+        closeEntry.closing = sys ? "test-passed" : "journey-passed";
+        closeEntry.subject = subjectStr;
+        closeEntry.evidence = {ev};
+        closeEntry.grounds = {
+            {"observed-values/" + std::string{subject}, {"closed:" + sub0canvas::contentId("passed"), ""}},
+            {"work", {std::format("r{}:c{}", round, t.raises), ""}},
+        };
+        if (const auto refusal = desk->tell(t.fid, std::format("val/r{}/close/{}/{}/{}/c{}", round, sys ? "sys" : "journey", t.fid, subjectHash, t.raises), std::move(closeEntry)))
+            return std::unexpected(std::format("could not close {} finding '{}': {}", typeName, t.fid, refusal->why));
+    }
+    return {};
+}
+
+std::expected<void, std::string> closeOpenValidationIssues(const fs::path& workflowDir, ValidationIssueKind kind,
+                                                           std::string_view detail, int round, std::string_view evidenceKey)
+{
+    if (workflowDir.empty()) return {};
+    const fs::path segment = RunStoreWriter::segmentPath(workflowDir / "store", "findings-" + std::string{kValidationDesk});
+    if (std::error_code ec; !fs::exists(segment, ec)) return {};
+    auto desk = openValidationDesk(workflowDir);
+    if (!desk) return std::unexpected(desk.error());
+
+    const bool sys = kind == ValidationIssueKind::systemTest;
+    const std::string_view typeName = sys ? "system-test" : "journey";
+    const MarkKind mk = sys ? MarkKind::testId : MarkKind::journey;
+    const std::string ev = evidenceKey.empty() ? std::format("validation/r{}", round) : std::string{evidenceKey};
+    struct Target { std::string fid, subjectValue, subjectStr; std::size_t raises = 0; };
+    std::vector<Target> targets;
+    for (const FindingRecord& rec : desk->all()) {
+        if (rec.type != typeName || !isOpen(rec)) continue;
+        const std::size_t raises = raiseCount(rec);
+        for (const Mark& m : rec.subjects)
+            if (m.kind == mk && !rec.shownMet.contains(toString(m))) targets.push_back({rec.id, m.value, toString(m), raises});
+    }
+    for (const Target& t : targets) {
+        FindingEntry closeEntry;
+        closeEntry.event = FindingEvent::close;
+        closeEntry.by = sys ? Actor{"gate", "validator"} : Actor{"validator", ""};
+        closeEntry.text = detail.empty() ? std::string{"passed"} : std::string{detail};
+        closeEntry.closing = sys ? "test-passed" : "journey-passed";
+        closeEntry.subject = t.subjectStr;
+        closeEntry.evidence = {ev};
+        closeEntry.grounds = {
+            {"observed-values/" + t.subjectValue, {"closed:" + sub0canvas::contentId("passed"), ""}},
+            {"work", {std::format("r{}:c{}", round, t.raises), ""}},
+        };
+        if (const auto refusal = desk->tell(t.fid, std::format("val/r{}/close/{}/{}/{}/c{}", round, sys ? "sys" : "journey", t.fid, sub0canvas::contentId(t.subjectValue), t.raises), std::move(closeEntry)))
+            return std::unexpected(std::format("could not close {} finding '{}': {}", typeName, t.fid, refusal->why));
+    }
+    return {};
+}
+
+std::expected<std::string, std::string> recordHarnessFinding(const fs::path& workflowDir, std::string_view faultKey,
+                                                             std::string_view detail, std::string_view evidenceKey,
+                                                             std::string_view raisedByRole)
+{
+    if (workflowDir.empty() || faultKey.empty()) return std::string{};
+    auto desk = openValidationDesk(workflowDir);
+    if (!desk) return std::unexpected(desk.error());
+
+    const Mark mark{MarkKind::harnessFault, std::string{faultKey}};
+    const std::string text = detail.empty() ? std::string{faultKey} : std::string{detail};
+    const FindingRecord* existing = findBySubject(*desk, "harness", mark);
+    if (existing && isOpen(*existing) && latestRaiseText(*existing) == text) return existing->id;
+
+    const std::size_t cycle = existing ? raiseCount(*existing) : 0;
+    const std::string role = raisedByRole == "harness" ? "harness" : "validator";
+    const std::string ev = evidenceKey.empty() ? std::format("harness/{}", faultKey) : std::string{evidenceKey};
+    FindingEntry entry;
+    entry.by = Actor{role, ""};
+    entry.text = text;
+    entry.disposition = Disposition::now;
+    entry.marks = {mark};
+    entry.evidence = {ev};
+    entry.grounds = {{"observed-values/" + std::string{faultKey}, {"open:" + sub0canvas::contentId(text), ""}}};
+    return desk->raise(std::format("harness/raise/{}/{}/c{}", sub0canvas::contentId(faultKey), sub0canvas::contentId(text), cycle), std::move(entry));
+}
+
+std::expected<void, std::string> closeHarnessFinding(const fs::path& workflowDir, std::string_view faultKey,
+                                                     std::string_view detail, std::string_view evidenceKey)
+{
+    if (workflowDir.empty() || faultKey.empty()) return {};
+    const fs::path segment = RunStoreWriter::segmentPath(workflowDir / "store", "findings-" + std::string{kValidationDesk});
+    if (std::error_code ec; !fs::exists(segment, ec)) return {};
+    auto desk = openValidationDesk(workflowDir);
+    if (!desk) return std::unexpected(desk.error());
+
+    const Mark mark{MarkKind::harnessFault, std::string{faultKey}};
+    const std::string subjectStr = toString(mark);
+    const std::string text = detail.empty() ? std::string{"cleared"} : std::string{detail};
+    const std::string ev = evidenceKey.empty() ? std::format("harness/{}", faultKey) : std::string{evidenceKey};
+    struct Target { std::string fid; std::size_t raises = 0; };
+    std::vector<Target> targets;
+    for (const FindingRecord& rec : desk->all())
+        if (rec.type == "harness" && isOpen(rec) && std::ranges::contains(rec.subjects, mark)) targets.push_back({rec.id, raiseCount(rec)});
+    for (const Target& t : targets) {
+        FindingEntry closeEntry;
+        closeEntry.event = FindingEvent::close;
+        closeEntry.by = Actor{"harness", ""};
+        closeEntry.text = text;
+        closeEntry.closing = "harness-cleared";
+        closeEntry.subject = subjectStr;
+        closeEntry.evidence = {ev};
+        closeEntry.grounds = {{"observed-values/" + std::string{faultKey}, {"closed:" + sub0canvas::contentId("cleared"), ""}}};
+        if (const auto refusal = desk->tell(t.fid, std::format("harness/close/{}/{}/{}/c{}", t.fid, sub0canvas::contentId(faultKey), sub0canvas::contentId(text), t.raises), std::move(closeEntry)))
+            return std::unexpected(std::format("could not close harness finding '{}': {}", t.fid, refusal->why));
+    }
+    return {};
+}
+
+JudgedChecks loadJudgedChecks(const fs::path& workflowDir)
+{
+    JudgedChecks out;
+    if (workflowDir.empty()) return out;
+    const auto desk = FindingDesk::read(workflowDir, kValidationDesk);
+    if (!desk) return out;
+    const auto it = desk->session().facts.find(std::string{kValidationJudgedChecksFact});
+    if (it == desk->session().facts.end() || it->second.empty()) return out;
+    try {
+        json::withObject(it->second, [&](simdjson::ondemand::object& obj) {
+            for (auto field : obj) {
+                const std::string_view key = json::keyOf(field);
+                if (key == "journeys")
+                    for (auto item : field.value().get_array()) out.journeys.insert(json::toString(item.value()));
+                else if (key == "files")
+                    for (auto item : field.value().get_array()) out.files.insert(json::toString(item.value()));
+                else if (key == "corrections") out.corrections = json::toString(field.value());
+            }
+        });
+    } catch (const simdjson::simdjson_error&) {}
+    return out;
+}
+
+std::expected<void, std::string> saveJudgedChecks(const fs::path& workflowDir, const JudgedChecks& checks)
+{
+    if (workflowDir.empty()) return {};
+    auto desk = openValidationDesk(workflowDir);
+    if (!desk) return std::unexpected(desk.error());
+    json::Writer w;
+    w.beginObject().key("journeys").beginArray();
+    for (const std::string& j : checks.journeys) w.str(j);
+    w.endArray().key("files").beginArray();
+    for (const std::string& f : checks.files) w.str(f);
+    w.endArray().kv("corrections", checks.corrections).endObject();
+    return noteIfChanged(*desk, std::string{kValidationJudgedChecksFact}, w.take());
+}
+
+std::vector<RefusedEditRecord> loadRefusedEdits(const fs::path& workflowDir)
+{
+    std::vector<RefusedEditRecord> out;
+    if (workflowDir.empty()) return out;
+    const auto desk = FindingDesk::read(workflowDir, kValidationDesk);
+    if (!desk) return out;
+    const auto it = desk->session().facts.find(std::string{kValidationRefusedEditsFact});
+    if (it == desk->session().facts.end() || it->second.empty()) return out;
+    try {
+        json::withObject(it->second, [&](simdjson::ondemand::object& obj) {
+            for (auto field : obj) {
+                if (json::keyOf(field) != "edits") continue;
+                for (auto item : field.value().get_array()) {
+                    RefusedEditRecord rec;
+                    for (auto part : item.get_object()) {
+                        const std::string_view k = json::keyOf(part);
+                        if (k == "note") rec.note = json::toString(part.value());
+                        else if (k == "checkHashes")
+                            for (auto h : part.value().get_object()) rec.checkHashes[std::string{json::keyOf(h)}] = json::toString(h.value());
+                    }
+                    if (!rec.note.empty()) out.push_back(std::move(rec));
+                }
+            }
+        });
+    } catch (const simdjson::simdjson_error&) {}
+    return out;
+}
+
+std::expected<void, std::string> saveRefusedEdits(const fs::path& workflowDir, std::span<const RefusedEditRecord> edits)
+{
+    if (workflowDir.empty()) return {};
+    auto desk = openValidationDesk(workflowDir);
+    if (!desk) return std::unexpected(desk.error());
+    json::Writer w;
+    w.beginObject().key("edits").beginArray();
+    for (const RefusedEditRecord& rec : edits) {
+        w.beginObject().kv("note", rec.note).key("checkHashes").beginObject();
+        for (const auto& [path, hash] : rec.checkHashes) w.kv(path, hash);
+        w.endObject().endObject();
+    }
+    w.endArray().endObject();
+    return noteIfChanged(*desk, std::string{kValidationRefusedEditsFact}, w.take());
 }
 
 }  // namespace sub0squad

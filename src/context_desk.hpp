@@ -53,6 +53,7 @@ struct ContextAnswer
     bool fresh = false;      ///< any part did
     bool costs = false;      ///< the reply counts as a turn (`ReadAllowance::spend`)
     [[nodiscard]] std::string text() const;
+    [[nodiscard]] std::vector<std::string> images() const;
     [[nodiscard]] std::size_t notFound() const;
 };
 

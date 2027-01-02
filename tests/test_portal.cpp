@@ -980,7 +980,7 @@ int main(int argc, char** argv)
                 put(artLayout.productDir() / "drive.png", "\x89PNG\r\n\x1a\n");
                 recorded::put(artWf / "project-checks.json", "{\"ok\":true}");
                 put(artLayout.productDir() / "project-checks.json", "{\"stale\":true}");   // the runner's working copy is not served for the record
-                put(artLayout.productDir() / "standalone.html", "<!doctype html><html><body>hi</body></html>");
+                recorded::put(artWf / "standalone.html", "<!doctype html><html><body>hi</body></html>");
                 put(home / "elsewhere" / "secret.txt", "nope");
                 put(home / "state" / "workflows" / "w-stray" / "drive.txt", "not a run of this home's journal");
 

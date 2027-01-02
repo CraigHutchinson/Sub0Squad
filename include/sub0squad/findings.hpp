@@ -76,6 +76,10 @@ enum class MarkKind
     statement,    ///< `<node> <statement id> <question>`
     planRule,     ///< `PlanProblem::key`: a check of the harness, on the items it failed for
     direction,    ///< what somebody who may say so asked of a node: the record of its words, and the node
+    shot,         ///< a drive screenshot judged by the visual reviewer, by content key
+    journey,      ///< a validation journey of `project-checks.json`, by id
+    refusal,      ///< a static gate rule put on trial for a node
+    harnessFault, ///< a fault of the harness or host reported during a run
     span,         ///< the words of a card or brief, quoted: where a fault is, not which, so it only suggests (`FindingRecord::possibly`)
     fingerprint   ///< `fingerprintOf`: a job run again says it in the same words
 };

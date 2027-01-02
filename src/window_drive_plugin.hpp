@@ -22,6 +22,7 @@ set_target_properties(window_drive PROPERTIES LIBRARY_OUTPUT_DIRECTORY ${CMAKE_B
 
 inline constexpr const char* kWindowDrivePlugin = R"CPP(#include "helpers/window.hpp"
 
+#include <QtCore/QSet>
 #include <QtGui/QGenericPlugin>
 
 #include <atomic>
@@ -395,14 +396,16 @@ QJsonObject expectOf(const QJsonValue& raw)
     return out;
 }
 
-void judge(const QJsonObject& expect, int errorsBefore)
+void judge(const QJsonObject& expect, int errorsBefore, const QSet<QString>& seenNames)
 {
     for (const QJsonValue one : expect["mustHide"].toArray()) {
         const QString selector = one.toString();
         const int seen = ask<int>([selector] { const QWidget* it = w::named(nameOf(selector)); return !it ? -1 : w::visible(it) ? 1 : 0; });
         if (seen > 0) record("fail", u"mustHide still visible: "_s + selector);
-        else if (seen < 0) record("aside", u"nothing matches %1, which is to be hidden"_s.arg(selector));
-        else record("held", selector + u" is hidden"_s);
+        else if (seen < 0) {
+            if (seenNames.contains(nameOf(selector))) record("held", selector + u" was removed"_s);
+            else record("fail", u"mustHide checked nothing: %1 never matched in this journey"_s.arg(selector));
+        } else record("held", selector + u" is hidden"_s);
     }
     for (const QJsonValue one : expect["mustShow"].toArray()) {
         const QString selector = one.toString();
@@ -416,10 +419,14 @@ void judge(const QJsonObject& expect, int errorsBefore)
             continue;
         }
         const QString of = selector.toString(), text = needle.toString();
-        const QString shown = ask<QString>([of] { if (of.isEmpty()) return everything(); const QWidget* it = w::named(nameOf(of)); return it && w::visible(it) ? w::textOf(it) : QString{}; });
         const QString where = of.isEmpty() ? u"the window"_s : of;
+        if (text.trimmed().isEmpty()) {
+            record("fail", u"domTextContains checked nothing: %1 was asked for empty text"_s.arg(where));
+            continue;
+        }
+        const QString shown = ask<QString>([of] { if (of.isEmpty()) return everything(); const QWidget* it = w::named(nameOf(of)); return it && w::visible(it) ? w::textOf(it) : QString{}; });
         if (!shown.contains(text)) record("fail", u"text missing: %1 in %2%3"_s.arg(text, where, of.isEmpty() ? QString{} : u" (it shows %1)"_s.arg(quoted(shown.left(80)))));
-        else if (text.trimmed().isEmpty()) record("aside", where + u" was asked for no text"_s);
+        else if (!of.isEmpty() && shown.trimmed() != text.trimmed()) record("held", u"%1 holds %2 (contains %3)"_s.arg(of, quoted(shown.trimmed().left(80)), quoted(text)));
         else record("held", where + u" holds "_s + quoted(text));
     }
     for (const QJsonValue entry : expect["domTextIs"].toArray()) {   // the whole of what one widget shows: only this says that it is empty, or that nothing else is there
@@ -449,6 +456,26 @@ void runJourney(const QJsonObject& journey, int errorsBefore)
     const QJsonArray steps = journey["steps"].toArray();
     constexpr qsizetype kSteps = 25;
     if (steps.size() > kSteps) record("fail", u"only the first %1 of %2 steps were run"_s.arg(kSteps).arg(steps.size()));
+    QStringList hideNames;
+    if (const QJsonValue rawExpect = journey["expect"]; rawExpect.isObject()) {
+        const QJsonValue rawHide = rawExpect.toObject()["mustHide"];
+        if (rawHide.isString() && !rawHide.toString().isEmpty()) hideNames << nameOf(rawHide.toString());
+        else if (rawHide.isArray())
+            for (const QJsonValue one : rawHide.toArray())
+                if (one.isString() && !one.toString().isEmpty()) hideNames << nameOf(one.toString());
+    }
+    QSet<QString> seenNames;
+    const auto sampleHide = [&] {
+        if (hideNames.isEmpty()) return;
+        const QStringList matched = ask<QStringList>([hideNames] {
+            QStringList found;
+            for (const QString& name : hideNames)
+                if (w::named(name)) found << name;
+            return found;
+        });
+        for (const QString& name : matched) seenNames.insert(name);
+    };
+    sampleHide();
     Focus at = focusNow({});
     for (qsizetype i = 0; i < qMin(steps.size(), kSteps); ++i) {
         const QJsonObject step = steps[i].toObject();
@@ -460,10 +487,11 @@ void runJourney(const QJsonObject& journey, int errorsBefore)
         record("step", u"%1%2 -> %3%4"_s.arg(text, at.name == now.name ? QString{} : u" in "_s + at.name, now.name,
                                              now.holds.isNull() ? QString{} : u", %1 holds %2"_s.arg(selector.isEmpty() ? now.name : selector, quoted(now.holds.left(80)))));
         at = now;
+        sampleHide();
     }
     record("doing", u"looking at the result"_s);
     QThread::msleep(250);
-    judge(expectOf(journey["expect"]), errorsBefore);
+    judge(expectOf(journey["expect"]), errorsBefore, seenNames);
     shoot(u"drive-"_s + fileName(journey["id"].toString(u"journey"_s)) + u".png"_s);
 }
 

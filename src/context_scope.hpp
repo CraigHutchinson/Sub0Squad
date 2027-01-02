@@ -13,6 +13,7 @@
 
 #include <array>
 #include <cstddef>
+#include <cstdint>
 #include <filesystem>
 #include <map>
 #include <optional>
@@ -25,7 +26,7 @@
 namespace sub0squad::agent {
 
 /// Who asks: the roles that may ask today. A role is added here with its line in `kAskers` and what it is not shown in `kContextRules`.
-enum class ContextRole { author, tester, reviewer, planner, validator, planReviewer, cardAuthor, architect, referee, arbitrator };
+enum class ContextRole { author, tester, reviewer, planner, validator, planReviewer, cardAuthor, architect, referee, arbitrator, checkJudge, testAuditor, visualReviewer, craftCritic, designer };
 /// The role of the worker of a node.
 [[nodiscard]] ContextRole workerRole(Work work);
 
@@ -42,6 +43,11 @@ inline constexpr Asker kAskers[] = {
     {ContextRole::architect, "architect", "decide it in the answer you give, and say there what you decided"},
     {ContextRole::referee, "referee", "say so in the \"why\" of your ruling"},
     {ContextRole::arbitrator, "arbitrator", "say so in your reasons"},
+    {ContextRole::checkJudge, "check judge", "settle it from the Request and the Design Brief"},
+    {ContextRole::testAuditor, "test auditor", "note it in your audit or test suite"},
+    {ContextRole::visualReviewer, "visual reviewer", "note it in a VISUAL_FINDING line of your review"},
+    {ContextRole::craftCritic, "craft critic", "note it in a CRAFT_FINDING or STILL_WEAK line of your critique"},
+    {ContextRole::designer, "designer", "decide it in the design you write"},
 };
 [[nodiscard]] const Asker& askerOf(ContextRole role);
 
@@ -51,10 +57,11 @@ struct ContextReader
     ContextRole role = ContextRole::author;
     std::string item = {};
     int pass = 0;
+    bool vision = true;   ///< false when the engine cannot see pictures (`vision=0`)
 };
 
 /// What a path names: a row of `kMounts`.
-enum class Mount { starting, accepted, plan, decisions, gate, findings, brief, design, checks, drive, kit, catalogue, drafts, passGate, passFindings, passConcerns };
+enum class Mount { starting, accepted, plan, decisions, gate, findings, brief, design, checks, drive, shots, kit, catalogue, drafts, passGate, passFindings, passConcerns };
 
 /// One mount: where it is read, which kinds of artefact it is made of, and what a reader is told of it.
 struct ContextMount
@@ -67,7 +74,7 @@ struct ContextMount
 };
 inline constexpr ContextMount kMounts[] = {
     {Mount::starting, "", "the files the project starts with", true},
-    {Mount::accepted, "", "accepted work", true},
+    {Mount::accepted, "", "accepted work", true, {artefact::standalone.kind}},
     {Mount::plan, "@plan/", "each item's card", true, {artefact::plan.kind}},
     {Mount::decisions, "@decisions/", "what settled disagreements", true, {artefact::arbitration.kind, artefact::referee.kind, artefact::gaps.kind}},
     {Mount::gate, "@gate/", "what the harness last found", true, {artefact::gateText.kind, artefact::verdict.kind}},
@@ -77,6 +84,7 @@ inline constexpr ContextMount kMounts[] = {
     {Mount::design, "@design/", "the module design, a file a module", false, {artefact::design.kind}},
     {Mount::checks, "@checks/", "the checks of the whole product, and the last validation's report", false, {artefact::projectChecks.kind, artefact::validationReport.kind}},
     {Mount::drive, "@drive/", "what driving the product showed", false, {artefact::drive.kind}},
+    {Mount::shots, "@shots/", "rendered screenshots of the product", false, {artefact::shots.kind}},
     {Mount::kit, "@kit/", "the files the project type supplies, whole", false},
     {Mount::catalogue, "kit-catalogue", "the project types there are", false},
     // One prefix, told apart because a role may be shown one and not another.
@@ -126,12 +134,14 @@ struct ContextRule
     std::string_view reason;   ///< `{}` stands for the item
 };
 inline constexpr Mount kWorkFiles[] = {Mount::accepted, Mount::drafts};
+inline constexpr Mount kGateFiles[] = {Mount::gate, Mount::passGate};
 inline constexpr Mount kPassRecords[] = {Mount::passGate, Mount::passFindings, Mount::passConcerns};   // each may quote the code
 inline constexpr Mount kReviews[] = {Mount::findings, Mount::passFindings};
 inline constexpr Mount kConcerns[] = {Mount::passConcerns};
 inline constexpr std::string_view kTestsWouldRepeat = "your tests judge '{}', and tests written from its code repeat its faults.";
 inline constexpr std::string_view kNotBuiltWith = "'{}' is not part of your build, so only its function names are yours to use.";
 inline constexpr std::string_view kPlanFirst = "a plan is judged on its cards, and '{}' was written to an earlier one.";
+inline constexpr std::string_view kVisualJudgesSeen = "a visual review judges what is seen in the screenshots, not the source code or unit test results.";
 inline constexpr ContextRule kContextRules[] = {
     {ContextRole::tester, Whose::judged, kWorkFiles, true, kTestsWouldRepeat},
     {ContextRole::tester, Whose::judged, kPassRecords, false, kTestsWouldRepeat},
@@ -143,6 +153,8 @@ inline constexpr ContextRule kContextRules[] = {
     {ContextRole::reviewer, Whose::any, kConcerns, false, "a review judges the work, not what its author says of it."},
     {ContextRole::planReviewer, Whose::any, kWorkFiles, true, kPlanFirst},
     {ContextRole::planReviewer, Whose::any, kPassRecords, false, kPlanFirst},
+    {ContextRole::visualReviewer, Whose::any, kWorkFiles, false, kVisualJudgesSeen},
+    {ContextRole::visualReviewer, Whose::any, kGateFiles, false, kVisualJudgesSeen},
 };
 
 /// How a request was answered.
@@ -156,6 +168,8 @@ struct Found
     std::string text;
     int from = 0, to = 0;   ///< the numbered lines shown (0: an outline, a file whole or folded, or a notice)
     Answered how = Answered::text;
+    std::string image = {};        ///< data URI (`data:image/png;base64,...`) when a screenshot was read
+    std::string imageBodyId = {};  ///< run store body id of the raw image bytes (persisted in `context` desk entries)
     [[nodiscard]] bool found() const { return how == Answered::text || how == Answered::names || how == Answered::denied; }
 };
 
@@ -164,8 +178,9 @@ struct Found
 class ContextScope
 {
 public:
-    /// `plan` may be null: a role that works before there is one reads only what belongs to the workflow.
-    [[nodiscard]] static ContextScope open(const std::filesystem::path& workflowDir, const Plan* plan, ContextReader reader);
+    /// `plan` may be null: a role that works before there is one reads only what belongs to the workflow. When `plan` is null and `reader.role` is
+    /// `ContextRole::designer`, `request` (if given) and `design-brief.md` resolve the kit so `@kit/` mounts work before `plan.json` exists.
+    [[nodiscard]] static ContextScope open(const std::filesystem::path& workflowDir, const Plan* plan, ContextReader reader, const std::string& request = {});
 
     /// The same snapshot for another reader of the workflow (one with no item of the plan).
     [[nodiscard]] ContextScope as(ContextReader reader) const { ContextScope out = *this; out.reader_ = std::move(reader); return out; }
@@ -193,12 +208,16 @@ public:
 private:
     /// One path: whose work it is ("" the workflow's), its text, and whose text a reader is told it is.
     struct Entry { Mount mount; std::string path, item, text, origin; };
+    /// One screenshot recorded in `shots.json`, with its raw PNG body id in the run store.
+    struct Shot { std::string file, bodyId, moment; std::int64_t bytes = 0; };
 
     void put(Mount mount, const std::string& name, std::string text, std::string origin, std::string item = {});
     /// The rule that holds for an entry; null when it is shown whole.
     [[nodiscard]] const ContextRule* ruleFor(const Entry& entry) const;
     /// The path `asked` means: itself where there is such a file, else the only file of the project that ends in it; "" when there is none, or two.
     [[nodiscard]] std::string pathOf(const std::string& asked, const ProjectTexts& own) const;
+    /// Answers a `@shots/` or `@shots/<file>` read from `shots_`, if `asked` names one.
+    [[nodiscard]] std::optional<Found> answerShot(std::string_view path) const;
     /// What a judged pass left, by its paths under `@passes/<item>/p<n>/`; nothing of one that is still being written.
     [[nodiscard]] std::vector<Entry> passEntries(const std::string& item, int pass) const;
     [[nodiscard]] std::optional<Entry> ofPass(std::string_view path) const;
@@ -212,6 +231,7 @@ private:
     std::vector<WorkItem> items_;
     std::set<std::string> built_, judged_;   ///< the items the reader is built with, and those whose code its tests judge
     std::map<std::string, Entry> entries_;
+    std::map<std::string, Shot> shots_;      ///< `@shots/<file>` to recorded screenshot metadata
     const KitCatalogue* kits_ = nullptr;
 };
 

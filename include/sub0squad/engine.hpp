@@ -58,6 +58,7 @@ struct EngineProfile
     int priceStepTokens = 0;
     std::string reasoningBudget;      ///< `reasoning=`: the server's reasoning budget, in tokens or "auto"; empty: not stated
     bool offMachine = false;          ///< `offmachine=1`: prompts leave this machine (a hosted model or a bridge to one), whatever the endpoint's address says
+    bool vision = true;               ///< `vision=0`: engine cannot see pictures (multimodal image attachments are omitted)
     std::string telemetry;            ///< `telemetry=`: the name of the adapter that reports the server's state; empty: the default
     double charsPerToken = 0;         ///< `cpt=`: the measured characters per token of what this engine reads; 0: a view measures it with the tokeniser
     /// Qwen's published recommendation: non-thinking 0.7 / top_p 0.8 / top_k 20, thinking 0.6 / 0.95 / 20. Greedy-like settings (0.2) make a retry
@@ -92,6 +93,10 @@ struct ChatResult
 };
 
 struct ChatMessage { std::string role, content; std::vector<std::string> images{}; };
+/// MIME type for a local image path by extension (`image/jpeg`, `image/webp`, or `image/png` by default).
+[[nodiscard]] std::string_view imageMimeOf(const std::filesystem::path& path);
+/// Base64-encode raw image bytes into a `data:<mime>;base64,...` URI for multimodal `ChatMessage::images` (empty string when empty or over 8 MiB).
+[[nodiscard]] std::string encodeImageBytes(std::string_view raw, std::string_view mime = "image/png");
 /// Base64-encode a local PNG/JPEG/WebP image into a `data:image/<mime>;base64,...` URI for multimodal `ChatMessage::images` (empty string on failure).
 [[nodiscard]] std::string encodeImageDataUri(const std::filesystem::path& path);
 /// Receives the text of a streaming completion as it is generated: the answer's new characters and the reasoning's new characters (either may be empty).

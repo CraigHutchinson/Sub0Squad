@@ -25,6 +25,10 @@ constexpr SubjectWord kSubjects[] = {
     {"quoted-span", MarkKind::span, std::nullopt, true},         // the words of a card or the brief, or the text as a whole
     {"plan-rule", MarkKind::planRule},                           // a check of the plan, on the items it failed for
     {"direction", MarkKind::direction},                          // what the owner, the planner or the harness asked of a node, no fault being named
+    {"shot", MarkKind::shot},                                    // a screenshot judged by the visual reviewer, by content key
+    {"journey", MarkKind::journey},                              // a validation journey of project-checks.json, by id
+    {"refusal", MarkKind::refusal},                              // a static gate rule put on trial for a node
+    {"harness-fault", MarkKind::harnessFault},                   // a fault of the harness or host reported during a run
 };
 
 struct RaiserWord { std::string_view name; };
@@ -57,6 +61,10 @@ constexpr EvidenceWord kEvidence[] = {
     {"check-passed", MarkKind::planRule, "harness", "harness"},               // the same check passed on the same items
     {"asked-work-passed", MarkKind::direction, "harness", "harness"},         // the node it was asked of passed its gate with it in hand
     {"carried-resolved", MarkKind::finding, "reviewer", "reviewer", false, true, true},      // the review of the node that carried it says so of the work
+    {"shot-passed", MarkKind::shot, "visual-reviewer", "visual-reviewer"},                   // a later visual review passed the screenshot
+    {"journey-passed", MarkKind::journey, "validator", "validator"},                         // a later drive passed the journey
+    {"refusal-cleared", MarkKind::refusal, "gate", "gate"},                                  // the gate rule no longer refused the work
+    {"harness-cleared", MarkKind::harnessFault, "harness", "harness"},                       // the harness check cleared the fault
 };
 
 struct AmendWord { std::string_view name; };
@@ -95,6 +103,10 @@ std::string_view kindName(MarkKind kind)
         case MarkKind::statement: return "statement";
         case MarkKind::planRule: return "plan-rule";
         case MarkKind::direction: return "direction";
+        case MarkKind::shot: return "shot";
+        case MarkKind::journey: return "journey";
+        case MarkKind::refusal: return "refusal";
+        case MarkKind::harnessFault: return "harness-fault";
         case MarkKind::span: return "span";
         case MarkKind::fingerprint: return "fingerprint";
     }
@@ -268,6 +280,8 @@ std::optional<FindingRefusal> refusalOf(const FindingType& type, const FindingRe
         }
         case FindingEvent::withdraw:
             if (ended) return noSuchStep(record, "withdrawn");
+            if ((entry.closing == kFixedByHarness || entry.closing == kNotTaken) && entry.by.role != "harness")
+                return FindingRefusal{3, std::format("only the harness withdraws a finding as '{}'", entry.closing)};
             if (entry.by.role == "harness" && (!entry.closing.empty() || !mayTakeBack(type, record, entry.by))) {
                 if (entry.closing != kFixedByHarness && entry.closing != kNotTaken) return FindingRefusal{3, "the harness withdraws only what it sets itself, and says so"};
                 if (entry.text.empty() || entry.evidence.empty()) return FindingRefusal{3, "the harness cites the rule or the refusal that nobody can answer it against"};

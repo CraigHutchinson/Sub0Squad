@@ -6,6 +6,7 @@
 /// A finding a dispute withdraws is kept with why, for whoever would raise it again (`withdrawnSection`).
 
 #include "sub0squad/validator.hpp"
+#include "sub0squad/work_findings.hpp"
 
 #include <filesystem>
 #include <set>
@@ -23,39 +24,32 @@ struct DriveShot
 /// The screenshots of `project` (`collectDriveImages`), taken by the drive whose report is `driven`; `judgedBy` is all a reviewer holds each of them to.
 [[nodiscard]] std::vector<DriveShot> driveShots(const std::filesystem::path& project, const std::string& driven, const std::string& judgedBy);
 
-/// Keeps, in the run at `sandbox`, those findings of `before` (`VISUAL_FINDING` lines) whose screenshot `after`, the review of them in dispute, says nothing of
-/// any more, with `reason`, what was answered to them.
+/// Keeps, on the run's validation findings desk (`kValidationDesk`) at `sandbox`, those findings of `before` (`VISUAL_FINDING` lines) whose screenshot `after`,
+/// the review of them in dispute, says nothing of any more, with `reason`, what was answered to them (`FindingEvent::withdraw`).
 void keepWithdrawn(const std::filesystem::path& sandbox, std::string_view before, std::string_view after, std::string_view reason);
-/// What a turn that could raise them again is told of the findings the run's disputes withdrew; "" when none was.
+/// What a turn that could raise them again is told of the findings the run's disputes withdrew on `kValidationDesk`; "" when none was.
 [[nodiscard]] std::string withdrawnSection(const std::filesystem::path& sandbox);
 
 class JudgedShots
 {
 public:
-    /// What `file` holds of earlier reviews; it is written again after each `judge`.
-    explicit JudgedShots(std::filesystem::path file);
+    /// What `workflowDir`'s validation findings desk (`kValidationDesk`) holds of earlier visual reviews; updated on each `judge`.
+    explicit JudgedShots(std::filesystem::path workflowDir);
 
     /// Those of `shown` that no review has judged as they are now.
     [[nodiscard]] std::vector<DriveShot> unjudged(const std::vector<DriveShot>& shown) const;
     /// Those of `shown` that a finding is about, whether or not it fails the verdict: what a dispute is judged on again.
     [[nodiscard]] std::vector<DriveShot> found(const std::vector<DriveShot>& shown) const;
-    /// Takes in a review that was given `sent` and judged them (`VisualReading::judged`): what earlier ones said of these is replaced.
+    /// Takes in a review that was given `sent` and judged them (`VisualReading::judged`): what earlier ones said of these is replaced on `kValidationDesk`.
     void judge(const std::vector<DriveShot>& sent, const VisualReading& said);
     /// What stands of `shown`, as one review of them all would have said it.
     [[nodiscard]] VisualReading standing(const std::vector<DriveShot>& shown) const;
 
 private:
-    /// One thing said of `shots` (keys), together: a finding that names no screenshot of its review is about all of them, and holds while all are shown.
-    /// `finding` is empty for a screenshot that was judged.
-    struct Said
-    {
-        std::set<std::string> shots;
-        std::string finding;
-    };
-    [[nodiscard]] std::vector<const Said*> holding(const std::vector<DriveShot>& shown) const;
+    [[nodiscard]] std::vector<const VisualShotRecord*> holding(const std::vector<DriveShot>& shown) const;
 
-    std::filesystem::path file_;
-    std::vector<Said> said_;
+    std::filesystem::path workflowDir_;
+    std::vector<VisualShotRecord> said_;
 };
 
 }  // namespace sub0squad

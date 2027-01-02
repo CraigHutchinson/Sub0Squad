@@ -85,7 +85,7 @@ constexpr std::string_view kOpened = "drive: opened ", kNotChecked = "drive: not
         const std::string_view fact = held.substr(from, i - from);
         from = i + 2;
         const bool other = std::ranges::any_of(kOther, [&](std::string_view start) { return fact.starts_with(start); }) || fact.ends_with(" was asked for no text");
-        if (!other && !fact.ends_with(" is shown") && !fact.ends_with(" is hidden")) return false;
+        if (!other && !fact.ends_with(" is shown") && !fact.ends_with(" is hidden") && !fact.ends_with(" was removed")) return false;
     }
     return true;
 }

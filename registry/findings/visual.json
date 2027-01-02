@@ -1,0 +1,10 @@
+{
+  "schema": "finding-type-1", "name": "visual", "version": 1,
+  "subject": "shot",
+  "raisedBy": ["visual-reviewer"],
+  "restsOn": ["card-line", "work"],
+  "holders": ["author", "contract-owner", "owner"],
+  "closedBy": ["shot-passed"],
+  "mayAmend": ["brief", "card"],
+  "shownAs": "finding/visual"
+}

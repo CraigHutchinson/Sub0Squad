@@ -622,6 +622,15 @@ if (projectChecks && Array.isArray(projectChecks.journeys) && projectChecks.jour
     const did = [], held = [], aside = [];
     try {   // a journey the drive cannot run fails alone, saying why: it never ends the drive and the journeys after it
     if ((j.steps || []).length > 25) fails.push('only the first 25 of ' + j.steps.length + ' steps were run');
+    const rawHide = j?.expect && typeof j.expect === 'object' && !Array.isArray(j.expect) ? j.expect.mustHide : null;
+    const hideSels = (Array.isArray(rawHide) ? rawHide : (typeof rawHide === 'string' ? [rawHide] : [])).filter((s) => typeof s === 'string' && s !== '');
+    const seenSelectors = new Set();
+    const sampleHide = async () => {
+      if (!hideSels.length) return;
+      const matched = await page.eval((sels) => sels.filter((s) => { try { return !!document.querySelector(s); } catch { return false; } }), hideSels).catch(() => []);
+      for (const s of matched) seenSelectors.add(s);
+    };
+    await sampleHide();
     let at = await focusNow();
     for (const step of (j.steps || []).slice(0, 25)) {
       if (!['wait', 'screenshot', 'burst'].includes(step?.action)) did.push(stepText(step));
@@ -629,6 +638,7 @@ if (projectChecks && Array.isArray(projectChecks.journeys) && projectChecks.jour
         const now = await focusNow(step?.selector);
         trace.push(stepLine(step, trace.length + 1, at, now));
         at = now;
+        await sampleHide();
       }
     }
     await new Promise((r) => setTimeout(r, 250));
@@ -643,8 +653,10 @@ if (projectChecks && Array.isArray(projectChecks.journeys) && projectChecks.jour
         return st.display !== 'none' && st.visibility !== 'hidden' && Number(st.opacity) > 0.01 && r.width > 0 && r.height > 0;
       }, sel);
       if (vis) fails.push('mustHide still visible: ' + sel);
-      else if (vis === null) aside.push('nothing matches ' + sel + ', which is to be hidden');
-      else held.push(sel + ' is hidden');
+      else if (vis === null) {
+        if (seenSelectors.has(sel)) held.push(sel + ' was removed');
+        else fails.push('mustHide checked nothing: ' + sel + ' never matched in this journey');
+      } else held.push(sel + ' is hidden');
     }
     for (const sel of (exp.mustShow || [])) {
       // An element with nothing in it takes no room and hides nothing: it is shown when no style hides it (calc-haiku-8: an empty result line on load).
@@ -663,7 +675,7 @@ if (projectChecks && Array.isArray(projectChecks.journeys) && projectChecks.jour
       const obs = jCanvases.find((c) => c.shown && c.obscuredBy);
       if (obs) fails.push('canvas obscured by ' + obs.obscuredBy);
       else if (jCanvases.some((c) => c.shown)) held.push('no canvas is covered');
-      else aside.push('no canvas is shown');
+      else fails.push('canvasUnobscured checked nothing: no canvas is shown');
     }
     if (exp.canvasMinUniqueColors || exp.canvasMustAnimate) {
       const idx = jCanvases.findIndex((c) => c.shown);
@@ -690,10 +702,15 @@ if (projectChecks && Array.isArray(projectChecks.journeys) && projectChecks.jour
         fails.push('check not understood: domTextContains takes strings or {selector, text}, not ' + JSON.stringify(entry));
         continue;
       }
+      const where = sel ?? 'the page';
+      if (needle.trim() === '') {
+        fails.push('domTextContains checked nothing: ' + where + ' was asked for empty text');
+        continue;
+      }
       const txt = await page.eval((s) => (s ? document.querySelector(s) : document.body)?.innerText ?? null, sel);
       if (txt === null || !txt.includes(needle)) fails.push('DOM missing text: ' + needle + (sel ? ' in ' + sel : ''));
-      else if (needle.trim() === '') aside.push((sel ?? 'the page') + ' was asked for no text');   // every text holds the empty one
-      else held.push((sel ?? 'the page') + ' holds ' + JSON.stringify(needle));
+      else if (sel && txt.trim() !== needle.trim()) held.push(sel + ' holds ' + JSON.stringify(txt.trim().slice(0, 80)) + ' (contains ' + JSON.stringify(needle) + ')');
+      else held.push(where + ' holds ' + JSON.stringify(needle));
     }
     // The whole of what one element shows, or a field holds: only this says that something is empty, or that nothing else is there.
     for (const entry of (exp.domTextIs || [])) {

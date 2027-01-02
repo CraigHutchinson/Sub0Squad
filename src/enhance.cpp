@@ -436,8 +436,8 @@ std::vector<RegisteredFinding> registeredFindings(const fs::path& sandbox)
             add(std::move(found), held.place, true);
         }
     }
-    // Persisted visual review findings (including `minor` aesthetic findings from passing validation rounds).
-    if (const std::string visText = files::slurp(sandbox / "visual-findings.txt"); !visText.empty() && plan) {
+    // Persisted visual review findings on `kValidationDesk` (including `minor` aesthetic findings from passing validation rounds).
+    if (const std::string visText = openVisualFindings(sandbox); !visText.empty() && plan) {
         std::istringstream in(visText);
         for (std::string line; std::getline(in, line);) {
             const auto b = line.find_first_not_of(" \t-*`");

@@ -928,9 +928,14 @@ void suspectEngine(const fs::path& base)
         CHECK(trials(s).size() == 2);
         // The owner, asked again, finds the repaired rule right: the latest judgement decides, so attempt 1 is charged again (it was voided by the first
         // trial's retry while any trial at the pass found the rule wrong).
-        if (trials(s).size() == 2) s.feed("workflowRequestAnswered", wfbody::requestAnswered("w-000001", trials(s)[1].id, "the rule is right", "uphold", "owner"));
+        if (trials(s).size() == 2) {
+            s.feed("workflowRequestAnswered", wfbody::requestAnswered("w-000001", trials(s)[1].id, "the rule is right", "uphold", "owner"));
+            (void)tellWork(*s.wfs.find("w-000001"), s.journal);
+        }
         const auto upheld = itemStatuses(*s.wfs.find("w-000001"), s.jobs);
         CHECK(upheld.size() == 1 && upheld[0].taskAttempts == 2 && upheld[0].voidedAttempts == 0);
+        const auto workDesk = FindingDesk::read(base / "trial-wrong", kWorkDesk);
+        CHECK(workDesk && std::ranges::any_of(workDesk->all(), [](const FindingRecord& r) { return r.type == "refusal"; }));
     }
 }
 

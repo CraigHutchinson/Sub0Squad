@@ -83,9 +83,11 @@ inline constexpr ArtefactKind ownerRequirements{"guidance", "owner-requirements"
 // What running the product showed.
 inline constexpr ArtefactKind drive{"evidence", "drive", "drive.txt", ArtefactScope::workflow};
 inline constexpr ArtefactKind passDrive{"evidence", "pass-drive", "drive.txt"};
+inline constexpr ArtefactKind standalone{"evidence", "standalone", "standalone.html", ArtefactScope::workflow};
+inline constexpr ArtefactKind shots{"evidence", "shots", "shots.json", ArtefactScope::workflow};   ///< JSON manifest of `{file, bodyId, bytes, moment}` (PNG bytes stored in the run store)
 /// The table, for code that goes over every kind (the record check, a node begun again).
 inline constexpr ArtefactKind all[] = {ideation, designVision, designBrief, design, designReview, planCandidate, planReview, plan, questions, brief, designDeficiencies, fragment,
-                                       divisionEvidence, projectChecks, validationReport, drive, passDrive, gateText, verdict, failures, refusals, acceptance, observation, gaps,
+                                       divisionEvidence, projectChecks, validationReport, drive, passDrive, standalone, shots, gateText, verdict, failures, refusals, acceptance, observation, gaps,
                                        review, secondReview, concerns, arbitration, referee, scope, contract, enhancement, repairGuidance, strategy,
                                        ownerRequirements};
 }  // namespace artefact

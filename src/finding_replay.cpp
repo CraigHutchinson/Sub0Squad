@@ -585,6 +585,8 @@ private:
         for (Mark& mark : spansIn(event.text)) marks.push_back(std::move(mark));
         marks.push_back({MarkKind::fingerprint, fingerprintOf(event.text, event.anchor)});
 
+        const FindingType* type = typeFor(types_, event.by, marks);
+        if (!type) { ++out_.untyped; return; }
         FindingEntry given = entry(FindingEvent::raise, {event.by, event.node}, event.text, {event.key});
         given.disposition = event.severity == "decline" ? Disposition::declined
                           : event.severity == "minor" || event.severity == "register" || event.name == "better-idea" ? Disposition::registered : Disposition::now;
@@ -592,8 +594,6 @@ private:
         const bool acted = given.disposition == Disposition::now && !overruled;
         given.grounds = groundsOf(marks, event.node);
         given.marks = std::move(marks);
-        const FindingType* type = typeFor(types_, event.by, given.marks);
-        if (!type) { ++out_.untyped; return; }
         ReplayedStatement statement{.by = event.by, .where = plan ? std::format("r{}", event.pass) : whereOf(event), .text = event.text};
         const std::string key = given.key;
         statement.finding = raise(*type, std::move(given));
@@ -648,6 +648,9 @@ private:
             const bool inHand = begun != out_.given.end() && begun->second > 0 && begun->second <= event.pass;
             if (inHand) shown("asked-work-passed", event, "it passed with this in hand", [&](const FindingRecord& record) {
                 return record.first().by.node == event.node ? subjectOf(record, MarkKind::direction, [](const std::string&) { return true; }) : std::nullopt;
+            });
+            shown("refusal-cleared", event, "the gate passed without the refusal", [&](const FindingRecord& record) {
+                return record.first().by.node == event.node ? subjectOf(record, MarkKind::refusal, [](const std::string&) { return true; }) : std::nullopt;
             });
         }
         failing_[event.node] = event.tests;
@@ -758,8 +761,77 @@ private:
         }
         for (const std::string& node : event.to) {
             restarts_[node] = event.key;
+            ++out_.restartEpochs[node];
+            const std::string prefix = node + " ";
+            std::erase_if(refusalKit_, [&](const auto& kv) { return kv.first.starts_with(prefix); });
             failing_.erase(node);
             out_.tests.erase(node);
+            out_.refusals.erase(node);
+        }
+    }
+
+    /// A static gate rule put on trial for a node: raised by `gate`, handed off to `owner` by `harness`, answered by `owner` (`uphold` / `retry` / `stop`).
+    void refusal(const HistoryEvent& event)
+    {
+        if (event.node.empty() || event.name.empty()) return;
+        const auto epochIt = out_.restartEpochs.find(event.node);
+        const int epoch = epochIt == out_.restartEpochs.end() ? 0 : epochIt->second;
+        const std::string epochTag = std::format("refusal:epoch={}", epoch);
+        const Mark mark{MarkKind::refusal, epoch > 0 ? std::format("{} e{} {}", event.node, epoch, event.name) : (event.node + " " + event.name)};
+        const FindingType* type = typeFor(types_, "gate", std::span<const Mark>{&mark, 1});
+        if (!type) return;
+        const auto refusalGrounds = [&](const std::string& workKey) {
+            Grounds out;
+            const auto kitIt = refusalKit_.find(mark.value);
+            const auto restartIt = restarts_.find(event.node);
+            out["kit-facts"] = {kitIt != refusalKit_.end() ? kitIt->second : restartIt != restarts_.end() ? restartIt->second : std::string{"as the run began"}, {}};
+            out["work/" + event.node] = {workKey, {}};
+            return out;
+        };
+        if (event.by == "gate") {
+            work_[event.node] = event.key;
+            FindingEntry given = entry(FindingEvent::raise, {"gate", event.node},
+                                       event.text.empty() ? std::format("rule {} put on trial at pass {}", event.name, event.pass) : event.text, {event.key, epochTag});
+            given.marks = {mark};
+            given.grounds = refusalGrounds(event.key);
+            (void)raise(*type, std::move(given));
+            return;
+        }
+        auto finding = out_.findings.find(type->name, std::span<const Mark>{&mark, 1});
+        if (!finding) {
+            FindingEntry seed = entry(FindingEvent::raise, {"gate", event.node}, std::format("rule {} put on trial at pass {}", event.name, event.pass), {event.key, epochTag});
+            seed.marks = {mark};
+            seed.grounds = refusalGrounds(work_.contains(event.node) ? work_[event.node] : event.key);
+            finding = raise(*type, std::move(seed));
+        }
+        const std::string workKey = work_.contains(event.node) ? work_[event.node] : event.key;
+        if (event.by == "harness") {
+            FindingEntry given = entry(FindingEvent::handOff, {"harness", ""}, std::format("rule-trial/{}/p{}", event.name, event.pass),
+                                       {event.key, "refusal:req=" + event.id, "refusal:rule=" + event.name, std::format("refusal:pass={}", event.pass), epochTag});
+            given.to = Actor{"owner", ""};
+            given.blocking = true;
+            given.grounds = refusalGrounds(workKey);
+            if (!tell(*finding, std::move(given))) {
+                auto& st = out_.refusals[event.node];
+                ++st.asked[{event.name, event.pass}];
+                st.open.insert({event.name, event.pass});
+            }
+            return;
+        }
+        if (event.by == "owner") {
+            const std::string& res = event.anchor;
+            if (res != "uphold" && res != "retry" && res != "stop") return;
+            const FindingEvent ev = res == "uphold" ? FindingEvent::rule : res == "retry" ? FindingEvent::check : FindingEvent::giveBack;
+            FindingEntry given = entry(ev, {"owner", ""}, event.text.empty() ? res : event.text,
+                                       {event.key, "refusal:req=" + event.id, "refusal:rule=" + event.name, std::format("refusal:pass={}", event.pass), "refusal:res=" + res, epochTag});
+            given.grounds = refusalGrounds(workKey);
+            if (!tell(*finding, std::move(given))) {
+                auto& st = out_.refusals[event.node];
+                st.open.erase({event.name, event.pass});
+                st.resolution[{event.name, event.pass}] = res;
+                if (res == "uphold") st.upheld.insert(event.name);
+                else if (res == "retry") refusalKit_[mark.value] = event.key;
+            }
         }
     }
 
@@ -907,6 +979,7 @@ private:
     std::map<std::string, HistoryEvent> lastPassed_;  ///< the last gate each node passed, since it was last asked about tests of others
     std::map<std::string, int> passOf_;               ///< the pass of each node that was judged last
     std::map<std::string, std::string> restarts_;     ///< the last time each node began again
+    std::map<std::string, std::string> refusalKit_;   ///< last owner `retry` repair key per `<node> <rule>`
 };
 
 void Replayer::tellEvent(const HistoryEvent& event)
@@ -917,6 +990,7 @@ void Replayer::tellEvent(const HistoryEvent& event)
         {"replied", &Replayer::replied},     {"decided", &Replayer::decided},     {"met", &Replayer::met},
         {"prior", &Replayer::prior},         {"began", &Replayer::began},
         {"stopped", &Replayer::stopped},     {"aside", &Replayer::aside},         {"restarted", &Replayer::restarted},
+        {"refusal", &Replayer::refusal},
     };
     const auto adapter = std::ranges::find(kAdapters, event.kind, &Adapter::kind);
     if (adapter != std::end(kAdapters)) (this->*adapter->tell)(event);

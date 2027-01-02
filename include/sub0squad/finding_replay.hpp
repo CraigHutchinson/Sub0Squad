@@ -48,6 +48,30 @@ inline constexpr How kTestsSentBack{"tests sent back", true, true}, kIntegration
     kSetAside{"set aside", false};
 inline constexpr How kHow[] = {kTestsSentBack, kIntegrationFailed, kAsked, kQuestion, kCardRewritten, kEnhancement, kJudged, kTaken, kTriedAgain, kPlanRevised, kSetAside};
 
+/// How a node's static gate rule trials stand with the owner (refusal findings on `kWorkDesk`).
+struct RefusalStanding
+{
+    std::set<std::string> upheld;                                   ///< rules the owner upheld for this node: no more trials, attempts stay charged
+    std::map<std::pair<std::string, int>, int> asked;               ///< by `(rule, pass)`: trials asked of the owner so far
+    std::map<std::pair<std::string, int>, std::string> resolution;  ///< by `(rule, pass)`: latest owner resolution (`""`, `"retry"`, `"uphold"`, `"stop"`)
+    std::set<std::pair<std::string, int>> open;                     ///< `(rule, pass)` pairs with an unanswered owner trial open
+
+    [[nodiscard]] bool isUpheld(std::string_view rule) const { return upheld.contains(std::string{rule}); }
+    [[nodiscard]] int askedAt(std::string_view rule, int pass) const
+    {
+        const auto it = asked.find({std::string{rule}, pass});
+        return it == asked.end() ? 0 : it->second;
+    }
+    [[nodiscard]] bool isOpenAt(std::string_view rule, int pass) const { return open.contains({std::string{rule}, pass}); }
+    [[nodiscard]] std::string resolutionAt(std::string_view rule, int pass) const
+    {
+        const auto it = resolution.find({std::string{rule}, pass});
+        return it == resolution.end() ? std::string{} : it->second;
+    }
+    /// Whether the owner found `rule` wrong at pass `pass`: latest answered trial says `retry`, and `rule` was never upheld for this node.
+    [[nodiscard]] bool foundWrong(std::string_view rule, int pass) const { return !isUpheld(rule) && resolutionAt(rule, pass) == "retry"; }
+};
+
 /// What a history makes of itself.
 struct FindingReplay
 {
@@ -55,8 +79,10 @@ struct FindingReplay
     std::vector<ReplayedStatement> statements;
     std::vector<ReplayedHandOff> handOffs;
     std::vector<std::size_t> gaps;   ///< findings with nobody left to ask
-    std::map<std::string, TestsStanding, std::less<>> tests;   ///< by the node whose gate the tests are part of
-    std::map<std::string, int, std::less<>> given;             ///< the pass that was begun with what a node was last told (`How::told`); 0 while none was
+    std::map<std::string, TestsStanding, std::less<>> tests;         ///< by the node whose gate the tests are part of
+    std::map<std::string, RefusalStanding, std::less<>> refusals;    ///< by node: static gate rules put on trial
+    std::map<std::string, int, std::less<>> restartEpochs;           ///< by node: number of restarts seen in the history
+    std::map<std::string, int, std::less<>> given;                   ///< the pass that was begun with what a node was last told (`How::told`); 0 while none was
     int silenced = 0;                ///< requests the harness closed with no evidence
     int answered = 0;                ///< requests answered at all
     int untyped = 0;                 ///< statements of a kind no type covers yet

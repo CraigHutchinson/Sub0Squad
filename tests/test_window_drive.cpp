@@ -126,6 +126,16 @@ void checkWithoutQt()
     for (const auto& [request, id] : std::vector<std::pair<const char*, const char*>>{{"write a native c++ calculator", "cpp/app@1"}, {"a C++ command line tool", "cpp/app@1"},
              {"a python program with a desktop gui window", "py/app@1"}, {"a web page with a desktop, windows and a gui", "web/app@1"}})
         CHECK_EQ(triage(request).projectType, std::string{id});
+
+    // `was removed` counts as visibility-only alongside `is hidden` and `is shown`.
+    const DriveReading removed = readDrive("drive: errors: 0, buttons clicked: 1, domChanged: true\n"
+                                           "check r [o1,o2]: PASS\n  did: click dismiss\n  held: banner was removed\n"
+                                           "check c [o3]: PASS\n  did: nothing, the window as it opened\n  held: nothing on the page was checked, new errors: 0\n");
+    const std::string rows = observableTable({"the banner is dismissed", "the count updates", "the app stays quiet"}, removed);
+    holds(rows, "| o1 | the banner is dismissed | shown by `r`", "removed proves visibility observable");
+    holds(rows, "| o2 | the count updates | claimed by `r` (only visibility was checked;", "removed is visibility-only for non-visibility observable");
+    holds(rows, "| o3 | the app stays quiet | claimed by `c`", "maxErrors-only is claimed by");
+    CHECK(!rows.contains("shown by `c`"));
 }
 
 void checkBuildAndTests()
@@ -197,24 +207,28 @@ void checkDrive()
     const CounterWorkspace ws("window-drive");
     const std::string report = ws.driven(R"([
  {"id":"counts","covers":["o1"],"steps":[{"action":"click","selector":"#add"},{"action":"clickText","text":"add"},{"action":"press","key":"+"},{"action":"screenshot","name":"three"}],
-  "expect":{"mustShow":["count"],"mustHide":["nobody"],"domTextContains":["Reset",{"selector":"count","text":"3"}],"maxErrors":0}},
+  "expect":{"mustShow":["count"],"domTextContains":["Reset",{"selector":"count","text":"3"}],"maxErrors":0}},
  {"id":"goes on","freshPage":false,"steps":[{"action":"press","key":"Alt+R"}],"expect":{"domTextContains":[{"selector":"count","text":"0"}]}},
  {"id":"afresh","steps":[{"action":"click","selector":"add"}],"expect":{"domTextContains":[{"selector":"count","text":"1"}]}},
  {"id":"wrong","covers":["o2"],"steps":[{"action":"click","selector":"add"},{"action":"click","selector":"nobody"},{"action":"eval","js":"1"}],
   "expect":{"domTextContains":[{"selector":"count","text":"7"}],"canvasMustAnimate":true}},
  {"id":"claims","covers":["o3"],"steps":[],"expect":{"maxErrors":0}},
  {"id":"exact","steps":[{"action":"click","selector":"add"},{"action":"press","key":"Tab"}],"expect":{"domTextIs":[{"selector":"count","text":"1"}],"focused":"reset"}},
- {"id":"inexact","steps":[{"action":"click","selector":"add"}],"expect":{"domTextIs":[{"selector":"count","text":""},{"selector":"nobody","text":""},"1"],"focused":"count"}}])");
+ {"id":"inexact","steps":[{"action":"click","selector":"add"}],"expect":{"domTextIs":[{"selector":"count","text":""},{"selector":"nobody","text":""},"1"],"focused":"count"}},
+ {"id":"unmatched","steps":[],"expect":{"mustHide":["nobody"],"domTextContains":[{"selector":"count","text":""},"   "]}},
+ {"id":"substr","steps":[],"expect":{"domTextContains":[{"selector":"reset","text":"Res"}]}}])");
     const DriveReading seen = readDrive(report);
     CHECK(seen.driven && seen.notChecked.empty() && seen.opened.contains("app (window \"Counter\""));
-    CHECK_EQ(seen.journeys.size(), std::size_t{7});
-    if (seen.journeys.size() != 7) { std::fprintf(stderr, "%s\n", report.c_str()); return; }
+    CHECK_EQ(seen.journeys.size(), std::size_t{9});
+    if (seen.journeys.size() != 9) { std::fprintf(stderr, "%s\n", report.c_str()); return; }
     CHECK(seen.journeys[0].passed && seen.journeys[0].lookedAtPage && seen.journeys[0].covers == std::vector<std::string>{"o1"});
     CHECK_EQ(seen.journeys[0].did, std::string{"click #add, clickText \"add\", press \"+\""});
     holds(seen.journeys[0].held, "count holds \"3\"", "what held");
-    holds(seen.journeys[0].held, "nothing matches nobody", "what nothing matched");
     CHECK(seen.journeys[1].passed && seen.journeys[1].id == "goes-on" && seen.journeys[2].passed);
     CHECK(!seen.journeys[3].passed && seen.journeys[4].passed && !seen.journeys[4].lookedAtPage);
+    const std::string obs = observableTable({"adds", "wrong", "stays quiet"}, seen);
+    holds(obs, "| o3 | stays quiet | claimed by `claims`", "maxErrors-only is claimed by");
+    CHECK(!obs.contains("shown by `claims`"));
     for (const char* line : {"text missing: 7 in count (it shows \"1\")", "click target missing or not reachable: nobody", "step not understood, so not run", "no expect field \"canvasMustAnimate\"",
                              "  step 1: click add", "-> QPushButton#add"})
         holds(report, line, "a failing journey");
@@ -222,8 +236,35 @@ void checkDrive()
     CHECK_EQ(seen.journeys[5].held, std::string{"count holds exactly \"1\", reset has the focus"});
     for (const char* line : {"count holds \"1\", not exactly \"\"", "no widget nobody is shown, whose text is to be \"\"", "domTextIs takes {selector, text}", "the focus is on QPushButton#add, not on count"})
         holds(report, line, "what is not exactly so");
+    CHECK(!seen.journeys[7].passed && seen.journeys[8].passed);
+    for (const char* line : {"mustHide checked nothing: nobody never matched in this journey",
+                             "domTextContains checked nothing: count was asked for empty text",
+                             "domTextContains checked nothing: the window was asked for empty text"})
+        holds(report, line, "checked nothing fails");
+    CHECK_EQ(seen.journeys[8].held, std::string{"reset holds \"Reset\" (contains \"Res\")"});
     CHECK_EQ(std::string{seen.verdict()}, std::string{"FAIL"});
     for (const char* shot : {"drive.png", "drive-counts.png", "drive-three.png", "drive-wrong.png"}) CHECK(fs::exists(ws.root / shot) && fs::file_size(ws.root / shot) > 100);
+
+    // A widget that existed in the journey and was removed by a step satisfies `mustHide` (`was removed`); one that never matched fails.
+    ws.change("connect(reset, &QPushButton::clicked, this, [this] { parts->set(0); });",
+              "connect(reset, &QPushButton::clicked, this, [this] { parts->set(0); });\n"
+              "    auto* banner = new QLabel(\"Hello\"); banner->setObjectName(\"banner\"); layout->addWidget(banner);\n"
+              "    auto* dismiss = new QPushButton(\"Dismiss\"); dismiss->setObjectName(\"dismiss\"); layout->addWidget(dismiss);\n"
+              "    connect(dismiss, &QPushButton::clicked, banner, &QObject::deleteLater);");
+    const std::string removedReport = ws.driven(R"([
+ {"id":"removed","covers":["o1","o2"],"steps":[{"action":"click","selector":"dismiss"}],"expect":{"mustHide":["banner"]}},
+ {"id":"never","steps":[{"action":"click","selector":"dismiss"}],"expect":{"mustHide":["nobody"]}}])");
+    const DriveReading removedSeen = readDrive(removedReport);
+    CHECK_EQ(removedSeen.journeys.size(), std::size_t{2});
+    if (removedSeen.journeys.size() == 2) {
+        CHECK(removedSeen.journeys[0].passed && removedSeen.journeys[0].lookedAtPage);
+        CHECK_EQ(removedSeen.journeys[0].held, std::string{"banner was removed"});
+        CHECK(!removedSeen.journeys[1].passed);
+        holds(removedReport, "mustHide checked nothing: nobody never matched in this journey", "never-matched mustHide fails");
+        const std::string removedObs = observableTable({"the banner is dismissed", "the count updates"}, removedSeen);
+        holds(removedObs, "| o1 | the banner is dismissed | shown by `removed`", "removed proves visibility observable");
+        holds(removedObs, "| o2 | the count updates | claimed by `removed` (only visibility was checked;", "removed is visibility-only");
+    }
 
     // With nothing to run its buttons are clicked, and it passes as a program that opened and answered.
     const DriveReading opened = readDrive(ws.driven({}));

@@ -170,6 +170,15 @@ int main()
     CHECK_EQ(triage("write a native c++ calculator").projectType, "cpp/app@1");
     CHECK_EQ(triage("write a python calculator").projectType, "py/app@1");
     CHECK(triage("write a scientific calculator web app").projectType != "cpp/app@1");
+    CHECK_EQ(triage("Build a 3D space-and-canyon rail-shooter web game playable in the browser").projectType, "web/3d@1");
+    CHECK_EQ(triage("Build a browser web app using HTML, CSS, and ES modules").projectType, "web/app@1");
+    CHECK_EQ(triage("Build a static 3D prop mesh asset in Blender for a browser viewer").projectType, "3d/mesh@1");
+    CHECK_EQ(triage("Design a kit for making browser web apps using ES modules").projectType, "kit/designer@1");
+    CHECK_EQ(triage("Write a native C++ command line terminal tool with a sliding window").projectType, "cpp/app@1");
+    CHECK_EQ(triage("Build a 2D canvas web game in the browser").projectType, "web/app@1");
+    CHECK_EQ(triage("Build a 3D web game with gltf models in the browser").projectType, "web/3d@1");
+    CHECK_EQ(triage("Write a native c++ desktop window app with Qt").projectType, "cpp/qt-app@1");
+    CHECK_EQ(triage("Write a web page with a desktop, windows and a gui").projectType, "web/app@1");
 
     for (const auto& p : platforms) {
         const bool cpp = std::string_view{p.kit} == "cpp/app@1";

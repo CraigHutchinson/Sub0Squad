@@ -1,9 +1,13 @@
+#include "ask_context.hpp"
 #include "job_args.hpp"
 #include "context_desk.hpp"
+#include "sub0canvas/content_id.hpp"
+#include "sub0squad/context_policy.hpp"
 #include "sub0squad/harness_diagnostics.hpp"
 #include "sub0squad/supplied.hpp"
 #include "sub0squad/run_artefacts.hpp"
 #include "sub0squad/validator.hpp"
+#include "sub0squad/work_findings.hpp"
 
 #include "sub0squad/canvas.hpp"
 #include "sub0squad/workflow_status.hpp"
@@ -178,9 +182,32 @@ void forProductFiles(const fs::path& project, Fn&& fn)
         if (fs::exists(project / rel, ec)) return;
         const std::string text = files::slurp(path);
         files::writeFile(project / rel, text);
-        if (rel == artefact::projectChecks.file) (void)keepArtefact(workflowDir, artefact::projectChecks, {}, text, "validator");
+        if (rel == artefact::projectChecks.file && !keepArtefact(workflowDir, artefact::projectChecks, {}, text, "validator"))
+            std::println(stderr, "llm-validate: could not record carried project-checks.json");
     });
     return held;
+}
+
+constexpr std::string_view kDeficienciesBegin = "<!-- sub0squad:validation-deficiencies -->";
+constexpr std::string_view kDeficienciesEnd = "<!-- /sub0squad:validation-deficiencies -->";
+
+/// Appends or replaces the validation deficiencies section in `report.md` (same marker pattern as `withEnhancementSection`).
+[[nodiscard]] std::string withValidationDeficienciesSection(const std::string& report, const std::vector<std::string>& deficiencies)
+{
+    std::string out = report;
+    const auto from = out.find(kDeficienciesBegin);
+    if (from != std::string::npos) {
+        const auto to = out.find(kDeficienciesEnd, from);
+        std::size_t end = to == std::string::npos ? out.size() : to + kDeficienciesEnd.size();
+        if (end < out.size() && out[end] == '\n') ++end;
+        out.erase(from, end - from);
+    }
+    if (deficiencies.empty()) return out;
+    if (!out.empty() && out.back() != '\n') out += '\n';
+    out += std::string{kDeficienciesBegin} + "\n## Validation deficiencies\n\n";
+    for (const std::string& d : deficiencies) out += "- " + d + "\n";
+    out += std::string{kDeficienciesEnd} + "\n";
+    return out;
 }
 
 struct VisualReviewOutcome
@@ -978,6 +1005,12 @@ static int llmValidator(const std::vector<std::string>& args)
         std::println(stderr, "llm-validate: {}", engine.error());
         return 64;
     }
+    const auto context = ContextPolicy::fromArg(jobArg(args, "context"));
+    if (!context) {
+        std::println(stderr, "llm-validate: {}", context.error());
+        return 64;
+    }
+    const bool asksAll = context->everyRoleAsks();
     const int validationRounds = std::max(0, std::atoi(jobArg(args, "validation-rounds", "2").c_str()));
     const int repairAttempts = std::max(1, std::atoi(jobArg(args, "repair-attempts", "3").c_str()));
     const int runCap = std::atoi(jobArg(args, "max-tokens", "0").c_str());
@@ -1104,7 +1137,57 @@ static int llmValidator(const std::vector<std::string>& args)
         for (const auto& [path, prev] : before) {
             if (prev) files::writeFile(project / path, *prev);
             else fs::remove(project / path, ec);
-            if (prev && path == artefact::projectChecks.file) (void)keepArtefact(dir, artefact::projectChecks, {}, *prev, "validator");
+            if (prev && path == artefact::projectChecks.file && !keepArtefact(dir, artefact::projectChecks, {}, *prev, "validator"))
+                std::println(stderr, "llm-validate: could not restore project-checks.json artefact");
+        }
+    };
+    // Publish `standalone.html` and raw PNG screenshots (`shots.json` manifest + stored PNG bodies) into the run record so every role can read them through
+    // `ContextScope` (`standalone.html`, `@shots/`).
+    const auto publishProductEvidence = [&] {
+        std::error_code pec;
+        const fs::path standalonePath = project / artefact::standalone.file;
+        if (fs::is_regular_file(standalonePath, pec)) {
+            const std::string html = files::slurp(standalonePath);
+            if (!html.empty()) {
+                if (const auto written = writeArtefact(dir, artefact::standalone, {}, html, "validator"); !written)
+                    std::println(stderr, "llm-validate: {}", written.error());
+            }
+        }
+        std::vector<fs::path> shotFiles;
+        if (fs::is_regular_file(project / "drive.png", pec)) shotFiles.push_back(project / "drive.png");
+        std::vector<fs::path> extras;
+        for (fs::directory_iterator it(project, pec), end; !pec && it != end; it.increment(pec)) {
+            const std::string fn = it->path().filename().string();
+            if (fn.starts_with("drive-") && fn.ends_with(".png") && it->is_regular_file(pec)) extras.push_back(it->path());
+        }
+        std::ranges::sort(extras);
+        shotFiles.insert(shotFiles.end(), extras.begin(), extras.end());
+        if (!shotFiles.empty()) {
+            json::Writer w;
+            w.beginArray();
+            int count = 0;
+            for (const fs::path& p : shotFiles) {
+                const std::string raw = files::slurp(p);
+                if (raw.empty()) continue;
+                const std::string bodyId = storeBody(dir / "store", raw);
+                if (bodyId.empty()) {
+                    std::println(stderr, "llm-validate: could not store screenshot '{}'", p.filename().string());
+                    continue;
+                }
+                const std::string file = p.filename().string();
+                w.beginObject()
+                    .kv("file", file)
+                    .kv("bodyId", bodyId)
+                    .kv("bytes", static_cast<std::int64_t>(raw.size()))
+                    .kv("moment", shotMoment(file, surface.noun))
+                    .endObject();
+                ++count;
+            }
+            w.endArray();
+            if (count > 0) {
+                if (const auto written = writeArtefact(dir, artefact::shots, {}, w.take() + "\n", "validator"); !written)
+                    std::println(stderr, "llm-validate: {}", written.error());
+            }
         }
     };
     // What the drive sees of the product: every file but its tests and what a drive or a delivery writes. While it is the same, the last drive that checked it
@@ -1124,7 +1207,9 @@ static int llmValidator(const std::vector<std::string>& args)
         if (driven.empty()) return;
         driveText = driven;
         drivenOn = productState();
-        (void)keepArtefact(dir, artefact::drive, {}, driveText, "validator");
+        if (const auto written = writeArtefact(dir, artefact::drive, {}, driveText, "validator"); !written)
+            std::println(stderr, "llm-validate: {}", written.error());
+        publishProductEvidence();
     };
     const auto refreshDrive = [&] {
         if (driveStands()) return;
@@ -1156,15 +1241,102 @@ static int llmValidator(const std::vector<std::string>& args)
         return open.empty() && !now.notChecked.empty() ? stood : open;
     };
 
-    // Each screenshot is judged once as it is (`JudgedShots`), here and in the validation of an enhanced product. `disputed`: the findings of an earlier review,
-    // with why the repair engineer found nothing to repair in them; the reviewer judges those screenshots again knowing both.
-    JudgedShots judgedShots(dir / "validator" / "judged-shots");
-    std::string openFindings;   // what the reviews hold against the product as it stands, for the enhancement to act on
+    const auto suiteClean = [](const RunReport& r) { return r.complete && r.leafFailed() == 0 && r.loadErrors.empty() && r.buildErrors.empty() && r.leafCount() > 0; };
+    const auto driveDefectSubject = [](DriveDefect::Kind kind) -> std::string_view {
+        switch (kind) {
+            case DriveDefect::Kind::runtimeErrors: return "drive-runtime-errors";
+            case DriveDefect::Kind::lowResolution: return "drive-low-resolution";
+            case DriveDefect::Kind::obscured: return "drive-obscured";
+            case DriveDefect::Kind::blankCanvas: return "drive-blank-canvas";
+            case DriveDefect::Kind::deadModules: return "drive-dead-modules";
+            case DriveDefect::Kind::failedCheck: return "drive-check";
+            case DriveDefect::Kind::measured: return "drive-measured";
+            case DriveDefect::Kind::neverChanged: return "drive-never-changed";
+        }
+        return "drive-defect";
+    };
+    const auto recordSuiteIssues = [&](const RunReport& report, int round) {
+        const std::string ev = std::format("validation/r{}", round);
+        if (suiteClean(report)) {
+            if (const auto closed = closeOpenValidationIssues(dir, ValidationIssueKind::systemTest, std::format("suite passed ({} tests)", report.leafCount()), round, ev); !closed)
+                std::println(stderr, "llm-validate: {}", closed.error());
+            return;
+        }
+        bool recorded = false;
+        for (const auto* t : report.leaves()) {
+            const std::string subject = !t->file.empty() ? (t->file + ":" + t->name) : t->name;
+            if (subject.empty()) continue;
+            if (t->outcome == TestOutcome::failed) {
+                const std::string summary = t->message.empty() ? t->name : t->name + ": " + fitText(t->message, 300);
+                if (const auto ok = recordValidationIssue(dir, ValidationIssueKind::systemTest, subject, summary, round, ev); !ok)
+                    std::println(stderr, "llm-validate: {}", ok.error());
+                recorded = true;
+            } else if (t->outcome == TestOutcome::passed) {
+                if (const auto ok = closeValidationIssue(dir, ValidationIssueKind::systemTest, subject, "test passed", round, ev); !ok)
+                    std::println(stderr, "llm-validate: {}", ok.error());
+            }
+        }
+        for (const auto& e : report.loadErrors) {
+            const std::string subject = e.file.empty() ? std::string{"suite-load"} : e.file;
+            if (const auto ok = recordValidationIssue(dir, ValidationIssueKind::systemTest, subject, "load error: " + fitText(e.message, 300), round, ev); !ok)
+                std::println(stderr, "llm-validate: {}", ok.error());
+            recorded = true;
+        }
+        for (const auto& e : report.buildErrors) {
+            const std::string subject = e.file.empty() ? std::string{"suite-build"} : e.file;
+            if (const auto ok = recordValidationIssue(dir, ValidationIssueKind::systemTest, subject, "build error: " + fitText(e.message, 300), round, ev); !ok)
+                std::println(stderr, "llm-validate: {}", ok.error());
+            recorded = true;
+        }
+        if (!recorded) {
+            if (const auto ok = recordValidationIssue(dir, ValidationIssueKind::systemTest, "suite", fitText(formatFailureSummary(report), 300), round, ev); !ok)
+                std::println(stderr, "llm-validate: {}", ok.error());
+        }
+    };
+    const auto recordDriveIssues = [&](int round) {
+        if (!driveStrict) return;
+        const DriveReading reading = readDrive(driveText);
+        if (!reading.driven) return;
+        const std::string ev = latestKey(dir, artefact::drive);
+        if (reading.defects.empty() && reading.notChecked.empty()) {
+            if (const auto closed = closeOpenValidationIssues(dir, ValidationIssueKind::journey, "drive journeys passed", round, ev); !closed)
+                std::println(stderr, "llm-validate: {}", closed.error());
+            return;
+        }
+        std::set<std::string> failedJourneys;
+        for (const DrivenJourney& j : reading.journeys) {
+            if (j.id.empty()) continue;
+            if (!j.passed) {
+                std::string summary = "journey `" + j.id + "` failed";
+                for (const DriveDefect& d : reading.defects) {
+                    if (d.kind == DriveDefect::Kind::failedCheck && d.text.contains("check " + j.id)) {
+                        summary = d.text;
+                        break;
+                    }
+                }
+                if (const auto ok = recordValidationIssue(dir, ValidationIssueKind::journey, j.id, summary, round, ev); !ok)
+                    std::println(stderr, "llm-validate: {}", ok.error());
+                failedJourneys.insert(j.id);
+            } else {
+                if (const auto ok = closeValidationIssue(dir, ValidationIssueKind::journey, j.id, "journey passed", round, ev); !ok)
+                    std::println(stderr, "llm-validate: {}", ok.error());
+            }
+        }
+        for (const DriveDefect& d : reading.defects) {
+            if (d.kind == DriveDefect::Kind::failedCheck && !failedJourneys.empty()) continue;
+            if (const auto ok = recordValidationIssue(dir, ValidationIssueKind::journey, driveDefectSubject(d.kind), d.text, round, ev); !ok)
+                std::println(stderr, "llm-validate: {}", ok.error());
+        }
+    };
+
+    // Each screenshot is judged once as it is (`JudgedShots`, persisted on `kValidationDesk`), here and in the validation of an enhanced product. `disputed`:
+    // the findings of an earlier review, with why the repair engineer found nothing to repair in them; the reviewer judges those screenshots again knowing both.
+    JudgedShots judgedShots(dir);
     const auto runVisualReview = [&](const std::string& tag, const std::string& disputed = {}) -> VisualReviewOutcome {
         VisualReviewOutcome out;
         std::ostringstream asked;
         asked << "# Request\n" << request << "\n\n";
-        if (!vision.empty()) asked << "# Design Vision\n" << fitText(vision, documentRoom) << "\n\n";
+        if (!vision.empty()) asked << "# Design Vision\n" << fitText(vision, documentRoom, asksAll ? "@brief/vision.md" : "") << "\n\n";
         if (!obligations.empty()) {   // what the brief obliges, styling and layout among it: a screenshot is where some of it can be seen (calc-haiku-8)
             asked << "# Obligations (design brief)\n";
             for (const Obligation& o : obligations) asked << "- " << o.id << ": " << o.text << "\n";
@@ -1173,12 +1345,16 @@ static int llmValidator(const std::vector<std::string>& args)
         const std::string pcText = files::slurp(project / "project-checks.json");
         const std::vector<DriveShot> shown = driveShots(project, driveText, asked.str() + visualRubric(pcText));
         if (shown.empty()) return out;
+        if (!engine->vision) {
+            out.notRun = "engine cannot see pictures (vision=0)";
+            return out;
+        }
         const std::vector<DriveShot> sent = disputed.empty() ? judgedShots.unjudged(shown) : judgedShots.found(shown);
         if (!sent.empty()) {
             const auto among = [](const std::vector<DriveShot>& shots) { return [&shots](const std::string& file) { return std::ranges::contains(shots, file, &DriveShot::file); }; };
             std::ostringstream vu;
             vu << asked.str();
-            if (!pcText.empty()) vu << "# Project Checks & Visual Rubric (project-checks.json)\n" << fitText(pcText, documentRoom) << "\n\n";
+            if (!pcText.empty()) vu << "# Project Checks & Visual Rubric (project-checks.json)\n" << fitText(pcText, documentRoom, asksAll ? "@checks/project-checks.json" : "") << "\n\n";
             if (!driveText.empty()) {   // all of it but what is about screenshots that are not sent
                 vu << "# " << surface.drive << " Drive Telemetry (drive.txt)\n";
                 for (const ShotLines& lines : linesByShot(driveText))
@@ -1200,12 +1376,36 @@ static int llmValidator(const std::vector<std::string>& args)
             }
             vu << "\n" << (disputed.empty() ? withdrawnSection(dir) : disputed);
             ++calls;
-            const std::vector<ChatMessage> msgs{
-                {"system", renderPrompt("validator/visual-review-system", surfaceWords)},
+            std::string visSystem = renderPrompt("validator/visual-review-system", surfaceWords);
+            std::optional<agent::ContextDesk> visDesk;
+            if (asksAll && runStore) {
+                visDesk.emplace(agent::ContextScope::open(dir, &*plan, {agent::ContextRole::visualReviewer, {}, 0, engine->vision}), *runStore, storeDir);
+                visSystem += "\n" + agent::howToAsk(visDesk->scope());
+            }
+            std::vector<ChatMessage> msgs{
+                {"system", std::move(visSystem)},
                 {"user", vu.str(), uris},
             };
-            const auto reply = model.ask(*engine, msgs, {"call/validator/visual/" + tag, "visual reviewer " + tag, "visual-reviewer", tag, "reviewer", 1, calls},
-                                         replyBudget(*engine, msgs, 0, 2048).tokens, std::min(timeoutSec, 180));
+            const agent::ModelCall visCall{"call/validator/visual/" + tag, "visual reviewer " + tag, "visual-reviewer", tag, "reviewer", 1, calls};
+            std::expected<ChatResult, std::string> reply;
+            if (visDesk) {
+                agent::ContextCall askedCall{
+                    .engine = *engine,
+                    .call = visCall,
+                    .timeoutSec = std::min(timeoutSec, 180),
+                    .limit = [&](const std::vector<ChatMessage>& m) { return replyBudget(*engine, m, 0, 2048).tokens; },
+                    .reply = 2048,
+                    .then = "Now give your visual review.",
+                    .answers = [](std::string_view text) { return text.contains("VISUAL_VERDICT:"); },
+                    .holdsPass = [](std::string_view text) {
+                        const VisualReading r = readVisualReview(std::string{text}, "stop");
+                        return r.judged && r.passed;
+                    },
+                };
+                reply = agent::askWithContext(model, &*visDesk, msgs, askedCall);
+            } else {
+                reply = model.ask(*engine, msgs, visCall, replyBudget(*engine, msgs, 0, 2048).tokens, std::min(timeoutSec, 180));
+            }
             if (!reply) {
                 std::println(stderr, "llm-validate: visual review ({}) skipped: {}", tag, reply.error());
                 out.notRun = reply.error();
@@ -1224,47 +1424,28 @@ static int llmValidator(const std::vector<std::string>& args)
         out.passed = stands.passed;
         out.severityScore = stands.severityScore;
         out.findings = stands.findings;
-        openFindings = stands.findings;
-        if (runStore && !sent.empty() && !out.passed) {
-            const std::string vik = "issues/visual-" + tag;
-            sub0canvas::ItemInput iss;
-            iss.item = {"issues", 0, "visual-defect", "Visual review failure (" + tag + ")", out.findings.substr(0, 400), {}, vik};
-            iss.data = std::format("{{\"tag\":\"{}\",\"verdict\":\"fail\"}}", tag);
-            (void)runStore->putItem("issues", "visual-reviewer", iss);
-            (void)runStore->setState(vik, sub0canvas::ItemState::open, "visual-reviewer", "visual review found blocking/major defects");
-        }
         return out;
     };
 
-    // What the check judge corrected while the brief still says the old thing: the audit, which reads that brief, does not write it back. One line each,
-    // `journey <id>` or `file <path>`, kept with the run for a validation of the enhanced product.
-    const fs::path judgedList = dir / "validator" / "judged-checks";
-    std::set<std::string> judgedJourneys, judgedFiles;
-    std::istringstream judgedBefore(files::slurp(judgedList));
-    for (std::string line; std::getline(judgedBefore, line);) {
-        if (line.starts_with("journey ")) judgedJourneys.insert(line.substr(8));
-        else if (line.starts_with("file ")) judgedFiles.insert(line.substr(5));
-    }
-    // Every correction itself, kept beside the list: an audit that knows only which file was corrected writes the same wrong step into a new one
-    // (calc-haiku-full-25: a field was given `5.` again after a polish of the page, and judged wrong again).
-    const fs::path correctionsMade = dir / "validator" / "corrections";
-    std::string corrections = files::slurp(correctionsMade);
+    // What the check judge corrected while the brief still says the old thing: the audit, which reads that brief, does not write it back. Persisted in
+    // `kValidationDesk` session facts for any validation of the enhanced product.
+    JudgedChecks judgedChecks = loadJudgedChecks(dir);
+    const auto persistJudgedChecks = [&] {
+        if (const auto saved = saveJudgedChecks(dir, judgedChecks); !saved)
+            std::println(stderr, "llm-validate: cannot save judged checks: {}", saved.error());
+    };
     const auto keepCorrection = [&](const std::string& path, const std::string& was, const std::string& now, const std::string& failures) {
-        std::string change = changedLines(was, now);
+        const std::string change = changedLines(was, now);
         if (change.empty()) return;
         std::string why;
         std::istringstream lines(failures);
         for (std::string line; why.empty() && std::getline(lines, line);)
             if (line.contains(fs::path{path}.filename().string())) why = "It failed: " + fitText(line, 300) + "\n";
         const std::string one = "## " + path + "\n" + change + why;
-        if (!corrections.contains(one)) files::writeFile(correctionsMade, corrections += one);
-    };
-    const auto keepJudgedList = [&] {
-        std::string out;
-        for (const auto& one : judgedJourneys) out += "journey " + one + "\n";
-        for (const auto& one : judgedFiles) out += "file " + one + "\n";
-        fs::create_directories(judgedList.parent_path(), ec);
-        files::writeFile(judgedList, out);
+        if (!judgedChecks.corrections.contains(one)) {
+            judgedChecks.corrections += one;
+            persistJudgedChecks();
+        }
     };
 
     // The checks are model-written too: before the product is touched, a failing check is judged against the brief, on its own and with reasoning.
@@ -1272,7 +1453,7 @@ static int llmValidator(const std::vector<std::string>& args)
     const auto correctChecks = [&](int round, const std::string& failures) -> std::vector<std::string> {
         std::ostringstream u;
         u << "# Request\n" << request << "\n\n";
-        if (!brief.empty()) u << "# Design Brief (what the product must do)\n" << fitText(brief, documentRoom) << "\n\n";
+        if (!brief.empty()) u << "# Design Brief (what the product must do)\n" << fitText(brief, documentRoom, asksAll ? "@brief/brief.md" : "") << "\n\n";
         u << kitBriefSection(kit) << "\n";
         if (!supplied.empty()) u << supplied << "\n";
         u << "# Validation Checks\n";
@@ -1281,18 +1462,50 @@ static int llmValidator(const std::vector<std::string>& args)
         const std::string checks = files::slurp(project / "project-checks.json");
         if (!checks.empty()) u << shownFile("project-checks.json", checks);
         u << "# Failures\n" << failures << "\n";
-        if (!corrections.empty()) u << "\n# Corrections Made Before (settled: `-` as it was, `+` as it was put right)\n" << corrections << "\n";
+        if (!judgedChecks.corrections.empty()) u << "\n# Corrections Made Before (settled: `-` as it was, `+` as it was put right)\n" << judgedChecks.corrections << "\n";
         if (!checksRefused.empty()) u << "\n# Your Corrections Not Applied Last Round\n" << checksRefused << "\n";
 
         EngineProfile judge = *engine;
         judge.thinking = true;
         ++calls;
-        const std::vector<ChatMessage> msgs{{"system", renderPrompt("validator/check-system", surfaceWords)}, {"user", u.str()}};
-        const int limit = replyLimit(judge, msgs);
-        const agent::ModelCall asked{std::format("call/validator/checks/r{}", round), std::format("validator checks r{}", round), "validator", "checks", "validator", round, calls};
-        const auto reply = wholeReply(model.ask(judge, msgs, asked, limit, timeoutSec), limit);
+        std::string judgeSystem = renderPrompt("validator/check-system", surfaceWords);
+        std::optional<agent::ContextDesk> judgeDesk;
+        if (asksAll && runStore) {
+            judgeDesk.emplace(agent::ContextScope::open(dir, &*plan, {agent::ContextRole::checkJudge, {}, round, judge.vision}), *runStore, storeDir);
+            judgeSystem += "\n" + agent::howToAsk(judgeDesk->scope());
+        }
+        std::vector<ChatMessage> msgs{{"system", std::move(judgeSystem)}, {"user", u.str()}};
+        agent::ModelCall asked{std::format("call/validator/checks/r{}", round), std::format("validator checks r{}", round), "validator", "checks", "validator", round, calls};
+        std::expected<ChatResult, std::string> reply;
+        if (judgeDesk) {
+            const ProjectTexts ownChecks = readRepairFiles(project);
+            agent::ContextCall askedCall{
+                .engine = judge,
+                .call = asked,
+                .timeoutSec = timeoutSec,
+                .limit = [&](const std::vector<ChatMessage>& m) { return replyLimit(judge, m); },
+                .reply = maxTokens,
+                .then = "Now give your check judgement (edit blocks or NONE).",
+                .answers = [](std::string_view text) {
+                    const std::string_view trimmed = text::trimmedBlock(text);
+                    return trimmed == "NONE" || trimmed.starts_with("NONE\n") || text.contains("=== EDIT:") || text.contains("=== FILE:") || text.contains("REPLACE |");
+                },
+                .holdsPass = [](std::string_view text) {
+                    const std::string_view trimmed = text::trimmedBlock(text);
+                    return trimmed == "NONE" || trimmed.starts_with("NONE\n") || (!text.contains("=== EDIT:") && !text.contains("=== FILE:") && !text.contains("REPLACE |"));
+                },
+            };
+            askedCall.own = &ownChecks;
+            reply = wholeReply(agent::askWithContext(model, &*judgeDesk, msgs, askedCall), askedCall.lastLimit);
+            asked = askedCall.call;
+        } else {
+            const int limit = replyLimit(judge, msgs);
+            reply = wholeReply(model.ask(judge, msgs, asked, limit, timeoutSec), limit);
+        }
         if (!reply) {
             std::println(stderr, "llm-validate: check judge r{}: {}", round, reply.error());
+            if (const auto rec = recordHarnessFinding(dir, std::format("check-judge/r{}", round), reply.error(), asked.key); !rec)
+                std::println(stderr, "llm-validate: {}", rec.error());
             return {};
         }
 
@@ -1303,11 +1516,13 @@ static int llmValidator(const std::vector<std::string>& args)
         if (!ruling.made.empty()) {
             if (ruling.texts.brief != brief) {
                 brief = ruling.texts.brief;
-                (void)keepArtefact(dir, artefact::designBrief, {}, brief, "validator");
+                if (!keepArtefact(dir, artefact::designBrief, {}, brief, "validator"))
+                    std::println(stderr, "llm-validate: could not record amended design-brief.md");
             }
             if (ruling.texts.design != designText) {
                 designText = ruling.texts.design;
-                (void)keepArtefact(dir, artefact::design, {}, designText, "validator", latestKey(dir, artefact::designBrief));
+                if (!keepArtefact(dir, artefact::design, {}, designText, "validator", latestKey(dir, artefact::designBrief)))
+                    std::println(stderr, "llm-validate: could not record amended design.md");
                 readDesign();
             }
             reportMd << "The design brief asked for what cannot happen (round " << round << "); it was amended:\n\n";
@@ -1324,17 +1539,16 @@ static int llmValidator(const std::vector<std::string>& args)
         std::vector<std::string> corrected;
         for (const auto& [path, content] : repair.changed) {
             if (!isCheckFile(path)) continue;
-            if (const std::string was = files::slurp(project / path); !was.empty()) {
-                fs::create_directories(correctionsMade.parent_path(), ec);
-                keepCorrection(path, was, content, failures);
-            }
+            const std::string was = files::slurp(project / path);
+            if (!was.empty()) keepCorrection(path, was, content, failures);
             if (ruling.made.empty()) {
-                if (path == artefact::projectChecks.file) judgedJourneys.merge(changedJourneys(files::slurp(project / path), content));
-                else if (fs::exists(project / path, ec)) judgedFiles.insert(path);
-                keepJudgedList();
+                if (path == artefact::projectChecks.file) judgedChecks.journeys.merge(changedJourneys(was, content));
+                else if (fs::exists(project / path, ec)) judgedChecks.files.insert(path);
+                persistJudgedChecks();
             }
             files::writeFile(project / path, content);
-            if (path == artefact::projectChecks.file) (void)keepArtefact(dir, artefact::projectChecks, {}, content, "validator");
+            if (path == artefact::projectChecks.file && !keepArtefact(dir, artefact::projectChecks, {}, content, "validator"))
+                std::println(stderr, "llm-validate: could not record corrected project-checks.json");
             corrected.push_back(path);
         }
         return corrected;
@@ -1350,26 +1564,39 @@ static int llmValidator(const std::vector<std::string>& args)
     // An enhanced product is validated again from the checks it passed with: the first round adds only what is missing and may say nothing is.
     const bool revalidating = carryValidatedChecks(dir);
     if (revalidating) refreshDrive();
+    publishProductEvidence();
     std::string journeysRefused;   // what the last audit wrote that no drive could read: the next is told
-    // A repair's edits that were not taken, kept across rounds until a check they concern changes: the check file, and each test the failures of that attempt
-    // name, as they stood then (calc-haiku-full-17: one refused change was sent again in the next round, and paid for again).
-    struct RefusedEdit { std::string note; std::map<std::string, std::string> checks; };
-    std::vector<RefusedEdit> refusedEdits;
-    const auto checksNow = [&](const std::string& failures) {
-        std::map<std::string, std::string> checks{{std::string{artefact::projectChecks.file}, files::slurp(project / artefact::projectChecks.file)}};
+    // A repair's edits that were not taken, kept across rounds and restarts on `kValidationDesk` until a check they concern changes (by content hash): the check
+    // file, and each test the failures of that attempt name, as they stood then (calc-haiku-full-17: one refused change was sent again in the next round, and
+    // paid for again). When resuming a killed hosted job (`model.resuming()`), replay from round 1 repopulates this round's refused edits so cached round-1
+    // prompts match byte for byte.
+    std::vector<RefusedEditRecord> refusedEdits = model.resuming() ? std::vector<RefusedEditRecord>{} : loadRefusedEdits(dir);
+    const auto checkHashesNow = [&](const std::string& failures) {
+        std::map<std::string, std::string> hashes{{std::string{artefact::projectChecks.file}, sub0canvas::contentId(files::slurp(project / artefact::projectChecks.file))}};
         for (const auto& t : listTests(project, kit.testSuffix))
-            if (failures.contains(fs::path{t}.filename().string())) checks.emplace(t, files::slurp(project / t));
-        return checks;
+            if (failures.contains(fs::path{t}.filename().string())) hashes.emplace(t, sub0canvas::contentId(files::slurp(project / t)));
+        return hashes;
     };
-    const auto keepRefused = [&](const std::string& note, const std::string& failures) {
-        if (!std::ranges::contains(refusedEdits, note, &RefusedEdit::note)) refusedEdits.push_back({note, checksNow(failures)});
+    const auto persistRefusedEdits = [&] {
+        if (const auto saved = saveRefusedEdits(dir, refusedEdits); !saved)
+            std::println(stderr, "llm-validate: cannot save refused edits: {}", saved.error());
+    };
+    const auto keepRefused = [&](const std::string& note, const std::string& failures, bool persist) {
+        if (!std::ranges::contains(refusedEdits, note, &RefusedEditRecord::note)) {
+            refusedEdits.push_back({note, checkHashesNow(failures)});
+            if (persist) persistRefusedEdits();
+        }
     };
     const auto stillRefused = [&] {
-        std::erase_if(refusedEdits, [&](const RefusedEdit& r) {
-            return std::ranges::any_of(r.checks, [&](const auto& check) { return files::slurp(project / check.first) != check.second; });
+        const std::size_t before = refusedEdits.size();
+        std::erase_if(refusedEdits, [&](const RefusedEditRecord& r) {
+            return std::ranges::any_of(r.checkHashes, [&](const auto& check) {
+                return sub0canvas::contentId(files::slurp(project / check.first)) != check.second;
+            });
         });
+        if (refusedEdits.size() != before) persistRefusedEdits();
         std::string notes;
-        for (const RefusedEdit& r : refusedEdits) notes += "- " + r.note + "\n";
+        for (const RefusedEditRecord& r : refusedEdits) notes += "- " + r.note + "\n";
         return notes;
     };
     // A passing fault is the engine client's to ask again (chatCompleteMessages, for a hosted engine, where each asking may be paid for). Here a request is
@@ -1403,7 +1630,9 @@ static int llmValidator(const std::vector<std::string>& args)
             for (int netTry = 0; netTry < 3 && !agent::providerStopped(); ++netTry) {
                 beforeAskingSmaller(netTry);
                 const auto sourcesAt = [&](std::size_t room) { return "# Assembled Product Sources\n" + productSources(sources, driveText, room, measured.charsPerToken); };
-                const auto documentAt = [&](const std::string& whole) { return [&whole, &measured](std::size_t room) { return fitText(whole, measured.chars(room)) + "\n\n"; }; };
+                const auto documentAt = [&](const std::string& whole, std::string readPath = {}) {
+                    return [&whole, &measured, readPath = std::move(readPath)](std::size_t room) { return fitText(whole, measured.chars(room), readPath) + "\n\n"; };
+                };
                 const std::string head = "# Request\n" + request + "\n\n# Kit\n" + kit.id.str() + " (testSuffix: " + kit.testSuffix + ")\n" + kitBrief(kit) + "\n" + supplied + "\n";
                 const std::string visionText = vision.empty() ? std::string{} : "# Feature Vision\n" + vision, briefText = brief.empty() ? std::string{} : "# Design Brief\n" + brief;
                 std::string middle;
@@ -1413,11 +1642,11 @@ static int llmValidator(const std::vector<std::string>& args)
                     middle += "\n";
                 }
                 if (!driveText.empty()) middle += "# " + std::string{surface.drive} + " Drive Report (drive.txt)\n" + driveText + "\n\n";
-                if (!judgedJourneys.empty() || !judgedFiles.empty() || !corrections.empty()) {
+                if (!judgedChecks.journeys.empty() || !judgedChecks.files.empty() || !judgedChecks.corrections.empty()) {
                     middle += "# Checks The Check Judge Corrected (they stand as corrected: write the earlier value or step nowhere again, not in these and not in a new check)\n";
-                    for (const auto& one : judgedJourneys) middle += "- journey " + one + "\n";
-                    for (const auto& one : judgedFiles) middle += "- " + one + "\n";
-                    if (!corrections.empty()) middle += "What was corrected, `-` as it was and `+` as it was put right:\n" + corrections;
+                    for (const auto& one : judgedChecks.journeys) middle += "- journey " + one + "\n";
+                    for (const auto& one : judgedChecks.files) middle += "- " + one + "\n";
+                    if (!judgedChecks.corrections.empty()) middle += "What was corrected, `-` as it was and `+` as it was put right:\n" + judgedChecks.corrections;
                     middle += "\n";
                 }
                 if (!journeysRefused.empty())
@@ -1427,23 +1656,58 @@ static int llmValidator(const std::vector<std::string>& args)
                 middle += "\n";
                 // What a reply may replace is shown as it stands: the journeys whole, and the system tests as far as the turn has room.
                 if (const std::string now = files::slurp(project / "project-checks.json"); !now.empty()) middle += "# Current project-checks.json\n" + shownFile("project-checks.json", now) + "\n";
+                std::vector<std::string> sysTestPaths;
                 std::string systemTests;
                 for (const auto& t : allTestsNow)
-                    if (!l1Tests.contains(t) && t.contains("sys-")) systemTests += shownFile(t, files::slurp(project / t));
+                    if (!l1Tests.contains(t) && t.contains("sys-")) {
+                        sysTestPaths.push_back(t);
+                        systemTests += shownFile(t, files::slurp(project / t));
+                    }
                 if (!systemTests.empty()) systemTests = "# Current System Tests (one cut short here cannot be replaced: write a new file)\n" + systemTests;
+                const std::string sysReadPath = !asksAll || sysTestPaths.empty() ? std::string{} : (sysTestPaths.size() == 1 ? sysTestPaths.front() : std::string{"<file>"});
                 user = composeTurn({{"request", head, 9, 0, {}},
-                                                      {"vision", visionText.empty() ? visionText : visionText + "\n\n", 6, 0, documentAt(visionText)},
-                                                      {"brief", briefText.empty() ? briefText : briefText + "\n\n", 7, 0, documentAt(briefText)},
-                                                      {"state", middle, 8, 0, {}},
-                                                      {"system tests", systemTests.empty() ? systemTests : systemTests + "\n\n", 5, 0, documentAt(systemTests)},
-                                                      // A third less on each retry: the engine may have refused the size.
-                                                      {"view", sourcesAt(sourceRoom * static_cast<std::size_t>(3 - netTry) / 3), 4, turnRoom / 16, sourcesAt},
-                                                      {"closer", "# Validation Round " + std::to_string(round) + "\n", 9, 0, {}}},
-                                                     driveText);
+                                    {"vision", visionText.empty() ? visionText : visionText + "\n\n", 6, 0, documentAt(visionText, asksAll ? "@brief/vision.md" : "")},
+                                    {"brief", briefText.empty() ? briefText : briefText + "\n\n", 7, 0, documentAt(briefText, asksAll ? "@brief/brief.md" : "")},
+                                    {"state", middle, 8, 0, {}},
+                                    {"system tests", systemTests.empty() ? systemTests : systemTests + "\n\n", 5, 0, documentAt(systemTests, sysReadPath)},
+                                    // A third less on each retry: the engine may have refused the size.
+                                    {"view", sourcesAt(sourceRoom * static_cast<std::size_t>(3 - netTry) / 3), 4, turnRoom / 16, sourcesAt},
+                                    {"closer", "# Validation Round " + std::to_string(round) + "\n", 9, 0, {}}},
+                                   driveText);
                 ++calls;
-                const std::vector<ChatMessage> auditMsgs{{"system", renderPrompt("validator/test-audit-system", surfaceWords)}, {"user", user}};
-                auditReply = model.ask(*engine, auditMsgs, {std::format("call/validator/audit/r{}", round), std::format("validator audit r{}", round), "validator",
-                                                            std::format("audit-r{}", round), "validator", 1, calls}, replyLimit(*engine, auditMsgs), timeoutSec);
+                std::string auditSystem = renderPrompt("validator/test-audit-system", surfaceWords);
+                std::optional<agent::ContextDesk> auditDesk;
+                if (asksAll && runStore) {
+                    auditDesk.emplace(agent::ContextScope::open(dir, &*plan, {agent::ContextRole::testAuditor, {}, round, engine->vision}), *runStore, storeDir);
+                    auditSystem += "\n" + agent::howToAsk(auditDesk->scope());
+                }
+                std::vector<ChatMessage> auditMsgs{{"system", std::move(auditSystem)}, {"user", user}};
+                const std::string trySuffix = netTry > 0 ? ("-try" + std::to_string(netTry)) : std::string{};
+                const agent::ModelCall auditCall{std::format("call/validator/audit/r{}{}", round, trySuffix),
+                                                 std::format("validator audit r{}{}", round, trySuffix), "validator",
+                                                 std::format("audit-r{}{}", round, trySuffix), "validator", 1, calls};
+                if (auditDesk) {
+                    const ProjectTexts ownProject = readRepairFiles(project);
+                    agent::ContextCall askedCall{
+                        .engine = *engine,
+                        .call = auditCall,
+                        .timeoutSec = timeoutSec,
+                        .limit = [&](const std::vector<ChatMessage>& m) { return replyLimit(*engine, m); },
+                        .reply = maxTokens,
+                        .then = "Now give your test audit (file blocks or CONVERGED).",
+                        .answers = [](std::string_view text) {
+                            const std::string_view trimmed = text::trimmedBlock(text);
+                            return trimmed.starts_with("CONVERGED") || text.contains("=== FILE:") || text.contains("REPLACE |");
+                        },
+                        .holdsPass = [](std::string_view text) {
+                            return text::trimmedBlock(text).starts_with("CONVERGED");
+                        },
+                    };
+                    askedCall.own = &ownProject;
+                    auditReply = agent::askWithContext(model, &*auditDesk, auditMsgs, askedCall);
+                } else {
+                    auditReply = model.ask(*engine, auditMsgs, auditCall, replyLimit(*engine, auditMsgs), timeoutSec);
+                }
                 if (auditReply || !askSmaller(auditMsgs)) break;
             }
             if (!auditReply) {
@@ -1500,14 +1764,15 @@ static int llmValidator(const std::vector<std::string>& args)
                     }
                     std::vector<std::string> carried, stood;
                     const std::string current = files::slurp(project / "project-checks.json");
-                    const std::string checks = keepJudged(current, keepCoverage(current, readable.text, carried), judgedJourneys, stood);
+                    const std::string checks = keepJudged(current, keepCoverage(current, readable.text, carried), judgedChecks.journeys, stood);
                     for (const std::string& id : stood) leftOut(b, "journey `" + id + "` was corrected by the check judge: it is kept as corrected");
                     if (!carried.empty()) {
                         keptJourneys.insert(keptJourneys.end(), carried.begin(), carried.end());
                         std::println(stderr, "llm-validate: the audit's project checks left out {} earlier journey(s); kept", carried.size());
                     }
                     files::writeFile(project / "project-checks.json", checks);
-                    (void)keepArtefact(dir, artefact::projectChecks, {}, checks, "validator");
+                    if (!keepArtefact(dir, artefact::projectChecks, {}, checks, "validator"))
+                        std::println(stderr, "llm-validate: could not record updated project-checks.json");
                     updatedProjectChecks = true;
                     continue;
                 }
@@ -1515,7 +1780,7 @@ static int llmValidator(const std::vector<std::string>& args)
                     leftOut(b, "the audit's file is not a system test (a name with `sys-` that ends in `" + kit.testSuffix + "`)");
                     continue;
                 }
-                if (judgedFiles.contains(b.path)) { leftOut(b, "the check judge corrected this test: it is kept as corrected"); continue; }
+                if (judgedChecks.files.contains(b.path)) { leftOut(b, "the check judge corrected this test: it is kept as corrected"); continue; }
                 if (const std::string held = files::slurp(project / b.path); !held.empty() && !user.contains(shownFile(b.path, held))) {
                     leftOut(b, "the audit was not shown the whole of the test it rewrote: it is kept as it is");
                     continue;
@@ -1529,10 +1794,9 @@ static int llmValidator(const std::vector<std::string>& args)
         if (updatedProjectChecks) refreshDrive();
 
         RunReport rep = runSuite(listTests(project, kit.testSuffix));
-        const auto clean = [](const RunReport& r) { return r.complete && r.leafFailed() == 0 && r.loadErrors.empty() && r.buildErrors.empty() && r.leafCount() > 0; };
         auto initDriveDefects = openDriveDefects();
         std::vector<std::string> correctedChecks;
-        if (!clean(rep) || !initDriveDefects.empty()) {
+        if (!suiteClean(rep) || !initDriveDefects.empty()) {
             std::string failures = formatFailureSummary(rep);
             for (const auto& defect : initDriveDefects) failures += "- " + defect + "\n";
             if (!driveText.empty()) failures += "\n# " + std::string{surface.drive} + " Drive Report\n" + driveText;
@@ -1543,7 +1807,9 @@ static int llmValidator(const std::vector<std::string>& args)
                 initDriveDefects = openDriveDefects(std::move(initDriveDefects));
             }
         }
-        const bool testsPassedInitial = clean(rep);
+        const bool testsPassedInitial = suiteClean(rep);
+        recordSuiteIssues(rep, round);
+        recordDriveIssues(round);
         VisualReviewOutcome visInit = runVisualReview(std::format("r{}-init", round));
         if (agent::providerStopped()) return 2;
         const bool passedInitial = testsPassedInitial && initDriveDefects.empty() && visInit.passed;
@@ -1596,8 +1862,6 @@ static int llmValidator(const std::vector<std::string>& args)
             continue;
         }
 
-        // Open a Canvas issue for the integration/system/visual failures found in this round.
-        const std::string issueKey = std::format("issues/val-r{}", round);
         std::string lastSummary = formatFailureSummary(rep);
         if (!initDriveDefects.empty()) {
             lastSummary += "\nDrive defects:\n";
@@ -1605,15 +1869,6 @@ static int llmValidator(const std::vector<std::string>& args)
         }
         if (visInit.ran && !visInit.passed && !visInit.findings.empty()) {
             lastSummary += "\nVisual review findings:\n" + visInit.findings;
-        }
-        if (runStore) {
-            sub0canvas::ItemInput iss;
-            iss.item = {"issues", 0, std::format("val-r{}", round), std::format("Integration/system validation failure (round {})", round),
-                        "validation-report.md", {}, issueKey};
-            iss.data = std::format("{{\"round\":{},\"failed\":{},\"tests\":{},\"driveDefects\":{},\"visualPass\":{}}}",
-                                   round, rep.leafFailed(), rep.leafCount(), initDriveDefects.size(), visInit.passed ? "true" : "false");
-            (void)runStore->putItem("issues", "validator", iss);
-            (void)runStore->setState(issueKey, sub0canvas::ItemState::open, "validator", "integration/system/visual validation failure");
         }
 
         bool fixed = false;
@@ -1630,18 +1885,25 @@ static int llmValidator(const std::vector<std::string>& args)
         std::string undoneFor;   // what the last undone edit broke of the protected unit tests
         std::vector<std::string> zoomedReads;   // whole answers, oldest first
         // Opened each round: the round before may have changed the brief.
-        agent::ContextDesk desk{agent::ContextScope::open(dir, &*plan, {agent::ContextRole::validator}), *runStore, storeDir};
+        std::optional<agent::ContextDesk> desk;
+        desk.emplace(agent::ContextScope::open(dir, &*plan, {agent::ContextRole::validator, {}, round, engine->vision}), *runStore, storeDir);
         const std::string earlierRefused = stillRefused();   // of the rounds before: this round's own are in its attempt note
         for (int attempt = 1; attempt <= repairAttempts && !fixed; ++attempt) {
             attemptsMade = attempt;
             events::progress(round - 1, validationRounds + 1, std::format("repairing integration/visual defects (round {}, attempt {})", round, attempt));
             const auto curSources = readProductSources(project, kit.testSuffix);
             const std::string focus = driveText + "\n" + lastSummary + "\n" + extraNote + unapplied;
-            const auto curImgs = collectDriveImages(project);
             std::vector<std::string> repImageUris;
-            for (const auto& [name, uri] : curImgs)   // the page as it stands, and each shot a finding names: a finding is judged from the shot it is about
-                if (repImageUris.empty() || lastSummary.contains(name)) repImageUris.push_back(uri);
+            std::string visionNote;
+            if (!engine->vision) {
+                visionNote = "Note: this engine cannot see pictures (vision=0); no screenshots are attached. Rely on drive telemetry, failing tests, and source code.\n\n";
+            } else {
+                const auto curImgs = collectDriveImages(project);
+                for (const auto& [name, uri] : curImgs)   // the page as it stands, and each shot a finding names: a finding is judged from the shot it is about
+                    if (repImageUris.empty() || lastSummary.contains(name)) repImageUris.push_back(uri);
+            }
             std::expected<ChatResult, std::string> repReply = std::unexpected(std::string{"not run"});
+            agent::ModelCall asked;
             const agent::TokenScale measured = tokenScaleOf(curSources);
             for (int netTry = 0; netTry < 3 && !agent::providerStopped(); ++netTry) {
                 beforeAskingSmaller(netTry);
@@ -1649,7 +1911,9 @@ static int llmValidator(const std::vector<std::string>& args)
                 // drive report, failing tests, reads, attempt note) so the prompt cache hits across retries.
                 const std::string briefText = brief.empty() ? std::string{} : "# Design Brief (what the product must do)\n" + brief;
                 const auto sourcesAt = [&](std::size_t room) { return "# Product Source Files\n" + productSources(curSources, focus, room, measured.charsPerToken); };
-                const auto fitted = [&](const std::string& whole) { return [&whole, &measured](std::size_t room) { return fitText(whole, measured.chars(room)) + "\n\n"; }; };
+                const auto fitted = [&](const std::string& whole, std::string readPath = {}) {
+                    return [&whole, &measured, readPath = std::move(readPath)](std::size_t room) { return fitText(whole, measured.chars(room), readPath) + "\n\n"; };
+                };
                 // Every test that grades the repair is here or can be READ: the unit tests are protected and long, so only those the failures name are shown whole.
                 std::string tests = "# Validation Test Files\n", unshown;
                 for (const auto& t : listTests(project, kit.testSuffix)) {
@@ -1669,13 +1933,13 @@ static int llmValidator(const std::vector<std::string>& args)
                 };
                 const std::string previous = previousReply.empty() ? std::string{} : std::format("# Your Previous Reply ({})\n{}", previousFate, previousReply);
                 const std::string user = composeTurn({{"request", "# Request\n" + request + "\n\n", 9, 0, {}},
-                                                      {"brief", briefText.empty() ? briefText : briefText + "\n\n", 8, 0, fitted(briefText)},
+                                                      {"brief", briefText.empty() ? briefText : briefText + "\n\n", 8, 0, fitted(briefText, asksAll ? "@brief/brief.md" : "")},
                                                       {"view", sourcesAt(sourceRoom * static_cast<std::size_t>(3 - netTry) / 3), 4, turnRoom / 16, sourcesAt},
                                                       {"tests", tests, 9, 0, {}},
                                                       {"supplied", supplied.empty() ? supplied : supplied + "\n", 9, 0, {}},
                                                       {"checks", checks, 9, 0, {}},
-                                                      {"drive", drive.empty() ? drive : drive + "\n\n", 3, 0, fitted(drive)},
-                                                      {"failures", "# Failing Tests, Drive & Visual Findings\n" + lastSummary + "\n", 9, 0, {}},
+                                                      {"drive", drive.empty() ? drive : drive + "\n\n", 3, 0, fitted(drive, asksAll ? "@drive/drive.txt" : "")},
+                                                      {"failures", "# Failing Tests, Drive & Visual Findings\n" + visionNote + lastSummary + "\n", 9, 0, {}},
                                                       {"reads", readsAt(turnRoom), 5, turnRoom / 16, readsAt},
                                                       {"note", extraNote.empty() && unapplied.empty() ? std::string{} : "# Previous Attempt Note\n" + extraNote + "\n" + unapplied + "\n", 9, 0, {}},
                                                       {"refused", earlierRefused.empty() ? std::string{} : "# Edits Refused In Earlier Rounds\n" + earlierRefused + "\n", 9, 0, {}},
@@ -1684,9 +1948,40 @@ static int llmValidator(const std::vector<std::string>& args)
                 ++calls;
                 // Drop attached screenshot on final retry in case a text-only model rejects image_url.
                 const std::vector<std::string> tryImgs = (netTry < 2) ? repImageUris : std::vector<std::string>{};
-                const std::vector<ChatMessage> repMsgs{{"system", renderPrompt("validator/repair-system", surfaceWords)}, {"user", user, tryImgs}};
-                repReply = model.ask(*engine, repMsgs, {std::format("call/validator/repair/r{}-a{}", round, attempt), std::format("validator repair r{} a{}", round, attempt),
-                                                        "validator", std::format("repair-r{}-a{}", round, attempt), "validator", attempt, calls}, replyLimit(*engine, repMsgs), timeoutSec);
+                if (asksAll)
+                    desk.emplace(agent::ContextScope::open(dir, &*plan, {agent::ContextRole::validator, {}, round, engine->vision}), *runStore, storeDir);
+                std::string repairSystem = renderPrompt("validator/repair-system", surfaceWords);
+                if (asksAll) repairSystem += "\n" + agent::howToAsk(desk->scope());
+                std::vector<ChatMessage> repMsgs{{"system", std::move(repairSystem)}, {"user", user, tryImgs}};
+                const std::string trySuffix = netTry > 0 ? ("-try" + std::to_string(netTry)) : std::string{};
+                agent::ModelCall repCall{std::format("call/validator/repair/r{}-a{}{}", round, attempt, trySuffix),
+                                         std::format("validator repair r{} a{}{}", round, attempt, trySuffix),
+                                         "validator", std::format("repair-r{}-a{}{}", round, attempt, trySuffix), "validator", attempt, calls};
+                if (asksAll) {
+                    const ProjectTexts repairFiles = readRepairFiles(project);
+                    agent::ContextCall askedCall{
+                        .engine = *engine,
+                        .call = repCall,
+                        .timeoutSec = timeoutSec,
+                        .limit = [&](const std::vector<ChatMessage>& m) { return replyLimit(*engine, m); },
+                        .reply = maxTokens,
+                        .then = "Now reply with surgical === EDIT: <path> === patches to fix the root causes.",
+                        .answers = [](std::string_view text) {
+                            const std::string_view trimmed = text::trimmedBlock(text);
+                            return text.contains("=== EDIT:") || text.contains("=== FILE:") || trimmed.starts_with("NOTHING TO REPAIR");
+                        },
+                        .holdsPass = [](std::string_view text) {
+                            return text::trimmedBlock(text).starts_with("NOTHING TO REPAIR");
+                        },
+                    };
+                    askedCall.own = &repairFiles;
+                    repReply = agent::askWithContext(model, &*desk, repMsgs, askedCall);
+                    repCall = askedCall.call;
+                } else {
+                    repReply = model.ask(*engine, repMsgs, repCall, replyLimit(*engine, repMsgs), timeoutSec);
+                }
+                asked = repCall;
+                asked.section = "repair";   // one run of refusals across the rounds
                 if (repReply || !askSmaller(repMsgs)) break;
             }
             if (!repReply) {
@@ -1702,23 +1997,23 @@ static int llmValidator(const std::vector<std::string>& args)
             unapplied.clear();
             for (const auto& problem : repair.problems) {
                 unapplied += "- not applied: " + problem + "\n";
-                keepRefused("not applied: " + problem, lastSummary);
+                keepRefused("not applied: " + problem, lastSummary, !repReply->replayed);
             }
-            const agent::ModelCall asked{std::format("call/validator/repair/r{}-a{}", round, attempt), std::format("validator repair r{} a{}", round, attempt), "validator",
-                                         "repair", "validator", attempt, calls};   // one run of refusals across the rounds
             const auto requests = parseReadRequests(repReply->content);
-            if (repair.hasEdits) desk.unserved(requests, {asked.key, *repReply});   // the edit stands
+            if (!asksAll && repair.hasEdits) desk->unserved(requests, {asked.key, *repReply});   // the edit stands
             if (!repair.hasEdits) {
                 // A reply of reads costs no attempt while it asks for something new (the one read rule of every worker, with its runaway ceiling).
-                const agent::ContextAnswer shown = requests.empty() ? agent::ContextAnswer{}
-                    : desk.answer(requests, readRepairFiles(project), agent::roomWithin(*engine, maxTokens), {asked.key, *repReply});
-                if (shown.fresh && !shown.costs) {
-                    previousFate = "read requests, answered above";
-                    for (const auto& part : shown.parts)
-                        if (part.fresh) zoomedReads.push_back(part.found.text);
-                    extraNote = "Your requested source lines are shown above under 'Zoomed-In Source Lines'. Now reply with surgical === EDIT: <path> === patches to fix the root causes.";
-                    --attempt;
-                    continue;
+                if (!asksAll) {
+                    const agent::ContextAnswer shown = requests.empty() ? agent::ContextAnswer{}
+                        : desk->answer(requests, readRepairFiles(project), agent::roomWithin(*engine, maxTokens), {asked.key, *repReply});
+                    if (shown.fresh && !shown.costs) {
+                        previousFate = "read requests, answered above";
+                        for (const auto& part : shown.parts)
+                            if (part.fresh) zoomedReads.push_back(part.found.text);
+                        extraNote = "Your requested source lines are shown above under 'Zoomed-In Source Lines'. Now reply with surgical === EDIT: <path> === patches to fix the root causes.";
+                        --attempt;
+                        continue;
+                    }
                 }
                 // No edit is the engineer's answer that nothing is to be repaired. A reviewer's finding can be wrong, so the review is asked once more with the
                 // reason, and its new verdict stands; what was run is not argued with (calc-haiku-10: "no repair is needed" six times, each refused as no edit).
@@ -1732,7 +2027,6 @@ static int llmValidator(const std::vector<std::string>& args)
                         fixed = true;
                         unresolvedCount = 0;
                         reportMd << "- Nothing to repair (attempt " << attempt << "): the visual review, given the engineer's reason, withdrew its findings.\n\n";
-                        if (runStore) (void)runStore->setState(issueKey, sub0canvas::ItemState::verified, "validator", "the visual review withdrew its findings");
                         break;
                     }
                     if (again.ran) {
@@ -1766,7 +2060,8 @@ static int llmValidator(const std::vector<std::string>& args)
                     for (const auto& one : repaired) list += one + "\n";
                     files::writeFile(repairedList, list);
                 }
-                if (e.path == artefact::projectChecks.file) (void)keepArtefact(dir, artefact::projectChecks, {}, e.content, "validator");
+                if (e.path == artefact::projectChecks.file && !keepArtefact(dir, artefact::projectChecks, {}, e.content, "validator"))
+                    std::println(stderr, "llm-validate: could not record repaired project-checks.json");
             }
 
             // Undone and refused; true when it broke the same tests as the reply before it, which ends the round's repairs.
@@ -1777,7 +2072,7 @@ static int llmValidator(const std::vector<std::string>& args)
                 extraNote = "Rolled back: edit regressed " + broke + ":\n" + formatFailureSummary(run);
                 std::string edited;
                 for (const auto& e : acceptedEdits) edited += (edited.empty() ? "" : ", ") + e.path;
-                keepRefused("undone: an edit of " + edited + " broke the " + broke, lastSummary);
+                keepRefused("undone: an edit of " + edited + " broke the " + broke, lastSummary, !repReply->replayed);
                 return model.refused(asked, {.kind = "repair-rolled-back", .reason = extraNote, .reply = repReply->content}) >= agent::kRefusalsToStop;
             };
             // Fast scoped L1 ratchet: run only L1 test files affected by the edited modules first (full L1 verified before accepting `fixed`).
@@ -1804,12 +2099,14 @@ static int llmValidator(const std::vector<std::string>& args)
                 }
             }
             // The edit stands from here: what fails is what fails with it. A rolled-back one leaves the findings as they were.
+            recordSuiteIssues(fullRep, round);
             lastSummary = formatFailureSummary(fullRep);
             extraNote.clear();
             std::vector<std::string> curDriveDefects = initDriveDefects;
             VisualReviewOutcome curVis = visInit;
             if (testsClean || !initDriveDefects.empty() || !visInit.passed) {
                 refreshDrive();
+                recordDriveIssues(round);
                 curDriveDefects = openDriveDefects(std::move(curDriveDefects));
                 if (curDriveDefects.empty() || testsClean) curVis = runVisualReview(std::format("r{}-a{}", round, attempt));
                 if (agent::providerStopped()) break;
@@ -1836,10 +2133,6 @@ static int llmValidator(const std::vector<std::string>& args)
                 const int moduleTests = l2l3List.empty() ? 0 : l1Rep.leafCount();
                 reportMd << "- Repaired on attempt " << attempt << " (" << moduleTests << " module tests re-run and " << fullRep.leafCount()
                          << " validation tests passing, 0 failed; " << surface.driveWord() << " drive: " << driveWord() << "; visual review: " << curVis.word() << ").\n\n";
-                if (runStore) {
-                    (void)runStore->setState(issueKey, sub0canvas::ItemState::verified, "validator",
-                                             std::format("resolved on attempt {} ({} tests passing, drive {}, visual {})", attempt, fullRep.leafCount(), driveWord(), curVis.word()));
-                }
                 model.accepted(asked);
                 break;
             }
@@ -1889,9 +2182,11 @@ static int llmValidator(const std::vector<std::string>& args)
     delivReq.drive = !driveStands();
     const Delivery done = runner->deliver(delivReq);
     takeDrive(done.driven);
+    publishProductEvidence();
     if (done.ok) writeReport(*plan, kit, done, dir);
 
     const DriveReading finalDrive = readDrive(driveText);
+    recordDriveIssues(validationRounds + 1);
     if (finalDrive.driven) {
         reportMd << "## Final " << (surface.kind == Surface::Kind::page ? surface.driver : surface.drive) << " Drive Validation\n- **" << finalDrive.verdict() << "**";
         if (!finalDrive.notChecked.empty()) reportMd << ": the " << surface.noun << " was not checked to its end (" << finalDrive.notChecked << ")";
@@ -1901,18 +2196,34 @@ static int llmValidator(const std::vector<std::string>& args)
     }
     if (driveStrict && !finalDrive.defects.empty()) ++unresolvedCount;
 
-    const VisualReviewOutcome finalVis = runVisualReview("final");
+    VisualReviewOutcome finalVis = runVisualReview("final");
     if (agent::providerStopped()) return 2;   // before the report, the store and any roll back of an enhancement
-    if (!finalVis.notRun.empty()) reportMd << "## Final Visual Review\n- **NOT REVIEWED**: nobody looked at the screenshots (" << finalVis.notRun << ")\n\n";
+    if (finalDrive.driven && !finalVis.ran && finalVis.notRun.empty())
+        finalVis.notRun = !engine->vision ? "engine cannot see pictures (vision=0)" : "no screenshots captured by the drive";
+    std::vector<std::string> deficiencies;
+    if (!finalVis.notRun.empty()) {
+        reportMd << "## Final Visual Review\n- **NOT REVIEWED**: nobody looked at the screenshots (" << finalVis.notRun << ")\n\n";
+        if (const auto rec = recordHarnessFinding(dir, "visual-review-not-run", finalVis.notRun, "call/validator/visual/final"); !rec)
+            std::println(stderr, "llm-validate: {}", rec.error());
+        deficiencies.push_back("visual-review-not-run: " + finalVis.notRun);
+    }
     if (finalVis.ran) {
+        if (const auto closed = closeHarnessFinding(dir, "visual-review-not-run", "final visual review ran", "call/validator/visual/final"); !closed)
+            std::println(stderr, "llm-validate: {}", closed.error());
         reportMd << "## Final Visual Review\n- **" << (finalVis.passed ? "PASS" : "FAIL") << "**\n";
         if (!finalVis.findings.empty()) reportMd << finalVis.findings;
         reportMd << "\n";
         if (!finalVis.passed && driveStrict) ++unresolvedCount;
     }
-    // What the reviews left open (`minor` findings of a passing verdict among them), for the enhancement stage to act on.
-    if (!openFindings.empty()) (void)files::writeFile(dir / "visual-findings.txt", openFindings);
-    else if (finalVis.ran) { std::error_code vec; fs::remove(dir / "visual-findings.txt", vec); }
+    if (!deficiencies.empty()) {
+        reportMd << "## Deficiencies\n";
+        for (const std::string& d : deficiencies) reportMd << "- " << d << "\n";
+        reportMd << "\n";
+    }
+    if (fs::exists(dir / "report.md", ec)) {
+        if (!files::writeFile(dir / "report.md", withValidationDeficienciesSection(files::slurp(dir / "report.md"), deficiencies)))
+            std::println(stderr, "llm-validate: failed to update report.md with validation deficiencies");
+    }
 
     if (!moduleTests.empty()) {   // the modules' own tests, run once more on the product as delivered: the report says what they did, not what they were meant to do
         std::vector<std::string> files;
@@ -1932,8 +2243,19 @@ static int llmValidator(const std::vector<std::string>& args)
     // and when the browser could not start, whatever else was found is not the product's either.
     const bool noBrowser = driveText.contains("S0Q-INFRA:");
     const bool unverified = noBrowser || (driveStrict && done.ok && unresolvedCount == 0 && !finalDrive.notChecked.empty());
-    if (unverified) reportMd << "## " << surface.drive << "\n- **NOT VERIFIED**: " << (noBrowser ? "the browser could not start" : "the drive did not check the " + std::string{surface.noun} + ": " + finalDrive.notChecked) << "\n\n";
-    (void)keepArtefact(dir, artefact::validationReport, {}, reportMd.str(), "validator");
+    if (unverified) {
+        const std::string why = noBrowser ? "the browser could not start" : "the drive did not check the " + std::string{surface.noun} + ": " + finalDrive.notChecked;
+        reportMd << "## " << surface.drive << "\n- **NOT VERIFIED**: " << why << "\n\n";
+        if (const auto rec = recordHarnessFinding(dir, noBrowser ? "browser-not-started" : "drive-not-checked", why, latestKey(dir, artefact::drive)); !rec)
+            std::println(stderr, "llm-validate: {}", rec.error());
+    }
+    if (const auto written = writeArtefact(dir, artefact::validationReport, {}, reportMd.str(), "validator"); !written)
+        std::println(stderr, "llm-validate: {}", written.error());
+    if (done.ok && unresolvedCount == 0 && !unverified) {
+        if (const auto closed = closeOpenValidationIssues(dir, ValidationIssueKind::systemTest, std::format("final delivery passed ({} tests)", done.passed),
+                                                          validationRounds + 1, latestKey(dir, artefact::validationReport)); !closed)
+            std::println(stderr, "llm-validate: {}", closed.error());
+    }
 
     if (unverified) {
         std::println(stderr, "VALIDATION NOT VERIFIED: {} (see validation-report.md)", finalDrive.notChecked);

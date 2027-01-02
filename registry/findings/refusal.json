@@ -1,0 +1,10 @@
+{
+  "schema": "finding-type-1", "name": "refusal", "version": 1,
+  "subject": "refusal",
+  "raisedBy": ["gate"],
+  "restsOn": ["kit-facts", "work"],
+  "holders": ["owner"],
+  "closedBy": ["refusal-cleared"],
+  "mayAmend": ["card"],
+  "shownAs": "finding/refusal"
+}

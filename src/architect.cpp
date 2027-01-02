@@ -180,15 +180,19 @@ std::string requestText(const std::vector<std::string>& args, const fs::path& di
 
 /// The evidence an arbitrator reads about a pass: both reviews as written, the author's concerns (which are evidence, not conversation), the gate's text and why the
 /// earlier passes failed.
-std::string arbitrationEvidence(const fs::path& dir, const std::string& itemId, int pass, std::size_t room)
+std::string arbitrationEvidence(const fs::path& dir, const std::string& itemId, int pass, std::size_t room, bool asksAll = false)
 {
     std::string out;
     const RunArtefacts record = RunArtefacts::load(dir, itemId);
     const ArtefactPlace here{itemId, pass};
+    const std::string passPrefix = asksAll && !itemId.empty() ? "@passes/" + itemId + "/p" + std::to_string(pass) + "/" : std::string{};
     for (const ArtefactKind& kind : {artefact::review, artefact::secondReview})
-        if (const std::string text = record.text(kind, here); !text.empty()) out += "The review " + std::string{kind.file} + ":\n" + fitText(text, room) + "\n";
-    if (const std::string concerns = record.text(artefact::concerns, here); !concerns.empty()) out += "What the author objected to:\n" + fitText(concerns, room) + "\n";
-    if (const std::string gate = ItemVerdicts{dir, itemId}.at(pass).told(); !gate.empty()) out += "The harness's text for this pass:\n" + fitText(gate, room) + "\n";
+        if (const std::string text = record.text(kind, here); !text.empty())
+            out += "The review " + std::string{kind.file} + ":\n" + fitText(text, room, passPrefix.empty() ? std::string{} : passPrefix + "findings.md") + "\n";
+    if (const std::string concerns = record.text(artefact::concerns, here); !concerns.empty())
+        out += "What the author objected to:\n" + fitText(concerns, room, passPrefix.empty() ? std::string{} : passPrefix + "concerns.md") + "\n";
+    if (const std::string gate = ItemVerdicts{dir, itemId}.at(pass).told(); !gate.empty())
+        out += "The harness's text for this pass:\n" + fitText(gate, room, passPrefix.empty() ? std::string{} : passPrefix + "gate.txt") + "\n";
     if (const std::string history = failureHistory(dir, itemId, pass); !history.empty()) out += "Why earlier passes failed:\n" + history;
     return out;
 }
@@ -312,11 +316,12 @@ std::vector<std::pair<std::string, std::string>> helpersOnTrial(const fs::path& 
 }
 
 /// `files` under a heading each, `title` and the path, in `room` characters: what a short one leaves goes to those after it.
-std::string shownFiles(std::string_view title, const std::vector<std::pair<std::string, std::string>>& files, std::size_t room)
+std::string shownFiles(std::string_view title, const std::vector<std::pair<std::string, std::string>>& files, std::size_t room, std::string_view readPrefix = {})
 {
     std::string out;
     for (std::size_t n = 0; n < files.size(); ++n) {
-        const std::string text = fitText(files[n].second, room / (files.size() - n));
+        const std::string readPath = readPrefix.empty() ? std::string{} : (readPrefix == "." ? files[n].first : std::string{readPrefix} + files[n].first);
+        const std::string text = fitText(files[n].second, room / (files.size() - n), readPath);
         room -= std::min(room, text.size());
         out += "\n# " + std::string{title} + ": " + files[n].first + "\n" + text + "\n";
     }
@@ -342,7 +347,7 @@ std::string trialEvidence(const Plan& plan, const WorkItem& it, const KitManifes
 
 /// All a judge reads: the evidence, the tests, what the author said (and the reviewer, when both say that card and tests exclude each other), the draft in
 /// `room` characters, and the modules it ran with and the tests' helpers in half as many each.
-std::string trialText(const fs::path& dir, const Plan& plan, const WorkItem& it, int pass, const KitManifest& kit, const Trial& trial, std::size_t room)
+std::string trialText(const fs::path& dir, const Plan& plan, const WorkItem& it, int pass, const KitManifest& kit, const Trial& trial, std::size_t room, bool asksAll = false)
 {
     const std::vector<TrialCase>& cases = trial.unjudged;
     std::string out = trialEvidence(plan, it, kit, cases);
@@ -352,16 +357,18 @@ std::string trialText(const fs::path& dir, const Plan& plan, const WorkItem& it,
         if (const std::string setup = cases[n].test.setup(); !setup.empty() && shown.insert(setup).second) out += "What it runs with in its file (imports, helpers, hooks):\n" + setup + "\n";
         out += cases[n].test.text;
     }
-    if (const std::string concerns = readArtefact(dir, artefact::concerns, {it.id, pass}); !concerns.empty()) out += "\n# What the author of the draft said\n" + fitText(concerns, room / 4) + "\n";
+    if (const std::string concerns = readArtefact(dir, artefact::concerns, {it.id, pass}); !concerns.empty())
+        out += "\n# What the author of the draft said\n" + fitText(concerns, room / 4, asksAll ? "@passes/" + it.id + "/p" + std::to_string(pass) + "/concerns.md" : "") + "\n";
     if (!trial.contradiction.empty())
         if (const auto review = reviewFromJson(readArtefact(dir, artefact::review, {it.id, pass}))) {
             out += "\n# What its reviewer said\n";
             for (const Finding& f : review->findings) out += "- " + f.text + "\n";
         }
     const auto draft = draftOnTrial(dir, plan, it, pass);
-    out += draft.empty() ? "\n# The draft\nNone: the tests ran against stubs.\n" : shownFiles("The draft", draft, room);
-    out += shownFiles("Accepted, and loaded with it", loadedOnTrial(dir, plan, it, pass, cases), room / 2);
-    out += shownFiles("The kit's helper, which the tests use", helpersOnTrial(dir, it, pass, kit, cases), room / 2);
+    out += draft.empty() ? "\n# The draft\nNone: the tests ran against stubs.\n"
+                         : shownFiles("The draft", draft, room, asksAll ? "@passes/" + it.id + "/p" + std::to_string(pass) + "/out/" : "");
+    out += shownFiles("Accepted, and loaded with it", loadedOnTrial(dir, plan, it, pass, cases), room / 2, asksAll ? "." : "");
+    out += shownFiles("The kit's helper, which the tests use", helpersOnTrial(dir, it, pass, kit, cases), room / 2, asksAll ? "@kit/" : "");
     return out + "\nRule on each case.";
 }
 
@@ -613,6 +620,9 @@ static int llmArchitect(const std::vector<std::string>& args)
     if (!engine) { std::println(stderr, "llm-architect: {}", engine.error()); return 64; }
     const auto trialRules = TrialPolicy::fromArg(jobArg(args, "trial"));
     if (!trialRules) { std::println(stderr, "llm-architect: {}", trialRules.error()); return 64; }
+    const auto context = ContextPolicy::fromArg(jobArg(args, "context"));
+    if (!context) { std::println(stderr, "llm-architect: {}", context.error()); return 64; }
+    const bool asksAll = context->everyRoleAsks();
     if (engine->isCli()) { std::println(stderr, "llm-architect: engine '{}' is a command-line worker: route the architect to a completion engine", engine->name); return 64; }
     auto plan = Plan::fromJson(readArtefact(dir, artefact::plan, {}));
     const bool ofRoot = mode == "arbitrate" && itemId.empty();   // the root has no item, no kit and no card
@@ -631,7 +641,8 @@ static int llmArchitect(const std::vector<std::string>& args)
         std::erase_if(over, [&](const Plan::OverLimit& one) { return one.subject != itemId; });
         recordOverLimit(dir, "architect", std::format("{} {} pass {}", mode, itemId, attempt), over);
     };
-    const std::string failure = fitText(latestFailure(dir, itemId, attempt), windowRoom(engine->contextTokens, 8));
+    const std::string failure = fitText(latestFailure(dir, itemId, attempt), windowRoom(engine->contextTokens, 8),
+                                        asksAll && !itemId.empty() ? "@gate/" + itemId + ".txt" : "");
     const std::string repairGuidance = (mode == "decompose" || mode == "rearchitect")
         ? readArtefact(dir, artefact::repairGuidance, {itemId, attempt - 1}) : std::string{};
     std::expected<KitManifest, std::string> kit = std::unexpected(std::string{"the root has no kit of its own"});
@@ -652,7 +663,7 @@ static int llmArchitect(const std::vector<std::string>& args)
     };
     // What a ruling on a contract may put right: the documents the plan was written to, shown so the words can be quoted, and every card that repeats them.
     const std::string designBriefText = mode == "answer" || mode == "revise" ? readArtefact(dir, artefact::designBrief, {}) : std::string{};
-    const std::string shownBrief = designBriefText.empty() ? std::string{} : "\n# Design Brief\n" + fitText(designBriefText, windowRoom(engine->contextTokens, 4)) + "\n";
+    const std::string shownBrief = designBriefText.empty() ? std::string{} : "\n# Design Brief\n" + fitText(designBriefText, windowRoom(engine->contextTokens, 4), asksAll ? "@brief/brief.md" : "") + "\n";
     Trial trial;
     std::optional<Hearing> hearing;   // of a trial (`referee`)
     std::string system, user, divisionEvidence;
@@ -664,19 +675,19 @@ static int llmArchitect(const std::vector<std::string>& args)
         const int context = std::min(engine->contextTokens, 65536);
         const int replyRoom = std::min(4500, std::max(512, context / 4));
         const auto charBudget = windowRoom(context - replyRoom - 512, 1);
-        const auto appendEvidence = [&](const std::string& label, const std::string& text) {
+        const auto appendEvidence = [&](const std::string& label, const std::string& text, std::string_view readPath = {}) {
             const std::string heading = "\n" + label + ":\n";
             if (system.size() + user.size() + heading.size() >= charBudget) return;
             const auto room = charBudget - system.size() - user.size() - heading.size();
             user += heading;
             if (text.empty()) user += "[unavailable]";
             else {
-                user += fitText(text, room);
+                user += fitText(text, room, asksAll ? readPath : std::string_view{});
             }
         };
         const auto current = layout.passDir(itemId, attempt);
         const ItemVerdicts verdicts{dir, itemId};
-        appendEvidence("Latest gate pass " + std::to_string(attempt), verdicts.at(attempt).told());
+        appendEvidence("Latest gate pass " + std::to_string(attempt), verdicts.at(attempt).told(), "@passes/" + itemId + "/p" + std::to_string(attempt) + "/gate.txt");
         // The exact tests the gate ran are causal inputs, not guesses from the work card.
         const auto workspaceFile = [&](const std::string& file) {
             if (const auto observed = slurp(current / "ws" / file); !observed.empty()) return observed;
@@ -691,7 +702,7 @@ static int llmArchitect(const std::vector<std::string>& args)
         for (const auto& file : it.gate.tests) {
             std::string owner = "pinned or given";
             for (const auto& part : plan->items) if (std::ranges::find(part.files, file) != part.files.end()) { owner = part.id; break; }
-            appendEvidence("Gate test " + file + " (owner " + owner + ")", workspaceFile(file));
+            appendEvidence("Gate test " + file + " (owner " + owner + ")", workspaceFile(file), file);
             shown.insert(file);
         }
         int bestPass = 0, bestRank = 1 << 29, latestDraft = 0;
@@ -705,28 +716,28 @@ static int llmArchitect(const std::vector<std::string>& args)
         const int selected = bestPass ? bestPass : latestDraft;
         if (selected > 0) {
             if (selected != attempt)
-                appendEvidence("Gate for selected draft pass " + std::to_string(selected), verdicts.at(selected).told());
+                appendEvidence("Gate for selected draft pass " + std::to_string(selected), verdicts.at(selected).told(), "@passes/" + itemId + "/p" + std::to_string(selected) + "/gate.txt");
             for (const auto& file : it.files) {
                 appendEvidence(std::string{bestPass ? "Best judged draft pass " : "Latest coherent draft pass "} + std::to_string(selected) + " (" + file + ")",
-                               slurp(layout.passDir(itemId, selected) / "out" / file));
+                               slurp(layout.passDir(itemId, selected) / "out" / file), "@passes/" + itemId + "/p" + std::to_string(selected) + "/out/" + file);
                 shown.insert(file);
             }
             // A revised test can make counts from an older draft incomparable.
             for (const auto& file : it.gate.tests) {
                 const auto earlier = slurp(layout.passDir(itemId, selected) / "ws" / file);
                 if (!earlier.empty() && earlier != workspaceFile(file))
-                    appendEvidence("Gate test used for selected draft " + file, earlier);
+                    appendEvidence("Gate test used for selected draft " + file, earlier, file);
             }
         }
         for (const auto& file : it.card.include)
-            if (shown.insert(file).second) appendEvidence("Declared input " + file, workspaceFile(file));
+            if (shown.insert(file).second) appendEvidence("Declared input " + file, workspaceFile(file), file);
         appendEvidence("Pinned kit brief and instrument facts", kitBrief(*kit) + "\n" + kit->facts + "\n" + suppliedView(*kit, SuppliedDetail::signatures, kSuppliedRoom));
     } else if (mode == "referee") {
         trial = trialOf(dir, *plan, it, attempt, {});
         if (trial.unjudged.empty()) { std::println(stderr, "llm-architect: pass {} of '{}' puts no test on trial", attempt, itemId); return 1; }
         system = renderPrompt("architect/referee-system") + "\n" + renderPrompt(trialRules->mayShare() ? "architect/referee-setup-shared" : "architect/referee-setup-own");
         if (!trial.contradiction.empty()) system += "\n" + renderPrompt("architect/referee-contradiction");
-        user = trialText(dir, *plan, it, attempt, *kit, trial, windowRoom(engine->contextTokens, 4));
+        user = trialText(dir, *plan, it, attempt, *kit, trial, windowRoom(engine->contextTokens, 4), asksAll);
         hearing.emplace(dir, *plan, it, attempt, *kit, trial, *trialRules);
     } else if (mode == "decompose") {
         system = renderPrompt(flexible ? "architect/flexible-decompose-system" : "architect/decompose-system", {{"kit", flexible ? kit->id.str() : plan->kit}, {"testSuffix", tsuffix}, {"kitText", describeKit(*kit)}, {"cardBudget", std::to_string(Plan::kCardBudgetTokens)}});
@@ -750,20 +761,21 @@ static int llmArchitect(const std::vector<std::string>& args)
         system = renderPrompt("architect/answer-system", {{"statementBytes", std::to_string(Plan::kStatementBytes)}});
         const std::string asked = readArtefact(dir, artefact::concerns, {itemId, attempt - 1});
         if (asked.empty()) { std::println(stderr, "llm-architect: attempt {} of '{}' asked nothing", attempt - 1, itemId); return 1; }
-        user = cardText(it) + "\nThe worker asks:\n" + fitText(asked, windowRoom(engine->contextTokens, 4)) + (failure.empty() ? "" : "\nIts latest failed check:\n" + failure + "\n") + shownBrief + cardRoom(*plan, it) + "\nAnswer it.";
+        user = cardText(it) + "\nThe worker asks:\n" + fitText(asked, windowRoom(engine->contextTokens, 4), asksAll ? "@passes/" + itemId + "/p" + std::to_string(attempt - 1) + "/concerns.md" : "") + (failure.empty() ? "" : "\nIts latest failed check:\n" + failure + "\n") + shownBrief + cardRoom(*plan, it) + "\nAnswer it.";
     } else if (mode == "revise") {
         system = renderPrompt("architect/revise-system", {{"fields", revisablePaths()}, {"statementBytes", std::to_string(Plan::kStatementBytes)}, {"cardBudget", std::to_string(plan->cardBudgetOf(it))}});
         const std::string asked = requestText(args, dir, itemId, attempt);
         if (asked.empty()) { std::println(stderr, "llm-architect: pass {} of '{}' asked nothing", attempt, itemId); return 1; }
         std::string constraints;
         for (const auto& c : constraintsOf(*plan, itemId)) constraints += "- " + c + "\n";
+        const std::string askedPath = !asksAll ? std::string{} : jobArg(args, "request").empty() ? "@passes/" + itemId + "/p" + std::to_string(attempt) + "/concerns.md" : "@passes/" + itemId + "/p" + std::to_string(attempt) + "/gate.txt";
         user = "The request of the whole project: " + plan->task + "\n" + (constraints.empty() ? "" : "Constraints:\n" + constraints) + cardText(it) +
                "Complexity: " + std::to_string(it.complexity) + "\nGate: at least " + std::to_string(it.gate.minTests) + " test(s) of " + (it.gate.tests.empty() ? "no file" : joinedNames(it.gate.tests)) + "\n" +
-               "\nThe node asks:\n" + fitText(asked, windowRoom(engine->contextTokens, 4)) + (failure.empty() ? "" : "\nIts latest failed check:\n" + failure + "\n") + shownBrief + "\nAnswer it.";
+               "\nThe node asks:\n" + fitText(asked, windowRoom(engine->contextTokens, 4), askedPath) + (failure.empty() ? "" : "\nIts latest failed check:\n" + failure + "\n") + shownBrief + "\nAnswer it.";
     } else if (mode == "arbitrate") {
         if (!oneOf(question, {"conflict", "dispute", "converged", "oscillation", "ceiling", "child-failed"})) { std::println(stderr, "llm-architect: --question must name what is to be decided"); return 64; }
         system = renderPrompt("architect/arbitrate-system");
-        user = "Question: " + question + "\n" + (ofRoot ? "The whole project: " + plan->task + "\n" : cardText(it)) + "\n" + arbitrationEvidence(dir, itemId, attempt, windowRoom(engine->contextTokens, 8)) + "\nDecide it.";
+        user = "Question: " + question + "\n" + (ofRoot ? "The whole project: " + plan->task + "\n" : cardText(it)) + "\n" + arbitrationEvidence(dir, itemId, attempt, windowRoom(engine->contextTokens, 8), asksAll) + "\nDecide it.";
     } else {
         std::println(stderr, "llm-architect: unknown mode '{}'", mode);
         return 64;
@@ -778,12 +790,10 @@ static int llmArchitect(const std::vector<std::string>& args)
     ep.temperature = 0.2;
     agent::ModelCalls calls(dir, "architect-" + itemId + "-a" + std::to_string(attempt) + (mode == "repair-review" ? "-repair-review" : ""));
     // With `context.ask` = all it may read more of the run before it answers. Both sides of a disagreement are before it: nothing is kept from who rules.
-    const auto context = ContextPolicy::fromArg(jobArg(args, "context"));
-    if (!context) { std::println(stderr, "llm-architect: {}", context.error()); return 64; }
     std::optional<agent::ContextDesk> desk;
-    if (context->everyRoleAsks()) {
+    if (asksAll) {
         const agent::ContextRole role = mode == "referee" ? agent::ContextRole::referee : mode == "arbitrate" ? agent::ContextRole::arbitrator : agent::ContextRole::architect;
-        desk.emplace(agent::ContextScope::open(dir, &*plan, {role, itemId, attempt}), *calls.store(), calls.storeDir());
+        desk.emplace(agent::ContextScope::open(dir, &*plan, {role, itemId, attempt, engine->vision}), *calls.store(), calls.storeDir());
         system += "\n" + agent::howToAsk(desk->scope());
     }
     std::vector<ChatMessage> convo = {{"system", system}, {"user", user}};

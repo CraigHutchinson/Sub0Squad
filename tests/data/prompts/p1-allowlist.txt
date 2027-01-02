@@ -1,4 +1,5 @@
 agent_card| are named as follows (the file itself is not sh
+agent_card|Write only the assigned files. Release and promo
 agent_card|\nExamples (facts the contract commits to: the t
 architect|(The worked examples stay on the card whatever y
 architect|(mock planner) do what the card says and test on
@@ -136,9 +137,12 @@ overseer|Too many of your tests pass against the stub, so
 overseer|You wrote a file outside the files you were give
 overseer|\"). No worker can fix this: repair what that me
 planner|: read exceeds the remaining room. Use a narrowe
+planner|It also explains how to create, refine, improve,
 planner|No kit with that exact ID. Read kit-catalogue to
+planner|Read a manifest with a separate line\n=== READ: 
 planner|Use task=, theme=, target=, runner=, query= or p
 planner|\nDesign brief (obligations, end-to-end flows, s
+planner|\nInspect the frozen catalogue before deciding w
 planner|\nThe catalogue read allowance is spent. Return 
 planner|\nThe module design is settled. Write a tester i
 planner|\nThe owner's answers to the planning questions 

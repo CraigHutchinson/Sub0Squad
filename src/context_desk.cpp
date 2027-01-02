@@ -65,6 +65,14 @@ std::string ContextAnswer::text() const
     return out;
 }
 
+std::vector<std::string> ContextAnswer::images() const
+{
+    std::vector<std::string> out;
+    for (const Part& part : parts)
+        if (!part.found.image.empty()) out.push_back(part.found.image);
+    return out;
+}
+
 std::size_t ContextAnswer::notFound() const
 {
     return static_cast<std::size_t>(std::ranges::count_if(parts, [](const Part& part) { return !part.found.found(); }));
@@ -129,7 +137,7 @@ std::optional<Found> ContextDesk::recorded(const std::string& key, const ReadReq
 {
     const auto* item = writer_.store().item(key);
     if (!item) return std::nullopt;
-    std::string asked, answered, bodyId;
+    std::string asked, answered, bodyId, imageBodyId;
     std::int64_t from = 0, to = 0;
     try {
         json::withObject(item->data, [&](simdjson::ondemand::object& obj) {
@@ -138,6 +146,7 @@ std::optional<Found> ContextDesk::recorded(const std::string& key, const ReadReq
                 if (name == "asked") asked = json::toString(field.value());
                 else if (name == "answered") answered = json::toString(field.value());
                 else if (name == "bodyId") bodyId = json::toString(field.value());
+                else if (name == "imageBodyId") imageBodyId = json::toString(field.value());
                 else if (name == "from") from = field.value().get_int64();
                 else if (name == "to") to = field.value().get_int64();
             }
@@ -148,7 +157,14 @@ std::optional<Found> ContextDesk::recorded(const std::string& key, const ReadReq
     const auto how = std::ranges::find(kAnswered, answered, [](Answered one) { return toString(one); });
     auto text = readBody(storeDir_, bodyId);
     if (asked != lookedFor(request) || how == std::end(kAnswered) || !text) return std::nullopt;
-    return Found{*std::move(text), static_cast<int>(from), static_cast<int>(to), *how};
+    std::string image;
+    if (!imageBodyId.empty()) {
+        auto raw = readBody(storeDir_, imageBodyId);
+        if (!raw) return std::nullopt;
+        image = encodeImageBytes(*raw, imageMimeOf(request.path));
+        if (image.empty()) return std::nullopt;
+    }
+    return Found{*std::move(text), static_cast<int>(from), static_cast<int>(to), *how, std::move(image), std::move(imageBodyId)};
 }
 
 void ContextDesk::record(const std::string& key, const Asking& asking, const ReadRequest& request, std::string_view how, const Found* found)
@@ -157,7 +173,10 @@ void ContextDesk::record(const std::string& key, const Asking& asking, const Rea
     const std::string role{askerOf(reader.role).name};
     json::Writer w;
     w.beginObject().kv("role", role).kv("item", reader.item).kv("pass", static_cast<std::int64_t>(reader.pass)).kv("path", request.path).kv("asked", lookedFor(request)).kv("answered", how);
-    if (found) w.kv("from", static_cast<std::int64_t>(found->from)).kv("to", static_cast<std::int64_t>(found->to)).kv("chars", static_cast<std::int64_t>(found->text.size())).kv("bodyId", storeBody(storeDir_, found->text));
+    if (found) {
+        w.kv("from", static_cast<std::int64_t>(found->from)).kv("to", static_cast<std::int64_t>(found->to)).kv("chars", static_cast<std::int64_t>(found->text.size())).kv("bodyId", storeBody(storeDir_, found->text));
+        if (!found->imageBodyId.empty()) w.kv("imageBodyId", found->imageBodyId);
+    }
     w.endObject();
     sub0canvas::ItemInput item;
     item.item = {kLayer, 0, "read", role + " asks for " + request.path + ": " + std::string{how}, "", {}, key};

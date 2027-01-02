@@ -6,9 +6,14 @@
 #include "recorded.hpp"
 #include "sub0platform/file.hpp"
 #include "sub0squad/composer.hpp"
+#include "sub0squad/finding_desk.hpp"
 #include "sub0squad/plan.hpp"
+#include "sub0squad/record_check.hpp"
+#include "sub0squad/run_artefacts.hpp"
+#include "sub0squad/run_store.hpp"
 #include "sub0squad/runner.hpp"
 #include "sub0squad/validator.hpp"
+#include "sub0squad/work_findings.hpp"
 
 using namespace sub0squad;
 namespace fs = std::filesystem;
@@ -16,7 +21,8 @@ namespace fs = std::filesystem;
 namespace {
 
 int gDrives = 0;
-std::string gDriven;   // what every scripted drive says beyond that the page opened
+std::string gDriven;       // what every scripted drive says beyond that the page opened
+std::string gStandalone;   // when non-empty, scripted delivery writes `standalone.html` into the product
 
 /// The node runner, but for delivery: every check passes, and a drive leaves one screenshot and is counted.
 std::map<std::string, std::string> gShots{{"drive.png", "picture"}};   // what the drive shoots: file and pixels
@@ -35,6 +41,7 @@ public:
         Delivery done;
         done.ok = true;
         done.passed = 1;
+        if (!gStandalone.empty()) CHECK(sub0platform::writeFile(req.ws.root / "standalone.html", gStandalone).has_value());
         if (req.drive) {
             ++gDrives;
             for (const auto& [file, pixels] : gShots) CHECK(sub0platform::writeFile(req.ws.root / file, pixels).has_value());
@@ -76,11 +83,16 @@ fs::path enhanced(const std::string& staleExpected)
     return d;
 }
 
-int validate(const fs::path& d, fake::Engine& engine, const char* rounds, const char* attempts = "1", const char* profile = "")
+int validate(const fs::path& d, fake::Engine& engine, const char* rounds, const char* attempts = "1", const char* profile = "", const char* contextArg = "")
 {
     gDrives = 0;
-    return runLlmValidator({"--workflow-dir", d.string(), "--request", "a page that says one", "--engine", engine.profile() + ",ctx=65536" + profile,
-                            "--validation-rounds", rounds, "--repair-attempts", attempts, "--timeout", "30"});
+    std::vector<std::string> args{"--workflow-dir", d.string(), "--request", "a page that says one", "--engine", engine.profile() + ",ctx=65536" + profile,
+                                  "--validation-rounds", rounds, "--repair-attempts", attempts, "--timeout", "30"};
+    if (contextArg && *contextArg) {
+        args.emplace_back("--context");
+        args.emplace_back(contextArg);
+    }
+    return runLlmValidator(args);
 }
 
 }  // namespace
@@ -122,11 +134,12 @@ int main()
         CHECK_EQ(sent.size(), std::size_t{1});
         CHECK(sub0platform::readFileText(d / "validation-report.md").contains("## Final Visual Review\n- **PASS**\n- VISUAL_FINDING | minor | drive-b.png"));
         gShots["drive-a.png"] = "another a";
-        recorded::put(d / "validator" / "withdrawn-findings", "- VISUAL_FINDING | minor | drive-a.png | faint\nAnswered: it meets the contrast rule\n\n");
+        CHECK(recordWithdrawnVisual(d, "- VISUAL_FINDING | minor | drive-a.png | faint", "it meets the contrast rule").has_value());
         CHECK_EQ(validate(d, engine, "1"), 0);
         CHECK(sent == std::vector<int>({3, 1}) && asked.contains("- drive-a.png: ") && !asked.contains("- drive-b.png: ") && asked.contains("and not attached: drive.png, drive-b.png."));
         CHECK(asked.contains("# Findings Withdrawn On Dispute") && asked.contains("it meets the contrast rule"));
-        CHECK(sub0platform::readFileText(d / "visual-findings.txt").contains("a tight margin"));
+        CHECK(openVisualFindings(d).contains("a tight margin"));
+        CHECK(!fs::exists(d / "visual-findings.txt") && !fs::exists(d / "validator" / "judged-shots"));
         CHECK_EQ(gDrives, 1);   // the product is driven, every journey of it, in each validation
         gShots = {{"drive.png", "picture"}};
         removeTree(d);
@@ -414,6 +427,310 @@ int main()
         CHECK_EQ(validate(d, engine, "2", "1"), 1);
         CHECK(refusedCheck.contains("refused, it removes assertions or expectations"));
         removeTree(d);
+    }
+    {   // E4: an unreviewed product (visual review outage OR vision=0 engine) records `visual-review-not-run` on `kValidationDesk`, lists the deficiency in
+        // `validation-report.md` and `report.md`, and does NOT fail validation when tests & drive pass.
+        {
+            const fs::path d = enhanced("1");
+            fake::Engine engine([&](const fake::Request& r, int) -> fake::Reply {
+                if (r.all().contains("VISUAL & UX REVIEWER")) return {"I could not inspect the screenshots today."};
+                return {"CONVERGED"};
+            });
+            engine.census = false;
+            CHECK_EQ(validate(d, engine, "1"), 0);
+            const std::string valReport = sub0platform::readFileText(d / "validation-report.md");
+            const std::string report = sub0platform::readFileText(d / "report.md");
+            CHECK(valReport.contains("## Deficiencies\n- visual-review-not-run: "));
+            CHECK(report.contains("## Validation deficiencies") && report.contains("- visual-review-not-run: "));
+            {
+                const auto desk = FindingDesk::read(d, kValidationDesk);
+                CHECK(desk.has_value());
+                const Mark mark{MarkKind::harnessFault, "visual-review-not-run"};
+                bool found = false;
+                if (desk)
+                    for (const FindingRecord& rec : desk->all())
+                        if (rec.type == "harness" && isOpen(rec) && std::ranges::contains(rec.subjects, mark)) found = true;
+                CHECK(found);
+            }
+            removeTree(d);
+        }
+        {
+            const fs::path d = enhanced("1");
+            int visCalls = 0;
+            fake::Engine engine([&](const fake::Request& r, int) -> fake::Reply {
+                if (r.all().contains("VISUAL & UX REVIEWER")) { ++visCalls; return {"VISUAL_VERDICT: pass\n"}; }
+                return {"CONVERGED"};
+            });
+            engine.census = false;
+            CHECK_EQ(validate(d, engine, "1", "1", ",vision=0"), 0);
+            CHECK_EQ(visCalls, 0);
+            const std::string valReport = sub0platform::readFileText(d / "validation-report.md");
+            const std::string report = sub0platform::readFileText(d / "report.md");
+            CHECK(valReport.contains("## Deficiencies\n- visual-review-not-run: engine cannot see pictures (vision=0)"));
+            CHECK(report.contains("## Validation deficiencies") && report.contains("- visual-review-not-run: engine cannot see pictures (vision=0)"));
+            {
+                const auto desk = FindingDesk::read(d, kValidationDesk);
+                CHECK(desk.has_value());
+                const Mark mark{MarkKind::harnessFault, "visual-review-not-run"};
+                bool found = false;
+                if (desk)
+                    for (const FindingRecord& rec : desk->all())
+                        if (rec.type == "harness" && isOpen(rec) && std::ranges::contains(rec.subjects, mark) && rec.first().text.contains("vision=0")) found = true;
+                CHECK(found);
+            }
+            // E4 close path: a later validation that runs visual review cleanly closes `visual-review-not-run` and clears `## Validation deficiencies`.
+            fake::Engine visionEngine([&](const fake::Request& r, int) -> fake::Reply {
+                if (r.all().contains("VISUAL & UX REVIEWER")) { ++visCalls; return {"VISUAL_VERDICT: pass\n"}; }
+                return {"CONVERGED"};
+            });
+            visionEngine.census = false;
+            CHECK_EQ(validate(d, visionEngine, "1", "1"), 0);
+            CHECK_EQ(visCalls, 1);
+            const std::string clearedReport = sub0platform::readFileText(d / "report.md");
+            CHECK(!clearedReport.contains("## Validation deficiencies") && !clearedReport.contains("visual-review-not-run"));
+            {
+                const auto desk = FindingDesk::read(d, kValidationDesk);
+                CHECK(desk.has_value());
+                const Mark mark{MarkKind::harnessFault, "visual-review-not-run"};
+                bool closed = false;
+                if (desk)
+                    for (const FindingRecord& rec : desk->all())
+                        if (rec.type == "harness" && !isOpen(rec) && rec.state == sub0canvas::ItemState::verified && std::ranges::contains(rec.subjects, mark)) closed = true;
+                CHECK(closed);
+            }
+            removeTree(d);
+        }
+        {   // Under vision=0, repair does not attach images and tells the repair model the engine cannot see pictures.
+            const fs::path d = enhanced("1");
+            gDriven = "check opens: FAIL (the button did nothing)\n";
+            int repImages = -1;
+            std::string repPrompt;
+            fake::Engine engine([&](const fake::Request& r, int) -> fake::Reply {
+                if (r.all().contains("CHECK JUDGE")) return {"NONE"};
+                if (r.all().contains("REPAIR ENGINEER")) {
+                    repImages = r.images;
+                    repPrompt = r.all();
+                    return {"NONE"};
+                }
+                return {"CONVERGED"};
+            });
+            engine.census = false;
+            CHECK_EQ(validate(d, engine, "1", "1", ",vision=0"), 1);
+            CHECK_EQ(repImages, 0);
+            CHECK(repPrompt.contains("vision=0"));
+            gDriven.clear();
+            removeTree(d);
+        }
+    }
+    {   // E5: a failed check judge records a `check-judge/r1` `harness` finding on `kValidationDesk`.
+        const fs::path d = enhanced("2");
+        fake::Engine engine([&](const fake::Request& r, int) -> fake::Reply {
+            if (r.all().contains("VISUAL & UX REVIEWER")) return {"VISUAL_VERDICT: pass\n"};
+            if (r.all().contains("CHECK JUDGE")) return {.content = "cut off before any judgement", .finish = "length"};
+            if (r.all().contains("REPAIR ENGINEER")) return {"NONE"};
+            return {"CONVERGED"};
+        });
+        engine.census = false;
+        CHECK_EQ(validate(d, engine, "1", "1"), 1);
+        {
+            const auto desk = FindingDesk::read(d, kValidationDesk);
+            CHECK(desk.has_value());
+            const Mark mark{MarkKind::harnessFault, "check-judge/r1"};
+            bool found = false;
+            if (desk)
+                for (const FindingRecord& rec : desk->all())
+                    if (rec.type == "harness" && isOpen(rec) && std::ranges::contains(rec.subjects, mark)) found = true;
+            CHECK(found);
+        }
+        removeTree(d);
+    }
+    {   // Desk migration: zero legacy side stores or `issues/val-*`/`issues/visual-*` items; `system-test` & `journey` findings raised and closed on fix;
+        // `artefact::shots` manifest & `artefact::standalone` published in run store with clean `checkRecord`.
+        const fs::path d = enhanced("2");
+        gStandalone = "<!doctype html><title>One Standalone</title><body>1</body>\n";
+        gDriven = "check opens: FAIL (the button did nothing)\n";
+        fake::Engine engine([&](const fake::Request& r, int) -> fake::Reply {
+            if (r.all().contains("VISUAL & UX REVIEWER")) return {"VISUAL_VERDICT: pass\nVISUAL_FINDING | minor | drive.png | tiny padding\n"};
+            if (r.all().contains("CHECK JUDGE")) return {"NONE"};
+            if (r.all().contains("REPAIR ENGINEER")) {
+                gDriven.clear();
+                return {"=== EDIT: tests/sys-e2e-r1.test.mjs ===\n<<<<<<< SEARCH\nassert.equal(one(), 2)\n=======\nassert.equal(one(), 1)\n>>>>>>> REPLACE\n=== END EDIT ===\n"
+                        "=== EDIT: src/one.js ===\n<<<<<<< SEARCH\nexport function one() { return 1; }\n=======\nexport function one() { return 1; } // repaired\n>>>>>>> REPLACE\n=== END EDIT ===\n"};
+            }
+            return {"CONVERGED"};
+        });
+        engine.census = false;
+        CHECK_EQ(validate(d, engine, "1", "2"), 0);
+        CHECK(!fs::exists(d / "visual-findings.txt"));
+        CHECK(!fs::exists(d / "validator" / "judged-shots"));
+        CHECK(!fs::exists(d / "validator" / "judged-checks"));
+        CHECK(!fs::exists(d / "validator" / "corrections"));
+        CHECK(!fs::exists(d / "validator" / "withdrawn-findings"));
+        CHECK(openVisualFindings(d).contains("tiny padding"));
+        {
+            sub0canvas::Query q;
+            q.layers.insert("issues");
+            const auto loaded = loadRunStore(d / "store");
+            for (const auto* item : loaded.store.items(q)) {
+                CHECK(!item->item.key.starts_with("issues/val-"));
+                CHECK(!item->item.key.starts_with("issues/visual-"));
+            }
+        }
+        {
+            const auto desk = FindingDesk::read(d, kValidationDesk);
+            CHECK(desk.has_value());
+            bool sawClosedSys = false, sawClosedJourney = false;
+            if (desk) {
+                for (const FindingRecord& rec : desk->all()) {
+                    if (rec.type == "system-test" && !isOpen(rec)) sawClosedSys = true;
+                    if (rec.type == "journey" && !isOpen(rec)) sawClosedJourney = true;
+                }
+            }
+            CHECK(sawClosedSys);
+            CHECK(sawClosedJourney);
+        }
+        {
+            const RunArtefacts rec = RunArtefacts::load(d);
+            CHECK_EQ(rec.text(artefact::standalone, {}), gStandalone);
+            const std::string shotsJson = rec.text(artefact::shots, {});
+            CHECK(shotsJson.contains("\"file\":\"drive.png\"") && shotsJson.contains("\"bodyId\":\"") && shotsJson.contains("\"bytes\":7"));
+            CHECK(checkRecord(d).empty());
+        }
+        gStandalone.clear();
+        gDriven.clear();
+        removeTree(d);
+    }
+    {   // Desk migration (Audit #6): `refusedEdits` survives restart via `kValidationDesk` and clears automatically when referenced check content changes.
+        const fs::path d = enhanced("1");
+        gDriven = "check opens: FAIL (the button did nothing)\n";
+        fake::Engine run1([&](const fake::Request& r, int) -> fake::Reply {
+            if (r.all().contains("VISUAL & UX REVIEWER")) return {"VISUAL_VERDICT: pass\n"};
+            if (r.all().contains("CHECK JUDGE")) return {"NONE"};
+            if (r.all().contains("REPAIR ENGINEER"))
+                return {"=== EDIT: src/one.js ===\n<<<<<<< SEARCH\nno such text\n=======\nother\n>>>>>>> REPLACE\n=== END EDIT ===\n"};
+            return {"CONVERGED"};
+        });
+        run1.census = false;
+        CHECK_EQ(validate(d, run1, "1", "2"), 1);
+        CHECK_EQ(loadRefusedEdits(d).size(), std::size_t{1});
+
+        std::string run2Repair;
+        fake::Engine run2([&](const fake::Request& r, int) -> fake::Reply {
+            if (r.all().contains("VISUAL & UX REVIEWER")) return {"VISUAL_VERDICT: pass\n"};
+            if (r.all().contains("CHECK JUDGE")) return {"NONE"};
+            if (r.all().contains("REPAIR ENGINEER")) { run2Repair = r.all(); return {"NONE"}; }
+            return {"CONVERGED"};
+        });
+        run2.census = false;
+        CHECK_EQ(validate(d, run2, "1", "1"), 1);
+        CHECK(run2Repair.contains("# Edits Refused In Earlier Rounds") && run2Repair.contains("- not applied: "));
+
+        const std::string changedChecks = R"J({"schema":"project-checks-1","journeys":[{"id":"opens","steps":[{"action":"clickText","text":"One!"}],"expect":{"maxErrors":0}}]})J";
+        CHECK(sub0platform::writeFile(d / "product/project-checks.json", changedChecks).has_value());
+        std::string run3Repair;
+        fake::Engine run3([&](const fake::Request& r, int) -> fake::Reply {
+            if (r.all().contains("VISUAL & UX REVIEWER")) return {"VISUAL_VERDICT: pass\n"};
+            if (r.all().contains("CHECK JUDGE")) return {"NONE"};
+            if (r.all().contains("REPAIR ENGINEER")) { run3Repair = r.all(); return {"NONE"}; }
+            return {"CONVERGED"};
+        });
+        run3.census = false;
+        CHECK_EQ(validate(d, run3, "1", "1"), 1);
+        CHECK(!run3Repair.contains("# Edits Refused In Earlier Rounds"));
+        CHECK(loadRefusedEdits(d).empty());
+        gDriven.clear();
+        removeTree(d);
+    }
+    {   // Context Stage 7 (`--context ask=all`): `visualReviewer` (with `holdsPass` re-asking on PASS beside unread READ), `testAuditor`, and `checkJudge`
+        // can issue `READ` requests, while default `context.ask=current` keeps prompts unchanged.
+        {
+            const fs::path d = enhanced("2");
+            recorded::put(d / "design-brief.md", "Brief detail: SECRET_BRIEF_TOKEN must hold.\n");
+            int visCalls = 0, auditCalls = 0, judgeCalls = 0;
+            bool visReasked = false, auditSawBrief = false, judgeSawBrief = false;
+            fake::Engine engine([&](const fake::Request& r, int) -> fake::Reply {
+                const std::string all = r.all();
+                if (all.contains("VISUAL & UX REVIEWER")) {
+                    ++visCalls;
+                    if (visCalls == 1) {
+                        CHECK(r.messages.front().second.contains("=== READ:"));
+                        return {"=== READ: @drive/drive.txt ===\nVISUAL_VERDICT: pass\n"};
+                    }
+                    visReasked = r.last().contains("=== @drive/drive.txt:") && r.last().contains("You asked to read more before passing the work") && r.last().contains("standalone.html");
+                    return {"VISUAL_VERDICT: pass\n"};
+                }
+                if (all.contains("TEST AUDITOR")) {
+                    ++auditCalls;
+                    if (auditCalls == 1) {
+                        CHECK(r.messages.front().second.contains("=== READ:"));
+                        return {"=== READ: @brief/brief.md ===\n"};
+                    }
+                    auditSawBrief = r.last().contains("=== @brief/brief.md:") && r.last().contains("SECRET_BRIEF_TOKEN");
+                    return {"CONVERGED"};
+                }
+                if (all.contains("CHECK JUDGE")) {
+                    ++judgeCalls;
+                    if (judgeCalls == 1) {
+                        CHECK(r.messages.front().second.contains("=== READ:"));
+                        return {"=== READ: @brief/brief.md ===\n"};
+                    }
+                    judgeSawBrief = r.last().contains("=== @brief/brief.md:") && r.last().contains("SECRET_BRIEF_TOKEN");
+                    return {"=== EDIT: tests/sys-e2e-r1.test.mjs ===\n<<<<<<< SEARCH\nassert.equal(one(), 2)\n=======\nassert.equal(one(), 1)\n>>>>>>> REPLACE\n=== END EDIT ===\n"};
+                }
+                return {"CONVERGED"};
+            });
+            engine.census = false;
+            CHECK_EQ(validate(d, engine, "1", "1", "", "ask=all"), 0);
+            CHECK_EQ(visCalls, 2);
+            CHECK_EQ(auditCalls, 2);
+            CHECK_EQ(judgeCalls, 2);
+            CHECK(visReasked && auditSawBrief && judgeSawBrief);
+            removeTree(d);
+        }
+        {
+            const fs::path d = enhanced("2");
+            bool anyAskContext = false;
+            fake::Engine engine([&](const fake::Request& r, int) -> fake::Reply {
+                const std::string& sys = r.messages.front().second;
+                if (sys.contains("=== READ:") && (sys.contains("VISUAL & UX REVIEWER") || sys.contains("TEST AUDITOR") || sys.contains("CHECK JUDGE")))
+                    anyAskContext = true;
+                if (sys.contains("VISUAL & UX REVIEWER")) return {"VISUAL_VERDICT: pass\n"};
+                if (sys.contains("CHECK JUDGE"))
+                    return {"=== EDIT: tests/sys-e2e-r1.test.mjs ===\n<<<<<<< SEARCH\nassert.equal(one(), 2)\n=======\nassert.equal(one(), 1)\n>>>>>>> REPLACE\n=== END EDIT ===\n"};
+                return {"CONVERGED"};
+            });
+            engine.census = false;
+            CHECK_EQ(validate(d, engine, "1", "1"), 0);
+            CHECK(!anyAskContext);
+            removeTree(d);
+        }
+        {   // `repair` under `--context ask=all` issues a `READ` and applies the subsequent repair edit cleanly.
+            const fs::path d = enhanced("2");
+            recorded::put(d / "design-brief.md", "Brief detail: REPAIR_BRIEF_SECRET must hold.\n");
+            int repairCalls = 0;
+            bool repairSawBrief = false;
+            fake::Engine engine([&](const fake::Request& r, int) -> fake::Reply {
+                const std::string all = r.all();
+                if (all.contains("VISUAL & UX REVIEWER")) return {"VISUAL_VERDICT: pass\n"};
+                if (all.contains("CHECK JUDGE")) return {"NONE"};
+                if (all.contains("REPAIR ENGINEER")) {
+                    ++repairCalls;
+                    if (repairCalls == 1) {
+                        CHECK(r.messages.front().second.contains("=== READ:"));
+                        return {"=== READ: @brief/brief.md ===\n"};
+                    }
+                    repairSawBrief = r.last().contains("=== @brief/brief.md:") && r.last().contains("REPAIR_BRIEF_SECRET");
+                    return {"=== EDIT: tests/sys-e2e-r1.test.mjs ===\n<<<<<<< SEARCH\nassert.equal(one(), 2)\n=======\nassert.equal(one(), 1)\n>>>>>>> REPLACE\n=== END EDIT ===\n"};
+                }
+                return {"CONVERGED"};
+            });
+            engine.census = false;
+            CHECK_EQ(validate(d, engine, "1", "1", "", "ask=all"), 0);
+            CHECK_EQ(repairCalls, 2);
+            CHECK(repairSawBrief);
+            CHECK(sub0platform::readFileText(d / "product/tests/sys-e2e-r1.test.mjs").contains("assert.equal(one(), 1)"));
+            removeTree(d);
+        }
     }
     return finish();
 }

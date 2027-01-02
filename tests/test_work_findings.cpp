@@ -6,10 +6,13 @@
 #include "kit_run.hpp"
 #include "sub0squad/enhance.hpp"
 #include "sub0squad/finding_desk.hpp"
+#include "sub0squad/judged_shots.hpp"
 #include "sub0squad/run_record.hpp"
 #include "sub0squad/review.hpp"
 #include "sub0squad/runner.hpp"
 #include "sub0squad/sandbox.hpp"
+
+#include <format>
 
 namespace fs = std::filesystem;
 using Kind = WorkflowAction::Kind;
@@ -437,6 +440,359 @@ int main()
         const auto raFresh = settledReviewOf(dir, "dev-a", 1);
         CHECK(raFresh && raFresh->verdict == "accept" && raFresh->findings.empty());
         removeTree(dir);
+    }
+    {   // Validation desk (`kValidationDesk`): `JudgedShots`, `keepWithdrawn`, `openVisualFindings`, `JudgedChecks`, and `RefusedEditRecord`
+        // persist solely to `findings-validation.ndjson` (never flat files) and are kill-safe after every desk entry.
+        gScenario = "work-findings-validation-visual";
+        const fs::path dir = makeTempDir("work-findings-val-vis");
+        const fs::path segment = dir / "store" / "segments" / "findings-validation.ndjson";
+        const std::vector<DriveShot> batch1{
+            {"drive-a.png", "data:image/png;base64,a1", "key-a1"},
+            {"drive-b.png", "data:image/png;base64,b1", "key-b1"},
+        };
+        const std::vector<DriveShot> batch2{
+            {"drive-a.png", "data:image/png;base64,a2", "key-a2"},
+            {"drive-b.png", "data:image/png;base64,b1", "key-b1"},
+        };
+        const VisualReading failBoth = readVisualReview(
+            "VISUAL_VERDICT: fail\nVISUAL_FINDING | major | drive-a.png | clipped\nVISUAL_FINDING | minor | drive-b.png | tight\n", "stop");
+        const VisualReading failAgain = readVisualReview(
+            "VISUAL_VERDICT: fail\nVISUAL_FINDING | major | drive-a.png | still clipped\n", "stop");
+        const VisualReading passClean = readVisualReview("VISUAL_VERDICT: pass\n", "stop");
+
+        // Kill-safety across batch 1 raise entries.
+        std::size_t b1Entries = 0;
+        onFindingEntry([&](const std::string&) { ++b1Entries; });
+        {
+            JudgedShots js(dir);
+            js.judge(batch1, failBoth);
+        }
+        onFindingEntry({});
+        const std::vector<std::string> b1Live = toldOf(dir, kValidationDesk);
+        CHECK(b1Entries >= 2 && fs::exists(segment) && !fs::exists(dir / "validator" / "judged-shots"));
+        CHECK(openVisualFindings(dir).contains("clipped") && openVisualFindings(dir).contains("tight"));
+        for (std::size_t last = 1; last <= b1Entries; ++last) {
+            fs::remove(segment);
+            std::size_t at = 0;
+            onFindingEntry([&](const std::string&) { if (++at == last) throw Killed{}; });
+            bool killed = false;
+            try { JudgedShots js(dir); js.judge(batch1, failBoth); } catch (const Killed&) { killed = true; }
+            onFindingEntry({});
+            CHECK(killed);
+            JudgedShots recovered(dir);
+            recovered.judge(batch1, failBoth);
+            CHECK(toldOf(dir, kValidationDesk) == b1Live);
+            CHECK(openVisualFindings(dir).contains("clipped") && openVisualFindings(dir).contains("tight"));
+        }
+
+        // Kill-safety across a re-judge batch that closes open findings and raises a replacement finding in one batch.
+        const auto seedB1 = [&] {
+            fs::remove(segment);
+            JudgedShots js(dir);
+            js.judge(batch1, failBoth);
+        };
+        seedB1();
+        std::size_t rejudgeEntries = 0;
+        onFindingEntry([&](const std::string&) { ++rejudgeEntries; });
+        {
+            JudgedShots js(dir);
+            js.judge(batch1, failAgain);
+        }
+        onFindingEntry({});
+        const std::vector<std::string> rejudgeLive = toldOf(dir, kValidationDesk);
+        CHECK(rejudgeEntries >= 3);
+        CHECK(openVisualFindings(dir).contains("still clipped") && !openVisualFindings(dir).contains("tight"));
+        for (std::size_t last = 1; last <= rejudgeEntries; ++last) {
+            seedB1();
+            std::size_t at = 0;
+            onFindingEntry([&](const std::string&) { if (++at == last) throw Killed{}; });
+            bool killed = false;
+            try { JudgedShots js(dir); js.judge(batch1, failAgain); } catch (const Killed&) { killed = true; }
+            onFindingEntry({});
+            CHECK(killed);
+            JudgedShots recovered(dir);
+            recovered.judge(batch1, failAgain);
+            CHECK(toldOf(dir, kValidationDesk) == rejudgeLive);
+            CHECK(openVisualFindings(dir).contains("still clipped") && !openVisualFindings(dir).contains("tight"));
+        }
+
+        // Mended shot replaces latest-file key; dispute withdrawal uses FindingEvent::withdraw and is kill-safe after every entry.
+        seedB1();
+        {
+            JudgedShots js(dir);
+            js.judge(js.unjudged(batch2), passClean);
+            CHECK(openVisualFindings(dir).contains("tight") && !openVisualFindings(dir).contains("clipped"));
+        }
+        std::size_t wdEntries = 0;
+        onFindingEntry([&](const std::string&) { ++wdEntries; });
+        keepWithdrawn(dir, "- VISUAL_FINDING | major | drive-a.png | clipped\n- VISUAL_FINDING | minor | drive-b.png | tight\n",
+                      "- VISUAL_FINDING | minor | drive-b.png | tight\n", "the brief asks for the clip");
+        onFindingEntry({});
+        const std::vector<std::string> wdLive = toldOf(dir, kValidationDesk);
+        CHECK(wdEntries == 4 && !fs::exists(dir / "validator" / "withdrawn-findings"));
+        CHECK(withdrawnSection(dir).contains("clipped\nAnswered: the brief asks for the clip\n") && !withdrawnSection(dir).contains("tight"));
+        for (std::size_t last = 1; last <= wdEntries; ++last) {
+            seedB1();
+            { JudgedShots js(dir); js.judge(js.unjudged(batch2), passClean); }
+            std::size_t at = 0;
+            onFindingEntry([&](const std::string&) { if (++at == last) throw Killed{}; });
+            bool killed = false;
+            try {
+                keepWithdrawn(dir, "- VISUAL_FINDING | major | drive-a.png | clipped\n- VISUAL_FINDING | minor | drive-b.png | tight\n",
+                              "- VISUAL_FINDING | minor | drive-b.png | tight\n", "the brief asks for the clip");
+            } catch (const Killed&) { killed = true; }
+            onFindingEntry({});
+            CHECK(killed);
+            keepWithdrawn(dir, "- VISUAL_FINDING | major | drive-a.png | clipped\n- VISUAL_FINDING | minor | drive-b.png | tight\n",
+                          "- VISUAL_FINDING | minor | drive-b.png | tight\n", "the brief asks for the clip");
+            CHECK(toldOf(dir, kValidationDesk) == wdLive);
+            CHECK(withdrawnSection(dir).contains("clipped\nAnswered: the brief asks for the clip\n"));
+        }
+
+        // Session facts: `JudgedChecks` and `RefusedEditRecord` round-trip and are idempotent (no duplicate writes).
+        JudgedChecks checks{{"divide-zero", "sum"}, {"tests/sys.test.mjs"}, "adjusted zero hint"};
+        CHECK(saveJudgedChecks(dir, checks).has_value());
+        CHECK(loadJudgedChecks(dir) == checks);
+        const std::string afterChecks = sub0platform::readFileText(segment);
+        CHECK(saveJudgedChecks(dir, checks).has_value() && sub0platform::readFileText(segment) == afterChecks);
+
+        const std::vector<RefusedEditRecord> refused{
+            {"must not narrow project-checks.json", {{"project-checks.json", "hash-pc-1"}, {"tests/sys.test.mjs", "hash-sys-1"}}},
+            {"cannot delete assertion", {{"tests/sys.test.mjs", "hash-sys-1"}}},
+        };
+        CHECK(saveRefusedEdits(dir, refused).has_value());
+        CHECK(loadRefusedEdits(dir) == refused);
+        const std::string afterRefused = sub0platform::readFileText(segment);
+        CHECK(saveRefusedEdits(dir, refused).has_value() && sub0platform::readFileText(segment) == afterRefused);
+        removeTree(dir);
+    }
+    {   // Validation desk (`kValidationDesk`): `system-test`, `journey`, and `harness` findings raise, close on evidence, reopen (same round AND second
+        // validation run), close again, stay idempotent, and are kill-safe after every entry.
+        gScenario = "work-findings-validation-issues";
+        const fs::path dir = makeTempDir("work-findings-val-issues");
+        const fs::path segment = dir / "store" / "segments" / "findings-validation.ndjson";
+        const auto raiseRound1 = [&] {
+            CHECK(recordValidationIssue(dir, ValidationIssueKind::systemTest, "tests/sys.test.mjs::sum", "expected 4 got 5", 1, "sys/r1").has_value());
+            CHECK(recordValidationIssue(dir, ValidationIssueKind::journey, "divide-zero", "missing zero hint", 1, "drive/r1").has_value());
+            CHECK(recordHarnessFinding(dir, "browser-start", "chrome failed to launch", "harness/chrome").has_value());
+        };
+        const auto closeRound1 = [&] {
+            CHECK(closeValidationIssue(dir, ValidationIssueKind::systemTest, "tests/sys.test.mjs::sum", "system test passed", 1, "sys/r1-ok").has_value());
+            CHECK(closeOpenValidationIssues(dir, ValidationIssueKind::journey, "all journeys passed", 1, "drive/r1-ok").has_value());
+            CHECK(closeHarnessFinding(dir, "browser-start", "chrome launched", "harness/chrome-ok").has_value());
+        };
+        const auto closeRound2 = [&] {
+            CHECK(closeValidationIssue(dir, ValidationIssueKind::systemTest, "tests/sys.test.mjs::sum", "system test passed r2", 2, "sys/r2-ok").has_value());
+            CHECK(closeOpenValidationIssues(dir, ValidationIssueKind::journey, "all journeys passed r2", 2, "drive/r2-ok").has_value());
+            CHECK(closeHarnessFinding(dir, "browser-start", "chrome launched r2", "harness/chrome-ok-2").has_value());
+        };
+        const auto verifyStates = [&](sub0canvas::ItemState expected) {
+            const auto desk = FindingDesk::read(dir, kValidationDesk);
+            CHECK(desk && desk->all().size() == 3);
+            if (!desk) return;
+            std::set<std::string> types;
+            for (const FindingRecord& r : desk->all()) {
+                types.insert(r.type);
+                CHECK(r.state == expected);
+            }
+            CHECK(types == (std::set<std::string>{"system-test", "journey", "harness"}));
+        };
+        const auto checkKillSafePhase = [&](const std::function<void()>& seed, const std::function<void()>& phase, std::size_t expectedEntries) {
+            fs::remove(segment);
+            seed();
+            std::size_t phaseEntries = 0;
+            onFindingEntry([&](const std::string&) { ++phaseEntries; });
+            phase();
+            onFindingEntry({});
+            CHECK_EQ(phaseEntries, expectedEntries);
+            const std::vector<std::string> live = toldOf(dir, kValidationDesk);
+            const std::string kept = sub0platform::readFileText(segment);
+            // Repeating the phase immediately is a no-op (idempotent).
+            phase();
+            CHECK(sub0platform::readFileText(segment) == kept);
+            for (std::size_t last = 1; last <= phaseEntries; ++last) {
+                fs::remove(segment);
+                seed();
+                std::size_t at = 0;
+                onFindingEntry([&](const std::string&) { if (++at == last) throw Killed{}; });
+                bool killed = false;
+                try { phase(); } catch (const Killed&) { killed = true; }
+                onFindingEntry({});
+                CHECK(killed);
+                phase();
+                CHECK(toldOf(dir, kValidationDesk) == live);
+            }
+        };
+
+        // Cycle 1: raise in round 1 -> close in round 1.
+        checkKillSafePhase([] {}, raiseRound1, 3);
+        verifyStates(sub0canvas::ItemState::open);
+        checkKillSafePhase(raiseRound1, closeRound1, 3);
+        verifyStates(sub0canvas::ItemState::verified);
+
+        // Cycle 2: within-round regression (reopen in the SAME round 1) -> close in round 2.
+        const auto seedClosedR1 = [&] { raiseRound1(); closeRound1(); };
+        checkKillSafePhase(seedClosedR1, raiseRound1, 3);
+        verifyStates(sub0canvas::ItemState::open);
+        const auto seedReopenedR1 = [&] { raiseRound1(); closeRound1(); raiseRound1(); };
+        checkKillSafePhase(seedReopenedR1, closeRound2, 3);
+        verifyStates(sub0canvas::ItemState::verified);
+
+        // Cycle 3: second validation run starting at round 1 again -> reopens all 3 -> closes cleanly.
+        const auto seedClosedRun1 = [&] { raiseRound1(); closeRound1(); raiseRound1(); closeRound2(); };
+        checkKillSafePhase(seedClosedRun1, raiseRound1, 3);
+        verifyStates(sub0canvas::ItemState::open);
+        const auto seedReopenedRun2 = [&] { seedClosedRun1(); raiseRound1(); };
+        checkKillSafePhase(seedReopenedRun2, closeRound1, 3);
+        verifyStates(sub0canvas::ItemState::verified);
+        removeTree(dir);
+    }
+    {   // Refusal trials on `kWorkDesk`: `verdict.onTrial` + owner answers (`retry`, then `uphold`) drive `WorkStanding::refusalsOf` and
+        // `refusalStandingOf`, and are kill-safe after every desk entry.
+        gScenario = "work-findings-refusal-trials";
+        const fs::path dir = makeTempDir("work-findings-refusal");
+        const fs::path segment = dir / "store" / "segments" / "findings-work.ndjson";
+        const auto onTrial = [](const char* attempts) {
+            return std::format(R"({{"code":1,"result":{{"testsRan":false,"verdict":{{"outcome":"fail","class":"intent_mismatch","tests":0,"failed":0,"onTrial":{{"rule":"supplied-uses","attempts":[{}]}}}}}}}})", attempts);
+        };
+        const auto only = [&](const std::vector<std::string>& started) {
+            CHECK_EQ(started.size(), std::size_t{1});
+            return started.empty() ? std::string{} : started.front();
+        };
+        Sim sim;
+        sim.rawGates = true;
+        WorkflowSpec spec;
+        spec.task = "t";
+        spec.sandboxDir = dir.string();
+        sim.feed("workflowSubmitted", wfbody::submitted("w-000001", spec));
+        sim.feed("workflowPlanned", wfbody::planned("w-000001", onePlan()));
+        sim.finishJob(only(sim.run(sim.step())), JobState::succeeded);
+        sim.finishJob(only(sim.run(sim.step())), JobState::failed, R"({"code":1,"result":{"testsRan":false,"verdict":{"outcome":"fail","class":"intent_mismatch","tests":0,"failed":0}}})");
+        sim.finishJob(only(sim.run(sim.step())), JobState::succeeded);
+        const std::string gate = only(sim.run(sim.step()));
+        recorded::put(dir / "nodes/a/pass-2/gate.txt", "GATE FAIL: (rule supplied-uses)\n");
+        sim.finishJob(gate, JobState::failed, onTrial("1"));
+        CHECK(sim.run(sim.step()).empty());
+        const std::string req1 = sim.wfs.find("w-000001")->requests.back().id;
+        sim.feed("workflowRequestAnswered", wfbody::requestAnswered("w-000001", req1, "repaired rule", "retry", "owner"));
+        const std::string regate = only(sim.run(sim.step()));
+        CHECK(refusalStandingOf(dir, "a").foundWrong("supplied-uses", 2));
+        sim.finishJob(regate, JobState::failed, onTrial("1"));
+        CHECK(sim.run(sim.step()).empty());
+        const std::string req2 = sim.wfs.find("w-000001")->requests.back().id;
+        sim.feed("workflowRequestAnswered", wfbody::requestAnswered("w-000001", req2, "rule stands", "uphold", "owner"));
+        const WorkflowRecord& wf = *sim.wfs.find("w-000001");
+        const WorkStanding finalStanding = tellWork(wf, sim.journal);
+        CHECK(finalStanding.problem.empty());
+        CHECK(finalStanding.refusalsOf("a").isUpheld("supplied-uses") && !finalStanding.refusalsOf("a").foundWrong("supplied-uses", 2));
+        CHECK_EQ(finalStanding.refusalsOf("a").askedAt("supplied-uses", 2), 2);
+        const RefusalStanding fromDisk = refusalStandingOf(dir, "a");
+        CHECK(fromDisk.isUpheld("supplied-uses") && !fromDisk.foundWrong("supplied-uses", 2) && fromDisk.askedAt("supplied-uses", 2) == 2);
+
+        const std::vector<std::string> live = told(dir);
+        std::size_t entries = 0;
+        fs::remove(segment);
+        onFindingEntry([&](const std::string&) { ++entries; });
+        CHECK(tellWork(wf, sim.journal).problem.empty());
+        onFindingEntry({});
+        CHECK(entries >= 5 && told(dir) == live);
+        for (std::size_t last = 1; last <= entries; ++last) {
+            fs::remove(segment);
+            std::size_t at = 0;
+            onFindingEntry([&](const std::string&) { if (++at == last) throw Killed{}; });
+            bool killed = false;
+            try { (void)tellWork(wf, sim.journal); } catch (const Killed&) { killed = true; }
+            onFindingEntry({});
+            CHECK(killed && tellWork(wf, sim.journal).problem.empty() && told(dir) == live);
+            CHECK(refusalStandingOf(dir, "a").isUpheld("supplied-uses"));
+        }
+        removeTree(dir);
+    }
+    {   // Refusal trial cleared to `verified` (`refusal-cleared`), then node `restarted()`: `refusalStandingOf` must be empty on the fresh run.
+        gScenario = "work-findings-refusal-restart";
+        const fs::path dir = makeTempDir("work-findings-refusal-restart");
+        const fs::path segment = dir / "store" / "segments" / "findings-work.ndjson";
+        const auto onTrial = [](const char* attempts) {
+            return std::format(R"({{"code":1,"result":{{"testsRan":false,"verdict":{{"outcome":"fail","class":"intent_mismatch","tests":0,"failed":0,"onTrial":{{"rule":"supplied-uses","attempts":[{}]}}}}}}}})", attempts);
+        };
+        const auto only = [&](const std::vector<std::string>& started) {
+            CHECK_EQ(started.size(), std::size_t{1});
+            return started.empty() ? std::string{} : started.front();
+        };
+        Sim sim;
+        sim.rawGates = true;
+        WorkflowSpec spec;
+        spec.task = "t";
+        spec.sandboxDir = dir.string();
+        sim.feed("workflowSubmitted", wfbody::submitted("w-000001", spec));
+        sim.feed("workflowPlanned", wfbody::planned("w-000001", onePlan()));
+        sim.finishJob(only(sim.run(sim.step())), JobState::succeeded);
+        sim.finishJob(only(sim.run(sim.step())), JobState::failed, R"({"code":1,"result":{"testsRan":false,"verdict":{"outcome":"fail","class":"intent_mismatch","tests":0,"failed":0}}})");
+        sim.finishJob(only(sim.run(sim.step())), JobState::succeeded);
+        const std::string gate = only(sim.run(sim.step()));
+        recorded::put(dir / "nodes/a/pass-2/gate.txt", "GATE FAIL: (rule supplied-uses)\n");
+        sim.finishJob(gate, JobState::failed, onTrial("1"));
+        CHECK(sim.run(sim.step()).empty());
+        const std::string req1 = sim.wfs.find("w-000001")->requests.back().id;
+        sim.feed("workflowRequestAnswered", wfbody::requestAnswered("w-000001", req1, "repaired rule", "retry", "owner"));
+        const std::string regate = only(sim.run(sim.step()));
+        CHECK(refusalStandingOf(dir, "a").foundWrong("supplied-uses", 2));
+        // Passing gate closes the refusal finding to `verified` (`refusal-cleared`).
+        sim.finishJob(regate, JobState::succeeded);
+        CHECK(tellWork(*sim.wfs.find("w-000001"), sim.journal).problem.empty());
+        {
+            const auto desk = FindingDesk::read(dir, kWorkDesk);
+            CHECK(desk.has_value());
+            bool verified = false;
+            if (desk)
+                for (const FindingRecord& r : desk->all())
+                    if (r.type == "refusal" && r.state == sub0canvas::ItemState::verified) verified = true;
+            CHECK(verified);
+        }
+        // Node restarts from nothing: pre-restart `verified` refusal standing must not leak into the fresh run.
+        sim.feed("workflowResumed", wfbody::resumed("w-000001", "", sim.jobs.jobs().back().id, {"a"}));
+        const WorkStanding afterRestart = tellWork(*sim.wfs.find("w-000001"), sim.journal);
+        CHECK(afterRestart.problem.empty());
+        CHECK(!afterRestart.refusalsOf("a").foundWrong("supplied-uses", 2));
+        const RefusalStanding onDisk = refusalStandingOf(dir, "a");
+        CHECK(!onDisk.foundWrong("supplied-uses", 2) && !onDisk.isUpheld("supplied-uses") && onDisk.askedAt("supplied-uses", 2) == 0 && !onDisk.isOpenAt("supplied-uses", 2));
+        // Replaying from scratch reproduces the exact same empty post-restart standing.
+        fs::remove(segment);
+        CHECK(tellWork(*sim.wfs.find("w-000001"), sim.journal).problem.empty());
+        const RefusalStanding replayed = refusalStandingOf(dir, "a");
+        CHECK(!replayed.foundWrong("supplied-uses", 2) && !replayed.isUpheld("supplied-uses") && replayed.askedAt("supplied-uses", 2) == 0 && !replayed.isOpenAt("supplied-uses", 2));
+        removeTree(dir);
+    }
+    {   // Stage 7: `--context` policy is forwarded to `llm-designer`, `llm-planner`, `llm-validate`, and `enhance` root job steps.
+        gScenario = "work-findings-context-forwarding";
+        WorkflowRecord wf;
+        wf.id = "w-ctx";
+        wf.spec.agent = "llm";
+        wf.spec.sandboxDir = "/sb";
+        wf.spec.engines = {"e=http://127.0.0.1:9/v1"};
+        wf.spec.process = builtinProcess("full-polish");
+        wf.spec.process.context.ask = "all";
+        WorkflowSettings st{.exe = "/bin/sub0squad"};
+        Mine mine;
+        Snapshot snap;
+        for (const auto& [stepName, toolName] : {std::pair{"designer", "llm-designer"}, std::pair{"planner", "llm-planner"},
+                                                 std::pair{"validator", "llm-validate"}, std::pair{"enhancer", "enhance"}}) {
+            JobParams p;
+            p.step = stepName;
+            p.label = stepName;
+            p.tool = toolName;
+            p.args = {"--workflow-dir", "${sandbox}", "--engine", "${engine}"};
+            p.tier = "local";
+            p.wallSeconds = 60;
+            std::vector<WorkflowAction> out;
+            CHECK(!advanceJobStep(wf, mine, st, stepName, p, snap, out));
+            CHECK_EQ(out.size(), std::size_t{1});
+            if (out.size() == 1) {
+                const auto& argv = out[0].job.argv;
+                const auto it = std::ranges::find(argv, "--context");
+                CHECK(it != argv.end() && std::next(it) != argv.end() && *std::next(it) == "ask=all");
+            }
+        }
     }
     return finish();
 }

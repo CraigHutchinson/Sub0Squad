@@ -1,8 +1,12 @@
 #include "sub0squad/enhancer.hpp"
 
+#include "ask_context.hpp"
+#include "context_desk.hpp"
+#include "context_scope.hpp"
 #include "file_util.hpp"
 #include "job_args.hpp"
 #include "model_calls.hpp"
+#include "sub0squad/context_policy.hpp"
 #include "sub0squad/engine.hpp"
 #include "sub0squad/enhance.hpp"
 #include "sub0squad/gate_records.hpp"
@@ -67,13 +71,28 @@ std::string sourceNow(const Plan& plan, const fs::path& project, const std::set<
     return out;
 }
 
+std::vector<std::string> collectDriveImageNames(const fs::path& project)
+{
+    std::vector<std::string> out;
+    std::error_code ec;
+    if (fs::is_regular_file(project / "drive.png", ec)) out.emplace_back("drive.png");
+    std::vector<std::string> extras;
+    for (fs::directory_iterator it(project, ec), end; !ec && it != end; it.increment(ec)) {
+        const std::string fn = it->path().filename().string();
+        if (fn.starts_with("drive-") && fn.ends_with(".png") && it->is_regular_file(ec)) extras.push_back(fn);
+    }
+    std::ranges::sort(extras);
+    for (std::string& fn : extras) out.push_back(std::move(fn));
+    return out;
+}
+
 }  // namespace
 
 int runEnhancer(const std::vector<std::string>& args)
 {
     const fs::path sandbox = jobArg(args, "workflow-dir", "");
     if (sandbox.empty()) {
-        std::println(stderr, "usage: enhance --workflow-dir DIR [--engine PROFILE] [--request TEXT] [--scope-level LEVEL] [--polish LEVEL] [--rounds N] [--min-value N] [--max-nodes-per-round N]");
+        std::println(stderr, "usage: enhance --workflow-dir DIR [--engine PROFILE] [--request TEXT] [--scope-level LEVEL] [--polish LEVEL] [--rounds N] [--min-value N] [--max-nodes-per-round N] [--context POLICY]");
         return 64;
     }
     const std::string engineArg = jobArg(args, "engine", "");
@@ -86,6 +105,12 @@ int runEnhancer(const std::vector<std::string>& args)
         std::println(stderr, "enhance: {}", engine.error());
         return 64;
     }
+    const auto context = ContextPolicy::fromArg(jobArg(args, "context"));
+    if (!context) {
+        std::println(stderr, "enhance: {}", context.error());
+        return 64;
+    }
+    const bool asksAll = context->everyRoleAsks();
 
     const int argRounds = std::max(0, std::atoi(jobArg(args, "rounds", std::to_string(polish.critiqueRounds)).c_str()));
     const int rounds = std::min(polish.critiqueRounds, argRounds);
@@ -101,7 +126,6 @@ int runEnhancer(const std::vector<std::string>& args)
 
     const auto plan = Plan::fromJson(readArtefact(sandbox, artefact::plan, {}));
     const fs::path project = WorkflowLayout{sandbox}.productDir();
-    const auto imgs = collectDriveImages(project);
 
     const bool wantCritique = !settled.ended && settled.round < rounds;
     const bool wantFinalAudit = !wantCritique && polish.finalAudit && settled.stillWeak.empty();
@@ -113,7 +137,7 @@ int runEnhancer(const std::vector<std::string>& args)
         std::ostringstream user;
         if (!request.empty()) user << "# User Request\n" << request << "\n\n";
         if (const std::string vision = readArtefact(sandbox, artefact::designVision, {}); !vision.empty())
-            user << "# Design Vision\n" << fitText(vision, docRoom) << "\n\n";
+            user << "# Design Vision\n" << fitText(vision, docRoom, asksAll ? "@brief/vision.md" : "") << "\n\n";
         user << "# Polish Context\n"
              << "- Polish level: `" << polish.name << "` (round " << (settled.round + 1) << " of " << rounds << (wantFinalAudit ? ", final closing audit" : "") << ")\n"
              << "- Rebuild permission: " << (polish.allowRebuild ? "ENABLED (`rebuild` allowed for weak/primitive components)" : "tweak preferred") << "\n";
@@ -131,16 +155,34 @@ int runEnhancer(const std::vector<std::string>& args)
                 user << "- T" << i + 1 << " `" << targeted[i].node << "`: " << targeted[i].text << "\n";
                 nodes.insert(targeted[i].node);
             }
-            user << "\n# The Source Of Those Nodes As It Is Now\n" << fitText(sourceNow(*plan, project, nodes), windowRoom(engine->contextTokens, 5)) << "\n";
+            std::string sourceReadPath;
+            if (asksAll) {
+                std::vector<std::string> files;
+                for (const WorkItem& it : plan->items)
+                    if (workOf(it) != Work::tests && nodes.contains(it.id))
+                        for (const std::string& f : it.files)
+                            if (!files::slurp(project / f).empty() && !std::ranges::contains(files, f)) files.push_back(f);
+                sourceReadPath = files.size() == 1 ? files.front() : "<file>";
+            }
+            user << "\n# The Source Of Those Nodes As It Is Now\n" << fitText(sourceNow(*plan, project, nodes), windowRoom(engine->contextTokens, 5), sourceReadPath) << "\n";
         }
         user << "\n# Module Ownership Map (valid target `node_id` values)\n" << moduleOwnershipTable(*plan) << "\n";
         const std::string driveText = readArtefact(sandbox, artefact::drive, {}), measureText = files::slurp(project / "measure.json");
         if (!driveText.empty())
-            user << "# Drive Telemetry (drive.txt)\n" << fitText(driveText, docRoom) << "\n\n";
+            user << "# Drive Telemetry (drive.txt)\n" << fitText(driveText, docRoom, asksAll ? "@drive/drive.txt" : "") << "\n\n";
         if (!measureText.empty())
-            user << "# Quantitative Scene Measurements (measure.json)\n" << fitText(measureText, docRoom) << "\n\n";
+            user << "# Quantitative Scene Measurements (measure.json)\n" << fitText(measureText, docRoom, asksAll ? "measure.json" : "") << "\n\n";
         std::vector<std::string> uris;
-        if (!imgs.empty()) {
+        if (!engine->vision) {
+            const std::vector<std::string> imgNames = collectDriveImageNames(project);
+            user << "# Attached Rendered Screenshots\nNone — this engine cannot see pictures (vision=0); judge from telemetry, measurements, source, and backlog.\n";
+            if (!imgNames.empty()) {
+                user << "Screenshots captured on disk (not attached):\n";
+                for (const std::string& name : imgNames)
+                    user << "- `" << name << "`: " << shotMoment(name, "product") << "\n";
+            }
+            user << "\n";
+        } else if (const auto imgs = collectDriveImages(project); !imgs.empty()) {
             user << "# Attached Rendered Screenshots (" << imgs.size() << ")\n";
             for (std::size_t i = 0; i < imgs.size(); ++i) {
                 user << "- Image " << (i + 1) << ": `" << imgs[i].first << "`: " << shotMoment(imgs[i].first, "product") << "\n";
@@ -160,14 +202,42 @@ int runEnhancer(const std::vector<std::string>& args)
         user << withdrawnSection(sandbox);
 
         agent::ModelCalls model(sandbox, "enhancer");
-        const std::vector<ChatMessage> msgs{
-            {"system", system},
+        std::optional<agent::ContextDesk> desk;
+        std::string systemPrompt = system;
+        if (asksAll) {
+            desk.emplace(agent::ContextScope::open(sandbox, &*plan, {agent::ContextRole::craftCritic, {}, settled.round + 1, engine->vision}),
+                         *model.store(), model.storeDir());
+            systemPrompt += "\n" + agent::howToAsk(desk->scope());
+        }
+        std::vector<ChatMessage> msgs{
+            {"system", std::move(systemPrompt)},
             {"user", user.str(), std::move(uris)},
         };
+        ProjectTexts ownFiles;
+        if (!measureText.empty()) ownFiles["measure.json"] = measureText;
         const std::string tag = wantFinalAudit ? "final-audit" : ("r" + std::to_string(settled.round + 1));
-        const int budget = longReplyBudget(*engine, msgs, runCap, 2048).tokens;
-        const auto reply = model.ask(*engine, msgs, {"call/enhancer/critique/" + tag, "craft critic " + tag, "craft-critic", tag, "reviewer", settled.round + 1, 1},
-                                     budget, std::min(timeoutSec, 240));
+        const auto budgetOf = [&](const std::vector<ChatMessage>& m) { return longReplyBudget(*engine, m, runCap, 2048).tokens; };
+        const agent::ModelCall critiqueCall{"call/enhancer/critique/" + tag, "craft critic " + tag, "craft-critic", tag, "reviewer", settled.round + 1, 1};
+        std::expected<ChatResult, std::string> reply;
+        if (desk) {
+            agent::ContextCall asked{
+                .engine = *engine,
+                .call = critiqueCall,
+                .timeoutSec = std::min(timeoutSec, 240),
+                .limit = budgetOf,
+                .reply = 2048,
+                .then = "Now give your craft critique.",
+                .answers = [](std::string_view text) { return text.contains("POLISH_VERDICT:") || text.contains("CRAFT_SCORE:"); },
+                .holdsPass = [](std::string_view text) {
+                    const CraftCritique parsed = parseCraftCritique(text);
+                    return parsed.judged && parsed.converged;
+                },
+            };
+            asked.own = &ownFiles;
+            reply = agent::askWithContext(model, &*desk, msgs, asked);
+        } else {
+            reply = model.ask(*engine, msgs, critiqueCall, budgetOf(msgs), std::min(timeoutSec, 240));
+        }
         if (agent::providerStopped()) return 2;
         // A critique that judged nothing leaves the product unexamined: a fault of the harness, on record where its faults are (calc-haiku-full-12 to 14: every
         // call failed for want of a completion engine, and only standard error said so).

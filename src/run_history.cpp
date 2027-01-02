@@ -20,6 +20,7 @@
 #include "sub0squad/verdict.hpp"
 #include "sub0squad/workflow.hpp"
 #include "sub0squad/workflow_jobs.hpp"
+#include "sub0squad/work_findings.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -162,7 +163,7 @@ public:
         if (auto texts = readTexts(); !texts) return std::unexpected(texts.error());
         planReview();
         for (const JournalRecord& rec : journal) step(rec);
-        for (const std::string& line : text::linesOf(files::slurp(sandbox_ / "visual-findings.txt")))
+        for (const std::string& line : text::linesOf(openVisualFindings(sandbox_)))
             if (!text::trimmed(line).empty()) add({.kind = "said", .by = "visual-reviewer", .text = text::trimmed(line)});
         trim();
         return std::move(events_);
@@ -420,6 +421,8 @@ private:
                     if (const auto block = testNamed(source, title)) event.passed.push_back({.file = file, .title = title, .id = block->id});
             }
         add(std::move(event));
+        if (verdict->onTrial && !verdict->onTrial->rule.empty())
+            add({.kind = "refusal", .node = here.node, .name = verdict->onTrial->rule, .by = "gate", .key = held.key, .pass = here.pass});
     }
     /// The tests of `item` as a whole: what a gate that failed without naming one is about, and what passed when nothing failed.
     static void whole(HistoryEvent& event, const WorkItem* item, std::string how)
@@ -452,6 +455,18 @@ private:
         HistoryEvent event{.kind = "gate", .node = here.node, .name = passed ? "pass" : "fail", .key = std::format("journal/{}", seq), .pass = here.pass};
         whole(event, latest_.find(here.node), said && said->cls ? std::string{toString(*said->cls)} : std::string{});
         add(std::move(event));
+        if (failed && said && said->onTrial && !said->onTrial->rule.empty())
+            add({.kind = "refusal", .node = here.node, .name = said->onTrial->rule, .by = "gate", .key = std::format("journal/{}", seq), .pass = here.pass});
+    }
+
+    /// Extracts `<rule>` from a rule-on-trial blocker request (`Rule <rule> of the gate of '<node>' is disputed`), or "" for any other request.
+    static std::string trialRuleOf(const RequestRecord& r)
+    {
+        if (r.kind != "blocker" || r.from != "harness" || r.scope.size() != 1 || r.attempt <= 0) return {};
+        const std::string suffix = " of the gate of '" + r.scope[0] + "' is disputed";
+        if (!r.title.starts_with("Rule ") || !r.title.ends_with(suffix)) return {};
+        const std::size_t len = r.title.size() - 5 - suffix.size();
+        return len == 0 ? std::string{} : r.title.substr(5, len);
     }
 
     void step(const JournalRecord& rec)
@@ -489,11 +504,17 @@ private:
         } else if (raised && seen_.requests.size() > requests) {
             const RequestRecord& r = seen_.requests.back();
             if (r.attempt > 0) passesUntil(r.from, r.attempt);
+            if (const std::string rule = trialRuleOf(r); !rule.empty())
+                add({.kind = "refusal", .node = r.scope[0], .name = rule, .by = "harness", .id = r.id, .key = key, .pass = r.attempt});
             add({.kind = "requested", .node = r.from, .name = r.kind, .id = r.id, .key = key, .pass = r.attempt});
         } else if (answered) {
             for (const RequestRecord& r : seen_.requests)
-                if (r.status == "answered" && replied_.insert(r.id).second)
+                if (r.status == "answered" && replied_.insert(r.id).second) {
+                    if (const std::string rule = trialRuleOf(r); !rule.empty() && r.answeredBy != "harness" &&
+                        (r.resolution == "uphold" || r.resolution == "retry" || r.resolution == "stop"))
+                        add({.kind = "refusal", .node = r.scope[0], .name = rule, .by = "owner", .id = r.id, .key = key, .anchor = r.resolution, .text = r.answer, .pass = r.attempt});
                     add({.kind = "replied", .node = r.from, .name = r.kind, .by = r.answeredBy, .id = r.id, .key = key, .text = r.answer, .pass = r.attempt, .owners = ownersOf(r.from, r.answer), .to = heedersOf(r)});
+                }
         }
     }
 

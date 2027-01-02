@@ -43,7 +43,7 @@ bool EngineProfile::leavesMachine() const
 std::string EngineProfile::toArg() const
 {
     return name + "=" + endpoint + ",model=" + model + ",kind=" + kind + ",ctx=" + std::to_string(contextTokens) + ",slots=" + std::to_string(maxConcurrent) + (thinking ? ",thinking=1" : "") + (temperature >= 0 ? ",temp=" + std::to_string(temperature) : "") + (topP >= 0 ? ",top_p=" + std::to_string(topP) : "") + (topK >= 0 ? ",top_k=" + std::to_string(topK) : "") + (presencePenalty != 0 ? ",presence=" + std::to_string(presencePenalty) : "") + (minP != 0 ? ",min_p=" + std::to_string(minP) : "") + (reasoningEffort.empty() ? "" : ",effort=" + reasoningEffort) + (seed >= 0 ? ",seed=" + std::to_string(seed) : "") + (cachePrompt ? "" : ",cache=0") +
-           (replyTokens > 0 ? ",reply=" + std::to_string(replyTokens) : "") + (priceStepTokens > 0 ? ",step=" + std::to_string(priceStepTokens) : "") + (reasoningBudget.empty() ? "" : ",reasoning=" + reasoningBudget) + (offMachine ? ",offmachine=1" : "") + (telemetry.empty() ? "" : ",telemetry=" + telemetry) + (charsPerToken > 0 ? ",cpt=" + std::to_string(charsPerToken) : "");
+           (replyTokens > 0 ? ",reply=" + std::to_string(replyTokens) : "") + (priceStepTokens > 0 ? ",step=" + std::to_string(priceStepTokens) : "") + (reasoningBudget.empty() ? "" : ",reasoning=" + reasoningBudget) + (offMachine ? ",offmachine=1" : "") + (vision ? "" : ",vision=0") + (telemetry.empty() ? "" : ",telemetry=" + telemetry) + (charsPerToken > 0 ? ",cpt=" + std::to_string(charsPerToken) : "");
 }
 
 std::expected<EngineProfile, std::string> EngineProfile::parse(const std::string& text)
@@ -79,6 +79,9 @@ std::expected<EngineProfile, std::string> EngineProfile::parse(const std::string
             } else if (k == "offmachine") {
                 if (v != "0" && v != "1" && v != "true" && v != "false") return std::unexpected("offmachine must be 0 or 1");
                 p.offMachine = v == "1" || v == "true";
+            } else if (k == "vision") {
+                if (v != "0" && v != "1" && v != "true" && v != "false") return std::unexpected("vision must be 0 or 1");
+                p.vision = v == "1" || v == "true";
             } else if (k == "telemetry") p.telemetry = v;
             else if (k == "cpt") {
                 p.charsPerToken = std::atof(v.c_str());
@@ -277,7 +280,7 @@ ReplyBudget replyBudget(const EngineProfile& engine, const std::vector<ChatMessa
 {
     constexpr int kLeastMargin = 256, kLeastReply = 256, kImageTokens = 1600;
     std::size_t chars = 0, images = 0;
-    for (const auto& m : messages) { chars += m.content.size(); images += m.images.size(); }
+    for (const auto& m : messages) { chars += m.content.size(); if (engine.vision) images += m.images.size(); }
     ReplyBudget b;
     b.promptEstimate = static_cast<int>(static_cast<double>(chars) / promptCharsPerToken(engine)) + static_cast<int>(images) * kImageTokens;
     b.margin = std::max(kLeastMargin, engine.contextTokens / 32);
@@ -557,11 +560,8 @@ void captureCall(const EngineProfile& e, const std::string& body, std::int64_t s
 
 }  // namespace
 
-std::string encodeImageDataUri(const std::filesystem::path& path)
+std::string encodeImageBytes(std::string_view raw, std::string_view mime)
 {
-    std::ifstream in(path, std::ios::binary);
-    if (!in) return {};
-    const std::string raw((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
     if (raw.empty() || raw.size() > 8 * 1024 * 1024) return {};
     static constexpr char kB64[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     std::string b64;
@@ -583,9 +583,23 @@ std::string encodeImageDataUri(const std::filesystem::path& path)
         b64.push_back(i + 1 < raw.size() ? kB64[(n >> 6) & 63] : '=');
         b64.push_back('=');
     }
+    return "data:" + std::string{mime} + ";base64," + b64;
+}
+
+std::string_view imageMimeOf(const std::filesystem::path& path)
+{
     const std::string ext = path.extension().string();
-    const char* mime = (ext == ".jpg" || ext == ".jpeg") ? "image/jpeg" : (ext == ".webp" ? "image/webp" : "image/png");
-    return std::string{"data:"} + mime + ";base64," + b64;
+    if (ext == ".jpg" || ext == ".jpeg") return "image/jpeg";
+    if (ext == ".webp") return "image/webp";
+    return "image/png";
+}
+
+std::string encodeImageDataUri(const std::filesystem::path& path)
+{
+    std::ifstream in(path, std::ios::binary);
+    if (!in) return {};
+    const std::string raw((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    return encodeImageBytes(raw, imageMimeOf(path));
 }
 
 std::expected<ChatResult, std::string> chatCompleteMessages(const EngineProfile& e, const std::vector<ChatMessage>& messages, int maxTokens, int timeoutSec, const DeltaSink& sink, const StreamGuard& guard, ChatResult* spent)
@@ -594,7 +608,7 @@ std::expected<ChatResult, std::string> chatCompleteMessages(const EngineProfile&
     w.beginObject().kv("model", e.model).key("messages").beginArray();
     for (const auto& m : messages) {
         w.beginObject().kv("role", m.role);
-        if (m.images.empty()) {
+        if (m.images.empty() || !e.vision) {
             w.kv("content", asSent(e, m.content));
         } else {
             w.key("content").beginArray();

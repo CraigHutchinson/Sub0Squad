@@ -128,33 +128,15 @@ const TestsStanding& standingOf(const WorkflowSettings& st, const std::string& i
     return (st.work ? *st.work : none).of(item);
 }
 
+/// How the static gate rule trials of `item` stand with the owner on `kWorkDesk`, as far as the caller says.
+const RefusalStanding& refusalsOf(const WorkflowSettings& st, const std::string& item)
+{
+    static const WorkStanding none;
+    return (st.work ? *st.work : none).refusalsOf(item);
+}
+
 /// The request that asks the owner to judge `rule` for `node`: one title per rule and node, its attempt the pass that put the rule on trial.
 std::string trialTitle(const std::string& node, const std::string& rule) { return "Rule " + rule + " of the gate of '" + node + "' is disputed"; }
-
-/// The owner's trials of `rule` for `node`, in the order they were asked; at pass `n` only, unless `n` is 0.
-std::vector<const RequestRecord*> trialsOf(const WorkflowRecord& wf, const std::string& node, const std::string& rule, int n)
-{
-    std::vector<const RequestRecord*> asked;
-    const std::string title = trialTitle(node, rule);
-    for (const auto& r : wf.requests)
-        if (r.kind == "blocker" && r.from == "harness" && r.title == title && (n == 0 || r.attempt == n) && r.scope.size() == 1 && r.scope[0] == node) asked.push_back(&r);
-    return asked;
-}
-
-/// Whether the owner found `rule` wrong when it refused pass `n` of `node`, so that the attempts it refused are charged to no one: the latest answered trial
-/// at that pass says `retry`, and the rule was never upheld for the node. An uphold is final (`ruleOnTrial` asks no more) and says every attempt stays
-/// charged, the ones an earlier `retry` voided included: the rule that refused them is the rule the owner has since found right. An answer that names no
-/// resolution is no judgement either way (the daemon refuses one, `needsResolution`).
-bool foundWrong(const WorkflowRecord& wf, const std::string& node, const std::string& rule, int n)
-{
-    const RequestRecord* last = nullptr;
-    for (const RequestRecord* r : trialsOf(wf, node, rule, 0)) {
-        if (r->status != "answered") continue;
-        if (r->resolution == "uphold") return false;
-        if (r->attempt == n) last = r;
-    }
-    return last && last->resolution == "retry";
-}
 }  // namespace
 
 NodeView viewOf(const WorkItem& it, const Mine& mine, const WorkflowRecord& wf)
@@ -170,12 +152,16 @@ NodeView viewOf(const WorkItem& it, const Mine& mine, const WorkflowRecord& wf)
         if (d.item == it.id && d.action == "askParent" && d.why == "failed" && it.rev > d.rev) oldContract = std::max(oldContract, d.attempt);
     }
     v.settledAt = std::max(oldContract, disputed.at);
-    // Attempts the harness answers for: those a rule on trial refused (refusal.hpp), once the owner has found the rule wrong (`ruleOnTrial`).
+    // Attempts the harness answers for: those a rule on trial refused (refusal.hpp), once the owner has found the rule wrong (`ruleOnTrial`, recorded on `kWorkDesk`).
     std::set<int> harnessVoided;
+    std::optional<RefusalStanding> refusals;
     for (const JobRecord* j : mine.of(it.id))
         if (j->spec.role == "gate" && j->state == JobState::failed)
-            if (const auto said = verdictOf(*j); said && said->onTrial && foundWrong(wf, it.id, said->onTrial->rule, static_cast<int>(j->spec.attempt)))
-                harnessVoided.insert(said->onTrial->attempts.begin(), said->onTrial->attempts.end());
+            if (const auto said = verdictOf(*j); said && said->onTrial) {
+                if (!refusals) refusals = refusalStandingOf(wf.spec.sandboxDir, it.id);
+                if (refusals->foundWrong(said->onTrial->rule, static_cast<int>(j->spec.attempt)))
+                    harnessVoided.insert(said->onTrial->attempts.begin(), said->onTrial->attempts.end());
+            }
     for (const JobRecord* j : mine.of(it.id)) {
         if (!terminalJob(j)) v.active = true;
         const std::string& role = j->spec.role;
@@ -955,13 +941,14 @@ Held ruleOnTrial(const WorkflowRecord& wf, const WorkflowSettings& st, const Nod
     const auto said = verdictOf(gate);
     if (!said || !said->onTrial) return Held::no;
     const std::string& rule = said->onTrial->rule;
-    if (std::ranges::any_of(trialsOf(wf, v.item->id, rule, 0), [](const RequestRecord* r) { return r->status == "answered" && r->resolution == "uphold"; })) return Held::no;
-    const auto asked = trialsOf(wf, v.item->id, rule, n);
+    const RefusalStanding& refusals = refusalsOf(st, v.item->id);
+    if (refusals.isUpheld(rule)) return Held::no;
+    const int asked = refusals.askedAt(rule, n);
     const auto tried = std::ranges::count_if(v.gates, [&](const JobRecord* g) {
         const auto other = g->spec.attempt == static_cast<unsigned>(n) ? verdictOf(*g) : std::nullopt;
         return other && other->onTrial && other->onTrial->rule == rule;
     });
-    if (static_cast<long>(asked.size()) < tried) {
+    if (asked < tried) {
         std::string earlier;
         for (const int a : said->onTrial->attempts) earlier += (earlier.empty() ? "" : ", ") + std::to_string(a);
         WorkflowAction rq;
@@ -978,9 +965,10 @@ Held ruleOnTrial(const WorkflowRecord& wf, const WorkflowSettings& st, const Nod
         out.push_back(std::move(rq));
         return Held::yes;
     }
-    const RequestRecord& last = *asked.back();
-    if (last.status != "answered") return Held::yes;
-    if (last.resolution == "stop") return Held::failed;
+    if (refusals.isOpenAt(rule, n)) return Held::yes;
+    const std::string res = refusals.resolutionAt(rule, n);
+    if (res.empty()) return Held::yes;
+    if (res == "stop") return Held::failed;
     out.push_back(start(gateJob(wf, st, *v.item, n, tier, rules.wall.gate)));
     return Held::yes;
 }
@@ -1144,9 +1132,10 @@ bool advanceJobStep(const WorkflowRecord& wf, const Mine& mine, const WorkflowSe
         for (const auto& a : p.args) s.argv.push_back(substituted(a, wf, engineArg));
         if (wf.spec.parts && (command == "llm-designer" || command == "llm-planner"))
             s.argv.insert(s.argv.end(), {"--parts-id", wf.spec.partsId});
-        if (command == "llm-planner")   // the settings that are not at their default
-            for (const auto& [flag, policy] : {std::pair{"--findings", wf.spec.process.findings.toArg()}, std::pair{"--context", wf.spec.process.context.toArg()}})
-                if (!policy.empty()) s.argv.insert(s.argv.end(), {flag, policy});
+        if (command == "llm-planner")
+            if (const std::string findings = wf.spec.process.findings.toArg(); !findings.empty()) s.argv.insert(s.argv.end(), {"--findings", findings});
+        if (command == "llm-planner" || command == "llm-designer" || command == "llm-validate" || command == "enhance")
+            addContextArg(s, wf);
         if (command == "kit-integrate") s.argv.insert(s.argv.end(), {"--budget-ms", budgetArg(p.wallSeconds)});
         if (engine) {
             s.leaseResource = engine->endpoint;

@@ -1,6 +1,5 @@
 #include "sub0squad/judged_shots.hpp"
 
-#include "file_util.hpp"
 #include "sub0canvas/content_id.hpp"
 #include "sub0squad/drive_report.hpp"
 
@@ -54,24 +53,16 @@ std::vector<DriveShot> driveShots(const std::filesystem::path& project, const st
     return out;
 }
 
-JudgedShots::JudgedShots(std::filesystem::path file) : file_(std::move(file))
+JudgedShots::JudgedShots(std::filesystem::path workflowDir) : workflowDir_(std::move(workflowDir))
 {
-    std::istringstream in(files::slurp(file_));   // `<key>[,<key>..] TAB <finding, or nothing>`
-    for (std::string line; std::getline(in, line);) {
-        const auto tab = line.find('\t');
-        if (tab == std::string::npos) continue;
-        Said one{{}, line.substr(tab + 1)};
-        std::istringstream keys(line.substr(0, tab));
-        for (std::string key; std::getline(keys, key, ',');) one.shots.insert(key);
-        said_.push_back(std::move(one));
-    }
+    said_ = loadVisualJudgements(workflowDir_);
 }
 
-std::vector<const JudgedShots::Said*> JudgedShots::holding(const std::vector<DriveShot>& shown) const
+std::vector<const VisualShotRecord*> JudgedShots::holding(const std::vector<DriveShot>& shown) const
 {
     const std::set<std::string> now = keysOf(shown);
-    std::vector<const Said*> out;
-    for (const Said& one : said_)
+    std::vector<const VisualShotRecord*> out;
+    for (const VisualShotRecord& one : said_)
         if (std::ranges::includes(now, one.shots)) out.push_back(&one);
     return out;
 }
@@ -82,16 +73,12 @@ std::vector<DriveShot> JudgedShots::unjudged(const std::vector<DriveShot>& shown
     std::vector<DriveShot> out;
     for (const DriveShot& shot : shown) {
         bool judged = false, lapsed = false;
-        for (const Said& one : said_)
+        for (const VisualShotRecord& one : said_)
             if (one.shots.contains(shot.key)) (std::ranges::includes(now, one.shots) ? judged : lapsed) = true;
         if (!judged || lapsed) out.push_back(shot);
     }
     return out;
 }
-
-namespace {
-[[nodiscard]] std::filesystem::path withdrawnFile(const std::filesystem::path& sandbox) { return sandbox / "validator" / "withdrawn-findings"; }
-}  // namespace
 
 void keepWithdrawn(const std::filesystem::path& sandbox, std::string_view before, std::string_view after, std::string_view reason)
 {
@@ -103,27 +90,24 @@ void keepWithdrawn(const std::filesystem::path& sandbox, std::string_view before
     std::set<std::string, std::less<>> still;
     std::istringstream kept{std::string{after}};
     for (std::string line; std::getline(kept, line);) still.emplace(shotOf(line));
-    std::string gone;
     std::istringstream lines{std::string{before}};
     for (std::string line; std::getline(lines, line);)
-        if (!line.empty() && !still.contains(shotOf(line))) gone += line + "\n";
-    if (gone.empty()) return;
-    std::error_code ec;
-    std::filesystem::create_directories(withdrawnFile(sandbox).parent_path(), ec);
-    files::writeFile(withdrawnFile(sandbox), files::slurp(withdrawnFile(sandbox)) + gone + "Answered: " + std::string{reason} + "\n\n");
+        if (!line.empty() && !still.contains(shotOf(line))) (void)recordWithdrawnVisual(sandbox, line, reason);
 }
 
 std::string withdrawnSection(const std::filesystem::path& sandbox)
 {
-    const std::string held = files::slurp(withdrawnFile(sandbox));
+    const std::vector<WithdrawnVisual> held = withdrawnVisualFindings(sandbox);
     if (held.empty()) return {};
-    return "# Findings Withdrawn On Dispute\nA review dropped these after the answer under them. Raise one again only if what you see shows that answer wrong.\n" + held;
+    std::string out = "# Findings Withdrawn On Dispute\nA review dropped these after the answer under them. Raise one again only if what you see shows that answer wrong.\n";
+    for (const WithdrawnVisual& w : held) out += w.line + "\nAnswered: " + w.reason + "\n\n";
+    return out;
 }
 
 std::vector<DriveShot> JudgedShots::found(const std::vector<DriveShot>& shown) const
 {
     std::set<std::string> about;
-    for (const Said* one : holding(shown))
+    for (const VisualShotRecord* one : holding(shown))
         if (!one->finding.empty()) about.insert(one->shots.begin(), one->shots.end());
     std::vector<DriveShot> out;
     for (const DriveShot& shot : shown)
@@ -134,32 +118,36 @@ std::vector<DriveShot> JudgedShots::found(const std::vector<DriveShot>& shown) c
 void JudgedShots::judge(const std::vector<DriveShot>& sent, const VisualReading& reading)
 {
     const std::set<std::string> now = keysOf(sent);
-    for (Said& one : said_) std::erase_if(one.shots, [&](const std::string& key) { return now.contains(key); });   // it still holds of the others it was said of
-    std::erase_if(said_, [](const Said& one) { return one.shots.empty(); });
+    std::vector<ShotRef> refs;
+    refs.reserve(sent.size());
+    for (const DriveShot& shot : sent) refs.push_back({shot.file, shot.key});
 
-    for (const std::string& key : now) said_.push_back({{key}, {}});
+    std::vector<VisualShotRecord> newFindings;
     std::istringstream lines(reading.findings);
     for (std::string line; std::getline(lines, line);) {
         if (line.empty()) continue;
         bool named = false;
         for (const DriveShot& shot : sent)
             if (names(shotField(line), shot.file)) {
-                said_.push_back({{shot.key}, line});
+                newFindings.push_back({{shot.key}, line});
                 named = true;
             }
-        if (!named) said_.push_back({now, line});
+        if (!named && !now.empty()) newFindings.push_back({now, line});
     }
-    if (!reading.passed && !fails(reading.findings)) said_.push_back({now, "- VISUAL_FINDING | major | all | the review failed these screenshots and named no major defect"});
+    if (!reading.passed && !fails(reading.findings) && !now.empty())
+        newFindings.push_back({now, "- VISUAL_FINDING | major | all | the review failed these screenshots and named no major defect"});
 
-    std::string held;
-    for (const Said& one : said_) {
-        std::string keys;
-        for (const std::string& key : one.shots) keys += (keys.empty() ? "" : ",") + key;
-        held += keys + "\t" + one.finding + "\n";
+    if (!workflowDir_.empty() && !refs.empty()) {
+        if (const auto ok = recordVisualJudgement(workflowDir_, refs, newFindings); ok) {
+            said_ = loadVisualJudgements(workflowDir_);
+            return;
+        }
     }
-    std::error_code ec;
-    std::filesystem::create_directories(file_.parent_path(), ec);
-    files::writeFile(file_, held);
+
+    for (VisualShotRecord& one : said_) std::erase_if(one.shots, [&](const std::string& key) { return now.contains(key); });   // it still holds of the others it was said of
+    std::erase_if(said_, [](const VisualShotRecord& one) { return one.shots.empty(); });
+    for (const std::string& key : now) said_.push_back({{key}, {}});
+    for (VisualShotRecord& f : newFindings) said_.push_back(std::move(f));
 }
 
 VisualReading JudgedShots::standing(const std::vector<DriveShot>& shown) const
@@ -167,7 +155,7 @@ VisualReading JudgedShots::standing(const std::vector<DriveShot>& shown) const
     VisualReading out;
     out.judged = unjudged(shown).empty();
     std::set<std::string> given;   // a finding on two screenshots is one finding
-    for (const Said* one : holding(shown))
+    for (const VisualShotRecord* one : holding(shown))
         if (!one->finding.empty() && given.insert(one->finding).second) out.findings += one->finding + "\n";
     out.severityScore = visualSeverityScore(out.findings);
     out.passed = out.severityScore == 0;

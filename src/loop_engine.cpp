@@ -656,7 +656,8 @@ void sendBack(const PassCtx& c, const NodeView& v)
     const std::string gate = readArtefact(wf.spec.sandboxDir, artefact::gateText, {id, pass});
     std::string rid;
     const Ask asked = askParentFlow(c, item, pass, "failed",
-        "Every attempt at this item failed. Its last check: " + failure + (gate.empty() ? "" : "\n" + fitText(gate, 3000)) +
+        "Every attempt at this item failed. Its last check: " + failure +
+        (gate.empty() ? "" : "\n" + fitText(gate, 3000, c.process.context.everyRoleAsks() ? "@passes/" + id + "/p" + std::to_string(pass) + "/gate.txt" : "")) +
         "\nWhere the contract is the cause (it contradicts itself, names or shapes something differently from what it depends on, or asks for what cannot be done), "
         "revise it. Decline when the contract is right.", rid);
     if (asked == Ask::waiting) return;

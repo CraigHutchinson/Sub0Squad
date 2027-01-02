@@ -1,6 +1,7 @@
 // The `node-test` runner on tiny workspaces of web/app@1: a pass, a failure with its values, a file that does not load, a test that never ends (by its
 // own limit and by the run's), the network guard, the syntax check of scripts and pages, delivery, and the browser helper's one shared browser.
 #include "runner_workspace.hpp"
+#include "sub0squad/drive_report.hpp"
 #include "sub0squad/prompts.hpp"
 #include "sub0squad/surface.hpp"
 
@@ -381,12 +382,15 @@ $('b').addEventListener('input', (e) => { $('out').textContent = 'b holds ' + e.
                                     "  step 2: type #a \"6\" in body -> input#a, #a holds \"6\"\n"
                                     "  step 3: press \"Enter\" in input#a -> input#b, input#b holds \"\"\n"
                                     "  step 4: press \"Entr\" -> input#b"));
-        // What a journey shows is what was looked at on the page: with nothing asked of it, or only what no element answers, it says so. An error of the load is
-        // the journey's own, and a script that did not load is an error. A field the browser marks invalid is noted and fails nothing.
-        ws.put("index.html", R"html(<!doctype html><title>x</title><input id="n" type="number"><p id="out">10</p>)html");
+        // What a journey shows is what was looked at on the page: with nothing asked of it, it is a claim only; a check that matched nothing or asked for
+        // empty text fails. An error of the load is the journey's own, and a script that did not load is an error. A field the browser marks invalid is noted and fails nothing.
+        ws.put("index.html", R"html(<!doctype html><title>x</title><input id="n" type="number"><p id="out">10</p><div id="banner"><button id="dismiss" onclick="this.parentElement.remove()">Dismiss</button></div>)html");
         ws.put("project-checks.json", R"json({"journeys":[
           {"id":"nothing","covers":["o1"],"steps":[],"expect":{"maxErrors":0}},
-          {"id":"unmatched","steps":[],"expect":{"mustHide":["#gone"],"domTextContains":[{"selector":"#out","text":""}]}},
+          {"id":"unmatched","steps":[],"expect":{"mustHide":["#gone"],"domTextContains":[{"selector":"#out","text":""},"   "]}},
+          {"id":"removed","covers":["o2","o3"],"steps":[{"action":"click","selector":"#dismiss"}],"expect":{"mustHide":["#banner"]}},
+          {"id":"nocanvas","steps":[],"expect":{"canvasUnobscured":true}},
+          {"id":"substr","steps":[],"expect":{"domTextContains":[{"selector":"#out","text":"1"}]}},
           {"id":"onload","steps":[],"expect":{"mustShow":["#out"]}},
           {"id":"marked","steps":[{"action":"type","selector":"#n","text":"0.5"}],"expect":{"mustShow":["#n"]}},
           {"id":"exact","steps":[{"action":"press","key":"Tab"}],"expect":{"domTextIs":[{"selector":"#n","text":""},{"selector":"#out","text":"10"}],"focused":"#n"}},
@@ -396,7 +400,16 @@ $('b').addEventListener('input', (e) => { $('out').textContent = 'b holds ' + e.
         const Delivery shown = ws.runner->deliver(drive);
         if (!shown.driven.contains("check marked: PASS")) std::fprintf(stderr, "%s\n", shown.driven.c_str());
         CHECK(shown.driven.contains("check nothing [o1]: PASS\n  did: nothing, the page as it opened\n  held: nothing on the page was checked, new errors: 0\n"));
-        CHECK(shown.driven.contains("check unmatched: PASS\n  did: nothing, the page as it opened\n  held: nothing on the page was checked, nothing matches #gone"));
+        CHECK(shown.driven.contains("check unmatched: FAIL (mustHide checked nothing: #gone never matched in this journey; "
+                                    "domTextContains checked nothing: #out was asked for empty text; "
+                                    "domTextContains checked nothing: the page was asked for empty text)"));
+        CHECK(shown.driven.contains("check removed [o2,o3]: PASS\n  did: click #dismiss\n  held: #banner was removed\n"));
+        CHECK(shown.driven.contains("check nocanvas: FAIL (canvasUnobscured checked nothing: no canvas is shown)"));
+        CHECK(shown.driven.contains("check substr: PASS\n  did: nothing, the page as it opened\n  held: #out holds \"10\" (contains \"1\")\n"));
+        const std::string obs = observableTable({"the page calculates", "the banner is dismissed", "the score updates"}, readDrive(shown.driven));
+        CHECK(obs.contains("| o1 | the page calculates | claimed by `nothing`") && !obs.contains("shown by `nothing`"));
+        CHECK(obs.contains("| o2 | the banner is dismissed | shown by `removed`"));
+        CHECK(obs.contains("| o3 | the score updates | claimed by `removed` (only visibility was checked;"));
         CHECK(shown.driven.contains("check onload: PASS\n  did: nothing, the page as it opened\n  held: #out is shown\n"));
         CHECK(shown.driven.contains("  note: the browser marks #n invalid after \"0.5\" was typed (stepMismatch"));
         // The whole text, the empty field and the focus are facts of their own; a field whose text the browser cannot read is not empty (calc-haiku-qt-3).

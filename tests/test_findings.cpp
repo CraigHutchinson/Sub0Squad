@@ -17,7 +17,9 @@ namespace {
 
 const Mark kTest{MarkKind::testId, "abc"};
 const Mark kReplaced{MarkKind::testId, "def"};
-const std::vector<Mark> kMatter{kTest, {MarkKind::statement, "n a1 wrong"}, {MarkKind::span, "as the card says"}, {MarkKind::planRule, "card-budget | dev-a |"}, {MarkKind::direction, "journal/7 dev-a"}};   // a subject for every kind of evidence
+const std::vector<Mark> kMatter{kTest, {MarkKind::statement, "n a1 wrong"}, {MarkKind::span, "as the card says"}, {MarkKind::planRule, "card-budget | dev-a |"},
+                                {MarkKind::direction, "journal/7 dev-a"}, {MarkKind::shot, "shot-1"}, {MarkKind::journey, "journey-1"},
+                                {MarkKind::refusal, "n supplied-uses"}, {MarkKind::harnessFault, "browser-start"}};   // a subject for every kind of evidence
 
 /// The subject `evidence` is about, of a matter raised with `kMatter` as the finding `F1`.
 Mark subjectOf(const EvidenceWord& evidence) { return evidence.whole ? markOf("F1") : *std::ranges::find(kMatter, evidence.about, &Mark::kind); }
@@ -421,19 +423,21 @@ void answersAreTheHolders(const FindingType& type)
     CHECK(!t.tell(FindingEvent::giveBack, holder, [&](FindingEntry& e) { e.to = other; }));
     CHECK(nextHolder(type, t.record, everyone(type)) == other);
     // A judge asked later finds the return wrong: the first may be asked again. Nobody else can, nor the first of its judge.
-    const std::string returned = t.entries.back().key;
-    CHECK(!mayAsk(type, t.record, holder));
-    (void)t.ask(other);
-    const auto finds = [&](const Actor& by, const std::string& wrong) {
-        return t.tell(FindingEvent::check, by, [&](FindingEntry& e) { e.evidence = {"x"}; e.overturns = wrong; });
-    };
-    CHECK_EQ(invariant(finds(other, "no such answer")), 2);
-    CHECK(!finds(other, returned));
-    const std::string judged = t.entries.back().key;
-    CHECK(mayAsk(type, t.record, holder));
-    (void)t.ask(holder);
-    CHECK_EQ(invariant(finds(holder, judged)), 2);
-    CHECK(!mayAsk(type, t.record, other));
+    if (type.holders.size() > 1) {
+        const std::string returned = t.entries.back().key;
+        CHECK(!mayAsk(type, t.record, holder));
+        (void)t.ask(other);
+        const auto finds = [&](const Actor& by, const std::string& wrong) {
+            return t.tell(FindingEvent::check, by, [&](FindingEntry& e) { e.evidence = {"x"}; e.overturns = wrong; });
+        };
+        CHECK_EQ(invariant(finds(other, "no such answer")), 2);
+        CHECK(!finds(other, returned));
+        const std::string judged = t.entries.back().key;
+        CHECK(mayAsk(type, t.record, holder));
+        (void)t.ask(holder);
+        CHECK_EQ(invariant(finds(holder, judged)), 2);
+        CHECK(!mayAsk(type, t.record, other));
+    }
     for (const std::string& role : type.holders) {   // nor any judge of its own answer, or of one asked after it: two would find each other wrong for ever
         if (!isJudge(role)) continue;
         Told u{type};
@@ -757,7 +761,7 @@ void typeFiles()
     refused("\"mayAmend\":[\"card\"]", "\"mayAmend\":[\"request\"]", "request");
     refused("\"shownAs\":\"finding/review\"", "\"shownAs\":\"\"", "shownAs");
     CHECK(!FindingType::fromJson("{").has_value());
-    for (const char* name : {"failing-test", "plan", "review"}) CHECK(findingTypes().contains(name));
+    for (const char* name : {"failing-test", "plan", "review", "visual", "system-test", "journey", "refusal", "harness"}) CHECK(findingTypes().contains(name));
 }
 
 void identity()
@@ -819,6 +823,13 @@ void typeOfARaise()
     CHECK_EQ(named("author", {}), std::string{"review"});
     CHECK_EQ(named("plan-reviewer", {kTest}), std::string{"plan"});
     CHECK_EQ(named("visual-reviewer", {}), std::string{});
+    CHECK_EQ(named("visual-reviewer", {{MarkKind::shot, "shot-1"}}), std::string{"visual"});
+    CHECK_EQ(named("validator", {}), std::string{});
+    CHECK_EQ(named("validator", {kTest}), std::string{"system-test"});
+    CHECK_EQ(named("validator", {{MarkKind::journey, "journey-1"}}), std::string{"journey"});
+    CHECK_EQ(named("gate", {{MarkKind::refusal, "n supplied-uses"}}), std::string{"refusal"});
+    CHECK_EQ(named("harness", {{MarkKind::harnessFault, "browser-start"}}), std::string{"harness"});
+    CHECK_EQ(named("validator", {{MarkKind::harnessFault, "browser-start"}}), std::string{"harness"});
 }
 
 /// A type that is a file and nothing else (docs/architecture/findings.md, phase 5 has the real one).
