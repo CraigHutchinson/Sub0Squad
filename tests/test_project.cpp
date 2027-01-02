@@ -149,6 +149,26 @@ int main(int, char** argv)
         p.scaffold[2].content += "function isPressure(match) {}\n";
         CHECK(sub0squad::unmetCalls(p).empty());
     }
+    {   // when the exporter/owner of an unmet call already depends on the caller, say it would create a dependency cycle rather than inviting an import/dep
+        sub0squad::Plan p;
+        sub0squad::WorkItem score, weapons;
+        score.id = "dev-app-score";
+        score.files = {"src/app-score.js"};
+        score.card.contract = "recordShot() tracks fire() calls and reads weapons.getAmmo().";
+        weapons.id = "dev-app-weapons";
+        weapons.files = {"src/app-weapons.js"};
+        weapons.deps = {"dev-app-score"};
+        weapons.card.contract = "fire() and getAmmo()";
+        p.items = {score, weapons};
+        p.scaffold = {{"src/app-score.js", "export function recordShot() {}\n"}, {"src/app-weapons.js", "export function fire() {}\nexport function getAmmo() { return 0; }\n"}};
+        CHECK(sub0squad::waitForCalledModules(p).empty());
+        const auto unmet = sub0squad::unmetCalls(p);
+        CHECK_EQ(unmet.size(), std::size_t{2});
+        const auto bare = std::ranges::find_if(unmet, [](const sub0squad::UnmetCall& c) { return c.bare && c.name == "fire"; });
+        const auto qual = std::ranges::find_if(unmet, [](const sub0squad::UnmetCall& c) { return !c.bare && c.name == "getAmmo"; });
+        CHECK(bare != unmet.end() && bare->cycleHolder == "dev-app-weapons" && bare->toText().contains("dependency cycle") && !bare->toText().contains("(the import"));
+        CHECK(qual != unmet.end() && qual->cycleHolder == "dev-app-weapons" && qual->toText().contains("dependency cycle") && !qual->toText().contains("(and the dependency)"));
+    }
     {   // a field read from a shared record that the record's own card never says is found, with the item that writes the record
         sub0squad::Plan p;
         sub0squad::WorkItem tuning, flight;

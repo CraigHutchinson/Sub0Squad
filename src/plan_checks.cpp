@@ -616,9 +616,16 @@ std::string UnmetCall::toText() const
     if (!owner.empty())
         return "`" + item + "` reads `" + module + "." + name + "`, and the card of `" + owner + "`, which writes `" + module +
                "`, says no `" + name + "`: state it there (name, value and unit), or use the name its contract declares.";
-    if (bare)
+    if (bare) {
+        if (!cycleHolder.empty())
+            return "`" + item + "` calls `" + name + "()` by its bare name, and `" + cycleHolder + "` already depends on `" + item +
+                   "`, so `" + item + "` cannot import or depend on `" + cycleHolder + "` without a dependency cycle: remove the call, accept a callback/parameter, or use a function of its own.";
         return "`" + item + "` calls `" + name + "()` by its bare name, and only `" + module + "`, which it does not depend on, exports one: say in the contract where it comes from "
                "(the import, or the object that holds it), or use a function of its own.";
+    }
+    if (!cycleHolder.empty())
+        return "`" + item + "` calls `" + module + "." + name + "()`, and `" + cycleHolder + "` already depends on `" + item +
+               "`, so `" + item + "` cannot depend on `" + cycleHolder + "` without a dependency cycle: remove the call, accept a callback/parameter, or read shared state instead.";
     return "`" + item + "` calls `" + module + "." + name + "()`, which no item it depends on exports: use the name and arguments the module's contract declares, or add it to that contract (and the dependency).";
 }
 
@@ -769,7 +776,20 @@ std::vector<UnmetCall> unmetCalls(const Plan& plan)
         }
         have.insert(existing.begin(), existing.end());
         for (const auto& [module, name] : names[it.id].called)
-            if (modules.contains(module) && !common.contains(name) && !have.contains(name) && !(kit && kitDefines(*kit, name))) out.push_back({it.id, module, name});
+            if (modules.contains(module) && !common.contains(name) && !have.contains(name) && !(kit && kitDefines(*kit, name))) {
+                std::vector<std::string> declarers, matching;
+                for (const auto& other : plan.items) {
+                    if (other.id == it.id || !writesCode(workOf(other)) || !(other.id + "-").contains("-" + module + "-")) continue;
+                    matching.push_back(other.id);
+                    if (names[other.id].declared.contains(name)) declarers.push_back(other.id);
+                }
+                std::string cycleHolder;
+                if (declarers.size() == 1 && plan.dependencyClosure(declarers[0]).contains(it.id))
+                    cycleHolder = declarers[0];
+                else if (!matching.empty() && std::ranges::all_of(matching, [&](const std::string& id) { return plan.dependencyClosure(id).contains(it.id); }))
+                    cycleHolder = matching.front();
+                out.push_back({.item = it.id, .module = module, .name = name, .cycleHolder = std::move(cycleHolder)});
+            }
         const auto its = [&](const std::string& name) {   // defined or imported in its own stub. That the card also calls it on what holds it (`parts.ai.isPressure`) does not excuse the bare call
             return std::ranges::any_of(plan.scaffold, [&](const PlanFile& file) { return std::ranges::contains(it.files, file.path) && file.content.contains(name); });
         };
@@ -780,7 +800,9 @@ std::vector<UnmetCall> unmetCalls(const Plan& plan)
             std::string slug = other.id.substr(other.id.find('-') + 1), dotted = slug;   // "calls unlockAudio() from app.audio"
             std::ranges::replace(dotted, '-', '.');
             const bool said = it.card.contract.contains(slug) || it.card.contract.contains(dotted) || std::ranges::any_of(other.files, [&](const std::string& file) { return it.card.contract.contains(std::filesystem::path{file}.filename().string()); });
-            if (!said) out.push_back({.item = it.id, .module = other.id, .name = name, .bare = true});
+            if (!said)
+                out.push_back({.item = it.id, .module = other.id, .name = name, .bare = true,
+                               .cycleHolder = plan.dependencyClosure(other.id).contains(it.id) ? other.id : std::string{}});
         }
     }
     for (UnmetCall& read : unsaidFields(plan)) out.push_back(std::move(read));
@@ -990,8 +1012,13 @@ PlanProblems checkWebModules(const Plan& plan)
             for (const auto& file : other.files) {
                 if (!file.ends_with(".js") && !file.ends_with(".mjs")) continue;
                 const bool named = card.find("from " + file) != std::string::npos || card.find("from '" + file) != std::string::npos || card.find("from './" + file) != std::string::npos;
-                if ((wiresAll || named) && !reaches(item, other.id))
-                    missing.push_back({"load-without-dependency", {item.id}, {other.id, file}, "item '" + item.id + "' loads '" + file + "' but does not depend on item '" + other.id + "': add it to deps"});
+                if ((wiresAll || named) && !reaches(item, other.id)) {
+                    const bool cycle = reaches(other, item.id);
+                    const std::string fix = cycle
+                        ? "'" + other.id + "' already depends on '" + item.id + "', so adding it to deps would create a dependency cycle: remove this import and invert the call (pass a callback/data via arguments or state, or import from a lower shared module)"
+                        : "add it to deps";
+                    missing.push_back({"load-without-dependency", {item.id}, {other.id, file}, "item '" + item.id + "' loads '" + file + "' but does not depend on item '" + other.id + "': " + fix});
+                }
             }
         }
     }
@@ -1133,8 +1160,14 @@ PlanProblems checkWebScaffoldImports(const Plan& plan)
                 const auto ownIt = ownerByPath.find(f.path);
                 const auto tgtIt = ownerByPath.find(resolved);
                 if (ownIt != ownerByPath.end() && tgtIt != ownerByPath.end() && ownIt->second != tgtIt->second) {
-                    if (!plan.dependencyClosure(ownIt->second).contains(tgtIt->second) && checkedSpecs.insert("dep:" + tgtIt->second).second)
-                        problems.push_back({kScaffoldImports[kImportWait], {ownIt->second}, {tgtIt->second, resolved}, "item '" + ownIt->second + "' ('" + f.path + "') imports '" + resolved + "' owned by '" + tgtIt->second + "' without depending on it: add '" + tgtIt->second + "' to deps"});
+                    if (!plan.dependencyClosure(ownIt->second).contains(tgtIt->second) && checkedSpecs.insert("dep:" + tgtIt->second).second) {
+                        const bool cycle = plan.dependencyClosure(tgtIt->second).contains(ownIt->second);
+                        const std::string fix = cycle
+                            ? "'" + tgtIt->second + "' already depends on '" + ownIt->second + "', so adding it to deps would create a dependency cycle: remove this import from '" + f.path + "' and invert the call (pass a callback/data via arguments or state, or import from a lower shared module)"
+                            : "add '" + tgtIt->second + "' to deps";
+                        problems.push_back({kScaffoldImports[kImportWait], {ownIt->second}, {tgtIt->second, resolved},
+                                            "item '" + ownIt->second + "' ('" + f.path + "') imports '" + resolved + "' owned by '" + tgtIt->second + "' without depending on it: " + fix});
+                    }
                 }
                 if (!named.empty()) {
                     const auto exports = exportedNames(found->second);

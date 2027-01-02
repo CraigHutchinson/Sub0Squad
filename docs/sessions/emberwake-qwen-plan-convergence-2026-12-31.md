@@ -71,8 +71,12 @@ Use `sub0squad replay` (`src/plan_replay.cpp`) to try plan-review changes agains
   score must not import weapons: pass the deactivate/fire callbacks in, or move the shared projectile pool to `dev-app-weapons-projectiles`). These are the same two
   mends that stayed open in the first run (`collision`↔`environment-walls`/`weapons`, `weapons`↔`score`).
 - **So the planner's feedback is circular:** the static check tells the author to add a dependency that would create a cycle. This is a harness fault (the mend text should name the cycle and
-  say to remove the import or invert the call), more than a reviewer convergence problem. Suggested next step: make the mend cycle-aware, then repeat the resume. Option C/B above are secondary.
-- Bridge after this: 357 calls, \$0.71 of \$1.00 used (\$0.29 left).
+  say to remove the import or invert the call), more than a reviewer convergence problem.
+- **Harness fix landed (2027-01-02):** `checkWebScaffoldImports` (`import-without-dependency`), `checkWebModules` (`load-without-dependency`), and `unmetCalls` / `UnmetCall::toText`
+  (`unmet-call`, bare and qualified) in `src/plan_checks.cpp` and `include/sub0squad/plan_checks.hpp` are now cycle-aware: when the target already depends on the caller, the diagnostic names
+  the dependency cycle and tells the author to remove the import/call and invert it (callback/parameter, shared state, or lower shared module) instead of asking for an impossible `deps` edge.
+  Covered by unit tests in `tests/test_plan.cpp` and `tests/test_project.cpp`.
+- **Session cleanup (2027-01-02):** stopped the `out/runs/lylat-qwen-tp-1` daemon and portal cleanly (`sub0squad down`). Bridge `:8096` left running untouched (357 calls, \$0.71 of \$1.00 used, \$0.29 left).
 
 ## How to reproduce or continue
 

@@ -897,6 +897,36 @@ int main()
             if (std::ranges::find(item.files, p.scaffold[0].path) != item.files.end()) item.card.contract = "exports getBounds()";
         const auto emptyProbs = checkWebScaffoldImports(p);
         CHECK(std::ranges::any_of(emptyProbs, [](const PlanProblem& s) { return s.text.contains("no export declarations"); }));
+
+        // Reverse import creates a cycle when the target already depends on the importer: never tell the author to add it to deps.
+        Plan cyc;
+        cyc.kit = "web/app@1";
+        WorkItem collision, weapons, entry;
+        collision.id = "dev-app-collision";
+        collision.files = {"src/app-collision.js"};
+        collision.card.contract = "checkHits() imports from './src/app-weapons.js'";
+        weapons.id = "dev-app-weapons";
+        weapons.files = {"src/app-weapons.js"};
+        weapons.deps = {"dev-app-collision"};
+        weapons.card.contract = "deactivateProjectile(id)";
+        entry.id = "dev-app-game";
+        entry.files = {"index.html", "src/app-game.js"};
+        entry.deps = {"dev-app-weapons"};
+        cyc.items = {collision, weapons, entry};
+        cyc.scaffold = {
+            {"src/app-collision.js", "import { deactivateProjectile } from './app-weapons.js';\nexport function checkHits() { return []; }\n"},
+            {"src/app-weapons.js", "export function deactivateProjectile() {}\n"},
+            {"src/app-game.js", "export function boot() {}\n"},
+            {"index.html", "<!doctype html><body><script type=\"module\" src=\"./src/app-game.js\"></script></body>\n"},
+        };
+        CHECK(mendScaffoldImports(cyc).empty());   // refuses to add the cycle edge
+        const auto cycScaffold = checkWebScaffoldImports(cyc);
+        const auto cycImport = std::ranges::find(cycScaffold, "import-without-dependency", &PlanProblem::rule);
+        CHECK(cycImport != cycScaffold.end() && cycImport->items == std::vector<std::string>{"dev-app-collision"} &&
+              cycImport->text.contains("dependency cycle") && cycImport->text.contains("remove this import") && !cycImport->text.contains("add 'dev-app-weapons' to deps"));
+        const auto cycMod = checkWebModules(cyc);
+        const auto cycLoad = std::ranges::find(cycMod, "load-without-dependency", &PlanProblem::rule);
+        CHECK(cycLoad != cycMod.end() && cycLoad->text.contains("dependency cycle") && !cycLoad->text.contains("add it to deps"));
     }
     {   // Card budget scales smoothly with coordinator fan-in and project size, while keeping small/leaf projects strictly at base and capping at 2x base.
         CHECK_EQ(Plan::scaledCardBudget(1500, 0, 1), 1500);

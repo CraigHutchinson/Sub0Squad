@@ -104,8 +104,9 @@ struct OpenedPage
 struct UnmetCall
 {
     std::string item, module, name;
-    std::string owner{};   ///< set for a field read: the item that writes the record `module`
-    bool bare = false;     ///< called by its name alone: `module` is the item that exports it
+    std::string owner{};         ///< set for a field read: the item that writes the record `module`
+    bool bare = false;           ///< called by its name alone: `module` is the item that exports it
+    std::string cycleHolder{};   ///< set when the item that exports/owns the call already depends on `item` (adding the dep would make a cycle)
     [[nodiscard]] std::string toText() const;
 };
 [[nodiscard]] std::vector<UnmetCall> unmetCalls(const Plan& plan);
